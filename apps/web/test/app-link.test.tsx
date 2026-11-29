@@ -9,6 +9,7 @@ import { ApiError, resetTransport, setTransport } from "@web/api/client";
 import { startSignIn } from "@web/api/routes/tool-servers";
 import { clearToken, setToken } from "@web/auth/token";
 import SignInDonePage from "@web/routes/oauth-done/page";
+import { checkOwner, doneView } from "@web/routes/oauth-done/view";
 import path from "@web/routes/path";
 import {
   appLink,
@@ -22,7 +23,7 @@ import {
   parseAppLink,
   rememberSignIn,
 } from "@web/routes/settings/tool-server/app-link";
-import { linkStateParam } from "@web/routes/settings/tool-server/sign-in";
+import { doneMessage, linkStateParam } from "@web/routes/settings/tool-server/sign-in";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 
@@ -326,12 +327,87 @@ describe("the done page", () => {
     expect(html).not.toContain("Open the tool server");
   });
 
-  test("never sends the code itself on the native branch, even in a signed-in browser", () => {
+  test("a signed-in browser shows no code and no link until its account owns the server", () => {
     setToken("token");
     const html = page(native);
+    expect(html).toContain("Checking the sign-in");
     expect(html).not.toContain("Finishing the sign-in");
-    expect(html).toContain("Open Copilot");
-    expect(html).toContain(CODE);
+    expect(html).not.toContain("Open Copilot");
+    expect(html).not.toContain("copilot://");
+    expect(html).not.toContain(CODE);
+  });
+
+  test("the native branch asks who owns the server without sending the code", async () => {
+    const asked: string[] = [];
+    setTransport({
+      server: () => "",
+      token: () => "token",
+      fetch: async (input, init) => {
+        asked.push(`${init?.method ?? "GET"} ${String(input)}`);
+        return new Response(JSON.stringify({ error: "No such tool server.", code: "NOT_FOUND" }), {
+          status: 404,
+          headers: { "Content-Type": "application/json" },
+        });
+      },
+    });
+    expect(await checkOwner(ID)).toBe("other");
+    expect(asked).toEqual([`GET /api/tool-servers/${ID}`]);
+    expect(await checkOwner(ID, async () => signedIn)).toBe("owner");
+    expect(
+      await checkOwner(ID, () =>
+        Promise.reject(new ApiError(500, { error: "Broken.", code: "INTERNAL" }))
+      )
+    ).toBe("unknown");
+    expect(await checkOwner(ID, () => Promise.reject(new TypeError("offline")))).toBe("unknown");
+  });
+
+  test("another user's native sign-in in a signed-in browser shows no code and no link", () => {
+    const app = appLink(ID, STATE, CODE);
+    const base = { id: ID, code: CODE, app, raw: "confirm", ended: undefined };
+    // Bob started the sign-in with a link state of his choosing and sent the URL to Alice, whose
+    // browser is signed in to the same Copilot: the server has no such tool server for her.
+    const other = doneView({ ...base, signedIn: true, owner: "other" });
+    expect(other).toEqual({
+      result: "other-account",
+      busy: null,
+      app: null,
+      code: null,
+      server: false,
+    });
+    expect(doneMessage(other.result).title).toBe("Sign-in not finished");
+    // While the check runs, nothing to copy or open.
+    expect(doneView({ ...base, signedIn: true, owner: undefined })).toMatchObject({
+      busy: "Checking the sign-in",
+      app: null,
+      code: null,
+    });
+    // The owner's own browser, a check that failed, and a browser without a session: the
+    // native branch, which never sends the code itself.
+    for (const view of [
+      doneView({ ...base, signedIn: true, owner: "owner" }),
+      doneView({ ...base, signedIn: true, owner: "unknown" }),
+      doneView({ ...base, signedIn: false, owner: undefined }),
+    ]) {
+      expect(view).toEqual({ result: "app", busy: null, app, code: CODE, server: false });
+    }
+  });
+
+  test("the web branch keeps its own confirmation", () => {
+    const base = { id: ID, code: CODE, app: null, raw: "confirm", owner: undefined };
+    expect(doneView({ ...base, signedIn: true, ended: undefined })).toMatchObject({
+      busy: "Finishing the sign-in",
+      code: null,
+    });
+    expect(doneView({ ...base, signedIn: true, ended: "other-account" })).toMatchObject({
+      result: "other-account",
+      code: null,
+      server: false,
+    });
+    expect(doneView({ ...base, signedIn: false, ended: undefined })).toMatchObject({
+      result: "confirm",
+      code: CODE,
+      server: true,
+    });
   });
 
   test("a web sign-in, or a link value that is not one, keeps the web page", () => {

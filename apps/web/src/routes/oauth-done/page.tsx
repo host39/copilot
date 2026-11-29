@@ -4,6 +4,7 @@ import { useToken } from "@web/auth/session";
 import Button from "@web/components/Button/Button";
 import { CenteredPage } from "@web/components/Layout/CenteredPage";
 import { PageTitle } from "@web/components/Layout/PageTitle";
+import { checkOwner, doneView, type Owner } from "@web/routes/oauth-done/view";
 import { link } from "@web/routes/path";
 import { appLink, firstOpen } from "@web/routes/settings/tool-server/app-link";
 import {
@@ -79,15 +80,23 @@ function useWebConfirm(id: string | null, code: string | null, send: boolean) {
   return ended;
 }
 
-/** What the page shows: the native branch, how the web branch's own confirmation ended, or the URL's result. */
-function pageResult(
-  app: string | null,
-  ended: SignInResult | undefined,
-  code: string | null,
-  raw: string | null
-): string | null {
-  if (app) return "app";
-  return ended ?? (code ? "confirm" : raw);
+/**
+ * The native branch's ownership check in a signed-in browser (`checkOwner`); `undefined` while it
+ * runs or when it is not needed.
+ */
+function useOwner(id: string | null, check: boolean): Owner | undefined {
+  const [owner, setOwner] = useState<Owner>();
+  useEffect(() => {
+    if (!id || !check) return;
+    let live = true;
+    void checkOwner(id).then((found) => {
+      if (live) setOwner(found);
+    });
+    return () => {
+      live = false;
+    };
+  }, [id, check]);
+  return owner;
 }
 
 /** The server's page, asking for the code when the sign-in waits for it. */
@@ -114,9 +123,11 @@ function useOpenApp(app: string | null, linkState: string | null) {
  *   only from the account that started the sign-in. Without a session, the page shows the code.
  * - **Native** (`&link=<link state>`, a sign-in the Linux or Android app started): the page hands
  *   the code back to the app in `copilot://oauth/done?server=<id>&state=<link state>#<code>`,
- *   trying once by itself and offering Open Copilot, and always shows the code with a copy button
- *   for when the link cannot open the app. It never sends the code itself: the app does, with its
- *   owner's session.
+ *   trying once by itself and offering Open Copilot, and shows the code with a copy button for
+ *   when the link cannot open the app. It never sends the code itself: the app does, with its
+ *   owner's session. Anyone can start a sign-in with a `link`, so a signed-in browser first
+ *   checks that its account owns the tool server, as the web branch's confirmation would, and
+ *   shows a sign-in of another account as such, with no code and no link (`doneView`).
  */
 export default function SignInDonePage() {
   const [params] = useSearchParams();
@@ -124,28 +135,29 @@ export default function SignInDonePage() {
   const navigate = useNavigate();
   const token = useToken();
   const { id, code, linkState, app } = read(params, hash);
-  const ended = useWebConfirm(id, code, token !== null && app === null);
-  useOpenApp(app, linkState);
-  const result = pageResult(app, ended, code, params.get("result"));
+  const signedIn = token !== null;
+  const ended = useWebConfirm(id, code, signedIn && app === null);
+  const owner = useOwner(id, signedIn && app !== null);
+  const view = doneView({ id, code, app, raw: params.get("result"), signedIn, owner, ended });
+  useOpenApp(view.app, linkState);
+  const result = view.result;
   const message = doneMessage(result === "confirm" && !code ? "failed" : result);
-  const finishing = result === "confirm" && token !== null && id !== null;
-  const shown = code !== null && (app !== null || (result === "confirm" && !finishing));
 
   return (
     <CenteredPage>
       <PageTitle page={message.title} />
-      <h1 className="page-heading">{finishing ? "Finishing the sign-in" : message.title}</h1>
-      {finishing ? null : <p className="mt-3 text-sm text-muted sm:text-base">{message.body}</p>}
-      {app ? (
+      <h1 className="page-heading">{view.busy ?? message.title}</h1>
+      {view.busy ? null : <p className="mt-3 text-sm text-muted sm:text-base">{message.body}</p>}
+      {view.app ? (
         <div className="mt-6 flex justify-center">
-          <a className="button-link" href={app}>
+          <a className="button-link" href={view.app}>
             <LuExternalLink aria-hidden />
             Open Copilot
           </a>
         </div>
       ) : null}
-      {shown ? <Code code={code} /> : null}
-      {id && !app && result !== "other-account" ? (
+      {view.code ? <Code code={view.code} /> : null}
+      {id && view.server ? (
         <div className="mt-6 flex justify-center">
           <Button onClick={() => navigate(serverPage(id, result))}>Open the tool server</Button>
         </div>

@@ -144,3 +144,22 @@ test("the page a native sign-in returns to offers the app link and the code to c
   await expect(again.getByRole("button", { name: "Copied" })).toBeVisible();
   expect(await again.evaluate(() => navigator.clipboard.readText())).toBe("BCDF-GHJK");
 });
+
+// A native sign-in someone else started, opened in a browser signed in to this Copilot: whoever
+// starts a sign-in chooses its link state, so the link must not skip the ownership check. The
+// account has no tool server with this id, so the page says the sign-in belongs to another
+// account and offers neither the code nor the app link.
+test("a signed-in browser shows another account's native sign-in without its code", async ({
+  page,
+}) => {
+  await signIn(page);
+  const server = "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708199";
+  const state = "ZTJlLW90aGVyLWFjY291bnQtc3RhdGU";
+  await page.goto(`/oauth/done?result=confirm&server=${server}&link=${state}#BCDF-GHJK`);
+  await expect(page.getByRole("heading", { name: "Sign-in not finished" })).toBeVisible();
+  await expect(page.getByText("BCDF-GHJK")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Open Copilot" })).toHaveCount(0);
+  await expect(page.locator('a[href^="copilot:"]')).toHaveCount(0);
+  await expect(page).toHaveURL(/\/oauth\/done\?/);
+  await fitsTheScreen(page);
+});
