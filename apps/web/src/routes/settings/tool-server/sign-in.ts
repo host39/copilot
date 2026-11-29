@@ -14,12 +14,40 @@ export const SIGN_IN_POLL_MS = 3_000;
 /** A confirmation code as the server makes them: two groups of four letters. */
 const CODE = /^[A-Z]{4}-[A-Z]{4}$/;
 
+/** The uuid shape of a server id, so only an id ever becomes a link or a request. */
+const SERVER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Whether `value` looks like a tool server's id. */
+export function isServerId(value: string): boolean {
+  return SERVER_ID.test(value);
+}
+
+/** A native app's link state as the server takes them: 22 to 128 base64url characters. */
+const LINK_STATE = /^[A-Za-z0-9_-]{22,128}$/;
+
+/** Whether `value` looks like a native app's link state. */
+export function isLinkState(value: string): boolean {
+  return LINK_STATE.test(value);
+}
+
+/** The `link` parameter of `/oauth/done` (a native sign-in), or `null` when absent or not one. */
+export function linkStateParam(value: string | null): string | null {
+  return value !== null && isLinkState(value) ? value : null;
+}
+
 /**
- * The confirmation code in the fragment of `/oauth/done` (`#ABCD-EFGH`), which only the browser
- * that came back from the sign-in page has; `null` when there is none or it is not one.
+ * The confirmation code in the fragment of `/oauth/done` or of an app link (`#ABCD-EFGH`), which
+ * only the browser that came back from the sign-in page has; `null` when there is none or it is
+ * not one.
  */
 export function confirmationCode(hash: string): string | null {
-  const code = decodeURIComponent(hash.replace(/^#/, "")).toUpperCase();
+  let code: string;
+  try {
+    code = decodeURIComponent(hash.replace(/^#/, "")).toUpperCase();
+  } catch {
+    // Broken percent-encoding: no code.
+    return null;
+  }
   return CODE.test(code) ? code : null;
 }
 
@@ -59,9 +87,11 @@ export function openSignIn(url: string, target: Pick<Location, "assign"> = windo
 
 /**
  * The results `/api/oauth/callback` sends the browser to `/oauth/done` with (`confirm` with a
- * code in the fragment); `signed-in` and `other-account` are what the page makes of `confirm`.
+ * code in the fragment); `signed-in` and `other-account` are what the page makes of `confirm`,
+ * and `app` is `confirm` for a sign-in a native app started, which the page hands back to it.
  */
 export type SignInResult =
+  | "app"
   | "confirm"
   | "signed-in"
   | "other-account"
@@ -72,6 +102,11 @@ export type SignInResult =
 /** What `/oauth/done` says for a `result`; anything unknown reads as failed. */
 export function doneMessage(result: string | null): { title: string; body: string } {
   switch (result) {
+    case "app":
+      return {
+        title: "Back to the Copilot app",
+        body: "Copilot should open and finish signing in by itself. If it does not open, press Open Copilot, or enter this code where the app asks for it. Enter it only in your own Copilot: if someone sent you the link that brought you here, close this page.",
+      };
     case "confirm":
       return {
         title: "Finish signing in",

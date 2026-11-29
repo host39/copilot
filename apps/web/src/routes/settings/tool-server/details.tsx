@@ -10,7 +10,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { describeError } from "@web/api/errors";
 import { keys } from "@web/api/routes/keys";
 import {
-  confirmSignIn,
   deleteToolServer,
   fetchCapabilities,
   fetchToolServer,
@@ -36,11 +35,17 @@ import { ProgramPreview } from "@web/components/Settings/ProgramPreview";
 import { QueryState } from "@web/components/Settings/QueryState";
 import { Section } from "@web/components/Settings/Section";
 import { SettingsPage } from "@web/components/Settings/SettingsPage";
-import { isNative } from "@web/config";
+import { isNative, serverUrl } from "@web/config";
 import { text } from "@web/forms";
 import { useSubmit } from "@web/hooks/useSubmit";
 import path from "@web/routes/path";
 import { ago } from "@web/routes/settings/format";
+import {
+  confirmOnce,
+  type LinkedState,
+  newLinkState,
+  rememberSignIn,
+} from "@web/routes/settings/tool-server/app-link";
 import {
   type AddedState,
   clientSchema,
@@ -665,15 +670,19 @@ type Wait = { until: number; mark: string };
 
 /**
  * An OAuth server's sign-in: its state, Sign in (the authorization page opens in the browser;
- * a native app then waits for the sign-in in the system browser and asks for the code that page
- * shows), Sign out, and an optional pre-registered client with the redirect URI to register for
- * it. Sign in stays available while a sign-in is pending, so a refused or abandoned one can be
- * started again at once.
+ * a native app then waits for the sign-in in the system browser, which hands the code back in a
+ * `copilot://` link, and asks for the code that page shows meanwhile: whichever comes first
+ * finishes it), Sign out, and an optional pre-registered client with the redirect URI to register
+ * for it. Sign in stays available while a sign-in is pending, so a refused or abandoned one can
+ * be started again at once.
  */
 function SignIn({ server }: { server: ToolServerResponse }) {
   const store = useStore();
   const [params] = useSearchParams();
+  const route = useLocation();
+  const navigate = useNavigate();
   const [notice, setNotice] = useState<string>();
+  const [problem, setProblem] = useState<string>();
   const [wait, setWait] = useState<Wait>();
   const state = server.oauth?.state ?? "needs_sign_in";
   const mark = signInMark(server);
@@ -695,14 +704,41 @@ function SignIn({ server }: { server: ToolServerResponse }) {
     const timer = window.setTimeout(() => setWait(undefined), wait.until - Date.now());
     return () => window.clearTimeout(timer);
   }, [wait, mark, state]);
+  // A sign-in link the app received ended here (`useAppLinks`). The result is read once: the
+  // history entry drops it, so a reload or Back does not show it again.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs once per navigation
+  useEffect(() => {
+    const linked = route.state as LinkedState | null;
+    if (linked?.linked === "signed-in") {
+      setWait(undefined);
+      setProblem(undefined);
+      setNotice("Signed in.");
+    } else if (linked?.linked === "problem") {
+      setProblem(linked.message);
+    } else {
+      return;
+    }
+    navigate(`${route.pathname}${route.search}`, { replace: true });
+  }, [route.key]);
   const start = useMutation({
-    mutationFn: () => startSignIn(server.id),
-    onMutate: () => setNotice(undefined),
-    onSuccess: (started) => {
+    mutationFn: async () => {
+      // The app's own value for this sign-in: the browser hands the code back with it.
+      const linkState = isNative() ? newLinkState() : undefined;
+      return { started: await startSignIn(server.id, linkState), linkState };
+    },
+    onMutate: () => {
+      setNotice(undefined);
+      setProblem(undefined);
+    },
+    onSuccess: ({ started, linkState }) => {
+      const origin = serverUrl();
+      if (linkState && origin !== undefined) {
+        rememberSignIn({ server: server.id, state: linkState, origin });
+      }
       if (isNative()) {
         setWait({ until: Date.now() + SIGN_IN_WAIT_MS, mark });
         setNotice(
-          "Finish signing in in your browser, then enter the code it shows here. This page also updates by itself."
+          "Finish signing in in your browser. When you are done there, Copilot opens again and finishes by itself; if it does not, enter the code the browser shows."
         );
       }
       openSignIn(started.authorizationUrl);
@@ -710,10 +746,11 @@ function SignIn({ server }: { server: ToolServerResponse }) {
   });
   const confirm = useSubmit(
     confirmSchema,
-    ({ code }) => confirmSignIn(server.id, code),
+    ({ code }) => confirmOnce(server.id, code),
     (saved) => {
       store(saved);
       setWait(undefined);
+      setProblem(undefined);
       setNotice("Signed in.");
     }
   );
@@ -763,11 +800,12 @@ function SignIn({ server }: { server: ToolServerResponse }) {
           onSubmit={(event) => {
             event.preventDefault();
             setNotice(undefined);
+            setProblem(undefined);
             const data = new FormData(event.currentTarget);
             void confirm.submit({ code: text(data, "code") });
           }}
         >
-          <FormAlert>{confirm.alert}</FormAlert>
+          <FormAlert>{confirm.alert ?? problem}</FormAlert>
           <TextField
             label="Code from the browser"
             name="code"

@@ -1,0 +1,389 @@
+// The native apps' sign-in link (`copilot://oauth/done`): how it is built and read, the sign-ins
+// an app waits for (wrong server, expired, replayed, forged), one confirmation at a time when the
+// link and the typed code race, the done page's native branch, and the start request's body.
+
+import type { ToolServerResponse } from "@copilot/contracts";
+import { afterEach, beforeEach, describe, expect, test } from "@rstest/core";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { ApiError, resetTransport, setTransport } from "@web/api/client";
+import { startSignIn } from "@web/api/routes/tool-servers";
+import { clearToken, setToken } from "@web/auth/token";
+import SignInDonePage from "@web/routes/oauth-done/page";
+import path from "@web/routes/path";
+import {
+  appLink,
+  claimSignIn,
+  confirmOnce,
+  finishLink,
+  firstOpen,
+  forgetSignIn,
+  newLinkState,
+  PENDING_MS,
+  parseAppLink,
+  rememberSignIn,
+} from "@web/routes/settings/tool-server/app-link";
+import { linkStateParam } from "@web/routes/settings/tool-server/sign-in";
+import { renderToString } from "react-dom/server";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+
+const ID = "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708100";
+const OTHER = "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708101";
+const STATE = "bmF0aXZlLWFwcC1zdGF0ZS0x";
+const ORIGIN = "http://192.168.1.10:3000";
+const CODE = "BCDF-GHJK";
+const NOW = Date.parse("2026-11-29T10:00:00Z");
+
+const LINK = `copilot://oauth/done?server=${ID}&state=${STATE}#${CODE}`;
+
+/** A Map-backed storage, as `localStorage` or `sessionStorage`. */
+function storage(): Storage {
+  const items = new Map<string, string>();
+  return {
+    get length() {
+      return items.size;
+    },
+    clear: () => items.clear(),
+    key: (index: number) => [...items.keys()][index] ?? null,
+    getItem: (key: string) => items.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      items.set(key, value);
+    },
+    removeItem: (key: string) => {
+      items.delete(key);
+    },
+  };
+}
+
+function install(name: "localStorage" | "sessionStorage"): void {
+  Object.defineProperty(globalThis, name, { configurable: true, value: storage() });
+}
+
+const signedIn = {
+  id: ID,
+  name: "Docs",
+  oauth: { state: "signed_in" },
+} as unknown as ToolServerResponse;
+
+/** A confirmation endpoint that records each code and answers when told to. */
+function endpoint() {
+  const sent: string[] = [];
+  const waiting: { resolve: (server: ToolServerResponse) => void; reject: (e: unknown) => void }[] =
+    [];
+  const send = (server: string, code: string) => {
+    sent.push(`${server} ${code}`);
+    return new Promise<ToolServerResponse>((resolve, reject) => {
+      waiting.push({ resolve, reject });
+    });
+  };
+  return { sent, waiting, send };
+}
+
+beforeEach(() => {
+  install("localStorage");
+  install("sessionStorage");
+});
+
+afterEach(() => {
+  clearToken();
+  resetTransport();
+  Reflect.deleteProperty(globalThis, "localStorage");
+  Reflect.deleteProperty(globalThis, "sessionStorage");
+});
+
+describe("the link", () => {
+  test("carries the server, the app's state, and the code in the fragment", () => {
+    expect(appLink(ID, STATE, CODE)).toBe(LINK);
+    expect(parseAppLink(LINK)).toEqual({ server: ID, state: STATE, code: CODE });
+    // Schemes and hosts compare without case; codes are typed in any case.
+    expect(parseAppLink(LINK.replace("copilot://oauth", "Copilot://OAuth"))?.server).toBe(ID);
+    expect(parseAppLink(LINK.replace(CODE, "bcdf-ghjk"))?.code).toBe(CODE);
+    expect(parseAppLink(`copilot://oauth/done?state=${STATE}&server=${ID}#${CODE}`)).not.toBeNull();
+  });
+
+  test("anything else is malformed", () => {
+    for (const value of [
+      "",
+      "copilot://",
+      `copilot://oauth/done?server=${ID}&state=${STATE}`,
+      `copilot://oauth/done#${CODE}`,
+      `copilot://oauth/done#${CODE}?server=${ID}&state=${STATE}`,
+      `copilot://evil/done?server=${ID}&state=${STATE}#${CODE}`,
+      `copilot://oauth/done/x?server=${ID}&state=${STATE}#${CODE}`,
+      `copilot://oauth/done?server=${ID}&state=${STATE}&code=${CODE}#${CODE}`,
+      `copilot://oauth/done?server=${ID}&server=${OTHER}&state=${STATE}#${CODE}`,
+      `copilot://oauth/done?server=../settings&state=${STATE}#${CODE}`,
+      `copilot://oauth/done?server=${ID}&state=short#${CODE}`,
+      `copilot://oauth/done?server=${ID}&state=${STATE}%3D#${CODE}`,
+      `copilot://oauth/done?server=${ID}&state=${STATE}#<script>`,
+      `copilot://oauth/done?server=${ID}&state=${STATE}#%E0%A4%A`,
+      `https://oauth/done?server=${ID}&state=${STATE}#${CODE}`,
+      `javascript://oauth/done?server=${ID}&state=${STATE}#${CODE}`,
+      `${LINK}${"x".repeat(600)}`,
+    ]) {
+      expect(parseAppLink(value)).toBeNull();
+    }
+  });
+
+  test("link states are 16 random bytes in base64url, as the server takes them", () => {
+    const first = newLinkState();
+    expect(first).toMatch(/^[A-Za-z0-9_-]{22}$/);
+    expect(newLinkState()).not.toBe(first);
+    const max = {
+      getRandomValues: <T extends ArrayBufferView>(bytes: T) => {
+        new Uint8Array(bytes.buffer).fill(255);
+        return bytes;
+      },
+    } as Pick<Crypto, "getRandomValues">;
+    expect(newLinkState(max)).toBe("_____________________w");
+    expect(linkStateParam(first)).toBe(first);
+    expect(linkStateParam("short")).toBeNull();
+    expect(linkStateParam(null)).toBeNull();
+  });
+});
+
+describe("the sign-ins an app waits for", () => {
+  test("a link that matches one is acted on once", () => {
+    rememberSignIn({ server: ID, state: STATE, origin: ORIGIN }, NOW);
+    expect(claimSignIn(LINK, ORIGIN, NOW + 1_000)).toEqual({
+      ok: true,
+      link: { server: ID, state: STATE, code: CODE },
+    });
+    // Replayed: the sign-in is used up.
+    expect(claimSignIn(LINK, ORIGIN, NOW + 2_000)).toEqual({ ok: false, reason: "unknown" });
+  });
+
+  test("a link for a server this app is not waiting for does nothing", () => {
+    rememberSignIn({ server: ID, state: STATE, origin: ORIGIN }, NOW);
+    const other = appLink(OTHER, STATE, CODE);
+    expect(claimSignIn(other, ORIGIN, NOW)).toEqual({ ok: false, reason: "unknown" });
+    // The real one still works.
+    expect(claimSignIn(LINK, ORIGIN, NOW).ok).toBe(true);
+  });
+
+  test("a forged state or another Copilot server leaves the waiting sign-in alone", () => {
+    rememberSignIn({ server: ID, state: STATE, origin: ORIGIN }, NOW);
+    const forged = appLink(ID, "Zm9yZ2VkLWxpbmstc3RhdGUtMQ", CODE);
+    expect(claimSignIn(forged, ORIGIN, NOW)).toEqual({ ok: false, reason: "mismatch" });
+    expect(claimSignIn(LINK, "https://other.example.com", NOW)).toEqual({
+      ok: false,
+      reason: "mismatch",
+    });
+    expect(claimSignIn(LINK, undefined, NOW)).toEqual({ ok: false, reason: "mismatch" });
+    expect(claimSignIn(LINK, ORIGIN, NOW).ok).toBe(true);
+  });
+
+  test("a sign-in waits 20 minutes; a later link says it came too late, once", () => {
+    rememberSignIn({ server: ID, state: STATE, origin: ORIGIN }, NOW);
+    expect(PENDING_MS).toBe(20 * 60 * 1000);
+    const late = NOW + PENDING_MS;
+    expect(claimSignIn(LINK, ORIGIN, late)).toEqual({ ok: false, reason: "expired" });
+    expect(claimSignIn(LINK, ORIGIN, late)).toEqual({ ok: false, reason: "unknown" });
+  });
+
+  test("a malformed link never touches the waiting sign-ins", () => {
+    rememberSignIn({ server: ID, state: STATE, origin: ORIGIN }, NOW);
+    expect(claimSignIn("copilot://oauth/done", ORIGIN, NOW)).toEqual({
+      ok: false,
+      reason: "malformed",
+    });
+    expect(claimSignIn(LINK, ORIGIN, NOW).ok).toBe(true);
+  });
+
+  test("a new sign-in of a server replaces the old one, and a finished one is forgotten", () => {
+    rememberSignIn({ server: ID, state: STATE, origin: ORIGIN }, NOW);
+    const next = "bmV3ZXItbGluay1zdGF0ZS0y";
+    rememberSignIn({ server: ID.toUpperCase(), state: next, origin: ORIGIN }, NOW + 1);
+    expect(claimSignIn(LINK, ORIGIN, NOW + 2)).toEqual({ ok: false, reason: "mismatch" });
+    rememberSignIn({ server: OTHER, state: STATE, origin: ORIGIN }, NOW + 3);
+    forgetSignIn(OTHER, NOW + 4);
+    expect(claimSignIn(appLink(OTHER, STATE, CODE), ORIGIN, NOW + 5).ok).toBe(false);
+    expect(claimSignIn(appLink(ID, next, CODE), ORIGIN, NOW + 6).ok).toBe(true);
+  });
+
+  test("garbage in storage reads as nothing waiting", () => {
+    globalThis.localStorage.setItem("copilot.sign-in.pending", "{not json");
+    expect(claimSignIn(LINK, ORIGIN, NOW)).toEqual({ ok: false, reason: "unknown" });
+    globalThis.localStorage.setItem(
+      "copilot.sign-in.pending",
+      JSON.stringify([{ server: ID, state: 1 }, null, "x"])
+    );
+    expect(claimSignIn(LINK, ORIGIN, NOW)).toEqual({ ok: false, reason: "unknown" });
+  });
+});
+
+describe("the link and the typed code", () => {
+  test("the link alone finishes the sign-in with the owner's session", async () => {
+    rememberSignIn({ server: ID, state: STATE, origin: ORIGIN }, NOW);
+    const confirm = endpoint();
+    const finishing = finishLink(LINK, ORIGIN, confirm.send, NOW);
+    expect(confirm.sent).toEqual([`${ID} ${CODE}`]);
+    confirm.waiting[0]?.resolve(signedIn);
+    expect(await finishing).toEqual({ kind: "signed-in", server: signedIn });
+    // The same link again does nothing.
+    expect(await finishLink(LINK, ORIGIN, confirm.send, NOW)).toEqual({
+      kind: "ignored",
+      reason: "unknown",
+    });
+    expect(confirm.sent).toHaveLength(1);
+  });
+
+  test("the typed code alone finishes it, and a link that arrives later is ignored", async () => {
+    rememberSignIn({ server: ID, state: STATE, origin: ORIGIN }, NOW);
+    const confirm = endpoint();
+    const typed = confirmOnce(ID, "bcdf ghjk", confirm.send);
+    confirm.waiting[0]?.resolve(signedIn);
+    expect(await typed).toBe(signedIn);
+    expect(await finishLink(LINK, ORIGIN, confirm.send, NOW)).toEqual({
+      kind: "ignored",
+      reason: "unknown",
+    });
+    expect(confirm.sent).toEqual([`${ID} bcdf ghjk`]);
+  });
+
+  test("when both arrive at once, one code is sent and both see the result", async () => {
+    rememberSignIn({ server: ID, state: STATE, origin: ORIGIN }, NOW);
+    const confirm = endpoint();
+    const linked = finishLink(LINK, ORIGIN, confirm.send, NOW);
+    const typed = confirmOnce(ID, CODE, confirm.send);
+    confirm.waiting[0]?.resolve(signedIn);
+    expect(await linked).toEqual({ kind: "signed-in", server: signedIn });
+    expect(await typed).toBe(signedIn);
+    expect(confirm.sent).toEqual([`${ID} ${CODE}`]);
+  });
+
+  test("a mistyped code sent first does not keep the link from finishing", async () => {
+    rememberSignIn({ server: ID, state: STATE, origin: ORIGIN }, NOW);
+    const confirm = endpoint();
+    const typed = confirmOnce(ID, "BCDF-GHJL", confirm.send);
+    const linked = finishLink(LINK, ORIGIN, confirm.send, NOW);
+    const wrong = new ApiError(400, {
+      error: "That code does not match the one the browser showed.",
+      code: "VALIDATION_ERROR",
+      field: "code",
+    });
+    confirm.waiting[0]?.reject(wrong);
+    await expect(typed).rejects.toBe(wrong);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(confirm.sent).toEqual([`${ID} BCDF-GHJL`, `${ID} ${CODE}`]);
+    confirm.waiting[1]?.resolve(signedIn);
+    expect(await linked).toEqual({ kind: "signed-in", server: signedIn });
+  });
+
+  test("a refused link reports the server's error for the server's page", async () => {
+    rememberSignIn({ server: ID, state: STATE, origin: ORIGIN }, NOW);
+    const confirm = endpoint();
+    const linked = finishLink(LINK, ORIGIN, confirm.send, NOW);
+    const gone = new ApiError(400, {
+      error: "No sign-in of this server is waiting for a code. Start it again with Sign in.",
+      code: "VALIDATION_ERROR",
+      field: "code",
+    });
+    confirm.waiting[0]?.reject(gone);
+    expect(await linked).toEqual({ kind: "failed", server: ID, error: gone });
+  });
+
+  test("a link that came too late asks for the code on the server's page", async () => {
+    rememberSignIn({ server: ID, state: STATE, origin: ORIGIN }, NOW);
+    const confirm = endpoint();
+    expect(await finishLink(LINK, ORIGIN, confirm.send, NOW + PENDING_MS + 1)).toEqual({
+      kind: "expired",
+      server: ID,
+    });
+    expect(confirm.sent).toEqual([]);
+  });
+});
+
+describe("the done page", () => {
+  const page = (entry: string) =>
+    renderToString(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter initialEntries={[entry]}>
+          <Routes>
+            <Route path={path.oauthDone} element={<SignInDonePage />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+  const native = `${path.oauthDone}?result=confirm&server=${ID}&link=${STATE}#${CODE}`;
+
+  test("hands a native sign-in back to the app and always shows the code to copy", () => {
+    const html = page(native);
+    expect(html).toContain("Back to the Copilot app");
+    expect(html).toContain("Open Copilot");
+    expect(html).toContain(`href="copilot://oauth/done?server=${ID}&amp;state=${STATE}#${CODE}"`);
+    expect(html).toContain(CODE);
+    expect(html).toContain("Copy code");
+    // Not the web app in the system browser.
+    expect(html).not.toContain("Open the tool server");
+  });
+
+  test("never sends the code itself on the native branch, even in a signed-in browser", () => {
+    setToken("token");
+    const html = page(native);
+    expect(html).not.toContain("Finishing the sign-in");
+    expect(html).toContain("Open Copilot");
+    expect(html).toContain(CODE);
+  });
+
+  test("a web sign-in, or a link value that is not one, keeps the web page", () => {
+    for (const entry of [
+      `${path.oauthDone}?result=confirm&server=${ID}#${CODE}`,
+      `${path.oauthDone}?result=confirm&server=${ID}&link=short#${CODE}`,
+      `${path.oauthDone}?result=confirm&server=${ID}&link=${STATE}%22%3E#${CODE}`,
+    ]) {
+      const html = page(entry);
+      expect(html).not.toContain("Open Copilot");
+      expect(html).not.toContain("copilot://");
+      expect(html).toContain("Finish signing in");
+      expect(html).toContain("Copy code");
+      expect(html).toContain("Open the tool server");
+    }
+  });
+
+  test("a native sign-in that did not come back has no link", () => {
+    for (const result of ["denied", "expired", "failed"]) {
+      const html = page(`${path.oauthDone}?result=${result}&server=${ID}&link=${STATE}`);
+      expect(html).not.toContain("Open Copilot");
+      expect(html).not.toContain("Copy code");
+    }
+  });
+
+  test("tries to open the app once per sign-in in a tab", () => {
+    expect(firstOpen(STATE)).toBe(true);
+    expect(firstOpen(STATE)).toBe(false);
+    expect(firstOpen("bmV3ZXItbGluay1zdGF0ZS0y")).toBe(true);
+    Reflect.deleteProperty(globalThis, "sessionStorage");
+    expect(firstOpen("dGhpcmQtbGluay1zdGF0ZS0z")).toBe(false);
+  });
+});
+
+describe("starting a sign-in", () => {
+  test("the apps send their link state; the web app sends no body", async () => {
+    const bodies: (BodyInit | null | undefined)[] = [];
+    const types: (string | null)[] = [];
+    setTransport({
+      server: () => "",
+      token: () => "token",
+      fetch: async (_input, init) => {
+        bodies.push(init?.body);
+        types.push(new Headers(init?.headers).get("Content-Type"));
+        return new Response(
+          JSON.stringify({
+            data: {
+              authorizationUrl: "https://auth.example.com/authorize",
+              expiresAt: "2026-11-29T10:10:00Z",
+            },
+          }),
+          { headers: { "Content-Type": "application/json" } }
+        );
+      },
+    });
+    await startSignIn(ID, STATE);
+    await startSignIn(ID);
+    expect(bodies[0]).toBe(JSON.stringify({ linkState: STATE }));
+    expect(types[0]).toBe("application/json");
+    expect(bodies[1]).toBeUndefined();
+    expect(types[1]).toBeNull();
+  });
+});

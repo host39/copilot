@@ -105,3 +105,42 @@ test("a phone signs in, chats, approves a tool call, and closes dialogs with bac
   await expect(drawer).not.toBeVisible();
   await expect(page.getByRole("heading", { name: "New Chat" })).toBeVisible();
 });
+
+// The page a native app's tool server sign-in returns to, in the phone's browser: it offers the
+// code to the app in a `copilot://` link and always shows it with a copy button. Its one
+// automatic try to open the app must leave the page in place where no app takes the link (this
+// browser has none), so the code stays readable.
+test("the page a native sign-in returns to offers the app link and the code to copy", async ({
+  context,
+  page,
+}) => {
+  const base = new URL(process.env.E2E_BASE_URL ?? "");
+  await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: base.origin });
+  const server = "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708100";
+  const state = "ZTJlLW5hdGl2ZS1saW5rLXN0YXRl";
+  const done = `/oauth/done?result=confirm&server=${server}&link=${state}#BCDF-GHJK`;
+  await page.goto(done);
+  await expect(page.getByRole("heading", { name: "Back to the Copilot app" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open Copilot" })).toHaveAttribute(
+    "href",
+    `copilot://oauth/done?server=${server}&state=${state}#BCDF-GHJK`
+  );
+  await expect(page.getByText("BCDF-GHJK")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Open the tool server" })).toHaveCount(0);
+  await expect(page).toHaveURL(/\/oauth\/done\?/);
+  await fitsTheScreen(page);
+
+  // The same page once its one try is spent (as after a reload or Back): the code copies. The
+  // try's navigation to a scheme nobody handles stays pending in the test browser and holds
+  // Playwright's input there, so this half starts on a fresh page that has already tried.
+  const again = await context.newPage();
+  await again.addInitScript(
+    (key) => sessionStorage.setItem(key, "1"),
+    `copilot.sign-in.opened.${state}`
+  );
+  await again.goto(done);
+  await expect(again.getByText("BCDF-GHJK")).toBeVisible();
+  await again.getByRole("button", { name: "Copy code" }).tap();
+  await expect(again.getByRole("button", { name: "Copied" })).toBeVisible();
+  expect(await again.evaluate(() => navigator.clipboard.readText())).toBe("BCDF-GHJK");
+});

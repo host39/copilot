@@ -7,6 +7,7 @@ import {
   type CreateToolServerRequest,
   capabilitiesBodySchema,
   type OAuthConfirmRequest,
+  type OAuthStartRequest,
   type OAuthStartResponse,
   oauthStartBodySchema,
   type ToolServerResponse,
@@ -76,11 +77,18 @@ export async function reviewToolServer(serverId: string): Promise<ToolServerResp
 
 /**
  * `POST /tool-servers/{id}/oauth/start`: the authorization URL to open in the browser. The
- * sign-in comes back to the server, which then sends the browser to `/oauth/done`.
+ * sign-in comes back to the server, which then sends the browser to `/oauth/done`. The native
+ * apps pass their `linkState`, so that page also hands the code back to them in a `copilot://`
+ * link; the web app sends no body.
  */
-export async function startSignIn(serverId: string): Promise<OAuthStartResponse> {
-  return (await apiFetch(API.toolServerSignIn(serverId), oauthStartBodySchema, { method: "POST" }))
-    .data;
+export async function startSignIn(
+  serverId: string,
+  linkState?: string
+): Promise<OAuthStartResponse> {
+  const body: OAuthStartRequest | undefined = linkState ? { linkState } : undefined;
+  return (
+    await apiFetch(API.toolServerSignIn(serverId), oauthStartBodySchema, { method: "POST", body })
+  ).data;
 }
 
 /**

@@ -2,6 +2,7 @@ import { type Shell, ShellContext } from "@web/components/Layout/Shell";
 import { ShortcutsDialog } from "@web/components/Layout/ShortcutsDialog";
 import { Sidebar } from "@web/components/Sidebar/Sidebar";
 import { PageLoading } from "@web/components/Suspense/PageLoading";
+import { useAppLinks } from "@web/hooks/useAppLinks";
 import { useEventStream } from "@web/hooks/useEvents";
 import { useBackButton, useHomeBeneath, useShortcuts } from "@web/hooks/usePlatform";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
@@ -12,12 +13,13 @@ import { Outlet, useLocation } from "react-router-dom";
  * The signed-in layout: a sidebar beside the screen on wide windows, and a drawer behind a menu
  * button on phones (a modal `<dialog>`, so Escape, focus, and the inert page come from the
  * browser). A page with its own top bar (`useOwnHeader`) replaces the phone header's row. The
- * shell reads the user's live events (`useEventStream`), so lists and dots stay current, and owns
- * the platform behavior: desktop shortcuts (Ctrl+/ lists them), the Android back button, and the
- * chat list beneath a deep link on phones.
+ * shell reads the user's live events (`useEventStream`), so lists and dots stay current, takes the
+ * native apps' sign-in links (`useAppLinks`), and owns the platform behavior: desktop shortcuts
+ * (Ctrl+/ lists them), the Android back button, and the chat list beneath a deep link on phones.
  */
 export function AppShell() {
   useEventStream();
+  useAppLinks();
   const [shortcuts, setShortcuts] = useState(false);
   useShortcuts(() => setShortcuts(true));
   useBackButton();
