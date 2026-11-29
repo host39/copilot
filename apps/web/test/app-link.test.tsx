@@ -2,12 +2,14 @@
 // an app waits for (wrong server, expired, replayed, forged), one confirmation at a time when the
 // link and the typed code race, the done page's native branch, and the start request's body.
 
-import type { ToolServerResponse } from "@copilot/contracts";
+import type { ToolServerResponse, UserResponse } from "@copilot/contracts";
 import { afterEach, beforeEach, describe, expect, test } from "@rstest/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ApiError, resetTransport, setTransport } from "@web/api/client";
+import { keys } from "@web/api/routes/keys";
 import { startSignIn } from "@web/api/routes/tool-servers";
 import { clearToken, setToken } from "@web/auth/token";
+import { saveServerUrl, serverUrl } from "@web/config";
 import SignInDonePage from "@web/routes/oauth-done/page";
 import { checkOwner, doneView } from "@web/routes/oauth-done/view";
 import path from "@web/routes/path";
@@ -21,8 +23,10 @@ import {
   newLinkState,
   PENDING_MS,
   parseAppLink,
+  pendingUntil,
   rememberSignIn,
 } from "@web/routes/settings/tool-server/app-link";
+import ToolServerPage from "@web/routes/settings/tool-server/page";
 import { doneMessage, linkStateParam } from "@web/routes/settings/tool-server/sign-in";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
@@ -439,6 +443,105 @@ describe("the done page", () => {
     expect(firstOpen("bmV3ZXItbGluay1zdGF0ZS0y")).toBe(true);
     Reflect.deleteProperty(globalThis, "sessionStorage");
     expect(firstOpen("dGhpcmQtbGluay1zdGF0ZS0z")).toBe(false);
+  });
+});
+
+describe("the sign-in panel in the apps", () => {
+  const user: UserResponse = {
+    id: "0195d6a4-1b2c-7d3e-8f40-123456789abc",
+    username: "ada",
+    displayName: "Ada",
+    role: "user",
+    disabled: false,
+    createdAt: "2026-11-26T10:00:00Z",
+    updatedAt: "2026-11-26T10:00:00Z",
+  };
+  const oauthServer = {
+    id: ID,
+    name: "Docs",
+    slug: "docs",
+    transport: "http",
+    url: "https://mcp.example.com/mcp",
+    stdio: null,
+    approval: "ask",
+    toolModes: {},
+    enabled: true,
+    credentials: "none",
+    authMode: "oauth",
+    oauth: {
+      state: "needs_sign_in",
+      clientId: null,
+      clientSecret: "none",
+      expiresAt: null,
+      redirectUri: null,
+    },
+    protocolVersion: null,
+    tools: null,
+    toolsFetchedAt: null,
+    reviewRequired: false,
+    createdAt: "2026-11-26T10:00:00Z",
+    updatedAt: "2026-11-26T10:00:00Z",
+  } as unknown as ToolServerResponse;
+
+  /** The server's page, opened afresh: as after the app was ended or the page left. */
+  const panel = () => {
+    const client = new QueryClient();
+    setToken("token");
+    client.setQueryData(["auth", "me", "token"], user);
+    client.setQueryData(keys.toolServer(ID), oauthServer);
+    return renderToString(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={[`/settings/tools/${ID}`]}>
+          <Routes>
+            <Route path={path.toolServer} element={<ToolServerPage />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+  };
+
+  beforeEach(() => {
+    Object.defineProperty(globalThis, "isTauri", { value: true, configurable: true });
+    saveServerUrl(ORIGIN);
+  });
+
+  afterEach(() => {
+    Reflect.deleteProperty(globalThis, "isTauri");
+  });
+
+  test("a stored sign-in keeps the code field on a page opened again", () => {
+    const origin = serverUrl();
+    expect(origin).toBeDefined();
+    expect(panel()).not.toContain('name="code"');
+    rememberSignIn({ server: ID, state: STATE, origin: origin ?? "" });
+    const html = panel();
+    expect(html).toContain("Code from the browser");
+    expect(html).toContain('name="code"');
+    expect(html).toContain("Finish sign-in");
+  });
+
+  test("the field lasts as long as the stored sign-in, for this server and Copilot server", () => {
+    const origin = serverUrl() ?? "";
+    rememberSignIn({ server: ID, state: STATE, origin }, NOW);
+    expect(pendingUntil(ID, origin, NOW)).toBe(NOW + PENDING_MS);
+    expect(pendingUntil(ID.toUpperCase(), origin, NOW + PENDING_MS - 1)).toBe(NOW + PENDING_MS);
+    expect(pendingUntil(ID, origin, NOW + PENDING_MS)).toBeUndefined();
+    expect(pendingUntil(OTHER, origin, NOW)).toBeUndefined();
+    expect(pendingUntil(ID, "http://192.168.1.11:3000", NOW)).toBeUndefined();
+    expect(pendingUntil(ID, undefined, NOW)).toBeUndefined();
+    // Stored 20 minutes ago: the page no longer asks.
+    expect(panel()).not.toContain('name="code"');
+    rememberSignIn({ server: OTHER, state: STATE, origin });
+    expect(panel()).not.toContain('name="code"');
+    rememberSignIn({ server: ID, state: STATE, origin: "http://192.168.1.11:3000" });
+    expect(panel()).not.toContain('name="code"');
+  });
+
+  test("a finished sign-in takes the field with it", () => {
+    rememberSignIn({ server: ID, state: STATE, origin: serverUrl() ?? "" });
+    expect(panel()).toContain('name="code"');
+    forgetSignIn(ID);
+    expect(panel()).not.toContain('name="code"');
   });
 });
 

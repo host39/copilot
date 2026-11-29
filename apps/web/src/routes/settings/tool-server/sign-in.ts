@@ -5,9 +5,6 @@
 import type { SignInState, ToolServerResponse } from "@copilot/contracts";
 import type { BadgeTone } from "@web/components/Badge/Badge";
 
-/** How long a started sign-in may take (the server forgets it after 10 minutes). */
-export const SIGN_IN_WAIT_MS = 10 * 60 * 1000;
-
 /** How often a native app checks whether the sign-in in the system browser finished. */
 export const SIGN_IN_POLL_MS = 3_000;
 

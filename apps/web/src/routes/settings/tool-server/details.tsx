@@ -44,6 +44,8 @@ import {
   confirmOnce,
   type LinkedState,
   newLinkState,
+  PENDING_MS,
+  pendingUntil,
   rememberSignIn,
 } from "@web/routes/settings/tool-server/app-link";
 import {
@@ -64,7 +66,6 @@ import {
 import {
   openSignIn,
   SIGN_IN_POLL_MS,
-  SIGN_IN_WAIT_MS,
   signInBadge,
   signInMark,
 } from "@web/routes/settings/tool-server/sign-in";
@@ -675,6 +676,10 @@ type Wait = { until: number; mark: string };
  * finishes it), Sign out, and an optional pre-registered client with the redirect URI to register
  * for it. Sign in stays available while a sign-in is pending, so a refused or abandoned one can
  * be started again at once.
+ *
+ * The code field shows while the app waits for a sign-in it stored (`pendingUntil`, 20 minutes,
+ * across an ended app or a page left and opened again), while this page waits for one, and when
+ * the URL asks for it (`?code`).
  */
 function SignIn({ server }: { server: ToolServerResponse }) {
   const store = useStore();
@@ -683,9 +688,15 @@ function SignIn({ server }: { server: ToolServerResponse }) {
   const navigate = useNavigate();
   const [notice, setNotice] = useState<string>();
   const [problem, setProblem] = useState<string>();
-  const [wait, setWait] = useState<Wait>();
   const state = server.oauth?.state ?? "needs_sign_in";
   const mark = signInMark(server);
+  // A sign-in this app stored, read again whenever it may have changed.
+  const [pending, setPending] = useState(() => pendingUntil(server.id, serverUrl()));
+  const recheck = () => setPending(pendingUntil(server.id, serverUrl()));
+  // A stored sign-in picks the wait up again: the page left, or the app ended, while it ran.
+  const [wait, setWait] = useState<Wait | undefined>(() =>
+    pending === undefined ? undefined : { until: pending, mark }
+  );
   const waiting = wait !== undefined;
   useQuery({
     queryKey: keys.toolServer(server.id),
@@ -704,11 +715,20 @@ function SignIn({ server }: { server: ToolServerResponse }) {
     const timer = window.setTimeout(() => setWait(undefined), wait.until - Date.now());
     return () => window.clearTimeout(timer);
   }, [wait, mark, state]);
+  // The stored sign-in ends at its expiry; the field goes with it.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: recheck reads the same server
+  useEffect(() => {
+    if (pending === undefined) return;
+    const timer = window.setTimeout(recheck, pending - Date.now());
+    return () => window.clearTimeout(timer);
+  }, [pending]);
   // A sign-in link the app received ended here (`useAppLinks`). The result is read once: the
   // history entry drops it, so a reload or Back does not show it again.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs once per navigation
   useEffect(() => {
     const linked = route.state as LinkedState | null;
+    // The link used the stored sign-in up.
+    if (linked) recheck();
     if (linked?.linked === "signed-in") {
       setWait(undefined);
       setProblem(undefined);
@@ -734,9 +754,10 @@ function SignIn({ server }: { server: ToolServerResponse }) {
       const origin = serverUrl();
       if (linkState && origin !== undefined) {
         rememberSignIn({ server: server.id, state: linkState, origin });
+        recheck();
       }
       if (isNative()) {
-        setWait({ until: Date.now() + SIGN_IN_WAIT_MS, mark });
+        setWait({ until: Date.now() + PENDING_MS, mark });
         setNotice(
           "Finish signing in in your browser. When you are done there, Copilot opens again and finishes by itself; if it does not, enter the code the browser shows."
         );
@@ -750,6 +771,8 @@ function SignIn({ server }: { server: ToolServerResponse }) {
     (saved) => {
       store(saved);
       setWait(undefined);
+      // `confirmOnce` forgot the stored sign-in.
+      recheck();
       setProblem(undefined);
       setNotice("Signed in.");
     }
@@ -793,7 +816,7 @@ function SignIn({ server }: { server: ToolServerResponse }) {
           {state === "signed_in" ? "Sign in again" : "Sign in"}
         </Button>
       </div>
-      {waiting || params.has("code") ? (
+      {waiting || pending !== undefined || params.has("code") ? (
         <form
           noValidate
           className="space-y-4"

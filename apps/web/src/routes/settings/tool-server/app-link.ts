@@ -140,6 +140,21 @@ export function rememberSignIn(
   save([...others, { ...started, server, expiresAt: now + PENDING_MS }]);
 }
 
+/**
+ * Until when this app waits for a sign-in of `server` that it started on the Copilot server at
+ * `origin` (`rememberSignIn`), or `undefined` when it waits for none. The sign-in panel keeps the
+ * code field that long, also after the app was ended or the page left, since the code the
+ * browser shows works until then.
+ */
+export function pendingUntil(
+  server: string,
+  origin: string | undefined,
+  now = Date.now()
+): number | undefined {
+  const id = server.toLowerCase();
+  return pending(now).find((entry) => entry.server === id && entry.origin === origin)?.expiresAt;
+}
+
 /** Forgets the sign-in of `server`: it finished, so a later link for it is ignored. */
 export function forgetSignIn(server: string, now = Date.now()): void {
   const id = server.toLowerCase();
