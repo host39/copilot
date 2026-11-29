@@ -22,6 +22,7 @@ const SCHEMA_NAMES: Record<string, string> = {
   MessagePartDto: "messagePartSchema",
   OAuthClientInput: "oauthClientInputSchema",
   OAuthConfirmRequest: "oauthConfirmRequestSchema",
+  OAuthStartRequest: "oauthStartRequestSchema",
   OAuthStartResponse: "oauthStartResponseSchema",
   OAuthStatus: "oauthStatusSchema",
 };

@@ -53,6 +53,7 @@ import type { ModelResponse } from "@contracts/generated/ModelResponse";
 import type { MoveFileRequest } from "@contracts/generated/MoveFileRequest";
 import type { OAuthClientInput } from "@contracts/generated/OAuthClientInput";
 import type { OAuthConfirmRequest } from "@contracts/generated/OAuthConfirmRequest";
+import type { OAuthStartRequest } from "@contracts/generated/OAuthStartRequest";
 import type { OAuthStartResponse } from "@contracts/generated/OAuthStartResponse";
 import type { OAuthStatus } from "@contracts/generated/OAuthStatus";
 import type { OnAsk } from "@contracts/generated/OnAsk";
@@ -148,6 +149,7 @@ export type { ModelResponse } from "@contracts/generated/ModelResponse";
 export type { MoveFileRequest } from "@contracts/generated/MoveFileRequest";
 export type { OAuthClientInput } from "@contracts/generated/OAuthClientInput";
 export type { OAuthConfirmRequest } from "@contracts/generated/OAuthConfirmRequest";
+export type { OAuthStartRequest } from "@contracts/generated/OAuthStartRequest";
 export type { OAuthStartResponse } from "@contracts/generated/OAuthStartResponse";
 export type { OAuthStatus } from "@contracts/generated/OAuthStatus";
 export type { OnAsk } from "@contracts/generated/OnAsk";
@@ -561,6 +563,10 @@ export const oauthClientInputSchema = z.object({
   clientId: z.string(),
   clientSecret: z.string().optional(),
 }) satisfies z.ZodType<OAuthClientInput>;
+
+export const oauthStartRequestSchema = z.object({
+  linkState: z.string().optional(),
+}) satisfies z.ZodType<OAuthStartRequest>;
 
 export const oauthStartResponseSchema = z.object({
   authorizationUrl: z.string(),

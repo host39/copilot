@@ -26,16 +26,17 @@ use copilot_contracts::{
     CreatedBy, Credentials, Decision, DecisionScope, DecisionsRequest, DetailsResponse,
     ErrorResponse, FileResponse, FinishReason, HealthResponse, KeyState, ListResponse,
     MessagePartDto, MessageResponse, MessageStatus, ModelResponse, MoveFileRequest,
-    OAuthClientInput, OAuthConfirmRequest, OAuthStartResponse, OAuthStatus, OnAsk, PageResponse,
-    PartKind, Preset, ProjectDetailsResponse, ProjectListQuery, ProjectResponse, ProviderApi,
-    ProviderDetailsResponse, ProviderKind, ProviderResponse, ProviderUsage, ReadyResponse,
-    ReasoningLevel, RefreshResponse, Refusal, ResultContent, Role, RunStatus, ScheduleListQuery,
-    SchedulePreviewRequest, SchedulePreviewResponse, ScheduleResponse, ScheduleRunResponse,
-    SearchHitResponse, SearchQuery, SendMessageRequest, ServerTool, SettingsResponse, SignInState,
-    StdioInput, StdioPatch, StdioProgram, StreamQuery, ToolChanges, ToolMode, ToolOverride,
-    ToolServerResponse, ToolStatus, ToolTestResponse, Transport, UpdateChatRequest,
-    UpdateFileRequest, UpdateModelRequest, UpdateProjectRequest, UpdateProviderRequest,
-    UpdateScheduleRequest, UpdateSettingsRequest, UpdateToolServerRequest, Usage, UserEvent,
+    OAuthClientInput, OAuthConfirmRequest, OAuthStartRequest, OAuthStartResponse, OAuthStatus,
+    OnAsk, PageResponse, PartKind, Preset, ProjectDetailsResponse, ProjectListQuery,
+    ProjectResponse, ProviderApi, ProviderDetailsResponse, ProviderKind, ProviderResponse,
+    ProviderUsage, ReadyResponse, ReasoningLevel, RefreshResponse, Refusal, ResultContent, Role,
+    RunStatus, ScheduleListQuery, SchedulePreviewRequest, SchedulePreviewResponse,
+    ScheduleResponse, ScheduleRunResponse, SearchHitResponse, SearchQuery, SendMessageRequest,
+    ServerTool, SettingsResponse, SignInState, StdioInput, StdioPatch, StdioProgram, StreamQuery,
+    ToolChanges, ToolMode, ToolOverride, ToolServerResponse, ToolStatus, ToolTestResponse,
+    Transport, UpdateChatRequest, UpdateFileRequest, UpdateModelRequest, UpdateProjectRequest,
+    UpdateProviderRequest, UpdateScheduleRequest, UpdateSettingsRequest, UpdateToolServerRequest,
+    Usage, UserEvent,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -812,6 +813,15 @@ fn tool_servers(fixtures: &mut Fixtures) {
                 client_id: "public-client".to_owned(),
                 client_secret: None,
             },
+        ],
+    );
+    fixtures.types(
+        "OAuthStartRequest",
+        &[
+            OAuthStartRequest {
+                link_state: Some("bmF0aXZlLWFwcC1zdGF0ZS0x".to_owned()),
+            },
+            OAuthStartRequest::default(),
         ],
     );
     let start = OAuthStartResponse {

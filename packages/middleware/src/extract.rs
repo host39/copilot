@@ -1,7 +1,7 @@
 //! Request extractors that fail with the shared error body instead of axum's plain text.
 
 use axum::extract::rejection::JsonRejection;
-use axum::extract::{FromRequest, Request};
+use axum::extract::{FromRequest, OptionalFromRequest, Request};
 use axum::http::StatusCode;
 use copilot_contracts::ErrorResponse;
 use copilot_core::DomainError;
@@ -22,8 +22,25 @@ where
     type Rejection = HttpError;
 
     async fn from_request(request: Request, state: &S) -> Result<Self, Self::Rejection> {
-        match axum::Json::<T>::from_request(request, state).await {
+        match <axum::Json<T> as FromRequest<S>>::from_request(request, state).await {
             Ok(axum::Json(value)) => Ok(Self(value)),
+            Err(rejection) => Err(reject(&rejection)),
+        }
+    }
+}
+
+/// An optional JSON body (`Option<JsonBody<T>>`): `None` when the request has no `Content-Type`
+/// (no body), else parsed like [`JsonBody`].
+impl<S, T> OptionalFromRequest<S> for JsonBody<T>
+where
+    S: Send + Sync,
+    T: DeserializeOwned,
+{
+    type Rejection = HttpError;
+
+    async fn from_request(request: Request, state: &S) -> Result<Option<Self>, Self::Rejection> {
+        match <axum::Json<T> as OptionalFromRequest<S>>::from_request(request, state).await {
+            Ok(value) => Ok(value.map(|axum::Json(value)| Self(value))),
             Err(rejection) => Err(reject(&rejection)),
         }
     }
@@ -105,5 +122,48 @@ mod tests {
         let (status, body) = send("text/plain", "{}").await;
         assert_eq!(status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
         assert_eq!(body["code"], "UNSUPPORTED_MEDIA_TYPE");
+    }
+
+    async fn send_optional(content_type: Option<&str>, body: &'static str) -> (StatusCode, String) {
+        let app = Router::new().route(
+            "/",
+            post(|input: Option<JsonBody<Input>>| async move {
+                input.map_or_else(|| "none".to_owned(), |JsonBody(input)| input.title)
+            }),
+        );
+        let mut request = Request::builder().method("POST").uri("/");
+        if let Some(content_type) = content_type {
+            request = request.header("content-type", content_type);
+        }
+        let response = app
+            .oneshot(request.body(Body::from(body)).expect("request"))
+            .await
+            .expect("response");
+        let status = response.status();
+        let bytes = response
+            .into_body()
+            .collect()
+            .await
+            .expect("body")
+            .to_bytes();
+        (status, String::from_utf8_lossy(&bytes).into_owned())
+    }
+
+    #[tokio::test]
+    async fn an_optional_body_may_be_absent_but_not_wrong() {
+        assert_eq!(
+            send_optional(None, "").await,
+            (StatusCode::OK, "none".to_owned())
+        );
+        assert_eq!(
+            send_optional(Some("application/json"), r#"{"title":"Hello"}"#).await,
+            (StatusCode::OK, "Hello".to_owned())
+        );
+        let (status, body) = send_optional(Some("application/json"), "{}").await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert!(body.contains("VALIDATION_ERROR"), "{body}");
+        let (status, body) = send_optional(Some("text/plain"), "{}").await;
+        assert_eq!(status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
+        assert!(body.contains("UNSUPPORTED_MEDIA_TYPE"), "{body}");
     }
 }

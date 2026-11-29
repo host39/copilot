@@ -8,8 +8,9 @@
 //!   flow's own redirect URI (`{tag}` names its authorization server; the bare path belongs to
 //!   sign-ins with the client document). The browser is sent on to the web app's `/oauth/done`
 //!   page with a short result; when the code was exchanged, the confirmation code that finishes
-//!   the sign-in goes in the URL's fragment, which no server sees. The authorization server's
-//!   error text is never shown.
+//!   the sign-in goes in the URL's fragment, which no server sees, and a sign-in a native app
+//!   started adds the app's `link` value, so the page offers the code to the app in a
+//!   `copilot://` link too. The authorization server's error text is never shown.
 //! - `GET /api/oauth/client` is this install's Client ID Metadata Document, for authorization
 //!   servers that accept a URL as the client id (`https` `PUBLIC_URL` only).
 //!
@@ -53,7 +54,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         ("error" = Option<String>, Query, description = "The authorization server's error code")
     ),
     responses(
-        (status = SEE_OTHER, description = "To `<PUBLIC_URL>/oauth/done?result=confirm|denied|expired|failed&server=<id>`, with `#<confirmation code>` after `confirm`"),
+        (status = SEE_OTHER, description = "To `<PUBLIC_URL>/oauth/done?result=confirm|denied|expired|failed&server=<id>`, with `#<confirmation code>` after `confirm`, and `&link=<linkState>` after `confirm` when a native app started the sign-in"),
         (status = NOT_FOUND, description = "Sign-in is off (no `PUBLIC_URL`)", body = ErrorResponse)
     )
 )]
@@ -116,6 +117,7 @@ async fn finish(
             server_id: None,
             result: SignInResult::Expired,
             confirmation: None,
+            link: None,
         }
     } else {
         state.tools.complete(&callback).await
@@ -128,6 +130,10 @@ async fn finish(
         pairs.append_pair("result", outcome.result.as_str());
         if let Some(server) = outcome.server_id {
             pairs.append_pair("server", &server.to_string());
+        }
+        // The native branch: the page also offers the code to the app that started the sign-in.
+        if let Some(link) = &outcome.link {
+            pairs.append_pair("link", link.as_str());
         }
     }
     // Only the browser that came back gets the code: a fragment never reaches a server's logs.

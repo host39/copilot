@@ -1,0 +1,32 @@
+meta {
+  name: 09-39 Start Native Sign-In Unreachable
+  type: http
+  seq: 40
+}
+
+post {
+  url: {{baseUrl}}/api/tool-servers/{{confirmServerId}}/oauth/start
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "linkState": "YnJ1bm8tbmF0aXZlLWxpbmstc3RhdGU"
+  }
+}
+
+assert {
+  res.status: eq 502
+  res.body.code: eq OAUTH_FAILED
+}
+
+docs {
+  **Endpoint:** `POST /api/tool-servers/{id}/oauth/start` with `linkState`
+
+  **This test verifies:** a valid link state is accepted, and the sign-in goes on to discovery as a web sign-in does (which fails here, as the server's address does not resolve).
+}

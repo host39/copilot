@@ -7,7 +7,9 @@
 //! progress lives in `oauth_flows` ([`SignInFlow`]): the PKCE verifier and the issuer to check
 //! sealed, the `state` only as its SHA-256, so a database read never yields a usable `state`.
 //! After the callback, the flow holds the exchanged tokens ([`Held`]) until the owner confirms
-//! them with the code the returning browser was shown, stored only as its SHA-256.
+//! them with the code the returning browser was shown, stored only as its SHA-256. A sign-in a
+//! native app started also keeps the app's [`LinkState`], which the page the browser returns to
+//! hands back to the app in its `copilot://` link.
 
 use std::fmt;
 use std::str::FromStr;
@@ -179,6 +181,42 @@ impl Session {
     }
 }
 
+/// Shortest [`LinkState`]: 16 random bytes in base64url.
+const LINK_STATE_MIN_CHARS: usize = 22;
+/// Longest [`LinkState`].
+const LINK_STATE_MAX_CHARS: usize = 128;
+
+/// The value a native app (Linux, Android) starts a sign-in with: random, kept by the app, and
+/// handed back to it by the page the browser returns to, in the `copilot://oauth/done` link that
+/// carries the confirmation code. The app acts only on a link with a value it is waiting for,
+/// so a link it did not ask for never spends one of the code's tries. It is not a secret from
+/// the server (the code is what proves the browser came back), and it never authorizes anything:
+/// the app still confirms with its owner's session. Its presence marks a native sign-in.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct LinkState(String);
+
+impl LinkState {
+    /// Accepts 22 to 128 base64url characters (letters, digits, `-`, `_`).
+    pub fn parse(value: &str) -> DomainResult<Self> {
+        let valid = (LINK_STATE_MIN_CHARS..=LINK_STATE_MAX_CHARS).contains(&value.len())
+            && value
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_');
+        if valid {
+            Ok(Self(value.to_owned()))
+        } else {
+            Err(DomainError::validation(
+                "The app's sign-in state must be 22 to 128 letters, digits, hyphens, or underscores.",
+            )
+            .with_field("linkState"))
+        }
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
 /// A sign-in in progress (`oauth_flows`): bound to one user's server, used at most once, and
 /// gone after `SIGN_IN_FLOW_SECS`. Its row id is also the row the sealed [`Pending`] is bound to.
 ///
@@ -235,6 +273,8 @@ pub struct Pending {
     /// The user's connections may reach private addresses (`NetworkScope::Private`), for the
     /// token request of the callback, which has no signed-in caller.
     pub private: bool,
+    /// The native app's value, when an app started the sign-in.
+    pub link: Option<LinkState>,
 }
 
 impl Pending {
@@ -253,6 +293,9 @@ impl Pending {
         object.insert("scope".to_owned(), json!(self.scope));
         object.insert("url".to_owned(), json!(self.url));
         object.insert("private".to_owned(), json!(self.private));
+        if let Some(link) = &self.link {
+            object.insert("link".to_owned(), json!(link.as_str()));
+        }
         serde_json::to_vec(&Value::Object(object)).expect("a JSON object serializes")
     }
 
@@ -278,6 +321,11 @@ impl Pending {
                 .get("private")
                 .and_then(Value::as_bool)
                 .ok_or_else(invalid)?,
+            // Flows started before native sign-ins have none.
+            link: match string(&object, "link") {
+                Some(link) => Some(LinkState::parse(&link).map_err(|_| invalid())?),
+                None => None,
+            },
         })
     }
 }
@@ -552,9 +600,49 @@ mod tests {
             scope: None,
             url: "https://mcp.example.com/mcp".to_owned(),
             private: false,
+            link: None,
         };
         let parsed = Pending::parse(&Secret::new(pending.to_json())).unwrap();
         assert_eq!(parsed, pending);
+        assert!(
+            !String::from_utf8(pending.to_json())
+                .unwrap()
+                .contains("link")
+        );
+
+        let native = Pending {
+            link: Some(LinkState::parse("cG9ydGFibGUtYXBwLXN0YXRl").unwrap()),
+            ..pending
+        };
+        let parsed = Pending::parse(&Secret::new(native.to_json())).unwrap();
+        assert_eq!(parsed, native);
+    }
+
+    #[test]
+    fn link_states_are_base64url_of_a_bounded_length() {
+        for value in [
+            "AAAAAAAAAAAAAAAAAAAAAA",
+            "abc-DEF_0123456789abcdefghij",
+            &"x".repeat(LINK_STATE_MAX_CHARS),
+        ] {
+            assert_eq!(LinkState::parse(value).unwrap().as_str(), value);
+        }
+        for value in [
+            "",
+            "short",
+            &"x".repeat(LINK_STATE_MIN_CHARS - 1),
+            &"x".repeat(LINK_STATE_MAX_CHARS + 1),
+            "AAAAAAAAAAAAAAAAAAAAA=",
+            "AAAAAAAAAAAAAAAAAAAA/+",
+            "AAAAAAAAAAAAAAAAAAAA AA",
+            "AAAAAAAAAAAAAAAAAAAA&a=b",
+        ] {
+            let error = LinkState::parse(value).unwrap_err();
+            assert!(
+                matches!(error, DomainError::Validation { field: Some(ref field), .. } if field == "linkState"),
+                "{value:?}"
+            );
+        }
     }
 
     #[test]

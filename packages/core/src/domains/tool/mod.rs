@@ -11,7 +11,8 @@ mod stdio;
 mod values;
 
 pub use crate::domains::tool::auth::{
-    AuthMode, ClientConfig, Held, Pending, Session, SignIn, SignInFlow, SignInState, issuer_tag,
+    AuthMode, ClientConfig, Held, LinkState, Pending, Session, SignIn, SignInFlow, SignInState,
+    issuer_tag,
 };
 pub use crate::domains::tool::entities::{Location, ToolCache, ToolServer, ToolServerParts};
 pub use crate::domains::tool::headers::ToolHeaders;

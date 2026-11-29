@@ -12,7 +12,9 @@
 //! therefore exchanges the code but stores nothing on the server: it holds the tokens and shows
 //! the returning browser a confirmation code, which only the flow's owner can send back
 //! ([`ToolService::confirm`]). The web app does that on its own when the browser that comes back
-//! is signed in to Copilot; the native apps ask for the code.
+//! is signed in to Copilot. A native app starts its sign-in with a [`LinkState`]; the page the
+//! browser returns to then offers the code to the app in a `copilot://` link carrying that value,
+//! and still shows it for typing. Either way the app confirms with its owner's session.
 
 use std::collections::HashMap;
 use std::fmt;
@@ -25,8 +27,8 @@ use url::{Host, Url};
 use uuid::Uuid;
 
 use crate::domains::tool::auth::{
-    AuthMode, Held, Pending, Secrets, Session, SignIn, SignInFlow, SignInState, challenge,
-    confirmation, confirmation_hash, issuer_tag, state_hash,
+    AuthMode, Held, LinkState, Pending, Secrets, Session, SignIn, SignInFlow, SignInState,
+    challenge, confirmation, confirmation_hash, issuer_tag, state_hash,
 };
 use crate::domains::tool::entities::ToolServer;
 use crate::domains::tool::ports::SignInRepository;
@@ -144,6 +146,9 @@ pub struct SignInOutcome {
     pub result: SignInResult,
     /// The code the browser shows for [`SignInResult::Confirm`].
     pub confirmation: Option<Secret>,
+    /// The native app's value for [`SignInResult::Confirm`], when an app started the sign-in:
+    /// the page then also offers the code to the app in a `copilot://` link.
+    pub link: Option<LinkState>,
 }
 
 impl SignInOutcome {
@@ -152,6 +157,7 @@ impl SignInOutcome {
             server_id,
             result,
             confirmation: None,
+            link: None,
         }
     }
 }
@@ -219,8 +225,15 @@ impl ToolService {
     /// this install's Client ID Metadata Document when the authorization server supports those
     /// and sends `iss`; else dynamic registration) with its redirect URI, and stores the PKCE
     /// verifier and `state` for `SIGN_IN_FLOW_SECS`, replacing an earlier sign-in of the server
-    /// that never came back. Returns the URL to open.
-    pub async fn sign_in(&self, actor: &Actor, id: ToolServerId) -> DomainResult<SignInStart> {
+    /// that never came back. Returns the URL to open. `link` is a native app's value
+    /// ([`LinkState`]): its callback's outcome carries it, so the browser can hand the code to
+    /// the app.
+    pub async fn sign_in(
+        &self,
+        actor: &Actor,
+        id: ToolServerId,
+        link: Option<LinkState>,
+    ) -> DomainResult<SignInStart> {
         let oauth = self.oauth()?;
         let server = self.load(actor, id).await?;
         if server.auth() != AuthMode::OAuth {
@@ -249,7 +262,9 @@ impl ToolService {
             scope: scope.clone(),
             url: http_url(&server)?.as_str().to_owned(),
             private: network == NetworkScope::Private,
+            link,
         };
+        let native = pending.link.is_some();
         let mut flow = SignInFlow {
             id: Uuid::now_v7(),
             user_id: actor.user_id,
@@ -279,7 +294,7 @@ impl ToolService {
                 query.append_pair("scope", scope);
             }
         }
-        tracing::info!(server_id = %id, user_id = %actor.user_id, "core.tools.sign-in.started");
+        tracing::info!(server_id = %id, user_id = %actor.user_id, native, "core.tools.sign-in.started");
         Ok(SignInStart {
             url,
             expires_at: flow.expires_at,
@@ -332,12 +347,14 @@ impl ToolService {
             tracing::warn!(server_id = %flow.server_id, code = error.code(), "core.tools.sign-in.exchange-failed");
             failed(server_id, "exchange")
         })?;
+        let link = pending.link.clone();
         let code = self.hold(oauth, &flow, pending, &tokens).await?;
-        tracing::info!(server_id = %server.id(), user_id = %flow.user_id, "core.tools.sign-in.returned");
+        tracing::info!(server_id = %server.id(), user_id = %flow.user_id, native = link.is_some(), "core.tools.sign-in.returned");
         Ok(SignInOutcome {
             server_id,
             result: SignInResult::Confirm,
             confirmation: Some(code),
+            link,
         })
     }
 
@@ -962,7 +979,7 @@ mod tests {
 
     /// Starts a sign-in and returns its `state`.
     async fn start(f: &Fixture, actor: &Actor, id: ToolServerId) -> String {
-        let started = f.service.sign_in(actor, id).await.unwrap();
+        let started = f.service.sign_in(actor, id, None).await.unwrap();
         query(&started.url)["state"].clone()
     }
 
@@ -1023,7 +1040,11 @@ mod tests {
             )
             .await
             .unwrap();
-        let error = f.service.sign_in(&user, plain.id()).await.unwrap_err();
+        let error = f
+            .service
+            .sign_in(&user, plain.id(), None)
+            .await
+            .unwrap_err();
         assert_eq!(error.code(), "VALIDATION_ERROR");
 
         let without = ToolService::new(
@@ -1034,7 +1055,7 @@ mod tests {
             PrivateNetwork::Admins,
         );
         let server = without.create(&user, oauth_server()).await.unwrap();
-        let error = without.sign_in(&user, server.id()).await.unwrap_err();
+        let error = without.sign_in(&user, server.id(), None).await.unwrap_err();
         assert_eq!(error.code(), SIGN_IN_UNAVAILABLE);
         let error = without.endpoint(&user, &server).unwrap_err();
         assert_eq!(error.code(), SIGN_IN_UNAVAILABLE);
@@ -1045,7 +1066,7 @@ mod tests {
         let f = fixture();
         let user = actor();
         let server = f.service.create(&user, oauth_server()).await.unwrap();
-        let started = f.service.sign_in(&user, server.id()).await.unwrap();
+        let started = f.service.sign_in(&user, server.id(), None).await.unwrap();
         assert_eq!(started.url.path(), "/authorize");
         let query = query(&started.url);
         assert_eq!(query["response_type"], "code");
@@ -1099,7 +1120,11 @@ mod tests {
             .unwrap();
         f.auth
             .edit(|discovery| discovery.server.client_metadata = true);
-        let started = f.service.sign_in(&user, configured.id()).await.unwrap();
+        let started = f
+            .service
+            .sign_in(&user, configured.id(), None)
+            .await
+            .unwrap();
         assert_eq!(query(&started.url)["client_id"], "my-client");
         assert_eq!(query(&started.url)["redirect_uri"], redirect());
 
@@ -1114,7 +1139,7 @@ mod tests {
             )
             .await
             .unwrap();
-        let started = f.service.sign_in(&user, other.id()).await.unwrap();
+        let started = f.service.sign_in(&user, other.id(), None).await.unwrap();
         assert_eq!(
             query(&started.url)["client_id"],
             "https://copilot.example.com/api/oauth/client"
@@ -1130,7 +1155,7 @@ mod tests {
         // carries `iss`, so a code from another one cannot pass for this one's.
         f.auth
             .edit(|discovery| discovery.server.iss_parameter = false);
-        let started = f.service.sign_in(&user, other.id()).await.unwrap();
+        let started = f.service.sign_in(&user, other.id(), None).await.unwrap();
         assert_eq!(query(&started.url)["client_id"], "registered-1");
         assert_eq!(query(&started.url)["redirect_uri"], redirect());
         f.auth
@@ -1140,7 +1165,11 @@ mod tests {
             discovery.server.client_metadata = false;
             discovery.server.registration_endpoint = None;
         });
-        let error = f.service.sign_in(&user, other.id()).await.unwrap_err();
+        let error = f
+            .service
+            .sign_in(&user, other.id(), None)
+            .await
+            .unwrap_err();
         assert_eq!(error.code(), CLIENT_ID_REQUIRED);
         assert!(
             error.to_string().contains(&redirect()) && error.to_string().contains(ISSUER),
@@ -1184,6 +1213,76 @@ mod tests {
             assert_eq!(request.client.auth, expected, "{methods:?}");
             assert_eq!(request.client.secret, Some(Secret::new("my-secret")));
         }
+    }
+
+    #[tokio::test]
+    async fn a_native_sign_in_gets_its_link_state_back_with_the_code() {
+        let f = fixture();
+        let user = actor();
+        let server = f.service.create(&user, oauth_server()).await.unwrap();
+        let link = LinkState::parse("bmF0aXZlLWFwcC1zdGF0ZS0x").unwrap();
+        let started = f
+            .service
+            .sign_in(&user, server.id(), Some(link.clone()))
+            .await
+            .unwrap();
+        // The authorization server never sees the app's value.
+        assert!(!started.url.as_str().contains(link.as_str()));
+        let state = query(&started.url)["state"].clone();
+        // Kept in the flow's sealed part.
+        let flow = f
+            .store
+            .tables()
+            .sign_in_flows
+            .values()
+            .next()
+            .cloned()
+            .unwrap();
+        let pending = Pending::parse(&f.cipher.open(&flow.sealed, &flow.context()).unwrap());
+        assert_eq!(pending.unwrap().link, Some(link.clone()));
+
+        f.auth.answer(Ok(tokens("access-1", Some("refresh-1"))));
+        let outcome = f.service.complete(&callback(&state)).await;
+        assert_eq!(outcome.link, Some(link));
+        let code = shown(&outcome);
+        // The app confirms like any client: the owner's session and the code.
+        let stored = f.service.confirm(&user, server.id(), &code).await.unwrap();
+        assert!(stored.sign_in().is_some());
+    }
+
+    #[tokio::test]
+    async fn only_a_returned_native_sign_in_carries_its_link_state() {
+        let f = fixture();
+        let user = actor();
+        let server = f.service.create(&user, oauth_server()).await.unwrap();
+        // A web sign-in has none.
+        let state = start(&f, &user, server.id()).await;
+        f.auth.answer(Ok(tokens("access-1", None)));
+        let outcome = f.service.complete(&callback(&state)).await;
+        assert_eq!(outcome.result, SignInResult::Confirm);
+        assert_eq!(outcome.link, None);
+
+        // A native sign-in that the user cancels, or whose state was used, has none either.
+        let link = LinkState::parse("bmF0aXZlLWFwcC1zdGF0ZS0y").unwrap();
+        let started = f
+            .service
+            .sign_in(&user, server.id(), Some(link))
+            .await
+            .unwrap();
+        let state = query(&started.url)["state"].clone();
+        let denied = f
+            .service
+            .complete(&Callback {
+                code: None,
+                error: Some("access_denied".to_owned()),
+                ..callback(&state)
+            })
+            .await;
+        assert_eq!(denied.result, SignInResult::Denied);
+        assert_eq!(denied.link, None);
+        let replay = f.service.complete(&callback(&state)).await;
+        assert_eq!(replay.result, SignInResult::Expired);
+        assert_eq!(replay.link, None);
     }
 
     #[tokio::test]
@@ -1670,7 +1769,7 @@ mod tests {
             discovery.server.client_metadata = true;
             discovery.server.iss_parameter = false;
         });
-        let started = f.service.sign_in(&user, server.id()).await.unwrap();
+        let started = f.service.sign_in(&user, server.id(), None).await.unwrap();
         let query = query(&started.url);
         assert_eq!(
             query["client_id"], "registered-1",
@@ -1698,7 +1797,7 @@ mod tests {
         f.auth
             .edit(|discovery| discovery.server.iss_parameter = true);
         for iss in [None, Some(ISSUER.to_owned())] {
-            let started = f.service.sign_in(&user, server.id()).await.unwrap();
+            let started = f.service.sign_in(&user, server.id(), None).await.unwrap();
             let query = super::tests::query(&started.url);
             assert_eq!(
                 query["client_id"],
@@ -1760,7 +1859,11 @@ mod tests {
             discovery.server.issuer = evil.to_owned();
             discovery.server.token_endpoint = Url::parse(&format!("{evil}/token")).unwrap();
         });
-        let error = f.service.sign_in(&user, server.id()).await.unwrap_err();
+        let error = f
+            .service
+            .sign_in(&user, server.id(), None)
+            .await
+            .unwrap_err();
         assert_eq!(error.code(), CLIENT_ISSUER_CHANGED);
         assert!(error.to_string().contains(evil), "{error}");
         assert_eq!(f.auth.requests().len(), 1, "no token request");
@@ -1781,7 +1884,7 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(bound(&f, server.id()), None);
-        f.service.sign_in(&user, server.id()).await.unwrap();
+        f.service.sign_in(&user, server.id(), None).await.unwrap();
         assert_eq!(bound(&f, server.id()).as_deref(), Some(evil));
 
         // Another origin forgets the client with its secret, as it forgets headers; the same

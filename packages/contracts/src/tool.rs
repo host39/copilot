@@ -225,6 +225,20 @@ impl fmt::Debug for OAuthConfirmRequest {
     }
 }
 
+/// `POST /tool-servers/{id}/oauth/start`, optional body. The Linux and Android apps send
+/// `linkState`; the web app sends no body.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, optional_fields))]
+#[serde(rename_all = "camelCase")]
+pub struct OAuthStartRequest {
+    /// A native app's random value (22 to 128 base64url characters) that it keeps for this
+    /// sign-in. The page the browser returns to then also offers the confirmation code to the
+    /// app, in `copilot://oauth/done?server=<id>&state=<linkState>#<code>`, and the app acts only
+    /// on a link with a value it is waiting for. Without it, the page is the web one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link_state: Option<String>,
+}
+
 /// `POST /tool-servers/{id}/oauth/start`: the URL to open in the browser, where the user signs
 /// in; the sign-in comes back to `/api/oauth/callback` and then to the web app's `/oauth/done`.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]

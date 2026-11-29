@@ -14,12 +14,13 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use copilot_contracts::{
     CreateToolServerRequest, Credentials, DetailsResponse, ErrorResponse, ListResponse,
-    OAuthClientInput, OAuthConfirmRequest, OAuthStartResponse, OAuthStatus, ServerTool, StdioPatch,
-    StdioProgram, ToolChanges, ToolServerResponse, ToolTestResponse, UpdateToolServerRequest,
+    OAuthClientInput, OAuthConfirmRequest, OAuthStartRequest, OAuthStartResponse, OAuthStatus,
+    ServerTool, StdioPatch, StdioProgram, ToolChanges, ToolServerResponse, ToolTestResponse,
+    UpdateToolServerRequest,
 };
 use copilot_core::{
-    ClientChange, ClientInput, CredentialChange, KeyState, NewToolServer, SignInState, StdioInput,
-    StdioUpdate, ToolServer, ToolServerId, ToolServerUpdate,
+    ClientChange, ClientInput, CredentialChange, KeyState, LinkState, NewToolServer, SignInState,
+    StdioInput, StdioUpdate, ToolServer, ToolServerId, ToolServerUpdate,
 };
 use copilot_middleware::{HttpError, JsonBody};
 use utoipa_axum::router::OpenApiRouter;
@@ -375,9 +376,10 @@ pub async fn review(
     tag = "tool-servers",
     security(("bearerAuth" = [])),
     params(("id" = Uuid, Path, description = "The tool server's id")),
+    request_body(content = Option<OAuthStartRequest>, description = "Optional: the Linux and Android apps send `linkState`, so the page the browser returns to hands the code back to the app"),
     responses(
         (status = OK, description = "The authorization URL to open in the browser; the sign-in comes back to `/api/oauth/callback` within 10 minutes", body = DetailsResponse<OAuthStartResponse>),
-        (status = BAD_REQUEST, description = "The server's authentication is not OAuth sign-in", body = ErrorResponse),
+        (status = BAD_REQUEST, description = "The server's authentication is not OAuth sign-in, or `linkState` is not 22 to 128 base64url characters (`field` `linkState`)", body = ErrorResponse),
         (status = NOT_FOUND, description = "The caller has no such tool server", body = ErrorResponse),
         (status = UNPROCESSABLE_ENTITY, description = "Sign-in is off on this server (`SIGN_IN_UNAVAILABLE`, no `PUBLIC_URL`), the authorization server offers no client id (`CLIENT_ID_REQUIRED`, the message names the redirect URI to register), or the server's sign-in moved to another authorization server than its pre-registered client's (`CLIENT_ISSUER_CHANGED`)", body = ErrorResponse),
         (status = BAD_GATEWAY, description = "Discovery or registration failed (`OAUTH_DISCOVERY`, `OAUTH_REGISTRATION`, `OAUTH_FAILED`, `OAUTH_BLOCKED`)", body = ErrorResponse)
@@ -387,8 +389,16 @@ pub async fn sign_in(
     State(state): State<AppState>,
     Caller(caller): Caller,
     Id(id): Id,
+    body: Option<JsonBody<OAuthStartRequest>>,
 ) -> Result<axum::Json<DetailsResponse<OAuthStartResponse>>, HttpError> {
-    let started = state.tools.sign_in(&caller, ToolServerId::new(id)).await?;
+    let link = body
+        .and_then(|JsonBody(body)| body.link_state)
+        .map(|value| LinkState::parse(&value))
+        .transpose()?;
+    let started = state
+        .tools
+        .sign_in(&caller, ToolServerId::new(id), link)
+        .await?;
     Ok(axum::Json(DetailsResponse {
         data: OAuthStartResponse {
             authorization_url: started.url.to_string(),
@@ -1353,6 +1363,98 @@ mod tests {
             !String::from_utf8_lossy(&sealed).contains("access-1"),
             "tokens are stored sealed"
         );
+    }
+
+    /// The native branch of the page a sign-in returns to: a sign-in started with the app's
+    /// `linkState` comes back to `/oauth/done` with it (`link`), next to the code in the
+    /// fragment; a web sign-in does not. The app then confirms like any client.
+    #[sqlx::test(migrations = false)]
+    #[ignore = "requires Postgres: run make test-db"]
+    async fn a_native_sign_in_returns_with_its_link_state(pool: DbPool) {
+        let mut config = config();
+        config.public_url = Some(url::Url::parse("http://localhost:4000").unwrap());
+        let app = live_app_with(pool, config).await;
+        let token = register(&app, "admin").await;
+        let mcp = McpServer::start(false, &[tool("search", "Search.")], Some("access-1")).await;
+        let auth = authorization_server(&mcp).await;
+        let created = call(
+            &app,
+            &token,
+            Method::POST,
+            "/api/tool-servers",
+            Some(json!({ "name": "Docs", "url": mcp.url, "authMode": "oauth" })),
+        )
+        .await;
+        let id = created.body["data"]["id"].as_str().unwrap().to_owned();
+        let uri = format!("/api/tool-servers/{id}");
+        let issuer = auth.uri();
+        let callback = format!("/api/oauth/callback/{}", copilot_core::issuer_tag(&issuer));
+        let start_uri = format!("{uri}/oauth/start");
+        let start = |body: Option<Value>| call(&app, &token, Method::POST, &start_uri, body);
+        let back = |started: &TestResponse| {
+            let url = started.body["data"]["authorizationUrl"].as_str().unwrap();
+            let query: String = url::form_urlencoded::Serializer::new(String::new())
+                .append_pair("code", "code-1")
+                .append_pair("state", &query(url)["state"])
+                .append_pair("iss", &issuer)
+                .finish();
+            request(Method::GET, &format!("{callback}?{query}"), None, None)
+        };
+
+        for wrong in [
+            "short",
+            "has spaces in it, so no state",
+            "AAAAAAAAAAAAAAAAAAAAA=",
+        ] {
+            let refused = start(Some(json!({ "linkState": wrong }))).await;
+            assert_eq!(
+                refused.status,
+                StatusCode::BAD_REQUEST,
+                "{wrong}: {}",
+                refused.body
+            );
+            assert_eq!(refused.body["field"], "linkState");
+        }
+
+        let link = "bmF0aXZlLWFwcC1zdGF0ZS0x";
+        let started = start(Some(json!({ "linkState": link }))).await;
+        assert_eq!(started.status, StatusCode::OK, "{}", started.body);
+        let url = started.body["data"]["authorizationUrl"].as_str().unwrap();
+        assert!(
+            !url.contains(link),
+            "the authorization server never sees it"
+        );
+        let finished = send(app.clone(), back(&started)).await;
+        assert_eq!(finished.status, StatusCode::SEE_OTHER);
+        let location = finished.headers["location"].to_str().unwrap().to_owned();
+        let (done, code) = location.split_once('#').expect("a confirmation code");
+        assert_eq!(
+            done,
+            format!("http://localhost:4000/oauth/done?result=confirm&server={id}&link={link}")
+        );
+        let confirmed = call(
+            &app,
+            &token,
+            Method::POST,
+            &format!("{uri}/oauth/confirm"),
+            Some(json!({ "code": code })),
+        )
+        .await;
+        assert_eq!(confirmed.status, StatusCode::OK, "{}", confirmed.body);
+        assert_eq!(confirmed.body["data"]["oauth"]["state"], "signed_in");
+
+        // The web app sends no body, or one without the field: the page stays the web one.
+        for body in [None, Some(json!({}))] {
+            let started = start(body).await;
+            assert_eq!(started.status, StatusCode::OK, "{}", started.body);
+            let finished = send(app.clone(), back(&started)).await;
+            let location = finished.headers["location"].to_str().unwrap().to_owned();
+            let (done, _) = location.split_once('#').expect("a confirmation code");
+            assert_eq!(
+                done,
+                format!("http://localhost:4000/oauth/done?result=confirm&server={id}")
+            );
+        }
     }
 
     #[sqlx::test(migrations = false)]

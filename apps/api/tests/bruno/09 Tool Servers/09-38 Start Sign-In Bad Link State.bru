@@ -1,0 +1,33 @@
+meta {
+  name: 09-38 Start Sign-In Bad Link State
+  type: http
+  seq: 39
+}
+
+post {
+  url: {{baseUrl}}/api/tool-servers/{{confirmServerId}}/oauth/start
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "linkState": "short"
+  }
+}
+
+assert {
+  res.status: eq 400
+  res.body.code: eq VALIDATION_ERROR
+  res.body.field: eq linkState
+}
+
+docs {
+  **Endpoint:** `POST /api/tool-servers/{id}/oauth/start` with `linkState`
+
+  **This test verifies:** a native app's link state must be 22 to 128 base64url characters; anything else is refused before discovery starts.
+}
