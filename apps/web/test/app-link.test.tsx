@@ -240,6 +240,14 @@ describe("the link and the typed code", () => {
     expect(confirm.sent).toEqual([`${ID} bcdf ghjk`]);
   });
 
+  test("a confirmation with nothing waiting (the web app) writes nothing", async () => {
+    const confirm = endpoint();
+    const typed = confirmOnce(ID, CODE, confirm.send);
+    confirm.waiting[0]?.resolve(signedIn);
+    expect(await typed).toBe(signedIn);
+    expect(globalThis.localStorage.getItem("copilot.sign-in.pending")).toBeNull();
+  });
+
   test("when both arrive at once, one code is sent and both see the result", async () => {
     rememberSignIn({ server: ID, state: STATE, origin: ORIGIN }, NOW);
     const confirm = endpoint();

@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (2026-11-27): built as decided through roadmap Phase 6, with the changes recorded below (Gemini, the fake model server, voice, and the native shells), and amended for the Phase 7 steps (the OpenAI Responses API in P7.1, MCP OAuth sign-in in P7.2, built-in stdio servers in P7.3). The owner's review of the spec and this ADR (roadmap P0.3) is still open; anything it changes comes as an amendment here or a new ADR.
+Accepted (2026-11-27): built as decided through roadmap Phase 6, with the changes recorded below (Gemini, the fake model server, voice, and the native shells), and amended for the Phase 7 steps (the OpenAI Responses API in P7.1, MCP OAuth sign-in in P7.2, built-in stdio servers in P7.3, the native apps' sign-in link in P7.4). The owner's review of the spec and this ADR (roadmap P0.3) is still open; anything it changes comes as an amendment here or a new ADR.
 
 ## Context
 
@@ -73,6 +73,7 @@ Added in P7.2 (2026-11-27), after v0.1, for remote MCP servers that require OAut
 - **`PUBLIC_URL`** (https, or http on loopback) turns sign-in on; `OAUTH_CLIENT_METADATA` lets an https install offer its Client ID Metadata Document, which the specification prefers to dynamic registration.
 - **Why:** servers that only offer OAuth (many hosted MCP servers) become usable without static tokens, with no client-side token storage and no new dependency.
 - **Hardened in the P7 review** ([tracks/p7-review.md](../design/tracks/p7-review.md)). *Mix-up:* a redirect URI per authorization server, and the shared Client ID Metadata Document only where the answers carry `iss`, so a code another authorization server sent with a malicious flow's `state` is refused. *Client secrets:* a pre-registered client is bound to the authorization server of its first sign-in and refused elsewhere, and forgotten with the URL's origin. *Sign-in links between users:* the public callback exchanges the code but only holds the tokens; the flow's owner stores them with the confirmation code the returning browser was shown, which the web app's done page sends itself and the native apps ask for. A cookie that binds the start to the browser was considered and dropped: the native apps start in their own HTTP client and finish in the system browser, so they would have needed an unbound path that any user can choose.
+- **The native apps' sign-in link** (P7.4, [tracks/p7-4.md](../design/tracks/p7-4.md)). A native sign-in starts with a random link state that the app keeps; the done page hands the code back in `copilot://oauth/done?server=<id>&state=<link state>#<code>` (Tauri's deep-link plugin; the `.deb`'s desktop entry, a self-registered AppImage, and an Android intent filter for that path only) and always shows the code too, and the app confirms a link that matches a sign-in it waits for with its owner's session, so the confirmation stays the one binding step. **Why a custom scheme and not an App Link or a loopback redirect:** an App Link needs a verified web domain per install (every self-hosted server would publish `assetlinks.json` for one app signature), and a loopback listener only exists on the desktop and would need the authorization server to redirect to the app, outside Copilot's public callback. A custom scheme can be claimed by another program on the device, which is why the link carries nothing usable without the owner's session, and why the typed code always stays: a custom scheme is also the first thing a sandboxed, remote, or strict browser refuses.
 - **Accepted risk:** an authorization server without `iss` that lets anyone register any redirect URI still allows a mix-up behind its own consent screen, and the confirmation code can be phished; see the spec's residual risks.
 
 ### Detached Runs With a Run Registry
@@ -94,7 +95,8 @@ Added in P7.2 (2026-11-27), after v0.1, for remote MCP servers that require OAut
 ### Native Shells
 
 - The Linux and Android apps are Tauri v2 shells around the same web bundle. They call the API through `tauri-plugin-http`, which avoids CORS, mixed content, and Android cleartext limits. The web bundle is also installable as a web app.
-- `apps/web` may depend on `@tauri-apps/api`, `@tauri-apps/plugin-http`, `react-markdown`, `remark-gfm`, and `@tanstack/react-query`, an exception to the rule that it imports only `@copilot/contracts`.
+- `apps/web` may depend on `@tauri-apps/api`, `@tauri-apps/plugin-http`, `@tauri-apps/plugin-deep-link` (P7.4, loaded on demand in native builds only), `react-markdown`, `remark-gfm`, and `@tanstack/react-query`, an exception to the rule that it imports only `@copilot/contracts`.
+- **Deep links (P7.4).** The shell adds `tauri-plugin-deep-link` (the `copilot` scheme) and, on Linux, `tauri-plugin-single-instance` with its `deep-link` feature, so a link reaches the app that is already running. The page may read links (`deep-link:allow-get-current` and listening for the plugin's event) and nothing more; only the shell registers an AppImage. The `.deb` keeps its own desktop entry template with `%u`, because the bundler of the pinned Tauri CLI (2.12) writes `Exec` without a field code, which drops the link; the bundler of CLI 2.13 adds one, a day-old release when this was built.
 - **As built (P5.1 to P5.3, P6.1).** The shell lives in `apps/native`, outside the Cargo workspace, so `make check` never needs WebKitGTK. The server URL is entered on a Connect screen and stored on the device (plain `http` to a public host needs consent). The capability grants the HTTP plugin, the opener for `http`, `https`, and `mailto` links, and one app command, `save_file`, which saves downloads through the system's save dialog (the dialog and file system plugins expose no command to the web view). A navigation guard keeps the web view on the bundle's origin and opens other links in the system browser, and the web view's permission requests are answered with the microphone only. CI builds the `.deb`, the AppImage (pinned Ubuntu 24.04, glibc 2.39), and an arm64 APK as workflow artifacts (and, on tags, release files); tags are release-signed with one keystore from repository secrets, other builds with the runner's debug key. There is no app store distribution in v1.
 - **Why:** one interface to build and test, the smallest native surface that covers downloads and the microphone, and no Tauri code in `make check`.
 
@@ -153,7 +155,7 @@ Added in P7.3 (2026-11-27), after v0.1, under the hardening rules the spec carri
 
 ### Neutral
 
-- Live voice and key rotation tooling are deferred, and the data model leaves room for each. The OpenAI Responses API came in P7.1, MCP OAuth sign-in in P7.2, and built-in stdio servers in P7.3.
+- Live voice and key rotation tooling are deferred, and the data model leaves room for each. The OpenAI Responses API came in P7.1, MCP OAuth sign-in in P7.2, built-in stdio servers in P7.3, and the native apps' sign-in link in P7.4.
 
 ## Alternatives Considered
 

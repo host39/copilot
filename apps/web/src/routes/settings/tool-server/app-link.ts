@@ -143,7 +143,10 @@ export function rememberSignIn(
 /** Forgets the sign-in of `server`: it finished, so a later link for it is ignored. */
 export function forgetSignIn(server: string, now = Date.now()): void {
   const id = server.toLowerCase();
-  save(pending(now).filter((entry) => entry.server !== id));
+  const all = stored();
+  const kept = all.filter((entry) => entry.server !== id && entry.expiresAt > now);
+  // The web app, which never stores one, writes nothing.
+  if (kept.length !== all.length) save(kept);
 }
 
 /**
