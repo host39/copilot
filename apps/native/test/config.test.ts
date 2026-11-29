@@ -198,6 +198,9 @@ describe("capability", () => {
       "allow-save-file",
       "core:app:allow-exit",
       "core:app:default",
+      "core:event:allow-listen",
+      "core:event:allow-unlisten",
+      "deep-link:allow-get-current",
       "http:default",
       "opener:allow-open-url",
     ]);
@@ -223,13 +226,15 @@ describe("capability", () => {
     expect(scope("opener:allow-open-url")).toEqual(["http://*", "https://*", "mailto:*"]);
   });
 
-  test("ships only the HTTP, opener, dialog, and file system plugins, and the navigation guard", () => {
+  test("ships only the deep-link, HTTP, opener, dialog, and file system plugins, and the navigation guard", () => {
     const manifest = read("src-tauri/Cargo.toml");
     const dependencies = manifest.split("[dependencies]")[1]?.split(/^\[/m)[0] ?? "";
-    const crates = [...dependencies.matchAll(/^([a-z0-9-]+)\s*=/gm)].map((match) => match[1]);
+    const crates = [...dependencies.matchAll(/^([a-z0-9_-]+)\s*=/gm)].map((match) => match[1]);
     expect(crates).toEqual([
       "percent-encoding",
+      "serde_json",
       "tauri",
+      "tauri-plugin-deep-link",
       "tauri-plugin-dialog",
       "tauri-plugin-fs",
       "tauri-plugin-http",
@@ -237,11 +242,139 @@ describe("capability", () => {
     ]);
     const plugins = [...read("src-tauri/src/lib.rs").matchAll(/\.plugin\((\w+)::init\(\)\)/g)];
     expect(plugins.map((match) => match[1])).toEqual([
+      "tauri_plugin_deep_link",
       "tauri_plugin_http",
       "tauri_plugin_opener",
       "tauri_plugin_dialog",
       "tauri_plugin_fs",
       "navigation",
+    ]);
+  });
+});
+
+describe("deep links", () => {
+  const plugin = (
+    config as unknown as {
+      plugins: {
+        "deep-link": {
+          desktop: { schemes: string[] };
+          mobile: Record<string, unknown>[];
+        };
+      };
+    }
+  ).plugins["deep-link"];
+  const lib = read("src-tauri/src/lib.rs");
+  const manifest = read("src-tauri/gen/android/app/src/main/AndroidManifest.xml");
+
+  test("the apps take the copilot scheme, on Android only for copilot://oauth/done", () => {
+    expect(plugin.desktop).toEqual({ schemes: ["copilot"] });
+    expect(plugin.mobile).toEqual([
+      { scheme: ["copilot"], host: "oauth", path: ["/done"], appLink: false },
+    ]);
+  });
+
+  test("the web app builds and reads the links of that scheme, host, and path", () => {
+    const appLink = read("../web/src/routes/settings/tool-server/app-link.ts");
+    expect(appLink).toContain('export const APP_SCHEME = "copilot";');
+    expect(appLink).toContain("const LINK_BASE = `${APP_SCHEME}://oauth/done`;");
+  });
+
+  test("Android's main activity takes the link in the intent filter the plugin's build writes", () => {
+    // tauri-plugin-deep-link's build script rewrites this block from the configuration on every
+    // Android build; committing what it writes keeps the build from changing the project.
+    const marker = "            <!-- DEEP LINK PLUGIN. AUTO-GENERATED. DO NOT REMOVE. -->";
+    const blank = " ".repeat(16);
+    const block = [
+      marker,
+      "            <intent-filter >",
+      '                <action android:name="android.intent.action.VIEW" />',
+      "                <!-- ChromeOS ARC++ uses a different action for deep links -->",
+      '                <action android:name="org.chromium.arc.intent.action.VIEW" />',
+      '                <category android:name="android.intent.category.DEFAULT" />',
+      '                <category android:name="android.intent.category.BROWSABLE" />',
+      '                <data android:scheme="copilot" />',
+      '                <data android:host="oauth" />',
+      '                <data android:path="/done" />',
+      blank,
+      blank,
+      blank,
+      "            </intent-filter>",
+      marker,
+      "        </activity>",
+    ].join("\n");
+    expect(manifest).toContain(block);
+    // One activity, which a link reaches while it runs instead of starting another.
+    const activity = /<activity\b[^>]*>/.exec(manifest)?.[0] ?? "";
+    expect(manifest.match(/<activity\b/g)).toHaveLength(1);
+    expect(activity).toContain('android:launchMode="singleTask"');
+    expect(activity).toContain('android:exported="true"');
+    // No App Links: nothing asks Android to verify a web domain.
+    expect(manifest).not.toContain("autoVerify");
+  });
+
+  test("the .deb and the AppImage's desktop entry passes the link and handles the scheme", () => {
+    const linux = (config as unknown as { bundle: { linux: Record<string, unknown> } }).bundle
+      .linux;
+    expect(linux).toEqual({
+      deb: { desktopTemplate: "linux/copilot.desktop" },
+      rpm: { desktopTemplate: "linux/copilot.desktop" },
+    });
+    const entry = read("src-tauri/linux/copilot.desktop");
+    const lines = entry.trim().split("\n");
+    expect(lines[0]).toBe("[Desktop Entry]");
+    // `%u`: the link is the program's one argument, which the deep-link plugin reads.
+    expect(lines).toContain("Exec={{exec}} %u");
+    expect(lines).toContain("MimeType={{mime_type}};");
+    // Everything else as Tauri's own template writes it.
+    for (const line of [
+      "Categories={{categories}}",
+      "StartupWMClass={{exec}}",
+      "Icon={{icon}}",
+      "Name={{name}}",
+      "Terminal=false",
+      "Type=Application",
+    ]) {
+      expect(lines).toContain(line);
+    }
+    expect(entry).not.toMatch(/%[UfF]/);
+  });
+
+  test("on the desktop, one app runs: a second start hands its link over and exits", () => {
+    const manifest = read("src-tauri/Cargo.toml");
+    const desktop =
+      manifest.split(
+        `[target.'cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))'.dependencies]`
+      )[1] ?? "";
+    expect(desktop.split(/^\[/m)[0]).toContain(
+      'tauri-plugin-single-instance = { version = "2.5.5", features = ["deep-link"] }'
+    );
+    // Registered before every other plugin, so the second start goes no further.
+    const single = lib.indexOf("tauri_plugin_single_instance::init");
+    expect(single).toBeGreaterThan(0);
+    expect(single).toBeLessThan(lib.indexOf(".plugin(tauri_plugin_deep_link::init())"));
+    expect(lib).toMatch(
+      /#\[cfg\(desktop\)\]\s*let builder = builder\.plugin\(tauri_plugin_single_instance/
+    );
+    expect(lib).toContain("links::focus(app);");
+  });
+
+  test("an AppImage registers itself for the scheme; the .deb never does", () => {
+    const links = read("src-tauri/src/links.rs");
+    expect(lib).toMatch(/#\[cfg\(target_os = "linux"\)\]\s*links::register\(_app\);/);
+    expect(links).toContain("if !appimage(app.env().appimage.as_deref()) {");
+    expect(links).toContain("handle.deep_link().register_all()");
+  });
+
+  test("the page may read links and nothing more of the plugin", () => {
+    const identifiers = capability.permissions.map((entry) =>
+      typeof entry === "string" ? entry : entry.identifier
+    );
+    expect(identifiers.filter((id) => id.startsWith("deep-link:"))).toEqual([
+      "deep-link:allow-get-current",
+    ]);
+    expect(identifiers.filter((id) => id.startsWith("core:event:"))).toEqual([
+      "core:event:allow-listen",
+      "core:event:allow-unlisten",
     ]);
   });
 });

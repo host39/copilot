@@ -136,6 +136,15 @@ jobs:
           echo "AppImage: $kind"
           [[ "$kind" == "ELF 64-bit LSB "*", x86-64,"* ]]
           test "$(od -An -tx1 -j 8 -N 3 "$appimage" | tr -d ' \n')" = 414902
+          # Both desktop entries hand a copilot:// link to the app (`%u`) and name it the
+          # scheme's handler (apps/native/src-tauri/linux/copilot.desktop).
+          image="$(realpath "$appimage")"
+          (cd "$RUNNER_TEMP" && "$image" --appimage-extract 'usr/share/applications/*' >/dev/null)
+          for entry in "$root/usr/share/applications/Copilot.desktop" "$RUNNER_TEMP/squashfs-root/usr/share/applications/Copilot.desktop"; do
+            cat "$entry"
+            grep -qx 'Exec=copilot-native %u' "$entry"
+            grep -qx 'MimeType=x-scheme-handler/copilot;' "$entry"
+          done
           {
             echo "| Artifact | Bytes |"
             echo "| --- | --- |"
@@ -292,6 +301,13 @@ jobs:
           grep -E ':(allowBackup|fullBackupContent|dataExtractionRules)\(' "$RUNNER_TEMP/manifest.txt"
           grep -qE ':allowBackup\(0x[0-9a-f]+\)=false' "$RUNNER_TEMP/manifest.txt"
           grep -qE ':dataExtractionRules\(0x[0-9a-f]+\)=@0x[0-9a-f]+' "$RUNNER_TEMP/manifest.txt"
+          # copilot://oauth/done reaches the app: the deep-link plugin's intent filter, which its
+          # build wrote exactly as committed (the build may not change the Android project).
+          grep -E ':(scheme|host|path)\(' "$RUNNER_TEMP/manifest.txt"
+          grep -qE ':scheme\(0x[0-9a-f]+\)="copilot"' "$RUNNER_TEMP/manifest.txt"
+          grep -qE ':host\(0x[0-9a-f]+\)="oauth"' "$RUNNER_TEMP/manifest.txt"
+          grep -qE ':path\(0x[0-9a-f]+\)="/done"' "$RUNNER_TEMP/manifest.txt"
+          git diff --exit-code -- apps/native/src-tauri/gen/android/app/src/main/AndroidManifest.xml
           out="$RUNNER_TEMP/Copilot_${version}_arm64.apk"
           cp "$apk" "$out"
           {

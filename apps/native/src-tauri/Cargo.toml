@@ -17,11 +17,20 @@ tauri-build = { version = "2.7.6", features = [] }
 
 [dependencies]
 percent-encoding = "2.3.2"
+# `generate_context!` writes the plugins' configuration (`plugins` in tauri.conf.json) as
+# `serde_json` values; Tauri already depends on it.
+serde_json = "1.0"
 tauri = { version = "2.12.7", features = [] }
+tauri-plugin-deep-link = "2.6.3"
 tauri-plugin-dialog = "2.8.4"
 tauri-plugin-fs = "2.7.1"
 tauri-plugin-http = { version = "2.9.0", default-features = false, features = ["rustls-tls", "http2"] }
 tauri-plugin-opener = "2.7.3"
+
+# One app per desktop session: a second start (a `copilot://` link opened while the app runs)
+# hands its link to the running app through D-Bus and exits. `zbus` is already in the graph.
+[target.'cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))'.dependencies]
+tauri-plugin-single-instance = { version = "2.5.5", features = ["deep-link"] }
 
 # WebKitGTK's settings, to turn on media streams for the microphone (src/microphone.rs). Tauri
 # links the same crate, so nothing more is built.

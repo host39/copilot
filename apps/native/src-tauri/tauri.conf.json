@@ -39,6 +39,29 @@
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "linux": {
+      "deb": {
+        "desktopTemplate": "linux/copilot.desktop"
+      },
+      "rpm": {
+        "desktopTemplate": "linux/copilot.desktop"
+      }
+    }
+  },
+  "plugins": {
+    "deep-link": {
+      "desktop": {
+        "schemes": ["copilot"]
+      },
+      "mobile": [
+        {
+          "scheme": ["copilot"],
+          "host": "oauth",
+          "path": ["/done"],
+          "appLink": false
+        }
+      ]
+    }
   }
 }

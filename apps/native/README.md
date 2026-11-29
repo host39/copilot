@@ -10,14 +10,16 @@ The Linux desktop and Android apps: a [Tauri](https://v2.tauri.app/) 2.12 shell 
 | `src-tauri/Cargo.toml` | The `copilot-native` crate. It is excluded from the root Cargo workspace, so `make check` never needs WebKitGTK; it has its own `Cargo.lock` and `target/` |
 | `src-tauri/tauri.conf.json` | Name (`Copilot`), identifier (`com.host39.copilot`), version (from `package.json`), the web build it bundles, the window, and the Content-Security-Policy |
 | `src-tauri/capabilities/default.json` | Everything the page may ask of the shell (see [Security](#security)) |
-| `src-tauri/src/lib.rs` | Registers the plugins (`http`, `opener`, `dialog`, `fs`, and the navigation guard), the `save_file` command, and the permission handler, and starts the app |
+| `src-tauri/src/lib.rs` | Registers the plugins (`single-instance` on Linux, `deep-link`, `http`, `opener`, `dialog`, `fs`, and the navigation guard), the `save_file` command, and the permission handler, and starts the app |
+| `src-tauri/src/links.rs` | `copilot://` links (see [Sign-In Links](#sign-in-links)): the window comes forward when a link reaches the running app, and an AppImage registers itself for the scheme, with unit tests |
+| `src-tauri/linux/copilot.desktop` | The desktop entry template of the `.deb`, the `.rpm`, and the AppImage: Tauri's own, with `%u` after `Exec`, so a link reaches the app |
 | `src-tauri/src/navigation.rs` | The navigation guard (see [Security](#security)), with unit tests |
 | `src-tauri/src/files.rs` | `save_file`: saves a download through the system's save dialog (see [Security](#security)), with unit tests |
 | `src-tauri/build.rs` | The app manifest: `save_file` gets permissions like a plugin command (`allow-save-file`) |
 | `src-tauri/src/microphone.rs` | The microphone (see [Microphone](#microphone)): the permission answer and, on Linux, WebKitGTK's media stream setting, with unit tests |
 | `src-tauri/icons/` | Generated from `apps/web/public/icons/icon.svg` |
 | `src-tauri/gen/android/` | The Android Studio project from `tauri android init`, committed because it is customized (see [Android](#android)) |
-| `test/config.test.ts` | Checks the rules below: identifier, CSP, capability scopes, plugin list, Android signing, insets, and permissions, and the microphone wiring |
+| `test/config.test.ts` | Checks the rules below: identifier, CSP, capability scopes, plugin list, Android signing, insets, and permissions, the microphone wiring, and the deep links (scheme, intent filter, desktop entry, single instance) |
 | `test/workflow.test.ts` | Checks the CI workflow (see [CI](#ci)): triggers, runners, the bundle checks, and the uploads |
 
 ## Prerequisites
@@ -58,7 +60,7 @@ The version comes from `version` in `package.json`; Android's version code is de
 | Linux bundles (`native-linux`) | `ubuntu-24.04`, pinned so the bundles need glibc 2.39 or newer, not the newest image's | `Copilot_<version>_amd64.deb`, `Copilot_<version>_amd64.AppImage` |
 | Android APK (`native-android`) | `ubuntu-latest`, with the image's Android SDK, NDK 29, and Java 21 | `Copilot_<version>_arm64.apk` |
 
-Before uploading, the Linux job runs `make native-lint` and `make native-test` and checks the `.deb`'s version, its WebKitGTK dependency, and the newest glibc symbol in the binary, and that the AppImage is an x86-64 type 2 AppImage. The Android job checks that the APK is signed with the release key on tags and with a debug certificate otherwise (and writes the signer's SHA-256 fingerprint to the run summary), holds native code for `arm64-v8a` only, carries the package name `com.host39.copilot` and the version from `package.json`, asks for `RECORD_AUDIO` and `MODIFY_AUDIO_SETTINGS` but not `CAMERA`, and turns off backup (`allowBackup` false and `dataExtractionRules` set in the compiled manifest). Each job writes the artifact sizes to its run summary. `test/workflow.test.ts` keeps the workflow's triggers, runners, and checks in place.
+Before uploading, the Linux job runs `make native-lint` and `make native-test` and checks the `.deb`'s version, its WebKitGTK dependency, and the newest glibc symbol in the binary, that the AppImage is an x86-64 type 2 AppImage, and that both desktop entries pass a link to the app (`Exec=copilot-native %u`) and handle `x-scheme-handler/copilot`. The Android job checks that the APK is signed with the release key on tags and with a debug certificate otherwise (and writes the signer's SHA-256 fingerprint to the run summary), holds native code for `arm64-v8a` only, carries the package name `com.host39.copilot` and the version from `package.json`, asks for `RECORD_AUDIO` and `MODIFY_AUDIO_SETTINGS` but not `CAMERA`, turns off backup (`allowBackup` false and `dataExtractionRules` set in the compiled manifest), and takes `copilot://oauth/done` (the intent filter's scheme, host, and path in the compiled manifest, with the committed `AndroidManifest.xml` unchanged by the build). Each job writes the artifact sizes to its run summary. `test/workflow.test.ts` keeps the workflow's triggers, runners, and checks in place.
 
 Outside tags, each runner signs with a debug key of its own, so an APK from a later branch run does not install over one from an earlier run: uninstall first (see [Android](#android)).
 
@@ -70,11 +72,32 @@ Outside tags, each runner signs with a debug key of its own, so an APK from a la
   - `opener:allow-open-url` scoped to `http://*`, `https://*`, and `mailto:*`. The opener plugin opens links with `target="_blank"` (every link in a chat) in the system browser or mail app.
   - `core:app:default` and `core:app:allow-exit`, for Android's back button (`onBackButtonPress`) and leaving the app from the chat list.
   - `allow-save-file`, the app's own command for downloads (below).
-  - Nothing else: no file system, dialog, shell, window, or event permissions. `build.removeUnusedCommands` strips the commands no capability allows, including every command of the `fs` and `dialog` plugins, which only the shell's Rust code uses.
+  - `deep-link:allow-get-current`, `core:event:allow-listen`, and `core:event:allow-unlisten`: the page reads the `copilot://` link the app started with and listens for the deep-link plugin's event for each later one (see [Sign-In Links](#sign-in-links)). Not the plugin's `register`, `unregister`, or `is-registered`: only the shell registers an AppImage, from Rust.
+  - Nothing else: no file system, dialog, shell, or window permissions, and no event permission beyond listening. `build.removeUnusedCommands` strips the commands no capability allows, including every command of the `fs` and `dialog` plugins, which only the shell's Rust code uses.
 - **Navigation guard** (`src/navigation.rs`): the main web view only shows the bundle (`tauri://localhost` on Linux, `http://tauri.localhost` on Android, and the dev server under `tauri dev`). Any other navigation is cancelled, and an `http` or `https` one opens in the system browser instead. So no remote page ever runs in the window that holds the session token and may use the microphone.
 - **Downloads** (`src/files.rs`): web views ignore `<a download>` on a `blob:` URL, so native builds send a download's bytes to `save_file`, which opens the system's save dialog (Android's document picker) and writes the file where the user chose. The page never gets a path or a file handle, and nothing is written without the dialog.
 - **Web view permissions**: the microphone only (see [Microphone](#microphone)). Every other request (camera, screen, location, notifications, MIDI, protected media) is denied.
 - `useHttpsScheme` stays `false`. Changing it later moves the WebView's storage (the server address and the session token) on Android and Windows.
+
+## Sign-In Links
+
+A tool server that signs in with OAuth does it in the system browser (the navigation guard sends the sign-in page there), and the server's page the browser returns to holds a confirmation code that only the app's owner may send back (`docs/design/copilot.md`, "Tool Server Sign-In"). The apps take that code from a link, so nobody types it where the link works, and keep the code field for where it does not:
+
+1. Sign in on a tool server's page starts the sign-in with a random link state, which the app keeps for 20 minutes (`apps/web/src/routes/settings/tool-server/app-link.ts`), and opens the sign-in page in the browser. The page shows the code field right away.
+2. When the browser comes back, the server's page tries `copilot://oauth/done?server=<id>&state=<link state>#<code>` once by itself, offers it as **Open Copilot**, and always shows the code with **Copy code**.
+3. The app receives the link (`tauri-plugin-deep-link`), checks that it answers a sign-in it waits for (the server, the link state, the Copilot server, not expired, not used), and sends the code with its owner's session. Whatever arrives first, the link or the typed code, finishes the sign-in; the other is not sent.
+
+| | Linux (`.deb`) | Linux (AppImage) | Android |
+| --- | --- | --- | --- |
+| Registered by | The desktop entry the package installs (`/usr/share/applications/Copilot.desktop`: `Exec=copilot-native %u`, `MimeType=x-scheme-handler/copilot;`) | The app itself, at every start: `~/.local/share/applications/copilot-native-handler.desktop` (hidden from menus) with the AppImage's path, made the default with `xdg-mime` | The intent filter on the main activity, for `copilot://oauth/done` only |
+| A link while the app runs | Starts a second copy, which hands the link to the running app over D-Bus (`tauri-plugin-single-instance`) and exits; the window comes forward | The same | Goes to the running activity (`singleTask`) |
+| A link while it does not run | Starts the app with the link, which it finishes once you are signed in | The same, once the AppImage has run once | Starts the app with the link |
+
+**AppImage caveats.** Nothing installs an AppImage, so the scheme is unknown to the desktop until the AppImage has run once. The registration names the AppImage's path at that start: after moving or renaming the file, links open nothing until it runs again from its new place (an AppImage launcher such as AppImageLauncher or Gear Lever registers its own entry instead). The latest copy to start owns the scheme, so with both the `.deb` and an AppImage, links go to whichever started last. To undo it, delete `~/.local/share/applications/copilot-native-handler.desktop`. Without `xdg-mime` (`xdg-utils`), nothing is registered and the code is the way in.
+
+**When the link cannot work, type the code.** Some browsers ask before they open another app (accept, or press Open Copilot); some refuse links to other apps from a page, or run sandboxed or on another machine; some Android browsers open a custom scheme only on a tap. In all of these the page still shows the code, and the app's sign-in panel still asks for it.
+
+**Trying it on a desktop.** A link given as the program's one argument reaches the running app, as the browser's would: `copilot-native 'copilot://oauth/done?server=<id>&state=<state>#ABCD-EFGH'` (from `make native-dev`, the binary is `apps/native/src-tauri/target/debug/copilot-native`). An unknown or forged link does nothing but log `web.sign-in.link-ignored` in the web view's console.
 
 ## Microphone
 
@@ -90,7 +113,7 @@ The manifest also marks the microphone as not required, so devices without one c
 
 ## Android
 
-The committed project differs from what `tauri android init` writes in four places. Re-apply them after regenerating it:
+The committed project differs from what `tauri android init` writes in four places. Re-apply them after regenerating it (the deep-link plugin's intent filter is not one of them: its build writes the block between the `DEEP LINK PLUGIN` comments in `AndroidManifest.xml` from `tauri.conf.json` on every Android build, and the committed block is what it writes, so a build leaves the project unchanged):
 
 1. `app/build.gradle.kts`: the `release` build type is signed with the release keystore when `ANDROID_KEYSTORE_PATH` is set (CI sets it on tags; see [Release Signing](#release-signing)), and with the SDK's debug key otherwise. A debug-signed APK installs by sideloading; app stores refuse it. Each machine (and each CI runner) has its own debug key, so a debug-signed APK built elsewhere cannot update an installed one in place: uninstall first, which also forgets the stored server and session.
 2. `MainActivity.kt` pads the WebView's parent by the system bar, display cutout, and keyboard insets. Android 15 and later draw apps edge to edge, and the WebView does not offset the page by itself.
@@ -166,6 +189,18 @@ The owner's checkpoint P5.4 covers what only a real device shows: section 12 of 
 - [ ] **Microphone on the first page.** Right after starting the app, before anything else, tap the microphone in a `fake-audio` chat. Expect: recording starts (not "This browser cannot use a microphone.").
 - [ ] **Both bundles record.** Repeat push to talk with the `.deb` and with the AppImage. Expect: both record your voice. If the AppImage cannot start the microphone or records silence while the `.deb` works, the system's GStreamer plugins did not load in it: note it; the fix is `bundle > linux > appimage > bundleMediaFramework: true`, at the cost of a much larger AppImage.
 - [ ] **GStreamer packages.** Only on a system where the `.deb` cannot record: note the distribution and the output of `gst-inspect-1.0 pulseaudio`. Ubuntu's `libwebkit2gtk-4.1-0` already pulls in `gstreamer1.0-plugins-good`, which holds the PulseAudio source that PipeWire desktops also serve.
+
+### Sign-In Links (P7.4)
+
+Setup: a tool server that signs in with OAuth, on a Copilot server with `PUBLIC_URL` set (`docs/self-hosting.md`, "Tool Server Sign-In"), and the phone or computer able to reach that address in its browser.
+
+- [ ] **The link finishes the sign-in.** On the tool server's page, press Sign in and sign in on the page the browser opens. Expect: the browser comes back to "Back to the Copilot app" and offers to open Copilot (accept), and the app comes forward with the server signed in ("Signed in."), without typing anything. Repeat with the `.deb`, the AppImage, and Android.
+- [ ] **Open Copilot.** Repeat, but decline the browser's first offer, then press Open Copilot on the page. Expect: the same.
+- [ ] **The app not running.** Start a sign-in, quit the app (Android: swipe it away) while the browser shows the sign-in page, then finish there. Expect: the link starts the app, which finishes the sign-in once it shows a signed-in screen.
+- [ ] **The code when the link cannot work.** On Linux, run a renamed or moved AppImage that has not started since (so the registered path is stale), or decline every offer to open Copilot; on Android, use a browser that does not open other apps. Expect: Copy code works on the browser's page, the code pasted into the app's "Code from the browser" field finishes the sign-in, and a later Open Copilot does nothing more.
+- [ ] **Copy code after the automatic try.** With no app to take the link (a device without Copilot, or the AppImage before its first start), open the page a sign-in returns to. Expect: the page stays (no error page), and Copy code copies the code.
+- [ ] **One app on Linux.** With the app running, run `copilot-native` again from a terminal. Expect: no second window; the running one comes forward.
+- [ ] **A link the app did not start.** Open `copilot://oauth/done?server=<a server id>&state=AAAAAAAAAAAAAAAAAAAAAA#BCDF-GHJK` (Linux: `xdg-open '<link>'`; Android: `adb shell am start -a android.intent.action.VIEW -d '<link>'`). Expect: the app may come forward, and nothing else happens.
 
 ### Android
 

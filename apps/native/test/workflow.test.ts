@@ -143,6 +143,19 @@ describe("native-linux", () => {
     expect(commands).toContain('od -An -tx1 -j 8 -N 3 "$appimage" | tr -d \' \\n\')" = 414902');
   });
 
+  test("checks that both desktop entries hand copilot:// links to the app", () => {
+    const commands = scripts(linux);
+    expect(commands).toContain(
+      `(cd "$RUNNER_TEMP" && "$image" --appimage-extract 'usr/share/applications/*' >/dev/null)`
+    );
+    expect(commands).toContain('"$root/usr/share/applications/Copilot.desktop"');
+    expect(commands).toContain(
+      '"$RUNNER_TEMP/squashfs-root/usr/share/applications/Copilot.desktop"'
+    );
+    expect(commands).toContain(`grep -qx 'Exec=copilot-native %u' "$entry"`);
+    expect(commands).toContain(`grep -qx 'MimeType=x-scheme-handler/copilot;' "$entry"`);
+  });
+
   test("uploads each bundle as an artifact of its own", () => {
     expect(uploads(linux).map((step) => step.with?.path)).toEqual([
       expression("steps.bundles.outputs.deb"),
@@ -225,6 +238,16 @@ describe("native-android", () => {
     expect(commands).toContain('aapt2" dump xmltree --file AndroidManifest.xml "$apk"');
     expect(commands).toContain("grep -qE ':allowBackup\\(0x[0-9a-f]+\\)=false'");
     expect(commands).toContain("grep -qE ':dataExtractionRules\\(0x[0-9a-f]+\\)=@0x[0-9a-f]+'");
+  });
+
+  test("checks that copilot://oauth/done reaches the APK, with the manifest as committed", () => {
+    const commands = scripts(android);
+    expect(commands).toContain(`grep -qE ':scheme\\(0x[0-9a-f]+\\)="copilot"'`);
+    expect(commands).toContain(`grep -qE ':host\\(0x[0-9a-f]+\\)="oauth"'`);
+    expect(commands).toContain(`grep -qE ':path\\(0x[0-9a-f]+\\)="/done"'`);
+    expect(commands).toContain(
+      "git diff --exit-code -- apps/native/src-tauri/gen/android/app/src/main/AndroidManifest.xml"
+    );
   });
 
   test("uploads the APK as an artifact", () => {

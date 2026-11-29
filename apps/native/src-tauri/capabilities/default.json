@@ -1,12 +1,15 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "The main window: API calls through the HTTP plugin to any server the user connects to, links opened in the system browser, downloads saved through the system's save dialog, and Android's back button.",
+  "description": "The main window: API calls through the HTTP plugin to any server the user connects to, links opened in the system browser, downloads saved through the system's save dialog, Android's back button, and the copilot:// links that hand a tool server sign-in back to the app.",
   "windows": ["main"],
   "permissions": [
     "core:app:default",
     "core:app:allow-exit",
     "allow-save-file",
+    "deep-link:allow-get-current",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
     {
       "identifier": "http:default",
       "allow": [{ "url": "http://*:*" }, { "url": "https://*:*" }]
