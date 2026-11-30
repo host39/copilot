@@ -54,7 +54,7 @@ rsauth (`host39/rsauth`) is the owner's shared authentication and authorization 
 - Gates: P1.1 to P1.3, P1.5, and P1.6 need nothing from Track R. P1.4 needs L3 (the `auth` migrations). P1.7 needs L4. P1.8 needs L5, or the `ts` fallback described in the spec's Identity section.
 - Copilot never patches or vendors rsauth. A change Copilot needs (an extractor, a route, a column) becomes a step in rsauth, then a pin bump here.
 - rsauth is public, so CI fetches the git dependency without credentials (verified at P1.4).
-- Current pin: `95eb741`, after v0.1.0: the repository and every name moved from `lib-rustauth`/`rustauth` to `rsauth`, and the library became functions first with axum opt-in (rsauth ADR-003). Earlier pin: `5b7c5c5`, the v0.1.0 release, bumped in P4.1. The new commit is on the rsauth branch `ccr-f3e773ef-9ez3tx`; once that branch merges, bump the pin to the merge commit on `main`, because a squash merge leaves the branch commit unreachable. The `v0.1.0` tag exists only in a local rsauth checkout (cloud sessions cannot push tags).
+- Current pin: `b593dde`, after v0.1.0, on rsauth's default branch: the repository and every name moved from `lib-rustauth`/`rustauth` to `rsauth`, and the library became functions first with axum opt-in (rsauth ADR-004); it also brings rsauth's sign-in methods, with Microsoft sign-in behind the opt-in `microsoft` feature, which Copilot does not turn on. Earlier pin: `5b7c5c5`, the v0.1.0 release, bumped in P4.1. The `v0.1.0` tag exists only in a local rsauth checkout (cloud sessions cannot push tags).
 
 ## Phase 1: Foundation and Walking Skeleton
 
