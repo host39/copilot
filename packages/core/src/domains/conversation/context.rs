@@ -1,4 +1,4 @@
-//! Context building (`docs/design/copilot.md`, Context Building): what a turn sends to the model.
+//! Context building: what a turn sends to the model.
 //!
 //! [`build`] fixes a turn's snapshot when the turn starts: the system text, the tools, the file
 //! preamble, the window start, the reasoning level, and the context hash. It also checks the

@@ -1,4 +1,4 @@
-//! API configuration parsed from environment variables. See `docs/env.md`.
+//! API configuration parsed from environment variables. See `docs/ENV.md`.
 
 use std::path::{Path, PathBuf};
 

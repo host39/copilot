@@ -1,5 +1,4 @@
-//! History lowering: stored messages to request messages, in place and deterministic
-//! (`docs/design/copilot.md`, Context Building, step 4).
+//! History lowering: stored messages to request messages, in place and deterministic.
 //!
 //! - A part the model cannot read becomes a notice (`[image "a.png" omitted: ...]`).
 //! - An attachment that is also an included project file, or that was deleted, becomes a notice.

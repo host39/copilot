@@ -1,6 +1,6 @@
 //! The web bundle (`WEB_DIR`): any `GET` or `HEAD` outside `/api` that no route matched gets the
 //! file at that path, or `index.html`, so React Router paths survive a reload. Responses carry
-//! the web Content-Security-Policy ("Rendering Untrusted Output" in `docs/design/copilot.md`).
+//! the web Content-Security-Policy.
 //! A file's Brotli or gzip copy (`.br`, `.gz`, written by `scripts/compress-web.mjs` in the image
 //! build) is sent as it is to a client that accepts it, so nothing is compressed at run time.
 //! Files under `/static/` have content-hashed names and may be cached for a year; `index.html`

@@ -1,4 +1,4 @@
-//! The scheduler loop (`docs/design/copilot.md`, Schedules). The system clock decides when a run
+//! The scheduler loop. The system clock decides when a run
 //! happens; the model only writes schedule rows (the built-in schedule tools).
 //!
 //! Every `SCHEDULER_TICK_SECS` (and once at start, so fires missed while the server was down

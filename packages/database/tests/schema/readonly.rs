@@ -1,5 +1,4 @@
-//! What the readonly role reads after `migrate` grants it (docs/design/copilot.md, "Readonly
-//! Role"): registered tables without their sealed columns, and nothing else.
+//! What the readonly role reads after `migrate` grants it: registered tables without their sealed columns, and nothing else.
 
 use copilot_database::DbPool;
 use copilot_database::operations::describe::SCHEMA_TABLES;

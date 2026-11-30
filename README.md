@@ -16,7 +16,7 @@
 
 Copilot is a ChatGPT-style app you run on your own server. It talks to OpenAI-compatible, Anthropic, Gemini, and Ollama-type models, keeps your chats, projects, and files in your own Postgres database, and works in the browser and as Linux and Android apps.
 
-It is deliberately small: the server only **forwards** requests to model providers and never runs a model, an embedding, or speech processing itself. One Rust binary serves the API and the web app, Postgres holds everything else, and the server idles at about 20 MB of memory ([footprint](./docs/footprint.md)). There is no Python, no GPU, and no plugin runtime.
+It is deliberately small: the server only **forwards** requests to model providers and never runs a model, an embedding, or speech processing itself. One Rust binary serves the API and the web app, Postgres holds everything else, and the server idles at about 20 MB of memory. There is no Python, no GPU, and no plugin runtime.
 
 ## Features
 
@@ -24,13 +24,13 @@ It is deliberately small: the server only **forwards** requests to model provide
 - **Chats that keep going.** Streamed answers with reasoning, stop, regenerate, retry, edit and resend, and Continue. An answer keeps streaming when you close the tab, and any of your devices can open it mid-stream. Search across every chat, unread dots, and Markdown with code copy.
 - **Projects instead of agents.** A project is a reusable context: instructions (the system prompt), files, a default model and reasoning level, tools, and schedules. Every chat in it inherits them. A prompt-only "agent" is a project without files; Save as project turns a good chat into one.
 - **Files.** Images, PDFs, text and code, and audio, attached to a chat or shared by a project, sent to the models that can read them (with a capacity bar against the model's context window).
-- **MCP tools.** Remote MCP servers over Streamable HTTP, with a bearer token, custom headers, or an OAuth sign-in ([`PUBLIC_URL`](./docs/self-hosting.md#tool-server-sign-in-oauth)), Off, Ask, or Auto per tool, approval cards (Approve, Approve for this chat, Deny with a reason), and a fresh review whenever a server changes its tools. Administrators may also run stdio MCP programs on the server, off by default ([stdio servers](./docs/self-hosting.md#local-stdio-mcp-servers)): no shell, only the environment they enter, checked again before every start.
+- **MCP tools.** Remote MCP servers over Streamable HTTP, with a bearer token, custom headers, or an OAuth sign-in ([`PUBLIC_URL`](./docs/SELF-HOSTING.md#tool-server-sign-in-oauth)), Off, Ask, or Auto per tool, approval cards (Approve, Approve for this chat, Deny with a reason), and a fresh review whenever a server changes its tools. Administrators may also run stdio MCP programs on the server, off by default ([stdio servers](./docs/SELF-HOSTING.md#local-stdio-mcp-servers)): no shell, only the environment they enter, checked again before every start.
 - **Schedules.** Run a prompt on a cron rule in your time zone; each run opens a new chat. The assistant can propose a schedule with the built-in schedule tools, but only you approve it, and the system clock (never the model) decides when it runs.
 - **Voice where the model has it.** Push to talk for models that take audio (OpenAI's audio models, Gemini, OpenRouter models that list audio input, compatible servers), and spoken replies for models that return audio. Claude models have no audio API, so they get no voice controls; nothing is transcribed or synthesized on the side.
 - **Accounts.** The first account is the administrator; registration is closed by default and the administrator adds people. Sessions, lockout after wrong passwords, and per-address limits come from [rsauth](#identity-rsauth). Nobody sees anyone else's chats, files, keys, or tools.
 - **Apps.** An installable web app, a Linux app (`.deb` and AppImage), and an Android app (APK), all the same interface.
 
-Not in this version: retrieval with vector search, running code inside Copilot (stdio MCP programs are an administrator's own, [opt-in](./docs/self-hosting.md#local-stdio-mcp-servers)), branching conversations, live voice, and shared provider connections ([non-goals](./docs/design/copilot.md#non-goals-for-v1)).
+Not in this version: retrieval with vector search, running code inside Copilot (stdio MCP programs are an administrator's own, [opt-in](./docs/SELF-HOSTING.md#local-stdio-mcp-servers)), branching conversations, live voice, and shared provider connections.
 
 ## Quick Start
 
@@ -79,7 +79,7 @@ copilot.example.com {
 }
 ```
 
-The compose file already trusts the forwarded client address from a proxy on the same host. [docs/self-hosting.md](./docs/self-hosting.md) covers nginx, trusted proxies, upgrades, backups, and logs.
+The compose file already trusts the forwarded client address from a proxy on the same host. [docs/SELF-HOSTING.md](./docs/SELF-HOSTING.md) covers nginx, trusted proxies, upgrades, backups, and logs.
 
 ## Adding Providers
 
@@ -95,7 +95,7 @@ Settings, Providers (or the first-run setup) offers these choices. Every connect
 | OpenAI-compatible | Your server's `/v1` URL | Optional | vLLM, LM Studio, llama.cpp server, Groq, Together, gateways; Chat Completions, or the Responses API when the server has it |
 | Anthropic-compatible | Your gateway's URL | Optional | Gateways that speak the Messages API |
 
-**Ollama and other servers on your network.** In Docker, `localhost` is the container itself, so point the connection at an address the server can reach: `http://ollama:11434/v1` for an Ollama container in the same compose project, or the machine's LAN address. Private addresses are reachable only by connections that `ALLOW_PRIVATE_NETWORK` permits: by default the administrator's (`admins`); set `all` when you trust every account, or `none` to allow public `https` endpoints only. See [Private Network and Ollama](./docs/self-hosting.md#private-network-and-ollama).
+**Ollama and other servers on your network.** In Docker, `localhost` is the container itself, so point the connection at an address the server can reach: `http://ollama:11434/v1` for an Ollama container in the same compose project, or the machine's LAN address. Private addresses are reachable only by connections that `ALLOW_PRIVATE_NETWORK` permits: by default the administrator's (`admins`); set `all` when you trust every account, or `none` to allow public `https` endpoints only. See [Private Network and Ollama](./docs/SELF-HOSTING.md#private-network-and-ollama).
 
 Each model has capability switches (vision, PDF, tools, audio in, audio out, reasoning) filled in from the provider's metadata or the preset's defaults; change them on the model when a provider reports nothing.
 
@@ -159,7 +159,7 @@ Open <http://localhost:4000>. The OpenAPI document is at <http://localhost:3000/
 | `make deb-dev` / `make apk-dev` | The Linux or Android app on the web dev server |
 | `make update` / `make clean` | Update dependencies; remove build output, dependencies, and the database volume |
 
-Run `make check` before pushing; CI runs it plus the database tests, Bruno, the smoke test, the upgrade check, the phone-size browser test, the footprint budgets, and (when their inputs change) the image and the native apps. Every environment variable is in [docs/env.md](./docs/env.md); contributor and assistant rules are in [CLAUDE.md](./CLAUDE.md).
+Run `make check` before pushing; CI runs it plus the database tests, Bruno, the smoke test, the upgrade check, the phone-size browser test, the footprint budgets, and (when their inputs change) the image and the native apps. Every environment variable is in [docs/ENV.md](./docs/ENV.md); contributor and assistant rules are in [CLAUDE.md](./CLAUDE.md).
 
 ## Architecture
 
@@ -193,7 +193,7 @@ One process per install holds the runs in flight, the approvals, the scheduler, 
 | `packages/logger` | `copilot-logger` | tracing subscriber (readable locally, JSON elsewhere) |
 | `scripts/tests/mockllm` | `mockllm` | Dev only: the scriptable fake model and MCP server |
 
-The design is [docs/design/copilot.md](./docs/design/copilot.md); the decisions behind it are in [ADR-005](./docs/adr/005-copilot-architecture.md).
+The decisions behind the design are in [ADR-005](./docs/adr/005-copilot-architecture.md).
 
 ### Identity (rsauth)
 
@@ -203,14 +203,11 @@ Accounts, sessions, passwords, roles, and user administration come from [rsauth]
 
 | Topic | Where |
 | --- | --- |
-| Self-hosting: compose, secrets, proxy, stdio MCP servers, upgrades, backups, logs | [docs/self-hosting.md](./docs/self-hosting.md) |
+| Self-hosting: compose, secrets, proxy, stdio MCP servers, upgrades, backups, logs | [docs/SELF-HOSTING.md](./docs/SELF-HOSTING.md) |
 | Release notes and upgrade notes | [CHANGELOG.md](./CHANGELOG.md) |
-| Environment variables | [docs/env.md](./docs/env.md) |
-| Footprint: sizes, crates, memory | [docs/footprint.md](./docs/footprint.md) |
-| Product and architecture design | [docs/design/copilot.md](./docs/design/copilot.md), build plan in [docs/design/roadmap.md](./docs/design/roadmap.md) |
+| Environment variables | [docs/ENV.md](./docs/ENV.md) |
 | Decisions | [docs/adr/](./docs/adr/README.md) |
-| Research (providers, voice, MCP, native apps, dependencies) | [docs/research/](./docs/research/) |
-| OpenAPI and Swagger UI | [docs/openapi.md](./docs/openapi.md) |
+| Running Copilot on your desktop | [docs/DEV.md](./docs/DEV.md) |
 | Native apps | [apps/deb](./apps/deb/README.md), [apps/apk](./apps/apk/README.md), and the shared [packages/shell](./packages/shell/README.md) |
 | Contributing with AI assistants | [CLAUDE.md](./CLAUDE.md) (rules in `.claude/rules/`, skills in `.claude/skills/`) |
 

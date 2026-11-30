@@ -1,5 +1,4 @@
-//! `RunRegistry`: the chats that are answering right now (`docs/design/copilot.md`, Run
-//! Registry).
+//! `RunRegistry`: the chats that are answering right now.
 //!
 //! A run is reserved before its turn is prepared, so a chat answers once at a time and a user
 //! has at most `MAX_ACTIVE_RUNS_PER_USER` runs. The slot is released when the run sends `done`

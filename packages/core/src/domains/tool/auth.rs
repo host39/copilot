@@ -1,5 +1,5 @@
 //! How a tool server's requests authenticate: no credentials, a bearer token or custom headers
-//! (`ToolHeaders`), or an OAuth sign-in (`docs/design/copilot.md`, Tool Server Sign-In).
+//! (`ToolHeaders`), or an OAuth sign-in.
 //!
 //! An OAuth sign-in is stored sealed and bound to its row: the pre-registered client's secret in
 //! `oauth_client_secret_sealed` (bound to one authorization server, `oauth_client_issuer`), and

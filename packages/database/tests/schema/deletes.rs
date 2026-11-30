@@ -1,4 +1,4 @@
-//! What deleting a row removes or clears (docs/design/copilot.md, Tables): deleting an account
+//! What deleting a row removes or clears: deleting an account
 //! in `auth.users` removes all of the user's Copilot rows in one statement, references to
 //! deleted models, providers, schedules, and chats become null, and owned rows cascade.
 

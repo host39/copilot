@@ -1,6 +1,5 @@
 //! Turn preparation: validate, decrypt, build the turn's snapshot, save the user message or tail
-//! change, and hand the engine a `PreparedTurn` (`docs/design/copilot.md`, Turn Lifecycle,
-//! step 2).
+//! change, and hand the engine a `PreparedTurn`.
 //!
 //! Every check, including the context and request budgets of the snapshot, runs before the
 //! first write, so a failed `prepare` changes nothing (a stale tool list may still be refreshed).

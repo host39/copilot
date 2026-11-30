@@ -1,4 +1,4 @@
-//! Messages and their provider-neutral parts (`docs/design/copilot.md`, Stored JSON Shapes).
+//! Messages and their provider-neutral parts.
 
 use chrono::{DateTime, Utc};
 use serde_json::Value;

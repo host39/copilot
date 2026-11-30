@@ -153,7 +153,7 @@ impl Blocked {
     }
 }
 
-/// The three outbound clients (`docs/design/copilot.md`, Outbound Requests): public-only and
+/// The three outbound clients: public-only and
 /// private-allowed `https` clients, and a plain `http` client that reaches only private and
 /// loopback addresses. `copilot-security` builds them as `reqwest::Client`s.
 #[derive(Clone, Debug)]

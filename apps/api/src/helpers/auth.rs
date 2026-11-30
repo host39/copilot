@@ -12,8 +12,7 @@
 //!   (the extractor and the composition root). rsauth's own routes and guard answer with
 //!   rsauth's mapping and the same error envelope.
 //!
-//! See "Identity (rsauth)" in `docs/design/copilot.md` and rsauth's
-//! `docs/integration.md`.
+//! See rsauth's `docs/integration.md`.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -39,7 +38,7 @@ use utoipa_axum::router::OpenApiRouter;
 /// How often expired sessions and stale sign-in failure records are deleted.
 const PURGE_INTERVAL: Duration = Duration::from_secs(60 * 60);
 
-/// rsauth's settings, from its `AUTH_*` variables (documented in `docs/env.md`).
+/// rsauth's settings, from its `AUTH_*` variables (documented in `docs/ENV.md`).
 #[derive(Clone, Debug)]
 pub struct IdentityConfig(AuthConfig);
 

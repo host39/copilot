@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Footprint budgets (roadmap P6.3): each check prints what it measured, adds it to the CI run
+# Footprint budgets: each check prints what it measured, adds it to the CI run
 # summary, and fails when a size passes its budget. The budgets sit a little above the sizes
 # measured when they were set, so growth needs a deliberate change to this file.
 #
@@ -11,11 +11,11 @@
 # image in image.yml.
 set -euo pipefail
 
-# Budgets in bytes, tightened at P6.3 (docs/footprint.md): server 22,271,536 and migrate
+# Budgets in bytes, tightened at P6.3: server 22,271,536 and migrate
 # 5,209,888 (the stripped release profile CI builds), first load 152,771 gzip (unchanged since
 # P6.1, so its budget stays), and the image 19,028,360 as `docker image inspect` reports it on
 # the runner, where it equals the compressed layers (other Docker setups report other numbers
-# for the same image; see docs/footprint.md).
+# for the same image).
 SERVER_MAX=$((24 * 1024 * 1024))
 MIGRATE_MAX=$((6 * 1024 * 1024))
 WEB_FIRST_LOAD_MAX=$((170 * 1000))

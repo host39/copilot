@@ -2,9 +2,9 @@
 //! 2026-07-28 revision and older servers with `initialize` and `Mcp-Session-Id` sessions
 //! (2025-11-25 and earlier), and over stdio for administrators' programs (`stdio`, rmcp's
 //! child-process transport). [`McpHost`] implements the `ToolHost` port of `copilot-core`, which
-//! roadmap step P1.3 froze.
+//! is frozen.
 //!
-//! Behavior (`docs/design/copilot.md`, Tools and Outbound Requests; `docs/research/mcp.md`):
+//! Behavior:
 //!
 //! - **Eras.** A server with no known revision is probed with `server/discover` and falls back
 //!   to `initialize` when it turns out to be legacy (rmcp's `Auto` lifecycle). The revision a

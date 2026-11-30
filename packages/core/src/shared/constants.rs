@@ -1,4 +1,4 @@
-//! Tuning values (`docs/design/copilot.md`, Constants). Session, login-throttle, password, and
+//! Tuning values. Session, login-throttle, password, and
 //! Argon2 values belong to rsauth.
 
 /// Database reads a use case runs at once (`parallel-db-reads`: the pool holds 4 connections).
@@ -41,8 +41,7 @@ pub const TOOL_REFRESH_BACKOFF_SECS: i64 = 300;
 pub const TOOL_CACHE_DEFAULT_TTL_SECS: u64 = 3_600;
 /// Longest tool list cache lifetime, whatever `ttlMs` the server sends.
 pub const TOOL_CACHE_MAX_TTL_SECS: u64 = 86_400;
-/// How long a tool server sign-in may take: its `state` and PKCE verifier are kept this long
-/// (`docs/design/copilot.md`, Tool Server Sign-In).
+/// How long a tool server sign-in may take: its `state` and PKCE verifier are kept this long.
 pub const SIGN_IN_FLOW_SECS: i64 = 600;
 /// Wrong confirmation codes a held sign-in takes before it is dropped (the code has about 34
 /// bits, and the held flow lives `SIGN_IN_FLOW_SECS`).

@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Copilot: a lightweight self-hosted chat app for OpenAI-compatible, Anthropic, Gemini, and Ollama-type models, with projects, MCP tool servers, voice where the provider supports it, and schedules. A Rust (axum) API and a Rsbuild/React web app (also in Tauri shells for Linux and Android) on clean/DDD layering. The product spec is [docs/design/copilot.md](./docs/design/copilot.md).
+Copilot: a lightweight self-hosted chat app for OpenAI-compatible, Anthropic, Gemini, and Ollama-type models, with projects, MCP tool servers, voice where the provider supports it, and schedules. A Rust (axum) API and a Rsbuild/React web app (also in Tauri shells for Linux and Android) on clean/DDD layering.
 
 ## Commands
 
@@ -81,9 +81,11 @@ Identity comes from rsauth (`host39/rsauth`, a Cargo git dependency): users, ses
 - Rust stack decisions: [docs/adr/003-rust-backend-stack.md](./docs/adr/003-rust-backend-stack.md)
 - Contracts and TypeScript bindings: [docs/adr/004-contracts-and-type-sharing.md](./docs/adr/004-contracts-and-type-sharing.md)
 - Migrations and seed: [docs/adr/002-database-migrations-and-seed.md](./docs/adr/002-database-migrations-and-seed.md)
-- Environment variables: [docs/env.md](./docs/env.md)
-- Self-hosting (compose, proxy, upgrades, backups): [docs/self-hosting.md](./docs/self-hosting.md)
-- Footprint and its CI budgets: [docs/footprint.md](./docs/footprint.md), `scripts/footprint.sh`
+- Environment variables: [docs/ENV.md](./docs/ENV.md)
+- Self-hosting (compose, proxy, upgrades, backups): [docs/SELF-HOSTING.md](./docs/SELF-HOSTING.md)
+- Footprint CI budgets: `scripts/footprint.sh`
+- Running it on your desktop: [docs/DEV.md](./docs/DEV.md)
+- OpenAPI and Swagger UI: the `/add-domain` skill
 - Dependency boundaries: [boundaries.config.mjs](./boundaries.config.mjs)
 
 ## AI Assistants

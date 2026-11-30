@@ -122,7 +122,7 @@ impl DraftMessage {
         refs
     }
 
-    /// The rough token cost (`docs/design/copilot.md`, Constants).
+    /// The rough token cost.
     pub(crate) fn tokens(&self) -> u64 {
         self.parts.iter().map(DraftPart::tokens).sum()
     }

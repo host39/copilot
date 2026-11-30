@@ -1,7 +1,6 @@
 //! The OpenAI-compatible adapter: Chat Completions (`POST {base}/chat/completions`, data-only
 //! SSE) and the model list (`GET {base}/models`). Every preset of the `openai` kind uses it; the
-//! dialect sets the per-preset details (`copilot_core::Dialect`, and Adapter Rules in
-//! `docs/design/copilot.md`).
+//! dialect sets the per-preset details (`copilot_core::Dialect`).
 
 mod calls;
 mod decode;

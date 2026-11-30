@@ -105,7 +105,7 @@ jobs:
           test "$limited" = yes
           test "$(status 198.51.100.8)" = 200
 
-      # The upgrade order of docs/self-hosting.md with nothing new to apply: migrate runs again
+      # The upgrade order of docs/SELF-HOSTING.md with nothing new to apply: migrate runs again
       # and must change nothing, and the server comes back with the same data.
       - name: Migrate again
         run: |
@@ -131,7 +131,7 @@ jobs:
             -d '{"username":"admin","password":"compose-smoke-password"}' | jq -er .data.token)"
           curl -sf http://127.0.0.1:3000/api/auth/me -H "authorization: Bearer $token" | jq -e '.data.role == "administrator"'
 
-      # docs/self-hosting.md, "Backups": deploy/backup.sh writes the dump; then everything is lost
+      # docs/SELF-HOSTING.md, "Backups": deploy/backup.sh writes the dump; then everything is lost
       # (down -v), Postgres starts empty, the documented pg_restore runs, and `up` (whose migrate
       # grants the server's role again) brings the server back with the data.
       - name: Backup and restore

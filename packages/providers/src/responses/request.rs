@@ -1,6 +1,4 @@
-//! Responses API request bodies (`POST {base}/responses`, streamed, stateless), per
-//! `docs/research/providers.md` (OpenAI Responses) and the Adapter Rules in
-//! `docs/design/copilot.md`.
+//! Responses API request bodies (`POST {base}/responses`, streamed, stateless).
 //!
 //! - `store: false`: nothing is kept on the provider's side, so every request carries the whole
 //!   history, and `include: ["reasoning.encrypted_content"]` asks for the encrypted reasoning a

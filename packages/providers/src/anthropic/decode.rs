@@ -1,5 +1,4 @@
-//! Messages API stream events to `LlmEvent`s (`docs/research/providers.md`, Anthropic,
-//! Streaming and Thinking).
+//! Messages API stream events to `LlmEvent`s.
 //!
 //! Every event is named, and its data repeats the name in `type`: `message_start`, then per
 //! content block `content_block_start`, `content_block_delta`s, and `content_block_stop`, then

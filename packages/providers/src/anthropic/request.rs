@@ -1,5 +1,4 @@
-//! Messages API request bodies (`POST {base}/v1/messages`, streamed), per Adapter Rules in
-//! `docs/design/copilot.md` and the Anthropic section of `docs/research/providers.md`.
+//! Messages API request bodies (`POST {base}/v1/messages`, streamed).
 //!
 //! - `model`, `max_tokens` (required), `stream: true`, and the system text as the top-level
 //!   `system`. Never `temperature`, `top_p`, or `top_k` (API version `2026-10-21` rejects them),

@@ -5,7 +5,7 @@
 //! (`UPLOAD_GRACE_SECS`, then `UPLOAD_MIN_BYTES_PER_SEC`) is refused, so a stalled client gives
 //! its slot back. The service then checks the type (extension and magic bytes) and the storage
 //! quota. The content route sends the file in pieces (`DOWNLOAD_CHUNK_BYTES`, one query each)
-//! under a download slot, with the safety headers of "Files" in `docs/design/copilot.md`: an
+//! under a download slot, with safety headers: an
 //! attachment, never rendered inline, with the exact allowed type.
 
 use std::sync::Arc;

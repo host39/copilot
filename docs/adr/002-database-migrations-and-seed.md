@@ -62,6 +62,6 @@ With sqlx there is no schema DSL to generate migrations from: the migration SQL 
 
 ## References
 
-- [env.md](../env.md)
+- [ENV.md](../ENV.md)
 - [ADR-001: Domain-Driven Design](./001-domain-driven-design.md)
 - [sqlx migrations](https://docs.rs/sqlx/latest/sqlx/macro.migrate.html)

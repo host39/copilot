@@ -39,8 +39,7 @@ pub fn router(identity: &Identity) -> OpenApiRouter<AppState> {
         .nest("/api", identity.api(api()).merge(oauth::router()))
 }
 
-/// Copilot's own `/api` routes, one module per route family (see "HTTP API" in
-/// `docs/design/copilot.md`). Every one needs a signed-in caller.
+/// Copilot's own `/api` routes, one module per route family. Every one needs a signed-in caller.
 pub fn api() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .merge(settings::router())
@@ -133,8 +132,7 @@ mod tests {
         assert_eq!(response.status, StatusCode::UNAUTHORIZED);
     }
 
-    /// Every operation: the walking skeleton (P1.9) and roadmap steps P2.A, P3.1, and P3.2 wrote
-    /// them all.
+    /// Every operation written so far.
     const WRITTEN: &[(&str, &str)] = &[
         ("GET", "/api/settings"),
         ("PATCH", "/api/settings"),

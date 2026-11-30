@@ -12,7 +12,7 @@
 # migrations, then Copilot's, and grants the server's role (`copilot_server`, password
 # DB_SERVER_PASSWORD) the rows of every table and nothing more; the server starts only after
 # it succeeds and never holds the owner's password. The server listens on 127.0.0.1:3000; put
-# a TLS reverse proxy in front for other hosts (docs/self-hosting.md). See docs/env.md
+# a TLS reverse proxy in front for other hosts (docs/SELF-HOSTING.md). See docs/ENV.md
 # for every variable.
 name: copilot
 
@@ -79,7 +79,7 @@ services:
       PUBLIC_URL: ${PUBLIC_URL:-}
       OAUTH_CLIENT_METADATA: ${OAUTH_CLIENT_METADATA:-true}
       # stdio tool servers (programs this server starts): off unless set, and the image has no
-      # runtimes for them (docs/self-hosting.md, Local (stdio) MCP Servers).
+      # runtimes for them (docs/SELF-HOSTING.md, Local (stdio) MCP Servers).
       MCP_STDIO_ENABLED: ${MCP_STDIO_ENABLED:-false}
       MCP_STDIO_DIR: ${MCP_STDIO_DIR:-}
     ports:

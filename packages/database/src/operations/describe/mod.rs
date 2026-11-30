@@ -18,7 +18,7 @@ pub struct TableDoc {
     pub omitted_columns: &'static [OmittedColumn],
 }
 
-/// The tables the readonly role may read (docs/design/copilot.md, "Readonly Role"). Every other
+/// The tables the readonly role may read. Every other
 /// table, and every column listed in `omitted_columns`, stays unreadable.
 pub const SCHEMA_TABLES: &[TableDoc] = &[
     TableDoc {

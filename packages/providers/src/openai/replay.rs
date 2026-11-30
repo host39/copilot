@@ -1,5 +1,4 @@
-//! The provider-opaque state of an OpenAI-compatible answer (`provider_state.content`, see
-//! "Stored JSON Shapes" in `docs/design/copilot.md`): the reasoning text and the key it came
+//! The provider-opaque state of an OpenAI-compatible answer (`provider_state.content`): the reasoning text and the key it came
 //! under, OpenRouter's `reasoning_details`, and extra per-tool-call fields (Gemini thought
 //! signatures), keyed by the provider's call id.
 //!

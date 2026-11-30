@@ -2,7 +2,7 @@
 //! `copilot-core`) and the hardened outbound `reqwest::Client` builder, whose DNS resolver applies
 //! the core address policy.
 //!
-//! Rules (see "Secrets" and "Outbound Requests" in `docs/design/copilot.md`):
+//! Rules:
 //!
 //! - The composition root builds the outbound clients once and injects them into the provider and
 //!   MCP adapters; no other crate builds a `reqwest::Client`.

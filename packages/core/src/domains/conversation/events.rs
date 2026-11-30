@@ -1,4 +1,4 @@
-//! What a run reports while it happens (`docs/design/copilot.md`, Stream Events).
+//! What a run reports while it happens.
 
 use bytes::Bytes;
 use serde_json::Value;

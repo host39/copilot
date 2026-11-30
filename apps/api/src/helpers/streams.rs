@@ -1,5 +1,5 @@
-//! `Streams`: the long-lived streams each user has open, at most a set number per user
-//! (`docs/design/copilot.md`, Limits): the run streams (`CHAT_STREAMS_PER_USER`, the turn routes
+//! `Streams`: the long-lived streams each user has open, at most a set number per user:
+//! the run streams (`CHAT_STREAMS_PER_USER`, the turn routes
 //! and `GET /api/chats/{id}/stream`) and the `GET /api/events` streams
 //! (`EVENT_STREAMS_PER_USER`). Opening one more ends that user's oldest, so one account never
 //! holds more than its share of connections, tasks, and buffers, and streams a client left

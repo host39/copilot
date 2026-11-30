@@ -46,8 +46,7 @@ impl Purpose {
     }
 }
 
-/// Builds the three hardened clients of one adapter (`docs/design/copilot.md`, Outbound
-/// Requests), installing the ring crypto provider first if needed. Every client:
+/// Builds the three hardened clients of one adapter, installing the ring crypto provider first if needed. Every client:
 ///
 /// - resolves names through a resolver that keeps only the addresses its policy allows, and
 ///   checks the peer of every new connection, because IP-literal hosts skip the resolver;

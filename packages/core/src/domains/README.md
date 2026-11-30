@@ -1,6 +1,6 @@
 # Domains
 
-Each business domain gets its own module here, following the clean/DDD layout of `docs/design/copilot.md` (Domain Model):
+Each business domain gets its own module here, following the clean/DDD layout of [ADR-001](../../../../docs/adr/001-domain-driven-design.md):
 
 ```text
 domains/<domain>/

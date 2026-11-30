@@ -1,6 +1,6 @@
 //! LLM provider adapters: the OpenAI-compatible Chat Completions and Responses APIs and the
 //! Anthropic Messages wire protocol over `reqwest`, with SSE parsing by `sse-stream`. [`Gateway`] implements the
-//! `LlmGateway` port of `copilot-core`, which roadmap step P1.3 froze.
+//! `LlmGateway` port of `copilot-core`, which is frozen.
 //!
 //! Status: OpenAI-compatible connections on Chat Completions stream text, reasoning (`reasoning`,
 //! `reasoning_content`, OpenRouter `reasoning_details`), tool calls, and spoken replies; send
@@ -15,7 +15,7 @@
 //! capabilities. A part the protocol cannot carry fails with `PROVIDER_UNSUPPORTED` before
 //! anything is sent.
 //!
-//! Rules (see "Adapter Rules" in `docs/design/copilot.md`):
+//! Rules:
 //!
 //! - Send every request through the client that `copilot_core::Outbound::pick` returns for the
 //!   target's base URL and network scope, from the `Outbound<reqwest::Client>` the composition

@@ -1,6 +1,6 @@
 //! AES-256-GCM sealing of stored secrets (provider keys, tool server headers).
 //!
-//! Sealed format (`docs/design/copilot.md`, Secrets): version byte ([`FORMAT_VERSION`]) || key id
+//! Sealed format: version byte ([`FORMAT_VERSION`]) || key id
 //! (1 byte) || 12-byte nonce || AES-256-GCM ciphertext with its 16-byte tag. The associated data
 //! is [`SealContext::aad`] (`<table>.<column>:<row id>:<user_id>`), so a value copied into another
 //! row, column, or account does not open.

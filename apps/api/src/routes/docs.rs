@@ -1,4 +1,4 @@
-//! OpenAPI document (`/api/doc`) and Swagger UI (`/api/ui`), both public. See `docs/openapi.md`.
+//! OpenAPI document (`/api/doc`) and Swagger UI (`/api/ui`), both public. Upgrade steps for Swagger UI are in the `/add-domain` skill.
 
 use std::sync::Arc;
 

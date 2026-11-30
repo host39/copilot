@@ -1,5 +1,4 @@
-//! Which assistant messages go back to the provider with their `provider_state`
-//! (`docs/design/copilot.md`, Replay Rules).
+//! Which assistant messages go back to the provider with their `provider_state`.
 
 use crate::domains::chat::{ContextHash, Message, MessageStatus};
 use crate::shared::ids::{ModelId, ProviderId};

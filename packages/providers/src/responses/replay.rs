@@ -1,5 +1,4 @@
-//! The provider-opaque state of a Responses answer (`provider_state.content`, see "Stored JSON
-//! Shapes" in `docs/design/copilot.md`): the answer's output items in order, as the API finished
+//! The provider-opaque state of a Responses answer (`provider_state.content`): the answer's output items in order, as the API finished
 //! them, under `{"api": "responses", "items": [...]}`.
 //!
 //! The Responses API is used statelessly (`store: false`), so the next request carries the

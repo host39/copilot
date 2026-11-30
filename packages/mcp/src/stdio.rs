@@ -1,5 +1,5 @@
 //! stdio tool servers: a program on the API host that speaks MCP over its stdin and stdout,
-//! through rmcp's child-process transport (`docs/design/copilot.md`, stdio Servers).
+//! through rmcp's child-process transport.
 //!
 //! Every start of a process asks core's gate first (`MCP_STDIO_ENABLED`, and the owner is an
 //! administrator at that moment), then runs exactly
