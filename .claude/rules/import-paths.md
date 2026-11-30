@@ -22,7 +22,7 @@ import { healthResponseSchema } from "@copilot/contracts";
 import { fetchHealth } from "@web/api/routes/health";
 ```
 
-New packages: add `"@<short-name>/*"` to the **root** `tsconfig.json` `paths`, plus an alias in `apps/web/rsbuild.config.ts` and `apps/web/tsconfig.json` when the web app needs it. Cross-package imports use workspace `dependencies` and `package.json` `exports`, not tsconfig paths alone. Does not apply to `package.json` exports, `node_modules`, or `packages/contracts/ts/generated/` (ts-rs writes those files with relative imports and Biome ignores the folder).
+New packages: add `"@<short-name>/*"` to the **root** `tsconfig.json` `paths`, plus an alias in `interface/web/rsbuild.config.ts` and `interface/web/tsconfig.json` when the web app needs it. Cross-package imports use workspace `dependencies` and `package.json` `exports`, not tsconfig paths alone. Does not apply to `package.json` exports, `node_modules`, or `packages/contracts/ts/generated/` (ts-rs writes those files with relative imports and Biome ignores the folder).
 
 Rust has its own rule: `rust-imports`.
 

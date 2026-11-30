@@ -1,7 +1,7 @@
 packages:
-  - apps/e2e
-  - apps/native
-  - apps/web
+  - scripts/tests/e2e
+  - interface/app
+  - interface/web
   - packages/contracts
 
 catalog:

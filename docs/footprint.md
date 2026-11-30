@@ -50,7 +50,7 @@ Counted as the P1.1 baseline counted them: unique `name version` lines of `cargo
 | Graph | P1.1 | P6.1 | Now |
 | --- | --- | --- | --- |
 | Workspace, normal dependencies | 208 | 237 | 218 |
-| Workspace without the dev-only `fake-llm` | | | 211 |
+| Workspace without the dev-only `mockllm` | | | 211 |
 | Workspace, normal and build dependencies | 212 | | 224 |
 | `copilot-api`, normal dependencies | 170 | 229 | 210 |
 | `Cargo.lock` packages | 295 | 344 | 326 |
@@ -77,7 +77,7 @@ Both runs set `MALLOC_MMAP_THRESHOLD_` as the image does; the image's server pro
 ```bash
 cargo build --release -p copilot-api -p copilot-database
 bash scripts/footprint.sh binaries target/release
-pnpm --filter @copilot/web build && bash scripts/footprint.sh web apps/web/dist
+pnpm --filter @copilot/web build && bash scripts/footprint.sh web interface/web/dist
 docker build -t copilot:local . && bash scripts/footprint.sh image copilot:local
 cargo tree --workspace -e normal --prefix none --format '{p}' | sed -E 's/ \(\*\)$//; s/ \(proc-macro\)//' | sort -u | wc -l
 ```

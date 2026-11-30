@@ -1,7 +1,7 @@
 //! Applies migrations, then creates or updates the `readonly` role and the server's role
 //! (`copilot_server`) with their grants, each when its password is set.
 //!
-//! `make migrate` runs this with `apps/api/.env.local` loaded.
+//! `make migrate` runs this with `interface/api/.env.local` loaded.
 
 use std::process::ExitCode;
 

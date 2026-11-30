@@ -1,6 +1,6 @@
 ---
 paths:
-  - "apps/**/*.{rs,ts,tsx}"
+  - "interface/**/*.{rs,ts,tsx}"
   - "packages/**/*.{rs,ts}"
 ---
 
@@ -54,7 +54,7 @@ Do **not** use dotted keys as client-facing `DomainError` messages. Use human-re
 
 ## Web
 
-`apps/web/src/logging.ts` is the only module allowed to use `console` (Biome `noConsole` enforces this): `log("warn", "web.api.request.failed", { status, requestId })`.
+`interface/web/src/logging.ts` is the only module allowed to use `console` (Biome `noConsole` enforces this): `log("warn", "web.api.request.failed", { status, requestId })`.
 
 ## Out of Scope
 

@@ -34,7 +34,7 @@
       "Bash(pnpm --filter * type-check)",
       "Bash(pnpm --filter * build)",
       "Bash(bash scripts/lint-rust-imports.sh)",
-      "Bash(bash scripts/test-bruno.sh)",
+      "Bash(bash scripts/tests/test-bruno.sh)",
       "Bash(node scripts/boundaries.mjs)",
       "Bash(git status *)",
       "Bash(git diff *)",

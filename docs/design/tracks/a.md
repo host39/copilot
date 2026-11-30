@@ -24,15 +24,15 @@ Part 1: settings, providers and models, projects, files. Part 2: chats, read sta
 
 ## Notes
 
-- Two tests in frozen files name routes that answered `501`: `routes::tests::signed_in_callers_reach_the_handlers` in `apps/api/src/routes/mod.rs` lists the written operations, and `helpers::auth::tests::starts_on_postgres_once_the_auth_schema_is_migrated` in `apps/api/src/helpers/auth.rs` expected `501` from `GET /api/settings`. Each sub-step updates those test lines only and changes nothing else in the files.
-- `apps/api` now depends on `serde` (for `routes::path::Params`, the query string extractor with the shared error body), which adds one line to `Cargo.lock`.
+- Two tests in frozen files name routes that answered `501`: `routes::tests::signed_in_callers_reach_the_handlers` in `interface/api/src/routes/mod.rs` lists the written operations, and `helpers::auth::tests::starts_on_postgres_once_the_auth_schema_is_migrated` in `interface/api/src/helpers/auth.rs` expected `501` from `GET /api/settings`. Each sub-step updates those test lines only and changes nothing else in the files.
+- `interface/api` now depends on `serde` (for `routes::path::Params`, the query string extractor with the shared error body), which adds one line to `Cargo.lock`.
 - `RunRegistry` (`helpers/runs.rs`) gained `chats(owner)` and `stop(chat, wait)`, which cancels a run and waits for its slot to be released; deleting a project stops the live runs of its chats with it, and P3.1's stop route can use it.
 - The file repository landed with P2.A.3, because a project's details read its files for the capacity bar.
 - File downloads also send `Cache-Control: private, no-store` (beyond the spec's list), so no shared cache keeps a user's bytes and a deleted file does not linger.
 - Uploads are read in chunks and refused once they pass `MAX_UPLOAD_MB`; the upload routes allow bodies up to the largest accepted `MAX_UPLOAD_MB` (1000) plus 1 MiB of framing (`DefaultBodyLimit`), and a part other than one named `file` is a `400`. The storage quota is checked before the write (`FileService::upload`), so concurrent uploads of one user can pass it by at most the uploads in flight.
-- Bruno upload fixtures live in `apps/api/tests/bruno/fixtures/`.
+- Bruno upload fixtures live in `interface/api/tests/bruno/fixtures/`.
 - Bruno has no model provider to refresh against, so its folders hold no models and no tool servers (part 2 writes their routes). The cross-user checks of model and tool server ids in bodies are route tests on Postgres until then; Bruno checks project ids in bodies (`POST /api/chats`, `POST /api/files/{id}/move`).
-- The chat list cursor is opaque to clients: unpadded URL-safe base64 of `<updated_at, RFC 3339 with microseconds>_<id>` (`routes/chats/cursor.rs`). A cursor the server did not write is a `400` on the `cursor` field. It is written without naming `chrono`, so `apps/api` needs no new dependency.
+- The chat list cursor is opaque to clients: unpadded URL-safe base64 of `<updated_at, RFC 3339 with microseconds>_<id>` (`routes/chats/cursor.rs`). A cursor the server did not write is a `400` on the `cursor` field. It is written without naming `chrono`, so `interface/api` needs no new dependency.
 - The chat list's awaiting-approval flag reads the latest assistant message only, like the in-memory fake; a `tool` message after it does not clear the flag.
 - Search builds its `tsquery` in Postgres: `plainto_tsquery('simple', q)` (which accepts any text), then `:*` after each quoted lexeme, so operators in the search text are plain text. The in-memory fake matches substrings instead.
 - Only the user's review clears `tools_review_required`. `save_listing` keeps a set flag (`tools_review_required OR $review`), and `update` keeps the flag and the protocol version of a listing saved after the server was read (its `tools_fetched_at` moved), so a turn's refresh that finds changed tools while the user edits or reviews the server still asks. A listing fetched from the old URL and saved after a URL change still stores its protocol version (the port has no URL to compare); its tools ask until reviewed because the flag stays set. (Fixed in `p2-review`: `save_listing` now takes the listed URL and stores nothing once the URL changed.)
@@ -50,5 +50,5 @@ None.
 
 Both tracks share one branch, so these landed directly, each in the commit that needed it:
 
-- `apps/api` enables axum's `multipart` feature (planned in `docs/research/dependencies.md`), which adds `multer` and `encoding_rs` (with two small helpers) to `Cargo.lock`. Landed with P2.A.4.
-- `apps/api` depends on `serde` directly (see Notes). Landed with P2.A.3.
+- `interface/api` enables axum's `multipart` feature (planned in `docs/research/dependencies.md`), which adds `multer` and `encoding_rs` (with two small helpers) to `Cargo.lock`. Landed with P2.A.4.
+- `interface/api` depends on `serde` directly (see Notes). Landed with P2.A.3.

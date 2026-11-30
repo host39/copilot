@@ -17,8 +17,8 @@ backups/
 # Bruno
 .run/
 
-# Playwright output when run without scripts/e2e.sh
-apps/e2e/test-results/
+# Playwright output when run without scripts/tests/e2e.sh
+scripts/tests/e2e/test-results/
 
 # Claude Code personal overrides
 CLAUDE.local.md

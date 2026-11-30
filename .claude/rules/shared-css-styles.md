@@ -1,6 +1,6 @@
 ---
 paths:
-  - "apps/web/**/*.{ts,tsx,css}"
+  - "interface/web/**/*.{ts,tsx,css}"
 ---
 
 # Shared CSS Styles (Web)
@@ -9,7 +9,7 @@ Do **not** create TypeScript files that export shared Tailwind class strings (fo
 
 ## When Styles Are Reused
 
-If the same class list appears in **two or more** files, add a utility class to `apps/web/src/assets/styles/main.css` and use `className="utility-name"`:
+If the same class list appears in **two or more** files, add a utility class to `interface/web/src/assets/styles/main.css` and use `className="utility-name"`:
 
 ```css
 /* main.css */

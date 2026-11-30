@@ -45,7 +45,7 @@ jobs:
       - name: Run markdownlint
         run: pnpm check:markdown
 
-      # The release version agrees across Cargo.toml and apps/native/package.json, the changelog
+      # The release version agrees across Cargo.toml and interface/app/package.json, the changelog
       # has release notes for it, and a version tag names it (scripts/release.sh).
       - name: Release version
         run: |
@@ -66,7 +66,7 @@ jobs:
         run: pnpm --filter @copilot/web build
 
       - name: Web footprint
-        run: bash scripts/footprint.sh web apps/web/dist
+        run: bash scripts/footprint.sh web interface/web/dist
 
   # Everything that needs Rust or Postgres.
   rust:
@@ -158,11 +158,11 @@ jobs:
       - name: Binary footprint
         run: bash scripts/footprint.sh binaries target/release
 
-      # A build of its own, so fake-llm's rmcp server features never reach the API binaries.
-      - name: Build fake-llm (release)
-        run: cargo build --release --locked -p fake-llm
+      # A build of its own, so mockllm's rmcp server features never reach the API binaries.
+      - name: Build mockllm (release)
+        run: cargo build --release --locked -p mockllm
 
-      # The API against tools/fake-llm over HTTP (scripts/smoke.sh): register, OpenAI-compatible
+      # The API against scripts/tests/mockllm over HTTP (scripts/tests/smoke.sh): register, OpenAI-compatible
       # and Anthropic connections, streamed replies, a provider error, and an approved MCP tool
       # call, on the release binaries just built and a throwaway database on the Postgres service.
       # It runs here rather than in a job of its own, so the binaries of a pull request (a fork's
@@ -172,23 +172,23 @@ jobs:
         run: |
           command -v psql || (sudo apt-get update && sudo apt-get install -y --no-install-recommends postgresql-client)
           command -v jq curl
-          SMOKE_BIN_DIR=target/release bash scripts/smoke.sh
+          SMOKE_BIN_DIR=target/release bash scripts/tests/smoke.sh
 
       # A database written by the previous release tag (its own smoke test on its own binaries),
-      # upgraded by this commit's migrate and used by this commit's server (scripts/check-upgrade.sh).
+      # upgraded by this commit's migrate and used by this commit's server (scripts/tests/check-upgrade.sh).
       # Before the first tag both sides are this commit.
       - name: Run the upgrade check
         env:
           UPGRADE_BIN_DIR: target/release
-        run: bash scripts/check-upgrade.sh
+        run: bash scripts/tests/check-upgrade.sh
 
       # The first browser test: a 390x844 touch phone in the runner's Google Chrome (Playwright's
       # `chrome` channel, so no browser download) against the release server serving the
-      # production web bundle and fake-llm (scripts/e2e.sh, apps/e2e).
+      # production web bundle and mockllm (scripts/tests/e2e.sh, scripts/tests/e2e).
       - name: Run the phone browser test
         env:
           E2E_BIN_DIR: target/release
-        run: bash scripts/e2e.sh
+        run: bash scripts/tests/e2e.sh
 
       - name: Upload the browser test results
         if: failure()

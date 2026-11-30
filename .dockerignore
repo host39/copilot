@@ -9,7 +9,7 @@ target
 **/.run
 **/.env
 **/.env*.local
-apps/native
+interface/app
 deploy
 docs
 backups

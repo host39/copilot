@@ -2,9 +2,9 @@
 // Writes a gzip (`.gz`) and a Brotli (`.br`) copy next to every compressible file of a web
 // bundle, so the server sends them as they are to clients that accept them (`ServeDir`'s
 // precompressed files) and needs no compressor at run time. The image build runs it on
-// `apps/web/dist`; the native shells embed the bundle without these copies.
+// `interface/web/dist`; the native shells embed the bundle without these copies.
 //
-//   node scripts/compress-web.mjs apps/web/dist
+//   node scripts/compress-web.mjs interface/web/dist
 
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { extname, join } from "node:path";

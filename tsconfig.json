@@ -8,7 +8,7 @@
     "types": ["node"],
     "paths": {
       "@contracts/*": ["./packages/contracts/ts/*"],
-      "@web/*": ["./apps/web/src/*"]
+      "@web/*": ["./interface/web/src/*"]
     }
   }
 }

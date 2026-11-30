@@ -1,8 +1,8 @@
-.PHONY: help install update update-latest setup dev dev-api dev-web run-api fake-llm migrate seed migrations contracts test test-db test-bruno smoke test-upgrade e2e lint format type-check boundaries check ci build native-dev native-lint native-test native-build android-dev android-build clean
+.PHONY: help install update update-latest setup dev dev-api dev-web run-api mockllm migrate seed migrations contracts test test-db test-bruno smoke test-upgrade e2e lint format type-check boundaries check ci build app-dev app-lint app-test app-build android-dev android-build clean
 
 .DEFAULT_GOAL := help
 
-API_ENV := apps/api/.env.local
+API_ENV := interface/api/.env.local
 WITH_API_ENV := bash scripts/with-env.sh $(API_ENV)
 CONTRACTS_TS := packages/contracts/ts/generated
 CONTRACTS_FIXTURES := packages/contracts/test/fixtures
@@ -16,7 +16,7 @@ help:
 	@echo "  dev            Start Postgres, then run API (:3000) + web (:4000)"
 	@echo "  dev-api        Start Postgres, then run the API only"
 	@echo "  dev-web        Run the web dev server only"
-	@echo "  fake-llm       Run the fake model and MCP server (:4010, key fake-key; tools/fake-llm/README.md)"
+	@echo "  mockllm        Run the fake model and MCP server (:4010, key fake-key; scripts/tests/mockllm/README.md)"
 	@echo "  migrate        Apply migrations + readonly grants"
 	@echo "  seed           Apply local SQL seed files"
 	@echo "  migrations     Scaffold a migration pair (name=<name>)"
@@ -24,9 +24,9 @@ help:
 	@echo "  test           Rust and TypeScript unit tests"
 	@echo "  test-db        Tests that need Postgres (ignored by default; one throwaway database each)"
 	@echo "  test-bruno     Bruno API tests (starts this checkout's API; BASE_URL=<url> tests a running one)"
-	@echo "  smoke          The API against fake-llm over HTTP, on a throwaway database (needs Postgres)"
+	@echo "  smoke          The API against mockllm over HTTP, on a throwaway database (needs Postgres)"
 	@echo "  test-upgrade   A database written by the previous release tag, upgraded and used by this commit (needs Postgres)"
-	@echo "  e2e            Phone-size browser test (Playwright, Google Chrome) against the server and fake-llm (needs Postgres)"
+	@echo "  e2e            Phone-size browser test (Playwright, Google Chrome) against the server and mockllm (needs Postgres)"
 	@echo "  lint           rustfmt, clippy, Rust import paths, Biome, markdownlint"
 	@echo "  format         Auto-fix formatting and lint"
 	@echo "  type-check     cargo check + tsc across the workspace"
@@ -34,10 +34,10 @@ help:
 	@echo "  check          format + lint + type-check + test + boundaries"
 	@echo "  ci             check without writes, plus contract drift"
 	@echo "  build          Release API binaries + production web bundle"
-	@echo "  native-dev     Desktop app on the web dev server (needs WebKitGTK; apps/native/README.md)"
-	@echo "  native-lint    rustfmt and Clippy for the Tauri shell (needs WebKitGTK)"
-	@echo "  native-test    Rust unit tests of the Tauri shell (needs WebKitGTK)"
-	@echo "  native-build   Linux .deb of the desktop app (needs WebKitGTK)"
+	@echo "  app-dev        Desktop app on the web dev server (needs WebKitGTK; interface/app/README.md)"
+	@echo "  app-lint       rustfmt and Clippy for the Tauri shell (needs WebKitGTK)"
+	@echo "  app-test       Rust unit tests of the Tauri shell (needs WebKitGTK)"
+	@echo "  app-build      Linux .deb of the desktop app (needs WebKitGTK)"
 	@echo "  android-dev    Android app on a device or emulator (needs the Android SDK and NDK)"
 	@echo "  android-build  Debug-signed arm64 APK (needs the Android SDK and NDK)"
 	@echo "  clean          Wipe build output, dependencies, and the database volume"
@@ -74,8 +74,8 @@ dev-web:
 run-api:
 	bash scripts/dev-api.sh
 
-fake-llm:
-	cargo run -q -p fake-llm
+mockllm:
+	cargo run -q -p mockllm
 
 migrate:
 	$(WITH_API_ENV) cargo run -q -p copilot-database --bin migrate
@@ -96,19 +96,19 @@ test:
 	pnpm test
 
 test-db:
-	$(WITH_API_ENV) bash scripts/test-db.sh
+	$(WITH_API_ENV) bash scripts/tests/test-db.sh
 
 test-bruno:
-	bash scripts/test-bruno.sh
+	bash scripts/tests/test-bruno.sh
 
 smoke:
-	bash scripts/smoke.sh
+	bash scripts/tests/smoke.sh
 
 test-upgrade:
-	bash scripts/check-upgrade.sh
+	bash scripts/tests/check-upgrade.sh
 
 e2e:
-	bash scripts/e2e.sh
+	bash scripts/tests/e2e.sh
 
 lint:
 	cargo fmt --all --check
@@ -139,31 +139,31 @@ build:
 	cargo build --release -p copilot-api -p copilot-database
 	pnpm --filter @copilot/web build
 
-# The Tauri shell (apps/native) builds outside the Cargo workspace and outside `make check`.
-NATIVE_CRATE := apps/native/src-tauri/Cargo.toml
+# The Tauri shell (interface/app) builds outside the Cargo workspace and outside `make check`.
+APP_CRATE := interface/app/Cargo.toml
 
-native-dev:
-	pnpm --filter @copilot/native tauri dev
+app-dev:
+	pnpm --filter @copilot/app tauri dev
 
-native-lint:
-	cargo fmt --manifest-path $(NATIVE_CRATE) --check
-	cargo clippy --manifest-path $(NATIVE_CRATE) --all-targets -- -D warnings
+app-lint:
+	cargo fmt --manifest-path $(APP_CRATE) --check
+	cargo clippy --manifest-path $(APP_CRATE) --all-targets -- -D warnings
 
-native-test:
-	cargo test --manifest-path $(NATIVE_CRATE)
+app-test:
+	cargo test --manifest-path $(APP_CRATE)
 
-native-build:
-	pnpm --filter @copilot/native tauri build --bundles deb
+app-build:
+	pnpm --filter @copilot/app tauri build --bundles deb
 
 android-dev:
-	pnpm --filter @copilot/native tauri android dev
+	pnpm --filter @copilot/app tauri android dev
 
 android-build:
-	pnpm --filter @copilot/native tauri android build --apk --target aarch64
+	pnpm --filter @copilot/app tauri android build --apk --target aarch64
 
 clean:
 	docker compose down -v
 	cargo clean
-	cargo clean --manifest-path $(NATIVE_CRATE)
+	cargo clean --manifest-path $(APP_CRATE)
 	find . -name node_modules -type d -prune -exec rm -rf {} +
 	find . \( -name dist -o -name out -o -name .run \) -type d -prune -exec rm -rf {} +

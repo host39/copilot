@@ -16,10 +16,10 @@ Run these yourself from the repo root to verify work:
 | `make check` | format + lint + type-check + test + boundaries |
 | `make test-db` | Tests marked `#[ignore]` that need Postgres (`#[sqlx::test]`, one throwaway database per test) |
 | `make test-bruno` | Bruno API tests (needs a migrated database; starts this checkout's API on its `PORT` and refuses to reuse a running server unless `BASE_URL` is set). Registers a run-unique account, which becomes the administrator of a database without accounts |
-| `make test-upgrade` | The previous release tag's smoke test writes a database, this checkout's `migrate` upgrades it, and its server must read the data and answer a new turn (`scripts/check-upgrade.sh`; before the first tag both sides are this checkout). Needs Postgres, `jq`, `psql`, and the tags |
-| `make e2e` | The phone-size browser test (`apps/e2e`, Playwright in the system's Google Chrome at 390x844 with touch) against the server serving the production bundle and `tools/fake-llm`, on a throwaway database (`scripts/e2e.sh`; needs Postgres, `jq`, `psql`, Chrome) |
-| `make smoke` | The API against `tools/fake-llm` over HTTP (`scripts/smoke.sh`): providers of both kinds, streamed replies, a provider error, an approved MCP tool call. Creates and drops its own throwaway database (needs Postgres, `jq`, `psql`) |
-| `make fake-llm` | Runs the fake model and MCP server on port 4010 (key `fake-key`) for trying the app by hand; keywords in `tools/fake-llm/README.md` |
+| `make test-upgrade` | The previous release tag's smoke test writes a database, this checkout's `migrate` upgrades it, and its server must read the data and answer a new turn (`scripts/tests/check-upgrade.sh`; before the first tag both sides are this checkout). Needs Postgres, `jq`, `psql`, and the tags |
+| `make e2e` | The phone-size browser test (`scripts/tests/e2e`, Playwright in the system's Google Chrome at 390x844 with touch) against the server serving the production bundle and `scripts/tests/mockllm`, on a throwaway database (`scripts/tests/e2e.sh`; needs Postgres, `jq`, `psql`, Chrome) |
+| `make smoke` | The API against `scripts/tests/mockllm` over HTTP (`scripts/tests/smoke.sh`): providers of both kinds, streamed replies, a provider error, an approved MCP tool call. Creates and drops its own throwaway database (needs Postgres, `jq`, `psql`) |
+| `make mockllm` | Runs the fake model and MCP server on port 4010 (key `fake-key`) for trying the app by hand; keywords in `scripts/tests/mockllm/README.md` |
 | `make migrations name=<name>` | Scaffolds a migration pair |
 | `make migrate` | Applies migrations + readonly role grants, and the server role's when `DB_SERVER_PASSWORD` is set (needs Postgres) |
 
@@ -40,10 +40,10 @@ After bumping `@biomejs/biome` in the catalog, run `pnpm biome migrate --write` 
 
 | Path | Role |
 | --- | --- |
-| `apps/api` | axum HTTP adapter: composition root (`helpers/bootstrap.rs`), the rsauth adapter (`helpers/auth.rs`, the only module that names `rsauth`), the run registry (`helpers/runs.rs`), the scheduler loop (`helpers/scheduler.rs`), turn launches shared by the routes and the scheduler (`helpers/turns.rs`), per-user stream limits (`helpers/streams.rs`), core to wire mapping (`wire/convert.rs`, `wire/serializer.rs`), OpenAPI routes under `/api` (server-sent events through `routes/sse.rs`), the web bundle (`WEB_DIR`), the `server` binary |
-| `apps/web` | Rsbuild + React Router SPA |
-| `apps/e2e` | Playwright browser tests at phone size (`tests/`), run by `scripts/e2e.sh`; no Copilot code imports it |
-| `apps/native` | Tauri 2 shell for Linux and Android around the web build: `src-tauri` (the `copilot-native` crate, the capability, the committed Android project), configuration tests in `test/`; see `apps/native/README.md` |
+| `interface/api` | axum HTTP adapter: composition root (`helpers/bootstrap.rs`), the rsauth adapter (`helpers/auth.rs`, the only module that names `rsauth`), the run registry (`helpers/runs.rs`), the scheduler loop (`helpers/scheduler.rs`), turn launches shared by the routes and the scheduler (`helpers/turns.rs`), per-user stream limits (`helpers/streams.rs`), core to wire mapping (`wire/convert.rs`, `wire/serializer.rs`), OpenAPI routes under `/api` (server-sent events through `routes/sse.rs`), the web bundle (`WEB_DIR`), the `server` binary |
+| `interface/web` | Rsbuild + React Router SPA |
+| `scripts/tests/e2e` | Playwright browser tests at phone size (`tests/`), run by `scripts/tests/e2e.sh`; no Copilot code imports it |
+| `interface/app` | Tauri 2 shell for Linux and Android around the web build: the `copilot-app` crate (`Cargo.toml`, `src/`, `tauri.conf.json`), the capability, the committed Android project (`gen/android`), configuration tests in `test/`; see `interface/app/README.md` |
 | `packages/core` | Domain entities, services, repository traits (ports), `DomainError` |
 | `packages/database` | Postgres pool, env parsing, sqlx migrations, seed, repository implementations, `migrate` and `seed` binaries |
 | `packages/contracts` | Shared DTOs: Rust structs (source of truth, OpenAPI schemas) + generated TS types + Zod schemas; re-exports `@rsauth/contracts` for the web app; Rstest tests in `test/` |
@@ -52,26 +52,26 @@ After bumping `@biomejs/biome` in the catalog, run `pnpm biome migrate --write` 
 | `packages/providers` | `copilot-providers`: OpenAI-compatible (Chat Completions and Responses) and Anthropic wire protocols over reqwest (implements `LlmGateway`) |
 | `packages/mcp` | `copilot-mcp`: MCP client over Streamable HTTP and stdio child processes with rmcp (implements `ToolHost`) and the OAuth requests of a tool server sign-in (implements `ToolAuth`) |
 | `packages/security` | `copilot-security`: AES-256-GCM sealing (`SecretCipher`) and the hardened outbound reqwest client builder |
-| `tools/fake-llm` | Dev only: a scriptable fake model server (OpenAI Chat Completions and Responses, and Anthropic) with an MCP server at `/mcp` (and over stdio with `--stdio`); no Copilot crate depends on it and it depends on none (`make boundaries`), so it never reaches the image |
+| `scripts/tests/mockllm` | Dev only: a scriptable fake model server (OpenAI Chat Completions and Responses, and Anthropic) with an MCP server at `/mcp` (and over stdio with `--stdio`); no Copilot crate depends on it and it depends on none (`make boundaries`), so it never reaches the image |
 
-The three adapter crates use only core ports and the outbound client the composition root injects. The Tauri shell (`apps/native/src-tauri`) is excluded from the Cargo workspace, so `make check` never needs WebKitGTK; check it with `make native-lint` where WebKitGTK is installed.
+The three adapter crates use only core ports and the outbound client the composition root injects. The Tauri shell (`interface/app`) is excluded from the Cargo workspace, so `make check` never needs WebKitGTK; check it with `make app-lint` where WebKitGTK is installed.
 
 Identity comes from rsauth (`host39/rsauth`, a Cargo git dependency): users, sessions, passwords, roles, user administration, and the `auth` schema. `copilot-core` never depends on it.
 
 ## Non-Negotiables
 
 - Domain logic lives in `copilot-core`; sqlx adapters in `copilot-database`. No domain logic in repositories or handlers.
-- `copilot-core` must not depend on `axum`, `sqlx`, `utoipa`, `tokio`, `reqwest`, `rmcp`, contracts, database, middleware, logger, the adapter crates (providers, mcp, security), rsauth crates, or apps (`make boundaries`). Only `apps/api` and `copilot-database` may depend on rsauth, through its `rsauth` facade; `copilot-database` only with the `migrate` feature, for the `auth` migrations.
+- `copilot-core` must not depend on `axum`, `sqlx`, `utoipa`, `tokio`, `reqwest`, `rmcp`, contracts, database, middleware, logger, the adapter crates (providers, mcp, security), rsauth crates, or apps (`make boundaries`). Only `interface/api` and `copilot-database` may depend on rsauth, through its `rsauth` facade; `copilot-database` only with the `migrate` feature, for the `auth` migrations.
 - Services fail with `DomainError` variants carrying human-readable messages; HTTP mapping lives in `copilot-middleware` (`HttpError`). Infrastructure failures use `DomainError::internal("<dotted.key>", error)`.
 - Wire services in the composition root (`ApiContext::create` / `create_app`), store them in `AppState`, and never construct repositories in handlers.
 - Contracts are for the API and the web app; core does not depend on contracts. After changing a contract struct, update its samples in `packages/contracts/tests/fixtures.rs`, run `make contracts`, and update the Zod schema in `packages/contracts/ts/index.ts` (it must `satisfies` the generated type and parse every sample in `test/fixtures/`).
-- `apps/web` only imports `@copilot/contracts` and talks to the API over HTTP.
-- Log with `tracing` macros and dotted keys; no `println!` / `eprintln!` / `dbg!` (Clippy denies them) and no `console.*` outside `apps/web/src/logging.ts` (Biome denies it).
+- `interface/web` only imports `@copilot/contracts` and talks to the API over HTTP.
+- Log with `tracing` macros and dotted keys; no `println!` / `eprintln!` / `dbg!` (Clippy denies them) and no `console.*` outside `interface/web/src/logging.ts` (Biome denies it).
 - TypeScript uses alias imports only (no `./` or `../`); Rust uses `crate::` paths (no `super::` outside test modules).
 - Write schema changes as new migrations (`make migrations name=<name>`) and apply them with `make migrate`. Do not edit a migration after it has been applied to a shared or deployed database: sqlx checksums applied migrations and refuses to run when one changes.
 - Versions: everything stays at its current version (`0.1.0`) until the owner asks for a new one; then follow `/version-bump`. Until `1.0.0` a breaking change does not bump the version by itself; from `1.0.0` on, versions follow semver.
 - Record every change an operator or user notices under "Unreleased" in `CHANGELOG.md`, with upgrade notes for anything an operator must do (a migration, a new or changed environment variable, a changed default).
-- Dev uses `apps/api/.env.local` (API port **3000**); the web dev server runs on **4000**.
+- Dev uses `interface/api/.env.local` (API port **3000**); the web dev server runs on **4000**.
 
 ## Where to Look
 

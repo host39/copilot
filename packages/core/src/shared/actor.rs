@@ -2,7 +2,7 @@
 
 use crate::shared::ids::UserId;
 
-/// Who is acting: built by `apps/api` from rsauth's `AuthUser` for a request, or by
+/// Who is acting: built by `interface/api` from rsauth's `AuthUser` for a request, or by
 /// `ScheduleRepository::due` for a scheduled run. Core never sees rsauth types.
 ///
 /// `is_admin` is true only for the rsauth role `administrator`; `manager` acts as a plain

@@ -3,7 +3,7 @@
 // satisfy its generated type, so drift fails `make type-check`.
 //
 // Identity DTOs come from rsauth. `@rsauth/contracts` is pinned to the same commit as the
-// `rsauth` crate (bump both together) and re-exported here, so `apps/web` imports only
+// `rsauth` crate (bump both together) and re-exported here, so `interface/web` imports only
 // `@copilot/contracts`. Names defined in this file take precedence over the re-export: the shared
 // envelopes, `errorResponseSchema`, and `REQUEST_ID_HEADER` match rsauth's (see
 // `test/auth.test.ts`).

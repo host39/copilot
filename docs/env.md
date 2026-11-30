@@ -4,7 +4,7 @@ Every setting is an environment variable. The Rust binaries read the process env
 
 | Where | How the variables get there |
 | --- | --- |
-| Development | `make setup` (through `scripts/env-local.sh`) copies `apps/api/.env.sample` to `apps/api/.env.local` and `apps/web/.env.example` to `apps/web/.env.local` when they are missing, and fills in a generated `SECRET_KEY` when the API's is blank. `scripts/with-env.sh <file> <command>` loads a file first (variables already set in the shell win), which is how `make dev`, `make migrate`, `make seed`, and `make test-db` use `apps/api/.env.local` |
+| Development | `make setup` (through `scripts/env-local.sh`) copies `interface/api/.env.sample` to `interface/api/.env.local` and `interface/web/.env.example` to `interface/web/.env.local` when they are missing, and fills in a generated `SECRET_KEY` when the API's is blank. `scripts/with-env.sh <file> <command>` loads a file first (variables already set in the shell win), which is how `make dev`, `make migrate`, `make seed`, and `make test-db` use `interface/api/.env.local` |
 | Compose | [`deploy/compose.yml`](../deploy/compose.yml) sets most of them and reads the rest from the shell or `deploy/.env` (see [self-hosting.md](./self-hosting.md)) |
 | Image | The `Dockerfile` sets `HOST=0.0.0.0`, `PORT=3000`, `WEB_DIR=/app/web`, and glibc's `MALLOC_MMAP_THRESHOLD_=1048576` (buffers of 1 MiB and more go back to the system when freed) |
 
@@ -112,7 +112,7 @@ The server starts only when rsauth's `auth` migrations are applied (`migrate` ru
 
 The compose file fixes `ENVIRONMENT=production`, `DB_SSL=false` (Postgres never leaves the compose network), and the database name and roles.
 
-## Web (`apps/web/.env.local`)
+## Web (`interface/web/.env.local`)
 
 The web client calls the server that served it (`/api` and `/health` on the same origin); the image and `WEB_DIR` serve both from one origin. In development the dev server (port 4000) proxies `/api` and `/health` to the API.
 
@@ -121,15 +121,15 @@ The web client calls the server that served it (`/api` and `/health` on the same
 | `API_PROXY_TARGET` | No | `http://localhost:3000` | Where the dev server proxies `/api` and `/health` (for example a worktree's API on another port) |
 | `PUBLIC_API_URL` | No | none (same origin) | Another server to call directly, inlined at build time: requests go to `<PUBLIC_API_URL>/api/...` and `<PUBLIC_API_URL>/health`, and that server must list this origin in `CORS_ALLOWED_ORIGINS` |
 
-Native builds ignore both: they call the server URL stored by the Connect screen. The Tauri CLI sets two more for the dev server it starts (`make native-dev`, `make android-dev`); nobody sets them by hand. `TAURI_ENV_PLATFORM` makes the dev server keep port 4000 (the shell's `devUrl`) instead of moving to a free port, and `TAURI_DEV_HOST` (with `tauri android dev --host`) makes it listen on that address, with live reload connecting there, so a phone on the network can load it. Release signing for Android reads `ANDROID_KEYSTORE_PATH` and its passwords ([apps/native/README.md](../apps/native/README.md#release-signing)).
+Native builds ignore both: they call the server URL stored by the Connect screen. The Tauri CLI sets two more for the dev server it starts (`make app-dev`, `make android-dev`); nobody sets them by hand. `TAURI_ENV_PLATFORM` makes the dev server keep port 4000 (the shell's `devUrl`) instead of moving to a free port, and `TAURI_DEV_HOST` (with `tauri android dev --host`) makes it listen on that address, with live reload connecting there, so a phone on the network can load it. Release signing for Android reads `ANDROID_KEYSTORE_PATH` and its passwords ([interface/app/README.md](../interface/app/README.md#release-signing)).
 
 ## Development Tools
 
 | Variable | Used by | Description |
 | --- | --- | --- |
-| `DATABASE_URL` | `make test-db` | Set by `scripts/test-db.sh` to the `postgres` maintenance database on the `DB_*` server, where `#[sqlx::test]` creates one throwaway database per test |
+| `DATABASE_URL` | `make test-db` | Set by `scripts/tests/test-db.sh` to the `postgres` maintenance database on the `DB_*` server, where `#[sqlx::test]` creates one throwaway database per test |
 | `BASE_URL` | `make test-bruno` | Test a server that is already running instead of starting this checkout's |
 | `SMOKE_API_PORT`, `SMOKE_FAKE_PORT` | `make smoke` | Ports of the API and the fake model server the smoke test starts (`3091`, `4091`) |
 | `SMOKE_KEEP` | `make smoke` | Any value keeps the throwaway database and prints its name |
-| `SMOKE_BIN_DIR` | `make smoke` | A folder with prebuilt `server`, `migrate`, and `fake-llm` binaries (CI); otherwise the debug builds |
-| `FAKE_LLM_HOST`, `FAKE_LLM_PORT`, `FAKE_LLM_KEY`, `FAKE_LLM_CHUNK_MS`, `FAKE_LLM_SLOW_MS`, `FAKE_LLM_MCP_TOKEN` | `make fake-llm` | The fake model server's address, key, pacing, and MCP token ([tools/fake-llm/README.md](../tools/fake-llm/README.md)) |
+| `SMOKE_BIN_DIR` | `make smoke` | A folder with prebuilt `server`, `migrate`, and `mockllm` binaries (CI); otherwise the debug builds |
+| `MOCKLLM_HOST`, `MOCKLLM_PORT`, `MOCKLLM_KEY`, `MOCKLLM_CHUNK_MS`, `MOCKLLM_SLOW_MS`, `MOCKLLM_MCP_TOKEN` | `make mockllm` | The fake model server's address, key, pacing, and MCP token ([scripts/tests/mockllm/README.md](../scripts/tests/mockllm/README.md)) |

@@ -136,7 +136,7 @@ rustls::crypto::ring::default_provider()
   - `charset`: only affects `Response::text()` for non-UTF-8 bodies; provider JSON is UTF-8.
   - `system-proxy`: reads Windows and macOS proxy settings only. Environment proxies (`HTTPS_PROXY`, `NO_PROXY`, ...) are still honoured, because hyper-util's `Matcher::from_system()` "checks the same environment variables as `from_env()`" and adds OS settings only with that feature. Source: [hyper-util matcher.rs 0.1.21](https://docs.rs/crate/hyper-util/0.1.21/source/src/client/proxy/matcher.rs).
 - Keep `json`, `stream` (needed for `Response::bytes_stream()`), and `multipart` (transcription uploads, see voice.md).
-- Root certificates: the platform verifier on Linux reads the system store (`rustls-native-certs`, `openssl-probe` appear in the tree, measured). `apps/api/Dockerfile` already installs `ca-certificates` in the runtime image. Whether the Lambda `provided.al2023` runtime exposes a CA bundle the verifier finds is **UNVERIFIED**; `ClientBuilder::tls_certs_only(...)` can supply roots explicitly if needed ([client.rs](https://github.com/seanmonstar/reqwest/blob/v0.13.5/src/async_impl/client.rs)).
+- Root certificates: the platform verifier on Linux reads the system store (`rustls-native-certs`, `openssl-probe` appear in the tree, measured). `interface/api/Dockerfile` already installs `ca-certificates` in the runtime image. Whether the Lambda `provided.al2023` runtime exposes a CA bundle the verifier finds is **UNVERIFIED**; `ClientBuilder::tls_certs_only(...)` can supply roots explicitly if needed ([client.rs](https://github.com/seanmonstar/reqwest/blob/v0.13.5/src/async_impl/client.rs)).
 - Unavoidable duplicates: reqwest 0.13.5 depends on `tower-http` 0.6 (`follow-redirect`) while we use 0.7.1, and reqwest/hyper-util use `base64` 0.23 while sqlx uses 0.22 (measured with `cargo tree -d`). Picking `base64` 0.23.1 for our code therefore costs nothing extra.
 - Keep aws-lc-rs out when MCP lands: in `rmcp` 3.12.0 the `reqwest` feature enables `reqwest?/rustls` (aws-lc-rs) and `auth-client-credentials-jwt` pulls `jsonwebtoken` with `aws_lc_rs`; leave both off (mcp.md already recommends passing our own client) or use `reqwest-tls-no-provider`. Source: rmcp 3.12.0 `Cargo.toml` `[features]` ([docs.rs source](https://docs.rs/crate/rmcp/3.12.0/source/Cargo.toml)).
 - Alternative: switch sqlx to `tls-rustls-aws-lc-rs` and keep reqwest's default `rustls`, which avoids the install call but builds the aws-lc C library. Compile time and binary size of that path are **UNVERIFIED** here; ring keeps the current build unchanged.
@@ -296,7 +296,7 @@ Versions from `npm view <pkg> version` on 2026-11-26. A probe file using `react-
 ### Server State: TanStack Query vs Plain Fetch
 
 - The UI has many cached lists and mutations (chats with search, projects, files, connections, models, MCP servers, schedules) that need invalidation after create, rename, delete, and after a chat stream finishes (new title, updated time).
-- **Recommendation: use `@tanstack/react-query` 5.108.4** (10.5 KB gzip) for every non-streaming call, wrapping the existing `apiFetch` from `apps/web/src/api/client.ts` as the `queryFn`. Hand-rolling caching, deduplication, invalidation, and retry would approach the same size with more bugs.
+- **Recommendation: use `@tanstack/react-query` 5.108.4** (10.5 KB gzip) for every non-streaming call, wrapping the existing `apiFetch` from `interface/web/src/api/client.ts` as the `queryFn`. Hand-rolling caching, deduplication, invalidation, and retry would approach the same size with more bugs.
 - `swr` 2.5.1 is smaller (7.0 KB) but its mutation and invalidation model is less explicit; the 3.5 KB difference is not worth it.
 - Keep the chat stream outside react-query: a small custom hook that owns the fetch, the `AbortController`, and the in-progress message state, then invalidates the chat queries when the stream ends.
 
@@ -316,7 +316,7 @@ Versions from `npm view <pkg> version` on 2026-11-26. A probe file using `react-
 
 ### package.json Lines
 
-For `apps/web/package.json` `dependencies`:
+For `interface/web/package.json` `dependencies`:
 
 ```json
 "@tanstack/react-query": "^5.108.4",
@@ -341,7 +341,7 @@ Only when syntax highlighting is added:
 ## Open Questions
 
 - Lambda `provided.al2023`: CA bundle location for `rustls-platform-verifier` and presence of `/usr/share/zoneinfo` (**UNVERIFIED**).
-- Whether `debian:bookworm-slim` includes `tzdata` by default (**UNVERIFIED**); decide between installing `tzdata` in `apps/api/Dockerfile` and forcing `TimeZoneDatabase::bundled()`.
+- Whether `debian:bookworm-slim` includes `tzdata` by default (**UNVERIFIED**); decide between installing `tzdata` in `interface/api/Dockerfile` and forcing `TimeZoneDatabase::bundled()`.
 - Argon2 hash latency and peak memory under concurrent logins on the target host (not measured).
 - Release binary size and clean compile time of the proposed set (not measured).
 - When `rmcp` moves to `sse-stream` 0.3, the duplicate 0.2.x copy disappears; re-check on rmcp bumps.

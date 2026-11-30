@@ -4,7 +4,7 @@
 # measured when they were set, so growth needs a deliberate change to this file.
 #
 #   bash scripts/footprint.sh binaries target/release  # the release `server` and `migrate`
-#   bash scripts/footprint.sh web apps/web/dist         # gzip of the JS and CSS index.html loads
+#   bash scripts/footprint.sh web interface/web/dist         # gzip of the JS and CSS index.html loads
 #   bash scripts/footprint.sh image copilot:local       # the Copilot image
 #
 # The CI jobs run it after their builds: binaries in the Rust job, web in the lint job, and the

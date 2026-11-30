@@ -1,13 +1,13 @@
 ---
 name: bruno-tests
-description: Write Bruno API tests with assert-first checks. Use when adding or editing .bru files or end-to-end API tests under apps/api/tests/bruno.
+description: Write Bruno API tests with assert-first checks. Use when adding or editing .bru files or end-to-end API tests under interface/api/tests/bruno.
 paths:
-  - "apps/api/tests/bruno/**"
+  - "interface/api/tests/bruno/**"
 ---
 
 # Bruno Tests
 
-Collection: `apps/api/tests/bruno`. The `development` environment points `{{baseUrl}}` at the local API on port **3000**; `scripts/test-bruno.sh` overrides it with the URL it tests (the `PORT` in `apps/api/.env.local`, which differs per worktree, or `BASE_URL`).
+Collection: `interface/api/tests/bruno`. The `development` environment points `{{baseUrl}}` at the local API on port **3000**; `scripts/tests/test-bruno.sh` overrides it with the URL it tests (the `PORT` in `interface/api/.env.local`, which differs per worktree, or `BASE_URL`).
 
 ## Prefer `assert` Over `tests`
 
@@ -46,7 +46,7 @@ Bruno injects `res` as the main response in `assert`, `script:post-response`, an
 
 ## Shared Scripts
 
-Put helpers under `apps/api/tests/bruno/lib/` and require them from the collection root (`require("./lib/<name>/index.cjs")`). Do not use `../lib/...`; the Bruno CLI blocks paths that escape the collection.
+Put helpers under `interface/api/tests/bruno/lib/` and require them from the collection root (`require("./lib/<name>/index.cjs")`). Do not use `../lib/...`; the Bruno CLI blocks paths that escape the collection.
 
 ## Running
 
@@ -54,7 +54,7 @@ Put helpers under `apps/api/tests/bruno/lib/` and require them from the collecti
 make test-bruno
 ```
 
-`scripts/test-bruno.sh` builds and starts this checkout's API with `apps/api/.env.local` and stops it afterwards. It refuses to run when a server already answers on that port (it may be another worktree's or an older build); set `BASE_URL=http://localhost:<port>` to test a server that is already running. Readiness checks need Postgres: if the run cannot reach the database, tell the user to run `make setup` (or `pnpm db:start` once set up) instead of treating it as a test failure.
+`scripts/tests/test-bruno.sh` builds and starts this checkout's API with `interface/api/.env.local` and stops it afterwards. It refuses to run when a server already answers on that port (it may be another worktree's or an older build); set `BASE_URL=http://localhost:<port>` to test a server that is already running. Readiness checks need Postgres: if the run cannot reach the database, tell the user to run `make setup` (or `pnpm db:start` once set up) instead of treating it as a test failure.
 
 ## Related
 

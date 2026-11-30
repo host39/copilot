@@ -32,7 +32,7 @@ When a scenario-specific file already exists, **reuse it** across pages rather t
 
 ### Default Accent
 
-apps/web default: `#3b82f6` (Tailwind `blue-500`, used by `Button` and `DefaultLoading`).
+interface/web default: `#3b82f6` (Tailwind `blue-500`, used by `Button` and `DefaultLoading`).
 
 ### What to Replace
 
@@ -82,7 +82,7 @@ undraw download <id> --color "#3b82f6"
 1. Browse https://undraw.co/illustrations
 2. Download SVG
 3. Replace all `#6c63ff` with brand hex in a text editor
-4. Save to `apps/web/src/assets/images/<scenario>.svg`
+4. Save to `interface/web/src/assets/images/<scenario>.svg`
 
 ### Mirror CDN (if User Provides)
 
@@ -96,14 +96,14 @@ Example: `https://undraw.oswaldlabs.com/3b82f6/page-not-found.svg`
 
 | Item | Path |
 |------|------|
-| Illustrations | `apps/web/src/assets/images/` |
-| Layout shell | `apps/web/src/components/Layout/CenteredPage.tsx` |
-| Generic error | `apps/web/src/components/Error/ErrorView.tsx` |
-| Error boundary | `apps/web/src/components/Error/ErrorBoundary.tsx` |
-| Global 404 | `apps/web/src/routes/not-found/page.tsx` |
-| Route error page | `apps/web/src/routes/error/page.tsx` |
-| Loading | `apps/web/src/components/Suspense/DefaultLoading.tsx` |
-| Type declarations | `apps/web/src/env.d.ts` (`*.svg` → URL string) |
+| Illustrations | `interface/web/src/assets/images/` |
+| Layout shell | `interface/web/src/components/Layout/CenteredPage.tsx` |
+| Generic error | `interface/web/src/components/Error/ErrorView.tsx` |
+| Error boundary | `interface/web/src/components/Error/ErrorBoundary.tsx` |
+| Global 404 | `interface/web/src/routes/not-found/page.tsx` |
+| Route error page | `interface/web/src/routes/error/page.tsx` |
+| Loading | `interface/web/src/components/Suspense/DefaultLoading.tsx` |
+| Type declarations | `interface/web/src/env.d.ts` (`*.svg` → URL string) |
 
 Import pattern:
 
@@ -117,15 +117,15 @@ Walk these files when running Mode B (repo scope):
 
 ### Error / Status Components
 
-- [ ] `apps/web/src/routes/not-found/page.tsx`: `404.svg`
-- [ ] `apps/web/src/routes/error/page.tsx`: uses `ErrorView` (inherits `generic_error.svg`)
-- [ ] `apps/web/src/components/Error/ErrorView.tsx`: `generic_error.svg`
-- [ ] `apps/web/src/components/Error/ErrorBoundary.tsx`: delegates to `ErrorView`
-- [ ] `apps/web/src/components/Suspense/DefaultLoading.tsx`: `loading.svg`
+- [ ] `interface/web/src/routes/not-found/page.tsx`: `404.svg`
+- [ ] `interface/web/src/routes/error/page.tsx`: uses `ErrorView` (inherits `generic_error.svg`)
+- [ ] `interface/web/src/components/Error/ErrorView.tsx`: `generic_error.svg`
+- [ ] `interface/web/src/components/Error/ErrorBoundary.tsx`: delegates to `ErrorView`
+- [ ] `interface/web/src/components/Suspense/DefaultLoading.tsx`: `loading.svg`
 
 ### Routes to Check for Gaps
 
-Scan `apps/web/src/routes/` for:
+Scan `interface/web/src/routes/` for:
 
 - Error branches (`if (error)`, `isError`, `catch`) without illustration
 - Empty arrays rendered as plain text without `<img>` + `CenteredPage`
@@ -134,7 +134,7 @@ Scan `apps/web/src/routes/` for:
 ### SVG Color Audit
 
 ```bash
-grep -l '#6c63ff' apps/web/src/assets/images/*.svg
+grep -l '#6c63ff' interface/web/src/assets/images/*.svg
 ```
 
 Recolor any matches. Also spot-check that existing files use `#3b82f6` (or the resolved brand accent) as accent.

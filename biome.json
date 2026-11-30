@@ -18,7 +18,7 @@
   },
   "overrides": [
     {
-      "includes": ["scripts/**"],
+      "includes": ["scripts/*.mjs"],
       "linter": {
         "rules": {
           "suspicious": {

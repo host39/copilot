@@ -101,11 +101,11 @@ Each model has capability switches (vision, PDF, tools, audio in, audio out, rea
 
 ## Try It without a Key
 
-`tools/fake-llm` is a scriptable fake model server for development: both provider formats plus a small MCP server, on `http://127.0.0.1:4010` with the key `fake-key`. Run it next to a development setup ([Development](#development)):
+`scripts/tests/mockllm` is a scriptable fake model server for development: both provider formats plus a small MCP server, on `http://127.0.0.1:4010` with the key `fake-key`. Run it next to a development setup ([Development](#development)):
 
 ```bash
 make dev        # Postgres, API on :3000, web on :4000
-make fake-llm   # in another terminal
+make mockllm   # in another terminal
 ```
 
 In the app (as the administrator, since the fake server is on loopback), add an **OpenAI-compatible** connection with the base URL `http://127.0.0.1:4010/v1` or an **Anthropic-compatible** one with `http://127.0.0.1:4010`, key `fake-key`, and a tool server at `http://127.0.0.1:4010/mcp` (tools `echo` and `add`). Words in your message choose the answer:
@@ -120,13 +120,13 @@ In the app (as the administrator, since the fake server is on loopback), add an 
 | `refuse` | A refusal |
 | `audio` (model `fake-audio`, Speak replies on) | A short tone as streamed audio with a transcript |
 
-Every keyword, model, and setting is in [tools/fake-llm/README.md](./tools/fake-llm/README.md). The fake server is a dev tool only: no Copilot crate depends on it, and it never reaches the image.
+Every keyword, model, and setting is in [scripts/tests/mockllm/README.md](./scripts/tests/mockllm/README.md). The fake server is a dev tool only: no Copilot crate depends on it, and it never reaches the image.
 
 ## Native Apps
 
 The Linux and Android apps wrap the same web app with Tauri 2. On first launch they ask for your server's URL (they warn before using plain `http` to a public address) and then behave like the web app, with downloads through the system's save dialog and the microphone where the model supports audio.
 
-Download them from the [releases page](https://github.com/host39/copilot/releases): each release has `Copilot_<version>_amd64.deb`, `Copilot_<version>_amd64.AppImage`, and `Copilot_<version>_arm64.apk` (release-signed) with a `SHA256SUMS` file (`sha256sum -c SHA256SUMS --ignore-missing`). The **Native apps** workflow (`.github/workflows/native.yml`) builds them on the version tag and attaches them; it also builds on manual dispatch and on pushes that change the apps or the web app, as run artifacts (debug-signed, kept 14 days). The `.deb` needs Ubuntu 24.04 or another system with glibc 2.39 or newer and WebKitGTK 4.1; the APK is for 64-bit ARM phones. Building them yourself, signing, and the device checklist are in [apps/native/README.md](./apps/native/README.md).
+Download them from the [releases page](https://github.com/host39/copilot/releases): each release has `Copilot_<version>_amd64.deb`, `Copilot_<version>_amd64.AppImage`, and `Copilot_<version>_arm64.apk` (release-signed) with a `SHA256SUMS` file (`sha256sum -c SHA256SUMS --ignore-missing`). The **Apps** workflow (`.github/workflows/app.yml`) builds them on the version tag and attaches them; it also builds on manual dispatch and on pushes that change the apps or the web app, as run artifacts (debug-signed, kept 14 days). The `.deb` needs Ubuntu 24.04 or another system with glibc 2.39 or newer and WebKitGTK 4.1; the APK is for 64-bit ARM phones. Building them yourself, signing, and the device checklist are in [interface/app/README.md](./interface/app/README.md).
 
 ## Development
 
@@ -143,7 +143,7 @@ Open <http://localhost:4000>. The OpenAPI document is at <http://localhost:3000/
 | --- | --- |
 | `make setup` | Install, create the env files, start Postgres, migrate, seed |
 | `make dev` / `make dev-api` / `make dev-web` | Postgres plus API and web, the API only, or the web dev server only |
-| `make fake-llm` | The fake model and MCP server on `:4010` |
+| `make mockllm` | The fake model and MCP server on `:4010` |
 | `make migrate` | Apply migrations (rsauth's, then Copilot's) and the role grants |
 | `make migrations name=<name>` | Scaffold a migration pair |
 | `make seed` | Apply the local SQL seed |
@@ -156,7 +156,7 @@ Open <http://localhost:4000>. The OpenAPI document is at <http://localhost:3000/
 | `make test-upgrade` | A database written by the previous release tag, upgraded and used by this checkout |
 | `make e2e` | The phone-size browser test (Playwright in Google Chrome) against the server and the fake model server |
 | `make build` | Release binaries and the production web bundle |
-| `make native-dev` / `make android-dev` | The Linux or Android app on the web dev server |
+| `make app-dev` / `make android-dev` | The Linux or Android app on the web dev server |
 | `make update` / `make clean` | Update dependencies; remove build output, dependencies, and the database volume |
 
 Run `make check` before pushing; CI runs it plus the database tests, Bruno, the smoke test, the upgrade check, the phone-size browser test, the footprint budgets, and (when their inputs change) the image and the native apps. Every environment variable is in [docs/env.md](./docs/env.md); contributor and assistant rules are in [CLAUDE.md](./CLAUDE.md).
@@ -177,10 +177,10 @@ One process per install holds the runs in flight, the approvals, the scheduler, 
 
 | Path | Package | Responsibility |
 | --- | --- | --- |
-| `apps/api` | `copilot-api` | axum HTTP adapter: composition root, routes under `/api`, run registry, scheduler loop, the web bundle, the `server` binary |
-| `apps/web` | `@copilot/web` | Rsbuild + React Router SPA: chats, projects, schedules, settings |
-| `apps/e2e` | `@copilot/e2e` | Playwright browser tests at phone size (`make e2e`) |
-| `apps/native` | `@copilot/native` + `copilot-native` | Tauri 2 shell for Linux and Android around the web build (outside the Cargo workspace) |
+| `interface/api` | `copilot-api` | axum HTTP adapter: composition root, routes under `/api`, run registry, scheduler loop, the web bundle, the `server` binary |
+| `interface/web` | `@copilot/web` | Rsbuild + React Router SPA: chats, projects, schedules, settings |
+| `scripts/tests/e2e` | `@copilot/e2e` | Playwright browser tests at phone size (`make e2e`) |
+| `interface/app` | `@copilot/app` + `copilot-app` | Tauri 2 shell for Linux and Android around the web build (outside the Cargo workspace) |
 | `packages/core` | `copilot-core` | Domain entities, services, ports, the conversation engine, `DomainError` |
 | `packages/database` | `copilot-database` | Postgres pool, migrations, repositories, the `migrate` and `seed` binaries |
 | `packages/providers` | `copilot-providers` | OpenAI-compatible and Anthropic wire protocols (implements `LlmGateway`) |
@@ -189,13 +189,13 @@ One process per install holds the runs in flight, the approvals, the scheduler, 
 | `packages/contracts` | `copilot-contracts` + `@copilot/contracts` | Shared DTOs: OpenAPI schemas, generated TypeScript types, Zod schemas |
 | `packages/middleware` | `copilot-middleware` | CORS, error mapping, request ids, request logging |
 | `packages/logger` | `copilot-logger` | tracing subscriber (readable locally, JSON elsewhere) |
-| `tools/fake-llm` | `fake-llm` | Dev only: the scriptable fake model and MCP server |
+| `scripts/tests/mockllm` | `mockllm` | Dev only: the scriptable fake model and MCP server |
 
 The design is [docs/design/copilot.md](./docs/design/copilot.md); the decisions behind it are in [ADR-005](./docs/adr/005-copilot-architecture.md).
 
 ### Identity (rsauth)
 
-Accounts, sessions, passwords, roles, and user administration come from [rsauth](https://github.com/host39/rsauth) (MIT), a reusable authentication library for Rust applications on Postgres (Copilot uses its optional axum adapter), pinned by commit as a Cargo git dependency. It owns the `auth` schema and its own migrations, which `migrate` applies before Copilot's; Copilot's tables reference `auth.users`. Only `apps/api/src/helpers/auth.rs` names it, and the domain crate never depends on it. Changes Copilot needs go into rsauth as generic features, never as Copilot-specific code.
+Accounts, sessions, passwords, roles, and user administration come from [rsauth](https://github.com/host39/rsauth) (MIT), a reusable authentication library for Rust applications on Postgres (Copilot uses its optional axum adapter), pinned by commit as a Cargo git dependency. It owns the `auth` schema and its own migrations, which `migrate` applies before Copilot's; Copilot's tables reference `auth.users`. Only `interface/api/src/helpers/auth.rs` names it, and the domain crate never depends on it. Changes Copilot needs go into rsauth as generic features, never as Copilot-specific code.
 
 ## Documentation
 
@@ -209,7 +209,7 @@ Accounts, sessions, passwords, roles, and user administration come from [rsauth]
 | Decisions | [docs/adr/](./docs/adr/README.md) |
 | Research (providers, voice, MCP, native apps, dependencies) | [docs/research/](./docs/research/) |
 | OpenAPI and Swagger UI | [docs/openapi.md](./docs/openapi.md) |
-| Native apps | [apps/native/README.md](./apps/native/README.md) |
+| Native apps | [interface/app/README.md](./interface/app/README.md) |
 | Contributing with AI assistants | [CLAUDE.md](./CLAUDE.md) (rules in `.claude/rules/`, skills in `.claude/skills/`) |
 
 ## License

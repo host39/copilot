@@ -10,7 +10,7 @@
 // `features`.
 //
 // Identity comes from rsauth, through its `rsauth` facade only (the inner crates may
-// change in any release). Only `apps/api` and `copilot-database` may depend on it: `apps/api`
+// change in any release). Only `interface/api` and `copilot-database` may depend on it: `interface/api`
 // with the `axum` and `postgres` features (and only in `helpers/auth.rs`, which a test checks),
 // `copilot-database` only with the `migrate` feature, for the `auth` migrations.
 
@@ -36,8 +36,8 @@ const PRODUCT = [
   ...ADAPTERS,
 ];
 
-/** Dev-only binaries under `tools/` (never in the image). */
-const TOOLS = ["fake-llm"];
+/** Dev-only test binaries under `scripts/tests/` (never in the image). */
+const TOOLS = ["mockllm"];
 
 /** Outbound adapters implement core ports only: no HTTP server, database, or identity crates. */
 function adapterRule(crate) {
@@ -130,7 +130,7 @@ export default {
     {
       name: "api-rsauth-facade-only",
       severity: "error",
-      comment: "apps/api uses rsauth through its facade crate only, never the inner crates",
+      comment: "interface/api uses rsauth through its facade crate only, never the inner crates",
       from: "copilot-api",
       to: RSAUTH.filter((crate) => crate !== "rsauth"),
     },
@@ -151,17 +151,17 @@ export default {
       ],
     },
     {
-      name: "fake-llm-standalone",
+      name: "mockllm-standalone",
       severity: "error",
       comment:
-        "tools/fake-llm is a dev-only fake of the providers and an MCP server: axum, tokio, serde, rmcp and the like only, never a Copilot crate, rsauth, or sqlx",
-      from: "fake-llm",
+        "scripts/tests/mockllm is a dev-only fake of the providers and an MCP server: axum, tokio, serde, rmcp and the like only, never a Copilot crate, rsauth, or sqlx",
+      from: "mockllm",
       to: [...PRODUCT, ...RSAUTH, "sqlx"],
     },
     ...PRODUCT.map((crate) => ({
       name: `${crate.replace("copilot-", "")}-no-dev-tools`,
       severity: "error",
-      comment: `${crate} must not depend on the dev-only tools/ crates, so they stay out of the release build and the image`,
+      comment: `${crate} must not depend on the dev-only test crates under scripts/tests/, so they stay out of the release build and the image`,
       from: crate,
       to: TOOLS,
     })),
@@ -171,7 +171,7 @@ export default {
       name: "api-rsauth-axum-postgres",
       severity: "error",
       comment:
-        'apps/api uses the rsauth facade for its router, guard, and Postgres storage: default-features = false, features = ["axum", "postgres"] (dev-dependencies may add "testing")',
+        'interface/api uses the rsauth facade for its router, guard, and Postgres storage: default-features = false, features = ["axum", "postgres"] (dev-dependencies may add "testing")',
       from: "copilot-api",
       to: "rsauth",
       features: ["axum", "postgres"],
