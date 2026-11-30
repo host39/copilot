@@ -60,6 +60,21 @@ The three adapter crates use only core ports and the outbound client the composi
 
 Identity comes from rsauth (`host39/rsauth`, a Cargo git dependency): users, sessions, passwords, roles, user administration, and the `auth` schema. `copilot-core` never depends on it.
 
+## Scripts
+
+`scripts/` holds the helpers the Makefile, CI, and the Dockerfile call. A name says what a script acts on and when it runs (`*.dev.*` for local development); everything that tests the app lives in `scripts/tests/`.
+
+| Path | Job |
+| --- | --- |
+| `scripts/api.dev.sh` | Runs the API with `apps/api/.env.local` (`make dev`, `make dev-api`), restarting on change when `watchexec` is installed |
+| `scripts/env.dev.sh` | Creates the local env files from their samples and generates a `SECRET_KEY` (`make setup`, CI) |
+| `scripts/with-env.sh` | Runs a command with an env file loaded, shell variables winning; the Rust binaries read only the process environment |
+| `scripts/lint.rust.dev.sh` | The `rust-imports` rule's `super::` check (`make lint`); no Clippy lint covers it |
+| `scripts/boundaries.mjs` | Checks `boundaries.config.mjs` against `cargo metadata` (`make boundaries`) |
+| `scripts/web.compress.mjs` | Writes the gzip and Brotli copies of the web bundle (the image build) |
+| `scripts/release.sh` | Version, tag, image tag, and release note helpers for the release workflows |
+| `scripts/tests/` | Test runners (`smoke.sh`, `e2e.sh`, `check-upgrade.sh`, `test-bruno.sh`, `test-db.sh`, `footprint.sh`), the Playwright tests (`e2e/`), the Bruno CLI's own workspace (`bruno/`), and the fake model server (`mockllm/`) |
+
 ## Non-Negotiables
 
 - Domain logic lives in `copilot-core`; sqlx adapters in `copilot-database`. No domain logic in repositories or handlers.
@@ -83,7 +98,7 @@ Identity comes from rsauth (`host39/rsauth`, a Cargo git dependency): users, ses
 - Migrations and seed: [docs/adr/002-database-migrations-and-seed.md](./docs/adr/002-database-migrations-and-seed.md)
 - Environment variables: [docs/ENV.md](./docs/ENV.md)
 - Self-hosting (compose, proxy, upgrades, backups): [docs/SELF-HOSTING.md](./docs/SELF-HOSTING.md)
-- Footprint CI budgets: `scripts/footprint.sh`
+- Footprint CI budgets: `scripts/tests/footprint.sh`
 - Running it on your desktop: [docs/DEV.md](./docs/DEV.md)
 - OpenAPI and Swagger UI: the `/add-domain` skill
 - Dependency boundaries: [boundaries.config.mjs](./boundaries.config.mjs)

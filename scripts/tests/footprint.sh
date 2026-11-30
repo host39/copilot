@@ -3,9 +3,9 @@
 # summary, and fails when a size passes its budget. The budgets sit a little above the sizes
 # measured when they were set, so growth needs a deliberate change to this file.
 #
-#   bash scripts/footprint.sh binaries target/release  # the release `server` and `migrate`
-#   bash scripts/footprint.sh web apps/web/dist         # gzip of the JS and CSS index.html loads
-#   bash scripts/footprint.sh image copilot:local       # the Copilot image
+#   bash scripts/tests/footprint.sh binaries target/release  # the release `server` and `migrate`
+#   bash scripts/tests/footprint.sh web apps/web/dist         # gzip of the JS and CSS index.html loads
+#   bash scripts/tests/footprint.sh image copilot:local       # the Copilot image
 #
 # The CI jobs run it after their builds: binaries in the Rust job, web in the lint job, and the
 # image in image.yml.
@@ -30,7 +30,7 @@ check() {
   if ((bytes > max)); then
     verdict="over budget"
     failed=1
-    echo "::error::$name is $bytes bytes, over its budget of $max (scripts/footprint.sh)"
+    echo "::error::$name is $bytes bytes, over its budget of $max (scripts/tests/footprint.sh)"
   fi
   echo "$name: $bytes bytes (budget $max, $verdict)"
   rows+=("| $name | $bytes | $max | $verdict |")
@@ -69,7 +69,7 @@ case "${1:-}" in
   web) web "${2:?the web build folder}" ;;
   image) image "${2:?the image name}" ;;
   *)
-    echo "usage: bash scripts/footprint.sh binaries|web|image <path or image>" >&2
+    echo "usage: bash scripts/tests/footprint.sh binaries|web|image <path or image>" >&2
     exit 2
     ;;
 esac

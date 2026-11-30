@@ -13,5 +13,5 @@ if command -v watchexec >/dev/null 2>&1; then
     watchexec --restart --exts rs,toml,sql --watch apps/api --watch packages -- "${run[@]}"
 fi
 
-echo "scripts.dev-api.no-watch install watchexec-cli for restarts on change" >&2
+echo "scripts.api-dev.no-watch install watchexec-cli for restarts on change" >&2
 exec bash scripts/with-env.sh apps/api/.env.local "${run[@]}"

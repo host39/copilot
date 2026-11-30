@@ -7,7 +7,7 @@
 #
 # `make setup` and CI run it.
 #
-# Usage: bash scripts/env-local.sh
+# Usage: bash scripts/env.dev.sh
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -29,4 +29,4 @@ elif grep -q '^SECRET_KEY=' "$API_ENV"; then
 else
   printf '\nSECRET_KEY=%s\n' "$key" >>"$API_ENV"
 fi
-echo "scripts.env-local.secret-key-generated $API_ENV" >&2
+echo "scripts.env-dev.secret-key-generated $API_ENV" >&2

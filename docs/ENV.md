@@ -4,7 +4,7 @@ Every setting is an environment variable. The Rust binaries read the process env
 
 | Where | How the variables get there |
 | --- | --- |
-| Development | `make setup` (through `scripts/env-local.sh`) copies `apps/api/.env.sample` to `apps/api/.env.local` and `apps/web/.env.example` to `apps/web/.env.local` when they are missing, and fills in a generated `SECRET_KEY` when the API's is blank. `scripts/with-env.sh <file> <command>` loads a file first (variables already set in the shell win), which is how `make dev`, `make migrate`, `make seed`, and `make test-db` use `apps/api/.env.local` |
+| Development | `make setup` (through `scripts/env.dev.sh`) copies `apps/api/.env.sample` to `apps/api/.env.local` and `apps/web/.env.example` to `apps/web/.env.local` when they are missing, and fills in a generated `SECRET_KEY` when the API's is blank. `scripts/with-env.sh <file> <command>` loads a file first (variables already set in the shell win), which is how `make dev`, `make migrate`, `make seed`, and `make test-db` use `apps/api/.env.local` |
 | Compose | [`deploy/compose.yml`](../deploy/compose.yml) sets most of them and reads the rest from the shell or `deploy/.env` (see [SELF-HOSTING.md](./SELF-HOSTING.md)) |
 | Image | The `Dockerfile` sets `HOST=0.0.0.0`, `PORT=3000`, `WEB_DIR=/app/web`, and glibc's `MALLOC_MMAP_THRESHOLD_=1048576` (buffers of 1 MiB and more go back to the system when freed) |
 

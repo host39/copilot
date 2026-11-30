@@ -58,7 +58,7 @@ update-latest:
 	cargo update
 
 setup: install
-	bash scripts/env-local.sh
+	bash scripts/env.dev.sh
 	pnpm db:start
 	$(MAKE) --no-print-directory migrate
 	$(MAKE) --no-print-directory seed
@@ -75,7 +75,7 @@ dev-web:
 	pnpm --filter @copilot/web dev
 
 run-api:
-	bash scripts/dev-api.sh
+	bash scripts/api.dev.sh
 
 mockllm:
 	cargo run -q -p mockllm
@@ -116,7 +116,7 @@ e2e:
 lint:
 	cargo fmt --all --check
 	cargo clippy --workspace --all-targets --all-features -- -D warnings
-	bash scripts/lint-rust-imports.sh
+	bash scripts/lint.rust.dev.sh
 	pnpm check:all
 	pnpm check:markdown
 

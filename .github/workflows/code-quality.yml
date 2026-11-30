@@ -66,7 +66,7 @@ jobs:
         run: pnpm --filter @copilot/web build
 
       - name: Web footprint
-        run: bash scripts/footprint.sh web apps/web/dist
+        run: bash scripts/tests/footprint.sh web apps/web/dist
 
   # Everything that needs Rust or Postgres.
   rust:
@@ -121,7 +121,7 @@ jobs:
           cargo fetch --locked
 
       - name: Prepare API env for CI
-        run: bash scripts/env-local.sh
+        run: bash scripts/env.dev.sh
 
       - name: Check Rust formatting
         run: cargo fmt --all --check
@@ -130,7 +130,7 @@ jobs:
         run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 
       - name: Check Rust import paths
-        run: bash scripts/lint-rust-imports.sh
+        run: bash scripts/lint.rust.dev.sh
 
       - name: Enforce dependency boundaries
         run: make boundaries
@@ -156,7 +156,7 @@ jobs:
         run: cargo build --release --locked -p copilot-api -p copilot-database
 
       - name: Binary footprint
-        run: bash scripts/footprint.sh binaries target/release
+        run: bash scripts/tests/footprint.sh binaries target/release
 
       # A build of its own, so mockllm's rmcp server features never reach the API binaries.
       - name: Build mockllm (release)

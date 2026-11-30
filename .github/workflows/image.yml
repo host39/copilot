@@ -22,7 +22,7 @@ on:
       - Cargo.lock
       - pnpm-lock.yaml
       - .github/workflows/image.yml
-      - scripts/footprint.sh
+      - scripts/tests/footprint.sh
       - scripts/release.sh
   workflow_dispatch:
 
@@ -55,7 +55,7 @@ jobs:
           docker compose -f deploy/compose.yml up -d --build
 
       - name: Image footprint
-        run: bash scripts/footprint.sh image copilot:local
+        run: bash scripts/tests/footprint.sh image copilot:local
 
       - name: Wait for the server
         run: |

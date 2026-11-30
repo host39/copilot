@@ -20,8 +20,8 @@ RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
     pnpm install --frozen-lockfile --ignore-scripts
 COPY apps/web apps/web
 COPY packages/contracts packages/contracts
-COPY scripts/compress-web.mjs scripts/
-RUN pnpm --filter @copilot/web build && node scripts/compress-web.mjs apps/web/dist
+COPY scripts/web.compress.mjs scripts/
+RUN pnpm --filter @copilot/web build && node scripts/web.compress.mjs apps/web/dist
 
 # Rust binaries (the `dist` profile: release with fat LTO, one codegen unit, and no symbols).
 FROM rust:1-slim-trixie@sha256:24516ae4487ab804e3db145c93f7240e58e225587ab9b7c62ea31a218727bf67 AS rust

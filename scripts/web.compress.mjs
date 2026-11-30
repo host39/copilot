@@ -4,7 +4,7 @@
 // precompressed files) and needs no compressor at run time. The image build runs it on
 // `apps/web/dist`; the native shells embed the bundle without these copies.
 //
-//   node scripts/compress-web.mjs apps/web/dist
+//   node scripts/web.compress.mjs apps/web/dist
 
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { extname, join } from "node:path";
@@ -16,7 +16,7 @@ const MIN_BYTES = 1024;
 
 const root = process.argv[2];
 if (!root) {
-  console.error("scripts.compress-web.usage node scripts/compress-web.mjs <dir>");
+  console.error("scripts.web-compress.usage node scripts/web.compress.mjs <dir>");
   process.exit(2);
 }
 
@@ -46,4 +46,4 @@ const walk = (dir) => {
   }
 };
 walk(root);
-console.log(`scripts.compress-web.done files=${written} brotli_saved_bytes=${saved}`);
+console.log(`scripts.web-compress.done files=${written} brotli_saved_bytes=${saved}`);

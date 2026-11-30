@@ -33,7 +33,7 @@
       "Bash(pnpm exec markdownlint *)",
       "Bash(pnpm --filter * type-check)",
       "Bash(pnpm --filter * build)",
-      "Bash(bash scripts/lint-rust-imports.sh)",
+      "Bash(bash scripts/lint.rust.dev.sh)",
       "Bash(bash scripts/tests/test-bruno.sh)",
       "Bash(node scripts/boundaries.mjs)",
       "Bash(git status *)",
