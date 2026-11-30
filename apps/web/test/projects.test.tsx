@@ -40,6 +40,7 @@ import {
 } from "@web/components/ModelPicker/models";
 import { fieldErrors } from "@web/forms";
 import path from "@web/routes/path";
+import AddProject from "@web/routes/project/add";
 import { nextTab } from "@web/routes/project/details";
 import {
   addUpload,
@@ -740,7 +741,7 @@ describe("the project screens", () => {
         <MemoryRouter initialEntries={[entry]}>
           <Routes>
             <Route path={path.projects} element={<ProjectsPage />} />
-            <Route path={path.projectNew} element={<ProjectPage />} />
+            <Route path={path.projectNew} element={<AddProject />} />
             <Route path={path.project} element={<ProjectPage />} />
           </Routes>
         </MemoryRouter>

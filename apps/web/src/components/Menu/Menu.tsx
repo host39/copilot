@@ -1,5 +1,7 @@
+import { KeyHint } from "@web/components/Shortcuts/Keys";
+import type { ShortcutId } from "@web/shortcuts";
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
-import { LuEllipsisVertical } from "react-icons/lu";
+import { LuCheck, LuEllipsisVertical } from "react-icons/lu";
 
 export type MenuItem = {
   key: string;
@@ -8,6 +10,10 @@ export type MenuItem = {
   onSelect: () => void;
   /** `danger` for destructive actions (Delete). */
   tone?: "danger";
+  /** The shortcut that does the same, shown at the right with a mouse or trackpad. */
+  hint?: ShortcutId;
+  /** A choice among the menu's items (a radio item): marked with a check while chosen. */
+  checked?: boolean;
 };
 
 const TONE_CLASS_MAP = { default: "text-fg", danger: "text-danger" } as const;
@@ -17,6 +23,8 @@ const PLACE_CLASS_MAP = {
   "below-start": "top-full left-0 mt-1",
   "above-end": "bottom-full right-0 mb-1",
   "above-start": "bottom-full left-0 mb-1",
+  "adaptive-end": "bottom-full right-0 mb-1 sm:top-full sm:bottom-auto sm:mt-1 sm:mb-0",
+  "adaptive-start": "bottom-full left-0 mb-1 sm:top-full sm:bottom-auto sm:mt-1 sm:mb-0",
 } as const;
 
 type MenuProps = {
@@ -29,8 +37,12 @@ type MenuProps = {
   buttonClass?: string;
   /** The wrapper's classes, for a trigger that must shrink (a long title). */
   className?: string;
-  /** Where the list opens: below the button (default) or above it (a row at the bottom). */
-  side?: "below" | "above";
+  /**
+   * Where the list opens: below the button (default), above it (a row at the bottom), or
+   * `adaptive`, above on phones (where the button sits at the screen's bottom) and below on
+   * wider screens.
+   */
+  side?: "below" | "above" | "adaptive";
   /** Which edge of the button the list lines up with. */
   align?: "start" | "end";
 };
@@ -55,7 +67,11 @@ export function Menu({
 
   useEffect(() => {
     if (!open) return;
-    root.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
+    const items = root.current?.querySelectorAll<HTMLButtonElement>('[role^="menuitem"]');
+    const chosen = Array.from(items ?? []).find(
+      (item) => item.getAttribute("aria-checked") === "true"
+    );
+    (chosen ?? items?.[0])?.focus();
     const outside = (event: PointerEvent) => {
       if (!root.current?.contains(event.target as Node)) setOpen(false);
     };
@@ -65,7 +81,7 @@ export function Menu({
 
   function move(event: KeyboardEvent<HTMLDivElement>) {
     const entries = Array.from(
-      root.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? []
+      root.current?.querySelectorAll<HTMLButtonElement>('[role^="menuitem"]') ?? []
     );
     const at = entries.indexOf(document.activeElement as HTMLButtonElement);
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
@@ -103,25 +119,31 @@ export function Menu({
           aria-label={label}
           tabIndex={-1}
           onKeyDown={move}
-          className={`absolute z-30 min-w-56 rounded-md border border-line bg-canvas p-1 shadow-sm ${PLACE_CLASS_MAP[`${side}-${align}`]}`}
+          className={`menu-panel absolute z-30 ${PLACE_CLASS_MAP[`${side}-${align}`]}`}
         >
           {items.map((item) => (
             <button
               key={item.key}
               type="button"
-              role="menuitem"
+              {...(item.checked === undefined
+                ? { role: "menuitem" }
+                : { role: "menuitemradio", "aria-checked": item.checked })}
               onClick={() => {
                 setOpen(false);
+                // Focus goes back to the button, so a dialog the action opens returns it there.
+                button.current?.focus();
                 item.onSelect();
               }}
-              className={`flex min-h-10 w-full items-center gap-3 rounded-md px-3 text-left text-sm hover:bg-raised focus-visible:bg-raised focus-visible:outline-none ${TONE_CLASS_MAP[item.tone ?? "default"]}`}
+              className={`menu-item ${TONE_CLASS_MAP[item.tone ?? "default"]}`}
             >
               {item.icon ? (
-                <span aria-hidden className="text-muted">
+                <span aria-hidden className="flex w-4 shrink-0 justify-center text-muted">
                   {item.icon}
                 </span>
               ) : null}
-              {item.label}
+              <span className="min-w-0 flex-1 truncate">{item.label}</span>
+              {item.hint ? <KeyHint id={item.hint} /> : null}
+              {item.checked ? <LuCheck aria-hidden className="shrink-0 text-fg" /> : null}
             </button>
           ))}
         </div>

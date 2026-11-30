@@ -48,7 +48,7 @@ function Steps({ current }: { current: number }) {
             className={`flex flex-1 flex-col gap-2 ${active ? "text-fg" : "text-muted"}`}
           >
             <span
-              className={`h-1 rounded-full ${done || active ? "bg-accent" : "bg-line"}`}
+              className={`h-1 rounded-sm ${done || active ? "bg-accent" : "bg-line"}`}
               aria-hidden
             />
             <span className="flex items-center gap-1">

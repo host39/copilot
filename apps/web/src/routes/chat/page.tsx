@@ -17,7 +17,7 @@ import { fetchToolServers } from "@web/api/routes/tool-servers";
 import { Composer, type Picked, type Upload } from "@web/components/Chat/Composer";
 import { draftKey } from "@web/components/Chat/drafts";
 import { type ListActions, MessageList } from "@web/components/Chat/MessageList";
-import { VOICE_MESSAGE } from "@web/components/Chat/messages";
+import { lastAnswer, messageText, VOICE_MESSAGE } from "@web/components/Chat/messages";
 import { ToolsMenu } from "@web/components/Chat/ToolsMenu";
 import { TOOLS_OFF_NOTE, toolsWarning } from "@web/components/Chat/tools";
 import { chatTitle } from "@web/components/Chats/ChatRow";
@@ -26,6 +26,7 @@ import { PageTitle } from "@web/components/Layout/PageTitle";
 import { MenuButton, useOwnHeader } from "@web/components/Layout/Shell";
 import { ModelPicker } from "@web/components/ModelPicker/ModelPicker";
 import { QueryState } from "@web/components/Settings/QueryState";
+import { useShortcuts } from "@web/hooks/useShortcuts";
 import { useSpeaker } from "@web/hooks/useSpeaker";
 import { useChatSaved } from "@web/routes/chat/dialogs";
 import { ChatHeader } from "@web/routes/chat/header";
@@ -195,18 +196,33 @@ function JumpButton({ shown, onClick }: { shown: boolean; onClick: () => void })
   );
 }
 
-/** Esc stops the answer being written (desktop shortcut), unless a dialog or menu takes it. */
-function useEscapeStop(running: boolean, stop: () => void) {
+/** How long "Copied the last answer." shows. */
+const COPIED_MS = 2_000;
+
+/**
+ * The chat's shortcuts: Esc stops the answer being written (unless a dialog or a menu takes the
+ * key), and Ctrl/Cmd+Shift+C copies the last answer's text, which `copied` confirms for a moment.
+ */
+function useChatKeys(running: boolean, stop: () => void, shown: ViewMessage[]) {
+  const [copied, setCopied] = useState(false);
   useEffect(() => {
-    if (!running) return;
-    const listener = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented) return;
-      if (document.querySelector("dialog[open]")) return;
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), COPIED_MS);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  useShortcuts({
+    stop: () => {
+      if (!running) return false;
       stop();
-    };
-    document.addEventListener("keydown", listener);
-    return () => document.removeEventListener("keydown", listener);
-  }, [running, stop]);
+    },
+    copy: () => {
+      const answer = lastAnswer(shown);
+      const text = answer ? messageText(answer.parts).trim() : "";
+      if (!text || !navigator.clipboard) return false;
+      void navigator.clipboard.writeText(text).then(() => setCopied(true));
+    },
+  });
+  return copied;
 }
 
 /** The run's messages still being written. */
@@ -339,6 +355,7 @@ function ChatModel({
         saved(await updateChat(chat.id, { modelId, reasoning }));
       }}
       compact
+      shortcut
     />
   );
 }
@@ -365,7 +382,10 @@ function Footer({
   toolsOff,
   changeError,
   speak,
+  copied,
 }: {
+  /** The last answer was just copied (Ctrl/Cmd+Shift+C). */
+  copied: boolean;
   alert: string | null;
   notice: string | null;
   /** Tool servers the turn could not reach (its answer has none of their tools). */
@@ -389,7 +409,7 @@ function Footer({
     uploadFile({ chatId }, file, name, {
       onProgress: (progress) => onProgress(progress.loaded),
     }).then((saved) => ({ id: saved.id, mediaType: saved.mediaType }));
-  const note = phaseNote(phase);
+  const note = copied ? "Copied the last answer." : phaseNote(phase);
   return (
     // The fade above lets the conversation slide under the composer softly.
     <div className="chat-column relative space-y-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] before:pointer-events-none before:absolute before:inset-x-0 before:-top-6 before:h-6 before:bg-linear-to-t before:from-canvas">
@@ -459,9 +479,8 @@ function ChatView({ chatId }: { chatId: string }) {
   useFirstMessage(first, turn.send);
   useMarkRead(chatId, messages.dataUpdatedAt);
   const running = turn.phase !== "idle";
-  useEscapeStop(running, turn.stop);
-
   const shown = timeline(messages.data ?? [], turn.run, turn.draft);
+  const copied = useChatKeys(running, turn.stop, shown);
   const scroll = useScroll(scroller, shown.length, turn.run?.seq ?? 0, location.hash.slice(1));
 
   const names = useMemo(
@@ -541,6 +560,7 @@ function ChatView({ chatId }: { chatId: string }) {
           }
           toolsOff={toolsWarning(toolsOn(data, project.data), model?.capabilities)}
           changeError={changeError}
+          copied={copied}
           speak={{
             on: data.voiceReplies,
             onChange: (on) => {

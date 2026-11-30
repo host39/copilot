@@ -31,7 +31,7 @@ function Created({
       <p role="status" className="text-sm">
         {`${user.displayName} can now sign in as @${user.username} with this temporary password. Hand it over in person or another safe way; they can change it in Settings, Account.`}
       </p>
-      <p className="break-all rounded-lg bg-surface px-3 py-2.5 font-mono text-base select-all">
+      <p className="break-all rounded-md bg-surface px-3 py-2.5 font-mono text-base select-all">
         {password}
       </p>
       <div className="flex flex-wrap gap-2">
@@ -77,7 +77,7 @@ export function AddUser() {
         <form
           key={round}
           noValidate
-          className="card-panel space-y-6"
+          className="max-w-2xl space-y-6"
           onSubmit={(event) => {
             event.preventDefault();
             const data = new FormData(event.currentTarget);

@@ -43,7 +43,7 @@ import {
   refreshSummary,
 } from "@web/routes/settings/providers/presets";
 import { useState } from "react";
-import { LuRefreshCw, LuSearch } from "react-icons/lu";
+import { LuChevronRight, LuRefreshCw, LuSearch } from "react-icons/lu";
 import { useLocation, useNavigate } from "react-router-dom";
 
 /** Models shown at a time; "Show more" adds this many. */
@@ -217,8 +217,14 @@ function Connection({ provider }: { provider: ProviderResponse }) {
             error={form.errors.apiKey}
           />
           {choosesApi(provider) && provider.api ? (
-            <details className="rounded-xl border border-line">
-              <summary className="cursor-pointer px-4 py-3 text-sm font-medium">Advanced</summary>
+            <details className="group/advanced rounded-md border border-line">
+              <summary className="disclosure">
+                <LuChevronRight
+                  aria-hidden
+                  className="size-4 shrink-0 text-muted transition-transform group-open/advanced:rotate-90"
+                />
+                Advanced
+              </summary>
               <div className="space-y-4 border-t border-line p-4">
                 <ApiPicker defaultValue={provider.api} />
                 {detectsApi(provider) ? (

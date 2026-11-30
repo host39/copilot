@@ -1,32 +1,83 @@
 import { isAdmin, useUser } from "@web/auth/session";
+import { DialogClose, DialogHeader } from "@web/components/Dialog/Modal";
+import { PageLoading } from "@web/components/Suspense/PageLoading";
 import path from "@web/routes/path";
-import { NavLink, Outlet } from "react-router-dom";
+import { Suspense } from "react";
+import type { IconType } from "react-icons";
+import { LuChevronRight, LuPlug, LuServer, LuUserRound, LuUsers } from "react-icons/lu";
+import { Link, Outlet, useLocation } from "react-router-dom";
 
-/** Settings: a section list beside the section on wide windows, tabs above it on phones. */
+type SettingsSection = { to: string; label: string; icon: IconType };
+
+/** Settings' sections, for this user (Users is for administrators). */
+export function settingsSections(admin: boolean): SettingsSection[] {
+  return [
+    { to: path.account, label: "Account", icon: LuUserRound },
+    { to: path.providers, label: "Providers", icon: LuPlug },
+    { to: path.toolServers, label: "Tool servers", icon: LuServer },
+    ...(admin ? [{ to: path.users, label: "Users", icon: LuUsers }] : []),
+  ];
+}
+
+/**
+ * The section `pathname` shows: the one it starts with, Account for Settings itself (wide
+ * windows show Account there), or `null`.
+ */
+export function currentSection(sections: SettingsSection[], pathname: string): string | null {
+  const at = pathname.replace(/\/+$/, "");
+  if (at === path.settings) return path.account;
+  return sections.find((item) => at === item.to || at.startsWith(`${item.to}/`))?.to ?? null;
+}
+
+/**
+ * Settings, in its dialog: the sections in a list at the left and the section at the right.
+ * Phones show the list alone at `/settings` and a section alone at its address, with a back
+ * button to the list; wide windows show Account at `/settings`.
+ */
 export default function SettingsLayout() {
   const user = useUser();
-  const sections = [
-    { to: path.account, label: "Account" },
-    { to: path.providers, label: "Providers" },
-    { to: path.toolServers, label: "Tool servers" },
-    ...(isAdmin(user) ? [{ to: path.users, label: "Users" }] : []),
-  ];
+  const { pathname } = useLocation();
+  const sections = settingsSections(isAdmin(user));
+  const current = currentSection(sections, pathname);
+  const list = pathname.replace(/\/+$/, "") === path.settings;
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col md:flex-row md:gap-6 md:px-6 md:py-8">
+    <div className="flex h-full min-h-0 flex-col md:flex-row">
       <nav
         aria-label="Settings"
-        className="flex shrink-0 gap-1 overflow-x-auto border-b border-line px-2 py-2 md:w-48 md:flex-col md:border-0 md:p-0"
+        className={`${list ? "flex" : "hidden"} min-h-0 flex-1 flex-col md:flex md:w-56 md:flex-none md:border-r md:border-line md:bg-surface`}
       >
-        <h1 className="sr-only">Settings</h1>
-        {sections.map((section) => (
-          <NavLink key={section.to} to={section.to} className="nav-item shrink-0">
-            {section.label}
-          </NavLink>
-        ))}
+        <DialogHeader
+          title="Settings"
+          closable={false}
+          actions={<DialogClose className="md:hidden" />}
+          className="md:border-b-0"
+        />
+        <ul className="min-h-0 flex-1 overflow-y-auto p-2 md:pt-0">
+          {sections.map((section) => {
+            const Icon = section.icon;
+            const active = section.to === current;
+            return (
+              <li key={section.to}>
+                <Link
+                  to={section.to}
+                  aria-current={active ? "page" : undefined}
+                  // Phones show the list alone at Settings itself: nothing is open there yet.
+                  className={`nav-item max-md:min-h-11 ${list ? "max-md:bg-transparent max-md:font-normal" : ""}`}
+                >
+                  <Icon aria-hidden className="shrink-0 text-muted" />
+                  <span className="min-w-0 flex-1 truncate">{section.label}</span>
+                  <LuChevronRight aria-hidden className="shrink-0 text-muted md:hidden" />
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
       </nav>
-      <div className="min-w-0 flex-1">
-        <Outlet />
+      <div className={`${list ? "hidden" : "flex"} min-h-0 min-w-0 flex-1 flex-col md:flex`}>
+        <Suspense fallback={<PageLoading />}>
+          <Outlet />
+        </Suspense>
       </div>
     </div>
   );

@@ -1,26 +1,29 @@
-// `localStorage` access that never throws. Storage can be missing or blocked (private windows,
-// site data turned off); callers then keep their values in memory for this page only.
+// `localStorage` access that never throws, and `sessionStorage` for what one tab remembers
+// across a reload. Storage can be missing or blocked (private windows, site data turned off);
+// callers then keep their values in memory for this page only.
 
-function store(): Storage | undefined {
+type Area = "local" | "session";
+
+function store(area: Area = "local"): Storage | undefined {
   try {
-    return globalThis.localStorage ?? undefined;
+    return (area === "local" ? globalThis.localStorage : globalThis.sessionStorage) ?? undefined;
   } catch {
     return undefined;
   }
 }
 
-export function readItem(key: string): string | null {
+export function readItem(key: string, area: Area = "local"): string | null {
   try {
-    return store()?.getItem(key) ?? null;
+    return store(area)?.getItem(key) ?? null;
   } catch {
     return null;
   }
 }
 
 /** Writes `value`; returns `false` when the browser refused, so the caller knows it will not persist. */
-export function writeItem(key: string, value: string): boolean {
+export function writeItem(key: string, value: string, area: Area = "local"): boolean {
   try {
-    const storage = store();
+    const storage = store(area);
     if (!storage) return false;
     storage.setItem(key, value);
     return true;
@@ -29,9 +32,9 @@ export function writeItem(key: string, value: string): boolean {
   }
 }
 
-export function removeItem(key: string): void {
+export function removeItem(key: string, area: Area = "local"): void {
   try {
-    store()?.removeItem(key);
+    store(area)?.removeItem(key);
   } catch {
     // Nothing stored, nothing to remove.
   }

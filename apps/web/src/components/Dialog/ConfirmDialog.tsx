@@ -65,10 +65,10 @@ export function ConfirmDialog({
       onClick={backdrop.onClick}
       className="m-auto w-[min(28rem,calc(100vw-2rem))] rounded-md border border-line bg-canvas p-0 text-fg shadow-md backdrop:bg-black/50"
     >
-      <div className="space-y-4 p-6">
-        <h2 id={titleId} className="text-lg font-semibold tracking-tight">
+      <div className="space-y-4 p-5">
+        <h1 id={titleId} className="text-base font-semibold tracking-tight">
           {title}
-        </h2>
+        </h1>
         <div id={bodyId} className="space-y-2 text-sm text-muted">
           {children}
         </div>

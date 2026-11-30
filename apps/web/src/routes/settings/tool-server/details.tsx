@@ -109,7 +109,7 @@ function ModePicker({
   return (
     <fieldset className="shrink-0">
       <legend className="sr-only">{`Mode for ${tool.title ?? tool.name}`}</legend>
-      <div className="inline-flex rounded-lg border border-line p-0.5">
+      <div className="inline-flex rounded-md border border-line p-0.5">
         {MODES.map((mode) => (
           <label
             key={mode.value}

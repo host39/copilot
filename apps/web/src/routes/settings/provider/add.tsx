@@ -38,7 +38,7 @@ export function AddProvider() {
     >
       <form
         noValidate
-        className="card-panel space-y-6"
+        className="max-w-2xl space-y-6"
         onSubmit={(event) => {
           event.preventDefault();
           void form.submit(providerValues(new FormData(event.currentTarget), rows));

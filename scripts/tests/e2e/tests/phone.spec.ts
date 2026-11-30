@@ -1,7 +1,8 @@
-// A person on a phone (390x844, touch): signs in, opens and closes the drawer, finds the model
-// picker in the composer beside Send, sends a message and reads the streamed answer, turns on a
-// tool server, approves the tool call on its card, and closes a dialog the way Android's back does. scripts/tests/e2e.sh prepares the account, the fake
-// model connection, and the tool server, and passes them in E2E_* variables.
+// A person on a phone (390x844, touch): signs in, opens and closes the drawer, opens Settings and
+// Search as full-screen sheets, finds the model picker in the composer beside Send, sends a
+// message and reads the streamed answer, turns on a tool server, approves the tool call on its
+// card, and closes a dialog the way Android's back does. scripts/tests/e2e.sh prepares the
+// account, the fake model connection, and the tool server, and passes them in E2E_* variables.
 //
 // Android's back gesture sends the open modal <dialog> a close request; desktop Chrome sends the
 // same close request for Escape, which is what the headless browser can press.
@@ -23,6 +24,18 @@ async function fitsTheScreen(page: Page) {
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth
   );
   expect(overflow).toBeLessThanOrEqual(0);
+}
+
+/** A dialog that opens as a sheet covers the whole phone screen. */
+async function fillsTheScreen(page: Page, dialog: ReturnType<Page["getByRole"]>) {
+  const box = await dialog.boundingBox();
+  const size = page.viewportSize();
+  expect(box).not.toBeNull();
+  if (!box || !size) return;
+  expect(Math.round(box.x)).toBe(0);
+  expect(Math.round(box.y)).toBe(0);
+  expect(Math.round(box.width)).toBe(size.width);
+  expect(Math.round(box.height)).toBe(size.height);
 }
 
 /** The new chat screen's greeting ("Good evening, Ada"). */
@@ -80,6 +93,41 @@ test("a phone signs in, chats, approves a tool call, and closes dialogs with bac
   await expect(drawer.getByRole("link", { name: "New chat" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(drawer).not.toBeVisible();
+
+  // Settings opens from the drawer's account menu as a full-screen sheet: the sections first,
+  // then one section with a back button to the list; a close request (back) closes it.
+  await menuButton(page).tap();
+  await drawer.getByRole("button", { name: "Account" }).tap();
+  await page.getByRole("menuitem", { name: "Settings" }).tap();
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  await expect(settings).toBeVisible();
+  await expect(drawer).not.toBeVisible();
+  await expect(page).toHaveURL(/\/settings$/);
+  await fillsTheScreen(page, settings);
+  await settings.getByRole("link", { name: "Providers" }).tap();
+  await expect(page).toHaveURL(/\/settings\/providers$/);
+  await expect(settings.getByRole("heading", { name: "Providers" })).toBeVisible();
+  // The list makes room for the section on a phone.
+  await expect(settings.getByRole("link", { name: "Tool servers" })).not.toBeVisible();
+  await fitsTheScreen(page);
+  await settings.getByRole("link", { name: "Back to Settings" }).tap();
+  await expect(page).toHaveURL(/\/settings$/);
+  await expect(settings.getByRole("link", { name: "Tool servers" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(settings).not.toBeVisible();
+  await expect(greeting(page)).toBeVisible();
+
+  // Search is a full-screen palette on a phone: the field, the results, and a Close button.
+  await menuButton(page).tap();
+  await drawer.getByRole("link", { name: "Search" }).tap();
+  const palette = page.getByRole("dialog", { name: "Search" });
+  await expect(palette).toBeVisible();
+  await fillsTheScreen(page, palette);
+  await expect(palette.getByRole("combobox", { name: "Search chats" })).toBeFocused();
+  await expect(palette.getByRole("option", { name: /New chat/ })).toBeVisible();
+  await palette.getByRole("button", { name: "Close" }).tap();
+  await expect(palette).not.toBeVisible();
+  await expect(page).not.toHaveURL(/\/search/);
 
   // The model picker sits in the composer, beside Send, and opens the model sheet; a close
   // request (back) closes the sheet.

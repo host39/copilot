@@ -16,7 +16,9 @@ import {
 import { keepComposer, readComposer } from "@web/components/Chat/drafts";
 import { AudioPreview, MicButton, RecordingBar, SpeakToggle } from "@web/components/Chat/Voice";
 import { type MicNote, useRecorder } from "@web/hooks/useRecorder";
+import { useShortcuts } from "@web/hooks/useShortcuts";
 import { size } from "@web/routes/project/files";
+import { withHint } from "@web/shortcuts";
 import { type ReactNode, useEffect, useId, useReducer, useRef, useState } from "react";
 import { LuArrowUp, LuLoaderCircle, LuPaperclip, LuPlus, LuSquare, LuX } from "react-icons/lu";
 
@@ -48,6 +50,8 @@ type ComposerProps = {
   discard?: (fileId: string) => void;
   /** The tools button, after attach. */
   tools?: ReactNode;
+  /** A quiet choice after the tools and voice (the new chat's project). */
+  context?: ReactNode;
   /** The model picker, at the right of the bottom row beside Send. */
   model?: ReactNode;
   /** The context meter's text ("Context: 26 of 128K (0%)"), under the box. */
@@ -166,7 +170,8 @@ function SendButton({
         type="button"
         onClick={onStop}
         aria-label="Stop"
-        title="Stop"
+        title={withHint("Stop", "stop")}
+        aria-keyshortcuts="Escape"
         className={`${ROUND_BUTTON} bg-fg text-canvas hover:opacity-85`}
       >
         <LuSquare aria-hidden className="size-3.5 fill-current" />
@@ -180,7 +185,7 @@ function SendButton({
       disabled={disabled || busy}
       aria-busy={busy || undefined}
       aria-label="Send"
-      title="Send"
+      title={finePointer() ? withHint("Send", "send") : "Send"}
       className={`${ROUND_BUTTON} bg-accent text-on-accent hover:bg-accent-hover disabled:cursor-not-allowed disabled:bg-raised disabled:text-muted`}
     >
       {busy ? (
@@ -213,6 +218,7 @@ export function Composer({
   upload,
   discard,
   tools,
+  context,
   model,
   meter,
   speak,
@@ -237,6 +243,16 @@ export function Composer({
   // Whether the recording bar is showing, and how it closed (Cancel, or else Stop).
   const recording = useRef(false);
   const ending = useRef<RecordingEnd>("stop");
+
+  // `/` or Shift+Esc puts the cursor in the field from anywhere on the screen.
+  useShortcuts({
+    focus: () => {
+      const element = field.current;
+      if (!element || element.disabled) return false;
+      element.focus();
+      element.setSelectionRange(element.value.length, element.value.length);
+    },
+  });
 
   // The bar's buttons leave the page with it: put focus back in the composer.
   useEffect(() => {
@@ -448,6 +464,7 @@ export function Composer({
                   disabled={disabled}
                 />
               ) : null}
+              {context}
             </>
           ) : null}
           <div className="ml-auto flex min-w-0 items-center gap-1">

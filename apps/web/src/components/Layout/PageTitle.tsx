@@ -1,4 +1,12 @@
+import { createContext, useContext } from "react";
+
 const APP_TITLE = "Copilot";
+
+/**
+ * Whether the screens below set the tab title: the page behind a dialog the address opened does
+ * not, so the tab names the dialog.
+ */
+export const TitleContext = createContext(true);
 
 /** What a tab that waits for the user starts with, so it stands out among other tabs. */
 export const ATTENTION_MARK = "(!)";
@@ -21,5 +29,7 @@ export function pageTitle(page?: string, attention = false): string {
 
 /** Sets the browser tab title ([`pageTitle`]). React hoists `<title>` into `<head>`. */
 export function PageTitle({ page, attention = false }: PageTitleProps) {
+  const titled = useContext(TitleContext);
+  if (!titled) return null;
   return <title>{pageTitle(page, attention)}</title>;
 }

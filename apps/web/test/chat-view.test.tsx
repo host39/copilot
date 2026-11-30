@@ -638,7 +638,9 @@ describe("the chat view", () => {
     expect(html).not.toContain("Choose a model to continue.");
     // The tab names the chat; phones get New chat (in the chat's project) in the header.
     expect(html).toContain("<title>Copilot | Trip plans</title>");
-    expect(html).toMatch(/aria-label="New chat" title="New chat" class="[^"]*lg:hidden"/);
+    expect(html).toMatch(
+      /aria-label="New chat" title="New chat \(Ctrl\+Shift\+O\)" class="[^"]*lg:hidden"/
+    );
     expect(html).toContain(`href="/?project=${PROJECT}"`);
     // The composer's picker is cut short so the row's buttons keep their room on phones.
     expect(footer).toContain("max-w-44");
@@ -674,7 +676,7 @@ describe("the chat view", () => {
     expect(html).toMatch(/<textarea[^>]*disabled=""/);
     // The field is off, but the picker beside Send stays usable to choose one.
     expect(html).toMatch(
-      /<button type="button" aria-haspopup="dialog" title="Choose a model" class="[^"]*">/
+      /<button type="button" aria-haspopup="dialog" aria-keyshortcuts="Control\+Shift\+M" title="Choose a model \(Ctrl\+Shift\+M\)" class="[^"]*">/
     );
   });
 });

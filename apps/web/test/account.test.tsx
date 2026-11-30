@@ -175,7 +175,7 @@ describe("the account screen", () => {
       "Appearance",
       "Devices",
     ]) {
-      expect(html).toContain(`>${heading}</h2>`);
+      expect(html).toContain(`>${heading}</h3>`);
     }
     expect(html).toContain('value="Ada"');
     expect(html).toContain("@ada");

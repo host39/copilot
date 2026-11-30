@@ -1,4 +1,6 @@
+import { DialogClose } from "@web/components/Dialog/Modal";
 import { PageTitle } from "@web/components/Layout/PageTitle";
+import path from "@web/routes/path";
 import type { ReactNode } from "react";
 import { LuArrowLeft } from "react-icons/lu";
 import { Link } from "react-router-dom";
@@ -16,7 +18,11 @@ type SettingsPageProps = {
   children: ReactNode;
 };
 
-/** One Settings screen: a heading with its actions, then the screen's sections. */
+/**
+ * One Settings screen in the Settings dialog: a bar with back, the heading, its actions, and
+ * Close, over the screen's sections, which scroll under it. A section's own page goes back to
+ * its list; phones also go back from a section to Settings' list of sections.
+ */
 export function SettingsPage({
   title,
   heading,
@@ -25,28 +31,34 @@ export function SettingsPage({
   actions,
   children,
 }: SettingsPageProps) {
+  const to = back ?? { to: path.settings, label: "Settings" };
   return (
-    <section className="px-4 py-6 md:px-0 md:py-0">
+    <section aria-labelledby="settings-heading" className="flex min-h-0 flex-1 flex-col">
       <PageTitle page={title} />
-      {back ? (
+      <div className="flex min-h-12 shrink-0 items-center gap-1 border-b border-line px-2 md:pl-4">
         <Link
-          to={back.to}
-          className="mb-3 inline-flex min-h-10 items-center gap-1.5 rounded-lg text-sm text-muted hover:text-fg focus-visible:outline-2 focus-visible:outline-accent"
+          to={to.to}
+          aria-label={`Back to ${to.label}`}
+          title={to.label}
+          className={`icon-button ${back ? "" : "md:hidden"}`}
         >
           <LuArrowLeft aria-hidden />
-          {back.label}
         </Link>
-      ) : null}
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="break-words text-xl font-semibold tracking-tight">{heading ?? title}</h1>
-          {description ? (
-            <p className="mt-1 break-words text-sm text-muted">{description}</p>
-          ) : null}
-        </div>
-        {actions ? <div className="flex shrink-0 flex-wrap gap-2">{actions}</div> : null}
+        <h2
+          id="settings-heading"
+          className="min-w-0 flex-1 truncate pl-1 text-[0.9375rem] font-semibold tracking-tight"
+        >
+          {heading ?? title}
+        </h2>
+        {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
+        <DialogClose />
       </div>
-      <div className="mt-6 space-y-6">{children}</div>
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-5 md:px-8">
+        {description ? (
+          <div className="mb-5 break-words text-sm text-muted">{description}</div>
+        ) : null}
+        <div className="space-y-8">{children}</div>
+      </div>
     </section>
   );
 }

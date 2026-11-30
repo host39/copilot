@@ -652,7 +652,7 @@ describe("the provider screens", () => {
       [keys.providerModels(ID), []],
     ]);
     expect(html).toContain("OpenAI (own server)");
-    expect(html).toMatch(/<details[^>]*><summary[^>]*>Advanced<\/summary>/);
+    expect(html).toMatch(/<details[^>]*><summary[^>]*>(<svg.*?<\/svg>)?Advanced<\/summary>/);
     expect(html).not.toMatch(/<details[^>]* open/);
     expect(html).toMatch(/name="api" checked="" value="chat_completions"/);
     expect(html).toContain("Detect again");

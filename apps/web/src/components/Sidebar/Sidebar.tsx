@@ -9,10 +9,12 @@ import { ChatRow } from "@web/components/Chats/ChatRow";
 import { useChatPages } from "@web/components/Chats/pages";
 import { ShellContext } from "@web/components/Layout/Shell";
 import { Menu } from "@web/components/Menu/Menu";
+import { ariaKeys, KeyHint } from "@web/components/Shortcuts/Keys";
 import { groupByDay, unreadBadge } from "@web/components/Sidebar/groups";
 import { RowMenu } from "@web/components/Sidebar/RowMenu";
 import { newChatLink } from "@web/routes/home/draft";
 import path, { link } from "@web/routes/path";
+import { type ShortcutId, withHint } from "@web/shortcuts";
 import { readItem, writeItem } from "@web/storage";
 import { type ReactNode, useContext, useId, useState } from "react";
 import {
@@ -20,6 +22,7 @@ import {
   LuChevronDown,
   LuFolder,
   LuFolders,
+  LuKeyboard,
   LuLogOut,
   LuPanelLeftClose,
   LuPlus,
@@ -38,19 +41,32 @@ function Item({
   to,
   icon,
   badge,
+  hint,
   children,
 }: {
   to: string;
   icon: ReactNode;
   badge?: string | null;
+  /** The shortcut that opens it, shown at the right with a mouse or trackpad. */
+  hint?: ShortcutId;
   children: ReactNode;
 }) {
   return (
-    <NavLink to={to} end className="nav-item">
+    <NavLink
+      to={to}
+      end
+      className="group/item nav-item"
+      aria-keyshortcuts={hint ? ariaKeys(hint) : undefined}
+    >
       <span className="text-muted" aria-hidden>
         {icon}
       </span>
       <span className="min-w-0 flex-1 truncate">{children}</span>
+      {hint ? (
+        <span className="opacity-0 transition-opacity group-hover/item:opacity-100 group-focus-visible/item:opacity-100">
+          <KeyHint id={hint} />
+        </span>
+      ) : null}
       {badge ? (
         <span className="count-badge">
           {badge}
@@ -238,7 +254,7 @@ function CloseButton() {
       type="button"
       onClick={shell.toggleSidebar}
       aria-label="Close sidebar"
-      title="Close sidebar"
+      title={withHint("Close sidebar", "sidebar")}
       aria-controls="sidebar"
       aria-expanded
       className="icon-button hidden lg:flex"
@@ -258,11 +274,15 @@ export function initials(name: string): string {
     .toUpperCase();
 }
 
-/** The account row at the bottom: avatar and name, and a `...` menu with Settings and Sign out. */
+/**
+ * The account row at the bottom: avatar and name, and a `...` menu with Settings, Keyboard
+ * shortcuts, and Sign out.
+ */
 function Account() {
   const user = useUser();
   const signOut = useSignOut();
   const navigate = useNavigate();
+  const shell = useContext(ShellContext);
   return (
     <div className="flex min-h-11 items-center gap-2.5 pl-1.5">
       <span
@@ -283,7 +303,15 @@ function Account() {
             key: "settings",
             label: "Settings",
             icon: <LuSettings />,
+            hint: "settings",
             onSelect: () => navigate(path.settings),
+          },
+          {
+            key: "shortcuts",
+            label: "Keyboard shortcuts",
+            icon: <LuKeyboard />,
+            hint: "help",
+            onSelect: () => shell?.openShortcuts(),
           },
           {
             key: "sign-out",
@@ -301,7 +329,7 @@ function Account() {
  * The sidebar: New chat, Search, Projects, and Scheduled with its unread count; then folding
  * lists of projects (pinned, then the 5 most recent, each with a `+` for a new chat in it), pinned
  * chats, and recent chats grouped by day (schedule runs stay under Scheduled), each chat with a
- * `...` menu; and the account row with Settings and Sign out at the bottom.
+ * `...` menu; and the account row with Settings, Keyboard shortcuts, and Sign out at the bottom.
  */
 export function Sidebar() {
   const runs = useQuery({
@@ -317,10 +345,10 @@ export function Sidebar() {
         <CloseButton />
       </div>
       <div className="px-2 pb-1">
-        <Item to={path.home} icon={<LuSquarePen />}>
+        <Item to={path.home} icon={<LuSquarePen />} hint="newChat">
           New chat
         </Item>
-        <Item to={path.search} icon={<LuSearch />}>
+        <Item to={path.search} icon={<LuSearch />} hint="search">
           Search
         </Item>
         <Item to={path.projects} icon={<LuFolders />}>

@@ -67,7 +67,7 @@ export function SchedulePreview({ cron, timezone }: { cron: string; timezone: st
   }
 
   return (
-    <div role="status" className="rounded-lg border border-line bg-surface px-3 py-2.5 text-sm">
+    <div role="status" className="rounded-md border border-line bg-surface px-3 py-2 text-sm">
       {body}
     </div>
   );

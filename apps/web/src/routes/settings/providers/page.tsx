@@ -7,7 +7,7 @@ import { QueryState } from "@web/components/Settings/QueryState";
 import { SettingsPage } from "@web/components/Settings/SettingsPage";
 import path, { link } from "@web/routes/path";
 import { presetLabel } from "@web/routes/settings/providers/presets";
-import { LuChevronRight, LuPlus } from "react-icons/lu";
+import { LuChevronRight, LuPlug, LuPlus } from "react-icons/lu";
 import { Link } from "react-router-dom";
 
 /** The address without its scheme, for a compact row ("api.openai.com/v1"). */
@@ -60,9 +60,10 @@ export default function ProvidersPage() {
     >
       <QueryState query={providers}>
         {list.length === 0 ? (
-          <div className="card-panel text-center">
+          <div className="empty-state">
+            <LuPlug aria-hidden className="size-5 text-muted" />
             <p className="text-sm font-medium">No providers yet</p>
-            <p className="mt-1 text-sm text-muted">
+            <p className="text-sm text-muted">
               Add OpenAI, Anthropic, Gemini, OpenRouter, Ollama, or any compatible server.
             </p>
           </div>

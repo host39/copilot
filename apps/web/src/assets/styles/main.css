@@ -34,6 +34,20 @@
   }
 }
 
+/*
+ * Modal dialogs keep scrolling to themselves: a swipe over the backdrop or past a dialog's end
+ * never scrolls the page behind (where the browser enforces it on containers that do not
+ * overflow; elsewhere the inert page still takes no input).
+ */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
 body {
   margin: 0;
   background-color: var(--color-canvas);
@@ -45,7 +59,7 @@ body {
 /* Shared building blocks (used by several screens). */
 @layer components {
   .card-panel {
-    @apply rounded-md border border-line bg-canvas p-6 sm:p-8;
+    @apply rounded-md border border-line bg-canvas p-5 sm:p-6;
   }
 
   .field-label {
@@ -53,7 +67,7 @@ body {
   }
 
   .field-input {
-    @apply mt-1.5 block w-full rounded-md border border-line bg-canvas px-3 py-2.5 text-base text-fg placeholder:text-muted focus:border-accent focus:ring-2 focus:ring-accent/30 focus:outline-none disabled:opacity-60 sm:text-sm aria-invalid:border-danger;
+    @apply mt-1.5 block w-full rounded-md border border-line bg-canvas px-2.5 py-2 text-base text-fg placeholder:text-muted focus:border-accent focus:ring-2 focus:ring-accent/20 focus:outline-none disabled:opacity-60 sm:text-sm aria-invalid:border-danger;
   }
 
   .field-error {
@@ -65,7 +79,7 @@ body {
   }
 
   .form-alert {
-    @apply rounded-md border border-danger/40 bg-danger/10 px-3 py-2.5 text-sm text-danger;
+    @apply rounded-md border border-danger/30 bg-danger/8 px-3 py-2 text-sm text-danger;
   }
 
   /* A stdio program's command line: every character shown, wrapped, never cut. */
@@ -75,7 +89,12 @@ body {
 
   /* A caution beside a risky choice or a state that needs the user (Auto approval, changed tools). */
   .form-warning {
-    @apply rounded-md border border-warn/40 bg-warn/10 px-3 py-2.5 text-sm text-warn;
+    @apply rounded-md border border-warn/30 bg-warn/8 px-3 py-2 text-sm text-warn;
+  }
+
+  /* A confirmation after an action ("Saved."). */
+  .form-notice {
+    @apply rounded-md border border-ok/30 bg-ok/8 px-3 py-2 text-sm text-ok;
   }
 
   .text-link {
@@ -84,12 +103,51 @@ body {
 
   /* A radio or checkbox drawn as a selectable card; the input itself is visually hidden. */
   .choice-card {
-    @apply flex cursor-pointer rounded-md border border-line px-3 py-2 text-sm has-checked:border-accent has-checked:bg-accent/10 has-focus-visible:outline-2 has-focus-visible:outline-accent;
+    @apply flex cursor-pointer rounded-md border border-line px-3 py-2 text-sm hover:bg-raised/60 has-checked:border-accent has-checked:bg-accent/8 has-focus-visible:outline-2 has-focus-visible:outline-accent;
   }
 
   /* A link that looks like the primary button ("Add provider"). */
   .button-link {
-    @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-md bg-accent px-4 py-2 text-sm font-medium text-on-accent hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent;
+    @apply inline-flex min-h-8 shrink-0 items-center justify-center gap-1.5 rounded-md bg-accent px-3 text-sm font-medium whitespace-nowrap text-on-accent hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent pointer-coarse:min-h-10;
+  }
+
+  /* A quiet bordered link or button beside others in a row ("Edit"). */
+  .button-quiet {
+    @apply inline-flex min-h-8 items-center justify-center gap-1.5 rounded-md border border-line bg-canvas px-3 text-sm font-medium text-fg hover:bg-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent pointer-coarse:min-h-10;
+  }
+
+  /* The summary of a bordered folding box (a schedule's runs, a provider's Advanced settings). */
+  .disclosure {
+    @apply flex min-h-9 cursor-pointer list-none items-center gap-1.5 px-3 text-sm font-medium pointer-coarse:min-h-10 [&::-webkit-details-marker]:hidden;
+  }
+
+  /* What a list shows while it has nothing yet: an icon, a line, and what to do. */
+  .empty-state {
+    @apply flex flex-col items-center gap-1.5 rounded-md border border-dashed border-line px-6 py-8 text-center;
+  }
+
+  /* A key of a shortcut (the cheat sheet, the search palette's footer). */
+  .kbd {
+    @apply inline-flex h-5 min-w-5 items-center justify-center rounded-[4px] border border-line bg-surface px-1 font-sans text-[0.6875rem] leading-none font-medium text-muted;
+  }
+
+  /* A shortcut beside a label (a menu item, a sidebar entry); touch screens leave it out. */
+  .key-hint {
+    @apply shrink-0 font-sans text-xs tracking-wide text-muted/80 pointer-coarse:hidden;
+  }
+
+  /* An open menu's panel and its items (components/Menu/Menu.tsx). */
+  .menu-panel {
+    @apply max-h-[min(22rem,60dvh)] min-w-56 overflow-y-auto rounded-md border border-line bg-canvas p-1 shadow-md;
+  }
+
+  .menu-item {
+    @apply flex min-h-8 w-full items-center gap-2.5 rounded-[4px] px-2.5 text-left text-sm hover:bg-raised focus-visible:bg-raised focus-visible:outline-none pointer-coarse:min-h-10;
+  }
+
+  /* A quiet choice under or in the composer (the new chat's project). */
+  .composer-chip {
+    @apply inline-flex min-h-8 max-w-48 min-w-0 items-center gap-1.5 rounded-md px-2 text-sm text-muted hover:bg-raised hover:text-fg focus-visible:outline-2 focus-visible:outline-accent aria-expanded:bg-raised aria-expanded:text-fg pointer-coarse:min-h-10;
   }
 
   /* A bordered list of rows (providers, tool servers, users) and its rows. */
@@ -98,7 +156,7 @@ body {
   }
 
   .list-row {
-    @apply flex min-h-14 items-center gap-3 px-4 py-3 hover:bg-raised focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent;
+    @apply flex min-h-12 items-center gap-3 px-3.5 py-2.5 text-sm hover:bg-raised focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent;
   }
 
   /* A signed-in screen's frame outside Settings (projects, search, a chat); pages set the width. */
@@ -133,7 +191,12 @@ body {
 
   /* The large heading of a full-page message (an error, Page Not Found). */
   .page-heading {
-    @apply mt-2 text-2xl font-semibold tracking-tight text-fg sm:text-3xl;
+    @apply mt-2 text-xl font-semibold tracking-tight text-fg sm:text-2xl;
+  }
+
+  /* A page's title row (Projects, a project): the heading, its line, and its actions. */
+  .page-title {
+    @apply text-lg font-semibold tracking-tight;
   }
 
   /* Model output rendered from Markdown (components/Chat/Markdown.tsx). */

@@ -95,7 +95,7 @@ export function AddToolServer() {
       <form
         ref={formRef}
         noValidate
-        className="card-panel space-y-6"
+        className="max-w-2xl space-y-6"
         onSubmit={(event) => {
           event.preventDefault();
           const values = read(event.currentTarget);

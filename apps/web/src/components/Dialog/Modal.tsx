@@ -9,7 +9,10 @@ import {
   useRef,
   useState,
 } from "react";
-import { LuX } from "react-icons/lu";
+import { LuArrowLeft, LuX } from "react-icons/lu";
+import { Link } from "react-router-dom";
+
+export type Placement = "center" | "side" | "large" | "wide" | "palette";
 
 type ModalProps = {
   open: boolean;
@@ -20,10 +23,22 @@ type ModalProps = {
    */
   onClose: () => void;
   children: ReactNode;
-  /** `side` slides in at the right edge, full height (a drawer); `center` is a centered sheet. */
-  placement?: "center" | "side";
+  /**
+   * `center` is a small centered sheet; `large` a taller and wider one (a list, a long form);
+   * `wide` a big fixed-size panel with room for a side list (Settings); `palette` sits near the
+   * top (Search); `side` slides in at the right edge, full height. On phones `large`, `wide`,
+   * and `palette` fill the screen.
+   */
+  placement?: Placement;
   /** Keeps the dialog open (Escape, a backdrop tap, Close) while an action runs. */
   busy?: boolean;
+  /**
+   * The content draws its own header (`DialogHeader`, which names the dialog) and scrolling
+   * body (`DialogBody`) instead of the title bar and padded body.
+   */
+  bare?: boolean;
+  /** The dialog the address opened (`RouteDialog`); global shortcuts still work over it. */
+  route?: boolean;
 };
 
 /** Lets a form inside the dialog keep it open while it saves ([`useModalBusy`]). */
@@ -31,6 +46,22 @@ const HoldContext = createContext<(busy: boolean) => void>(() => undefined);
 
 /** Lets a form inside the dialog say it holds unsaved changes ([`useModalDirty`]). */
 const DirtyContext = createContext<(dirty: boolean) => void>(() => undefined);
+
+type ModalState = {
+  /** The id the dialog's title must carry (`aria-labelledby`). */
+  titleId: string;
+  /** Asks to close, as the Close button does (ignored while busy, a question while dirty). */
+  close: () => void;
+  /** An action runs: Close is disabled. */
+  blocked: boolean;
+};
+
+const ModalContext = createContext<ModalState | null>(null);
+
+/** The surrounding `Modal`'s title id and close request, for content that draws its header. */
+export function useModal(): ModalState | null {
+  return useContext(ModalContext);
+}
 
 /**
  * Keeps the surrounding `Modal` open (Escape, a backdrop tap, Close) while `busy`: a form inside
@@ -57,15 +88,45 @@ export function useModalDirty(dirty: boolean) {
   }, [dirty, mark]);
 }
 
-const PLACEMENT_CLASS_MAP = {
+/** Phones get `large`, `wide`, and `palette` as a sheet that fills the screen. */
+const FULL_ON_PHONES =
+  "max-sm:m-0 max-sm:h-dvh max-sm:max-h-none max-sm:w-full max-sm:max-w-none max-sm:rounded-none max-sm:border-0";
+
+const PLACEMENT_CLASS_MAP: Record<Placement, string> = {
   center:
     "m-auto max-h-[min(40rem,calc(100dvh-2rem))] w-[min(32rem,calc(100vw-2rem))] rounded-md border",
+  large: `m-auto max-h-[min(48rem,calc(100dvh-4rem))] w-[min(44rem,calc(100vw-2rem))] rounded-md border ${FULL_ON_PHONES}`,
+  // Up to `md` it fills the screen: its side list and content then take turns.
+  wide: "m-auto h-[min(44rem,calc(100dvh-4rem))] max-h-none w-[min(64rem,calc(100vw-4rem))] max-w-none rounded-md border max-md:m-0 max-md:h-dvh max-md:w-full max-md:rounded-none max-md:border-0",
+  palette: `mx-auto mt-[12dvh] mb-auto max-h-[min(32rem,76dvh)] w-[min(40rem,calc(100vw-2rem))] rounded-md border ${FULL_ON_PHONES}`,
   side: "my-0 mr-0 ml-auto h-dvh max-h-none w-[min(28rem,100vw)] max-w-none border-l",
-} as const;
+};
+
+/** Whether `element` can take focus back (still on the page, not inside a closed dialog). */
+function focusable(element: Element | null): element is HTMLElement {
+  return (
+    element instanceof HTMLElement &&
+    element.isConnected &&
+    element !== document.body &&
+    !element.closest("dialog:not([open])")
+  );
+}
+
+/**
+ * Puts focus back on what had it before the dialog opened, unless something else took it
+ * meanwhile (a page the dialog led to). The browser does this when a dialog closes; a dialog the
+ * address opened is also removed from the page without closing (its route ends).
+ */
+function restore(opener: Element | null, dialog: HTMLDialogElement | null) {
+  const active = document.activeElement;
+  const lost = !active || active === document.body || (dialog?.contains(active) ?? false);
+  if (lost && focusable(opener)) opener.focus();
+}
 
 /**
  * A modal `<dialog>` with a title and a Close button: the browser traps focus, makes the page
- * inert, and closes it on Escape. Its content mounts only while it is open, so forms start fresh.
+ * inert, and closes it on Escape; a backdrop tap closes it too, and focus goes back to what had
+ * it before. Its content mounts only while it is open, so forms start fresh.
  */
 export function Modal({
   open,
@@ -74,9 +135,12 @@ export function Modal({
   children,
   placement = "center",
   busy = false,
+  bare = false,
+  route = false,
 }: ModalProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const question = useRef<HTMLDivElement>(null);
+  const opener = useRef<Element | null>(null);
   const titleId = useId();
   const [held, setHeld] = useState(false);
   const [dirty, setDirty] = useState(false);
@@ -86,10 +150,27 @@ export function Modal({
   useEffect(() => {
     const element = dialog.current;
     if (!element) return;
-    if (open && !element.open) element.showModal();
-    if (!open && element.open) element.close();
+    if (open && !element.open) {
+      opener.current = document.activeElement;
+      element.showModal();
+      // React focuses `autoFocus` fields before the dialog opens, and opening moves focus to the
+      // first button: a field marked `data-autofocus` takes it back.
+      element.querySelector<HTMLElement>("[data-autofocus]")?.focus();
+    }
+    if (!open && element.open) {
+      element.close();
+      restore(opener.current, element);
+    }
     if (!open) setAsking(false);
   }, [open]);
+
+  // A dialog removed while open (its route ended) gives focus back too.
+  useEffect(() => {
+    const element = dialog.current;
+    return () => {
+      if (element?.open) restore(opener.current, element);
+    };
+  }, []);
 
   useEffect(() => {
     if (asking) question.current?.querySelector("button")?.focus();
@@ -102,12 +183,42 @@ export function Modal({
     else if (next === "close") onClose();
   };
   const backdrop = useBackdropTap(request);
+  const state: ModalState = { titleId, close: request, blocked };
+
+  const ask = asking ? (
+    <div
+      ref={question}
+      role="alert"
+      className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line bg-surface px-4 py-2.5"
+    >
+      <p className="min-w-0 flex-1 text-sm">Discard your unsaved changes?</p>
+      <Button variant="secondary" onClick={() => setAsking(false)}>
+        Keep editing
+      </Button>
+      <Button
+        variant="danger"
+        onClick={() => {
+          setAsking(false);
+          onClose();
+        }}
+      >
+        Discard
+      </Button>
+    </div>
+  ) : null;
+
+  const content = (
+    <HoldContext.Provider value={setHeld}>
+      <DirtyContext.Provider value={setDirty}>{children}</DirtyContext.Provider>
+    </HoldContext.Provider>
+  );
 
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: a backdrop tap is the pointer shortcut; keyboards use Escape or Close
     <dialog
       ref={dialog}
       aria-labelledby={titleId}
+      data-route={route ? "" : undefined}
       onCancel={(event) => {
         if (event.target !== event.currentTarget) return;
         const next = closeRequest(blocked, dirty);
@@ -127,52 +238,109 @@ export function Modal({
       }}
       onPointerDown={backdrop.onPointerDown}
       onClick={backdrop.onClick}
-      className={`border-line bg-canvas p-0 text-fg shadow-md backdrop:bg-black/50 ${PLACEMENT_CLASS_MAP[placement]}`}
+      className={`border-line bg-canvas p-0 text-fg shadow-md backdrop:bg-black/40 ${PLACEMENT_CLASS_MAP[placement]}`}
     >
       {open ? (
-        <div className="flex h-full max-h-[inherit] min-h-0 flex-col">
-          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-line px-5 py-3">
-            <h2 id={titleId} className="text-lg font-semibold tracking-tight">
-              {title}
-            </h2>
-            <button
-              type="button"
-              onClick={request}
-              disabled={blocked}
-              aria-label="Close"
-              className="flex size-10 items-center justify-center rounded-md text-muted hover:bg-raised hover:text-fg disabled:opacity-60"
-            >
-              <LuX aria-hidden />
-            </button>
+        <ModalContext.Provider value={state}>
+          <div className="flex h-full max-h-[inherit] min-h-0 flex-col">
+            {bare ? (
+              <>
+                {ask}
+                {content}
+              </>
+            ) : (
+              <>
+                <DialogHeader title={title} />
+                {ask}
+                <DialogBody>{content}</DialogBody>
+              </>
+            )}
           </div>
-          {asking ? (
-            <div
-              ref={question}
-              role="alert"
-              className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line bg-surface px-5 py-3"
-            >
-              <p className="min-w-0 flex-1 text-sm">Discard your unsaved changes?</p>
-              <Button variant="secondary" onClick={() => setAsking(false)}>
-                Keep editing
-              </Button>
-              <Button
-                variant="danger"
-                onClick={() => {
-                  setAsking(false);
-                  onClose();
-                }}
-              >
-                Discard
-              </Button>
-            </div>
-          ) : null}
-          <div className="min-h-0 flex-1 overflow-y-auto p-5">
-            <HoldContext.Provider value={setHeld}>
-              <DirtyContext.Provider value={setDirty}>{children}</DirtyContext.Provider>
-            </HoldContext.Provider>
-          </div>
-        </div>
+        </ModalContext.Provider>
       ) : null}
     </dialog>
+  );
+}
+
+type DialogHeaderProps = {
+  /** The dialog's name (a level-1 heading, the first in the dialog's scope). */
+  title: ReactNode;
+  /** A link back to the list a nested page belongs to ("Providers"). */
+  back?: { to: string; label: string };
+  /** Buttons beside the title. */
+  actions?: ReactNode;
+  /** Classes for the bar (a phone-only header, for example). */
+  className?: string;
+  /** Leaves out the Close button (a column beside another header that has it). */
+  closable?: boolean;
+};
+
+/** A dialog's title bar: back, the title that names the dialog, actions, and Close. */
+export function DialogHeader({
+  title,
+  back,
+  actions,
+  className = "",
+  closable = true,
+}: DialogHeaderProps) {
+  const modal = useModal();
+  return (
+    <div
+      className={`flex min-h-12 shrink-0 items-center gap-1 border-b border-line px-2 sm:px-3 ${className}`}
+    >
+      {back ? (
+        <Link
+          to={back.to}
+          aria-label={`Back to ${back.label}`}
+          title={back.label}
+          className="icon-button"
+        >
+          <LuArrowLeft aria-hidden />
+        </Link>
+      ) : null}
+      <h1
+        id={modal?.titleId}
+        className={`min-w-0 flex-1 truncate text-[0.9375rem] font-semibold tracking-tight ${back ? "pl-1" : "pl-2"}`}
+      >
+        {title}
+      </h1>
+      {actions ? <div className="flex shrink-0 items-center gap-1">{actions}</div> : null}
+      {closable ? <DialogClose /> : null}
+    </div>
+  );
+}
+
+/** The surrounding dialog's Close button (disabled while an action in it runs). */
+export function DialogClose({ className = "" }: { className?: string }) {
+  const modal = useModal();
+  if (!modal) return null;
+  return (
+    <button
+      type="button"
+      onClick={modal.close}
+      disabled={modal.blocked}
+      aria-label="Close"
+      title="Close (Esc)"
+      className={`icon-button ${className}`}
+    >
+      <LuX aria-hidden className="size-[1.125rem]" />
+    </button>
+  );
+}
+
+/** A dialog's scrolling body under its header. */
+export function DialogBody({
+  children,
+  className = "",
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div
+      className={`min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5 ${className}`}
+    >
+      {children}
+    </div>
   );
 }

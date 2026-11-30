@@ -266,9 +266,12 @@ describe("the sidebar", () => {
       <QueryClientProvider client={client}>
         <MemoryRouter initialEntries={["/"]}>
           <Routes>
-            <Route element={<AppShell />}>
-              <Route path={path.home} element={<p>Home</p>} />
-            </Route>
+            <Route
+              path="*"
+              element={
+                <AppShell pages={<Route path={path.home} element={<p>Home</p>} />} dialogs={null} />
+              }
+            />
           </Routes>
         </MemoryRouter>
       </QueryClientProvider>
@@ -290,6 +293,7 @@ describe("the sidebar", () => {
       setOwnHeader: () => undefined,
       collapsed,
       toggleSidebar: () => undefined,
+      openShortcuts: () => undefined,
     });
     // The sidebar's own toggle folds it (wide windows only; phones keep the drawer).
     const open = render(
@@ -315,7 +319,7 @@ describe("the sidebar", () => {
       </ShellContext>
     );
     expect(folded).toMatch(
-      /aria-label="Open sidebar" title="Open sidebar" aria-controls="sidebar" aria-expanded="false" class="icon-button hidden lg:flex"/
+      /aria-label="Open sidebar" title="Open sidebar \(Ctrl\+B\)" aria-controls="sidebar" aria-expanded="false" class="icon-button hidden lg:flex"/
     );
   });
 });

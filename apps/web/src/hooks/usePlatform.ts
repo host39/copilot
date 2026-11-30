@@ -1,11 +1,4 @@
-import {
-  backAction,
-  closeTop,
-  NARROW_QUERY,
-  needsHome,
-  type Shortcut,
-  shortcut,
-} from "@web/components/Layout/platform";
+import { backAction, closeTop, NARROW_QUERY, needsHome } from "@web/components/Layout/platform";
 import { isAndroid } from "@web/config";
 import { log } from "@web/logging";
 import path from "@web/routes/path";
@@ -13,46 +6,14 @@ import { useEffect, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
 /** Where the router stands in this tab's history of the app (0 on the page it opened on). */
-function historyIndex(): number {
-  const state = window.history.state as { idx?: unknown } | null;
+export function historyIndex(): number {
+  const state = globalThis.history?.state as { idx?: unknown } | null | undefined;
   return typeof state?.idx === "number" ? state.idx : 0;
 }
 
 /** The open dialogs, the topmost last (the drawer, sheets, and confirmations are all `<dialog>`s). */
 function openDialogs(): NodeListOf<HTMLDialogElement> {
   return document.querySelectorAll<HTMLDialogElement>("dialog[open]");
-}
-
-/**
- * The desktop shortcuts: Ctrl+Shift+O opens a new chat, Ctrl+K search (or its field, when search
- * is open), and Ctrl+/ the shortcut list. They wait while a dialog is open.
- */
-export function useShortcuts(help: () => void): void {
-  const navigate = useNavigate();
-  const location = useLocation();
-  const at = useRef(location.pathname);
-  at.current = location.pathname;
-  const helper = useRef(help);
-  helper.current = help;
-
-  useEffect(() => {
-    const actions: Record<Shortcut, () => void> = {
-      newChat: () => navigate(path.home),
-      search: () => {
-        if (at.current === path.search) document.getElementById("search")?.focus();
-        else navigate(path.search);
-      },
-      help: () => helper.current(),
-    };
-    const listener = (event: KeyboardEvent) => {
-      const name = shortcut(event);
-      if (!name || openDialogs().length > 0) return;
-      event.preventDefault();
-      actions[name]();
-    };
-    document.addEventListener("keydown", listener);
-    return () => document.removeEventListener("keydown", listener);
-  }, [navigate]);
 }
 
 /**

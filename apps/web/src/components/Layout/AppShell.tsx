@@ -1,3 +1,7 @@
+import { useChatPages } from "@web/components/Chats/pages";
+import { RouteCloseContext } from "@web/components/Dialog/RouteDialog";
+import { TitleContext } from "@web/components/Layout/PageTitle";
+import { NARROW_QUERY } from "@web/components/Layout/platform";
 import {
   COLLAPSED_KEY,
   focusToggle,
@@ -5,37 +9,120 @@ import {
   ShellContext,
   SidebarButton,
 } from "@web/components/Layout/Shell";
-import { ShortcutsDialog } from "@web/components/Layout/ShortcutsDialog";
+import { ShortcutsDialog } from "@web/components/Shortcuts/ShortcutsDialog";
 import { Sidebar } from "@web/components/Sidebar/Sidebar";
 import { PageLoading } from "@web/components/Suspense/PageLoading";
 import { useAppLinks } from "@web/hooks/useAppLinks";
 import { useEventStream } from "@web/hooks/useEvents";
-import { useBackButton, useHomeBeneath, useShortcuts } from "@web/hooks/usePlatform";
-import { readItem, writeItem } from "@web/storage";
-import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { historyIndex, useBackButton, useHomeBeneath } from "@web/hooks/usePlatform";
+import { useShortcuts } from "@web/hooks/useShortcuts";
+import {
+  closeStep,
+  dialogAt,
+  emptyTrail,
+  follow,
+  keepTrail,
+  restoreTrail,
+  type Trail,
+} from "@web/routes/dialogs";
+import path, { link } from "@web/routes/path";
+import { stepChat } from "@web/shortcuts";
+import { readItem, removeItem, writeItem } from "@web/storage";
+import { type ReactNode, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LuMenu, LuX } from "react-icons/lu";
-import { Outlet, useLocation } from "react-router-dom";
+import { type Location, matchPath, Routes, useLocation, useNavigate } from "react-router-dom";
+
+/** Where this tab keeps the page behind an open dialog across a reload. */
+const TRAIL_KEY = "copilot.dialog.trail";
+
+/** The page behind a dialog opened by its address alone: the new chat screen. */
+const HOME: Location = { pathname: path.home, search: "", hash: "", state: null, key: "home" };
+
+/**
+ * The page and the dialog the address shows. A dialog's address (`dialogAt`) shows the page it
+ * opened over, or the new chat screen, with the dialog on top; closing it goes back to that page
+ * ([`closeStep`]).
+ */
+function useLayers() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const dialog = dialogAt(location.pathname) !== null;
+  // A reload over a dialog finds the page behind it again (this tab's session storage).
+  const [trail, setTrail] = useState<Trail<Location>>(
+    () =>
+      restoreTrail(readItem(TRAIL_KEY, "session"), historyIndex(), (page) => ({
+        ...page,
+        state: null,
+        key: "restored",
+      })) ?? emptyTrail()
+  );
+  // Each move updates the trail while rendering, so the page behind never flashes the dialog's
+  // address (React's pattern for state that follows a prop).
+  let current = trail;
+  if (trail.last?.place !== location) {
+    current = follow(trail, { place: location, index: historyIndex(), dialog });
+    setTrail(current);
+  }
+  const page = dialog ? (current.page ?? HOME) : location;
+  const latest = useRef(current);
+  latest.current = current;
+
+  useEffect(() => {
+    const kept = keepTrail(trail);
+    if (kept) writeItem(TRAIL_KEY, kept, "session");
+    else removeItem(TRAIL_KEY, "session");
+  }, [trail]);
+
+  const close = useCallback(() => {
+    const step = closeStep(latest.current, historyIndex());
+    if ("go" in step) navigate(step.go);
+    else navigate(latest.current.page ?? HOME, { replace: true });
+  }, [navigate]);
+
+  return { page, dialog, close };
+}
+
+/** The chats in the sidebar's order (pinned, then recent), for Alt+Up and Alt+Down. */
+function useChatOrder(): string[] {
+  const pinned = useChatPages({ pinned: true });
+  const recent = useChatPages({ scheduled: false, pinned: false });
+  return useMemo(
+    () => [...pinned.chats, ...recent.chats].map((chat) => chat.id),
+    [pinned.chats, recent.chats]
+  );
+}
+
+type AppShellProps = {
+  /** The page routes, shown beside the sidebar (or behind a dialog). */
+  pages: ReactNode;
+  /** The dialog routes (`RouteDialog`s), shown over the page while the address names one. */
+  dialogs: ReactNode;
+};
 
 /**
  * The signed-in layout: a sidebar beside the screen on wide windows, and a drawer behind a menu
  * button on phones (a modal `<dialog>`, so Escape, focus, and the inert page come from the
- * browser). A page with its own top bar (`useOwnHeader`) replaces the phone header's row. The
- * shell reads the user's live events (`useEventStream`), so lists and dots stay current, takes the
- * native apps' sign-in links (`useAppLinks`), and owns the platform behavior: desktop shortcuts
- * (Ctrl+/ lists them), the Android back button, and the chat list beneath a deep link on phones.
+ * browser). A page with its own top bar (`useOwnHeader`) replaces the phone header's row.
+ * Settings, Search, Scheduled, and New project open as dialogs over the page ([`useLayers`]).
+ * The shell reads the user's live events (`useEventStream`), so lists and dots stay current,
+ * takes the native apps' sign-in links (`useAppLinks`), and owns the platform behavior: the
+ * app-wide keyboard shortcuts (`?` lists them all), the Android back button, and the chat list
+ * beneath a deep link on phones.
  */
-export function AppShell() {
+export function AppShell({ pages, dialogs }: AppShellProps) {
   useEventStream();
   useAppLinks();
-  const [shortcuts, setShortcuts] = useState(false);
-  useShortcuts(() => setShortcuts(true));
   useBackButton();
   useHomeBeneath();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const layers = useLayers();
   const drawer = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
   const [ownHeader, setOwnHeader] = useState(false);
+  const [shortcuts, setShortcuts] = useState(false);
   const [collapsed, setCollapsed] = useState(() => readItem(COLLAPSED_KEY) === "1");
-  const location = useLocation();
+  const order = useChatOrder();
   const shell = useMemo<Shell>(
     () => ({
       openMenu: () => {
@@ -51,9 +138,45 @@ export function AppShell() {
         // The pressed button goes with the change: focus lands on the one that undoes it.
         requestAnimationFrame(() => focusToggle(next ? "Open sidebar" : "Close sidebar"));
       },
+      openShortcuts: () => setShortcuts(true),
     }),
     [collapsed]
   );
+
+  const chatId = matchPath(path.chat, layers.page.pathname)?.params.chatId ?? null;
+  useShortcuts({
+    help: () => setShortcuts(true),
+    search: () => {
+      const field = document.getElementById("search");
+      if (dialogAt(location.pathname) === "search" && field instanceof HTMLInputElement) {
+        field.focus();
+        field.select();
+      } else navigate(path.search);
+    },
+    settings: () => {
+      if (dialogAt(location.pathname) !== "settings") navigate(path.settings);
+    },
+    newChat: () => {
+      navigate(path.home);
+    },
+    sidebar: () => {
+      if (!window.matchMedia?.(NARROW_QUERY).matches) shell.toggleSidebar();
+      else if (drawer.current?.open) drawer.current.close();
+      else shell.openMenu();
+    },
+    previousChat: () => go(stepChat(order, chatId, -1)),
+    nextChat: () => go(stepChat(order, chatId, 1)),
+  });
+
+  /** Opens a chat from the sidebar's list and shows its row. */
+  function go(target: string | null): boolean {
+    if (!target || target === chatId) return target !== null;
+    navigate(link.chat(target));
+    requestAnimationFrame(() =>
+      document.querySelector("#sidebar [aria-current='page']")?.scrollIntoView({ block: "nearest" })
+    );
+    return true;
+  }
 
   // Following a link closes the drawer.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs on every navigation
@@ -80,14 +203,14 @@ export function AppShell() {
           onClick={(event) => {
             if (event.target === event.currentTarget) drawer.current?.close();
           }}
-          className="m-0 h-dvh max-h-none w-[min(20rem,85vw)] max-w-none border-r border-line bg-surface p-0 text-fg backdrop:bg-black/50 lg:hidden"
+          className="m-0 h-dvh max-h-none w-[min(20rem,85vw)] max-w-none border-r border-line bg-surface p-0 text-fg backdrop:bg-black/40 lg:hidden"
         >
           <div className="relative h-full">
             <button
               type="button"
               onClick={() => drawer.current?.close()}
               aria-label="Close menu"
-              className="absolute top-1.5 right-2 z-10 flex size-10 items-center justify-center rounded-md text-muted hover:bg-raised hover:text-fg"
+              className="absolute top-1.5 right-2 z-10 icon-button"
             >
               <LuX aria-hidden />
             </button>
@@ -106,7 +229,7 @@ export function AppShell() {
               aria-label="Open menu"
               aria-controls="drawer"
               aria-expanded={open}
-              className="flex size-10 items-center justify-center rounded-md hover:bg-raised lg:hidden"
+              className="icon-button text-fg lg:hidden"
             >
               <LuMenu aria-hidden className="size-5" />
             </button>
@@ -114,10 +237,15 @@ export function AppShell() {
             <span className="font-semibold tracking-tight">Copilot</span>
           </header>
           <main className="min-h-0 flex-1 overflow-y-auto">
-            <Suspense fallback={<PageLoading />}>
-              <Outlet />
-            </Suspense>
+            <TitleContext value={!layers.dialog}>
+              <Suspense fallback={<PageLoading />}>
+                <Routes location={layers.page}>{pages}</Routes>
+              </Suspense>
+            </TitleContext>
           </main>
+          <RouteCloseContext value={layers.close}>
+            <Routes>{dialogs}</Routes>
+          </RouteCloseContext>
           <ShortcutsDialog open={shortcuts} onClose={() => setShortcuts(false)} />
         </div>
       </div>

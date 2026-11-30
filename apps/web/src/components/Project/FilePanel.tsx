@@ -73,9 +73,9 @@ export function CapacityBar({
       >
         {capacityText(capacity)}
       </meter>
-      <div aria-hidden className="h-2 overflow-hidden rounded-full bg-raised">
+      <div aria-hidden className="h-1.5 overflow-hidden rounded-sm bg-raised">
         <div
-          className={`h-full rounded-full ${BAR_TONE_MAP[capacity.level]}`}
+          className={`h-full rounded-sm ${BAR_TONE_MAP[capacity.level]}`}
           style={{ width: `${Math.min(share ?? 0, 100)}%` }}
         />
       </div>
@@ -382,7 +382,7 @@ export function FilePanel({ project }: { project: ProjectDetailsResponse }) {
           setDragging(false);
           pick(event.dataTransfer.files);
         }}
-        className={`flex flex-col items-center gap-2 rounded-xl border border-dashed px-4 py-5 text-center text-sm ${
+        className={`flex flex-col items-center gap-2 rounded-md border border-dashed px-4 py-5 text-center text-sm ${
           dragging ? "border-accent bg-accent/10" : "border-line"
         }`}
       >

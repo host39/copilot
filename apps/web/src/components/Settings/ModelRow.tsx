@@ -49,7 +49,7 @@ function Editor({ model, onDone }: { model: ModelResponse; onDone: () => void })
   return (
     <form
       noValidate
-      className="mt-3 space-y-4 rounded-xl border border-line bg-surface p-4"
+      className="mt-3 space-y-4 rounded-md border border-line bg-surface p-4"
       onSubmit={(event) => {
         event.preventDefault();
         const data = new FormData(event.currentTarget);

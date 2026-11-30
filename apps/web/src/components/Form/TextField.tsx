@@ -35,7 +35,7 @@ export function TextField({ label, error, hint, type = "text", ...rest }: TextFi
             onClick={() => setRevealed((value) => !value)}
             aria-label={revealed ? "Hide password" : "Show password"}
             aria-pressed={revealed}
-            className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-lg text-muted hover:text-fg"
+            className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-md text-muted hover:text-fg"
           >
             {revealed ? <LuEyeOff aria-hidden /> : <LuEye aria-hidden />}
           </button>

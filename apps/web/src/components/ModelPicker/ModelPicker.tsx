@@ -12,8 +12,11 @@ import {
   modelSummary,
   reasoningLevels,
 } from "@web/components/ModelPicker/models";
+import { ariaKeys } from "@web/components/Shortcuts/Keys";
+import { useShortcuts } from "@web/hooks/useShortcuts";
 import path from "@web/routes/path";
-import { type ReactNode, useId, useState } from "react";
+import { withHint } from "@web/shortcuts";
+import { type ReactNode, useId, useRef, useState } from "react";
 import type { IconType } from "react-icons";
 import {
   LuBrain,
@@ -73,6 +76,8 @@ type ModelPickerProps = {
    * model's name cut short so the row's buttons keep their room on phones.
    */
   compact?: boolean;
+  /** Ctrl/Cmd+Shift+M opens it (the composer's picker; one per screen). */
+  shortcut?: boolean;
 };
 
 /**
@@ -87,8 +92,20 @@ export function ModelPicker({
   toolsOn = false,
   disabled = false,
   compact = false,
+  shortcut = false,
 }: ModelPickerProps) {
   const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  useShortcuts(
+    {
+      model: () => {
+        if (disabled) return false;
+        button.current?.focus();
+        setOpen(true);
+      },
+    },
+    shortcut
+  );
   const current = models.find((model) => model.id === modelId);
   const label = current
     ? current.displayName
@@ -99,11 +116,15 @@ export function ModelPicker({
   return (
     <>
       <button
+        ref={button}
         type="button"
         onClick={() => setOpen(true)}
         disabled={disabled}
         aria-haspopup="dialog"
-        title={compact ? "Choose a model" : undefined}
+        aria-keyshortcuts={shortcut ? ariaKeys("model") : undefined}
+        title={
+          shortcut ? withHint("Choose a model", "model") : compact ? "Choose a model" : undefined
+        }
         className={
           compact
             ? "inline-flex min-h-8 min-w-0 max-w-44 items-center gap-1 rounded-md px-2 text-sm pointer-coarse:min-h-10 text-fg hover:bg-raised focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60 sm:max-w-xs"

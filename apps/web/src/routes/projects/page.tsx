@@ -7,15 +7,15 @@ import { PageTitle } from "@web/components/Layout/PageTitle";
 import { QueryState } from "@web/components/Settings/QueryState";
 import path, { link } from "@web/routes/path";
 import { ago } from "@web/routes/settings/format";
-import { LuChevronRight, LuFolder, LuPlus } from "react-icons/lu";
+import { LuChevronRight, LuFolder, LuFolders, LuPlus } from "react-icons/lu";
 import { Link } from "react-router-dom";
 
 function Row({ project }: { project: ProjectResponse }) {
   return (
     <li>
       <Link to={link.project(project.id)} className="list-row">
-        <span aria-hidden className="flex size-9 shrink-0 items-center justify-center text-xl">
-          {project.icon || <LuFolder className="size-5 text-muted" />}
+        <span aria-hidden className="flex size-8 shrink-0 items-center justify-center text-lg">
+          {project.icon || <LuFolder className="size-[1.125rem] text-muted" />}
         </span>
         <div className="min-w-0 flex-1">
           <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
@@ -48,7 +48,7 @@ export default function ProjectsPage() {
       <PageTitle page="Projects" />
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight">Projects</h1>
+          <h1 className="page-title">Projects</h1>
           <p className="mt-1 text-sm text-muted">
             Instructions, files, a default model, and tools that every chat in a project shares.
           </p>
@@ -61,9 +61,10 @@ export default function ProjectsPage() {
       <div className="mt-6">
         <QueryState query={projects}>
           {list.length === 0 ? (
-            <div className="card-panel text-center">
+            <div className="empty-state">
+              <LuFolders aria-hidden className="size-5 text-muted" />
               <p className="text-sm font-medium">No projects yet</p>
-              <p className="mt-1 text-sm text-muted">
+              <p className="text-sm text-muted">
                 A project keeps a set of files and instructions for many chats. One without files
                 works as a reusable prompt.
               </p>

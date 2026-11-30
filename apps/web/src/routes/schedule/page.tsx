@@ -8,6 +8,7 @@ import { fetchProject } from "@web/api/routes/projects";
 import { deleteSchedule, fetchSchedule } from "@web/api/routes/schedules";
 import Button from "@web/components/Button/Button";
 import { ConfirmDialog } from "@web/components/Dialog/ConfirmDialog";
+import { DialogBody, DialogHeader } from "@web/components/Dialog/Modal";
 import { PageTitle } from "@web/components/Layout/PageTitle";
 import {
   AssistantBadge,
@@ -23,17 +24,11 @@ import path, { link } from "@web/routes/path";
 import { CHAT_PARAM, PROJECT_PARAM } from "@web/routes/schedule/draft";
 import { scheduleValues, startValues } from "@web/routes/schedule/rules";
 import { useState } from "react";
-import { LuArrowLeft, LuTrash2 } from "react-icons/lu";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { LuTrash2 } from "react-icons/lu";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 
-function Back() {
-  return (
-    <Link to={path.scheduled} className="back-link">
-      <LuArrowLeft aria-hidden />
-      Scheduled
-    </Link>
-  );
-}
+/** The link back to the list, in the dialog's header. */
+const BACK = { to: path.scheduled, label: "Scheduled" };
 
 /**
  * The new schedule form, prefilled from a chat (`?chat=`: "Schedule this prompt...") or in a
@@ -80,27 +75,28 @@ function NewSchedule() {
       });
 
   return (
-    <section className="screen max-w-2xl">
+    <>
       <PageTitle page="New Schedule" />
-      <Back />
-      <h1 className="text-xl font-semibold tracking-tight">New Schedule</h1>
-      <p className="mt-1 text-sm text-muted">
-        Runs a prompt at set times. Each run opens a new chat under Scheduled.
-      </p>
-      <div className="mt-6">
-        <QueryState query={{ ...models, isPending: waiting }}>
-          {initial ? (
-            <ScheduleForm
-              initial={initial}
-              onSaved={(schedule) => {
-                saved(schedule);
-                navigate(link.schedule(schedule.id), { replace: true });
-              }}
-            />
-          ) : null}
-        </QueryState>
-      </div>
-    </section>
+      <DialogHeader title="New Schedule" back={BACK} />
+      <DialogBody>
+        <p className="text-sm text-muted">
+          Runs a prompt at set times. Each run opens a new chat under Scheduled.
+        </p>
+        <div className="mt-5">
+          <QueryState query={{ ...models, isPending: waiting }}>
+            {initial ? (
+              <ScheduleForm
+                initial={initial}
+                onSaved={(schedule) => {
+                  saved(schedule);
+                  navigate(link.schedule(schedule.id), { replace: true });
+                }}
+              />
+            ) : null}
+          </QueryState>
+        </div>
+      </DialogBody>
+    </>
   );
 }
 
@@ -123,11 +119,10 @@ function EditSchedule({ schedule }: { schedule: ScheduleResponse }) {
     <>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="flex flex-wrap items-center gap-2 text-xl font-semibold tracking-tight">
-            <span className="break-words">{schedule.name}</span>
+          <p className="flex flex-wrap items-center gap-2 text-sm">
             <AssistantBadge schedule={schedule} />
-          </h1>
-          <p className="mt-1 text-sm text-muted">{schedule.description}</p>
+            <span className="text-muted">{schedule.description}</span>
+          </p>
         </div>
         <EnabledSwitch schedule={schedule} />
       </div>
@@ -148,8 +143,8 @@ function EditSchedule({ schedule }: { schedule: ScheduleResponse }) {
         </div>
       </div>
 
-      <section aria-labelledby="schedule-settings" className="card-panel mt-6">
-        <h2 id="schedule-settings" className="mb-4 text-base font-semibold">
+      <section aria-labelledby="schedule-settings" className="mt-8">
+        <h2 id="schedule-settings" className="mb-4 border-b border-line pb-2 text-sm font-semibold">
           Settings
         </h2>
         <ScheduleForm
@@ -160,8 +155,8 @@ function EditSchedule({ schedule }: { schedule: ScheduleResponse }) {
         />
       </section>
 
-      <section aria-labelledby="schedule-runs" className="mt-6">
-        <h2 id="schedule-runs" className="mb-2 text-base font-semibold">
+      <section aria-labelledby="schedule-runs" className="mt-8">
+        <h2 id="schedule-runs" className="mb-2 border-b border-line pb-2 text-sm font-semibold">
           Runs
         </h2>
         <div className="list-panel py-1">
@@ -190,17 +185,22 @@ function ScheduleDetails({ scheduleId }: { scheduleId: string }) {
     queryFn: ({ signal }) => fetchSchedule(scheduleId, signal),
   });
   return (
-    <section className="screen max-w-2xl">
-      <PageTitle page="Schedule" />
-      <Back />
-      <QueryState query={schedule} back={{ to: path.scheduled, label: "Scheduled" }}>
-        {schedule.data ? <EditSchedule schedule={schedule.data} /> : null}
-      </QueryState>
-    </section>
+    <>
+      <PageTitle page={schedule.data ? schedule.data.name : "Schedule"} />
+      <DialogHeader title={schedule.data?.name ?? "Schedule"} back={BACK} />
+      <DialogBody>
+        <QueryState query={schedule} back={BACK}>
+          {schedule.data ? <EditSchedule schedule={schedule.data} /> : null}
+        </QueryState>
+      </DialogBody>
+    </>
   );
 }
 
-/** `/scheduled/new` creates a schedule; `/scheduled/:scheduleId` shows and edits one. */
+/**
+ * In the Scheduled dialog, `/scheduled/new` creates a schedule and `/scheduled/:scheduleId`
+ * shows and edits one; the header goes back to the list.
+ */
 export default function SchedulePage() {
   const { scheduleId } = useParams();
   return scheduleId ? (

@@ -31,8 +31,8 @@ import { Link, useNavigate } from "react-router-dom";
 function Panel({ title, children }: { title: string; children: ReactNode }) {
   const id = useId();
   return (
-    <section aria-labelledby={id} className="rounded-2xl border border-line bg-canvas p-4 sm:p-5">
-      <h2 id={id} className="mb-3 text-base font-semibold">
+    <section aria-labelledby={id} className="p-4">
+      <h2 id={id} className="mb-2.5 text-sm font-semibold">
         {title}
       </h2>
       {children}
@@ -102,7 +102,7 @@ function Chats({ project }: { project: ProjectDetailsResponse }) {
   const pages = useChatPages({ projectId: project.id });
   return (
     <section aria-labelledby="project-chats" className="space-y-3">
-      <h2 id="project-chats" className="text-base font-semibold">
+      <h2 id="project-chats" className="text-sm font-semibold">
         Chats
       </h2>
       <FormAlert>{pages.isError ? describeError(pages.error).message : null}</FormAlert>
@@ -154,9 +154,7 @@ function Header({ project }: { project: ProjectDetailsResponse }) {
   return (
     <>
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <h1 className="min-w-0 break-words text-xl font-semibold tracking-tight">
-          {projectLabel(project)}
-        </h1>
+        <h1 className="page-title min-w-0 break-words">{projectLabel(project)}</h1>
         <div className="flex shrink-0 items-center">
           <button
             type="button"
@@ -268,7 +266,7 @@ export function ProjectDetails({ id }: { id: string }) {
             <div
               role="tablist"
               aria-label="Project"
-              className="mt-4 flex gap-1 lg:hidden"
+              className="mt-4 flex gap-1 border-b border-line pb-2 lg:hidden"
               onKeyDown={(event) => {
                 const next = nextTab(
                   event.key,
@@ -312,7 +310,7 @@ export function ProjectDetails({ id }: { id: string }) {
                 id="project-panel-project"
                 role="tabpanel"
                 aria-labelledby="project-tab-project"
-                className={`${shown("project")} min-w-0 space-y-4 lg:block`}
+                className={`${shown("project")} min-w-0 divide-y divide-line rounded-md border border-line lg:block lg:self-start`}
               >
                 <Panel title="Instructions">
                   <InstructionsPanel project={data} />

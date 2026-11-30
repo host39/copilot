@@ -31,7 +31,7 @@ type StartChatProps = {
   /** A model to start with before the usual defaults (the first-run setup's). */
   preferred?: string;
   placeholder?: string;
-  /** Shown under the composer (the new chat screen's project choice). */
+  /** In the composer's row after the tools (the new chat screen's project choice). */
   extra?: ReactNode;
   /**
    * Where the message being written is kept (`draftKey`); by default the project's new chat
@@ -238,6 +238,7 @@ export function StartChat({ project, preferred, placeholder, extra, draft }: Sta
             disabled={!models.isSuccess}
             onChange={(next) => setChoice(next)}
             compact
+            shortcut
           />
         }
         tools={
@@ -249,8 +250,8 @@ export function StartChat({ project, preferred, placeholder, extra, draft }: Sta
             warning={toolsOff}
           />
         }
+        context={extra}
       />
-      {extra}
     </div>
   );
 }

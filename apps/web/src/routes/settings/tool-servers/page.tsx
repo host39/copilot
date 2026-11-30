@@ -9,7 +9,7 @@ import path, { link } from "@web/routes/path";
 import { plural } from "@web/routes/settings/format";
 import { needsSignIn, signInBadge } from "@web/routes/settings/tool-server/sign-in";
 import { location } from "@web/routes/settings/tool-server/stdio";
-import { LuChevronRight, LuPlus } from "react-icons/lu";
+import { LuChevronRight, LuPlus, LuServer } from "react-icons/lu";
 import { Link } from "react-router-dom";
 
 function Row({ server }: { server: ToolServerResponse }) {
@@ -57,9 +57,10 @@ export default function ToolServersPage() {
     >
       <QueryState query={servers}>
         {list.length === 0 ? (
-          <div className="card-panel text-center">
+          <div className="empty-state">
+            <LuServer aria-hidden className="size-5 text-muted" />
             <p className="text-sm font-medium">No tool servers yet</p>
-            <p className="mt-1 text-sm text-muted">
+            <p className="text-sm text-muted">
               Add a remote MCP server by its address, with a token, headers, or a sign-in when it
               needs them.
             </p>

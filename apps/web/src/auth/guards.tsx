@@ -7,7 +7,7 @@ import { DefaultLoading } from "@web/components/Suspense/DefaultLoading";
 import { isNative, serverUrl } from "@web/config";
 import NotFoundPage from "@web/routes/not-found/page";
 import path from "@web/routes/path";
-import { useEffect, useRef } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import { Navigate, Outlet, useLocation } from "react-router-dom";
 
 /** Where a guard sent the user from, so signing in can return there. */
@@ -78,9 +78,12 @@ export function GuestOnly() {
   }
 }
 
-/** Administrator screens (Settings, Users); others see "not found", as the server answers. */
-export function RequireAdmin() {
+/**
+ * Administrator screens (Settings, Users); others see "not found" (`fallback`, else the full
+ * page), as the server answers.
+ */
+export function RequireAdmin({ fallback }: { fallback?: ReactNode }) {
   const session = useSession();
   if (session.status === "signed-in" && isAdmin(session.user)) return <Outlet />;
-  return <NotFoundPage />;
+  return fallback ?? <NotFoundPage />;
 }

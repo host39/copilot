@@ -84,7 +84,7 @@ export default function ConnectPage() {
           error={error}
         />
         {insecure ? (
-          <div className="rounded-lg border border-warn/40 bg-warn/10 p-3 text-sm">
+          <div className="rounded-md border border-warn/30 bg-warn/8 p-3 text-sm">
             <p className="flex gap-2 font-medium text-warn">
               <LuTriangleAlert aria-hidden className="mt-0.5 shrink-0" />
               This address is not encrypted.

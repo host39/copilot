@@ -1,3 +1,4 @@
+import { withHint } from "@web/shortcuts";
 import { createContext, useContext, useLayoutEffect } from "react";
 import { LuMenu, LuPanelLeftOpen } from "react-icons/lu";
 
@@ -10,6 +11,8 @@ export type Shell = {
   collapsed: boolean;
   /** Folds the wide windows' sidebar away, or brings it back. */
   toggleSidebar: () => void;
+  /** Opens the keyboard shortcuts' cheat sheet. */
+  openShortcuts: () => void;
 };
 
 /** Where this device remembers that the sidebar is folded away. */
@@ -47,7 +50,7 @@ export function SidebarButton() {
       type="button"
       onClick={shell.toggleSidebar}
       aria-label="Open sidebar"
-      title="Open sidebar"
+      title={withHint("Open sidebar", "sidebar")}
       aria-controls="sidebar"
       aria-expanded={false}
       className="icon-button hidden lg:flex"

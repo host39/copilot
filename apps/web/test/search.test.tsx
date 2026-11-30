@@ -1,5 +1,5 @@
 // Search: the query rules, the marked words of a snippet, links to a match, the request, and the
-// screen.
+// command palette.
 
 import type { SearchHitResponse, UserResponse } from "@copilot/contracts";
 import { afterEach, describe, expect, test } from "@rstest/core";
@@ -15,7 +15,7 @@ import {
   queryProblem,
   terms,
 } from "@web/routes/search/highlight";
-import SearchPage from "@web/routes/search/page";
+import SearchPage, { ACTIONS, matchActions, moveActive } from "@web/routes/search/page";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 
@@ -111,7 +111,7 @@ describe("the search screen", () => {
     );
   }
 
-  test("lists title and message matches with the words marked", () => {
+  test("lists title and message matches with the words marked, the first one chosen", () => {
     const html = render("/search?q=rust", [
       [
         keys.search("rust"),
@@ -129,15 +129,62 @@ describe("the search screen", () => {
     expect(html).toContain('value="rust"');
     expect(html).toContain("<mark");
     expect(html).toContain("Matched the title");
-    expect(html).toContain(`href="/chats/${CHAT}#message-${MESSAGE}"`);
     expect(html).toContain("&lt;b&gt;is&lt;/b&gt;");
+    // A combobox over a listbox: the field names the chosen option, the first one at first.
+    expect(html).toMatch(/role="combobox"[^>]*aria-activedescendant="[^"]+-0"/);
+    expect(html).toMatch(/role="option" aria-selected="true"/);
+    expect(html.match(/role="option"/g)?.length).toBe(2);
+    // No action is named "rust".
+    expect(html).not.toContain(">Actions<");
   });
 
-  test("says when nothing matches, and what the screen is for", () => {
+  test("says when nothing matches; before typing it offers recent chats and every action", () => {
     expect(render("/search?q=zebra", [[keys.search("zebra"), []]])).toContain(
       "No chats match “zebra”."
     );
-    expect(render("/search")).toContain("Find chats by their title or any message in them.");
+    const recent = {
+      pages: [
+        {
+          items: [
+            {
+              id: CHAT,
+              projectId: null,
+              modelId: null,
+              scheduleId: null,
+              title: "Trip plans",
+              pinned: false,
+              unread: false,
+              awaitingApproval: false,
+              createdAt: AT,
+              updatedAt: AT,
+            },
+          ],
+          next: null,
+        },
+      ],
+      pageParams: [null],
+    };
+    const html = render("/search", [[keys.chatList({ scheduled: false, pinned: false }), recent]]);
+    expect(html).toContain("Recent chats");
+    expect(html).toContain("Trip plans");
+    expect(html).toContain("Actions");
+    for (const action of ACTIONS) expect(html).toContain(action.label);
+    // Shortcut hints sit beside the actions that have one.
+    expect(html).toContain("Ctrl+Shift+O");
+  });
+
+  test("actions match every typed word; the arrows move through the options and wrap", () => {
+    expect(matchActions("").length).toBe(ACTIONS.length);
+    expect(matchActions("new").map((action) => action.id)).toEqual(["new-chat", "new-project"]);
+    expect(matchActions("NEW proj").map((action) => action.id)).toEqual(["new-project"]);
+    expect(matchActions("zebra")).toEqual([]);
+    expect(moveActive("ArrowDown", 0, 3)).toBe(1);
+    expect(moveActive("ArrowDown", 2, 3)).toBe(0);
+    expect(moveActive("ArrowUp", 0, 3)).toBe(2);
+    expect(moveActive("Home", 2, 3)).toBe(0);
+    expect(moveActive("End", 0, 3)).toBe(2);
+    expect(moveActive("ArrowDown", 0, 0)).toBeNull();
+    expect(moveActive("a", 0, 3)).toBeNull();
   });
 
   test("refuses text that is too long before sending", () => {

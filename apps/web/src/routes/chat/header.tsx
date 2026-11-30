@@ -8,12 +8,14 @@ import { ConfirmDialog } from "@web/components/Dialog/ConfirmDialog";
 import { Modal } from "@web/components/Dialog/Modal";
 import { MenuButton } from "@web/components/Layout/Shell";
 import { Menu, type MenuItem } from "@web/components/Menu/Menu";
+import { useShortcuts } from "@web/hooks/useShortcuts";
 import { InstructionsForm, MoveForm, useChatSaved } from "@web/routes/chat/dialogs";
 import { type MenuAction, menuActions, titleSchema } from "@web/routes/chat/settings";
 import { newChatLink } from "@web/routes/home/draft";
 import path, { link } from "@web/routes/path";
 import { projectLabel } from "@web/routes/project/forms";
 import { newScheduleLink } from "@web/routes/schedule/draft";
+import { withHint } from "@web/shortcuts";
 import { useRef, useState } from "react";
 import {
   LuCalendarPlus,
@@ -157,6 +159,14 @@ export function ChatHeader({ chat, project }: ChatHeaderProps) {
     },
   });
 
+  // Ctrl/Cmd+Shift+Backspace asks to delete the chat, as its menu's Delete does.
+  useShortcuts({
+    delete: () => {
+      remove.reset();
+      setSheet("delete");
+    },
+  });
+
   const rename: MenuItem = {
     key: "rename",
     label: "Rename",
@@ -219,6 +229,7 @@ export function ChatHeader({ chat, project }: ChatHeaderProps) {
       label: "Delete",
       icon: <LuTrash2 />,
       tone: "danger",
+      hint: "delete",
       onSelect: () => {
         remove.reset();
         setSheet("delete");
@@ -269,7 +280,7 @@ export function ChatHeader({ chat, project }: ChatHeaderProps) {
         <Link
           to={chat.projectId ? newChatLink(chat.projectId) : path.home}
           aria-label="New chat"
-          title="New chat"
+          title={withHint("New chat", "newChat")}
           className="icon-button lg:hidden"
         >
           <LuSquarePen aria-hidden className="size-5" />

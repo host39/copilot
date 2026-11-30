@@ -47,7 +47,7 @@ export function Switch({
         />
         <span
           aria-hidden
-          className="h-6 w-11 rounded-full bg-line transition-colors peer-checked:bg-accent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent peer-disabled:opacity-60 after:absolute after:top-0.5 after:left-0.5 after:size-5 after:rounded-full after:bg-canvas after:shadow-sm after:transition-transform peer-checked:after:translate-x-5"
+          className="h-5 w-9 rounded-[5px] bg-line transition-colors peer-checked:bg-accent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent peer-disabled:opacity-60 after:absolute after:top-0.5 after:left-0.5 after:size-4 after:rounded-[3px] after:bg-canvas after:shadow-xs after:transition-transform peer-checked:after:translate-x-4"
         />
       </span>
     </div>

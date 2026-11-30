@@ -1,5 +1,4 @@
-// Platform behavior and the tools menu: the desktop shortcuts and their list, the Android back
-// button, the chat list beneath a deep link on phones, closing the topmost dialog, and which tools
+// Platform behavior and the tools menu: the Android back button, the chat list beneath a deep link on phones, closing the topmost dialog, and which tools
 // a chat uses with what each change stores.
 
 import type { ProjectResponse, ToolServerResponse } from "@copilot/contracts";
@@ -14,15 +13,7 @@ import {
   TOOLS_OFF_NOTE,
   toolsWarning,
 } from "@web/components/Chat/tools";
-import {
-  backAction,
-  closeTop,
-  NARROW_QUERY,
-  needsHome,
-  SHORTCUTS,
-  shortcut,
-} from "@web/components/Layout/platform";
-import { ShortcutsDialog } from "@web/components/Layout/ShortcutsDialog";
+import { backAction, closeTop, NARROW_QUERY, needsHome } from "@web/components/Layout/platform";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 
@@ -32,60 +23,6 @@ const MODEL = "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708101";
 const WEATHER = "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708300";
 const FILES = "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708301";
 const OFF = "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708302";
-
-/** A key press with nothing held unless `extra` says so. */
-function press(key: string, extra: Partial<Parameters<typeof shortcut>[0]> = {}) {
-  return {
-    key,
-    code: "",
-    ctrlKey: false,
-    metaKey: false,
-    shiftKey: false,
-    altKey: false,
-    isComposing: false,
-    defaultPrevented: false,
-    ...extra,
-  };
-}
-
-describe("desktop shortcuts", () => {
-  test("Ctrl+Shift+O, Ctrl+K, and Ctrl+/, or Cmd on a Mac", () => {
-    expect(shortcut(press("O", { ctrlKey: true, shiftKey: true, code: "KeyO" }))).toBe("newChat");
-    expect(shortcut(press("o", { metaKey: true, shiftKey: true }))).toBe("newChat");
-    // Another layout's letter on the O key still counts by its place.
-    expect(shortcut(press("ø", { ctrlKey: true, shiftKey: true, code: "KeyO" }))).toBe("newChat");
-    expect(shortcut(press("k", { ctrlKey: true }))).toBe("search");
-    expect(shortcut(press("K", { metaKey: true }))).toBe("search");
-    expect(shortcut(press("/", { ctrlKey: true }))).toBe("help");
-    // Some layouts need Shift to type `/`.
-    expect(shortcut(press("/", { ctrlKey: true, shiftKey: true }))).toBe("help");
-  });
-
-  test("nothing without Ctrl, with Alt, while composing, once taken, or for other keys", () => {
-    expect(shortcut(press("k"))).toBeNull();
-    expect(shortcut(press("o", { shiftKey: true }))).toBeNull();
-    expect(shortcut(press("o", { ctrlKey: true }))).toBeNull();
-    expect(shortcut(press("k", { ctrlKey: true, shiftKey: true }))).toBeNull();
-    expect(shortcut(press("k", { ctrlKey: true, altKey: true }))).toBeNull();
-    expect(shortcut(press("k", { ctrlKey: true, isComposing: true }))).toBeNull();
-    expect(shortcut(press("k", { ctrlKey: true, defaultPrevented: true }))).toBeNull();
-    expect(shortcut(press("j", { ctrlKey: true }))).toBeNull();
-  });
-
-  test("the list names the spec's shortcuts", () => {
-    expect(SHORTCUTS.map((item) => item.keys)).toEqual([
-      "Ctrl+Shift+O",
-      "Ctrl+K",
-      "Esc",
-      "Ctrl+/",
-      "Enter",
-    ]);
-    const html = renderToString(<ShortcutsDialog open onClose={() => undefined} />);
-    expect(html).toContain("Keyboard Shortcuts");
-    for (const item of SHORTCUTS) expect(html).toContain(item.action);
-    expect(html).toContain("<kbd");
-  });
-});
 
 describe("the Android back button", () => {
   test("closes an overlay first, then goes back, then to the chat list, then leaves", () => {

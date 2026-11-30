@@ -5,12 +5,12 @@ import { useUser } from "@web/auth/session";
 import { draftKey } from "@web/components/Chat/drafts";
 import { StartChat } from "@web/components/Chat/StartChat";
 import { PageTitle } from "@web/components/Layout/PageTitle";
+import { Menu } from "@web/components/Menu/Menu";
 import { PROJECT_PARAM } from "@web/routes/home/draft";
 import { greeting } from "@web/routes/home/greeting";
-import { projectLabel } from "@web/routes/project/forms";
 import type { StartState } from "@web/routes/welcome/setup";
-import { useId, useState } from "react";
-import { LuFolder } from "react-icons/lu";
+import { useState } from "react";
+import { LuChevronDown, LuFolder, LuFolderX } from "react-icons/lu";
 import { useLocation, useSearchParams } from "react-router-dom";
 
 /**
@@ -28,38 +28,51 @@ export default function HomePage() {
   // The first-run setup opens this screen with the model it turned on.
   const setup = useLocation().state as StartState | null;
   const project = projects.data?.find((item) => item.id === projectId) ?? null;
-  const id = useId();
   const user = useUser();
   // The time of day when the screen opened; it does not change under the user's eyes.
   const [now] = useState(() => new Date());
+  const pick = (next: string) =>
+    setParams(next ? { [PROJECT_PARAM]: next } : {}, { replace: true });
 
+  // The project of the new chat: a quiet button in the composer's row, like the model's (its
+  // name shows from small tablets up; phones keep the folder, or the project's emoji).
   const choose = (
-    <div className="flex justify-center">
-      <label htmlFor={id} className="sr-only">
-        Project
-      </label>
-      <div className="relative">
-        <LuFolder aria-hidden className="input-icon z-10" />
-        <select
-          id={id}
-          value={project?.id ?? ""}
-          disabled={!projects.isSuccess}
-          onChange={(event) =>
-            setParams(event.target.value ? { [PROJECT_PARAM]: event.target.value } : {}, {
-              replace: true,
-            })
-          }
-          className="min-h-10 max-w-64 truncate rounded-md border border-line bg-canvas pr-3 pl-8 text-sm text-muted hover:text-fg"
-        >
-          <option value="">No project</option>
-          {(projects.data ?? []).map((item) => (
-            <option key={item.id} value={item.id}>
-              {projectLabel(item)}
-            </option>
-          ))}
-        </select>
-      </div>
-    </div>
+    <Menu
+      label="Project"
+      side="adaptive"
+      align="start"
+      buttonClass="composer-chip"
+      trigger={
+        <>
+          {project?.icon ? (
+            <span aria-hidden>{project.icon}</span>
+          ) : (
+            <LuFolder aria-hidden className="size-4 shrink-0 text-muted" />
+          )}
+          <span className="sr-only sm:not-sr-only sm:truncate">
+            <span className="sr-only">Project: </span>
+            {project ? project.name : "No project"}
+          </span>
+          <LuChevronDown aria-hidden className="size-3.5 shrink-0 text-muted" />
+        </>
+      }
+      items={[
+        {
+          key: "none",
+          label: "No project",
+          icon: <LuFolderX />,
+          checked: project === null,
+          onSelect: () => pick(""),
+        },
+        ...(projects.data ?? []).map((item) => ({
+          key: item.id,
+          label: item.name,
+          icon: item.icon ? <span>{item.icon}</span> : <LuFolder />,
+          checked: item.id === project?.id,
+          onSelect: () => pick(item.id),
+        })),
+      ]}
+    />
   );
 
   return (
