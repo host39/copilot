@@ -1,4 +1,4 @@
-//! The chat flows of P3.1 end to end (`make test-db`): reattaching after a `seq`, a run that
+//! The chat flows end to end (`make test-db`): reattaching after a `seq`, a run that
 //! outlives its client (also one whose client leaves while the turn is prepared), stop, one run
 //! per chat and three per user, regenerate, retry, edit and resend, a restart's recovery, the
 //! shutdown drain, and Continue after the tool round limit. rsauth and Copilot run on a

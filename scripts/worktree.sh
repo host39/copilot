@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Creates the worktree for one Phase 2 track (see docs/design/tracks/README.md):
+# Creates the worktree for one Phase 2 track:
 #
 #   ../copilot-<track> on branch claude/copilot-p2-<track>, branched from the p1-frozen tag
 #
@@ -79,5 +79,5 @@ Worktree ready: $dir
   API port: $port (apps/api/.env.local)
   web:      PUBLIC_API_URL=http://localhost:$port (apps/web/.env.local)
   Bruno:    make test-bruno starts this worktree's API and tests http://localhost:$port
-Next: cd $dir, then create docs/design/tracks/$track.md from the template in docs/design/tracks/README.md.
+Next: cd $dir and start the track.
 EOF

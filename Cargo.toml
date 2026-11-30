@@ -25,11 +25,10 @@ copilot-security = { path = "packages/security" }
 
 # rsauth: identity (users, sessions, roles, the `auth` schema). Use the facade only; members
 # enable the features they need (docs/integration.md in rsauth). Pinned by commit until a release
-# tag with the rename is on GitHub; a bump is its own commit (see docs/design/roadmap.md,
-# "How Copilot Pins It").
+# tag with the rename is on GitHub; a bump is its own commit.
 rsauth = { git = "https://github.com/host39/rsauth", rev = "b593dde1ebbcb036bc598749e3b8f18a20be43a2", default-features = false }
 
-# External crates. Versions and features: docs/research/dependencies.md (rmcp: docs/research/mcp.md).
+# External crates. Versions and features are pinned in this file.
 # Keep aws-lc-rs out of the tree (`cargo tree -i aws-lc-rs` prints nothing): sqlx uses ring, so
 # reqwest takes `rustls-no-provider` and each binary installs the ring provider at startup.
 aes-gcm = "0.11.1"

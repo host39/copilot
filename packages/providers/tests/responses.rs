@@ -1,6 +1,6 @@
 //! The Responses API adapter against a wiremock provider, through the hardened outbound clients
 //! the composition root injects (`copilot_security::clients(Purpose::Providers)`). The fixtures
-//! follow OpenAI's streaming event reference (`docs/research/providers.md`, OpenAI Responses):
+//! follow OpenAI's streaming event reference:
 //! every event type the adapter reads, a tool loop replayed statelessly, refusals, incomplete and
 //! failed answers, and errors mid-stream.
 

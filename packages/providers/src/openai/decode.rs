@@ -1,5 +1,4 @@
-//! Chat Completions stream chunks to `LlmEvent`s (`docs/research/providers.md`,
-//! OpenAI-Compatible, Streaming and Reasoning Output).
+//! Chat Completions stream chunks to `LlmEvent`s.
 //!
 //! Each SSE event is `data: <chat.completion.chunk JSON>`; `data: [DONE]` ends the stream.
 //!

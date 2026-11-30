@@ -1,5 +1,4 @@
-//! Tool call results: the built-in schedule tools, and MCP output converted to a stored result
-//! (`docs/design/copilot.md`, Tool Execution and Approvals, Results).
+//! Tool call results: the built-in schedule tools, and MCP output converted to a stored result.
 
 use bytes::Bytes;
 use serde_json::{Map, Value, json};

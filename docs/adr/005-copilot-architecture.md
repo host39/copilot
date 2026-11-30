@@ -2,13 +2,13 @@
 
 ## Status
 
-Accepted (2026-11-27): built as decided through roadmap Phase 6, with the changes recorded below (Gemini, the fake model server, voice, and the native shells), and amended for the Phase 7 steps (the OpenAI Responses API in P7.1, MCP OAuth sign-in in P7.2, built-in stdio servers in P7.3, the native apps' sign-in link in P7.4). The owner's review of the spec and this ADR (roadmap P0.3) is still open; anything it changes comes as an amendment here or a new ADR.
+Accepted (2026-11-27): built as decided through roadmap Phase 6, with the changes recorded below (Gemini, the fake model server, voice, and the native shells), and amended for the Phase 7 steps (the OpenAI Responses API in P7.1, MCP OAuth sign-in in P7.2, built-in stdio servers in P7.3, the native apps' sign-in link in P7.4). The owner's review of this ADR is still open; anything it changes comes as an amendment here or a new ADR.
 
 ## Context
 
 Copilot turns the RustInit template into a lightweight, self-hosted chat client for any model provider. The owner asked for five capabilities: project files, reusable system prompts ("agents"), chat with any model, prompts that run at a set time, and calls to external systems. The owner also set limits: no machine learning inside Copilot, a footprint much lighter than Open WebUI, voice only where a provider supports it natively, and clients for the web, Linux desktop, and Android.
 
-A six-lens review (UX, architecture, security, protocols, footprint, delivery) of the first design draft found that the hard parts (the conversation engine, tool approvals, the run registry, the scheduler, tenant isolation, and the install) needed explicit decisions before the first migrations are written, because migrations become immutable once released or deployed. The owner later decided that identity is shared across the owner's apps through rsauth instead of being built in Copilot. The full spec is [docs/design/copilot.md](../design/copilot.md).
+A six-lens review (UX, architecture, security, protocols, footprint, delivery) of the first design draft found that the hard parts (the conversation engine, tool approvals, the run registry, the scheduler, tenant isolation, and the install) needed explicit decisions before the first migrations are written, because migrations become immutable once released or deployed. The owner later decided that identity is shared across the owner's apps through rsauth instead of being built in Copilot.
 
 ## Decision
 
@@ -49,7 +49,7 @@ Spike outcome (roadmap P2.B.5, 2026-11-27): **no native Gemini adapter in v1.** 
 
 ### OpenAI Responses API
 
-Added in P7.1 (2026-11-27), after v0.1, so OpenAI's newest models get tool calling (GPT-6 Astra and GPT-6.1 Sol call tools only through Responses), reasoning with tools (GPT-5.4 and later refuse tools on Chat Completions unless reasoning is off), and reasoning summaries (a Responses-only feature). Shapes were checked against OpenAI's API reference and streaming event reference on 2026-11-27 (`docs/research/providers.md`, OpenAI Responses).
+Added in P7.1 (2026-11-27), after v0.1, so OpenAI's newest models get tool calling (GPT-6 Astra and GPT-6.1 Sol call tools only through Responses), reasoning with tools (GPT-5.4 and later refuse tools on Chat Completions unless reasoning is off), and reasoning summaries (a Responses-only feature). Shapes were checked against OpenAI's API reference and streaming event reference on 2026-11-27.
 
 - **A per-connection API, not a kind.** Both APIs share the base URL, the bearer key, and `GET {base}/models`, so the kind stays the wire family and `providers.api` (`chat_completions` or `responses`, null for `anthropic` connections, enforced by a `CHECK`) picks the endpoint of the answers. `OpenAiApi::fits` in core holds the preset rule. A third kind would have doubled the preset table and the model listing for no gain.
 - **Routing.** The `openai` preset defaults to Responses; it may switch to Chat Completions because audio (`input_audio`, spoken replies) is still Chat Completions only, and the Responses API locks `audio_in` and `audio_out`. The `custom` preset defaults to Chat Completions, the endpoint every compatible server serves, and may opt in. `gemini`, `openrouter`, and `ollama` stay on Chat Completions (no documented Responses endpoint on Google's compatibility layer; dialects tuned to Chat Completions). The migration moved existing `openai` preset connections to Responses and restored the `tools` flag of their `gpt-6*` models, which only the old lock had turned off; refreshes now store detected capabilities before locks, so an API switch moves its locks at once.
@@ -64,7 +64,7 @@ Added in P7.1 (2026-11-27), after v0.1, so OpenAI's newest models get tool calli
 
 ### MCP OAuth Sign-In
 
-Added in P7.2 (2026-11-27), after v0.1, for remote MCP servers that require OAuth, per the MCP authorization specification, revision `2026-07-28` (checked on modelcontextprotocol.io the same day). The flow, the checks, and the residual risk are in the spec's "Tool Server Sign-In"; the decisions with their reasons are in [tracks/p7-2.md](../design/tracks/p7-2.md).
+Added in P7.2 (2026-11-27), after v0.1, for remote MCP servers that require OAuth, per the MCP authorization specification, revision `2026-07-28` (checked on modelcontextprotocol.io the same day). The decisions with their reasons follow.
 
 - **A per-server auth mode.** `tool_servers.auth_mode` is `none`, `headers`, or `oauth`, and each mode's credentials exist only in that mode (a `CHECK` holds it), so a token never lingers after a switch.
 - **The flow lives server side.** The redirect URI is the API (`<PUBLIC_URL>/api/oauth/callback`, with the authorization server's tag appended since the P7 review), not the device, so the web app, the Linux app, and Android all open one URL in a browser and tokens never reach a client. The PKCE verifier and the recorded issuer wait sealed in `oauth_flows` (the `state` only as its SHA-256) for 10 minutes and are used once. Tokens are sealed into the server's row together with everything a refresh needs.
@@ -72,9 +72,9 @@ Added in P7.2 (2026-11-27), after v0.1, for remote MCP servers that require OAut
 - **Refresh in core, used by the adapter.** `ToolEndpoint::tokens` hands the MCP adapter an `AccessTokens` source: core refreshes an expiring token first, and the adapter asks for a fresh one once after a `401` and reconnects. A refresh the authorization server rejects marks the server as needing sign-in; a network failure does not.
 - **`PUBLIC_URL`** (https, or http on loopback) turns sign-in on; `OAUTH_CLIENT_METADATA` lets an https install offer its Client ID Metadata Document, which the specification prefers to dynamic registration.
 - **Why:** servers that only offer OAuth (many hosted MCP servers) become usable without static tokens, with no client-side token storage and no new dependency.
-- **Hardened in the P7 review** ([tracks/p7-review.md](../design/tracks/p7-review.md)). *Mix-up:* a redirect URI per authorization server, and the shared Client ID Metadata Document only where the answers carry `iss`, so a code another authorization server sent with a malicious flow's `state` is refused. *Client secrets:* a pre-registered client is bound to the authorization server of its first sign-in and refused elsewhere, and forgotten with the URL's origin. *Sign-in links between users:* the public callback exchanges the code but only holds the tokens; the flow's owner stores them with the confirmation code the returning browser was shown, which the web app's done page sends itself and the native apps ask for. A cookie that binds the start to the browser was considered and dropped: the native apps start in their own HTTP client and finish in the system browser, so they would have needed an unbound path that any user can choose.
-- **The native apps' sign-in link** (P7.4, [tracks/p7-4.md](../design/tracks/p7-4.md)). A native sign-in starts with a random link state that the app keeps; the done page hands the code back in `copilot://oauth/done?server=<id>&state=<link state>#<code>` (Tauri's deep-link plugin; the `.deb`'s desktop entry, a self-registered AppImage, and an Android intent filter for that path only) and always shows the code too, and the app confirms a link that matches a sign-in it waits for with its owner's session, so the confirmation stays the one binding step. **Why a custom scheme and not an App Link or a loopback redirect:** an App Link needs a verified web domain per install (every self-hosted server would publish `assetlinks.json` for one app signature), and a loopback listener only exists on the desktop and would need the authorization server to redirect to the app, outside Copilot's public callback. A custom scheme can be claimed by another program on the device, which is why the link carries nothing usable without the session of the account that started the sign-in (for the app's sign-in, its owner; a browser signed in to Copilot checks that it is that account before it offers the link), and why the typed code always stays: a custom scheme is also the first thing a sandboxed, remote, or strict browser refuses.
-- **Accepted risk:** an authorization server without `iss` that lets anyone register any redirect URI still allows a mix-up behind its own consent screen, and the confirmation code can be phished; see the spec's residual risks.
+- **Hardened in the P7 review**. *Mix-up:* a redirect URI per authorization server, and the shared Client ID Metadata Document only where the answers carry `iss`, so a code another authorization server sent with a malicious flow's `state` is refused. *Client secrets:* a pre-registered client is bound to the authorization server of its first sign-in and refused elsewhere, and forgotten with the URL's origin. *Sign-in links between users:* the public callback exchanges the code but only holds the tokens; the flow's owner stores them with the confirmation code the returning browser was shown, which the web app's done page sends itself and the native apps ask for. A cookie that binds the start to the browser was considered and dropped: the native apps start in their own HTTP client and finish in the system browser, so they would have needed an unbound path that any user can choose.
+- **The native apps' sign-in link** (P7.4). A native sign-in starts with a random link state that the app keeps; the done page hands the code back in `copilot://oauth/done?server=<id>&state=<link state>#<code>` (Tauri's deep-link plugin; the `.deb`'s desktop entry, a self-registered AppImage, and an Android intent filter for that path only) and always shows the code too, and the app confirms a link that matches a sign-in it waits for with its owner's session, so the confirmation stays the one binding step. **Why a custom scheme and not an App Link or a loopback redirect:** an App Link needs a verified web domain per install (every self-hosted server would publish `assetlinks.json` for one app signature), and a loopback listener only exists on the desktop and would need the authorization server to redirect to the app, outside Copilot's public callback. A custom scheme can be claimed by another program on the device, which is why the link carries nothing usable without the session of the account that started the sign-in (for the app's sign-in, its owner; a browser signed in to Copilot checks that it is that account before it offers the link), and why the typed code always stays: a custom scheme is also the first thing a sandboxed, remote, or strict browser refuses.
+- **Accepted risk:** an authorization server without `iss` that lets anyone register any redirect URI still allows a mix-up behind its own consent screen, and the confirmation code can be phished.
 
 ### Detached Runs With a Run Registry
 
@@ -106,7 +106,7 @@ Added in P7.2 (2026-11-27), after v0.1, for remote MCP servers that require OAut
 - **Postgres is kept** for v1: the template's database layer, readonly role, tests, and CI are built on it, and streaming writes plus the scheduler need concurrent writers. The schema stays portable (ids from Rust, no enum types, no triggers or `LISTEN/NOTIFY`) so a SQLite adapter can be added later behind the same ports.
 - **File bytes live in Postgres**, so one `pg_dump` is the whole backup and deletes are transactional.
 - One image holds the `server` and `migrate` binaries and the web bundle. The API serves the SPA from the same origin and lives under `/api`. A compose file runs Postgres, a one-off migrate service, and the server.
-- **As built (P1.7, P6.1).** The image is distroless (`cc-debian12`, `nonroot`) with binaries from a `dist` profile (fat LTO, one codegen unit, stripped) and a precompressed bundle. `migrate` connects as the database owner and creates the server's role `copilot_server`, which may change rows but no schema, so the running server never holds the owner's password. Measured sizes are in [docs/footprint.md](../footprint.md).
+- **As built (P1.7, P6.1).** The image is distroless (`cc-debian12`, `nonroot`) with binaries from a `dist` profile (fat LTO, one codegen unit, stripped) and a precompressed bundle. `migrate` connects as the database owner and creates the server's role `copilot_server`, which may change rows but no schema, so the running server never holds the owner's password.
 - **Releases (P6.4).** A `v*` tag publishes the image the Image job tested to `ghcr.io/host39/copilot` (amd64; `<version>`, `<major>.<minor>`, and `latest`) and attaches the `.deb`, AppImage, and APK with `SHA256SUMS` to the tag's GitHub Release, with that version's `CHANGELOG.md` section as notes; installs set `COPILOT_IMAGE` and build nothing. CI also runs `migrate` twice, restores a backup, and upgrades a database written by the previous tag. There is no auto-update in v1: an updater needs a signing key and a feed, a later decision.
 
 ### Fake Model Server for Development and CI
@@ -117,7 +117,7 @@ Added in P7.2 (2026-11-27), after v0.1, for remote MCP servers that require OAut
 
 ### Built-In stdio Servers
 
-Added in P7.3 (2026-11-27), after v0.1, under the hardening rules the spec carried since v1. The rules are in the spec's "stdio Servers"; the decisions with their reasons are in [tracks/p7-3.md](../design/tracks/p7-3.md).
+Added in P7.3 (2026-11-27), after v0.1, under the hardening rules carried since v1. The decisions follow.
 
 - **Off by default, administrators only, checked at every start.** `MCP_STDIO_ENABLED` (default `false`) and the administrator role gate adding and changing a program, and core hands the adapter a `SpawnGate` with each stdio endpoint that reads both again (the owner's account as stored now) right before every process starts, so a demotion takes effect within a running chat.
 - **No shell, no inherited environment.** The program is an absolute path run with its argument list, `env_clear()`, and only the variables the administrator entered (sealed like every other credential), in its own directory under `MCP_STDIO_DIR`. The process leads its own process group; closing the run's session stops it (stdin, `SIGTERM`, `SIGKILL`) and kills what is left of the group, and dropping the session kills the group at once.
@@ -151,7 +151,7 @@ Added in P7.3 (2026-11-27), after v0.1, under the hardening rules the spec carri
 - Large files in Postgres make the database larger, and an upload is held in memory while it is checked and stored (bounded by the upload limit and the upload slots); downloads stream in 512 KiB pieces.
 - One process caps scale; serverless hosting is not possible.
 - Users in a household each add their own provider keys until shared connections arrive.
-- Copilot depends on a second repository: a change to identity is made in rsauth first, then Copilot bumps its pinned commit or tag. Until rsauth's steps land, the Copilot steps that need them wait (see the roadmap's Track R).
+- Copilot depends on a second repository: a change to identity is made in rsauth first, then Copilot bumps its pinned commit or tag. Until rsauth's steps land, the Copilot steps that need them wait.
 - Two migration histories share one database (`auth._sqlx_migrations` and Copilot's). Copilot's scheduler resolves schedule owners through rsauth's `AuthService::users` (core's `Accounts` port), never by reading `auth.users` beyond its `id`.
 
 ### Neutral
@@ -178,11 +178,8 @@ Added in P7.3 (2026-11-27), after v0.1, under the hardening rules the spec carri
 
 ## References
 
-- [Copilot design spec](../design/copilot.md)
-- [Build roadmap](../design/roadmap.md)
-- rsauth design spec: `docs/design/rsauth.md` in `host39/rsauth`
+- rsauth's design spec, in the `host39/rsauth` repository
 - [ADR-001: Domain-Driven Design](./001-domain-driven-design.md)
 - [ADR-002: Database Migrations and Local Seed](./002-database-migrations-and-seed.md)
 - [ADR-003: Rust Backend Stack](./003-rust-backend-stack.md)
 - [ADR-004: Contracts and Type Sharing](./004-contracts-and-type-sharing.md)
-- Research notes: [providers](../research/providers.md), [MCP](../research/mcp.md), [voice](../research/voice.md), [native apps and CI](../research/native-and-ci.md), [dependencies](../research/dependencies.md)

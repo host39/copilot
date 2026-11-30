@@ -4,7 +4,7 @@
 //! over a child process's stdin and stdout. Core builds every endpoint, so the adapter never reads
 //! the database or the cipher.
 //!
-//! The port is frozen from P1.3 on (`docs/design/roadmap.md`, Freeze List).
+//! The port is frozen.
 
 use std::fmt;
 use std::sync::Arc;

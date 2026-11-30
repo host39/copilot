@@ -85,7 +85,7 @@ notes() {
   fi
   [[ -n "$body" ]] || fail "CHANGELOG.md has neither a $version nor an Unreleased section"
   printf '%s\n\n' "$body"
-  echo "Upgrade steps: [docs/self-hosting.md](https://github.com/host39/copilot/blob/v$version/docs/self-hosting.md#upgrades). Image: \`ghcr.io/host39/copilot:$version\`. Check downloads with \`sha256sum -c SHA256SUMS\`."
+  echo "Upgrade steps: [docs/SELF-HOSTING.md](https://github.com/host39/copilot/blob/v$version/docs/SELF-HOSTING.md#upgrades). Image: \`ghcr.io/host39/copilot:$version\`. Check downloads with \`sha256sum -c SHA256SUMS\`."
 }
 
 command -v jq >/dev/null || fail "missing jq"

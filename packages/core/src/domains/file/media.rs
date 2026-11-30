@@ -1,7 +1,7 @@
 //! Accepted file types, magic bytes, PDF page counts, and token estimates.
 //!
 //! The media type comes from the extension plus a magic-byte check, never from the client's
-//! `Content-Type` alone (`docs/design/copilot.md`, Security, Files).
+//! `Content-Type` alone.
 
 use std::fmt;
 use std::str::FromStr;

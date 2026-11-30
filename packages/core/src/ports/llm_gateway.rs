@@ -2,8 +2,7 @@
 //!
 //! `copilot-providers` implements [`LlmGateway`] for the OpenAI-compatible (Chat Completions and
 //! Responses) and Anthropic wire protocols. Core builds every target and every request (`conversation::context`), so adapters
-//! never read the database or the cipher, and never decide what a model sees. The port is frozen
-//! from P1.3 on (`docs/design/roadmap.md`, Freeze List).
+//! never read the database or the cipher, and never decide what a model sees. The port is frozen.
 
 use async_trait::async_trait;
 use bytes::Bytes;
@@ -113,8 +112,7 @@ pub struct LlmRequest {
 }
 
 /// A message of a request. `replay` is the stored `provider_state` content of an assistant
-/// message, sent verbatim when the replay rules allow it (`docs/design/copilot.md`, Replay
-/// Rules); the adapter then prefers it over the neutral parts.
+/// message, sent verbatim when the replay rules allow it; the adapter then prefers it over the neutral parts.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LlmMessage {
     pub role: Role,

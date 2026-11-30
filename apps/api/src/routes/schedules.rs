@@ -1,6 +1,5 @@
 //! `/api/schedules`: prompts that run at set times (`ScheduleService`). A schedule's runs are
-//! `GET /api/chats?scheduleId=`. Roadmap step P2.A wrote the settings, the list, and the preview;
-//! P3.2 wrote Run now, which starts a run exactly like the scheduler's (`helpers::scheduler`).
+//! `GET /api/chats?scheduleId=`. Run now starts a run exactly like the scheduler's (`helpers::scheduler`).
 
 use axum::extract::State;
 use axum::http::StatusCode;

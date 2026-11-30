@@ -1,6 +1,6 @@
 //! Model capabilities: defaults, user overrides, and locks.
 //!
-//! Sources, in order (`docs/design/copilot.md`, Providers and Models): provider-reported
+//! Sources, in order: provider-reported
 //! metadata; preset defaults (PDF on for the `openai` and `openrouter` presets); otherwise text
 //! plus `tools`, everything else off until the user enables it. Locked flags are forced off and
 //! cannot be overridden; detected capabilities are stored before locks, so a lock that depends on

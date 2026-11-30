@@ -21,9 +21,9 @@ One version covers the server image, the Linux and Android apps, and the web app
 | `apps/deb/Cargo.toml`, `apps/apk/Cargo.toml`, `packages/shell/Cargo.toml` | `version` of `copilot-deb`, `copilot-apk`, and `copilot-shell` (outside the workspace) |
 | `apps/deb/Cargo.lock`, `apps/apk/Cargo.lock`, `packages/shell/Cargo.lock` | Refreshed for those crates; commit them |
 | `CHANGELOG.md` | Rename `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD` and add a fresh empty `## [Unreleased]` above it |
-| `README.md`, `docs/self-hosting.md`, `deploy/compose.yml` | The example image tag `ghcr.io/host39/copilot:X.Y.Z` |
+| `README.md`, `docs/SELF-HOSTING.md`, `deploy/compose.yml` | The example image tag `ghcr.io/host39/copilot:X.Y.Z` |
 
-The other `package.json` files stay at `0.0.0` (private workspace packages). Do not change versions inside released changelog entries, migrations, or the examples in `scripts/release.sh` and the upgrade section of `docs/self-hosting.md`, which only illustrate the procedure.
+The other `package.json` files stay at `0.0.0` (private workspace packages). Do not change versions inside released changelog entries, migrations, or the examples in `scripts/release.sh` and the upgrade section of `docs/SELF-HOSTING.md`, which only illustrate the procedure.
 
 ## Steps
 

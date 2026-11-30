@@ -1,4 +1,4 @@
-//! The approval policy (`docs/design/copilot.md`, Tool Execution and Approvals): whether a tool
+//! The approval policy: whether a tool
 //! call runs, asks the user, is refused, or fails. First match wins.
 
 use crate::domains::chat::{ApprovedTool, RunMode, ToolCallPart, TurnContext};

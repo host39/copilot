@@ -1,4 +1,4 @@
-//! OAuth sign-in to tool servers (`docs/design/copilot.md`, Tool Server Sign-In): starting a
+//! OAuth sign-in to tool servers: starting a
 //! sign-in, its callback, the owner's confirmation, signing out, and the access tokens a run
 //! sends, refreshed when they expire or the server answers `401`.
 //!

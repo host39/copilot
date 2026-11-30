@@ -10,7 +10,7 @@ use crate::shared::net::{AddressClass, NetworkScope, classify};
 
 /// A validated `http` or `https` URL that Copilot connects to.
 ///
-/// Rules (`docs/design/copilot.md`, Outbound Requests): `https` for public hosts; `http` only for
+/// Rules: `https` for public hosts; `http` only for
 /// private hosts the connection may reach; no user name or password; no query or fragment (keys
 /// never travel in a URL). A host is private when it is a private or loopback IP literal, or a
 /// name that only resolves locally (`localhost`, a single label such as `ollama`, or a name under

@@ -1,5 +1,5 @@
 //! What every provider request shares: the client choice, credentials, sending, and the mapping
-//! of HTTP failures to human-readable errors (`docs/design/copilot.md`, Adapter Rules).
+//! of HTTP failures to human-readable errors.
 //!
 //! Failures never echo a response body or a resolved address: the client reads a short message
 //! and a stable code, and the log gets the status and the provider's request id.
@@ -12,7 +12,7 @@ use reqwest::header::{HeaderValue, RETRY_AFTER};
 use reqwest::{Client, RequestBuilder, Response, StatusCode};
 
 /// The largest whole body (a model list) and the largest SSE event a provider may send: the
-/// same cap as MCP responses (`docs/design/copilot.md`, Outbound Requests, item 7).
+/// same cap as MCP responses.
 pub(crate) const RESPONSE_MAX_BYTES: usize = MCP_RESPONSE_MAX_BYTES;
 
 /// The headers that name a request in the provider's own logs (`x-request-id` on OpenAI and

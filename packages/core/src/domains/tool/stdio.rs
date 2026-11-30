@@ -1,5 +1,4 @@
-//! stdio tool servers: a program on the API host that speaks MCP over its stdin and stdout
-//! (`docs/design/copilot.md`, stdio Servers).
+//! stdio tool servers: a program on the API host that speaks MCP over its stdin and stdout.
 //!
 //! Only administrators add, change, and run them, and only while `MCP_STDIO_ENABLED` is on; both
 //! are checked when a server is saved and again right before every process starts

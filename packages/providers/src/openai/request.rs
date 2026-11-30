@@ -1,5 +1,4 @@
-//! Chat Completions request bodies (`POST {base}/chat/completions`, streamed), per dialect
-//! (`docs/design/copilot.md`, Adapter Rules).
+//! Chat Completions request bodies (`POST {base}/chat/completions`, streamed), per dialect.
 //!
 //! - The system text goes under the dialect's role, the output limit under its field, and
 //!   `stream_options` where the dialect reports usage that way.

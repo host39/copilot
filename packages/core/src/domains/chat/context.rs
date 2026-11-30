@@ -13,8 +13,7 @@ use crate::shared::ids::{FileId, MessageId, ToolServerId};
 use crate::shared::reasoning::ReasoningLevel;
 use crate::shared::text::text_enum;
 
-/// SHA-256 over the canonical JSON of a turn's request inputs (`docs/design/copilot.md`,
-/// Context Building, step 7).
+/// SHA-256 over the canonical JSON of a turn's request inputs.
 #[derive(Clone, Copy, Eq, Hash, PartialEq)]
 pub struct ContextHash([u8; 32]);
 

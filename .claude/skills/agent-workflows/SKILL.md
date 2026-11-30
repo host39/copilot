@@ -27,7 +27,7 @@ The owner starts long runs and then does other things. Waiting idle for a reply 
 
 The owner may pause the run at any time and resume hours later.
 
-1. Keep a roadmap file with one checkbox per step (for example `docs/design/roadmap.md`) and a "How to Resume" section.
+1. Keep a roadmap file with one checkbox per step (in `docs/` or the plan the owner gave) and a "How to Resume" section.
 2. Every agent commits and pushes after each finished sub-step. Commit subjects use the step id as the scope (`feat(p2.b): ...`) and a `Roadmap-Step:` trailer.
 3. An agent that must stop early pushes a `wip(<step>): ...` commit that says what remains.
 4. Workflows are written so a resumed run skips finished steps (finished agent calls replay from cache; finished work is already on the branch).

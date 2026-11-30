@@ -1,5 +1,4 @@
-//! `/api/oauth/*`: the public end of tool server sign-in (`docs/design/copilot.md`, Tool Server
-//! Sign-In). Neither route needs a session: the browser that comes back from an authorization
+//! `/api/oauth/*`: the public end of tool server sign-in. Neither route needs a session: the browser that comes back from an authorization
 //! server carries none (in the native apps it is the system browser), and authorization servers
 //! fetch the client document themselves.
 //!

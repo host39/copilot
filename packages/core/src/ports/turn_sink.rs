@@ -1,8 +1,8 @@
 //! Live turn events port.
 //!
 //! `apps/api` implements [`TurnSink`] in its run registry: it numbers each event (`seq`), keeps
-//! it in the run's replay buffer, and broadcasts it to attached SSE streams. The port is frozen
-//! from P1.3 on; P3.1 added [`TurnSink::ended`] (with a default, so other sinks need nothing).
+//! it in the run's replay buffer, and broadcasts it to attached SSE streams. The port is frozen;
+//! [`TurnSink::ended`] was added later (with a default, so other sinks need nothing).
 
 use crate::domains::conversation::{TurnEvent, TurnOutcome};
 

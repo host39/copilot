@@ -1,5 +1,4 @@
-//! The context hash: SHA-256 over canonical JSON (`docs/design/copilot.md`, Context Building,
-//! step 7). Canonical means object keys sorted at every level and no insignificant whitespace,
+//! The context hash: SHA-256 over canonical JSON (context building, step 7). Canonical means object keys sorted at every level and no insignificant whitespace,
 //! so the hash never depends on map order or on serde features.
 
 use serde_json::{Value, json};

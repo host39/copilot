@@ -1,5 +1,4 @@
-//! MCP authorization port: the OAuth 2.1 requests a tool server sign-in makes
-//! (`docs/design/copilot.md`, Tool Server Sign-In).
+//! MCP authorization port: the OAuth 2.1 requests a tool server sign-in makes.
 //!
 //! `copilot-mcp` implements [`ToolAuth`] over the hardened outbound clients: discovery (RFC 9728
 //! protected resource metadata, then RFC 8414 or OpenID Connect authorization server metadata),

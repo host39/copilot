@@ -1,4 +1,4 @@
-//! Responses API stream events to `LlmEvent`s (`docs/research/providers.md`, OpenAI Responses).
+//! Responses API stream events to `LlmEvent`s.
 //!
 //! Every event's data names its `type` (OpenAI also sends it as the SSE event name; the decoder
 //! reads the data, so servers that send data-only events work too). Events of one answer:

@@ -1,5 +1,4 @@
-//! Tenant isolation keys, `CHECK` constraints, and column defaults (docs/design/copilot.md,
-//! Data Model).
+//! Tenant isolation keys, `CHECK` constraints, and column defaults.
 
 use copilot_database::DbPool;
 use uuid::Uuid;

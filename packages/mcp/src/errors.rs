@@ -1,5 +1,4 @@
-//! Readable failures of tool server requests (`docs/design/copilot.md`, Outbound Requests and
-//! Tool Execution and Approvals).
+//! Readable failures of tool server requests.
 //!
 //! A failure never echoes a response body, an address, or a credential to the client: the log
 //! gets the server id, a short failure kind, and the HTTP status, and the client a message and a

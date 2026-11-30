@@ -1,6 +1,6 @@
 //! [`McpAuth`], the `ToolAuth` adapter: the OAuth requests of a tool server sign-in (MCP
 //! authorization, revision `2026-07-28`), hand-written on the hardened clients rather than
-//! through rmcp's `auth` feature (`docs/design/tracks/p7-2.md`, Decisions).
+//! through rmcp's `auth` feature.
 //!
 //! Rules:
 //!

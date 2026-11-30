@@ -1,7 +1,6 @@
 //! `/api/chats`: chats, messages, turns (server-sent `ChatStreamEvent`s), approvals, and read
-//! state (`ChatService`, `ChatEngine`, `RunRegistry`). The walking skeleton (P1.9) wrote
-//! `create`, `get`, `messages`, and `send`, roadmap step P2.A the other non-streaming handlers,
-//! and P3.1 regenerate, retry, decisions, reattaching (`stream`), and stop. Attachments are in
+//! state (`ChatService`, `ChatEngine`, `RunRegistry`). Besides the non-streaming handlers it
+//! covers regenerate, retry, decisions, reattaching (`stream`), and stop. Attachments are in
 //! `routes::files`. Deleting a chat stops its live run first, so no run writes into a chat that
 //! is gone.
 //!

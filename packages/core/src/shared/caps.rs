@@ -1,4 +1,4 @@
-//! Response size caps of the outbound adapters (`docs/design/copilot.md`, Outbound Requests).
+//! Response size caps of the outbound adapters.
 //!
 //! reqwest has no body limit of its own, so the provider adapter reads responses through these:
 //! [`read_capped`] for whole bodies (model lists, error bodies) and [`cap_events`] for SSE

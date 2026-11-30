@@ -1,5 +1,5 @@
-// The `copilot://` link that hands a tool server sign-in back to the Linux and Android apps
-// (docs/design/copilot.md, "Tool Server Sign-In"). A native app starts a sign-in with a random
+// The `copilot://` link that hands a tool server sign-in back to the Linux and Android apps.
+// A native app starts a sign-in with a random
 // link state and remembers it here (pending, 20 minutes). The page the browser returns to offers
 // `copilot://oauth/done?server=<id>&state=<link state>#<code>`; the app sends the code only for a
 // link that matches a sign-in it is waiting for, once, with its owner's own session. The typed

@@ -176,8 +176,7 @@ impl FromStr for OpenAiApi {
     }
 }
 
-/// How the provider adapter shapes requests. It comes from the kind and preset (no stored JSON);
-/// see Adapter Rules in `docs/design/copilot.md`.
+/// How the provider adapter shapes requests. It comes from the kind and preset (no stored JSON).
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum Dialect {
     /// The Messages API (`anthropic` kind, any preset).

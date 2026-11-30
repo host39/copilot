@@ -1,7 +1,7 @@
 //! The Anthropic adapter against a wiremock provider, through the hardened outbound clients the
 //! composition root injects (`copilot_security::clients(Purpose::Providers)`). The mock listens
 //! on loopback over plain `http`, which only a private-scope connection may reach. Event shapes
-//! follow the Messages API streaming reference (`docs/research/providers.md`, Anthropic).
+//! follow the Messages API streaming reference.
 
 use bytes::Bytes;
 use copilot_core::{

@@ -1,5 +1,4 @@
-//! `ChatEngine::run`: a prepared turn, round by round (`docs/design/copilot.md`, Turn Lifecycle
-//! steps 3 to 5, Tool Execution and Approvals, Ending a Turn).
+//! `ChatEngine::run`: a prepared turn, round by round.
 //!
 //! Each round streams one answer, saves it as one assistant message, and, when it called tools,
 //! resolves every call and saves one `tool` message with the results in call order. A round that

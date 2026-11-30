@@ -1,5 +1,4 @@
-//! The versioned JSON records of the `jsonb` columns (`docs/design/copilot.md`, Stored JSON
-//! Shapes). Repositories map them to and from `copilot-core` entities; nothing outside this crate
+//! The versioned JSON records of the `jsonb` columns. Repositories map them to and from `copilot-core` entities; nothing outside this crate
 //! sees them.
 //!
 //! Every record carries `"v": 1`; tagged records (message parts, result content) also carry

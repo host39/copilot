@@ -1,9 +1,9 @@
 //! The Anthropic adapter: the Messages API (`POST {base}/v1/messages`, named SSE events) and the
 //! model list (`GET {base}/v1/models`). Every connection of the `anthropic` kind uses it, the
-//! `anthropic` preset and `custom` gateways alike (Adapter Rules in `docs/design/copilot.md`).
+//! `anthropic` preset and `custom` gateways alike.
 //!
 //! Every request sends `anthropic-version` (`copilot_core::ANTHROPIC_VERSION`, the current API
-//! version per `docs/research/providers.md`) and the key in `x-api-key` only. A base URL that
+//! version) and the key in `x-api-key` only. A base URL that
 //! already ends in `/v1` is not given a second one.
 
 mod decode;

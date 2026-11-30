@@ -1,8 +1,7 @@
 //! Domain layer: entities, services, repository ports, and shared errors.
 //!
 //! Business domains live under `src/domains/<name>/` and are re-exported here. See
-//! `docs/adr/001-domain-driven-design.md` for the layout and `docs/design/copilot.md` (Domain
-//! Model) for the rules.
+//! `docs/adr/001-domain-driven-design.md` for the layout and the rules.
 //!
 //! This crate must not depend on HTTP, database, crypto, logging, or identity implementations.
 //! Callers arrive as an [`Actor`] that `apps/api` builds from rsauth's user.

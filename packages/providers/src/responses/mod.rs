@@ -2,8 +2,7 @@
 //! for `openai` connections whose API is Responses (`copilot_core::OpenAiApi`; the `openai`
 //! preset by default, the `custom` preset by choice). The model list stays Chat Completions'
 //! `GET {base}/models` (`crate::openai`), and so do the key (`Authorization: Bearer`) and the
-//! base URL. See `docs/research/providers.md` (OpenAI Responses) and Adapter Rules in
-//! `docs/design/copilot.md`.
+//! base URL.
 
 mod decode;
 mod replay;
