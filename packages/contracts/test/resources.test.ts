@@ -50,6 +50,8 @@ describe("responses", () => {
         baseUrl: "https://openrouter.ai/api/v1",
         enabled: true,
         key: "unreadable",
+        headerNames: ["CF-Access-Client-Id"],
+        headers: "set",
         createdAt: AT,
         updatedAt: AT_NANOS,
         usage: { chats: 3, projects: 1, schedules: 0 },
@@ -58,6 +60,23 @@ describe("responses", () => {
     expect(data.key).toBe("unreadable");
     expect(data.api).toBe("chat_completions");
     expect(data.usage.chats).toBe(3);
+    expect(data.headerNames).toEqual(["CF-Access-Client-Id"]);
+  });
+
+  test("provider headers are optional in requests and named in responses", () => {
+    expect(
+      createProviderRequestSchema.parse({ kind: "openai", preset: "custom", name: "G" }).headers
+    ).toBeUndefined();
+    expect(
+      createProviderRequestSchema.parse({
+        kind: "openai",
+        preset: "custom",
+        name: "G",
+        headers: { "CF-Access-Client-Id": "id" },
+      }).headers
+    ).toEqual({ "CF-Access-Client-Id": "id" });
+    expect(updateProviderRequestSchema.parse({ headers: {} }).headers).toEqual({});
+    expect(() => updateProviderRequestSchema.parse({ headers: { "X-Team": 1 } })).toThrow();
   });
 
   test("an OpenAI connection names its API; an Anthropic one has none", () => {

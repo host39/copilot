@@ -40,6 +40,7 @@ import { text } from "@web/forms";
 import { useSubmit } from "@web/hooks/useSubmit";
 import path from "@web/routes/path";
 import { ago } from "@web/routes/settings/format";
+import type { HeaderRow } from "@web/routes/settings/headers";
 import {
   confirmOnce,
   type LinkedState,
@@ -53,7 +54,6 @@ import {
   clientSchema,
   confirmSchema,
   credentialsSchema,
-  type HeaderRow,
   settingsSchema,
 } from "@web/routes/settings/tool-server/forms";
 import {

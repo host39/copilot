@@ -1,8 +1,10 @@
-// Provider connections (`/providers`) and their models. Keys only go in: answers say whether one
-// is stored (`key`), never what it is.
+// Provider connections (`/providers`) and their models. Keys and custom header values only go in:
+// answers say whether they are stored (`key`, `headers`) and name the headers, never what they are.
 
 import {
   type CreateProviderRequest,
+  type DetectApiResponse,
+  detectApiBodySchema,
   type ModelResponse,
   modelListBodySchema,
   type ProviderDetailsResponse,
@@ -37,7 +39,8 @@ export async function createProvider(body: CreateProviderRequest): Promise<Provi
 
 /**
  * `PATCH /providers/{id}`: changes only the fields `body` carries. A blank `apiKey` removes the
- * stored key; a base URL on another origin drops it unless `apiKey` sets a new one.
+ * stored key, and `headers` replaces every custom header (`{}` removes them); a base URL on
+ * another origin drops both unless the body sets new ones.
  */
 export async function updateProvider(
   providerId: string,
@@ -59,6 +62,16 @@ export async function deleteProvider(providerId: string): Promise<void> {
 export async function refreshProvider(providerId: string): Promise<RefreshResponse> {
   return (await apiFetch(API.providerRefresh(providerId), refreshBodySchema, { method: "POST" }))
     .data;
+}
+
+/**
+ * `POST /providers/{id}/detect-api`: asks an own OpenAI-compatible server again whether it has the
+ * Responses API and stores the answer (Chat Completions when the answer does not tell).
+ */
+export async function detectProviderApi(providerId: string): Promise<DetectApiResponse> {
+  return (
+    await apiFetch(API.providerDetectApi(providerId), detectApiBodySchema, { method: "POST" })
+  ).data;
 }
 
 /** `GET /providers/{id}/models`: every known model of the connection, enabled or not. */

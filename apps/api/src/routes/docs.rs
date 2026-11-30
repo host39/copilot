@@ -139,6 +139,7 @@ mod tests {
             "/api/admin/users",
             "/api/settings",
             "/api/providers/{id}/refresh",
+            "/api/providers/{id}/detect-api",
             "/api/models",
             "/api/projects/{id}/files",
             "/api/files/{id}/content",
@@ -184,7 +185,7 @@ mod tests {
             }
         }
         // The routes of the spec's HTTP API table; adding one is an interface change.
-        assert_eq!(checked, 58, "every Copilot route of the spec");
+        assert_eq!(checked, 59, "every Copilot route of the spec");
     }
 
     #[tokio::test]

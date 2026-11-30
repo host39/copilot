@@ -31,6 +31,7 @@ fn target(server: &MockServer, preset: Preset) -> ModelTarget {
             base_url: BaseUrl::parse(&format!("{}/v1", server.uri()), NetworkScope::Private)
                 .expect("a loopback URL"),
             api_key: Some(Secret::new("sk-test")),
+            headers: Vec::new(),
             network: NetworkScope::Private,
         },
         remote_id: "gpt-test".to_owned(),

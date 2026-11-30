@@ -65,7 +65,7 @@ The compose file fixes `ENVIRONMENT=production` (JSON logs) and `DB_SSL=false` (
 
 | Secret | Used by | If it is lost or changed |
 | --- | --- | --- |
-| `SECRET_KEY` | The server: seals provider API keys and tool server headers (AES-256-GCM) | Every stored key becomes unreadable; the app shows "Key must be re-entered" on each provider and tool server, and nothing else is lost. There is no key rotation: keep this value with your backups |
+| `SECRET_KEY` | The server: seals provider API keys and headers, and tool server headers (AES-256-GCM) | Every stored key becomes unreadable; the app shows "Key must be re-entered" on each provider and tool server, and nothing else is lost. There is no key rotation: keep this value with your backups |
 | `DB_PASSWORD` | Postgres and `migrate`: the database owner, which owns the schema | Postgres sets it only when it creates the volume. To change it later, run `ALTER ROLE copilot PASSWORD '...'` in `psql` first, then update `deploy/.env` |
 | `DB_SERVER_PASSWORD` | The server's role `copilot_server`: reads and writes rows only (no DDL, no superuser, no roles) | `migrate` sets the role's password on every `up`, so changing it in `deploy/.env` and running `up -d` rotates it |
 | `AUTH_SETUP_TOKEN` | The first registration only | Irrelevant once an account exists |
@@ -359,7 +359,7 @@ Stopping lets answers being written finish or save what they have (the compose f
 
 ## Backups
 
-One `pg_dump` of the `copilot` database is the whole backup, because file bytes live in Postgres. Keep `SECRET_KEY` with it, or the stored provider keys and tool server headers cannot be read after a restore. A dump is consistent without stopping the server.
+One `pg_dump` of the `copilot` database is the whole backup, because file bytes live in Postgres. Keep `SECRET_KEY` with it, or the stored provider keys and headers and tool server headers cannot be read after a restore. A dump is consistent without stopping the server.
 
 [`deploy/backup.sh`](../deploy/backup.sh) writes one dump (`copilot-<UTC time>.dump`, readable by its owner only) into `backups/` next to `deploy/`, or into the directory you pass, checks it with `pg_restore --list` before keeping it, and deletes dumps older than `BACKUP_KEEP_DAYS` (14) days, never the newest one:
 

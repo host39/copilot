@@ -20,6 +20,9 @@
 //! - Send every request through the client that `copilot_core::Outbound::pick` returns for the
 //!   target's base URL and network scope, from the `Outbound<reqwest::Client>` the composition
 //!   root injects (built by `copilot-security`). Never build a client here.
+//! - Add the connection's custom headers to every request (`http::send` does; the Responses API
+//!   probe calls `http::custom`), marked sensitive, and never one whose name the adapter sets
+//!   itself (`copilot_core::ProviderHeaders::reserved`).
 //! - Cap the size of each SSE event (`copilot_core::cap_events`) and of each whole body
 //!   (`copilot_core::read_capped`); `sse-stream` does not bound an event in progress.
 //! - Log a request the outbound policy refused (`copilot_core::Blocked::find`) as

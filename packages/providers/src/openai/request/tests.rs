@@ -18,6 +18,7 @@ fn target(preset: Preset) -> ModelTarget {
             base_url: BaseUrl::parse("https://api.example.com/v1", NetworkScope::Public)
                 .expect("valid"),
             api_key: None,
+            headers: Vec::new(),
             network: NetworkScope::Public,
         },
         remote_id: "model-1".to_owned(),

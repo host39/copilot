@@ -1,5 +1,6 @@
-//! What every provider request shares: the client choice, credentials, sending, and the mapping
-//! of HTTP failures to human-readable errors (`docs/design/copilot.md`, Adapter Rules).
+//! What every provider request shares: the client choice, credentials, the connection's custom
+//! headers, sending, and the mapping of HTTP failures to human-readable errors
+//! (`docs/design/copilot.md`, Adapter Rules).
 //!
 //! Failures never echo a response body or a resolved address: the client reads a short message
 //! and a stable code, and the log gets the status and the provider's request id.
@@ -7,8 +8,10 @@
 use std::error::Error;
 
 use copilot_core::shared::constants::MCP_RESPONSE_MAX_BYTES;
-use copilot_core::{Blocked, DomainError, DomainResult, Outbound, ProviderTarget, read_capped};
-use reqwest::header::{HeaderValue, RETRY_AFTER};
+use copilot_core::{
+    Blocked, DomainError, DomainResult, Outbound, ProviderHeaders, ProviderTarget, read_capped,
+};
+use reqwest::header::{HeaderName, HeaderValue, RETRY_AFTER};
 use reqwest::{Client, RequestBuilder, Response, StatusCode};
 
 /// The largest whole body (a model list) and the largest SSE event a provider may send: the
@@ -29,6 +32,7 @@ pub(crate) const PROVIDER_TIMEOUT: &str = "PROVIDER_TIMEOUT";
 pub(crate) const PROVIDER_FAILED: &str = "PROVIDER_FAILED";
 pub(crate) const PROVIDER_BAD_RESPONSE: &str = "PROVIDER_BAD_RESPONSE";
 pub(crate) const PROVIDER_KEY_INVALID: &str = "PROVIDER_KEY_INVALID";
+pub(crate) const PROVIDER_HEADER_INVALID: &str = "PROVIDER_HEADER_INVALID";
 
 /// The outbound client for `target`: the scope and scheme pick one of the three, and an
 /// IP-literal host must pass the address policy before anything is sent.
@@ -82,13 +86,38 @@ fn key_header(
     Ok(Some(header))
 }
 
-/// Sends `request` and returns a successful response; connection failures and error statuses
-/// become human-readable errors (logged without the URL).
+/// Adds the connection's custom headers to `request`, values marked sensitive. A name the adapter
+/// sets itself is skipped (core refuses those when they are saved), so a custom header never
+/// replaces the key or a protocol header.
+pub(crate) fn custom(
+    target: &ProviderTarget,
+    mut request: RequestBuilder,
+) -> DomainResult<RequestBuilder> {
+    for (name, value) in &target.headers {
+        if ProviderHeaders::reserved(name) {
+            continue;
+        }
+        let invalid = || {
+            DomainError::upstream(
+                "A custom header of this connection cannot be sent. Enter it again in the provider settings.",
+                PROVIDER_HEADER_INVALID,
+            )
+        };
+        let name = HeaderName::from_bytes(name.as_bytes()).map_err(|_| invalid())?;
+        let mut value = HeaderValue::from_bytes(value.expose()).map_err(|_| invalid())?;
+        value.set_sensitive(true);
+        request = request.header(name, value);
+    }
+    Ok(request)
+}
+
+/// Sends `request` with the connection's custom headers and returns a successful response;
+/// connection failures and error statuses become human-readable errors (logged without the URL).
 pub(crate) async fn send(
     target: &ProviderTarget,
     request: RequestBuilder,
 ) -> DomainResult<Response> {
-    let response = request
+    let response = custom(target, request)?
         .send()
         .await
         .map_err(|error| failed(target, error))?;
@@ -177,7 +206,7 @@ pub(crate) fn blocked_error() -> DomainError {
 
 /// A request that never got a response: refused by the outbound policy, unreachable, or too
 /// slow to connect or to answer.
-fn failed(target: &ProviderTarget, error: reqwest::Error) -> DomainError {
+pub(crate) fn failed(target: &ProviderTarget, error: reqwest::Error) -> DomainError {
     let error = error.without_url();
     if let Some(blocked) = Blocked::find(&error as &(dyn Error + 'static)) {
         tracing::warn!(
@@ -231,7 +260,69 @@ mod tests {
             base_url: BaseUrl::parse("https://api.example.com/v1", NetworkScope::Public)
                 .expect("valid"),
             api_key: key.map(Secret::new),
+            headers: Vec::new(),
             network: NetworkScope::Public,
+        }
+    }
+
+    fn with_headers(pairs: &[(&str, &str)]) -> ProviderTarget {
+        ProviderTarget {
+            headers: pairs
+                .iter()
+                .map(|(name, value)| ((*name).to_owned(), Secret::new(*value)))
+                .collect(),
+            ..target(Some("sk-test"))
+        }
+    }
+
+    fn built(target: &ProviderTarget) -> DomainResult<reqwest::Request> {
+        let clients =
+            copilot_security::clients(copilot_security::Purpose::Providers).expect("clients build");
+        let request = client(&clients, target)
+            .expect("a public https client")
+            .get("https://api.example.com/v1/models");
+        Ok(custom(target, request)?.build().expect("a request"))
+    }
+
+    #[test]
+    fn adds_custom_headers_as_sensitive_values() {
+        let request = built(&with_headers(&[
+            ("CF-Access-Client-Id", "id.access"),
+            ("CF-Access-Client-Secret", "s3cret"),
+        ]))
+        .expect("valid headers");
+        let secret = request
+            .headers()
+            .get("cf-access-client-secret")
+            .expect("sent");
+        assert_eq!(secret.to_str().expect("ascii"), "s3cret");
+        assert!(secret.is_sensitive());
+        assert_eq!(
+            request.headers()["cf-access-client-id"]
+                .to_str()
+                .expect("ascii"),
+            "id.access"
+        );
+    }
+
+    #[test]
+    fn never_sends_a_custom_header_the_adapter_sets() {
+        let request = built(&with_headers(&[
+            ("Authorization", "Bearer stolen"),
+            ("X-Api-Key", "other"),
+            ("Host", "evil.example.com"),
+            ("X-Team", "core"),
+        ]))
+        .expect("valid headers");
+        assert_eq!(request.headers().len(), 1, "{:?}", request.headers());
+        assert!(request.headers().contains_key("x-team"));
+    }
+
+    #[test]
+    fn refuses_a_header_that_cannot_be_sent() {
+        for pairs in [[("X Bad", "v")], [("X-Team", "a\nb")]] {
+            let error = built(&with_headers(&pairs)).expect_err("invalid");
+            assert_eq!(error.code(), PROVIDER_HEADER_INVALID);
         }
     }
 

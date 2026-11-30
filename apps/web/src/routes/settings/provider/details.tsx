@@ -4,6 +4,7 @@ import { describeError } from "@web/api/errors";
 import { keys } from "@web/api/routes/keys";
 import {
   deleteProvider,
+  detectProviderApi,
   fetchProvider,
   fetchProviderModels,
   refreshProvider,
@@ -17,6 +18,7 @@ import { FormNotice } from "@web/components/Form/FormNotice";
 import { Switch } from "@web/components/Form/Switch";
 import { TextField } from "@web/components/Form/TextField";
 import { ApiPicker, apiLabel } from "@web/components/Settings/ApiPicker";
+import { HeaderRows } from "@web/components/Settings/HeaderRows";
 import { ModelRow } from "@web/components/Settings/ModelRow";
 import { QueryState } from "@web/components/Settings/QueryState";
 import { Section } from "@web/components/Settings/Section";
@@ -24,9 +26,22 @@ import { SettingsPage } from "@web/components/Settings/SettingsPage";
 import { text } from "@web/forms";
 import { useSubmit } from "@web/hooks/useSubmit";
 import path from "@web/routes/path";
-import { choosesApi, connectionSchema, dropsKey } from "@web/routes/settings/provider/connection";
+import type { HeaderRow } from "@web/routes/settings/headers";
+import {
+  choosesApi,
+  connectionSchema,
+  detectsApi,
+  dropsHeaders,
+  dropsKey,
+  headersSchema,
+} from "@web/routes/settings/provider/connection";
 import { filterModels, type Show, usageText } from "@web/routes/settings/provider/models";
-import { type ConnectState, choice, refreshSummary } from "@web/routes/settings/providers/presets";
+import {
+  type ConnectState,
+  HEADERS_HINT,
+  presetLabel,
+  refreshSummary,
+} from "@web/routes/settings/providers/presets";
 import { useState } from "react";
 import { LuRefreshCw, LuSearch } from "react-icons/lu";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -79,7 +94,12 @@ function Connection({ provider }: { provider: ProviderResponse }) {
     async (body) => {
       if (Object.keys(body).length === 0) return { saved: provider, dropped: false };
       const saved = await updateProvider(provider.id, body);
-      return { saved, dropped: dropsKey(provider, body), switched: body.api !== undefined };
+      return {
+        saved,
+        dropped: dropsKey(provider, body),
+        droppedHeaders: dropsHeaders(provider, body),
+        switched: body.api !== undefined,
+      };
     },
     (result) => {
       store(result.saved);
@@ -87,6 +107,11 @@ function Connection({ provider }: { provider: ProviderResponse }) {
       if (result.dropped) {
         notes.push(
           "The key was removed because the address moved to another server: enter it again."
+        );
+      }
+      if (result.droppedHeaders) {
+        notes.push(
+          "The custom headers were removed because the address moved to another server: enter them again."
         );
       }
       if (result.switched && result.saved.api) {
@@ -109,6 +134,19 @@ function Connection({ provider }: { provider: ProviderResponse }) {
       setNotice("The key was removed.");
     },
   });
+  const detect = useMutation({
+    mutationFn: () => detectProviderApi(provider.id),
+    onMutate: () => setNotice(undefined),
+    onSuccess: (result) => {
+      store(result);
+      const api = apiLabel(result.api ?? "chat_completions");
+      setNotice(
+        result.detected
+          ? `Detected: answers use ${api}.`
+          : `Copilot could not tell which API the server has, so answers use ${api}. Check the address, key, and headers, then detect again.`
+      );
+    },
+  });
   const enabled = enable.isPending ? (enable.variables ?? provider.enabled) : provider.enabled;
 
   return (
@@ -116,7 +154,7 @@ function Connection({ provider }: { provider: ProviderResponse }) {
       title="Connection"
       description={
         <span className="flex flex-wrap items-center gap-2">
-          {choice(provider.kind, provider.preset).label}
+          {presetLabel(provider.kind, provider.preset)}
           {provider.api ? <Badge>{apiLabel(provider.api)}</Badge> : null}
           <KeyBadge provider={provider} />
         </span>
@@ -165,7 +203,7 @@ function Connection({ provider }: { provider: ProviderResponse }) {
             autoCapitalize="none"
             spellCheck={false}
             defaultValue={provider.baseUrl}
-            hint="Moving to another host removes the stored key unless you enter a new one."
+            hint="Moving to another host removes the stored key and custom headers unless you enter new ones."
             error={form.errors.baseUrl}
           />
           <TextField
@@ -178,7 +216,29 @@ function Connection({ provider }: { provider: ProviderResponse }) {
             hint="Stored encrypted on your server. It is never shown again."
             error={form.errors.apiKey}
           />
-          {choosesApi(provider) && provider.api ? <ApiPicker defaultValue={provider.api} /> : null}
+          {choosesApi(provider) && provider.api ? (
+            <details className="rounded-xl border border-line">
+              <summary className="cursor-pointer px-4 py-3 text-sm font-medium">Advanced</summary>
+              <div className="space-y-4 border-t border-line p-4">
+                <ApiPicker defaultValue={provider.api} />
+                {detectsApi(provider) ? (
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-sm text-muted">
+                      Copilot asked the server which API it has when you added it.
+                    </p>
+                    <Button
+                      variant="secondary"
+                      busy={detect.isPending}
+                      onClick={() => detect.mutate()}
+                    >
+                      Detect again
+                    </Button>
+                  </div>
+                ) : null}
+                <FormAlert>{detect.error ? describeError(detect.error).message : null}</FormAlert>
+              </div>
+            </details>
+          ) : null}
           <div className="flex flex-wrap justify-end gap-2">
             {provider.key === "missing" ? null : (
               <Button variant="secondary" onClick={() => setRemoving(true)}>
@@ -204,6 +264,103 @@ function Connection({ provider }: { provider: ProviderResponse }) {
         }}
       >
         <p>Chats with this provider's models fail until you enter a key again.</p>
+      </ConfirmDialog>
+    </Section>
+  );
+}
+
+function HeadersBadge({ provider }: { provider: ProviderResponse }) {
+  switch (provider.headers) {
+    case "set":
+      return <Badge tone="ok">Stored</Badge>;
+    case "unreadable":
+      return <Badge tone="danger">Unreadable: enter them again</Badge>;
+    default:
+      return null;
+  }
+}
+
+/**
+ * The custom headers every request carries. Their values are never shown, so saving replaces
+ * them all: the hint names the stored headers, and removing them is a separate action.
+ */
+function CustomHeaders({ provider }: { provider: ProviderResponse }) {
+  const store = useStore(provider.id);
+  const [rows, setRows] = useState<HeaderRow[]>([]);
+  const [notice, setNotice] = useState<string>();
+  const [removing, setRemoving] = useState(false);
+  const [round, setRound] = useState(0);
+  const stored = provider.headers !== "missing";
+  const form = useSubmit(
+    headersSchema,
+    (body) => updateProvider(provider.id, body),
+    (saved) => {
+      store(saved);
+      setRows([]);
+      setRound((value) => value + 1);
+      setNotice(stored ? "Headers replaced." : "Headers saved.");
+    }
+  );
+  const remove = useMutation({
+    mutationFn: () => updateProvider(provider.id, { headers: {} }),
+    onSuccess: (saved) => {
+      store(saved);
+      setRemoving(false);
+      setNotice("Headers removed.");
+    },
+  });
+  const hint =
+    provider.headerNames.length > 0
+      ? `Stored: ${provider.headerNames.join(", ")}. Values are never shown, so saving replaces every stored header: enter all the headers this provider needs, including the ones you keep. Leave this empty to keep them.`
+      : HEADERS_HINT;
+
+  return (
+    <Section
+      title="Custom Headers"
+      description={
+        <span className="flex flex-wrap items-center gap-2">
+          Extra headers sent with every request, stored encrypted.
+          <HeadersBadge provider={provider} />
+        </span>
+      }
+    >
+      <form
+        key={round}
+        noValidate
+        className="space-y-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          setNotice(undefined);
+          void form.submit({ rows });
+        }}
+      >
+        <FormAlert>{form.alert}</FormAlert>
+        <FormNotice>{notice}</FormNotice>
+        <HeaderRows rows={rows} onChange={setRows} error={form.errors.headers} hint={hint} />
+        <div className="flex flex-wrap justify-end gap-2">
+          {stored ? (
+            <Button variant="secondary" onClick={() => setRemoving(true)}>
+              Remove headers
+            </Button>
+          ) : null}
+          <Button type="submit" busy={form.busy} disabled={form.wait > 0}>
+            {stored ? "Replace headers" : "Save headers"}
+          </Button>
+        </div>
+      </form>
+      <ConfirmDialog
+        open={removing}
+        title="Remove the custom headers?"
+        confirm="Remove headers"
+        busy={remove.isPending}
+        error={remove.error ? describeError(remove.error).message : undefined}
+        onConfirm={() => remove.mutate()}
+        onCancel={() => {
+          setRemoving(false);
+          remove.reset();
+        }}
+      >
+        <p>Every custom header is deleted. A server that needs them refuses this connection.</p>
       </ConfirmDialog>
     </Section>
   );
@@ -383,6 +540,7 @@ export function ProviderDetails({ id }: { id: string }) {
         {provider ? (
           <>
             <Connection provider={provider} />
+            <CustomHeaders provider={provider} />
             <Models provider={provider} state={state} />
             <Remove provider={provider} reload={() => void details.refetch()} />
           </>

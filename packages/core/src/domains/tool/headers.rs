@@ -2,9 +2,8 @@
 
 use std::collections::BTreeMap;
 
-use serde_json::{Map, Value};
-
 use crate::shared::errors::{DomainError, DomainResult};
+use crate::shared::headers;
 use crate::shared::secret::Secret;
 
 /// Headers the MCP client sets itself, compared in lowercase. Names starting with `mcp-` are
@@ -26,7 +25,7 @@ const AUTHORIZATION: &str = "Authorization";
 /// They are sealed as one JSON object of header name to value (`headers_sealed`), with the
 /// bearer token stored as `Authorization: Bearer <token>`, so the MCP adapter only copies
 /// [`ToolHeaders::entries`] onto each request. A custom `Authorization` header is rejected when
-/// the bearer field is set.
+/// the bearer field is set. Names and values follow `shared::headers::check`.
 #[derive(Clone, Default, Eq, PartialEq)]
 pub struct ToolHeaders {
     entries: BTreeMap<String, String>,
@@ -36,28 +35,16 @@ impl ToolHeaders {
     /// Validates the form input. A blank bearer token means none; header values are trimmed.
     pub fn new(bearer: Option<&str>, custom: &BTreeMap<String, String>) -> DomainResult<Self> {
         let bearer = bearer.map(str::trim).filter(|token| !token.is_empty());
-        let mut entries = BTreeMap::new();
-        let mut seen = Vec::new();
-        for (name, value) in custom {
-            let name = name.trim();
-            check_name(name)?;
-            let lower = name.to_ascii_lowercase();
-            if lower == "authorization" && bearer.is_some() {
-                return Err(DomainError::validation(
-                    "Set either a bearer token or a custom Authorization header, not both.",
-                )
-                .with_field("headers"));
-            }
-            if seen.contains(&lower) {
-                return Err(
-                    DomainError::validation(format!("The {name} header is listed twice."))
-                        .with_field("headers"),
-                );
-            }
-            let value = value.trim();
-            check_value(name, value)?;
-            seen.push(lower);
-            entries.insert(name.to_owned(), value.to_owned());
+        let mut entries = headers::check(custom, reserved)?;
+        if bearer.is_some()
+            && entries
+                .keys()
+                .any(|name| name.eq_ignore_ascii_case(AUTHORIZATION))
+        {
+            return Err(DomainError::validation(
+                "Set either a bearer token or a custom Authorization header, not both.",
+            )
+            .with_field("headers"));
         }
         if let Some(token) = bearer {
             if token
@@ -80,31 +67,12 @@ impl ToolHeaders {
 
     /// The JSON object that gets sealed.
     pub fn to_json(&self) -> Vec<u8> {
-        let object: Map<String, Value> = self
-            .entries
-            .iter()
-            .map(|(name, value)| (name.clone(), Value::String(value.clone())))
-            .collect();
-        serde_json::to_vec(&Value::Object(object)).expect("a string map serializes")
+        headers::to_json(&self.entries)
     }
 
     /// The header pairs of an opened secret, for the MCP adapter.
     pub fn entries(secret: &Secret) -> DomainResult<Vec<(String, String)>> {
-        let invalid = || DomainError::Internal {
-            key: "core.tool-headers.invalid".to_owned(),
-            source: None,
-        };
-        let value: Value = serde_json::from_slice(secret.expose()).map_err(|_| invalid())?;
-        let Value::Object(object) = value else {
-            return Err(invalid());
-        };
-        object
-            .into_iter()
-            .map(|(name, value)| match value {
-                Value::String(text) => Ok((name, text)),
-                _ => Err(invalid()),
-            })
-            .collect()
+        headers::parse(secret)
     }
 }
 
@@ -115,45 +83,9 @@ impl std::fmt::Debug for ToolHeaders {
     }
 }
 
-/// An HTTP token (RFC 9110): letters, digits, and ``!#$%&'*+-.^_`|~``; not a reserved name.
-fn check_name(name: &str) -> DomainResult<()> {
-    let valid = !name.is_empty()
-        && name.chars().all(|character| {
-            character.is_ascii_alphanumeric() || "!#$%&'*+-.^_`|~".contains(character)
-        });
-    if !valid {
-        return Err(DomainError::validation(
-            "Header names may contain only letters, digits, and !#$%&'*+-.^_`|~.",
-        )
-        .with_field("headers"));
-    }
-    let lower = name.to_ascii_lowercase();
-    if RESERVED.contains(&lower.as_str()) || lower.starts_with("mcp-") {
-        return Err(
-            DomainError::validation(format!("The {name} header is set by Copilot."))
-                .with_field("headers"),
-        );
-    }
-    Ok(())
-}
-
-fn check_value(name: &str, value: &str) -> DomainResult<()> {
-    if value.is_empty() {
-        return Err(
-            DomainError::validation(format!("Enter a value for the {name} header."))
-                .with_field("headers"),
-        );
-    }
-    if value
-        .chars()
-        .any(|character| character.is_control() && character != '\t')
-    {
-        return Err(
-            DomainError::validation(format!("The {name} header must be a single line."))
-                .with_field("headers"),
-        );
-    }
-    Ok(())
+/// The MCP client's own headers (`lower` is lowercase).
+fn reserved(lower: &str) -> bool {
+    RESERVED.contains(&lower) || lower.starts_with("mcp-")
 }
 
 #[cfg(test)]

@@ -108,6 +108,8 @@ const provider = {
   baseUrl: "https://api.openai.com/v1",
   enabled: true,
   key: "set",
+  headerNames: [],
+  headers: "missing",
   createdAt: AT,
   updatedAt: AT,
 };

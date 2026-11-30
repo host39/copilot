@@ -112,6 +112,55 @@ async fn connections_round_trip_and_stay_with_their_owner(pool: DbPool) {
 
 #[sqlx::test(migrations = false)]
 #[ignore = "requires Postgres: run make test-db"]
+async fn sealed_headers_are_inserted_replaced_and_cleared(pool: DbPool) {
+    let store = store(pool).await;
+    let owner = user(&store).await;
+    let saved = provider(&store, owner).await;
+    assert_eq!(saved.headers_sealed(), None);
+
+    let with_headers = saved
+        .clone()
+        .with_headers(Some(vec![7, 8, 9]))
+        .touched(at(1));
+    ProviderRepository::update(&store, &with_headers)
+        .await
+        .unwrap();
+    let read = ProviderRepository::get(&store, owner, saved.id())
+        .await
+        .unwrap()
+        .expect("stored");
+    assert_eq!(read.headers_sealed(), Some(&[7, 8, 9][..]));
+    assert_eq!(read.api_key_sealed(), Some(&[1, 2, 3][..]), "the key stays");
+    assert_eq!(read, with_headers);
+
+    let cleared = read.with_headers(None).touched(at(2));
+    ProviderRepository::update(&store, &cleared).await.unwrap();
+    let read = ProviderRepository::list(&store, owner).await.unwrap();
+    assert_eq!(read, vec![cleared]);
+    assert_eq!(read[0].headers_sealed(), None);
+
+    let inserted = provider(&store, owner).await;
+    let fresh = inserted
+        .clone()
+        .with_headers(Some(vec![4]))
+        .with_name("Second")
+        .unwrap();
+    ProviderRepository::delete(&store, owner, inserted.id())
+        .await
+        .unwrap();
+    ProviderRepository::insert(&store, &fresh).await.unwrap();
+    assert_eq!(
+        ProviderRepository::get(&store, owner, fresh.id())
+            .await
+            .unwrap()
+            .and_then(|provider| provider.headers_sealed().map(<[u8]>::to_vec)),
+        Some(vec![4]),
+        "an insert stores them"
+    );
+}
+
+#[sqlx::test(migrations = false)]
+#[ignore = "requires Postgres: run make test-db"]
 async fn a_refresh_adds_updates_and_retires_models(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;

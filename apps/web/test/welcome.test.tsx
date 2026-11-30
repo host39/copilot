@@ -43,6 +43,8 @@ const provider: ProviderResponse = {
   baseUrl: "https://api.openai.com/v1",
   enabled: true,
   key: "set",
+  headerNames: [],
+  headers: "missing",
   createdAt: AT,
   updatedAt: AT,
 };
@@ -181,7 +183,6 @@ describe("the setup steps", () => {
       kind: "openai",
       preset: "openai",
       name: "OpenAI",
-      api: "responses",
     });
   });
 });
@@ -214,22 +215,38 @@ describe("saving the connection", () => {
         preset: "openai",
         name: "OpenAI",
         baseUrl: provider.baseUrl,
-        api: "responses",
       })
     ).toEqual(provider);
     expect(calls).toEqual([]);
   });
 
-  test("switches the saved one to another API", async () => {
-    serve(() => json({ data: { ...provider, api: "chat_completions" } }));
-    await saveConnection(provider, {
-      kind: "openai",
-      preset: "openai",
-      name: "OpenAI",
+  test("an own server's new headers are saved, then its API is detected again", async () => {
+    const own: ProviderResponse = {
+      ...provider,
+      preset: "custom",
       api: "chat_completions",
+      baseUrl: "https://llm.example.com/v1",
+    };
+    serve((call) =>
+      call.url.endsWith("/detect-api")
+        ? json({ data: { ...own, api: "responses", detected: true } })
+        : json({ data: own })
+    );
+    const saved = await saveConnection(own, {
+      kind: "openai",
+      preset: "custom",
+      name: "OpenAI",
+      baseUrl: own.baseUrl,
+      headers: { "CF-Access-Client-Id": "id" },
     });
+    expect(saved.api).toBe("responses");
     expect(calls).toEqual([
-      { url: `/api/providers/${ID}`, method: "PATCH", body: { api: "chat_completions" } },
+      {
+        url: `/api/providers/${ID}`,
+        method: "PATCH",
+        body: { headers: { "CF-Access-Client-Id": "id" } },
+      },
+      { url: `/api/providers/${ID}/detect-api`, method: "POST", body: undefined },
     ]);
   });
 
@@ -309,8 +326,10 @@ describe("the setup screens", () => {
     const html = render(<WelcomePage />, path.welcome);
     expect(html).toContain("Welcome, Ada");
     expect(html).toContain('aria-current="step"');
-    expect(html).toContain("OpenAI-compatible");
+    expect(html).toContain("Use my own server");
+    expect(html).not.toContain("OpenAI-compatible");
     expect(html).toContain('name="apiKey"');
+    expect(html).toContain("Custom headers (optional)");
     expect(html).not.toContain('name="name"');
     expect(html).toContain("Skip for now");
   });

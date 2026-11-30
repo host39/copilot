@@ -1,0 +1,35 @@
+[
+  {
+    "api": "responses",
+    "baseUrl": "https://llm.example.com/v1",
+    "createdAt": "2026-11-26T12:00:00.123456Z",
+    "detected": true,
+    "enabled": true,
+    "headerNames": [
+      "CF-Access-Client-Id",
+      "CF-Access-Client-Secret"
+    ],
+    "headers": "set",
+    "id": "019abf6c-2f6e-7a51-8c3e-000000000001",
+    "key": "set",
+    "kind": "openai",
+    "name": "LiteLLM",
+    "preset": "custom",
+    "updatedAt": "2026-11-26T12:01:00.123456Z"
+  },
+  {
+    "api": "chat_completions",
+    "baseUrl": "https://llm.example.com/v1",
+    "createdAt": "2026-11-26T12:00:00.123456Z",
+    "detected": false,
+    "enabled": true,
+    "headerNames": [],
+    "headers": "unreadable",
+    "id": "019abf6c-2f6e-7a51-8c3e-000000000001",
+    "key": "set",
+    "kind": "openai",
+    "name": "LiteLLM",
+    "preset": "custom",
+    "updatedAt": "2026-11-26T12:01:00.123456Z"
+  }
+]

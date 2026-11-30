@@ -51,4 +51,11 @@ impl LlmGateway for Gateway {
             (ProviderKind::Anthropic, _) => anthropic::stream(&self.clients, target, request).await,
         }
     }
+
+    async fn has_responses(&self, target: &ProviderTarget) -> Option<bool> {
+        match target.kind {
+            ProviderKind::OpenAi => responses::probe(&self.clients, target).await,
+            ProviderKind::Anthropic => Some(false),
+        }
+    }
 }

@@ -744,20 +744,16 @@ impl ChatService {
         Ok(provider)
     }
 
-    /// What the model can do and the adapter's target with the opened key (`SECRET_UNREADABLE`
-    /// when the key no longer opens).
+    /// What the model can do and the adapter's target with the opened key and custom headers
+    /// (`SECRET_UNREADABLE` when either no longer opens).
     fn target(
         &self,
         actor: &Actor,
         model: &Model,
         provider: &Provider,
     ) -> DomainResult<(Capabilities, ModelTarget)> {
-        let api_key = provider
-            .api_key_sealed()
-            .map(|sealed| self.cipher.open(sealed, &provider.key_context()))
-            .transpose()?;
         let target = model.target(
-            provider.target(api_key, self.network.scope(actor)),
+            provider.open(&*self.cipher, self.network.scope(actor))?,
             provider.dialect(),
         );
         Ok((model.effective(provider), target))

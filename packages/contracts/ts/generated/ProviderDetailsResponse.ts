@@ -17,4 +17,13 @@ api: ProviderApi | null, name: string, baseUrl: string, enabled: boolean,
  * Lists report `set` or `missing` without opening the key; `GET /providers/{id}` reports
  * `unreadable` when it was sealed with another `SECRET_KEY`.
  */
-key: KeyState, createdAt: string, updatedAt: string, };
+key: KeyState, 
+/**
+ * The names of the custom headers sent with every request; their values never come out.
+ * Empty when there are none or they no longer open.
+ */
+headerNames: Array<string>, 
+/**
+ * Whether custom headers are stored, like `key`.
+ */
+headers: KeyState, createdAt: string, updatedAt: string, };

@@ -33,6 +33,10 @@ pub const SCHEMA_TABLES: &[TableDoc] = &[
                 name: "api_key_sealed",
                 reason: "Sealed API key.",
             },
+            OmittedColumn {
+                name: "headers_sealed",
+                reason: "Sealed custom request headers.",
+            },
         ],
     },
     TableDoc {

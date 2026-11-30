@@ -18,14 +18,22 @@ assert {
   res.status: eq 200
   res.body.data.id: eq {{providerId}}
   res.body.data.key: eq set
+  res.body.data.headers: eq set
+  res.body.data.headerNames: isArray
   res.body.data.usage.chats: eq 0
   res.body.data.usage.projects: eq 0
   res.body.data.usage.schedules: eq 0
+}
+
+tests {
+  test("the header names come back", function () {
+    expect(res.body.data.headerNames).to.eql(["CF-Access-Client-Id", "CF-Access-Client-Secret"]);
+  });
 }
 
 docs {
   **Endpoint:** `GET /api/providers/{id}`
 
   **This test verifies:** the details carry the usage counts of the delete confirmation and
-  whether the stored key still opens.
+  whether the stored key and custom headers still open.
 }

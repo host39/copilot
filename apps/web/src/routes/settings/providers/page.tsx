@@ -6,7 +6,7 @@ import { Badge } from "@web/components/Badge/Badge";
 import { QueryState } from "@web/components/Settings/QueryState";
 import { SettingsPage } from "@web/components/Settings/SettingsPage";
 import path, { link } from "@web/routes/path";
-import { choice } from "@web/routes/settings/providers/presets";
+import { presetLabel } from "@web/routes/settings/providers/presets";
 import { LuChevronRight, LuPlus } from "react-icons/lu";
 import { Link } from "react-router-dom";
 
@@ -16,7 +16,7 @@ function address(url: string): string {
 }
 
 function Row({ provider }: { provider: ProviderResponse }) {
-  const preset = choice(provider.kind, provider.preset).label;
+  const preset = presetLabel(provider.kind, provider.preset);
   return (
     <li>
       <Link to={link.provider(provider.id)} className="list-row">
@@ -25,6 +25,9 @@ function Row({ provider }: { provider: ProviderResponse }) {
             <span className="break-words">{provider.name}</span>
             {provider.enabled ? null : <Badge>Off</Badge>}
             {provider.key === "unreadable" ? <Badge tone="danger">Key unreadable</Badge> : null}
+            {provider.headers === "unreadable" ? (
+              <Badge tone="danger">Headers unreadable</Badge>
+            ) : null}
           </p>
           <p className="truncate text-sm text-muted">
             {`${preset === provider.name ? "" : `${preset} · `}${address(provider.baseUrl)}`}

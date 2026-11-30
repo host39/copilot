@@ -28,6 +28,7 @@ fn provider(base: &str, preset: Preset, key: Option<&str>) -> ProviderTarget {
         api: None,
         base_url: BaseUrl::parse(base, NetworkScope::Private).expect("a loopback URL"),
         api_key: key.map(Secret::new),
+        headers: Vec::new(),
         network: NetworkScope::Private,
     }
 }

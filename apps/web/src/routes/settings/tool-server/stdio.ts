@@ -5,7 +5,7 @@
 // reviewed.
 
 import type { StdioPatch, StdioProgram, ToolServerResponse } from "@copilot/contracts";
-import type { HeaderRow } from "@web/routes/settings/tool-server/forms";
+import type { HeaderRow } from "@web/routes/settings/headers";
 import { z } from "zod";
 
 /** The server's limits (`STDIO_*` in core's constants). */

@@ -1,0 +1,40 @@
+meta {
+  name: 04-17 Reserved Header Refused
+  type: http
+  seq: 18
+}
+
+post {
+  url: {{baseUrl}}/api/providers
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "kind": "anthropic",
+    "preset": "anthropic",
+    "name": "Bruno Anthropic",
+    "apiKey": "sk-bruno",
+    "headers": { "X-Api-Key": "sk-other" }
+  }
+}
+
+assert {
+  res.status: eq 400
+  res.body.code: eq VALIDATION_ERROR
+  res.body.field: eq headers
+  res.body.error: eq "The X-Api-Key header is set by Copilot."
+}
+
+docs {
+  **Endpoint:** `POST /api/providers`
+
+  **This test verifies:** a custom header may not take a name the adapter sets itself (here the
+  Anthropic key header, compared without case), so it can never replace the connection's key;
+  nothing is created.
+}

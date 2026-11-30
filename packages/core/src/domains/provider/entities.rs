@@ -3,6 +3,7 @@
 use chrono::{DateTime, Utc};
 
 use crate::domains::provider::capabilities::{Capabilities, CapabilityOverrides, Locks};
+use crate::domains::provider::headers::ProviderHeaders;
 use crate::domains::provider::values::{Dialect, OpenAiApi, Preset, ProviderKind};
 use crate::ports::llm_gateway::{ModelTarget, ProviderTarget};
 use crate::ports::secret_cipher::{SECRET_UNREADABLE, SealContext, SecretCipher};
@@ -14,8 +15,8 @@ use crate::shared::net::NetworkScope;
 use crate::shared::secret::Secret;
 use crate::shared::text;
 
-/// A user's connection to a model provider (`providers`). The API key is stored sealed and bound
-/// to this row ([`Provider::key_context`]).
+/// A user's connection to a model provider (`providers`). The API key and the custom headers are
+/// stored sealed and bound to this row ([`Provider::key_context`], [`Provider::headers_context`]).
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Provider {
     id: ProviderId,
@@ -27,6 +28,8 @@ pub struct Provider {
     name: String,
     base_url: BaseUrl,
     api_key_sealed: Option<Vec<u8>>,
+    /// The sealed JSON object of custom headers (`ProviderHeaders`).
+    headers_sealed: Option<Vec<u8>>,
     enabled: bool,
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
@@ -43,6 +46,7 @@ pub struct ProviderParts {
     pub name: String,
     pub base_url: BaseUrl,
     pub api_key_sealed: Option<Vec<u8>>,
+    pub headers_sealed: Option<Vec<u8>>,
     pub enabled: bool,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
@@ -113,6 +117,7 @@ impl Provider {
             name: provider_name(name)?,
             base_url,
             api_key_sealed: None,
+            headers_sealed: None,
             enabled: true,
             created_at: now,
             updated_at: now,
@@ -130,6 +135,7 @@ impl Provider {
             name: parts.name,
             base_url: parts.base_url,
             api_key_sealed: parts.api_key_sealed,
+            headers_sealed: parts.headers_sealed,
             enabled: parts.enabled,
             created_at: parts.created_at,
             updated_at: parts.updated_at,
@@ -174,6 +180,13 @@ impl Provider {
         self
     }
 
+    /// Sets or clears the sealed custom headers. Seal them with [`Provider::headers_context`].
+    #[must_use]
+    pub fn with_headers(mut self, sealed: Option<Vec<u8>>) -> Self {
+        self.headers_sealed = sealed;
+        self
+    }
+
     #[must_use]
     pub fn with_enabled(mut self, enabled: bool) -> Self {
         self.enabled = enabled;
@@ -196,12 +209,25 @@ impl Provider {
         }
     }
 
+    /// The associated data that binds the sealed custom headers to this row.
+    pub fn headers_context(&self) -> SealContext {
+        SealContext {
+            column: "headers_sealed",
+            ..self.key_context()
+        }
+    }
+
     pub fn dialect(&self) -> Dialect {
         Dialect::new(self.kind, self.preset)
     }
 
-    /// The adapter's view of this connection, with the opened key.
-    pub fn target(&self, api_key: Option<Secret>, network: NetworkScope) -> ProviderTarget {
+    /// The adapter's view of this connection, with the opened key and custom headers.
+    pub fn target(
+        &self,
+        api_key: Option<Secret>,
+        headers: Vec<(String, Secret)>,
+        network: NetworkScope,
+    ) -> ProviderTarget {
         ProviderTarget {
             provider_id: self.id,
             kind: self.kind,
@@ -209,8 +235,27 @@ impl Provider {
             api: self.api,
             base_url: self.base_url.clone(),
             api_key,
+            headers,
             network,
         }
+    }
+
+    /// [`Provider::target`] with the key and the custom headers opened by `cipher`. Fails with
+    /// `SECRET_UNREADABLE` when either no longer opens.
+    pub fn open(
+        &self,
+        cipher: &dyn SecretCipher,
+        network: NetworkScope,
+    ) -> DomainResult<ProviderTarget> {
+        let api_key = self
+            .api_key_sealed()
+            .map(|sealed| cipher.open(sealed, &self.key_context()))
+            .transpose()?;
+        let headers = match self.headers_sealed() {
+            Some(sealed) => ProviderHeaders::open(&cipher.open(sealed, &self.headers_context())?)?,
+            None => Vec::new(),
+        };
+        Ok(self.target(api_key, headers, network))
     }
 
     pub fn id(&self) -> ProviderId {
@@ -244,6 +289,10 @@ impl Provider {
 
     pub fn api_key_sealed(&self) -> Option<&[u8]> {
         self.api_key_sealed.as_deref()
+    }
+
+    pub fn headers_sealed(&self) -> Option<&[u8]> {
+        self.headers_sealed.as_deref()
     }
 
     pub fn has_key(&self) -> bool {
@@ -449,8 +498,11 @@ mod tests {
     use chrono::TimeZone;
     use uuid::Uuid;
 
+    use std::collections::BTreeMap;
+
     use super::*;
     use crate::domains::provider::capabilities::Capability;
+    use crate::testing::FakeCipher;
 
     fn now() -> DateTime<Utc> {
         Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap()
@@ -514,7 +566,7 @@ mod tests {
         let chat = openai.with_api(OpenAiApi::ChatCompletions).unwrap();
         assert_eq!(chat.api(), Some(OpenAiApi::ChatCompletions));
         assert_eq!(
-            chat.target(None, NetworkScope::Public).api,
+            chat.target(None, Vec::new(), NetworkScope::Public).api,
             Some(OpenAiApi::ChatCompletions)
         );
 
@@ -582,6 +634,51 @@ mod tests {
         assert_eq!(context.column, "api_key_sealed");
         assert_eq!(context.row_id, provider.id().uuid());
         assert_eq!(context.user_id, owner);
+        let headers = provider.headers_context();
+        assert_eq!(headers.column, "headers_sealed");
+        assert_eq!(headers.row_id, provider.id().uuid());
+        assert_eq!(headers.user_id, owner);
+        assert_ne!(headers.aad(), context.aad(), "a key never opens as headers");
+    }
+
+    #[test]
+    fn opens_the_key_and_the_headers_for_the_adapter() {
+        let cipher = FakeCipher::new();
+        let provider = Provider::create(
+            user(),
+            ProviderKind::OpenAi,
+            Preset::Custom,
+            "Gateway",
+            url("https://gateway.example.com/v1"),
+            now(),
+        )
+        .unwrap();
+        let headers = ProviderHeaders::new(&BTreeMap::from([(
+            "CF-Access-Client-Id".to_owned(),
+            "id".to_owned(),
+        )]))
+        .unwrap();
+        let key = cipher.seal(b"sk-1", &provider.key_context()).unwrap();
+        let sealed = cipher
+            .seal(&headers.to_json(), &provider.headers_context())
+            .unwrap();
+        let provider = provider
+            .with_key(Some(key.clone()))
+            .with_headers(Some(sealed));
+        let target = provider.open(&cipher, NetworkScope::Public).unwrap();
+        assert_eq!(target.api_key, Some(Secret::new("sk-1")));
+        assert_eq!(
+            target.headers,
+            [("CF-Access-Client-Id".to_owned(), Secret::new("id"))]
+        );
+
+        let swapped = provider.clone().with_headers(Some(key));
+        let error = swapped.open(&cipher, NetworkScope::Public).unwrap_err();
+        assert_eq!(error.code(), SECRET_UNREADABLE, "bound to its column");
+        let bare = provider.with_key(None).with_headers(None);
+        let target = bare.open(&cipher, NetworkScope::Public).unwrap();
+        assert_eq!(target.api_key, None);
+        assert!(target.headers.is_empty());
     }
 
     #[test]
@@ -619,7 +716,7 @@ mod tests {
         assert!(model.effective(&provider).tools);
         assert!(!model.is_usable(), "an unavailable model is not usable");
         let target = model.target(
-            provider.target(None, NetworkScope::Public),
+            provider.target(None, Vec::new(), NetworkScope::Public),
             provider.dialect(),
         );
         assert_eq!(target.remote_id, "claude-opus-5-5");

@@ -1,0 +1,29 @@
+meta {
+  name: 04-15 Detect Api Not For Openai Preset
+  type: http
+  seq: 16
+}
+
+post {
+  url: {{baseUrl}}/api/providers/{{openaiProviderId}}/detect-api
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+assert {
+  res.status: eq 400
+  res.body.code: eq VALIDATION_ERROR
+  res.body.field: eq api
+}
+
+docs {
+  **Endpoint:** `POST /api/providers/{id}/detect-api`
+
+  **This test verifies:** Copilot asks only an own OpenAI-compatible server (the `custom` preset)
+  which API it has; the hosted `openai` preset keeps its default and the request is refused with
+  the field `api`.
+}
