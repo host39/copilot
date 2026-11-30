@@ -27,7 +27,7 @@ copilot-security = { path = "packages/security" }
 # enable the features they need (docs/integration.md in rsauth). Pinned by commit until a release
 # tag with the rename is on GitHub; a bump is its own commit (see docs/design/roadmap.md,
 # "How Copilot Pins It").
-rsauth = { git = "https://github.com/host39/rsauth", rev = "e3c9c5aa8935e67cd61f956f915fd8dd2f3d0a7f", default-features = false }
+rsauth = { git = "https://github.com/host39/rsauth", rev = "95eb7417f106c3f157aa94c804902c98bace6475", default-features = false }
 
 # External crates. Versions and features: docs/research/dependencies.md (rmcp: docs/research/mcp.md).
 # Keep aws-lc-rs out of the tree (`cargo tree -i aws-lc-rs` prints nothing): sqlx uses ring, so

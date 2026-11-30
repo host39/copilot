@@ -1964,7 +1964,7 @@ dependencies = [
 [[package]]
 name = "rsauth"
 version = "0.1.0"
-source = "git+https://github.com/host39/rsauth?rev=e3c9c5aa8935e67cd61f956f915fd8dd2f3d0a7f#e3c9c5aa8935e67cd61f956f915fd8dd2f3d0a7f"
+source = "git+https://github.com/host39/rsauth?rev=95eb7417f106c3f157aa94c804902c98bace6475#95eb7417f106c3f157aa94c804902c98bace6475"
 dependencies = [
  "rsauth-axum",
  "rsauth-contracts",
@@ -1980,7 +1980,7 @@ dependencies = [
 [[package]]
 name = "rsauth-axum"
 version = "0.1.0"
-source = "git+https://github.com/host39/rsauth?rev=e3c9c5aa8935e67cd61f956f915fd8dd2f3d0a7f#e3c9c5aa8935e67cd61f956f915fd8dd2f3d0a7f"
+source = "git+https://github.com/host39/rsauth?rev=95eb7417f106c3f157aa94c804902c98bace6475#95eb7417f106c3f157aa94c804902c98bace6475"
 dependencies = [
  "axum",
  "rsauth-contracts",
@@ -1998,7 +1998,7 @@ dependencies = [
 [[package]]
 name = "rsauth-contracts"
 version = "0.1.0"
-source = "git+https://github.com/host39/rsauth?rev=e3c9c5aa8935e67cd61f956f915fd8dd2f3d0a7f#e3c9c5aa8935e67cd61f956f915fd8dd2f3d0a7f"
+source = "git+https://github.com/host39/rsauth?rev=95eb7417f106c3f157aa94c804902c98bace6475#95eb7417f106c3f157aa94c804902c98bace6475"
 dependencies = [
  "chrono",
  "serde",
@@ -2010,7 +2010,7 @@ dependencies = [
 [[package]]
 name = "rsauth-core"
 version = "0.1.0"
-source = "git+https://github.com/host39/rsauth?rev=e3c9c5aa8935e67cd61f956f915fd8dd2f3d0a7f#e3c9c5aa8935e67cd61f956f915fd8dd2f3d0a7f"
+source = "git+https://github.com/host39/rsauth?rev=95eb7417f106c3f157aa94c804902c98bace6475#95eb7417f106c3f157aa94c804902c98bace6475"
 dependencies = [
  "async-trait",
  "chrono",
@@ -2022,7 +2022,7 @@ dependencies = [
 [[package]]
 name = "rsauth-crypto"
 version = "0.1.0"
-source = "git+https://github.com/host39/rsauth?rev=e3c9c5aa8935e67cd61f956f915fd8dd2f3d0a7f#e3c9c5aa8935e67cd61f956f915fd8dd2f3d0a7f"
+source = "git+https://github.com/host39/rsauth?rev=95eb7417f106c3f157aa94c804902c98bace6475#95eb7417f106c3f157aa94c804902c98bace6475"
 dependencies = [
  "argon2",
  "async-trait",
@@ -2036,7 +2036,7 @@ dependencies = [
 [[package]]
 name = "rsauth-postgres"
 version = "0.1.0"
-source = "git+https://github.com/host39/rsauth?rev=e3c9c5aa8935e67cd61f956f915fd8dd2f3d0a7f#e3c9c5aa8935e67cd61f956f915fd8dd2f3d0a7f"
+source = "git+https://github.com/host39/rsauth?rev=95eb7417f106c3f157aa94c804902c98bace6475#95eb7417f106c3f157aa94c804902c98bace6475"
 dependencies = [
  "async-trait",
  "chrono",

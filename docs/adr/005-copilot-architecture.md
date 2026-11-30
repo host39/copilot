@@ -19,7 +19,7 @@ A six-lens review (UX, architecture, security, protocols, footprint, delivery) o
 
 ### Identity Comes From rsauth
 
-- Copilot does not build users, passwords, sessions, roles, user administration, login throttling, or the setup token. It uses rsauth (`host39/rsauth`), the owner's shared authentication library, as a Cargo git dependency pinned by commit: the `v0.1.0` release commit, until that tag is pushed and the pin becomes `tag = "v0.1.0"`.
+- Copilot does not build users, passwords, sessions, roles, user administration, login throttling, or the setup token. It uses rsauth (`host39/rsauth`), the owner's shared authentication library, as a Cargo git dependency pinned by commit until an rsauth release tag that includes the rename (`v0.2.0`; `v0.1.0` shipped as `rustauth`) is on GitHub, when the pin becomes that `tag`.
 - rsauth's router is mounted under `/api` (`/auth/*`, `/admin/users*`), and its guard protects every other `/api` route. Its migrations create the `auth` schema and run before Copilot's; Copilot tables reference `auth.users (id)` with `ON DELETE CASCADE`.
 - `copilot-core` never depends on a rsauth crate. It has its own `UserId` and an `Actor { user_id, is_admin }` value that `apps/api` builds from rsauth's `AuthUser` (`is_admin` means the role `administrator`). `apps/api` maps `AuthError` into `DomainError`.
 - Personal instructions are Copilot data, in a Copilot table `user_settings`.

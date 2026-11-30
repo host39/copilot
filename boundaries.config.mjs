@@ -130,7 +130,7 @@ export default {
     {
       name: "api-rsauth-facade-only",
       severity: "error",
-      comment: "apps/api uses rsauth through its rsauth facade only, never the inner crates",
+      comment: "apps/api uses rsauth through its facade crate only, never the inner crates",
       from: "copilot-api",
       to: RSAUTH.filter((crate) => crate !== "rsauth"),
     },

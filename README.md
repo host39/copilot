@@ -195,7 +195,7 @@ The design is [docs/design/copilot.md](./docs/design/copilot.md); the decisions 
 
 ### Identity (rsauth)
 
-Accounts, sessions, passwords, roles, and user administration come from [rsauth](https://github.com/host39/rsauth) (MIT), a reusable authentication library for axum and Postgres, pinned by commit as a Cargo git dependency. It owns the `auth` schema and its own migrations, which `migrate` applies before Copilot's; Copilot's tables reference `auth.users`. Only `apps/api/src/helpers/auth.rs` names it, and the domain crate never depends on it. Changes Copilot needs go into rsauth as generic features, never as Copilot-specific code.
+Accounts, sessions, passwords, roles, and user administration come from [rsauth](https://github.com/host39/rsauth) (MIT), a reusable authentication library for Rust applications on Postgres (Copilot uses its optional axum adapter), pinned by commit as a Cargo git dependency. It owns the `auth` schema and its own migrations, which `migrate` applies before Copilot's; Copilot's tables reference `auth.users`. Only `apps/api/src/helpers/auth.rs` names it, and the domain crate never depends on it. Changes Copilot needs go into rsauth as generic features, never as Copilot-specific code.
 
 ## Documentation
 
