@@ -1,0 +1,9 @@
+{
+  "name": "@copilot/bruno",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The Bruno CLI for `make test-bruno`, outside the main workspace so `pnpm install` skips its packages",
+  "devDependencies": {
+    "@usebruno/cli": "4.4.0"
+  }
+}

@@ -1,0 +1,6 @@
+# Its own workspace (with its own lockfile), so the root `pnpm install` skips the Bruno CLI.
+# `scripts/tests/test-bruno.sh` installs it on first use.
+
+# protobufjs only prints a notice for @usebruno/cli.
+allowBuilds:
+  protobufjs: false

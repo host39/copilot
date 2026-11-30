@@ -219,11 +219,11 @@ The Copilot image is distroless: it has no shell, package manager, Node.js, or P
 
 ```dockerfile
 # deploy/Dockerfile.mcp
-FROM node:22-bookworm-slim AS tools
+FROM node:26-trixie-slim AS tools
 RUN npm install --global --prefix /opt/mcp @modelcontextprotocol/server-memory \
     && mkdir -p /out/mcp-data
 
-# The Copilot image (Debian 12 glibc, like the stage above, so node runs unchanged).
+# The Copilot image (Debian 13 glibc, like the stage above, so node runs unchanged).
 FROM ghcr.io/host39/copilot:0.1.0
 COPY --from=tools /usr/local/bin/node /usr/local/bin/node
 COPY --from=tools /opt/mcp /opt/mcp

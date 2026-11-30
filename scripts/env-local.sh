@@ -5,7 +5,7 @@
 #   apps/api/.env.sample  -> apps/api/.env.local
 #   apps/web/.env.example -> apps/web/.env.local
 #
-# `make setup`, `scripts/worktree.sh`, and CI run it.
+# `make setup` and CI run it.
 #
 # Usage: bash scripts/env-local.sh
 set -euo pipefail

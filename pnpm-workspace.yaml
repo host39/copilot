@@ -12,8 +12,3 @@ catalog:
   "@types/node": ^26.6.11
   markdownlint-cli: 0.50.1
   typescript: ~7.0.2
-
-# Install scripts: pnpm runs only the ones allowed here and fails on any package not listed.
-# protobufjs only prints a notice for @usebruno/cli.
-allowBuilds:
-  protobufjs: false

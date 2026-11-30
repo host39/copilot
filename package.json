@@ -31,7 +31,6 @@
     "@biomejs/biome": "catalog:",
     "@tsconfig/node26": "catalog:",
     "@types/node": "catalog:",
-    "@usebruno/cli": "^4.4.0",
     "husky": "^9.1.7",
     "lint-staged": "^17.6.3",
     "markdownlint-cli": "catalog:",

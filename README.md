@@ -130,7 +130,7 @@ Download them from the [releases page](https://github.com/host39/copilot/release
 
 ## Development
 
-Prerequisites: Rust stable (`rust-toolchain.toml`; rustup installs it on the first build), Node.js 22 (`.nvmrc`) and pnpm 10, Docker for the local Postgres, and Make. Optional: [`watchexec`](https://github.com/watchexec/watchexec) to restart the API on change, and `jq` plus `psql` for `make smoke`.
+Prerequisites: Rust stable (`rust-toolchain.toml`; rustup installs it on the first build), Node.js 26 (`.nvmrc`) and pnpm 12, Docker for the local Postgres, and Make. Optional: [`watchexec`](https://github.com/watchexec/watchexec) to restart the API on change, and `jq` plus `psql` for `make smoke`.
 
 ```bash
 make setup      # install, create the .env.local files (with a SECRET_KEY), start Postgres, migrate, seed

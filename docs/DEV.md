@@ -8,8 +8,8 @@ How to try Copilot on your own computer, from this checkout. These steps assume 
 | --- | --- | --- |
 | Git | any | With access to `host39/copilot` |
 | Rust | stable | Install [rustup](https://rustup.rs); `rust-toolchain.toml` picks the toolchain on the first build |
-| Node.js | 22 (`.nvmrc`) | For example `nvm install 22` |
-| pnpm | 10 | `corepack enable` (the version comes from `package.json`) |
+| Node.js | 26 (`.nvmrc`) | For example `nvm install 26` |
+| pnpm | 12 | `npm install -g pnpm@12` (pnpm then switches to the exact version in `package.json`) |
 | Docker | with Compose | Runs the local Postgres |
 | Make | any | |
 | `jq`, `psql` | optional | Only for `make smoke`, `make e2e`, and the other test scripts |

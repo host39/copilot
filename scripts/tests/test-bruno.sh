@@ -95,7 +95,14 @@ if [[ -z "$setup_token" && -f "$ENV_FILE" ]]; then
   setup_token="$(bash scripts/with-env.sh "$ENV_FILE" bash -c 'printf "%s" "${AUTH_SETUP_TOKEN:-}"')"
 fi
 
+# The Bruno CLI has its own small workspace and lockfile (scripts/tests/bruno), so the root
+# `pnpm install` never downloads it; install it on first use.
+BRU="$ROOT/scripts/tests/bruno/node_modules/.bin/bru"
+if [[ ! -x "$BRU" ]]; then
+  pnpm --dir scripts/tests/bruno install --frozen-lockfile
+fi
+
 cd apps/api/tests/bruno
-"$ROOT/node_modules/.bin/bru" run --env development \
+"$BRU" run --env development \
   --env-var "baseUrl=$BASE_URL" \
   --env-var "setupToken=$setup_token"
