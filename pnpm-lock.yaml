@@ -236,9 +236,6 @@ importers:
       '@tauri-apps/cli':
         specifier: ^2.12.6
         version: 2.13.0
-      '@tsconfig/node26':
-        specifier: 'catalog:'
-        version: 26.0.2
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.11
@@ -257,9 +254,6 @@ importers:
       '@tauri-apps/cli':
         specifier: ^2.12.6
         version: 2.13.0
-      '@tsconfig/node26':
-        specifier: 'catalog:'
-        version: 26.0.2
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.11
@@ -352,9 +346,6 @@ importers:
       '@rstest/core':
         specifier: 'catalog:'
         version: 0.12.6
-      '@tsconfig/node26':
-        specifier: 'catalog:'
-        version: 26.0.2
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.11
@@ -367,9 +358,6 @@ importers:
       '@playwright/test':
         specifier: 1.65.1
         version: 1.65.1
-      '@tsconfig/node26':
-        specifier: 'catalog:'
-        version: 26.0.2
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.11

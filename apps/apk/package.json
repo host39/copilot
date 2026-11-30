@@ -12,7 +12,6 @@
   "devDependencies": {
     "@rstest/core": "catalog:",
     "@tauri-apps/cli": "^2.12.6",
-    "@tsconfig/node26": "catalog:",
     "@types/node": "catalog:",
     "typescript": "catalog:",
     "yaml": "^2.9.1"
