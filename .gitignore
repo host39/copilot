@@ -44,3 +44,6 @@ __pycache__/
 
 # TypeScript build caches (`tsc -b`)
 *.tsbuildinfo
+
+# Claude Code agent worktrees
+.claude/worktrees/

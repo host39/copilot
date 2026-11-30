@@ -213,6 +213,7 @@ describe("deep links", () => {
   test("the web app builds and reads the links of that scheme, host, and path", () => {
     const appLink = read("../web/src/routes/settings/tool-server/app-link.ts");
     expect(appLink).toContain('export const APP_SCHEME = "copilot";');
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: the line is matched as source text.
     expect(appLink).toContain("const LINK_BASE = `${APP_SCHEME}://oauth/done`;");
   });
 

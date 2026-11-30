@@ -10,7 +10,7 @@
   },
   "devDependencies": {
     "@playwright/test": "1.65.1",
-    "@tsconfig/node22": "catalog:",
+    "@tsconfig/node26": "catalog:",
     "@types/node": "catalog:",
     "typescript": "catalog:"
   }

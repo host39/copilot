@@ -9,10 +9,11 @@
 # rebuild never picks up a new upstream image unseen; Dependabot proposes digest updates.
 
 # Web bundle (Node and pnpm). The client calls the API with relative `/api` URLs.
-FROM node:22-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS web
+FROM node:26-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5 AS web
 WORKDIR /app
-RUN corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.json biome.json ./
+# Node 25 and later ship no corepack: install the pnpm that `packageManager` names.
+RUN npm install -g --no-fund --no-audit "$(node -p 'require("./package.json").packageManager')"
 COPY apps/web/package.json apps/web/
 COPY packages/contracts/package.json packages/contracts/
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
@@ -23,7 +24,7 @@ COPY scripts/compress-web.mjs scripts/
 RUN pnpm --filter @copilot/web build && node scripts/compress-web.mjs apps/web/dist
 
 # Rust binaries (the `dist` profile: release with fat LTO, one codegen unit, and no symbols).
-FROM rust:1-slim-bookworm@sha256:bb875b0f8ce726053e259034848c471840e96bfe591fd52556178ae9a05e6126 AS rust
+FROM rust:1-slim-trixie@sha256:24516ae4487ab804e3db145c93f7240e58e225587ab9b7c62ea31a218727bf67 AS rust
 WORKDIR /app
 COPY . .
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
@@ -35,7 +36,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 
 # Runtime: distroless (glibc, libgcc, CA roots for providers and tool servers, tzdata; no shell
 # or package manager), as its unprivileged `nonroot` user.
-FROM gcr.io/distroless/cc-debian12:nonroot@sha256:9dac0a79194e45a7da0158a9c6da57b217585af0786db3845d1f0ec1a0dd182f AS runtime
+FROM gcr.io/distroless/cc-debian13:nonroot@sha256:29ee70762214fe8190cea04ef1c0a84a8365879e047ce8f911ae5a5ab2355fa2 AS runtime
 
 COPY --from=rust /out/ /usr/local/bin/
 COPY --from=web /app/apps/web/dist /app/web

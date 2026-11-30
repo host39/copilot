@@ -6,13 +6,14 @@ packages:
   - packages/contracts
 
 catalog:
-  "@biomejs/biome": 2.5.14
+  "@biomejs/biome": 2.6.9
   "@rstest/core": 0.12.6
-  "@tsconfig/node22": ^22.0.7
+  "@tsconfig/node26": ^26.0.2
   "@types/node": ^26.6.11
   markdownlint-cli: 0.50.1
   typescript: ~7.0.2
 
-# Install scripts that are not needed (protobufjs only prints a notice for @usebruno/cli).
-ignoredBuiltDependencies:
-  - protobufjs
+# Install scripts: pnpm runs only the ones allowed here and fails on any package not listed.
+# protobufjs only prints a notice for @usebruno/cli.
+allowBuilds:
+  protobufjs: false

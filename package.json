@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "license": "PolyForm-Noncommercial-1.0.0",
-  "packageManager": "pnpm@10.33.0",
+  "packageManager": "pnpm@12.23.0",
   "scripts": {
     "dev": "pnpm --parallel -r dev",
     "prepare": "husky",
@@ -29,11 +29,11 @@
   },
   "devDependencies": {
     "@biomejs/biome": "catalog:",
-    "@tsconfig/node22": "catalog:",
+    "@tsconfig/node26": "catalog:",
     "@types/node": "catalog:",
     "@usebruno/cli": "^4.4.0",
     "husky": "^9.1.7",
-    "lint-staged": "^17.6.2",
+    "lint-staged": "^17.6.3",
     "markdownlint-cli": "catalog:",
     "typescript": "catalog:"
   }

@@ -59,6 +59,14 @@ afterEach(() => {
   Reflect.deleteProperty(globalThis, "isTauri");
 });
 
+type SignIn = ReturnType<typeof useSignIn>;
+
+/** Hands the `useSignIn` callback of one render to the test. */
+function SignInProbe({ onRender }: { onRender: (signIn: SignIn) => void }) {
+  onRender(useSignIn());
+  return null;
+}
+
 describe("paths", () => {
   test("the route table maps every path constant", () => {
     const table = readFileSync("src/routes/index.tsx", "utf8");
@@ -117,14 +125,14 @@ describe("guards", () => {
     clearToken();
     const client = new QueryClient();
     client.setQueryData(["auth", "setup"], { needsSetup: true, registrationOpen: false });
-    let signIn: ReturnType<typeof useSignIn> | undefined;
-    function Probe() {
-      signIn = useSignIn();
-      return null;
-    }
+    let signIn: SignIn | undefined;
     renderToString(
       <QueryClientProvider client={client}>
-        <Probe />
+        <SignInProbe
+          onRender={(hook) => {
+            signIn = hook;
+          }}
+        />
       </QueryClientProvider>
     );
     const admin = user("administrator");
