@@ -16,11 +16,21 @@ function openDialogs(): NodeListOf<HTMLDialogElement> {
   return document.querySelectorAll<HTMLDialogElement>("dialog[open]");
 }
 
+/** The open popovers (the emoji picker), which sit above every dialog. */
+function openPopovers(): HTMLElement[] {
+  try {
+    return Array.from(document.querySelectorAll<HTMLElement>(":popover-open"));
+  } catch {
+    // A browser without popovers knows no `:popover-open`.
+    return [];
+  }
+}
+
 /**
- * Android back in the native app: closes the topmost dialog, then goes back in the app's history,
- * then to the chat list, and leaves the app only from there. Browsers already close modal dialogs
- * on back (close requests) and go back in history themselves; the desktop app has no back button
- * (Tauri's listener exists only on Android).
+ * Android back in the native app: closes an open popover or the topmost dialog, then goes back
+ * in the app's history, then to the chat list, and leaves the app only from there. Browsers
+ * already close popovers and modal dialogs on back (close requests) and go back in history
+ * themselves; the desktop app has no back button (Tauri's listener exists only on Android).
  */
 export function useBackButton(): void {
   const navigate = useNavigate();
@@ -36,11 +46,13 @@ export function useBackButton(): void {
       .then(async (app) => {
         const listener = await app.onBackButtonPress(() => {
           const action = backAction({
-            overlay: openDialogs().length > 0,
+            overlay: openPopovers().length > 0 || openDialogs().length > 0,
             canGoBack: historyIndex() > 0,
             atHome: at.current === path.home,
           });
-          if (action === "close") closeTop(openDialogs());
+          const popover = openPopovers().at(-1);
+          if (action === "close" && popover) popover.hidePopover();
+          else if (action === "close") closeTop(openDialogs());
           else if (action === "back") navigate(-1);
           else if (action === "home") navigate(path.home, { replace: true });
           else void app.exit(0);

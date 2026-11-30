@@ -145,6 +145,28 @@ body {
     @apply flex min-h-8 w-full items-center gap-2.5 rounded-[4px] px-2.5 text-left text-sm hover:bg-raised focus-visible:bg-raised focus-visible:outline-none pointer-coarse:min-h-10;
   }
 
+  /* The button that shows a project's icon and opens the emoji picker (EmojiPicker/IconField). */
+  .icon-trigger {
+    @apply flex size-[2.375rem] shrink-0 items-center justify-center rounded-md border border-line bg-canvas hover:bg-raised focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent aria-invalid:border-danger pointer-coarse:size-11;
+  }
+
+  /*
+   * The emoji picker: a popover beside its button on wider screens, a sheet along the bottom on
+   * phones (the popover's own position and size give way to both).
+   */
+  .emoji-panel {
+    @apply inset-auto m-0 w-[19.75rem] overflow-hidden rounded-md border border-line bg-canvas p-0 text-fg shadow-md max-sm:inset-x-0 max-sm:top-auto max-sm:bottom-0 max-sm:w-full max-sm:max-w-none max-sm:rounded-b-none max-sm:border-x-0 max-sm:border-b-0 max-sm:pb-[env(safe-area-inset-bottom)];
+
+    &::backdrop {
+      @apply max-sm:bg-black/40;
+    }
+  }
+
+  /* One emoji in the picker's grid. */
+  .emoji-option {
+    @apply flex h-9 cursor-pointer items-center justify-center rounded-md text-xl leading-none outline-none select-none hover:bg-raised focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent aria-selected:bg-accent/15 pointer-coarse:h-11;
+  }
+
   /* A quiet choice under or in the composer (the new chat's project). */
   .composer-chip {
     @apply inline-flex min-h-8 max-w-48 min-w-0 items-center gap-1.5 rounded-md px-2 text-sm text-muted hover:bg-raised hover:text-fg focus-visible:outline-2 focus-visible:outline-accent aria-expanded:bg-raised aria-expanded:text-fg pointer-coarse:min-h-10;

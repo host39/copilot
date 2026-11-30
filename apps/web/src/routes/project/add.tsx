@@ -3,6 +3,7 @@ import { keys } from "@web/api/routes/keys";
 import { createProject } from "@web/api/routes/projects";
 import Button from "@web/components/Button/Button";
 import { useModal, useModalBusy, useModalDirty } from "@web/components/Dialog/Modal";
+import { IconField } from "@web/components/EmojiPicker/IconField";
 import { FormAlert } from "@web/components/Form/FormAlert";
 import { TextArea } from "@web/components/Form/TextArea";
 import { TextField } from "@web/components/Form/TextField";
@@ -14,21 +15,21 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 /**
- * New project, in its dialog: a name, an optional emoji, and instructions. Files, model, and
+ * New project, in its dialog: a name, an optional emoji from the picker, and instructions. Files, model, and
  * tools come next, on the project's page, which replaces the dialog once the project exists.
  */
 export default function AddProject() {
   const navigate = useNavigate();
   const client = useQueryClient();
   const modal = useModal();
-  const [dirty, setDirty] = useState(false);
+  const [typed, setTyped] = useState(false);
+  const [icon, setIcon] = useState("");
   const form = useSubmit(projectSchema, createProject, (project) => {
     void client.invalidateQueries({ queryKey: keys.projects });
-    setDirty(false);
     navigate(link.project(project.id), { replace: true });
   });
   useModalBusy(form.busy);
-  useModalDirty(dirty && !form.busy);
+  useModalDirty((typed || icon !== "") && !form.busy);
 
   return (
     <form
@@ -36,9 +37,7 @@ export default function AddProject() {
       className="space-y-4"
       onChange={(event) => {
         const data = new FormData(event.currentTarget);
-        setDirty(
-          ["name", "icon", "instructions"].some((name) => String(data.get(name) ?? "") !== "")
-        );
+        setTyped(["name", "instructions"].some((name) => String(data.get(name) ?? "") !== ""));
       }}
       onSubmit={(event) => {
         event.preventDefault();
@@ -66,14 +65,7 @@ export default function AddProject() {
           data-autofocus
           error={form.errors.name}
         />
-        <TextField
-          label="Icon"
-          name="icon"
-          placeholder="📁"
-          autoComplete="off"
-          hint="One emoji"
-          error={form.errors.icon}
-        />
+        <IconField value={icon} onChange={setIcon} error={form.errors.icon} />
       </div>
       <TextArea
         label="Instructions"

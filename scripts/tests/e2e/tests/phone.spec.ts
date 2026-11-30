@@ -188,6 +188,54 @@ test("a phone signs in, chats, approves a tool call, and closes dialogs with bac
   await expect(greeting(page)).toBeVisible();
 });
 
+// A project's icon on a phone: the field opens the emoji picker as a sheet along the bottom of
+// the screen, a search narrows it, a tap picks, Clear empties the field, and the project saves
+// with the emoji the person tapped. The New project dialog opens by its address.
+test("a phone picks a project icon from the emoji sheet", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/projects/new");
+  const dialog = page.getByRole("dialog", { name: "New Project" });
+  await expect(dialog).toBeVisible();
+  await expect(greeting(page)).toBeAttached();
+  const icon = dialog.getByRole("button", { name: /^Icon/ });
+  await expect(icon).toHaveAccessibleName("Icon none, choose one");
+
+  await icon.tap();
+  const picker = page.getByRole("dialog", { name: "Choose an icon" });
+  await expect(picker).toBeVisible();
+  const box = await picker.boundingBox();
+  const size = page.viewportSize();
+  expect(box).not.toBeNull();
+  if (box && size) {
+    expect(Math.round(box.x)).toBe(0);
+    expect(Math.round(box.width)).toBe(size.width);
+    expect(Math.round(box.y + box.height)).toBe(size.height);
+  }
+  // Touch targets stay at least 40px tall.
+  const option = await picker.getByRole("option").first().boundingBox();
+  expect(option?.height ?? 0).toBeGreaterThanOrEqual(40);
+  await fitsTheScreen(page);
+  await picker.getByRole("searchbox", { name: "Search emoji" }).tap();
+  await picker.getByRole("searchbox", { name: "Search emoji" }).fill("rocket");
+  await expect(picker.getByRole("option")).toHaveCount(1);
+  await picker.getByRole("option", { name: "🚀" }).tap();
+  await expect(picker).not.toBeVisible();
+  await expect(icon).toHaveAccessibleName("Icon 🚀");
+
+  await dialog.getByRole("button", { name: "Clear" }).tap();
+  await expect(icon).toHaveAccessibleName("Icon none, choose one");
+  await icon.tap();
+  await expect(picker).toBeVisible();
+  await picker.getByRole("option", { name: "🌍" }).tap();
+  await expect(icon).toHaveAccessibleName("Icon 🌍");
+
+  await dialog.getByRole("textbox", { name: "Name" }).fill("Trips");
+  await dialog.getByRole("button", { name: "Create project" }).tap();
+  await expect(page).toHaveURL(/\/projects\/[0-9a-f-]+$/);
+  await expect(page.getByRole("heading", { level: 1, name: "🌍 Trips" })).toBeVisible();
+  await fitsTheScreen(page);
+});
+
 // The page a native app's tool server sign-in returns to, in the phone's browser: it offers the
 // code to the app in a `copilot://` link and always shows it with a copy button. Its one
 // automatic try to open the app must leave the page in place where no app takes the link (this

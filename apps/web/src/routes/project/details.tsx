@@ -9,6 +9,7 @@ import { ChatRow } from "@web/components/Chats/ChatRow";
 import { useChatPages } from "@web/components/Chats/pages";
 import { ConfirmDialog } from "@web/components/Dialog/ConfirmDialog";
 import { Modal, useModalBusy, useModalDirty } from "@web/components/Dialog/Modal";
+import { IconField } from "@web/components/EmojiPicker/IconField";
 import { FormAlert } from "@web/components/Form/FormAlert";
 import { TextField } from "@web/components/Form/TextField";
 import { PageTitle } from "@web/components/Layout/PageTitle";
@@ -51,16 +52,17 @@ function RenameForm({ project, onDone }: { project: ProjectDetailsResponse; onDo
       onDone();
     }
   );
-  const [dirty, setDirty] = useState(false);
+  const [renamed, setRenamed] = useState(false);
+  const [icon, setIcon] = useState(project.icon);
   useModalBusy(form.busy);
-  useModalDirty(dirty);
+  useModalDirty(renamed || icon !== project.icon);
   return (
     <form
       noValidate
       className="space-y-4"
       onChange={(event) => {
         const data = new FormData(event.currentTarget);
-        setDirty(data.get("name") !== project.name || data.get("icon") !== project.icon);
+        setRenamed(data.get("name") !== project.name);
       }}
       onSubmit={(event) => {
         event.preventDefault();
@@ -77,15 +79,7 @@ function RenameForm({ project, onDone }: { project: ProjectDetailsResponse; onDo
         autoComplete="off"
         error={form.errors.name}
       />
-      <TextField
-        label="Icon"
-        name="icon"
-        defaultValue={project.icon}
-        placeholder="📁"
-        autoComplete="off"
-        hint="One emoji, or empty"
-        error={form.errors.icon}
-      />
+      <IconField value={icon} onChange={setIcon} error={form.errors.icon} />
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <Button variant="secondary" onClick={onDone} disabled={form.busy}>
           Cancel
