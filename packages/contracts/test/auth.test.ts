@@ -16,8 +16,8 @@ import {
   signInBodySchema,
   type UserRole,
 } from "@contracts/index";
-import { describe, expect, test } from "@rstest/core";
 import * as auth from "@rsauth/contracts";
+import { describe, expect, test } from "@rstest/core";
 
 /** `true` only when `A` and `B` are the same type. */
 type Equal<A, B> =

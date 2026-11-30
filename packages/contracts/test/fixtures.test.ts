@@ -8,8 +8,8 @@
 
 import { readdirSync, readFileSync } from "node:fs";
 import * as contracts from "@contracts/index";
-import { describe, expect, test } from "@rstest/core";
 import * as auth from "@rsauth/contracts";
+import { describe, expect, test } from "@rstest/core";
 import { z } from "zod";
 
 const FIXTURES = "test/fixtures";
