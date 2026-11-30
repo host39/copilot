@@ -81,4 +81,4 @@ Use `code`, `field`, and `with_context` for machines, not dotted prose in the me
 ## Additional Resources
 
 - Examples: [examples.md](examples.md)
-- Full rule: [`.ai/rules/structured-logging.md`](../../../.ai/rules/structured-logging.md)
+- Full rule: [`.claude/rules/structured-logging.md`](../../rules/structured-logging.md)

@@ -24,7 +24,7 @@ up="$MIGRATIONS_DIR/${timestamp}_${name}.up.sql"
 down="$MIGRATIONS_DIR/${timestamp}_${name}.down.sql"
 
 mkdir -p "$MIGRATIONS_DIR"
-printf -- '-- %s: apply. Order columns per .ai/rules/postgres-column-alignment.md.\n' "$name" >"$up"
+printf -- '-- %s: apply. Order columns per .claude/rules/postgres-column-alignment.md.\n' "$name" >"$up"
 printf -- '-- %s: revert everything the .up.sql file does.\n' "$name" >"$down"
 
 echo "Created:"

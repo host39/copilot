@@ -159,7 +159,7 @@ Open <http://localhost:4000>. The OpenAPI document is at <http://localhost:3000/
 | `make native-dev` / `make android-dev` | The Linux or Android app on the web dev server |
 | `make update` / `make clean` | Update dependencies; remove build output, dependencies, and the database volume |
 
-Run `make check` before pushing; CI runs it plus the database tests, Bruno, the smoke test, the upgrade check, the phone-size browser test, the footprint budgets, and (when their inputs change) the image and the native apps. Every environment variable is in [docs/env.md](./docs/env.md); contributor and assistant rules are in [AGENTS.md](./AGENTS.md).
+Run `make check` before pushing; CI runs it plus the database tests, Bruno, the smoke test, the upgrade check, the phone-size browser test, the footprint budgets, and (when their inputs change) the image and the native apps. Every environment variable is in [docs/env.md](./docs/env.md); contributor and assistant rules are in [CLAUDE.md](./CLAUDE.md).
 
 ## Architecture
 
@@ -210,7 +210,7 @@ Accounts, sessions, passwords, roles, and user administration come from [rsauth]
 | Research (providers, voice, MCP, native apps, dependencies) | [docs/research/](./docs/research/) |
 | OpenAPI and Swagger UI | [docs/openapi.md](./docs/openapi.md) |
 | Native apps | [apps/native/README.md](./apps/native/README.md) |
-| Contributing with AI assistants | [AGENTS.md](./AGENTS.md) (rules in `.ai/rules/`, skills in `.claude/skills/`) |
+| Contributing with AI assistants | [CLAUDE.md](./CLAUDE.md) (rules in `.claude/rules/`, skills in `.claude/skills/`) |
 
 ## License
 

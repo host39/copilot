@@ -238,7 +238,7 @@ Make the API client's `fetch` injectable. In native builds use `fetch` from `@ta
 
 - Port wildcard: I ran the plugin's `parse_url_pattern` logic (copied from <https://raw.githubusercontent.com/tauri-apps/plugins-workspace/http-v2.9.0/plugins/http/src/scope.rs>, lines 17 to 34) against `urlpattern` 0.6 (the plugin's dependency). Results: `http://*` and `*://*` do **not** match `http://192.168.1.10:3000/chats`; `http://*:*` and `http://*:*/*` do; `https://*:*` matches `https://example.com:8443/a`.
 - Forbidden request headers are dropped unless the `unsafe-headers` feature is on; `Authorization` and `Content-Type` are not forbidden headers, so no feature flag is needed. Source: <https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/plugin/http-client.mdx>.
-- `apps/web` would gain `@tauri-apps/api` and `@tauri-apps/plugin-http` as dependencies. AGENTS.md says `apps/web` "only imports `@copilot/contracts`"; that rule targets workspace packages, but record the exception in an ADR.
+- `apps/web` would gain `@tauri-apps/api` and `@tauri-apps/plugin-http` as dependencies. CLAUDE.md says `apps/web` "only imports `@copilot/contracts`"; that rule targets workspace packages, but record the exception in an ADR.
 - With all API traffic on IPC, a strict CSP becomes possible (`connect-src ipc: http://ipc.localhost`, as in Tauri's example); CSP is off unless set in config. Source: <https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/security/csp.mdx>. Audio playback should use `blob:` URLs created from fetched bytes, not `<audio src="http://...">`.
 
 ## 6. Microphone on Linux

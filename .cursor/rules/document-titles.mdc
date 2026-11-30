@@ -1,8 +1,0 @@
----
-description: Browser tab titles use Copilot | <Action> via PageTitle
-globs: apps/web/**/*.{ts,tsx}
-alwaysApply: false
----
-# Cursor Rule
-
-Read @../../.ai/rules/document-titles.md
