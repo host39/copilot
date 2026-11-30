@@ -439,6 +439,7 @@ describe("the provider screens", () => {
     displayName: "Ada",
     role: "user",
     disabled: false,
+    pending: false,
     createdAt: AT,
     updatedAt: AT,
   };

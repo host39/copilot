@@ -26,9 +26,21 @@ function render(page: ReactNode, status: SetupStatusResponse): string {
   ).toLowerCase();
 }
 
-const fresh = { needsSetup: true, registrationOpen: false };
-const open = { needsSetup: false, registrationOpen: true };
-const closed = { needsSetup: false, registrationOpen: false };
+const fresh: SetupStatusResponse = {
+  needsSetup: true,
+  registrationOpen: false,
+  methods: ["password"],
+};
+const open: SetupStatusResponse = {
+  needsSetup: false,
+  registrationOpen: true,
+  methods: ["password"],
+};
+const closed: SetupStatusResponse = {
+  needsSetup: false,
+  registrationOpen: false,
+  methods: ["password"],
+};
 
 afterEach(() => {
   clearToken();

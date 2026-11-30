@@ -143,6 +143,7 @@ const admin: UserResponse = {
   displayName: "Ada",
   role: "administrator",
   disabled: false,
+  pending: false,
   createdAt: AT,
   updatedAt: AT,
 };

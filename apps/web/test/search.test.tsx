@@ -92,6 +92,7 @@ describe("the search screen", () => {
     displayName: "Ada",
     role: "user",
     disabled: false,
+    pending: false,
     createdAt: AT,
     updatedAt: AT,
   };

@@ -453,6 +453,7 @@ describe("the sign-in panel in the apps", () => {
     displayName: "Ada",
     role: "user",
     disabled: false,
+    pending: false,
     createdAt: "2026-11-26T10:00:00Z",
     updatedAt: "2026-11-26T10:00:00Z",
   };

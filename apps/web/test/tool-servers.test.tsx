@@ -411,6 +411,7 @@ describe("the tool server screens", () => {
     displayName: "Ada",
     role: "user",
     disabled: false,
+    pending: false,
     createdAt: AT,
     updatedAt: AT,
   };
@@ -795,6 +796,7 @@ describe("the stdio screens", () => {
     displayName: "Root",
     role: "administrator",
     disabled: false,
+    pending: false,
     createdAt: AT,
     updatedAt: AT,
   };

@@ -33,6 +33,7 @@ function account(id: string, extra: Partial<UserResponse> = {}): UserResponse {
     displayName: id === ADMIN ? "Ada" : "Grace",
     role: id === ADMIN ? "administrator" : "user",
     disabled: false,
+    pending: false,
     createdAt: AT,
     updatedAt: AT,
     ...extra,

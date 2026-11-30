@@ -284,6 +284,7 @@ describe("the setup screens", () => {
     displayName: "Ada",
     role: "administrator",
     disabled: false,
+    pending: false,
     createdAt: AT,
     updatedAt: AT,
   };

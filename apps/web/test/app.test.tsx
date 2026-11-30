@@ -30,6 +30,7 @@ const user = (role: UserResponse["role"]): UserResponse => ({
   displayName: "Ada",
   role,
   disabled: false,
+  pending: false,
   createdAt: "2026-11-26T10:00:00Z",
   updatedAt: "2026-11-26T10:00:00Z",
 });
