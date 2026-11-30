@@ -50,8 +50,8 @@ pub use crate::file::{
 };
 pub use crate::health::{HealthResponse, ReadyResponse};
 pub use crate::message::{
-    Approval, FinishReason, MessagePartDto, MessageResponse, MessageStatus, ResultContent, Role,
-    ToolStatus, Usage,
+    AnswerDetails, Approval, FinishReason, LitellmRouting, MessagePartDto, MessageResponse,
+    MessageStatus, ResultContent, Role, ToolStatus, Usage,
 };
 pub use crate::model::{
     Capabilities, Capability, CapabilityLock, CapabilityOverrides, ModelResponse,

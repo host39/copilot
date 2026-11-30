@@ -14,6 +14,7 @@
 
 export * from "@rsauth/contracts";
 
+import type { AnswerDetails } from "@contracts/generated/AnswerDetails";
 import type { Approval } from "@contracts/generated/Approval";
 import type { ApprovalMode } from "@contracts/generated/ApprovalMode";
 import type { ApprovedTool } from "@contracts/generated/ApprovedTool";
@@ -47,6 +48,7 @@ import type { FileResponse } from "@contracts/generated/FileResponse";
 import type { FinishReason } from "@contracts/generated/FinishReason";
 import type { HealthResponse } from "@contracts/generated/HealthResponse";
 import type { KeyState } from "@contracts/generated/KeyState";
+import type { LitellmRouting } from "@contracts/generated/LitellmRouting";
 import type { MessagePartDto } from "@contracts/generated/MessagePartDto";
 import type { MessageResponse } from "@contracts/generated/MessageResponse";
 import type { MessageStatus } from "@contracts/generated/MessageStatus";
@@ -109,6 +111,7 @@ import type { Usage } from "@contracts/generated/Usage";
 import type { UserEvent } from "@contracts/generated/UserEvent";
 import { z } from "zod";
 
+export type { AnswerDetails } from "@contracts/generated/AnswerDetails";
 export type { Approval } from "@contracts/generated/Approval";
 export type { ApprovalMode } from "@contracts/generated/ApprovalMode";
 export type { ApprovedTool } from "@contracts/generated/ApprovedTool";
@@ -144,6 +147,7 @@ export type { FinishReason } from "@contracts/generated/FinishReason";
 export type { HealthResponse } from "@contracts/generated/HealthResponse";
 export type { KeyState } from "@contracts/generated/KeyState";
 export type { ListResponse } from "@contracts/generated/ListResponse";
+export type { LitellmRouting } from "@contracts/generated/LitellmRouting";
 export type { MessagePartDto } from "@contracts/generated/MessagePartDto";
 export type { MessageResponse } from "@contracts/generated/MessageResponse";
 export type { MessageStatus } from "@contracts/generated/MessageStatus";
@@ -259,6 +263,8 @@ export function pageResponseSchema<T extends z.ZodType>(item: T) {
 const id = z.uuid();
 const timestamp = z.iso.datetime({ offset: true });
 const count = z.number().int().nonnegative();
+/** LiteLLM tags as the server stores them; the server checks the rules (`tags` field). */
+const tags = z.array(z.string());
 
 export const reasoningLevelSchema = z.enum([
   "off",
@@ -314,6 +320,7 @@ export const providerResponseSchema = z.object({
   key: keyStateSchema,
   headerNames: z.array(z.string()),
   headers: keyStateSchema,
+  tags,
   createdAt: timestamp,
   updatedAt: timestamp,
 }) satisfies z.ZodType<ProviderResponse>;
@@ -340,6 +347,7 @@ export const createProviderRequestSchema = z.object({
   baseUrl: z.string().optional(),
   apiKey: z.string().optional(),
   headers: z.record(z.string(), z.string()).optional(),
+  tags: tags.optional(),
 }) satisfies z.ZodType<CreateProviderRequest>;
 
 export const updateProviderRequestSchema = z.object({
@@ -348,6 +356,7 @@ export const updateProviderRequestSchema = z.object({
   baseUrl: z.string().optional(),
   apiKey: z.string().optional(),
   headers: z.record(z.string(), z.string()).optional(),
+  tags: tags.optional(),
   enabled: z.boolean().optional(),
 }) satisfies z.ZodType<UpdateProviderRequest>;
 
@@ -771,6 +780,29 @@ export const usageSchema = z.object({
   cacheWriteTokens: count.nullable(),
 }) satisfies z.ZodType<Usage>;
 
+export const litellmRoutingSchema = z.object({
+  callId: z.string().nullable(),
+  modelId: z.string().nullable(),
+  modelApiBase: z.string().nullable(),
+  modelGroup: z.string().nullable(),
+  attemptedFallbacks: count.nullable(),
+  attemptedRetries: count.nullable(),
+  fallbackReason: z.string().nullable(),
+  overheadMs: z.number().nullable(),
+  durationMs: z.number().nullable(),
+}) satisfies z.ZodType<LitellmRouting>;
+
+export const answerDetailsSchema = z.object({
+  requestedModel: z.string().nullable(),
+  servedModel: z.string().nullable(),
+  apiBase: z.string().nullable(),
+  tags: tags.nullable(),
+  firstTokenMs: count.nullable(),
+  totalMs: count.nullable(),
+  cost: z.number().nullable(),
+  litellm: litellmRoutingSchema.nullable(),
+}) satisfies z.ZodType<AnswerDetails>;
+
 export const resultContentSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("text"), text: z.string() }),
   z.object({ type: z.literal("image"), fileId: id }),
@@ -816,6 +848,7 @@ export const messageResponseSchema = z.object({
   modelId: id.nullable(),
   parts: z.array(messagePartSchema),
   usage: usageSchema.nullable(),
+  details: answerDetailsSchema.nullable(),
   error: z.string().nullable(),
   createdAt: timestamp,
   updatedAt: timestamp,
@@ -844,6 +877,7 @@ export const chatResponseSchema = z.object({
   builtinTools: z.array(builtinToolSchema).nullable(),
   toolOverrides: z.array(toolOverrideSchema),
   approvedTools: z.array(approvedToolSchema),
+  tags: tags.nullable(),
   pinned: z.boolean(),
   voiceReplies: z.boolean(),
   lastReadAt: timestamp.nullable(),
@@ -881,6 +915,7 @@ export const createChatRequestSchema = z.object({
   builtinTools: z.array(builtinToolSchema).optional(),
   toolOverrides: z.array(toolOverrideSchema).optional(),
   voiceReplies: z.boolean().optional(),
+  tags: tags.optional(),
 }) satisfies z.ZodType<CreateChatRequest>;
 
 export const updateChatRequestSchema = z.object({
@@ -893,6 +928,7 @@ export const updateChatRequestSchema = z.object({
   toolOverrides: z.array(toolOverrideSchema).optional(),
   pinned: z.boolean().optional(),
   voiceReplies: z.boolean().optional(),
+  tags: tags.nullable().optional(),
 }) satisfies z.ZodType<UpdateChatRequest>;
 
 export const sendMessageRequestSchema = z.object({
@@ -1014,6 +1050,7 @@ export const chatStreamEventSchema = z.discriminatedUnion("type", [
     finishReason: finishReasonSchema.nullable(),
     refusal: refusalSchema.nullable(),
     usage: usageSchema.nullable(),
+    details: answerDetailsSchema.nullable(),
   }),
   z.object({ type: z.literal("error"), seq, message: z.string(), code: z.string() }),
   z.object({ type: z.literal("done"), seq }),

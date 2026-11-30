@@ -1,6 +1,7 @@
 //! Event decoding: text, thinking (summarized and omitted), signatures, redacted thinking, tool
 //! call argument deltas, replay state, usage, every stop reason, and failures.
 
+use copilot_core::Served;
 use serde_json::json;
 
 use super::*;
@@ -101,6 +102,10 @@ fn streams_text_with_usage_and_ends_at_message_stop() {
     assert_eq!(
         ok(decode(&events)),
         [
+            LlmEvent::Served(Box::new(Served {
+                model: Some("claude-example-1".to_owned()),
+                ..Served::default()
+            })),
             usage(12, 1),
             LlmEvent::TextDelta {
                 index: 0,
@@ -143,7 +148,7 @@ fn summarized_thinking_streams_as_reasoning_and_keeps_its_signature() {
     ];
     let events = ok(decode(&events));
     assert_eq!(
-        events[1..4],
+        events[2..5],
         [
             LlmEvent::ReasoningDelta {
                 index: 0,
@@ -160,7 +165,7 @@ fn summarized_thinking_streams_as_reasoning_and_keeps_its_signature() {
         ]
     );
     assert_eq!(
-        events[5],
+        events[6],
         LlmEvent::ReplayState(json!([
             { "type": "thinking", "thinking": "Let me think.", "signature": "c2lnbmF0dXJl" },
             { "type": "text", "text": "Done." },
@@ -395,7 +400,7 @@ fn usage_counts_the_whole_prompt_with_cache_tokens() {
         cache_read_tokens: Some(3_000),
         cache_write_tokens: Some(1_000),
     };
-    assert_eq!(events[1], LlmEvent::Usage(expected));
+    assert_eq!(events[2], LlmEvent::Usage(expected));
 }
 
 #[test]

@@ -9,7 +9,10 @@
     },
     "kind": "openai",
     "name": "Local",
-    "preset": "custom"
+    "preset": "custom",
+    "tags": [
+      "restricted"
+    ]
   },
   {
     "kind": "anthropic",

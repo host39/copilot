@@ -179,6 +179,34 @@ impl ToDto for core::Usage {
     }
 }
 
+impl ToDto for core::AnswerDetails {
+    type Dto = dto::AnswerDetails;
+    fn to_dto(self) -> dto::AnswerDetails {
+        let routing = self.routing;
+        let litellm = (!routing.is_empty()).then_some(dto::LitellmRouting {
+            call_id: routing.call_id,
+            model_id: routing.model_id,
+            model_api_base: routing.api_base,
+            model_group: routing.model_group,
+            attempted_fallbacks: routing.attempted_fallbacks,
+            attempted_retries: routing.attempted_retries,
+            fallback_reason: routing.fallback_reason,
+            overhead_ms: routing.overhead_ms,
+            duration_ms: routing.duration_ms,
+        });
+        dto::AnswerDetails {
+            requested_model: self.requested_model,
+            served_model: self.served_model,
+            api_base: self.api_base,
+            tags: (!self.tags.is_empty()).then_some(self.tags),
+            first_token_ms: self.first_token_ms,
+            total_ms: self.total_ms,
+            cost: self.cost,
+            litellm,
+        }
+    }
+}
+
 impl ToDto for core::Refusal {
     type Dto = dto::Refusal;
     fn to_dto(self) -> dto::Refusal {

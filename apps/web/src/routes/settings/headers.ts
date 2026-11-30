@@ -82,7 +82,8 @@ export function headerMap(rows: readonly HeaderRow[]): Record<string, string> {
 
 /**
  * Headers a provider adapter sets itself (core's `ProviderHeaders::reserved`): the key headers,
- * the Anthropic API version, and what HTTP and the request body decide.
+ * the Anthropic API version, LiteLLM's tags (`x-litellm-tags`, from the connection's or the
+ * chat's tags), and what HTTP and the request body decide.
  */
 const PROVIDER_RESERVED = new Set([
   "accept",
@@ -101,6 +102,7 @@ const PROVIDER_RESERVED = new Set([
   "upgrade",
   "x-api-key",
   "x-goog-api-key",
+  "x-litellm-tags",
 ]);
 
 /** Whether a provider adapter sets the (lowercase) header name itself. */

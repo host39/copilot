@@ -22,6 +22,7 @@ use reqwest::{Client, RequestBuilder};
 
 use crate::anthropic::decode::{Decoder, Flow};
 use crate::http::{api_key, client, send};
+use crate::served;
 use crate::sse::{events, is_json, json_reply};
 
 /// The header that carries the key.
@@ -51,14 +52,18 @@ pub(crate) async fn stream(
         .post(endpoint(provider.base_url.as_str(), "messages"))
         .header(ACCEPT, HeaderValue::from_static("text/event-stream"))
         .json(&body);
-    let response = send(provider, headers(provider, http)?).await?;
+    let http = served::tag(target, headers(provider, http)?)?;
+    let response = send(provider, http).await?;
     if is_json(&response) {
         return Err(json_reply(provider, response).await);
     }
     let state = State {
+        queue: served::headers(response.headers())
+            .map(|served| Ok(LlmEvent::Served(Box::new(served))))
+            .into_iter()
+            .collect(),
         events: events(provider.provider_id, response.bytes_stream()),
         decoder: Decoder::new(provider.provider_id),
-        queue: VecDeque::new(),
         done: false,
     };
     Ok(stream::unfold(state, next).boxed())

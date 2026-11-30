@@ -7,7 +7,8 @@ use bytes::Bytes;
 use copilot_core::{
     ANTHROPIC_VERSION, BaseUrl, CallId, Dialect, DomainResult, FinishReason, LlmEvent, LlmGateway,
     LlmMessage, LlmPart, LlmRequest, ModelTarget, NetworkScope, Preset, ProviderId, ProviderKind,
-    ProviderTarget, ReasoningLevel, Refusal, Role, Secret, ToolAlias, ToolContent, ToolSpec, Usage,
+    ProviderTarget, ReasoningLevel, Refusal, Role, Secret, Served, ToolAlias, ToolContent,
+    ToolSpec, Usage,
 };
 use copilot_providers::{Gateway, UNSUPPORTED};
 use copilot_security::{Purpose, clients};
@@ -38,6 +39,7 @@ fn target(server: &MockServer) -> ModelTarget {
         provider: provider(&server.uri(), Preset::Anthropic, Some("sk-ant-test")),
         remote_id: "claude-example-1".to_owned(),
         dialect: Dialect::new(ProviderKind::Anthropic, Preset::Anthropic),
+        tags: copilot_core::Tags::default(),
     }
 }
 
@@ -214,6 +216,10 @@ async fn streams_text_with_the_version_and_key_headers() {
     assert_eq!(
         events,
         [
+            LlmEvent::Served(Box::new(Served {
+                model: Some("claude-example-1".to_owned()),
+                ..Served::default()
+            })),
             LlmEvent::Usage(Usage {
                 input_tokens: Some(10),
                 output_tokens: Some(1),
@@ -323,7 +329,12 @@ async fn thinking_tool_loop_replays_signed_blocks_on_the_next_request() {
     let events = ok(stream_all(&target, first.clone()).await);
     let shown: Vec<&LlmEvent> = events
         .iter()
-        .filter(|event| !matches!(event, LlmEvent::Usage(_) | LlmEvent::ReplayState(_)))
+        .filter(|event| {
+            !matches!(
+                event,
+                LlmEvent::Usage(_) | LlmEvent::ReplayState(_) | LlmEvent::Served(_)
+            )
+        })
         .collect();
     assert_eq!(
         shown,

@@ -205,6 +205,7 @@ pub async fn create(
             .map(|tools| tools.into_iter().map(ToCore::to_core).collect()),
         tool_overrides: overrides(body.tool_overrides.unwrap_or_default()),
         voice_replies: body.voice_replies.unwrap_or(false),
+        tags: body.tags,
     };
     let chat = state.chats.create(&caller, input).await?;
     changed(&state, caller.user_id, chat.id());
@@ -267,6 +268,7 @@ pub async fn update(
         tool_overrides: body.tool_overrides.map(overrides),
         pinned: body.pinned,
         voice_replies: body.voice_replies,
+        tags: body.tags,
     };
     let chat = state
         .chats

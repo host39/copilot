@@ -74,6 +74,7 @@ function turn(): ChatStreamEvent[] {
       finishReason: "tool_calls",
       refusal: null,
       usage,
+      details: null,
     },
     { type: "message.started", messageId: TOOLS, role: "tool", windowStartId: USER },
     {
@@ -91,6 +92,7 @@ function turn(): ChatStreamEvent[] {
       finishReason: null,
       refusal: null,
       usage: null,
+      details: null,
     },
     { type: "message.started", messageId: NEXT, role: "assistant", windowStartId: USER },
     { type: "part.started", messageId: NEXT, index: 0, kind: "text" },
@@ -103,6 +105,7 @@ function turn(): ChatStreamEvent[] {
       finishReason: "stop",
       refusal: null,
       usage,
+      details: null,
     },
     { type: "done" },
   ];
@@ -142,6 +145,7 @@ function saved(
     modelId: null,
     parts: [{ type: "text", text: id }],
     usage: null,
+    details: null,
     error: null,
     createdAt: AT,
     updatedAt: AT,
@@ -247,6 +251,7 @@ describe("every event", () => {
         finishReason: "tool_calls",
         refusal: null,
         usage: null,
+        details: null,
       },
       {
         type: "tool.finished",
@@ -331,6 +336,7 @@ describe("every event", () => {
         finishReason: "refusal",
         refusal: { category: "cyber", explanation: "I cannot help with that." },
         usage: null,
+        details: null,
       },
     ]);
     const [answer] = view(result);
@@ -363,6 +369,7 @@ describe("every event", () => {
         finishReason: "error",
         refusal: null,
         usage: null,
+        details: null,
       },
       { type: "done", seq: 5 },
     ]);
@@ -534,6 +541,7 @@ describe("events out of order", () => {
         finishReason: null,
         refusal: null,
         usage: null,
+        details: null,
       },
       { ...call, seq: 2 },
       { ...call, seq: 3, arguments: { page: 2 } },

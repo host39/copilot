@@ -1,0 +1,32 @@
+meta {
+  name: 07-32 Chat Tags Back to Connection
+  type: http
+  seq: 33
+}
+
+patch {
+  url: {{baseUrl}}/api/chats/{{taggedChatId}}
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "tags": null
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.data.tags: isNull
+}
+
+docs {
+  **Endpoint:** `PATCH /api/chats/{id}`
+
+  **This test verifies:** `"tags": null` makes the chat use its connection's tags again.
+}

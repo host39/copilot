@@ -1,6 +1,6 @@
 use copilot_core::{
     CapabilityOverrides, Chat, ChatRepository, ModelId, ModelQuery, ModelRepository, OpenAiApi,
-    ProviderId, ProviderRepository, ProviderUsage, SyncReport, UserId,
+    ProviderId, ProviderRepository, ProviderUsage, SyncReport, Tags, UserId,
 };
 use copilot_database::operations::migrate::MIGRATOR;
 use copilot_database::{DbPool, PgStore};
@@ -74,6 +74,7 @@ async fn connections_round_trip_and_stay_with_their_owner(pool: DbPool) {
     );
 
     assert_eq!(saved.api(), Some(OpenAiApi::ChatCompletions));
+    assert!(saved.tags().is_empty(), "no tags by default");
     let changed = saved
         .clone()
         .with_name("Renamed")
@@ -81,14 +82,25 @@ async fn connections_round_trip_and_stay_with_their_owner(pool: DbPool) {
         .with_api(OpenAiApi::Responses)
         .unwrap()
         .with_key(None)
+        .with_tags(Tags::parse(&["restricted".to_owned(), "team:a".to_owned()]).unwrap())
         .with_enabled(false)
         .touched(at(5));
     ProviderRepository::update(&store, &changed).await.unwrap();
+    let stored = ProviderRepository::get(&store, owner, saved.id())
+        .await
+        .unwrap();
+    assert_eq!(stored, Some(changed.clone()));
+    assert_eq!(
+        stored.map(|provider| provider.tags().to_vec()),
+        Some(vec!["restricted".to_owned(), "team:a".to_owned()])
+    );
+    let cleared = changed.with_tags(Tags::default()).touched(at(6));
+    ProviderRepository::update(&store, &cleared).await.unwrap();
     assert_eq!(
         ProviderRepository::get(&store, owner, saved.id())
             .await
             .unwrap(),
-        Some(changed)
+        Some(cleared)
     );
 
     assert!(

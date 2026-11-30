@@ -19,7 +19,8 @@ body:json {
     "title": "  Bruno Chat  ",
     "pinned": true,
     "reasoning": null,
-    "builtinTools": ["schedules"]
+    "builtinTools": ["schedules"],
+    "tags": ["restricted", "team:bruno", "restricted"]
   }
 }
 
@@ -32,9 +33,15 @@ assert {
   res.body.data.instructions: eq "Bruno secret plan."
 }
 
+tests {
+  test("the chat's own tags replace the connection's, once each", function () {
+    expect(res.body.data.tags).to.eql(["restricted", "team:bruno"]);
+  });
+}
+
 docs {
   **Endpoint:** `PATCH /api/chats/{id}`
 
-  **This test verifies:** a rename (trimmed), pinning, and `null` clearing the reasoning level;
-  fields left out stay.
+  **This test verifies:** a rename (trimmed), pinning, `null` clearing the reasoning level, and
+  the chat's own LiteLLM tags (kept once each); fields left out stay.
 }

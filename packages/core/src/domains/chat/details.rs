@@ -1,0 +1,205 @@
+//! How an answer was served, stored with its assistant message (`messages.details`): what
+//! Copilot asked for and measured, and what the provider reported about the call (the model
+//! that answered, the cost, and a LiteLLM proxy's routing headers). Token counts stay in the
+//! message's `usage`.
+//!
+//! Each assistant message is one provider call (a turn with tool calls saves one assistant
+//! message per round), so details are per call and never aggregated.
+
+use crate::shared::tags::Tags;
+
+/// Reported text values (model names, ids, an API base) are cut to this many characters.
+pub const DETAIL_MAX_CHARS: usize = 256;
+
+/// What a LiteLLM proxy reported in its response headers
+/// (<https://docs.litellm.ai/docs/proxy/response_headers>): a fixed allow-list, never other
+/// headers. Every field is missing unless the proxy sent it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Routing {
+    /// `x-litellm-call-id`: LiteLLM's id of the request, for its logs.
+    pub call_id: Option<String>,
+    /// `x-litellm-model-id`: the deployment that served it (`model_info.id`).
+    pub model_id: Option<String>,
+    /// `x-litellm-model-api-base`: the upstream API base, without credentials or query.
+    pub api_base: Option<String>,
+    /// `x-litellm-model-group`: the model name the proxy routed (what Copilot asked for).
+    pub model_group: Option<String>,
+    /// `x-litellm-attempted-fallbacks`.
+    pub attempted_fallbacks: Option<u32>,
+    /// `x-litellm-attempted-retries`.
+    pub attempted_retries: Option<u32>,
+    /// `x-litellm-fallback-reason`.
+    pub fallback_reason: Option<String>,
+    /// `x-litellm-overhead-duration-ms`: LiteLLM's own processing time.
+    pub overhead_ms: Option<f64>,
+    /// `x-litellm-response-duration-ms`: the proxy's time for the call.
+    pub duration_ms: Option<f64>,
+}
+
+impl Routing {
+    /// The proxy reported nothing.
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// Takes every value `later` reports; keeps the rest.
+    pub fn merge(&mut self, later: Self) {
+        keep_text(&mut self.call_id, later.call_id);
+        keep_text(&mut self.model_id, later.model_id);
+        keep_text(&mut self.api_base, later.api_base);
+        keep_text(&mut self.model_group, later.model_group);
+        keep(&mut self.attempted_fallbacks, later.attempted_fallbacks);
+        keep(&mut self.attempted_retries, later.attempted_retries);
+        keep_text(&mut self.fallback_reason, later.fallback_reason);
+        keep(&mut self.overhead_ms, finite(later.overhead_ms));
+        keep(&mut self.duration_ms, finite(later.duration_ms));
+    }
+}
+
+/// What a provider reported about how it served an answer, as an adapter read it: the model the
+/// response names (Chat Completions chunks' `model`, Responses `response.model`, Anthropic
+/// `message.model`), the cost when the provider charged one (`usage.cost` in the body, LiteLLM's
+/// `x-litellm-response-cost` header), and LiteLLM's routing headers.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Served {
+    pub model: Option<String>,
+    /// In the provider's currency (US dollars for LiteLLM and OpenRouter).
+    pub cost: Option<f64>,
+    pub routing: Routing,
+}
+
+/// The details of one answer.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct AnswerDetails {
+    /// The remote model id Copilot asked for.
+    pub requested_model: Option<String>,
+    /// The model the response reports, which a gateway may have changed.
+    pub served_model: Option<String>,
+    /// The connection's base URL when the answer was requested.
+    pub api_base: Option<String>,
+    /// The LiteLLM tags the request carried (`x-litellm-tags`); empty when none.
+    pub tags: Vec<String>,
+    /// From sending the request to the first streamed text, reasoning, audio, or tool call, as
+    /// Copilot measured it.
+    pub first_token_ms: Option<u32>,
+    /// From sending the request to the end of the answer (or its failure).
+    pub total_ms: Option<u32>,
+    /// What the provider said the call cost. Copilot never estimates one.
+    pub cost: Option<f64>,
+    pub routing: Routing,
+}
+
+impl AnswerDetails {
+    /// The details Copilot knows before sending: the model it asks for, the connection's base
+    /// URL, and the tags it sends.
+    pub fn request(requested_model: &str, api_base: &str, tags: &Tags) -> Self {
+        Self {
+            requested_model: Some(requested_model.to_owned()),
+            api_base: Some(api_base.to_owned()),
+            tags: tags.to_vec(),
+            ..Self::default()
+        }
+    }
+
+    /// Takes every value `served` reports (a later report replaces an earlier one, so a cost in
+    /// the body wins over the header's); text is cut to [`DETAIL_MAX_CHARS`], and a cost or
+    /// duration that is negative or not a number is ignored.
+    pub fn merge(&mut self, served: Served) {
+        keep_text(&mut self.served_model, served.model);
+        keep(&mut self.cost, finite(served.cost));
+        self.routing.merge(served.routing);
+    }
+}
+
+fn keep<T>(current: &mut Option<T>, new: Option<T>) {
+    if new.is_some() {
+        *current = new;
+    }
+}
+
+/// Keeps a non-blank value, cut to [`DETAIL_MAX_CHARS`] characters.
+fn keep_text(current: &mut Option<String>, new: Option<String>) {
+    let new = new
+        .map(|text| {
+            text.trim()
+                .chars()
+                .take(DETAIL_MAX_CHARS)
+                .collect::<String>()
+        })
+        .filter(|text| !text.is_empty());
+    keep(current, new);
+}
+
+/// A finite, non-negative number.
+fn finite(value: Option<f64>) -> Option<f64> {
+    value.filter(|value| value.is_finite() && *value >= 0.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn starts_with_what_copilot_sends() {
+        let tags = Tags::parse(&["restricted".to_owned()]).unwrap();
+        let details = AnswerDetails::request("gpt-5", "https://litellm.example.com/v1", &tags);
+        assert_eq!(details.requested_model.as_deref(), Some("gpt-5"));
+        assert_eq!(
+            details.api_base.as_deref(),
+            Some("https://litellm.example.com/v1")
+        );
+        assert_eq!(details.tags, ["restricted"]);
+        assert_eq!(details.served_model, None);
+        assert!(details.routing.is_empty());
+    }
+
+    #[test]
+    fn later_reports_replace_earlier_ones() {
+        let mut details = AnswerDetails::default();
+        details.merge(Served {
+            cost: Some(0.5),
+            routing: Routing {
+                call_id: Some("call-1".to_owned()),
+                attempted_retries: Some(0),
+                ..Routing::default()
+            },
+            ..Served::default()
+        });
+        details.merge(Served {
+            model: Some("gpt-5-mini".to_owned()),
+            cost: Some(0.25),
+            routing: Routing {
+                attempted_retries: Some(2),
+                ..Routing::default()
+            },
+        });
+        assert_eq!(details.served_model.as_deref(), Some("gpt-5-mini"));
+        assert_eq!(details.cost, Some(0.25));
+        assert_eq!(details.routing.call_id.as_deref(), Some("call-1"));
+        assert_eq!(details.routing.attempted_retries, Some(2));
+    }
+
+    #[test]
+    fn ignores_odd_numbers_and_cuts_long_text() {
+        let mut details = AnswerDetails {
+            cost: Some(1.0),
+            ..AnswerDetails::default()
+        };
+        details.merge(Served {
+            model: Some(format!("  {}  ", "m".repeat(DETAIL_MAX_CHARS + 10))),
+            cost: Some(f64::NAN),
+            routing: Routing {
+                overhead_ms: Some(-1.0),
+                duration_ms: Some(f64::INFINITY),
+                model_id: Some("   ".to_owned()),
+                ..Routing::default()
+            },
+        });
+        assert_eq!(details.cost, Some(1.0));
+        assert_eq!(
+            details.served_model.map(|model| model.chars().count()),
+            Some(DETAIL_MAX_CHARS)
+        );
+        assert!(details.routing.is_empty());
+    }
+}

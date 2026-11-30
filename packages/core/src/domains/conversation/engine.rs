@@ -25,8 +25,8 @@ use serde_json::{Map, Value};
 use tokio_util::sync::CancellationToken;
 
 use crate::domains::chat::{
-    Approval, FinishReason, INTERRUPTED, Message, MessageParts, MessageRepository, MessageStatus,
-    Part, PreparedTurn, Role, SKIPPED, ToolCallPart, ToolResultPart, ToolStatus,
+    AnswerDetails, Approval, FinishReason, INTERRUPTED, Message, MessageParts, MessageRepository,
+    MessageStatus, Part, PreparedTurn, Role, SKIPPED, ToolCallPart, ToolResultPart, ToolStatus,
 };
 use crate::domains::conversation::approval::{Policy, TOOL_OFF, Verdict, decide};
 use crate::domains::conversation::context::{self, ContextInputs};
@@ -319,6 +319,12 @@ impl Run<'_> {
             Ok(request) => request,
             Err(error) => return self.failed(&started, answer, &error).await,
         };
+        let target = &turn.target;
+        answer.begin(AnswerDetails::request(
+            &request.model,
+            target.provider.base_url.as_str(),
+            &target.tags,
+        ));
         let opened = or_cancel(
             self.cancel,
             self.engine.gateway.stream(&turn.target, request),
@@ -538,6 +544,7 @@ impl Run<'_> {
             finish_reason: None,
             refusal: None,
             usage: None,
+            details: None,
         });
         self.history.push(message);
         Ok(stopped.then(|| TurnOutcome {
@@ -765,6 +772,7 @@ impl Run<'_> {
             finish_reason: None,
             refusal: None,
             usage: None,
+            details: None,
         });
         self.history.push(message);
         Ok(())
@@ -789,6 +797,7 @@ impl Run<'_> {
             parts,
             provider_state: answer.provider_state.clone(),
             usage: answer.usage,
+            details: answer.details(),
             error,
             updated_at: self.now(),
             ..started.to_parts()
@@ -883,6 +892,7 @@ impl Run<'_> {
             finish_reason: message.finish_reason(),
             refusal,
             usage: message.usage().copied(),
+            details: message.details().cloned().map(Box::new),
         });
     }
 

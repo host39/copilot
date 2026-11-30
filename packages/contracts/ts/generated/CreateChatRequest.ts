@@ -11,4 +11,9 @@ export type CreateChatRequest = { projectId?: string, modelId?: string, instruct
 /**
  * Absent inherits the project's.
  */
-builtinTools?: Array<BuiltinTool>, toolOverrides?: Array<ToolOverride>, voiceReplies?: boolean, };
+builtinTools?: Array<BuiltinTool>, toolOverrides?: Array<ToolOverride>, voiceReplies?: boolean, 
+/**
+ * LiteLLM tags (1 to 64 letters, digits, `-`, `_`, `.`, `:`, or `/` each, at most 16,
+ * repeats dropped). Absent uses the connection's.
+ */
+tags?: Array<string>, };

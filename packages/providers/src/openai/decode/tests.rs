@@ -152,6 +152,10 @@ fn openrouter_usage_frames_repeat_the_finish_without_a_second_end() {
                 output_tokens: Some(1),
                 ..Usage::default()
             }),
+            LlmEvent::Served(Box::new(Served {
+                cost: Some(0.0001),
+                ..Served::default()
+            })),
             finished(FinishReason::Stop),
         ]
     );
@@ -618,5 +622,85 @@ fn replay_state_past_its_limit_fails_the_answer() {
     assert_eq!(
         error.to_string(),
         "The provider sent a reply over the size limit."
+    );
+}
+
+#[test]
+fn reports_the_served_model_once_and_the_cost_after_the_counts() {
+    let chunk = |body: Value| body.to_string();
+    let (events, _) = decode(&[
+        &chunk(
+            json!({ "model": "gpt-5-2026", "choices": [{ "index": 0, "delta": { "content": "Hi" } }] }),
+        ),
+        &chunk(
+            json!({ "model": "gpt-5-2026", "choices": [{ "index": 0, "delta": {}, "finish_reason": "stop" }] }),
+        ),
+        &chunk(json!({
+            "model": "gpt-5-2026",
+            "choices": [],
+            "usage": {
+                "prompt_tokens": 50,
+                "completion_tokens": 7,
+                "prompt_tokens_details": { "cached_tokens": 32 },
+                "completion_tokens_details": { "reasoning_tokens": 2 },
+                "cost": 0.000_75,
+            },
+        })),
+        "[DONE]",
+    ]);
+    assert_eq!(
+        ok(events),
+        [
+            LlmEvent::Served(Box::new(Served {
+                model: Some("gpt-5-2026".to_owned()),
+                ..Served::default()
+            })),
+            text(0, "Hi"),
+            LlmEvent::Usage(Usage {
+                input_tokens: Some(50),
+                output_tokens: Some(7),
+                reasoning_tokens: Some(2),
+                cache_read_tokens: Some(32),
+                cache_write_tokens: None,
+            }),
+            LlmEvent::Served(Box::new(Served {
+                cost: Some(0.000_75),
+                ..Served::default()
+            })),
+            finished(FinishReason::Stop),
+        ]
+    );
+}
+
+#[test]
+fn reads_a_whole_answer_sent_as_one_chunk() {
+    // Some servers ignore streaming and send the whole completion as one chunk: its message
+    // under `delta`, the finish, the model, and the usage together.
+    let (events, _) = decode(&[
+        &json!({
+            "model": "llama-3-served",
+            "choices": [{ "index": 0, "delta": { "content": "All at once." }, "finish_reason": "stop" }],
+            "usage": { "prompt_tokens": 9, "completion_tokens": 4, "cached_tokens": 3, "cost": "free" },
+        })
+        .to_string(),
+        "[DONE]",
+    ]);
+    assert_eq!(
+        ok(events),
+        [
+            LlmEvent::Served(Box::new(Served {
+                model: Some("llama-3-served".to_owned()),
+                ..Served::default()
+            })),
+            text(0, "All at once."),
+            LlmEvent::Usage(Usage {
+                input_tokens: Some(9),
+                output_tokens: Some(4),
+                cache_read_tokens: Some(3),
+                ..Usage::default()
+            }),
+            finished(FinishReason::Stop),
+        ],
+        "a cost that is not a number is no cost"
     );
 }

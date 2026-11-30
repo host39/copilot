@@ -67,6 +67,7 @@ function message(
     modelId: null,
     parts: [{ type: "text", text: `${role} ${id.slice(-3)}` }],
     usage: null,
+    details: null,
     error: null,
     createdAt: AT,
     updatedAt: AT,

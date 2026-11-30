@@ -55,6 +55,7 @@ fn response(provider: &Provider, secrets: Secrets) -> ProviderResponse {
         key: secrets.key.to_dto(),
         header_names: secrets.header_names,
         headers: secrets.headers.to_dto(),
+        tags: provider.tags().to_vec(),
         created_at: provider.created_at(),
         updated_at: provider.updated_at(),
     }
@@ -127,6 +128,7 @@ pub async fn create(
                 base_url: body.base_url,
                 api_key: body.api_key,
                 headers: body.headers.unwrap_or_default(),
+                tags: body.tags.unwrap_or_default(),
             },
         )
         .await?;
@@ -197,6 +199,7 @@ pub async fn update(
         // A blank key clears the stored one (`ProviderService` seals only non-blank keys).
         api_key: body.api_key.map(KeyChange::Set),
         headers: body.headers,
+        tags: body.tags,
         enabled: body.enabled,
     };
     let provider = state

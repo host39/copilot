@@ -1,6 +1,7 @@
-//! `UsageRecord` (`messages.usage`) and the `provider_state` record (`messages.provider_state`).
+//! `UsageRecord` (`messages.usage`), `DetailsRecord` (`messages.details`), and the
+//! `provider_state` record (`messages.provider_state`).
 
-use copilot_core::{ModelId, ProviderId, Usage};
+use copilot_core::{AnswerDetails, ModelId, ProviderId, Routing, Usage};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
@@ -16,6 +17,53 @@ pub struct UsageRecord {
     pub reasoning_tokens: Option<u32>,
     pub cache_read_tokens: Option<u32>,
     pub cache_write_tokens: Option<u32>,
+}
+
+/// How an answer was served (`AnswerDetails`); every value may be missing, and `tags` is empty
+/// when none were sent. Missing fields read as missing, so later fields can be added to version 1.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
+pub struct DetailsRecord {
+    #[serde(default = "crate::records::version")]
+    pub v: u8,
+    #[serde(default)]
+    pub requested_model: Option<String>,
+    #[serde(default)]
+    pub served_model: Option<String>,
+    #[serde(default)]
+    pub api_base: Option<String>,
+    #[serde(default)]
+    pub tags: Vec<String>,
+    #[serde(default)]
+    pub first_token_ms: Option<u32>,
+    #[serde(default)]
+    pub total_ms: Option<u32>,
+    #[serde(default)]
+    pub cost: Option<f64>,
+    #[serde(default)]
+    pub routing: RoutingRecord,
+}
+
+/// LiteLLM's allow-listed routing headers of one answer.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
+pub struct RoutingRecord {
+    #[serde(default)]
+    pub call_id: Option<String>,
+    #[serde(default)]
+    pub model_id: Option<String>,
+    #[serde(default)]
+    pub api_base: Option<String>,
+    #[serde(default)]
+    pub model_group: Option<String>,
+    #[serde(default)]
+    pub attempted_fallbacks: Option<u32>,
+    #[serde(default)]
+    pub attempted_retries: Option<u32>,
+    #[serde(default)]
+    pub fallback_reason: Option<String>,
+    #[serde(default)]
+    pub overhead_ms: Option<f64>,
+    #[serde(default)]
+    pub duration_ms: Option<f64>,
 }
 
 /// Provider-opaque output of an answer, replayed only to the connection (and, for `gemini`, the
@@ -54,6 +102,62 @@ impl TryFrom<UsageRecord> for Usage {
             reasoning_tokens: record.reasoning_tokens,
             cache_read_tokens: record.cache_read_tokens,
             cache_write_tokens: record.cache_write_tokens,
+        })
+    }
+}
+
+impl From<&AnswerDetails> for DetailsRecord {
+    fn from(details: &AnswerDetails) -> Self {
+        let routing = &details.routing;
+        Self {
+            v: VERSION,
+            requested_model: details.requested_model.clone(),
+            served_model: details.served_model.clone(),
+            api_base: details.api_base.clone(),
+            tags: details.tags.clone(),
+            first_token_ms: details.first_token_ms,
+            total_ms: details.total_ms,
+            cost: details.cost,
+            routing: RoutingRecord {
+                call_id: routing.call_id.clone(),
+                model_id: routing.model_id.clone(),
+                api_base: routing.api_base.clone(),
+                model_group: routing.model_group.clone(),
+                attempted_fallbacks: routing.attempted_fallbacks,
+                attempted_retries: routing.attempted_retries,
+                fallback_reason: routing.fallback_reason.clone(),
+                overhead_ms: routing.overhead_ms,
+                duration_ms: routing.duration_ms,
+            },
+        }
+    }
+}
+
+impl TryFrom<DetailsRecord> for AnswerDetails {
+    type Error = RecordError;
+
+    fn try_from(record: DetailsRecord) -> Result<Self, Self::Error> {
+        check(record.v)?;
+        let routing = record.routing;
+        Ok(Self {
+            requested_model: record.requested_model,
+            served_model: record.served_model,
+            api_base: record.api_base,
+            tags: record.tags,
+            first_token_ms: record.first_token_ms,
+            total_ms: record.total_ms,
+            cost: record.cost,
+            routing: Routing {
+                call_id: routing.call_id,
+                model_id: routing.model_id,
+                api_base: routing.api_base,
+                model_group: routing.model_group,
+                attempted_fallbacks: routing.attempted_fallbacks,
+                attempted_retries: routing.attempted_retries,
+                fallback_reason: routing.fallback_reason,
+                overhead_ms: routing.overhead_ms,
+                duration_ms: routing.duration_ms,
+            },
         })
     }
 }
@@ -103,6 +207,39 @@ mod tests {
         );
         let record: UsageRecord = serde_json::from_value(json).unwrap();
         assert_eq!(Usage::try_from(record).unwrap(), usage);
+    }
+
+    #[test]
+    fn details_round_trip_and_read_missing_fields_as_missing() {
+        let details = AnswerDetails {
+            requested_model: Some("gpt-5".to_owned()),
+            served_model: Some("gpt-5-2026".to_owned()),
+            api_base: Some("https://litellm.example.com/v1".to_owned()),
+            tags: vec!["restricted".to_owned()],
+            first_token_ms: Some(120),
+            total_ms: Some(900),
+            cost: Some(0.0042),
+            routing: Routing {
+                call_id: Some("call-1".to_owned()),
+                attempted_fallbacks: Some(1),
+                overhead_ms: Some(2.5),
+                ..Routing::default()
+            },
+        };
+        let json = serde_json::to_value(DetailsRecord::from(&details)).unwrap();
+        assert_eq!(json["v"], 1);
+        assert_eq!(json["served_model"], "gpt-5-2026");
+        assert_eq!(json["routing"]["call_id"], "call-1");
+        let record: DetailsRecord = serde_json::from_value(json).unwrap();
+        assert_eq!(AnswerDetails::try_from(record).unwrap(), details);
+
+        let sparse: DetailsRecord = serde_json::from_value(json!({ "v": 1 })).unwrap();
+        assert_eq!(
+            AnswerDetails::try_from(sparse).unwrap(),
+            AnswerDetails::default()
+        );
+        let future: DetailsRecord = serde_json::from_value(json!({ "v": 2 })).unwrap();
+        assert!(AnswerDetails::try_from(future).is_err());
     }
 
     #[test]

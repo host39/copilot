@@ -17,12 +17,13 @@ pub mod testing;
 
 // Domains
 pub use crate::domains::chat::{
-    Approval, ApprovedTool, CallDecision, Chat, ChatCursor, ChatParts, ChatQuery, ChatRepositories,
-    ChatRepository, ChatService, ChatSummary, ChatUpdate, ContextHash, Decision, DecisionScope,
-    FinishReason, INTERRUPTED, MODEL_UNAVAILABLE, Message, MessageParts, MessageRepository,
-    MessageStatus, NewChat, Page, Part, PreparedTurn, Rendering, ResultContent, Role, RunMode,
-    SKIPPED, ScheduledTurn, SearchHit, SnapshotFile, SnapshotTool, ToolCallPart, ToolResultPart,
-    ToolStatus, TurnContext, TurnContextRepository, TurnInput, Usage, skipped_results,
+    AnswerDetails, Approval, ApprovedTool, CallDecision, Chat, ChatCursor, ChatParts, ChatQuery,
+    ChatRepositories, ChatRepository, ChatService, ChatSummary, ChatUpdate, ContextHash,
+    DETAIL_MAX_CHARS, Decision, DecisionScope, FinishReason, INTERRUPTED, MODEL_UNAVAILABLE,
+    Message, MessageParts, MessageRepository, MessageStatus, NewChat, Page, Part, PreparedTurn,
+    Rendering, ResultContent, Role, Routing, RunMode, SKIPPED, ScheduledTurn, SearchHit, Served,
+    SnapshotFile, SnapshotTool, ToolCallPart, ToolResultPart, ToolStatus, TurnContext,
+    TurnContextRepository, TurnInput, Usage, skipped_results,
 };
 pub use crate::domains::conversation::{ChatEngine, ContextInputs, Draft, TurnEvent, TurnOutcome};
 pub use crate::domains::file::{
@@ -95,6 +96,7 @@ pub use crate::shared::net::{
 };
 pub use crate::shared::reasoning::ReasoningLevel;
 pub use crate::shared::secret::Secret;
+pub use crate::shared::tags::{TAGS_HEADER, Tags};
 pub use crate::shared::types::{
     Environment, PaginatedResult, PaginationOptions, SortDirection, SortOptions,
 };

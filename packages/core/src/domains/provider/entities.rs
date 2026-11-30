@@ -13,6 +13,7 @@ use crate::shared::errors::{DomainError, DomainResult};
 use crate::shared::ids::{ModelId, ProviderId, UserId};
 use crate::shared::net::NetworkScope;
 use crate::shared::secret::Secret;
+use crate::shared::tags::Tags;
 use crate::shared::text;
 
 /// A user's connection to a model provider (`providers`). The API key and the custom headers are
@@ -30,6 +31,8 @@ pub struct Provider {
     api_key_sealed: Option<Vec<u8>>,
     /// The sealed JSON object of custom headers (`ProviderHeaders`).
     headers_sealed: Option<Vec<u8>>,
+    /// LiteLLM tags sent with every answer of a chat that names none of its own.
+    tags: Tags,
     enabled: bool,
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
@@ -47,6 +50,7 @@ pub struct ProviderParts {
     pub base_url: BaseUrl,
     pub api_key_sealed: Option<Vec<u8>>,
     pub headers_sealed: Option<Vec<u8>>,
+    pub tags: Tags,
     pub enabled: bool,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
@@ -118,6 +122,7 @@ impl Provider {
             base_url,
             api_key_sealed: None,
             headers_sealed: None,
+            tags: Tags::default(),
             enabled: true,
             created_at: now,
             updated_at: now,
@@ -136,6 +141,7 @@ impl Provider {
             base_url: parts.base_url,
             api_key_sealed: parts.api_key_sealed,
             headers_sealed: parts.headers_sealed,
+            tags: parts.tags,
             enabled: parts.enabled,
             created_at: parts.created_at,
             updated_at: parts.updated_at,
@@ -184,6 +190,13 @@ impl Provider {
     #[must_use]
     pub fn with_headers(mut self, sealed: Option<Vec<u8>>) -> Self {
         self.headers_sealed = sealed;
+        self
+    }
+
+    /// The default LiteLLM tags (checked with `Tags::parse`).
+    #[must_use]
+    pub fn with_tags(mut self, tags: Tags) -> Self {
+        self.tags = tags;
         self
     }
 
@@ -293,6 +306,11 @@ impl Provider {
 
     pub fn headers_sealed(&self) -> Option<&[u8]> {
         self.headers_sealed.as_deref()
+    }
+
+    /// The default LiteLLM tags of this connection's answers.
+    pub fn tags(&self) -> &Tags {
+        &self.tags
     }
 
     pub fn has_key(&self) -> bool {
@@ -425,12 +443,13 @@ impl Model {
         Capabilities::effective(&self.capabilities, &self.overrides, &self.locks(provider))
     }
 
-    /// The adapter's view of this model.
+    /// The adapter's view of this model, without tags (a turn sets its effective tags).
     pub fn target(&self, provider: ProviderTarget, dialect: Dialect) -> ModelTarget {
         ModelTarget {
             provider,
             remote_id: self.remote_id.clone(),
             dialect,
+            tags: Tags::default(),
         }
     }
 

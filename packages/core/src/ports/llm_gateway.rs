@@ -11,7 +11,7 @@ use futures_util::stream::BoxStream;
 use serde_json::Value;
 use uuid::Uuid;
 
-use crate::domains::chat::{FinishReason, Role, Usage};
+use crate::domains::chat::{FinishReason, Role, Served, Usage};
 use crate::domains::provider::{Dialect, OpenAiApi, Preset, ProviderKind};
 use crate::domains::tool::ToolSpec;
 use crate::ports::tool_host::ToolContent;
@@ -21,6 +21,7 @@ use crate::shared::ids::ProviderId;
 use crate::shared::net::NetworkScope;
 use crate::shared::reasoning::ReasoningLevel;
 use crate::shared::secret::Secret;
+use crate::shared::tags::Tags;
 
 #[async_trait]
 pub trait LlmGateway: Send + Sync {
@@ -64,12 +65,15 @@ pub struct ProviderTarget {
     pub network: NetworkScope,
 }
 
-/// A model on a provider connection, with the dialect for its requests.
+/// A model on a provider connection, with the dialect for its requests. `tags` are the turn's
+/// effective LiteLLM tags (the chat's, else the connection's): when there are any, every answer
+/// request sends them as `x-litellm-tags` (`Tags::header`).
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ModelTarget {
     pub provider: ProviderTarget,
     pub remote_id: String,
     pub dialect: Dialect,
+    pub tags: Tags,
 }
 
 /// A model as the provider lists it.
@@ -233,6 +237,10 @@ pub enum LlmEvent {
     ReplayState(Value),
     /// Token counts; values that are reported replace earlier ones.
     Usage(Usage),
+    /// How the provider served the answer (the model the response names, a reported cost,
+    /// LiteLLM's routing headers); values that are reported replace earlier ones. Adapters send
+    /// the response headers' report first, and the body's as it comes.
+    Served(Box<Served>),
     Finished {
         reason: FinishReason,
         refusal: Option<Refusal>,

@@ -1,0 +1,45 @@
+meta {
+  name: 07-30 Create Chat Without Tags
+  type: http
+  seq: 31
+}
+
+post {
+  url: {{baseUrl}}/api/chats
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "tags": []
+  }
+}
+
+script:post-response {
+  if (res.status === 201) {
+    bru.setVar("taggedChatId", res.body.data.id);
+  }
+}
+
+assert {
+  res.status: eq 201
+  res.body.data.tags: isArray
+}
+
+tests {
+  test("[] sends no tags, apart from null", function () {
+    expect(res.body.data.tags).to.eql([]);
+  });
+}
+
+docs {
+  **Endpoint:** `POST /api/chats`
+
+  **This test verifies:** a chat created with `"tags": []` sends no LiteLLM tags, apart from
+  `null` (the connection's); its id is stored as `taggedChatId`.
+}

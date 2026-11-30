@@ -1,0 +1,45 @@
+meta {
+  name: 04-19 Invalid Tags Refused
+  type: http
+  seq: 20
+}
+
+post {
+  url: {{baseUrl}}/api/providers
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "kind": "openai",
+    "preset": "custom",
+    "name": "Bruno LiteLLM",
+    "baseUrl": "https://litellm.example.com/v1",
+    "tags": ["team", "a,b"]
+  }
+}
+
+assert {
+  res.status: eq 400
+  res.body.code: eq VALIDATION_ERROR
+  res.body.field: eq tags
+}
+
+tests {
+  test("the message names the tag and the characters allowed", function () {
+    expect(res.body.error).to.eql('The tag "a,b" may contain only letters, digits, and - _ . : /.');
+  });
+}
+
+docs {
+  **Endpoint:** `POST /api/providers`
+
+  **This test verifies:** a tag outside 1 to 64 letters, digits, `-`, `_`, `.`, `:`, or `/` (here
+  one with a comma, which would split the header value) is refused with a readable message on
+  the `tags` field; nothing is created.
+}

@@ -152,6 +152,7 @@ impl Fixture {
                     base_url: None,
                     api_key: Some("sk-1".to_owned()),
                     headers: Default::default(),
+                    tags: Vec::new(),
                 },
             )
             .await
@@ -2549,4 +2550,175 @@ async fn a_spoken_reply_that_cannot_be_saved_keeps_its_transcript() {
     .await
     .unwrap();
     assert!(files.is_empty());
+}
+
+/// Sets the default tags of the connection `chat`'s model is on.
+async fn connection_tags(f: &Fixture, tags: &[&str]) {
+    let providers = f.providers.list(&f.caller).await.unwrap();
+    f.providers
+        .update(
+            &f.caller,
+            providers[0].id(),
+            crate::domains::provider::ProviderUpdate {
+                tags: Some(tags.iter().map(|tag| (*tag).to_owned()).collect()),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn saves_the_details_of_each_answer() {
+    let f = fixture();
+    let chat = f.chat(NewChat::default()).await;
+    connection_tags(&f, &["team", "restricted"]).await;
+    let mut events = vec![LlmEvent::Served(Box::new(crate::domains::chat::Served {
+        cost: Some(0.002),
+        routing: crate::domains::chat::Routing {
+            call_id: Some("litellm-call-1".to_owned()),
+            attempted_fallbacks: Some(1),
+            ..Default::default()
+        },
+        ..Default::default()
+    }))];
+    events.extend(text_reply("Hi"));
+    events.insert(
+        3,
+        LlmEvent::Served(Box::new(crate::domains::chat::Served {
+            model: Some("gpt-test-2026".to_owned()),
+            cost: Some(0.003),
+            ..Default::default()
+        })),
+    );
+    f.gateway.push_events(events);
+    let (outcome, events) = f.send(&chat, "Hello").await;
+    assert_eq!(outcome.status, MessageStatus::Complete);
+
+    let target = &f.gateway.stream_targets()[0];
+    assert_eq!(target.tags.as_slice(), ["team", "restricted"]);
+    let answer = f.history(&chat).await.pop().unwrap();
+    let details = answer.details().expect("an answer has details");
+    assert_eq!(details.requested_model.as_deref(), Some("gpt-test"));
+    assert_eq!(details.served_model.as_deref(), Some("gpt-test-2026"));
+    assert_eq!(
+        details.api_base.as_deref(),
+        Some(target.provider.base_url.as_str())
+    );
+    assert_eq!(details.tags, ["team", "restricted"]);
+    assert_eq!(
+        details.cost,
+        Some(0.003),
+        "the body's cost comes later and wins"
+    );
+    assert_eq!(details.routing.call_id.as_deref(), Some("litellm-call-1"));
+    assert_eq!(details.routing.attempted_fallbacks, Some(1));
+    let first = details.first_token_ms.expect("time to first token");
+    let total = details.total_ms.expect("total time");
+    assert!(first <= total, "{first} <= {total}");
+    let finished = events.iter().find_map(|event| match event {
+        TurnEvent::MessageFinished { details, .. } => Some(details.clone()),
+        _ => None,
+    });
+    assert_eq!(
+        finished,
+        Some(Some(Box::new(details.clone()))),
+        "message.finished carries them"
+    );
+}
+
+#[tokio::test]
+async fn chat_tags_replace_the_connection_defaults_on_every_round() {
+    let f = fixture();
+    let (chat, _) = f.tool_chat(ApprovalMode::Auto).await;
+    connection_tags(&f, &["team"]).await;
+    let chat = f
+        .chats
+        .update(
+            &f.caller,
+            chat.id(),
+            ChatUpdate {
+                tags: Some(Some(vec!["restricted".to_owned()])),
+                ..ChatUpdate::default()
+            },
+        )
+        .await
+        .unwrap();
+    f.gateway
+        .push_events(call_reply(&[("github__search", "{}")]));
+    f.host.push_text("found");
+    f.gateway.push_events(text_reply("Done"));
+    f.send(&chat, "Search").await;
+    let targets = f.gateway.stream_targets();
+    assert_eq!(targets.len(), 2, "two rounds");
+    for target in &targets {
+        assert_eq!(target.tags.as_slice(), ["restricted"]);
+    }
+    let answers: Vec<Message> = f
+        .history(&chat)
+        .await
+        .into_iter()
+        .filter(|message| message.role() == Role::Assistant)
+        .collect();
+    assert_eq!(answers.len(), 2);
+    for answer in &answers {
+        assert_eq!(answer.details().unwrap().tags, ["restricted"], "per call");
+    }
+
+    let chat = f
+        .chats
+        .update(
+            &f.caller,
+            chat.id(),
+            ChatUpdate {
+                tags: Some(Some(Vec::new())),
+                ..ChatUpdate::default()
+            },
+        )
+        .await
+        .unwrap();
+    f.gateway.push_events(text_reply("Plain"));
+    f.send(&chat, "Again").await;
+    let last = f.gateway.stream_targets().pop().unwrap();
+    assert!(last.tags.is_empty(), "[] sends none");
+
+    let chat = f
+        .chats
+        .update(
+            &f.caller,
+            chat.id(),
+            ChatUpdate {
+                tags: Some(None),
+                ..ChatUpdate::default()
+            },
+        )
+        .await
+        .unwrap();
+    f.gateway.push_events(text_reply("Team"));
+    f.send(&chat, "Once more").await;
+    let last = f.gateway.stream_targets().pop().unwrap();
+    assert_eq!(
+        last.tags.as_slice(),
+        ["team"],
+        "null takes the connection's"
+    );
+}
+
+#[tokio::test]
+async fn a_failed_request_keeps_what_copilot_sent_and_how_long_it_took() {
+    let f = fixture();
+    let chat = f.chat(NewChat::default()).await;
+    f.gateway.push_stream_error(DomainError::upstream(
+        "The provider is rate limiting requests. Try again later.",
+        "PROVIDER_RATE_LIMITED",
+    ));
+    let (outcome, _) = f.send(&chat, "Hello").await;
+    assert_eq!(outcome.status, MessageStatus::Error);
+    let answer = f.history(&chat).await.pop().unwrap();
+    let details = answer.details().unwrap();
+    assert_eq!(details.requested_model.as_deref(), Some("gpt-test"));
+    assert!(details.tags.is_empty());
+    assert_eq!(details.first_token_ms, None);
+    assert!(details.total_ms.is_some());
+    assert_eq!(details.served_model, None);
 }

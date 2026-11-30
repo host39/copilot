@@ -57,7 +57,8 @@ fn answer(state: &AppState, headers: &HeaderMap, body: &[u8], sequence: u64) -> 
         Err(response) => return *response,
     };
     let streamed = turn.streamed;
-    match plan(&turn.turn, sequence) {
+    let tagged = turn.turn.clone().tagged(headers);
+    match plan(&tagged, sequence) {
         Plan::Fail(status) => {
             tracing::info!(model = name, status, "mockllm.responses.failed");
             failure(status)

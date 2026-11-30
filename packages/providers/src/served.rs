@@ -1,0 +1,278 @@
+//! What every answer request shares about LiteLLM and how an answer was served: the
+//! `x-litellm-tags` header Copilot sends, and the fixed allow-list of response headers it reads
+//! back (<https://docs.litellm.ai/docs/proxy/response_headers>). No other response header is
+//! read, and nothing here is ever logged.
+
+use copilot_core::{DomainError, DomainResult, ModelTarget, Routing, Served, TAGS_HEADER};
+use reqwest::header::{HeaderMap, HeaderValue};
+use reqwest::{RequestBuilder, Url};
+use serde_json::Value;
+
+use crate::http::PROVIDER_HEADER_INVALID;
+
+/// LiteLLM's id of the request.
+const CALL_ID: &str = "x-litellm-call-id";
+/// The deployment that served it (`model_info.id`).
+const MODEL_ID: &str = "x-litellm-model-id";
+/// The upstream API base, without a query string.
+const MODEL_API_BASE: &str = "x-litellm-model-api-base";
+/// The model name the proxy routed.
+const MODEL_GROUP: &str = "x-litellm-model-group";
+const ATTEMPTED_FALLBACKS: &str = "x-litellm-attempted-fallbacks";
+const ATTEMPTED_RETRIES: &str = "x-litellm-attempted-retries";
+/// Why the proxy left the requested model (sent after a local rate limit).
+const FALLBACK_REASON: &str = "x-litellm-fallback-reason";
+/// LiteLLM's own processing time, in milliseconds.
+const OVERHEAD_MS: &str = "x-litellm-overhead-duration-ms";
+/// The proxy's time for the call, in milliseconds.
+const DURATION_MS: &str = "x-litellm-response-duration-ms";
+/// The cost of the call, in US dollars.
+const RESPONSE_COST: &str = "x-litellm-response-cost";
+
+/// Adds the turn's LiteLLM tags to an answer request as `x-litellm-tags: a,b,c`; without tags
+/// the request is unchanged.
+pub(crate) fn tag(target: &ModelTarget, request: RequestBuilder) -> DomainResult<RequestBuilder> {
+    let Some(value) = target.tags.header() else {
+        return Ok(request);
+    };
+    let value = HeaderValue::from_str(&value).map_err(|_| {
+        DomainError::upstream(
+            "The tags of this chat cannot be sent. Enter them again.",
+            PROVIDER_HEADER_INVALID,
+        )
+    })?;
+    Ok(request.header(TAGS_HEADER, value))
+}
+
+/// What the allow-listed response headers report, `None` when there are none (a server that is
+/// not a LiteLLM proxy).
+pub(crate) fn headers(headers: &HeaderMap) -> Option<Served> {
+    let text = |name: &str| {
+        headers
+            .get(name)?
+            .to_str()
+            .ok()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_owned)
+    };
+    let number = |name: &str| text(name)?.parse::<f64>().ok();
+    let count = |name: &str| text(name)?.parse::<u32>().ok();
+    let served = Served {
+        model: None,
+        cost: number(RESPONSE_COST),
+        routing: Routing {
+            call_id: text(CALL_ID),
+            model_id: text(MODEL_ID),
+            api_base: text(MODEL_API_BASE).and_then(|base| api_base(&base)),
+            model_group: text(MODEL_GROUP),
+            attempted_fallbacks: count(ATTEMPTED_FALLBACKS),
+            attempted_retries: count(ATTEMPTED_RETRIES),
+            fallback_reason: text(FALLBACK_REASON),
+            overhead_ms: number(OVERHEAD_MS),
+            duration_ms: number(DURATION_MS),
+        },
+    };
+    (served != Served::default()).then_some(served)
+}
+
+/// The model a response names.
+pub(crate) fn model(model: &str) -> Served {
+    Served {
+        model: Some(model.to_owned()),
+        ..Served::default()
+    }
+}
+
+/// A body's `usage.cost` (LiteLLM with cost in its usage, OpenRouter), as a report.
+pub(crate) fn cost(usage: &Value) -> Option<Served> {
+    let cost = usage.get("cost")?.as_f64()?;
+    Some(Served {
+        cost: Some(cost),
+        ..Served::default()
+    })
+}
+
+/// The changes of the model a stream names: each chunk may repeat it, so only a new name is
+/// reported.
+#[derive(Debug, Default)]
+pub(crate) struct ModelName(Option<String>);
+
+impl ModelName {
+    /// The report for `name` when it differs from the last one.
+    pub(crate) fn see(&mut self, name: Option<&str>) -> Option<Served> {
+        let name = name.map(str::trim).filter(|name| !name.is_empty())?;
+        if self.0.as_deref() == Some(name) {
+            return None;
+        }
+        self.0 = Some(name.to_owned());
+        Some(model(name))
+    }
+}
+
+/// An API base without credentials, query, or fragment; `None` when it is not a URL.
+fn api_base(text: &str) -> Option<String> {
+    let mut url = Url::parse(text).ok()?;
+    if !matches!(url.scheme(), "http" | "https") {
+        return None;
+    }
+    url.set_username("").ok()?;
+    url.set_password(None).ok()?;
+    url.set_query(None);
+    url.set_fragment(None);
+    Some(url.to_string().trim_end_matches('/').to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use copilot_core::{
+        BaseUrl, Dialect, NetworkScope, Preset, ProviderId, ProviderKind, ProviderTarget, Tags,
+    };
+    use reqwest::header::HeaderName;
+    use serde_json::json;
+
+    use super::*;
+
+    fn map(pairs: &[(&str, &str)]) -> HeaderMap {
+        pairs
+            .iter()
+            .map(|(name, value)| {
+                (
+                    HeaderName::from_bytes(name.as_bytes()).expect("a name"),
+                    HeaderValue::from_str(value).expect("a value"),
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn reads_the_litellm_headers() {
+        let served = headers(&map(&[
+            ("x-litellm-call-id", "c0ffee"),
+            ("x-litellm-model-id", "deploy-1"),
+            (
+                "x-litellm-model-api-base",
+                "https://user:pass@api.openai.com/v1?api-key=secret#frag",
+            ),
+            ("x-litellm-model-group", "gpt-5"),
+            ("x-litellm-attempted-fallbacks", "1"),
+            ("x-litellm-attempted-retries", "2"),
+            ("x-litellm-fallback-reason", "rate limited"),
+            ("x-litellm-overhead-duration-ms", "12.5"),
+            ("x-litellm-response-duration-ms", "830.25"),
+            ("x-litellm-response-cost", "0.00042"),
+        ]))
+        .expect("a report");
+        assert_eq!(served.model, None);
+        assert_eq!(served.cost, Some(0.00042));
+        assert_eq!(
+            served.routing,
+            Routing {
+                call_id: Some("c0ffee".to_owned()),
+                model_id: Some("deploy-1".to_owned()),
+                api_base: Some("https://api.openai.com/v1".to_owned()),
+                model_group: Some("gpt-5".to_owned()),
+                attempted_fallbacks: Some(1),
+                attempted_retries: Some(2),
+                fallback_reason: Some("rate limited".to_owned()),
+                overhead_ms: Some(12.5),
+                duration_ms: Some(830.25),
+            }
+        );
+    }
+
+    #[test]
+    fn reads_nothing_but_the_allow_list() {
+        assert_eq!(
+            headers(&map(&[
+                ("x-request-id", "req-1"),
+                ("x-litellm-key-spend", "12.0"),
+                ("x-litellm-version", "1.80.0"),
+                ("set-cookie", "session=secret"),
+                ("llm_provider-openai-organization", "org-secret"),
+            ])),
+            None
+        );
+        let served = headers(&map(&[
+            ("x-litellm-attempted-retries", "many"),
+            ("x-litellm-response-cost", "free"),
+            ("x-litellm-model-api-base", "not a url"),
+            ("x-litellm-call-id", "  "),
+            ("x-litellm-model-group", "gpt-5"),
+        ]))
+        .expect("the group");
+        assert_eq!(
+            served,
+            Served {
+                routing: Routing {
+                    model_group: Some("gpt-5".to_owned()),
+                    ..Routing::default()
+                },
+                ..Served::default()
+            }
+        );
+    }
+
+    #[test]
+    fn reports_each_new_model_name_once() {
+        let mut name = ModelName::default();
+        assert_eq!(name.see(None), None);
+        assert_eq!(name.see(Some("")), None);
+        assert_eq!(name.see(Some("gpt-5")), Some(model("gpt-5")));
+        assert_eq!(name.see(Some("gpt-5")), None);
+        assert_eq!(name.see(Some("gpt-5-mini")), Some(model("gpt-5-mini")));
+    }
+
+    #[test]
+    fn reads_a_cost_from_usage() {
+        assert_eq!(
+            cost(&json!({"cost": 0.25})).and_then(|s| s.cost),
+            Some(0.25)
+        );
+        assert_eq!(cost(&json!({"cost": "0.25"})), None);
+        assert_eq!(cost(&json!({})), None);
+    }
+
+    fn target(tags: &[&str]) -> ModelTarget {
+        ModelTarget {
+            provider: ProviderTarget {
+                provider_id: ProviderId::generate(),
+                kind: ProviderKind::OpenAi,
+                preset: Preset::Custom,
+                api: None,
+                base_url: BaseUrl::parse("https://litellm.example.com/v1", NetworkScope::Public)
+                    .expect("valid"),
+                api_key: None,
+                headers: Vec::new(),
+                network: NetworkScope::Public,
+            },
+            remote_id: "gpt-5".to_owned(),
+            dialect: Dialect::new(ProviderKind::OpenAi, Preset::Custom),
+            tags: Tags::parse(&tags.iter().map(|tag| (*tag).to_owned()).collect::<Vec<_>>())
+                .expect("valid tags"),
+        }
+    }
+
+    #[test]
+    fn sends_the_tags_only_when_there_are_some() {
+        let clients =
+            copilot_security::clients(copilot_security::Purpose::Providers).expect("clients build");
+        let request = |target: &ModelTarget| {
+            let client = crate::http::client(&clients, &target.provider).expect("a client");
+            tag(
+                target,
+                client.post("https://litellm.example.com/v1/chat/completions"),
+            )
+            .expect("valid")
+            .build()
+            .expect("a request")
+        };
+        let tagged = request(&target(&["restricted", "team:a"]));
+        assert_eq!(tagged.headers()["x-litellm-tags"], "restricted,team:a");
+        assert!(
+            !request(&target(&[]))
+                .headers()
+                .contains_key("x-litellm-tags")
+        );
+    }
+}

@@ -52,6 +52,7 @@ describe("responses", () => {
         key: "unreadable",
         headerNames: ["CF-Access-Client-Id"],
         headers: "set",
+        tags: ["restricted"],
         createdAt: AT,
         updatedAt: AT_NANOS,
         usage: { chats: 3, projects: 1, schedules: 0 },
@@ -61,6 +62,7 @@ describe("responses", () => {
     expect(data.api).toBe("chat_completions");
     expect(data.usage.chats).toBe(3);
     expect(data.headerNames).toEqual(["CF-Access-Client-Id"]);
+    expect(data.tags).toEqual(["restricted"]);
   });
 
   test("provider headers are optional in requests and named in responses", () => {

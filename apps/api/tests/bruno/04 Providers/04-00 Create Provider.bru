@@ -24,7 +24,8 @@ body:json {
     "headers": {
       "CF-Access-Client-Id": "bruno.access",
       "CF-Access-Client-Secret": "bruno-secret"
-    }
+    },
+    "tags": ["team:bruno", " restricted ", "team:bruno"]
   }
 }
 
@@ -50,6 +51,9 @@ tests {
     expect(res.body.data.headerNames).to.eql(["CF-Access-Client-Id", "CF-Access-Client-Secret"]);
     expect(JSON.stringify(res.body)).to.not.contain("bruno-secret");
   });
+  test("the default tags come back trimmed and once each", function () {
+    expect(res.body.data.tags).to.eql(["team:bruno", "restricted"]);
+  });
 }
 
 docs {
@@ -58,5 +62,6 @@ docs {
   **This test verifies:** a connection is created with a sealed key and sealed custom headers that
   the answer reports as `set` (the headers by name only), never as their values, on Chat
   Completions (the `custom` preset's server cannot be asked here, and Chat Completions is the
-  fallback); its id is stored as `providerId`.
+  fallback), with default LiteLLM tags checked, trimmed, and kept once each; its id is stored as
+  `providerId`.
 }

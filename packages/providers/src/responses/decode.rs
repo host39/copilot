@@ -22,7 +22,10 @@
 //! - **Replay state** is the finished output items (`replay::state`), reported just before
 //!   `Finished`.
 //! - **Usage** comes with the terminal event: `input_tokens` (the whole prompt, cached tokens
-//!   included), `output_tokens` (reasoning included), and their details.
+//!   included), `output_tokens` (reasoning included), and their details; its `cost` (LiteLLM) is
+//!   reported after the counts.
+//! - **Served.** The `response.model` of `response.created`, `response.in_progress`, and the
+//!   terminal event (the model that answered) is reported when it is new.
 //! - **Finish.** `response.completed` finishes with `tool_calls` when the answer called a
 //!   function, else `stop`; `response.incomplete` with `length` for `max_output_tokens`. A body
 //!   that ends without a terminal event reports nothing more, and the engine saves the answer as
@@ -39,6 +42,7 @@ use serde_json::Value;
 
 use crate::http::{PROVIDER_BAD_RESPONSE, PROVIDER_RATE_LIMITED, bad_response};
 use crate::responses::replay;
+use crate::served::{self, ModelName};
 use crate::sse::failed;
 
 /// The most replay state one answer may collect (finished items, encrypted reasoning
@@ -69,6 +73,8 @@ pub(crate) struct Decoder {
     replay_bytes: usize,
     /// Refusal text so far.
     refusal: String,
+    /// The model the events name.
+    model: ModelName,
 }
 
 /// One output item as it streams.
@@ -108,6 +114,7 @@ impl Decoder {
             items: BTreeMap::new(),
             replay_bytes: 0,
             refusal: String::new(),
+            model: ModelName::default(),
         }
     }
 
@@ -140,6 +147,13 @@ impl Decoder {
             .and_then(Value::as_str)
             .or(name)
             .unwrap_or_default();
+        let named = event
+            .get("response")
+            .and_then(|response| response.get("model"))
+            .and_then(Value::as_str);
+        if let Some(served) = self.model.see(named) {
+            out.push(Ok(LlmEvent::Served(Box::new(served))));
+        }
         let output = event.get("output_index").and_then(Value::as_u64);
         let delta = || {
             event
@@ -441,6 +455,9 @@ impl Decoder {
         }
         if let Some(usage) = response.get("usage").filter(|usage| usage.is_object()) {
             out.push(Ok(LlmEvent::Usage(read_usage(usage))));
+            if let Some(served) = served::cost(usage) {
+                out.push(Ok(LlmEvent::Served(Box::new(served))));
+            }
         }
         let finished: Vec<Value> = self
             .items

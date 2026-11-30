@@ -2,10 +2,13 @@
 //! within the answer's [`Ceiling`].
 
 use std::collections::HashMap;
+use std::time::Instant;
 
 use serde_json::{Map, Value};
 
-use crate::domains::chat::{Approval, FinishReason, Part, ToolCallPart, TurnContext, Usage};
+use crate::domains::chat::{
+    AnswerDetails, Approval, FinishReason, Part, ToolCallPart, TurnContext, Usage,
+};
 use crate::domains::conversation::events::TurnEvent;
 use crate::domains::tool::ToolAlias;
 use crate::ports::llm_gateway::{LlmEvent, PartKind, Refusal};
@@ -44,7 +47,7 @@ impl Ceiling {
     }
 }
 
-/// The parts, state, usage, and finish of one streamed answer.
+/// The parts, state, usage, details, and finish of one streamed answer.
 pub(crate) struct Answer {
     message_id: MessageId,
     ceiling: Ceiling,
@@ -61,6 +64,10 @@ pub(crate) struct Answer {
     transcript: Option<usize>,
     pub(crate) provider_state: Option<Value>,
     pub(crate) usage: Option<Usage>,
+    /// Set when the request is sent ([`Answer::begin`]); an answer that never sent one has none.
+    details: Option<AnswerDetails>,
+    /// When the request was sent, for the timings of `details`.
+    sent: Option<Instant>,
     pub(crate) finish: Option<(FinishReason, Option<Refusal>)>,
 }
 
@@ -76,7 +83,41 @@ impl Answer {
             transcript: None,
             provider_state: None,
             usage: None,
+            details: None,
+            sent: None,
             finish: None,
+        }
+    }
+
+    /// The request is being sent now with `details` (what Copilot asked for): the timings start.
+    pub(crate) fn begin(&mut self, details: AnswerDetails) {
+        self.details = Some(details);
+        self.sent = Some(Instant::now());
+    }
+
+    /// The details to save: the total time runs to the finish, or to now for an answer that
+    /// failed or was stopped before it finished.
+    pub(crate) fn details(&self) -> Option<AnswerDetails> {
+        let mut details = self.details.clone()?;
+        if details.total_ms.is_none() {
+            details.total_ms = self.elapsed();
+        }
+        Some(details)
+    }
+
+    /// Milliseconds since the request was sent.
+    fn elapsed(&self) -> Option<u32> {
+        let sent = self.sent?;
+        Some(u32::try_from(sent.elapsed().as_millis()).unwrap_or(u32::MAX))
+    }
+
+    /// Records the time to the first streamed output.
+    fn first_output(&mut self) {
+        let elapsed = self.elapsed();
+        if let Some(details) = &mut self.details
+            && details.first_token_ms.is_none()
+        {
+            details.first_token_ms = elapsed;
         }
     }
 
@@ -90,6 +131,15 @@ impl Answer {
         sink: &dyn TurnSink,
     ) -> DomainResult<()> {
         self.admit(&event)?;
+        if matches!(
+            event,
+            LlmEvent::TextDelta { .. }
+                | LlmEvent::ReasoningDelta { .. }
+                | LlmEvent::AudioDelta { .. }
+                | LlmEvent::ToolCallStarted { .. }
+        ) {
+            self.first_output();
+        }
         match event {
             LlmEvent::PartStarted { index, kind } => match kind {
                 PartKind::Text | PartKind::Reasoning => {
@@ -176,7 +226,16 @@ impl Answer {
             }
             LlmEvent::ReplayState(state) => self.provider_state = Some(state),
             LlmEvent::Usage(usage) => self.usage.get_or_insert_default().merge(usage),
+            LlmEvent::Served(served) => {
+                if let Some(details) = &mut self.details {
+                    details.merge(*served);
+                }
+            }
             LlmEvent::Finished { reason, refusal } => {
+                let elapsed = self.elapsed();
+                if let Some(details) = &mut self.details {
+                    details.total_ms = elapsed;
+                }
                 // The answer is over, so every call's arguments are as complete as they get.
                 for part in &mut self.parts {
                     if let Part::ToolCall(call) = part
@@ -222,6 +281,7 @@ impl Answer {
             LlmEvent::ToolCallEnded { .. }
             | LlmEvent::ReplayState(_)
             | LlmEvent::Usage(_)
+            | LlmEvent::Served(_)
             | LlmEvent::Finished { .. } => (0, 0, false),
         };
         let streamed = self.streamed + bytes;

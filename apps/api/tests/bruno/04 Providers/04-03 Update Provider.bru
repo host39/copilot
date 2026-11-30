@@ -36,12 +36,15 @@ tests {
   test("no header names remain", function () {
     expect(res.body.data.headerNames).to.eql([]);
   });
+  test("the tags are no secret: they stay", function () {
+    expect(res.body.data.tags).to.eql(["team:bruno", "restricted"]);
+  });
 }
 
 docs {
   **Endpoint:** `PATCH /api/providers/{id}`
 
   **This test verifies:** a base URL with another origin clears the stored key and custom
-  headers, so neither goes to a host it was not entered for, and a `custom` connection can switch
-  to the Responses API.
+  headers, so neither goes to a host it was not entered for, while the LiteLLM tags stay, and a
+  `custom` connection can switch to the Responses API.
 }

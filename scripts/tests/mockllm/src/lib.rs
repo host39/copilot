@@ -13,6 +13,8 @@
 //! - **A gateway behind Cloudflare Access** under `/access`: every model route again, answering
 //!   `403` unless the request carries [`ACCESS_ID`] and [`ACCESS_SECRET`] as
 //!   `CF-Access-Client-Id` and `CF-Access-Client-Secret`.
+//! - **A LiteLLM proxy** under `/litellm` (`litellm`): every model route again, with LiteLLM's
+//!   routing headers, the upstream's model name, cached tokens, and a cost.
 //!
 //! Keywords in the last user message pick the reply (`scripts/tests/mockllm/README.md`). Dev only: no
 //! Copilot crate depends on it, and the image never contains it.
@@ -20,6 +22,7 @@
 pub mod anthropic;
 mod config;
 mod http;
+pub mod litellm;
 pub mod mcp;
 pub mod openai;
 pub mod reply;
@@ -44,7 +47,7 @@ pub const ACCESS_ID: &str = "fake-access-id";
 pub const ACCESS_SECRET: &str = "fake-access-secret";
 
 /// The largest request body: requests carry images, PDFs, and audio clips inline as base64.
-const BODY_MAX_BYTES: usize = 64 * 1_024 * 1_024;
+pub(crate) const BODY_MAX_BYTES: usize = 64 * 1_024 * 1_024;
 
 /// A listed model.
 #[derive(Clone, Copy, Debug)]
@@ -102,8 +105,9 @@ impl AppState {
     }
 }
 
-/// The whole server: the model routes (also under `/chat-only` without the Responses API, and
-/// under `/access` behind a Cloudflare Access check), `/mcp`, and `/health`.
+/// The whole server: the model routes (also under `/chat-only` without the Responses API, under
+/// `/access` behind a Cloudflare Access check, and under `/litellm` as a LiteLLM proxy answers),
+/// `/mcp`, and `/health`.
 pub fn app(config: Config) -> Router {
     let mcp = mcp::router(config.mcp_token.clone());
     let state = AppState {
@@ -118,6 +122,10 @@ pub fn app(config: Config) -> Router {
         .merge(model_routes())
         .nest("/chat-only", chat_only)
         .nest("/access", model_routes().layer(middleware::from_fn(access)))
+        .nest(
+            "/litellm",
+            model_routes().layer(middleware::from_fn(litellm::proxy)),
+        )
         .with_state(state)
         .merge(mcp)
         .fallback(|| async { (StatusCode::NOT_FOUND, "mockllm: no such route") })

@@ -12,6 +12,9 @@
 //!   reason. A `stop` finish with calls reports `tool_calls`. On the Gemini dialect extra call
 //!   fields (thought signatures) are kept for replay.
 //! - **Spoken replies** (`delta.audio`) report their PCM bytes and transcript pieces.
+//! - **Served.** A chunk's `model` (the model that answered, which a gateway may have changed)
+//!   is reported when it is new, and a usage chunk's `cost` (LiteLLM, OpenRouter) after its
+//!   counts.
 //! - **Finish.** The finish reason arrives before a final usage chunk
 //!   (`stream_options.include_usage`), so the decoder holds it and reports the replay state and
 //!   `Finished` at `[DONE]`, or when the body ends after a finish reason without one. A body
@@ -25,7 +28,7 @@ use base64::engine::general_purpose::STANDARD;
 use bytes::Bytes;
 use copilot_core::{
     Dialect, DomainError, DomainResult, FinishReason, LlmEvent, PartKind, ProviderId, Refusal,
-    Usage,
+    Served, Usage,
 };
 use serde::Deserialize;
 use serde_json::Value;
@@ -33,6 +36,7 @@ use serde_json::Value;
 use crate::http::{PROVIDER_BAD_RESPONSE, bad_response};
 use crate::openai::calls::{Calls, Fragment};
 use crate::openai::replay::{REASONING, REASONING_CONTENT, ReplayState};
+use crate::served::ModelName;
 use crate::sse::failed;
 
 /// The most replay state (reasoning text, `reasoning_details`, extra call fields) one answer
@@ -65,10 +69,14 @@ pub(crate) struct Decoder {
     refusal: String,
     /// `content_filter` stopped the answer.
     filtered: bool,
+    /// The model the chunks name.
+    model: ModelName,
 }
 
 #[derive(Debug, Deserialize)]
 struct Chunk {
+    #[serde(default)]
+    model: Option<Value>,
     #[serde(default)]
     choices: Vec<Choice>,
     #[serde(default)]
@@ -124,6 +132,9 @@ struct WireUsage {
     /// Together reports cached tokens at the top level for some models.
     #[serde(default)]
     cached_tokens: Option<u64>,
+    /// What the call cost (LiteLLM with cost in its usage, OpenRouter).
+    #[serde(default)]
+    cost: Option<Value>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -155,6 +166,7 @@ impl Decoder {
             finish: None,
             refusal: String::new(),
             filtered: false,
+            model: ModelName::default(),
         }
     }
 
@@ -197,6 +209,9 @@ impl Decoder {
             );
             return Err(failed());
         }
+        if let Some(served) = self.model.see(chunk.model.as_ref().and_then(Value::as_str)) {
+            out.push(Ok(LlmEvent::Served(Box::new(served))));
+        }
         for choice in chunk.choices {
             if choice.index.unwrap_or(0) != 0 {
                 continue;
@@ -211,7 +226,14 @@ impl Decoder {
             }
         }
         if let Some(usage) = chunk.usage {
+            let cost = usage.cost.as_ref().and_then(Value::as_f64);
             out.push(Ok(LlmEvent::Usage(usage.into())));
+            if let Some(cost) = cost {
+                out.push(Ok(LlmEvent::Served(Box::new(Served {
+                    cost: Some(cost),
+                    ..Served::default()
+                }))));
+            }
         }
         Ok(Flow::Continue)
     }

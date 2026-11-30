@@ -47,6 +47,7 @@ pub fn chat(chat: &Chat) -> ChatResponse {
                 name: tool.name.clone(),
             })
             .collect(),
+        tags: chat.tags().map(|tags| tags.to_vec()),
         pinned: chat.pinned(),
         voice_replies: chat.voice_replies(),
         last_read_at: chat.last_read_at(),
@@ -82,6 +83,7 @@ pub fn message(message: &Message) -> MessageResponse {
         model_id: message.model_id().map(|id| id.uuid()),
         parts: message.parts().iter().map(part).collect(),
         usage: message.usage().copied().map(ToDto::to_dto),
+        details: message.details().cloned().map(ToDto::to_dto),
         error: message.error().map(ToOwned::to_owned),
         created_at: message.created_at(),
         updated_at: message.updated_at(),
@@ -231,6 +233,7 @@ pub fn event(event: TurnEvent, seq: u64) -> ChatStreamEvent {
             finish_reason,
             refusal,
             usage,
+            details,
         } => ChatStreamEvent::MessageFinished {
             seq,
             message_id: id(message_id),
@@ -238,6 +241,7 @@ pub fn event(event: TurnEvent, seq: u64) -> ChatStreamEvent {
             finish_reason: finish_reason.map(ToDto::to_dto),
             refusal: refusal.map(ToDto::to_dto),
             usage: usage.map(ToDto::to_dto),
+            details: details.map(|details| Box::new((*details).to_dto())),
         },
         TurnEvent::Error { message, code } => ChatStreamEvent::Error { seq, message, code },
         TurnEvent::Done => ChatStreamEvent::Done { seq },

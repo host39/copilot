@@ -27,6 +27,7 @@ use crate::shared::errors::{DomainError, DomainResult};
 use crate::shared::ids::{ChatId, FileId, ModelId, ProjectId, ScheduleId};
 use crate::shared::net::PrivateNetwork;
 use crate::shared::reasoning::ReasoningLevel;
+use crate::shared::tags::Tags;
 
 /// Largest page of the chat list.
 const PAGE_MAX: u32 = 100;
@@ -96,6 +97,8 @@ pub struct NewChat {
     pub builtin_tools: Option<Vec<BuiltinTool>>,
     pub tool_overrides: Vec<ServerOverride>,
     pub voice_replies: bool,
+    /// LiteLLM tags (`Tags::parse`); `None` uses the connection's.
+    pub tags: Option<Vec<String>>,
 }
 
 /// Input of [`ChatService::update`]; `None` keeps a field, and an inner `None` clears it.
@@ -112,6 +115,9 @@ pub struct ChatUpdate {
     pub tool_overrides: Option<Vec<ServerOverride>>,
     pub pinned: Option<bool>,
     pub voice_replies: Option<bool>,
+    /// LiteLLM tags (`Tags::parse`); an inner `None` uses the connection's again, and an empty
+    /// list sends none.
+    pub tags: Option<Option<Vec<String>>>,
 }
 
 #[derive(Clone)]
@@ -178,6 +184,7 @@ impl ChatService {
         }
         self.check_model(actor, input.model_id).await?;
         self.check_servers(actor, &input.tool_overrides).await?;
+        let tags = input.tags.as_deref().map(Tags::parse).transpose()?;
         let chat = Chat::create(actor.user_id, self.clock.now())
             .with_project(input.project_id)
             .with_model(input.model_id)
@@ -185,7 +192,8 @@ impl ChatService {
             .with_reasoning(input.reasoning)
             .with_builtin_tools(input.builtin_tools)
             .with_tool_overrides(input.tool_overrides)
-            .with_voice_replies(input.voice_replies);
+            .with_voice_replies(input.voice_replies)
+            .with_tags(tags);
         self.stores.chats.insert(&chat).await?;
         Ok(chat)
     }
@@ -198,6 +206,11 @@ impl ChatService {
         id: ChatId,
         changes: ChatUpdate,
     ) -> DomainResult<Chat> {
+        let tags = changes
+            .tags
+            .as_ref()
+            .map(|tags| tags.as_deref().map(Tags::parse).transpose())
+            .transpose()?;
         let mut chat = self.get(actor, id).await?;
         if let Some(title) = &changes.title {
             chat = chat.with_title(title)?;
@@ -230,6 +243,9 @@ impl ChatService {
         }
         if let Some(voice_replies) = changes.voice_replies {
             chat = chat.with_voice_replies(voice_replies);
+        }
+        if let Some(tags) = tags {
+            chat = chat.with_tags(tags);
         }
         self.stores.chats.update(&chat).await?;
         Ok(chat)
@@ -474,6 +490,7 @@ mod tests {
                 enabled: true,
             }],
             voice_replies: true,
+            tags: Some(vec![" restricted ".to_owned()]),
         };
         let chat = f.chats.create(&caller, input).await.unwrap();
         assert_eq!(chat.title(), "", "titled by the first message");
@@ -482,6 +499,10 @@ mod tests {
         assert_eq!(chat.instructions(), "Be brief.");
         assert_eq!(chat.builtin_tools(), Some(&[BuiltinTool::Schedules][..]));
         assert!(chat.voice_replies());
+        assert_eq!(
+            chat.tags().map(Tags::as_slice),
+            Some(["restricted".to_owned()].as_slice())
+        );
         assert!(!chat.unread());
         assert_eq!(f.chats.get(&caller, chat.id()).await.unwrap(), chat);
     }
@@ -550,6 +571,7 @@ mod tests {
             tool_overrides: Some(Vec::new()),
             pinned: Some(true),
             voice_replies: Some(true),
+            tags: Some(Some(vec!["restricted".to_owned()])),
         };
         let updated = f.chats.update(&caller, chat.id(), changes).await.unwrap();
         assert_eq!(updated.title(), "Trip");
@@ -572,6 +594,62 @@ mod tests {
             .await
             .unwrap_err();
         assert_eq!(error.to_string(), "Title is required.");
+    }
+
+    #[tokio::test]
+    async fn sets_checks_and_clears_chat_tags() {
+        let f = fixture();
+        let caller = actor();
+        let chat = chat(&f, &caller).await;
+        assert_eq!(chat.tags(), None);
+        let update = |tags: Option<Vec<&str>>| ChatUpdate {
+            tags: Some(tags.map(|tags| tags.into_iter().map(str::to_owned).collect())),
+            ..ChatUpdate::default()
+        };
+        let tagged = f
+            .chats
+            .update(
+                &caller,
+                chat.id(),
+                update(Some(vec!["restricted", "team:a", "restricted"])),
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            tagged.tags().map(Tags::as_slice),
+            Some(["restricted".to_owned(), "team:a".to_owned()].as_slice())
+        );
+        let stored = f.chats.get(&caller, chat.id()).await.unwrap();
+        assert_eq!(stored.tags(), tagged.tags());
+
+        let none = f
+            .chats
+            .update(&caller, chat.id(), update(Some(Vec::new())))
+            .await
+            .unwrap();
+        assert_eq!(none.tags(), Some(&Tags::default()), "[] sends none");
+
+        let error = f
+            .chats
+            .update(&caller, chat.id(), update(Some(vec!["a,b"])))
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(error, DomainError::Validation { field: Some(ref field), .. } if field == "tags")
+        );
+        let kept = f.chats.get(&caller, chat.id()).await.unwrap();
+        assert_eq!(
+            kept.tags(),
+            Some(&Tags::default()),
+            "a refused update changes nothing"
+        );
+
+        let inherited = f
+            .chats
+            .update(&caller, chat.id(), update(None))
+            .await
+            .unwrap();
+        assert_eq!(inherited.tags(), None);
     }
 
     #[tokio::test]

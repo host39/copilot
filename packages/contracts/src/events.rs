@@ -11,7 +11,9 @@ use serde_json::Value;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use crate::message::{FinishReason, MessageStatus, ResultContent, Role, ToolStatus, Usage};
+use crate::message::{
+    AnswerDetails, FinishReason, MessageStatus, ResultContent, Role, ToolStatus, Usage,
+};
 
 /// The kind of a message part that starts streaming.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
@@ -123,6 +125,8 @@ pub enum ChatStreamEvent {
         /// Replaces the streamed text when the model declined.
         refusal: Option<Refusal>,
         usage: Option<Usage>,
+        /// How an assistant answer was served; `null` for `tool` messages.
+        details: Option<Box<AnswerDetails>>,
     },
     /// The run failed. `message` is human-readable; `code` is the machine code (for example
     /// `PROVIDER_AUTH`).
@@ -253,6 +257,7 @@ mod tests {
                     input_tokens: Some(10),
                     ..Usage::default()
                 }),
+                details: None,
             },
             ChatStreamEvent::Error {
                 seq: 9,

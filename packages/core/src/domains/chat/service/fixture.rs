@@ -114,6 +114,7 @@ pub(super) async fn model(f: &Fixture, caller: &Actor) -> (ModelId, ProviderId) 
                 base_url: None,
                 api_key: Some("sk-1".to_owned()),
                 headers: Default::default(),
+                tags: Vec::new(),
             },
         )
         .await
