@@ -12,11 +12,42 @@ export type MenuItem = {
 
 const TONE_CLASS_MAP = { default: "text-fg", danger: "text-danger" } as const;
 
+const PLACE_CLASS_MAP = {
+  "below-end": "top-full right-0 mt-1",
+  "below-start": "top-full left-0 mt-1",
+  "above-end": "bottom-full right-0 mb-1",
+  "above-start": "bottom-full left-0 mb-1",
+} as const;
+
+type MenuProps = {
+  /** Names the list, and the button when it has no `trigger`. */
+  label: string;
+  items: MenuItem[];
+  /** The button's content instead of the ellipsis; its text then names the button. */
+  trigger?: ReactNode;
+  /** The button's classes (the square `icon-button` by default). */
+  buttonClass?: string;
+  /** The wrapper's classes, for a trigger that must shrink (a long title). */
+  className?: string;
+  /** Where the list opens: below the button (default) or above it (a row at the bottom). */
+  side?: "below" | "above";
+  /** Which edge of the button the list lines up with. */
+  align?: "start" | "end";
+};
+
 /**
- * An overflow menu: a button that opens a list of actions below it. Arrow keys move between the
- * actions, Escape or a tap outside closes it, and choosing an action closes it first.
+ * An overflow menu: a button that opens a list of actions below (or above) it. Arrow keys move
+ * between the actions, Escape or a tap outside closes it, and choosing an action closes it first.
  */
-export function Menu({ label, items }: { label: string; items: MenuItem[] }) {
+export function Menu({
+  label,
+  items,
+  trigger,
+  buttonClass = "icon-button",
+  className = "",
+  side = "below",
+  align = "end",
+}: MenuProps) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -52,18 +83,18 @@ export function Menu({ label, items }: { label: string; items: MenuItem[] }) {
   }
 
   return (
-    <div ref={root} className="relative">
+    <div ref={root} className={`relative ${className}`}>
       <button
         ref={button}
         type="button"
-        aria-label={label}
+        aria-label={trigger ? undefined : label}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         onClick={() => setOpen((value) => !value)}
-        className="icon-button"
+        className={buttonClass}
       >
-        <LuEllipsisVertical aria-hidden />
+        {trigger ?? <LuEllipsisVertical aria-hidden />}
       </button>
       {open ? (
         <div
@@ -72,7 +103,7 @@ export function Menu({ label, items }: { label: string; items: MenuItem[] }) {
           aria-label={label}
           tabIndex={-1}
           onKeyDown={move}
-          className="absolute top-full right-0 z-20 mt-1 min-w-56 rounded-xl border border-line bg-canvas p-1 shadow-lg"
+          className={`absolute z-30 min-w-56 rounded-md border border-line bg-canvas p-1 shadow-sm ${PLACE_CLASS_MAP[`${side}-${align}`]}`}
         >
           {items.map((item) => (
             <button
@@ -83,7 +114,7 @@ export function Menu({ label, items }: { label: string; items: MenuItem[] }) {
                 setOpen(false);
                 item.onSelect();
               }}
-              className={`flex min-h-10 w-full items-center gap-3 rounded-lg px-3 text-left text-sm hover:bg-raised focus-visible:bg-raised focus-visible:outline-none ${TONE_CLASS_MAP[item.tone ?? "default"]}`}
+              className={`flex min-h-10 w-full items-center gap-3 rounded-md px-3 text-left text-sm hover:bg-raised focus-visible:bg-raised focus-visible:outline-none ${TONE_CLASS_MAP[item.tone ?? "default"]}`}
             >
               {item.icon ? (
                 <span aria-hidden className="text-muted">

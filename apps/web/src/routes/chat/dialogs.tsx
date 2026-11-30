@@ -93,7 +93,7 @@ export function InstructionsForm({
       }}
     >
       {project?.instructions ? (
-        <details className="rounded-lg border border-line bg-surface px-3 py-2 text-sm">
+        <details className="rounded-md border border-line bg-surface px-3 py-2 text-sm">
           <summary className="cursor-pointer font-medium">{`From ${project.name}`}</summary>
           <p className="mt-2 whitespace-pre-wrap text-muted">{project.instructions}</p>
         </details>

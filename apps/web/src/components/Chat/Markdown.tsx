@@ -62,7 +62,7 @@ const components: Components = {
   pre({ node, children }) {
     return (
       <div className="relative">
-        <pre className="overflow-x-auto rounded-lg bg-raised p-3 pr-11 text-sm">{children}</pre>
+        <pre className="overflow-x-auto rounded-md bg-raised p-3 pr-11 text-sm">{children}</pre>
         <CopyButton text={nodeText(node as Node | undefined)} />
       </div>
     );

@@ -20,7 +20,7 @@ type ToolsMenuProps = {
 };
 
 /**
- * The composer's tools button (a `+` with a plug) and its menu: the tool servers and the built-in
+ * The composer's tools button (a plug) and its menu: the tool servers and the built-in
  * Schedules tools with checkboxes, the project's servers checked and labeled "from project"
  * (unchecking one stores a chat override), and "Add tool server..." last. The button shows a
  * warning badge while the model cannot call the tools that are on.
@@ -72,8 +72,7 @@ export function ToolsMenu({
         onClick={() => setOpen((value) => !value)}
         className="icon-button relative"
       >
-        <LuPlus aria-hidden className="size-3" />
-        <LuPlug aria-hidden />
+        <LuPlug aria-hidden className="size-[1.125rem]" />
         {warning ? (
           <LuTriangleAlert
             aria-hidden
@@ -85,7 +84,7 @@ export function ToolsMenu({
         <fieldset
           id={id}
           onKeyDown={keys}
-          className="absolute bottom-full left-0 z-20 mb-1 w-72 max-w-[calc(100vw-2rem)] rounded-xl border border-line bg-canvas p-1 shadow-lg"
+          className="absolute bottom-full left-0 z-20 mb-1 w-72 max-w-[calc(100vw-2rem)] rounded-md border border-line bg-canvas p-1 shadow-sm"
         >
           <legend className="sr-only">Tools</legend>
           {rows.length === 0 ? (
@@ -94,7 +93,7 @@ export function ToolsMenu({
           {rows.map((row) => (
             <label
               key={row.id}
-              className="flex min-h-10 cursor-pointer items-center gap-3 rounded-lg px-3 text-sm hover:bg-raised"
+              className="flex min-h-10 cursor-pointer items-center gap-3 rounded-md px-3 text-sm hover:bg-raised"
             >
               <input
                 type="checkbox"
@@ -116,7 +115,7 @@ export function ToolsMenu({
               {row.fromProject ? <span className="text-xs text-muted">from project</span> : null}
             </label>
           ))}
-          <label className="flex min-h-10 cursor-pointer items-center gap-3 rounded-lg px-3 text-sm hover:bg-raised">
+          <label className="flex min-h-10 cursor-pointer items-center gap-3 rounded-md px-3 text-sm hover:bg-raised">
             <input
               type="checkbox"
               checked={builtin.includes("schedules")}
@@ -133,7 +132,7 @@ export function ToolsMenu({
           <div className="my-1 h-px bg-line" />
           <Link
             to={path.toolServerNew}
-            className="flex min-h-10 items-center gap-3 rounded-lg px-3 text-sm hover:bg-raised"
+            className="flex min-h-10 items-center gap-3 rounded-md px-3 text-sm hover:bg-raised"
           >
             <LuPlus aria-hidden className="text-muted" />
             Add tool server...

@@ -24,6 +24,7 @@ import { chatTitle } from "@web/components/Chats/ChatRow";
 import { FormAlert } from "@web/components/Form/FormAlert";
 import { PageTitle } from "@web/components/Layout/PageTitle";
 import { MenuButton, useOwnHeader } from "@web/components/Layout/Shell";
+import { ModelPicker } from "@web/components/ModelPicker/ModelPicker";
 import { QueryState } from "@web/components/Settings/QueryState";
 import { useSpeaker } from "@web/hooks/useSpeaker";
 import { useChatSaved } from "@web/routes/chat/dialogs";
@@ -187,7 +188,7 @@ function JumpButton({ shown, onClick }: { shown: boolean; onClick: () => void })
       onClick={onClick}
       aria-label="Jump to latest"
       title="Jump to latest"
-      className="absolute bottom-3 left-1/2 flex size-10 -translate-x-1/2 items-center justify-center rounded-full border border-line bg-canvas text-fg shadow-md hover:bg-raised"
+      className="absolute bottom-3 left-1/2 flex size-10 -translate-x-1/2 items-center justify-center rounded-md border border-line bg-canvas text-fg shadow-sm hover:bg-raised"
     >
       <LuArrowDown aria-hidden />
     </button>
@@ -315,6 +316,39 @@ function ChatTools({
   );
 }
 
+/** The chat's model and reasoning level, in the composer; a choice applies from the next message. */
+function ChatModel({
+  chat,
+  models,
+  tools,
+}: {
+  chat: ChatResponse;
+  models: ModelResponse[] | undefined;
+  /** Tools are on for the next turn (some connections then turn reasoning off). */
+  tools: boolean;
+}) {
+  const saved = useChatSaved();
+  return (
+    <ModelPicker
+      models={models ?? []}
+      modelId={chat.modelId}
+      reasoning={chat.reasoning}
+      toolsOn={tools}
+      disabled={models === undefined}
+      onChange={async ({ modelId, reasoning }) => {
+        saved(await updateChat(chat.id, { modelId, reasoning }));
+      }}
+      compact
+    />
+  );
+}
+
+/** The context meter's words, or `null` while it is unknown. */
+export function meterText(meter: ReturnType<typeof contextUse>): string | null {
+  if (!meter) return null;
+  return `Context: ${shortTokens(meter.used)} of ${shortTokens(meter.window)} (${meter.percent}%)`;
+}
+
 /** The message field, with the turn's failure and what keeps the chat from answering. */
 function Footer({
   alert,
@@ -327,6 +361,7 @@ function Footer({
   send,
   stop,
   tools,
+  picker,
   toolsOff,
   changeError,
   speak,
@@ -342,6 +377,8 @@ function Footer({
   send: (text: string, files: Picked[]) => Promise<boolean>;
   stop: () => void;
   tools: ReactNode;
+  /** The model picker, beside Send. */
+  picker: ReactNode;
   /** Tools are on but the model cannot call them. */
   toolsOff: boolean;
   /** Why the server refused the last change of the chat's settings (tools, Speak replies). */
@@ -354,7 +391,8 @@ function Footer({
     }).then((saved) => ({ id: saved.id, mediaType: saved.mediaType }));
   const note = phaseNote(phase);
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-2 px-4 pb-4 sm:px-8">
+    // The fade above lets the conversation slide under the composer softly.
+    <div className="chat-column relative space-y-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] before:pointer-events-none before:absolute before:inset-x-0 before:-top-6 before:h-6 before:bg-linear-to-t before:from-canvas">
       <FormAlert>{alert ?? changeError}</FormAlert>
       {notice ? <p className="text-sm text-warn">{notice}</p> : null}
       {unreachable ? <p className="text-sm text-warn">{unreachable}</p> : null}
@@ -362,11 +400,6 @@ function Footer({
       {note ? (
         <p role="status" className="text-sm text-muted">
           {note}
-        </p>
-      ) : null}
-      {meter ? (
-        <p className="text-right text-xs text-muted">
-          {`Context: ${shortTokens(meter.used)} of ${shortTokens(meter.window)} (${meter.percent}%)`}
         </p>
       ) : null}
       <Composer
@@ -378,6 +411,9 @@ function Footer({
         upload={upload}
         discard={(fileId) => void deleteFile(fileId).catch(() => undefined)}
         tools={tools}
+        model={picker}
+        meter={meterText(meter)}
+        placeholder="Reply"
         speak={speak}
         draft={draftKey({ chatId })}
       />
@@ -386,7 +422,7 @@ function Footer({
 }
 
 /**
- * One chat: the header (rename, model, actions), the conversation with the answer streaming in,
+ * One chat: the header (project and title with the chat's actions), the conversation with the answer streaming in,
  * and the message field. A search result opens it at the matching message (`#message-<id>`).
  */
 function ChatView({ chatId }: { chatId: string }) {
@@ -443,20 +479,15 @@ function ChatView({ chatId }: { chatId: string }) {
     <section className="flex h-full flex-col">
       <TabTitle chat={data} shown={shown} />
       {data ? (
-        <ChatHeader
-          chat={data}
-          project={project.data ?? null}
-          models={models.data ?? []}
-          toolsOn={toolsOn(data, project.data)}
-        />
+        <ChatHeader chat={data} project={project.data ?? null} />
       ) : (
-        <header className="flex min-h-14 items-center border-b border-line px-2 lg:hidden">
+        <header className="flex min-h-11 items-center border-b border-line px-2 pointer-coarse:min-h-13">
           <MenuButton />
         </header>
       )}
       <div className="relative flex min-h-0 flex-1 flex-col">
         <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto">
-          <div className="mx-auto w-full max-w-3xl px-4 py-6 sm:px-8">
+          <div className="chat-column pt-5 pb-8">
             <QueryState query={chat} back={{ to: path.home, label: "New chat" }}>
               <QueryState query={conversation}>
                 <MessageList
@@ -496,6 +527,9 @@ function ChatView({ chatId }: { chatId: string }) {
             );
           }}
           stop={() => void turn.stop()}
+          picker={
+            <ChatModel chat={data} models={models.data} tools={toolsOn(data, project.data)} />
+          }
           tools={
             <ChatTools
               chat={data}

@@ -16,7 +16,7 @@ export function FileChip({ fileId, name }: { fileId: string; name: string }) {
         onClick={() => download.mutate()}
         disabled={download.isPending}
         title={`Download ${name}`}
-        className="inline-flex min-h-9 max-w-64 items-center gap-2 rounded-lg border border-line bg-canvas px-3 text-sm hover:bg-raised disabled:opacity-60"
+        className="inline-flex min-h-9 max-w-64 items-center gap-2 rounded-md border border-line bg-canvas px-3 text-sm hover:bg-raised disabled:opacity-60"
       >
         <LuPaperclip aria-hidden className="shrink-0 text-muted" />
         <span className="truncate">{name}</span>

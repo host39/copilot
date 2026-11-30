@@ -1,12 +1,27 @@
 import { createContext, useContext, useLayoutEffect } from "react";
-import { LuMenu } from "react-icons/lu";
+import { LuMenu, LuPanelLeftOpen } from "react-icons/lu";
 
 export type Shell = {
   /** Opens the drawer (the sidebar on phones). */
   openMenu: () => void;
   /** A page with its own top bar on phones hides the shell's (the chat screen). */
   setOwnHeader: (own: boolean) => void;
+  /** The sidebar is folded away on wide windows (remembered on this device). */
+  collapsed: boolean;
+  /** Folds the wide windows' sidebar away, or brings it back. */
+  toggleSidebar: () => void;
 };
+
+/** Where this device remembers that the sidebar is folded away. */
+export const COLLAPSED_KEY = "copilot.sidebar.collapsed";
+
+/** The toggle the user should land on after a fold: the visible one of `label`. */
+export function focusToggle(label: string): void {
+  const buttons = document.querySelectorAll<HTMLButtonElement>(`button[aria-label="${label}"]`);
+  Array.from(buttons)
+    .find((button) => button.offsetParent !== null)
+    ?.focus();
+}
 
 export const ShellContext = createContext<Shell | null>(null);
 
@@ -23,19 +38,44 @@ export function useOwnHeader(): void {
   }, [shell]);
 }
 
-/** The drawer button of a page's own top bar; hidden on wide windows and outside the shell. */
+/** Brings the folded sidebar back; shown on wide windows only while it is folded away. */
+export function SidebarButton() {
+  const shell = useContext(ShellContext);
+  if (!shell?.collapsed) return null;
+  return (
+    <button
+      type="button"
+      onClick={shell.toggleSidebar}
+      aria-label="Open sidebar"
+      title="Open sidebar"
+      aria-controls="sidebar"
+      aria-expanded={false}
+      className="icon-button hidden lg:flex"
+    >
+      <LuPanelLeftOpen aria-hidden className="size-[1.125rem]" />
+    </button>
+  );
+}
+
+/**
+ * The start of a page's own top bar: the drawer button on phones, and on wide windows the button
+ * that brings a folded sidebar back. Nothing outside the shell.
+ */
 export function MenuButton() {
   const shell = useContext(ShellContext);
   if (!shell) return null;
   return (
-    <button
-      type="button"
-      onClick={shell.openMenu}
-      aria-label="Open menu"
-      aria-controls="drawer"
-      className="icon-button text-fg lg:hidden"
-    >
-      <LuMenu aria-hidden className="size-5" />
-    </button>
+    <>
+      <button
+        type="button"
+        onClick={shell.openMenu}
+        aria-label="Open menu"
+        aria-controls="drawer"
+        className="icon-button text-fg lg:hidden"
+      >
+        <LuMenu aria-hidden className="size-5" />
+      </button>
+      <SidebarButton />
+    </>
   );
 }

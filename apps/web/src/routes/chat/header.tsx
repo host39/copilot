@@ -1,4 +1,4 @@
-import type { ChatResponse, ModelResponse, ProjectResponse } from "@copilot/contracts";
+import type { ChatResponse, ProjectResponse } from "@copilot/contracts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { describeError } from "@web/api/errors";
 import { deleteChat, saveAsProject, saveInstructions, updateChat } from "@web/api/routes/chats";
@@ -8,7 +8,6 @@ import { ConfirmDialog } from "@web/components/Dialog/ConfirmDialog";
 import { Modal } from "@web/components/Dialog/Modal";
 import { MenuButton } from "@web/components/Layout/Shell";
 import { Menu, type MenuItem } from "@web/components/Menu/Menu";
-import { ModelPicker } from "@web/components/ModelPicker/ModelPicker";
 import { InstructionsForm, MoveForm, useChatSaved } from "@web/routes/chat/dialogs";
 import { type MenuAction, menuActions, titleSchema } from "@web/routes/chat/settings";
 import { newChatLink } from "@web/routes/home/draft";
@@ -18,9 +17,11 @@ import { newScheduleLink } from "@web/routes/schedule/draft";
 import { useRef, useState } from "react";
 import {
   LuCalendarPlus,
+  LuChevronDown,
   LuFolderInput,
   LuFolderOpen,
   LuFolderPlus,
+  LuPencil,
   LuPin,
   LuPinOff,
   LuSave,
@@ -30,10 +31,12 @@ import {
 } from "react-icons/lu";
 import { Link, useNavigate } from "react-router-dom";
 
-/** The title; tap it to rename the chat (Enter or leaving the field saves, Escape cancels). */
-function Title({ chat }: { chat: ChatResponse }) {
+/**
+ * The title's rename field: Enter or leaving the field saves, Escape cancels (`onDone` either way
+ * once nothing is left to save).
+ */
+function TitleForm({ chat, onDone }: { chat: ChatResponse; onDone: () => void }) {
   const saved = useChatSaved();
-  const [editing, setEditing] = useState(false);
   const [error, setError] = useState<string>();
   // Escape closes the field; the blur that follows must not save it.
   const cancelled = useRef(false);
@@ -41,7 +44,7 @@ function Title({ chat }: { chat: ChatResponse }) {
     mutationFn: (title: string) => updateChat(chat.id, { title }),
     onSuccess: (result) => {
       saved(result);
-      setEditing(false);
+      onDone();
     },
     onError: (failure) => setError(describeError(failure).message),
   });
@@ -54,30 +57,11 @@ function Title({ chat }: { chat: ChatResponse }) {
       return;
     }
     if (parsed.data === chat.title) {
-      setEditing(false);
+      onDone();
       return;
     }
     setError(undefined);
     rename.mutate(parsed.data);
-  }
-
-  if (!editing) {
-    return (
-      <h1 className="min-w-0 flex-1">
-        <button
-          type="button"
-          onClick={() => {
-            cancelled.current = false;
-            setError(undefined);
-            setEditing(true);
-          }}
-          title="Rename"
-          className="max-w-full truncate rounded-lg px-2 py-1 text-left text-base font-semibold tracking-tight hover:bg-raised"
-        >
-          {chatTitle(chat)}
-        </button>
-      </h1>
-    );
   }
 
   return (
@@ -106,11 +90,10 @@ function Title({ chat }: { chat: ChatResponse }) {
           if (event.key === "Escape") {
             event.preventDefault();
             cancelled.current = true;
-            setError(undefined);
-            setEditing(false);
+            onDone();
           }
         }}
-        className="field-input mt-0 py-1.5"
+        className="field-input mt-0 max-w-md py-1.5"
       />
       {error ? (
         <p id="chat-title-error" role="alert" className="field-error">
@@ -126,21 +109,20 @@ type Sheet = "instructions" | "move" | "delete" | "save-as-project" | "save-inst
 type ChatHeaderProps = {
   chat: ChatResponse;
   project: ProjectResponse | null;
-  models: ModelResponse[];
-  /** Tools are on for the next turn (some connections then turn reasoning off). */
-  toolsOn: boolean;
 };
 
 /**
- * The chat's top bar: the drawer button on phones, the title (tap to rename), the model picker,
- * and the overflow menu (project, chat instructions, move to project, pin, schedule this prompt,
- * save as project or save instructions to project, delete).
+ * The chat's thin top bar: the drawer button on phones, then a breadcrumb with the project (a
+ * project chat) and the title, which opens the chat's actions (rename, project, chat
+ * instructions, move to project, pin, schedule this prompt, save as project or save instructions
+ * to project, delete). Phones also get New chat at the right.
  */
-export function ChatHeader({ chat, project, models, toolsOn }: ChatHeaderProps) {
+export function ChatHeader({ chat, project }: ChatHeaderProps) {
   const saved = useChatSaved();
   const client = useQueryClient();
   const navigate = useNavigate();
   const [sheet, setSheet] = useState<Sheet>(null);
+  const [renaming, setRenaming] = useState(false);
   const close = () => setSheet(null);
 
   const change = useMutation({
@@ -175,6 +157,12 @@ export function ChatHeader({ chat, project, models, toolsOn }: ChatHeaderProps) 
     },
   });
 
+  const rename: MenuItem = {
+    key: "rename",
+    label: "Rename",
+    icon: <LuPencil />,
+    onSelect: () => setRenaming(true),
+  };
   const items: Record<MenuAction, MenuItem> = {
     project: {
       key: "project",
@@ -239,21 +227,44 @@ export function ChatHeader({ chat, project, models, toolsOn }: ChatHeaderProps) 
   };
 
   return (
-    <header className="border-b border-line px-2 py-2 sm:px-4">
-      <div className="flex items-center gap-1">
+    <header className="border-b border-line px-2 sm:px-3">
+      <div className="flex min-h-11 items-center gap-1 pointer-coarse:min-h-13">
         <MenuButton />
-        <Title key={chat.title} chat={chat} />
-        <ModelPicker
-          models={models}
-          modelId={chat.modelId}
-          reasoning={chat.reasoning}
-          toolsOn={toolsOn}
-          onChange={async ({ modelId, reasoning }) => {
-            saved(await updateChat(chat.id, { modelId, reasoning }));
-          }}
-          compact
-        />
-        <Menu label="Chat actions" items={menuActions(chat).map((action) => items[action])} />
+        <div className="flex min-w-0 flex-1 items-center gap-0.5 text-sm">
+          {project ? (
+            <>
+              <Link
+                to={link.project(project.id)}
+                className="min-w-0 max-w-[40%] shrink-0 truncate rounded-md px-2 py-1 text-muted hover:bg-raised hover:text-fg"
+              >
+                {projectLabel(project)}
+              </Link>
+              <span aria-hidden className="text-muted">
+                /
+              </span>
+            </>
+          ) : null}
+          {renaming ? (
+            <TitleForm chat={chat} onDone={() => setRenaming(false)} />
+          ) : (
+            <h1 className="min-w-0">
+              <Menu
+                label="Chat actions"
+                align="start"
+                className="min-w-0"
+                buttonClass="flex min-h-8 max-w-full min-w-0 items-center gap-1 rounded-md px-2 font-medium pointer-coarse:min-h-10 text-fg hover:bg-raised focus-visible:outline-2 focus-visible:outline-accent aria-expanded:bg-raised"
+                trigger={
+                  <>
+                    <span className="sr-only">Chat actions: </span>
+                    <span className="truncate">{chatTitle(chat)}</span>
+                    <LuChevronDown aria-hidden className="size-4 shrink-0 text-muted" />
+                  </>
+                }
+                items={[rename, ...menuActions(chat).map((action) => items[action])]}
+              />
+            </h1>
+          )}
+        </div>
         {/* Phones and narrow windows, where the sidebar's New chat is a drawer away. */}
         <Link
           to={chat.projectId ? newChatLink(chat.projectId) : path.home}
@@ -264,14 +275,6 @@ export function ChatHeader({ chat, project, models, toolsOn }: ChatHeaderProps) 
           <LuSquarePen aria-hidden className="size-5" />
         </Link>
       </div>
-      {project ? (
-        <p className="px-2 text-xs text-muted lg:pl-2">
-          In{" "}
-          <Link to={link.project(project.id)} className="text-link">
-            {projectLabel(project)}
-          </Link>
-        </p>
-      ) : null}
       {change.isError ? (
         <p role="alert" className="field-error px-2">
           {describeError(change.error).message}

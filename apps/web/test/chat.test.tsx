@@ -15,6 +15,7 @@ import { clearToken, setToken } from "@web/auth/token";
 import { MessageList, messageText } from "@web/components/Chat/MessageList";
 import ChatPage from "@web/routes/chat/page";
 import { apply, emptyRun, view } from "@web/routes/chat/stream";
+import { greeting } from "@web/routes/home/greeting";
 import HomePage from "@web/routes/home/page";
 import path from "@web/routes/path";
 import { renderToString } from "react-dom/server";
@@ -274,10 +275,24 @@ describe("the chat screens", () => {
     const html = render(path.home, [
       [["models"], [model(MODEL, "GPT"), model("0196f6a4-7c1e-7d2a-9b3c-4d5e6f708102", "Other")]],
     ]);
-    expect(html).toContain("New Chat");
-    expect(html).toContain("Model: </span>");
-    expect(html).toContain(">GPT</span>");
+    expect(html).toContain("<title>Copilot | New Chat</title>");
+    expect(html).toMatch(/<h1[^>]*>Good (morning|afternoon|evening)/);
+    expect(html).toContain('placeholder="How can I help you today?"');
+    // The model picker sits in the composer's bottom row, before Send.
+    const box = html.slice(html.indexOf('class="composer-box"'));
+    expect(box).toContain("Model: </span>");
+    expect(box).toContain(">GPT</span>");
+    expect(box.indexOf(">GPT</span>")).toBeLessThan(box.indexOf('aria-label="Send"'));
     expect(html).toContain("No project");
+  });
+
+  test("the greeting follows the time of day and names the user", () => {
+    const at = (hour: number) => new Date(2026, 10, 30, hour, 30);
+    expect(greeting(at(4), "Ada")).toBe("Good evening, Ada");
+    expect(greeting(at(5), "Ada")).toBe("Good morning, Ada");
+    expect(greeting(at(12), "Ada")).toBe("Good afternoon, Ada");
+    expect(greeting(at(18), "Ada")).toBe("Good evening, Ada");
+    expect(greeting(at(9), "  ")).toBe("Good morning");
   });
 
   test("without models it points to the first-run setup and the provider settings", () => {

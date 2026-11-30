@@ -7,7 +7,14 @@ import { ScheduleProposal } from "@web/components/Schedule/Proposal";
 import type { ToolCall, ToolResult } from "@web/routes/chat/stream";
 import { readProposal, type ScheduleContext } from "@web/routes/schedule/rules";
 import { useEffect, useId, useRef, useState } from "react";
-import { LuCheck, LuCheckCheck, LuX } from "react-icons/lu";
+import {
+  LuCheck,
+  LuCheckCheck,
+  LuChevronRight,
+  LuLoaderCircle,
+  LuShieldQuestion,
+  LuX,
+} from "react-icons/lu";
 
 /**
  * How the cards name tools: titles from the stream, server names from the settings, and what a
@@ -59,6 +66,48 @@ export function toolLabel(call: ToolCall, names: ToolNames): { title: string; so
   return { title, source: names.servers?.get(call.serverId) ?? "Tool server" };
 }
 
+/** One call in a group's summary line: "used echo", "echo failed", "running add". */
+export function callPhrase(
+  call: ToolCall,
+  result: ToolResult | undefined,
+  running: boolean,
+  title: string
+): string {
+  if (result) {
+    switch (result.status) {
+      case "ok":
+        return `used ${title}`;
+      case "error":
+        return `${title} failed`;
+      case "timeout":
+        return `${title} timed out`;
+      case "denied":
+        return `${title} denied`;
+      case "cancelled":
+        return `${title} cancelled`;
+    }
+  }
+  if (call.approval === "pending") return `${title} needs approval`;
+  if (call.approval === "denied") return `${title} denied`;
+  return running ? `running ${title}` : `called ${title}`;
+}
+
+/** The summary line of consecutive tool calls ("Used echo, used add"). */
+export function activityLabel(
+  calls: ToolCall[],
+  results: ReadonlyMap<string, ToolResult>,
+  running: boolean,
+  names: ToolNames
+): string {
+  const text = calls
+    .map((call) =>
+      callPhrase(call, results.get(call.callId), running, toolLabel(call, names).title)
+    )
+    .join(", ");
+  // A sentence that starts with a verb gets a capital; a tool's own name keeps its spelling.
+  return /^(used|running|called) /.test(text) ? text.charAt(0).toUpperCase() + text.slice(1) : text;
+}
+
 function Arguments({ call }: { call: ToolCall }) {
   return (
     <>
@@ -84,15 +133,15 @@ export function ToolCard({ call, result, running = false, ...names }: ToolCardPr
   const text = result ? resultText(result) : "";
   const images = result?.content.flatMap((item) => (item.type === "image" ? [item] : [])) ?? [];
   return (
-    <details className="rounded-xl border border-line bg-surface text-sm">
-      <summary className="flex min-h-10 cursor-pointer items-center gap-2 px-3 py-2">
+    <details className="rounded-md border border-line bg-canvas text-sm">
+      <summary className="flex min-h-9 cursor-pointer items-center gap-2 px-2.5 py-1.5 pointer-coarse:min-h-10">
         <span className="min-w-0 flex-1 truncate">
           <span className="font-medium">{title}</span>
           <span className="ml-2 text-xs text-muted">{source}</span>
         </span>
         <Badge tone={status.tone}>{status.label}</Badge>
       </summary>
-      <div className="space-y-2 border-t border-line px-3 py-2">
+      <div className="space-y-2 border-t border-line px-2.5 py-2">
         <Arguments call={call} />
         {call.denyReason ? (
           <p className="text-xs text-muted">{`Reason: ${call.denyReason}`}</p>
@@ -111,6 +160,49 @@ export function ToolCard({ call, result, running = false, ...names }: ToolCardPr
             ) : null}
           </>
         ) : null}
+      </div>
+    </details>
+  );
+}
+
+type ToolGroupProps = ToolNames & {
+  /** Consecutive tool calls of one answer. */
+  calls: ToolCall[];
+  results: ReadonlyMap<string, ToolResult>;
+  /** The run that made the calls is still going. */
+  running?: boolean;
+};
+
+/**
+ * Consecutive tool calls folded into one muted line ("Used echo, used add"); a tap shows each
+ * call's card with its arguments and result.
+ */
+export function ToolGroup({ calls, results, running = false, ...names }: ToolGroupProps) {
+  const busy = running && calls.some((call) => !results.has(call.callId));
+  const waiting = calls.some((call) => !results.has(call.callId) && call.approval === "pending");
+  return (
+    <details className="group/tools">
+      <summary className="activity-line">
+        {busy && !waiting ? (
+          <LuLoaderCircle aria-hidden className="size-4 shrink-0 animate-spin" />
+        ) : null}
+        {waiting ? <LuShieldQuestion aria-hidden className="size-4 shrink-0 text-warn" /> : null}
+        <span className="truncate">{activityLabel(calls, results, running, names)}</span>
+        <LuChevronRight
+          aria-hidden
+          className="size-4 shrink-0 transition-transform group-open/tools:rotate-90"
+        />
+      </summary>
+      <div className="mt-1 mb-2 space-y-1.5 border-l border-line pl-3">
+        {calls.map((call) => (
+          <ToolCard
+            key={call.callId}
+            call={call}
+            result={results.get(call.callId)}
+            running={running}
+            {...names}
+          />
+        ))}
       </div>
     </details>
   );
@@ -142,10 +234,11 @@ function ApprovalCard({
   const { title, source } = toolLabel(call, names);
   const proposal = readProposal(call);
   return (
-    <li className="space-y-2 rounded-xl border border-warn/40 bg-surface px-3 py-3 text-sm">
-      <p>
+    <li className="space-y-2 rounded-md border border-line bg-surface p-3 text-sm">
+      <p className="flex items-center gap-2">
+        <LuShieldQuestion aria-hidden className="size-4 shrink-0 text-warn" />
         <span className="font-medium">{title}</span>
-        <span className="ml-2 text-xs text-muted">{source}</span>
+        <span className="text-xs text-muted">{source}</span>
       </p>
       {proposal ? (
         <ScheduleProposal proposal={proposal} context={names.schedule} />

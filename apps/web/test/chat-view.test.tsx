@@ -22,14 +22,14 @@ import {
 import { keys } from "@web/api/routes/keys";
 import { clearToken, setToken } from "@web/auth/token";
 import { Markdown, nodeText } from "@web/components/Chat/Markdown";
-import { MessageList } from "@web/components/Chat/MessageList";
-import { callStatus, resultText } from "@web/components/Chat/ToolCard";
+import { groupParts, MessageList } from "@web/components/Chat/MessageList";
+import { activityLabel, callPhrase, callStatus, resultText } from "@web/components/Chat/ToolCard";
 import { inlineImage, safeLink, transformUrl } from "@web/components/Chat/urls";
 import { ATTENTION_MARK, pageTitle } from "@web/components/Layout/PageTitle";
 import { Menu } from "@web/components/Menu/Menu";
 import { ModelPicker, Sheet } from "@web/components/ModelPicker/ModelPicker";
 import { InstructionsForm, MoveForm } from "@web/routes/chat/dialogs";
-import ChatPage from "@web/routes/chat/page";
+import ChatPage, { meterText } from "@web/routes/chat/page";
 import {
   contextUse,
   insertInstructions,
@@ -461,6 +461,56 @@ describe("saved messages", () => {
     expect(html).toContain("<strong>8:15</strong>");
     expect(html).toContain("Stopped.");
     expect(html).not.toContain('id="message-0196f6a4-7c1e-7d2a-9b3c-4d5e6f708502"');
+    // The call folds into one line that names what happened.
+    expect(html).toMatch(/<summary class="activity-line">.*Used search_web/);
+  });
+
+  test("a group's line says what each call did", () => {
+    expect(callPhrase(call, result, false, "echo")).toBe("used echo");
+    expect(callPhrase(call, { ...result, status: "error" }, false, "echo")).toBe("echo failed");
+    expect(callPhrase(call, { ...result, status: "timeout" }, false, "echo")).toBe(
+      "echo timed out"
+    );
+    expect(callPhrase({ ...call, approval: "pending" }, undefined, true, "echo")).toBe(
+      "echo needs approval"
+    );
+    expect(callPhrase({ ...call, approval: "denied" }, undefined, false, "echo")).toBe(
+      "echo denied"
+    );
+    expect(callPhrase(call, undefined, true, "echo")).toBe("running echo");
+    expect(callPhrase(call, undefined, false, "echo")).toBe("called echo");
+
+    const second = { ...call, callId: "call-2", toolName: "add" };
+    const results = new Map([[CALL, result]]);
+    // A sentence that starts with a verb gets a capital; a tool's own name keeps its spelling.
+    expect(activityLabel([call, second], results, true, {})).toBe("Used search_web, running add");
+    expect(activityLabel([second, call], results, false, {})).toBe("Called add, used search_web");
+    expect(activityLabel([{ ...call, approval: "pending" }], new Map(), true, {})).toBe(
+      "search_web needs approval"
+    );
+    expect(activityLabel([call], results, false, { titles: { [CALL]: "Web search" } })).toBe(
+      "Used Web search"
+    );
+  });
+
+  test("consecutive calls make one group; text between them starts a new one", () => {
+    const second = { ...call, callId: "call-2" };
+    const third = { ...call, callId: "call-3" };
+    const groups = groupParts([
+      { type: "reasoning", text: "Plan" },
+      call,
+      { type: "text", text: "" },
+      second,
+      { type: "text", text: "Found it." },
+      third,
+    ]);
+    expect(groups.map((item) => ("calls" in item ? item.calls.length : item.part.type))).toEqual([
+      "reasoning",
+      2,
+      "text",
+      1,
+    ]);
+    expect(groups.map((item) => item.index)).toEqual([0, 1, 4, 5]);
   });
 });
 
@@ -555,7 +605,7 @@ describe("the chat view", () => {
     expect(html).toContain(`checked="" value="${PROJECT}"`);
   });
 
-  test("a chat shows its title, model, project, and actions", () => {
+  test("a chat shows its project and title in the top bar and its model in the composer", () => {
     const details: ProjectDetailsResponse = {
       ...project,
       capacity: { used: 0, window: null, level: "unknown" },
@@ -572,20 +622,33 @@ describe("the chat view", () => {
       ],
       `/chats/${CHAT}`
     );
-    expect(html).toContain('title="Rename"');
-    expect(html).toContain("Trip plans");
-    expect(html).toContain(">GPT</span>");
-    expect(html).toContain('aria-label="Chat actions"');
-    expect(html).toContain(`href="/projects/${PROJECT}"`);
-    expect(html).toContain("✈️ Travel");
+    // The breadcrumb: the project, then the title, which opens the chat's actions.
+    const header = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
+    expect(header).toContain(`href="/projects/${PROJECT}"`);
+    expect(header).toContain("✈️ Travel");
+    expect(header.indexOf("✈️ Travel")).toBeLessThan(header.indexOf("Trip plans"));
+    expect(header).toMatch(/<h1[^>]*>.*Chat actions: <\/span><span class="truncate">Trip plans/);
+    // The model picker is not in the top bar; it sits in the composer, before Send.
+    expect(header).not.toContain("Model: </span>");
+    const footer = html.slice(html.indexOf('class="composer-box"'));
+    expect(footer).toContain("Model: </span>");
+    expect(footer).toContain(">GPT</span>");
+    expect(footer.indexOf(">GPT</span>")).toBeLessThan(footer.indexOf('aria-label="Send"'));
+    expect(footer).toContain('placeholder="Reply"');
     expect(html).not.toContain("Choose a model to continue.");
     // The tab names the chat; phones get New chat (in the chat's project) in the header.
     expect(html).toContain("<title>Copilot | Trip plans</title>");
     expect(html).toMatch(/aria-label="New chat" title="New chat" class="[^"]*lg:hidden"/);
     expect(html).toContain(`href="/?project=${PROJECT}"`);
-    // The picker leaves the title room on phones: capped, without the capability icons.
-    expect(html).toContain("max-w-[45%]");
-    expect(html).toContain('class="hidden sm:inline-flex"');
+    // The composer's picker is cut short so the row's buttons keep their room on phones.
+    expect(footer).toContain("max-w-44");
+  });
+
+  test("the meter reads the context used of the window", () => {
+    expect(meterText({ used: 26_000, window: 128_000, percent: 20 })).toBe(
+      "Context: 26K of 128K (20%)"
+    );
+    expect(meterText(null)).toBeNull();
   });
 
   test("the tab marks a chat that waits for an approval", () => {
@@ -609,5 +672,9 @@ describe("the chat view", () => {
     expect(html).toContain("Choose a model to continue.");
     expect(html).toContain("Choose a model</span>");
     expect(html).toMatch(/<textarea[^>]*disabled=""/);
+    // The field is off, but the picker beside Send stays usable to choose one.
+    expect(html).toMatch(
+      /<button type="button" aria-haspopup="dialog" title="Choose a model" class="[^"]*">/
+    );
   });
 });

@@ -31,7 +31,7 @@ type StartChatProps = {
   /** A model to start with before the usual defaults (the first-run setup's). */
   preferred?: string;
   placeholder?: string;
-  /** Shown beside the model picker (the new chat screen's project choice). */
+  /** Shown under the composer (the new chat screen's project choice). */
   extra?: ReactNode;
   /**
    * Where the message being written is kept (`draftKey`); by default the project's new chat
@@ -220,16 +220,6 @@ export function StartChat({ project, preferred, placeholder, extra, draft }: Sta
       <FormAlert>
         {alert ?? (models.isError ? describeError(models.error).message : null)}
       </FormAlert>
-      <div className="flex flex-wrap items-center gap-2">
-        <ModelPicker
-          models={list}
-          modelId={model?.id ?? null}
-          reasoning={reasoning}
-          disabled={!models.isSuccess}
-          onChange={(next) => setChoice(next)}
-        />
-        {extra}
-      </div>
       {toolsOff ? <p className="text-sm text-warn">{TOOLS_OFF_NOTE}</p> : null}
       <Composer
         draft={draft ?? choices}
@@ -239,6 +229,17 @@ export function StartChat({ project, preferred, placeholder, extra, draft }: Sta
         placeholder={placeholder}
         capabilities={model?.capabilities}
         speak={{ on: speak, onChange: setSpeak }}
+        model={
+          <ModelPicker
+            models={list}
+            modelId={model?.id ?? null}
+            reasoning={reasoning}
+            toolsOn={toolsOn(tools, project)}
+            disabled={!models.isSuccess}
+            onChange={(next) => setChoice(next)}
+            compact
+          />
+        }
         tools={
           <ToolsMenu
             servers={servers.data}
@@ -249,6 +250,7 @@ export function StartChat({ project, preferred, placeholder, extra, draft }: Sta
           />
         }
       />
+      {extra}
     </div>
   );
 }

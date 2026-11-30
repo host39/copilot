@@ -67,7 +67,7 @@ export function RecordingBar({
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: Escape anywhere in the bar cancels
     <div
-      className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg border border-line bg-canvas px-2"
+      className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-md border border-line bg-canvas px-2"
       onKeyDown={(event) => {
         if (event.key !== "Escape") return;
         // The chat page's Escape stops an answer; here it only cancels the recording.
@@ -210,7 +210,7 @@ export function AudioPart({
         disabled={load.isPending}
         aria-label={`Play ${label.toLowerCase()}`}
         title={`Play ${label.toLowerCase()}`}
-        className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-line bg-canvas px-3 text-sm hover:bg-raised disabled:opacity-60"
+        className="inline-flex min-h-9 items-center gap-2 rounded-md border border-line bg-canvas px-3 text-sm hover:bg-raised disabled:opacity-60"
       >
         <LuPlay aria-hidden className="shrink-0 text-muted" />
         <span>{label}</span>

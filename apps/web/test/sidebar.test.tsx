@@ -11,9 +11,9 @@ import { clearToken, setToken } from "@web/auth/token";
 import { ChatDots, chatTitle } from "@web/components/Chats/ChatRow";
 import { flatten } from "@web/components/Chats/pages";
 import { AppShell } from "@web/components/Layout/AppShell";
-import { MenuButton } from "@web/components/Layout/Shell";
+import { MenuButton, type Shell, ShellContext } from "@web/components/Layout/Shell";
 import { groupByDay, unreadBadge } from "@web/components/Sidebar/groups";
-import { Sidebar } from "@web/components/Sidebar/Sidebar";
+import { initials, Sidebar } from "@web/components/Sidebar/Sidebar";
 import { newChatLink, PROJECT_PARAM } from "@web/routes/home/draft";
 import path from "@web/routes/path";
 import { renderToString } from "react-dom/server";
@@ -212,7 +212,10 @@ describe("the sidebar", () => {
     expect(html).toContain("Research");
     expect(html).toContain(`aria-label="New chat in Research"`);
     expect(html).toContain(`href="/?project=${PROJECT}"`);
-    expect(html).toContain("All projects");
+    // Projects opens the full list from the top; the folding list holds the recent ones.
+    expect(html).toContain(`href="${path.projects}"`);
+    expect(html).toMatch(/aria-expanded="true"[^>]*>Projects/);
+    expect(html).toMatch(/aria-expanded="true"[^>]*>Recents/);
     expect(html).toContain("Favorite");
     expect(html).toContain(">Today</h3>");
     expect(html).toContain("Fresh");
@@ -222,7 +225,28 @@ describe("the sidebar", () => {
     expect(html).toContain("2025");
     expect(html).toContain("Show more");
     expect(html).toMatch(/>1<span class="sr-only"> unread<\/span>/);
-    expect(html).toContain("Sign out");
+    // Every chat row has its `...` menu; the account row holds Settings and Sign out.
+    expect(html).toContain("Actions for Fresh");
+    expect(html).toContain("Actions for Favorite");
+    expect(html).toContain(">A</span>");
+    expect(html).toContain('truncate text-sm font-medium">Ada</span>');
+    expect(html).toContain('aria-label="Account" aria-haspopup="menu"');
+    // Settings and Sign out live in the account menu, not in the list.
+    expect(html).not.toContain("Sign out");
+    // The `+` of the Projects heading and of each project share the rows' action column.
+    expect(html).toMatch(
+      /absolute top-1\/2 right-1 -translate-y-1\/2"><a[^>]*aria-label="New project"/
+    );
+    expect(html).toMatch(
+      /aria-label="New chat in Research" title="New chat in Research" class="row-action absolute top-1\/2 right-1/
+    );
+  });
+
+  test("the avatar takes up to two initials", () => {
+    expect(initials("Ada Lovelace")).toBe("AL");
+    expect(initials("Ada King Lovelace")).toBe("AL");
+    expect(initials("owner")).toBe("O");
+    expect(initials("  ")).toBe("?");
   });
 
   test("without chats it says so and hides the pinned section", () => {
@@ -251,10 +275,47 @@ describe("the sidebar", () => {
     );
     expect(html).toContain('<dialog id="drawer"');
     expect(html).toContain('aria-label="Open menu"');
+    // Wide windows show the sidebar unless this device folded it away.
+    expect(html).toMatch(/<aside id="sidebar" class="[^"]*lg:block/);
     expect(html).toContain("Home");
   });
 
   test("a page's own menu button needs the shell", () => {
     expect(renderToString(<MenuButton />)).toBe("");
+  });
+
+  test("wide windows fold the sidebar with its toggle and bring it back from the top bar", () => {
+    const shell = (collapsed: boolean): Shell => ({
+      openMenu: () => undefined,
+      setOwnHeader: () => undefined,
+      collapsed,
+      toggleSidebar: () => undefined,
+    });
+    // The sidebar's own toggle folds it (wide windows only; phones keep the drawer).
+    const open = render(
+      [],
+      <ShellContext value={shell(false)}>
+        <Sidebar />
+      </ShellContext>
+    );
+    expect(open).toMatch(/aria-label="Close sidebar"[^>]*aria-controls="sidebar"/);
+    expect(open).toMatch(/aria-expanded="true" class="icon-button hidden lg:flex"/);
+    // While it is open the top bar has only the phones' drawer button.
+    const bar = renderToString(
+      <ShellContext value={shell(false)}>
+        <MenuButton />
+      </ShellContext>
+    );
+    expect(bar).toContain('aria-label="Open menu"');
+    expect(bar).not.toContain("Open sidebar");
+    // Folded, the top bar brings it back on wide windows.
+    const folded = renderToString(
+      <ShellContext value={shell(true)}>
+        <MenuButton />
+      </ShellContext>
+    );
+    expect(folded).toMatch(
+      /aria-label="Open sidebar" title="Open sidebar" aria-controls="sidebar" aria-expanded="false" class="icon-button hidden lg:flex"/
+    );
   });
 });

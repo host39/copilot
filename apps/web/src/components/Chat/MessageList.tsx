@@ -12,15 +12,28 @@ import {
   messageText,
   VOICE_MESSAGE,
 } from "@web/components/Chat/messages";
-import { ApprovalPanel, ToolCard, type ToolNames } from "@web/components/Chat/ToolCard";
+import { ApprovalPanel, ToolGroup, type ToolNames } from "@web/components/Chat/ToolCard";
 import { AudioPart } from "@web/components/Chat/Voice";
 import { ConfirmDialog } from "@web/components/Dialog/ConfirmDialog";
 import { toolResults } from "@web/routes/chat/settings";
-import { DRAFT_ID, pendingCalls, type ToolResult, type ViewMessage } from "@web/routes/chat/stream";
+import {
+  DRAFT_ID,
+  pendingCalls,
+  type ToolCall,
+  type ToolResult,
+  type ViewMessage,
+} from "@web/routes/chat/stream";
 import path from "@web/routes/path";
 import { messageAnchor } from "@web/routes/search/highlight";
 import { memo, type ReactNode, useId, useState } from "react";
-import { LuCheck, LuCopy, LuPencil, LuRefreshCw, LuRotateCcw } from "react-icons/lu";
+import {
+  LuCheck,
+  LuChevronRight,
+  LuCopy,
+  LuPencil,
+  LuRefreshCw,
+  LuRotateCcw,
+} from "react-icons/lu";
 import { Link } from "react-router-dom";
 
 export { messageText } from "@web/components/Chat/messages";
@@ -48,21 +61,18 @@ type MessageListProps = ToolNames & {
   actions?: ListActions;
 };
 
-function Bubble({ own, children }: { own: boolean; children: ReactNode }) {
+/** A user message's text: a soft rounded bubble at the right, as typed. */
+function Bubble({ children }: { children: ReactNode }) {
   return (
-    <div className={own ? "flex justify-end" : "flex justify-start"}>
-      <div
-        className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed break-words whitespace-pre-wrap ${
-          own ? "bg-accent text-on-accent" : "bg-raised text-fg"
-        }`}
-      >
+    <div className="flex justify-end">
+      <div className="max-w-[85%] rounded-md bg-raised px-3 py-2 text-[0.9375rem] leading-relaxed break-words whitespace-pre-wrap text-fg">
         {children}
       </div>
     </div>
   );
 }
 
-/** A small action under a message (copy, edit, regenerate). */
+/** A small muted action under a message (copy, edit, regenerate). */
 function Action({
   label,
   onClick,
@@ -78,7 +88,7 @@ function Action({
       onClick={onClick}
       aria-label={label}
       title={label}
-      className="flex size-8 items-center justify-center rounded-md text-muted hover:bg-raised hover:text-fg focus-visible:outline-2 focus-visible:outline-accent"
+      className="quiet-button"
     >
       {children}
     </button>
@@ -107,13 +117,45 @@ const Text = memo(function Text({ text }: { text: string }) {
   return <Markdown>{text}</Markdown>;
 });
 
+/** The model's reasoning, folded into one muted line ("Thinking..." while it is written). */
 function Reasoning({ text, writing }: { text: string; writing: boolean }) {
   return (
-    <details className="text-sm text-muted">
-      <summary className="cursor-pointer">{writing ? "Thinking..." : "Reasoning"}</summary>
-      <p className="mt-1 border-l-2 border-line pl-3 whitespace-pre-wrap">{text}</p>
+    <details className="group/reasoning text-sm text-muted">
+      <summary className="activity-line">
+        <span className={writing ? "animate-pulse" : undefined}>
+          {writing ? "Thinking..." : "Reasoning"}
+        </span>
+        <LuChevronRight
+          aria-hidden
+          className="size-4 shrink-0 transition-transform group-open/reasoning:rotate-90"
+        />
+      </summary>
+      <p className="mt-1 mb-2 border-l border-line pl-3 leading-relaxed whitespace-pre-wrap">
+        {text}
+      </p>
     </details>
   );
+}
+
+type Part = ViewMessage["parts"][number];
+
+/** An answer's parts in order, with each run of consecutive tool calls as one group. */
+export function groupParts(
+  parts: Part[]
+): ({ index: number; part: Part } | { index: number; calls: ToolCall[] })[] {
+  const items: ({ index: number; part: Part } | { index: number; calls: ToolCall[] })[] = [];
+  parts.forEach((part, index) => {
+    const previous = items.at(-1);
+    if (part.type === "toolCall") {
+      if (previous && "calls" in previous) previous.calls.push(part);
+      else items.push({ index, calls: [part] });
+      return;
+    }
+    // Empty text between calls (a stream's placeholder) does not split their group.
+    if (part.type === "text" && !part.text.trim() && previous && "calls" in previous) return;
+    items.push({ index, part });
+  });
+  return items;
 }
 
 function Assistant({
@@ -134,8 +176,20 @@ function Assistant({
   return (
     // Screen readers hear an answer once it is written, not every piece of it.
     <div className="space-y-2" aria-live="polite" aria-busy={writing || undefined}>
-      {message.parts.map((part, index) => {
-        const key = `${message.id}-${index}`;
+      {groupParts(message.parts).map((item) => {
+        const key = `${message.id}-${item.index}`;
+        if ("calls" in item) {
+          return (
+            <ToolGroup
+              key={key}
+              calls={item.calls}
+              results={results}
+              running={running}
+              {...names}
+            />
+          );
+        }
+        const { part, index } = item;
         switch (part.type) {
           case "text":
             return part.text ? <Text key={key} text={part.text} /> : null;
@@ -147,16 +201,6 @@ function Assistant({
                 writing={writing && index === message.parts.length - 1}
               />
             ) : null;
-          case "toolCall":
-            return (
-              <ToolCard
-                key={key}
-                call={part}
-                result={results.get(part.callId)}
-                running={running}
-                {...names}
-              />
-            );
           case "file":
             return <FileChip key={key} fileId={part.fileId} name={part.name} />;
           case "audio":
@@ -172,7 +216,8 @@ function Assistant({
         }
       })}
       {writing && !visible ? (
-        <p className="text-sm text-muted">
+        <p className="flex items-center gap-2 text-sm text-muted">
+          <span aria-hidden className="size-2.5 animate-pulse rounded-full bg-accent" />
           <span className="animate-pulse">Answering...</span>
         </p>
       ) : null}
@@ -288,20 +333,24 @@ function User({
   }
 
   return (
-    <div className="group space-y-1">
+    <div className="group/user space-y-1">
       <UserFiles message={message} />
-      {text ? <Bubble own>{text}</Bubble> : null}
-      {onEdit ? (
-        <div className="flex justify-end">
-          <Action
-            label="Edit"
-            onClick={() => {
-              setValue(text);
-              setEditing(true);
-            }}
-          >
-            <LuPencil aria-hidden />
-          </Action>
+      {text ? <Bubble>{text}</Bubble> : null}
+      {onEdit || text ? (
+        // With a mouse the actions show on hover or focus; touch screens always show them.
+        <div className="-mb-1 flex justify-end gap-0.5 pointer-fine:opacity-0 pointer-fine:transition-opacity pointer-fine:group-hover/user:opacity-100 pointer-fine:group-focus-within/user:opacity-100">
+          {text ? <CopyAction text={text} /> : null}
+          {onEdit ? (
+            <Action
+              label="Edit"
+              onClick={() => {
+                setValue(text);
+                setEditing(true);
+              }}
+            >
+              <LuPencil aria-hidden />
+            </Action>
+          ) : null}
         </div>
       ) : null}
     </div>
@@ -416,7 +465,7 @@ function Answer({
       ) : null}
       <Ending message={message} actions={own} />
       {own && pending.length === 0 ? (
-        <div className="flex gap-1">
+        <div className="-ml-1.5 flex gap-0.5">
           {text ? <CopyAction text={text} /> : null}
           <Action label="Regenerate" onClick={own.regenerate}>
             <LuRefreshCw aria-hidden />
@@ -454,8 +503,8 @@ function Row({ message, messages, last, divider, actions, ...rest }: RowProps) {
 /**
  * The conversation: saved messages, the user's new message, and the answer streaming in. User
  * text shows as typed; answers render as Markdown without raw HTML (model output is untrusted),
- * with reasoning folded away, tool calls as cards with their results (tool messages show inside
- * the calls they answer), approval cards, error banners with Retry, and Continue after a limit.
+ * with reasoning folded into a line, consecutive tool calls folded into one line that opens
+ * their cards with the results (tool messages show inside the calls they answer), approval cards, error banners with Retry, and Continue after a limit.
  * Each user message offers Edit and the last answer Copy and Regenerate while no turn runs.
  */
 export function MessageList({

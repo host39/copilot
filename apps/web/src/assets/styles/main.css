@@ -6,10 +6,10 @@
  * utilities (bg-canvas, text-fg, border-line, ...) and never pick light or dark colors themselves.
  */
 @theme {
-  --color-canvas: light-dark(#ffffff, #1b1c1f);
-  --color-surface: light-dark(#f6f7f9, #141518);
-  --color-raised: light-dark(#eceef2, #2a2c31);
-  --color-line: light-dark(#dfe2e7, #34373d);
+  --color-canvas: light-dark(#ffffff, #1c1d20);
+  --color-surface: light-dark(#f7f7f8, #151619);
+  --color-raised: light-dark(#eeeff2, #2a2c31);
+  --color-line: light-dark(#e3e5e9, #33363c);
   --color-fg: light-dark(#111318, #e9eaee);
   --color-muted: light-dark(#596070, #a2a8b4);
   --color-accent: light-dark(#2457d6, #7aa5ff);
@@ -45,7 +45,7 @@ body {
 /* Shared building blocks (used by several screens). */
 @layer components {
   .card-panel {
-    @apply rounded-2xl border border-line bg-canvas p-6 shadow-sm sm:p-8;
+    @apply rounded-md border border-line bg-canvas p-6 sm:p-8;
   }
 
   .field-label {
@@ -53,7 +53,7 @@ body {
   }
 
   .field-input {
-    @apply mt-1.5 block w-full rounded-lg border border-line bg-canvas px-3 py-2.5 text-base text-fg placeholder:text-muted focus:border-accent focus:ring-2 focus:ring-accent/30 focus:outline-none disabled:opacity-60 sm:text-sm aria-invalid:border-danger;
+    @apply mt-1.5 block w-full rounded-md border border-line bg-canvas px-3 py-2.5 text-base text-fg placeholder:text-muted focus:border-accent focus:ring-2 focus:ring-accent/30 focus:outline-none disabled:opacity-60 sm:text-sm aria-invalid:border-danger;
   }
 
   .field-error {
@@ -65,17 +65,17 @@ body {
   }
 
   .form-alert {
-    @apply rounded-lg border border-danger/40 bg-danger/10 px-3 py-2.5 text-sm text-danger;
+    @apply rounded-md border border-danger/40 bg-danger/10 px-3 py-2.5 text-sm text-danger;
   }
 
   /* A stdio program's command line: every character shown, wrapped, never cut. */
   .program-line {
-    @apply rounded-lg border border-line bg-surface p-3 font-mono text-xs break-all whitespace-pre-wrap;
+    @apply rounded-md border border-line bg-surface p-3 font-mono text-xs break-all whitespace-pre-wrap;
   }
 
   /* A caution beside a risky choice or a state that needs the user (Auto approval, changed tools). */
   .form-warning {
-    @apply rounded-lg border border-warn/40 bg-warn/10 px-3 py-2.5 text-sm text-warn;
+    @apply rounded-md border border-warn/40 bg-warn/10 px-3 py-2.5 text-sm text-warn;
   }
 
   .text-link {
@@ -84,17 +84,17 @@ body {
 
   /* A radio or checkbox drawn as a selectable card; the input itself is visually hidden. */
   .choice-card {
-    @apply flex cursor-pointer rounded-lg border border-line px-3 py-2 text-sm has-checked:border-accent has-checked:bg-accent/10 has-focus-visible:outline-2 has-focus-visible:outline-accent;
+    @apply flex cursor-pointer rounded-md border border-line px-3 py-2 text-sm has-checked:border-accent has-checked:bg-accent/10 has-focus-visible:outline-2 has-focus-visible:outline-accent;
   }
 
   /* A link that looks like the primary button ("Add provider"). */
   .button-link {
-    @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-on-accent hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent;
+    @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-md bg-accent px-4 py-2 text-sm font-medium text-on-accent hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent;
   }
 
   /* A bordered list of rows (providers, tool servers, users) and its rows. */
   .list-panel {
-    @apply divide-y divide-line overflow-hidden rounded-2xl border border-line bg-canvas;
+    @apply divide-y divide-line overflow-hidden rounded-md border border-line bg-canvas;
   }
 
   .list-row {
@@ -108,17 +108,17 @@ body {
 
   /* The link back to a screen's list ("Projects"), above its heading. */
   .back-link {
-    @apply mb-3 inline-flex min-h-10 items-center gap-1.5 rounded-lg text-sm text-muted hover:text-fg focus-visible:outline-2 focus-visible:outline-accent;
+    @apply mb-3 inline-flex min-h-10 items-center gap-1.5 rounded-md text-sm text-muted hover:text-fg focus-visible:outline-2 focus-visible:outline-accent;
   }
 
   /* A square icon button in a toolbar or a row (menus, row actions). */
   .icon-button {
-    @apply flex size-10 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-raised hover:text-fg focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60;
+    @apply flex size-9 shrink-0 items-center justify-center rounded-md text-muted pointer-coarse:size-10 hover:bg-raised hover:text-fg focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60;
   }
 
   /* The smaller icon button inside a row (a file's or a project's actions). */
   .icon-button-sm {
-    @apply flex size-8 items-center justify-center rounded-lg text-muted hover:bg-raised hover:text-fg;
+    @apply flex size-8 items-center justify-center rounded-md text-muted hover:bg-raised hover:text-fg;
   }
 
   /* The magnifier inside a search field; the field leaves room with `pl-9`. */
@@ -128,7 +128,7 @@ body {
 
   /* A small count on a navigation item (unread scheduled runs). */
   .count-badge {
-    @apply rounded-full bg-accent px-1.5 text-xs font-medium text-on-accent;
+    @apply rounded bg-accent px-1.5 text-xs font-medium text-on-accent;
   }
 
   /* The large heading of a full-page message (an error, Page Not Found). */
@@ -138,7 +138,7 @@ body {
 
   /* Model output rendered from Markdown (components/Chat/Markdown.tsx). */
   .markdown {
-    @apply space-y-3 text-sm leading-relaxed break-words;
+    @apply space-y-3 text-[0.9375rem] leading-relaxed break-words;
 
     & :where(h1, h2, h3, h4, h5, h6) {
       @apply font-semibold;
@@ -173,6 +173,35 @@ body {
   }
 
   .nav-item {
-    @apply flex min-h-10 items-center gap-3 rounded-lg px-3 text-sm text-fg hover:bg-raised aria-[current=page]:bg-raised aria-[current=page]:font-medium;
+    @apply flex min-h-8 items-center gap-2.5 rounded-md px-2.5 text-sm text-fg hover:bg-raised focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent aria-[current=page]:bg-raised aria-[current=page]:font-medium pointer-coarse:min-h-10;
+  }
+
+  /* A small button in the sidebar's action column (a row's `+` or `...`, a heading's `+`). */
+  .row-action {
+    @apply flex size-7 items-center justify-center rounded-md text-muted hover:bg-raised hover:text-fg focus-visible:outline-2 focus-visible:outline-accent pointer-coarse:size-9;
+  }
+
+  /* The conversation's reading column, shared by the messages, the composer, and the new chat. */
+  .chat-column {
+    @apply mx-auto w-full max-w-3xl px-4 sm:px-6;
+  }
+
+  /* The composer's rounded box and its borderless, self-sizing text area (Chat/Composer.tsx). */
+  .composer-box {
+    @apply rounded-md border border-line bg-canvas transition-colors focus-within:border-muted/60;
+  }
+
+  .composer-field {
+    @apply block max-h-60 min-h-11 w-full resize-none bg-transparent px-3 pt-2.5 pb-1 text-base text-fg [field-sizing:content] placeholder:text-muted focus:outline-none disabled:opacity-60 sm:text-[0.9375rem];
+  }
+
+  /* A small muted icon button under a message (copy, edit, regenerate). */
+  .quiet-button {
+    @apply flex size-8 shrink-0 items-center justify-center rounded-md text-muted hover:bg-raised hover:text-fg focus-visible:outline-2 focus-visible:outline-accent pointer-coarse:size-10;
+  }
+
+  /* The one-line summary of folded activity in an answer ("Used echo", "Reasoning"). */
+  .activity-line {
+    @apply flex min-h-8 w-fit max-w-full cursor-pointer list-none items-center gap-1.5 rounded-md text-sm text-muted hover:text-fg focus-visible:outline-2 focus-visible:outline-accent pointer-coarse:min-h-10 [&::-webkit-details-marker]:hidden;
   }
 }

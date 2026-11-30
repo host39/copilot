@@ -1,10 +1,17 @@
-import { type Shell, ShellContext } from "@web/components/Layout/Shell";
+import {
+  COLLAPSED_KEY,
+  focusToggle,
+  type Shell,
+  ShellContext,
+  SidebarButton,
+} from "@web/components/Layout/Shell";
 import { ShortcutsDialog } from "@web/components/Layout/ShortcutsDialog";
 import { Sidebar } from "@web/components/Sidebar/Sidebar";
 import { PageLoading } from "@web/components/Suspense/PageLoading";
 import { useAppLinks } from "@web/hooks/useAppLinks";
 import { useEventStream } from "@web/hooks/useEvents";
 import { useBackButton, useHomeBeneath, useShortcuts } from "@web/hooks/usePlatform";
+import { readItem, writeItem } from "@web/storage";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { LuMenu, LuX } from "react-icons/lu";
 import { Outlet, useLocation } from "react-router-dom";
@@ -27,6 +34,7 @@ export function AppShell() {
   const drawer = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
   const [ownHeader, setOwnHeader] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => readItem(COLLAPSED_KEY) === "1");
   const location = useLocation();
   const shell = useMemo<Shell>(
     () => ({
@@ -35,8 +43,16 @@ export function AppShell() {
         drawer.current?.showModal();
       },
       setOwnHeader,
+      collapsed,
+      toggleSidebar: () => {
+        const next = !collapsed;
+        writeItem(COLLAPSED_KEY, next ? "1" : "0");
+        setCollapsed(next);
+        // The pressed button goes with the change: focus lands on the one that undoes it.
+        requestAnimationFrame(() => focusToggle(next ? "Open sidebar" : "Close sidebar"));
+      },
     }),
-    []
+    [collapsed]
   );
 
   // Following a link closes the drawer.
@@ -48,7 +64,10 @@ export function AppShell() {
   return (
     <ShellContext value={shell}>
       <div className="flex h-dvh bg-canvas text-fg">
-        <aside className="hidden w-72 shrink-0 border-r border-line lg:block">
+        <aside
+          id="sidebar"
+          className={`hidden w-72 shrink-0 border-r border-line xl:w-80 ${collapsed ? "" : "lg:block"}`}
+        >
           <Sidebar />
         </aside>
 
@@ -68,7 +87,7 @@ export function AppShell() {
               type="button"
               onClick={() => drawer.current?.close()}
               aria-label="Close menu"
-              className="absolute top-3 right-3 z-10 flex size-10 items-center justify-center rounded-lg text-muted hover:bg-raised hover:text-fg"
+              className="absolute top-1.5 right-2 z-10 flex size-10 items-center justify-center rounded-md text-muted hover:bg-raised hover:text-fg"
             >
               <LuX aria-hidden />
             </button>
@@ -78,15 +97,16 @@ export function AppShell() {
 
         <div className="flex min-w-0 flex-1 flex-col">
           <header
-            className={`h-14 shrink-0 items-center gap-2 border-b border-line px-2 lg:hidden ${ownHeader ? "hidden" : "flex"}`}
+            className={`h-14 shrink-0 items-center gap-2 border-b border-line px-2 lg:h-11 ${ownHeader ? "hidden" : collapsed ? "flex" : "flex lg:hidden"}`}
           >
+            <SidebarButton />
             <button
               type="button"
               onClick={shell.openMenu}
               aria-label="Open menu"
               aria-controls="drawer"
               aria-expanded={open}
-              className="flex size-10 items-center justify-center rounded-lg hover:bg-raised"
+              className="flex size-10 items-center justify-center rounded-md hover:bg-raised lg:hidden"
             >
               <LuMenu aria-hidden className="size-5" />
             </button>

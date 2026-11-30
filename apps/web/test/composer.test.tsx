@@ -4,7 +4,7 @@
 import type { Capabilities } from "@copilot/contracts";
 import { describe, expect, test } from "@rstest/core";
 import { clearToken, setToken } from "@web/auth/token";
-import { Composer } from "@web/components/Chat/Composer";
+import { Composer, DISCLAIMER } from "@web/components/Chat/Composer";
 import {
   type Attachment,
   attachments,
@@ -161,11 +161,43 @@ describe("the composer", () => {
     const html = renderToString(<Composer onSend={send} placeholder="Ask anything" />);
     expect(html).toContain("<textarea");
     expect(html).toContain('placeholder="Ask anything"');
-    expect(html).toContain("[field-sizing:content]");
+    // The field sizes itself (`field-sizing: content` in the composer-field utility).
+    expect(html).toContain('class="composer-field"');
     expect(html).toContain('aria-label="Attach files"');
     expect(html).toContain('type="file"');
     expect(html).toContain('aria-label="Send"');
     expect(html).not.toContain('aria-label="Stop"');
+  });
+
+  test("the text area and Send belong to the message's form, which holds nothing else", () => {
+    // The model picker's sheet has its own form inside the box: the forms must never nest.
+    const html = renderToString(
+      <Composer onSend={send} model={<button type="button">Model slot</button>} />
+    );
+    const form = html.match(/<form id="([^"]+)"[^>]*><\/form>/);
+    expect(form).not.toBeNull();
+    const id = form?.[1] ?? "";
+    expect(html).toMatch(new RegExp(`<textarea[^>]*form="${id}"`));
+    expect(html).toMatch(new RegExp(`form="${id}"[^>]*aria-label="Send"`));
+    expect(html.match(/<form/g)).toHaveLength(1);
+  });
+
+  test("the model sits in the bottom row before Send, and the meter under the box", () => {
+    const html = renderToString(
+      <Composer
+        onSend={send}
+        model={<button type="button">Model slot</button>}
+        meter="Context: 26 of 128K (0%)"
+      />
+    );
+    const attach = html.indexOf('aria-label="Attach files"');
+    const model = html.indexOf("Model slot");
+    const sendButton = html.indexOf('aria-label="Send"');
+    expect(attach).toBeGreaterThan(-1);
+    expect(model).toBeGreaterThan(attach);
+    expect(sendButton).toBeGreaterThan(model);
+    expect(html.indexOf("Context: 26 of 128K (0%)")).toBeGreaterThan(sendButton);
+    expect(html).toContain(DISCLAIMER);
   });
 
   test("Send becomes Stop while an answer is written", () => {

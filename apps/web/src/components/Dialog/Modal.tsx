@@ -59,7 +59,7 @@ export function useModalDirty(dirty: boolean) {
 
 const PLACEMENT_CLASS_MAP = {
   center:
-    "m-auto max-h-[min(40rem,calc(100dvh-2rem))] w-[min(32rem,calc(100vw-2rem))] rounded-2xl border",
+    "m-auto max-h-[min(40rem,calc(100dvh-2rem))] w-[min(32rem,calc(100vw-2rem))] rounded-md border",
   side: "my-0 mr-0 ml-auto h-dvh max-h-none w-[min(28rem,100vw)] max-w-none border-l",
 } as const;
 
@@ -127,7 +127,7 @@ export function Modal({
       }}
       onPointerDown={backdrop.onPointerDown}
       onClick={backdrop.onClick}
-      className={`border-line bg-canvas p-0 text-fg shadow-xl backdrop:bg-black/50 ${PLACEMENT_CLASS_MAP[placement]}`}
+      className={`border-line bg-canvas p-0 text-fg shadow-md backdrop:bg-black/50 ${PLACEMENT_CLASS_MAP[placement]}`}
     >
       {open ? (
         <div className="flex h-full max-h-[inherit] min-h-0 flex-col">
@@ -140,7 +140,7 @@ export function Modal({
               onClick={request}
               disabled={blocked}
               aria-label="Close"
-              className="flex size-10 items-center justify-center rounded-lg text-muted hover:bg-raised hover:text-fg disabled:opacity-60"
+              className="flex size-10 items-center justify-center rounded-md text-muted hover:bg-raised hover:text-fg disabled:opacity-60"
             >
               <LuX aria-hidden />
             </button>

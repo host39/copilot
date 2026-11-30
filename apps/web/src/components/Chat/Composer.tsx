@@ -1,7 +1,6 @@
 import type { Capabilities } from "@copilot/contracts";
 import { describeError } from "@web/api/errors";
 import { Badge } from "@web/components/Badge/Badge";
-import Button from "@web/components/Button/Button";
 import {
   type Attachment,
   attachments,
@@ -19,7 +18,7 @@ import { AudioPreview, MicButton, RecordingBar, SpeakToggle } from "@web/compone
 import { type MicNote, useRecorder } from "@web/hooks/useRecorder";
 import { size } from "@web/routes/project/files";
 import { type ReactNode, useEffect, useId, useReducer, useRef, useState } from "react";
-import { LuPaperclip, LuSendHorizontal, LuSquare, LuX } from "react-icons/lu";
+import { LuArrowUp, LuLoaderCircle, LuPaperclip, LuPlus, LuSquare, LuX } from "react-icons/lu";
 
 /** An attached file with its bytes, as the composer hands it to `onSend`. */
 export type Picked = Attachment & { file: File };
@@ -47,8 +46,12 @@ type ComposerProps = {
   upload?: Upload;
   /** Deletes an uploaded file the user took off the message. */
   discard?: (fileId: string) => void;
-  /** The tools button, before attach. */
+  /** The tools button, after attach. */
   tools?: ReactNode;
+  /** The model picker, at the right of the bottom row beside Send. */
+  model?: ReactNode;
+  /** The context meter's text ("Context: 26 of 128K (0%)"), under the box. */
+  meter?: string | null;
   /** "Speak replies", shown for models with `audioOut`. */
   speak?: { on: boolean; onChange: (on: boolean) => void };
   /**
@@ -101,7 +104,7 @@ function Chip({
       </button>
     </>
   );
-  const chip = "max-w-full rounded-lg border border-line bg-canvas py-1 pr-1 pl-2 text-xs";
+  const chip = "max-w-full rounded-md border border-line bg-canvas py-1 pr-1 pl-2 text-xs";
   if (file && item.mediaType.startsWith("audio/")) {
     return (
       <li className={`flex flex-col items-start gap-1 ${chip}`}>
@@ -126,13 +129,32 @@ function NoteLine({ note }: { note: MicNote | null }) {
   );
 }
 
+/** What the line under the box says on wider screens. */
+export const DISCLAIMER = "Copilot can make mistakes. Check important answers.";
+
+/** The line under the box: the disclaimer (wider screens) and the context meter. */
+function Fineprint({ meter }: { meter?: string | null }) {
+  return (
+    <div className="relative flex min-h-5 items-center justify-center gap-3 px-2 text-xs text-muted">
+      <p className="hidden sm:block">{DISCLAIMER}</p>
+      {meter ? <p className="tabular-nums sm:absolute sm:right-2">{meter}</p> : null}
+    </div>
+  );
+}
+
+const ROUND_BUTTON =
+  "flex size-8 shrink-0 pointer-coarse:size-10 items-center justify-center rounded-md transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+
 /** Send, or Stop while an answer is written. */
 function SendButton({
+  form,
   running,
   busy,
   disabled,
   onStop,
 }: {
+  /** The message's form, which Send submits from outside it. */
+  form: string;
   running: boolean;
   busy: boolean;
   disabled: boolean;
@@ -140,21 +162,41 @@ function SendButton({
 }) {
   if (running) {
     return (
-      <Button onClick={onStop} aria-label="Stop" title="Stop">
-        <LuSquare aria-hidden />
-      </Button>
+      <button
+        type="button"
+        onClick={onStop}
+        aria-label="Stop"
+        title="Stop"
+        className={`${ROUND_BUTTON} bg-fg text-canvas hover:opacity-85`}
+      >
+        <LuSquare aria-hidden className="size-3.5 fill-current" />
+      </button>
     );
   }
   return (
-    <Button type="submit" busy={busy} disabled={disabled} aria-label="Send" title="Send">
-      <LuSendHorizontal aria-hidden />
-    </Button>
+    <button
+      type="submit"
+      form={form}
+      disabled={disabled || busy}
+      aria-busy={busy || undefined}
+      aria-label="Send"
+      title="Send"
+      className={`${ROUND_BUTTON} bg-accent text-on-accent hover:bg-accent-hover disabled:cursor-not-allowed disabled:bg-raised disabled:text-muted`}
+    >
+      {busy ? (
+        <LuLoaderCircle aria-hidden className="size-4 animate-spin" />
+      ) : (
+        <LuArrowUp aria-hidden className="size-4" />
+      )}
+    </button>
   );
 }
 
 /**
- * The message field: an auto-growing text area, attach (always shown; a file the model cannot
- * read gets a warning chip), and Send, which becomes Stop while an answer is written. With a
+ * The message box: an auto-growing text area over a row with attach (`+`, always shown; a file
+ * the model cannot read gets a warning chip), the tools, voice, and on the right the model picker
+ * and Send, which becomes Stop while an answer is written. Under the box a line holds the
+ * disclaimer and the context meter. With a
  * mouse or trackpad Enter sends and Shift+Enter adds a line; on touch screens Enter adds a line.
  * Models with `audioIn` get the microphone: a recording replaces the field with its timer, Cancel,
  * and Stop, and its clip becomes an attached WAV file with a player to hear it before sending.
@@ -171,6 +213,8 @@ export function Composer({
   upload,
   discard,
   tools,
+  model,
+  meter,
   speak,
   draft,
 }: ComposerProps) {
@@ -185,6 +229,7 @@ export function Composer({
   const picker = useRef<HTMLInputElement>(null);
   const micButton = useRef<HTMLButtonElement>(null);
   const id = useId();
+  const formId = `${id}-form`;
   const recorder = useRecorder((clip) => pick([clip]));
   const idle = recorder.state.kind === "idle";
   const ready = canSend(text, list) && idle;
@@ -283,12 +328,11 @@ export function Composer({
   }
 
   return (
-    <form
+    // The box holds the model picker, whose sheet has its own form: the message's form stays
+    // empty, and the text area and Send join it by `form`, so the two forms never nest.
+    // biome-ignore lint/a11y/noStaticElementInteractions: dropping files is the pointer shortcut for Attach files
+    <div
       className="space-y-2"
-      onSubmit={(event) => {
-        event.preventDefault();
-        void submit();
-      }}
       onDragOver={(event) => {
         if (!disabled && event.dataTransfer.types.includes("Files")) event.preventDefault();
       }}
@@ -298,21 +342,29 @@ export function Composer({
         pick(event.dataTransfer.files);
       }}
     >
-      {list.length > 0 ? (
-        <ul aria-label="Attached files" className="flex flex-wrap gap-2">
-          {list.map((item) => (
-            <Chip
-              key={item.key}
-              item={item}
-              file={files.current.get(item.key)}
-              warning={unreadable(item.mediaType, capabilities)}
-              onRemove={() => remove(item)}
-            />
-          ))}
-        </ul>
-      ) : null}
+      <form
+        id={formId}
+        aria-label="Message"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void submit();
+        }}
+      />
       <NoteLine note={recorder.note} />
-      <div className="flex items-end gap-2">
+      <div className="composer-box">
+        {list.length > 0 ? (
+          <ul aria-label="Attached files" className="flex flex-wrap gap-1.5 px-2 pt-2">
+            {list.map((item) => (
+              <Chip
+                key={item.key}
+                item={item}
+                file={files.current.get(item.key)}
+                warning={unreadable(item.mediaType, capabilities)}
+                onRemove={() => remove(item)}
+              />
+            ))}
+          </ul>
+        ) : null}
         <input
           ref={picker}
           type="file"
@@ -326,39 +378,28 @@ export function Composer({
           }}
         />
         {recorder.state.kind !== "idle" ? (
-          <RecordingBar
-            state={recorder.state}
-            onStop={() => {
-              ending.current = "stop";
-              void recorder.stop();
-            }}
-            onCancel={() => {
-              ending.current = "cancel";
-              recorder.cancel();
-            }}
-          />
+          <div className="flex px-1.5 pt-1.5">
+            <RecordingBar
+              state={recorder.state}
+              onStop={() => {
+                ending.current = "stop";
+                void recorder.stop();
+              }}
+              onCancel={() => {
+                ending.current = "cancel";
+                recorder.cancel();
+              }}
+            />
+          </div>
         ) : (
           <>
-            {tools}
-            <button
-              type="button"
-              onClick={() => picker.current?.click()}
-              disabled={disabled}
-              aria-label="Attach files"
-              title="Attach files"
-              className="icon-button"
-            >
-              <LuPaperclip aria-hidden />
-            </button>
-            {speak && capabilities?.audioOut ? (
-              <SpeakToggle on={speak.on} onChange={speak.onChange} disabled={disabled} />
-            ) : null}
             <label className="sr-only" htmlFor={id}>
               Message
             </label>
             <textarea
               ref={field}
               id={id}
+              form={formId}
               name="text"
               rows={1}
               value={text}
@@ -379,19 +420,49 @@ export function Composer({
                 event.preventDefault();
                 if (enterSends(event.nativeEvent, fine)) void submit();
               }}
-              className="field-input mt-0 max-h-60 min-h-11 resize-none [field-sizing:content]"
+              className="composer-field"
             />
-            {capabilities?.audioIn ? (
-              <MicButton
-                ref={micButton}
-                onClick={() => void recorder.start()}
-                disabled={disabled}
-              />
-            ) : null}
           </>
         )}
-        <SendButton running={running} busy={busy} disabled={disabled || !ready} onStop={onStop} />
+        <div className="flex items-center gap-0.5 px-1.5 pb-1.5">
+          {idle ? (
+            <>
+              <button
+                type="button"
+                onClick={() => picker.current?.click()}
+                disabled={disabled}
+                aria-label="Attach files"
+                title="Attach files"
+                className="icon-button"
+              >
+                <LuPlus aria-hidden className="size-[1.125rem]" />
+              </button>
+              {tools}
+              {speak && capabilities?.audioOut ? (
+                <SpeakToggle on={speak.on} onChange={speak.onChange} disabled={disabled} />
+              ) : null}
+              {capabilities?.audioIn ? (
+                <MicButton
+                  ref={micButton}
+                  onClick={() => void recorder.start()}
+                  disabled={disabled}
+                />
+              ) : null}
+            </>
+          ) : null}
+          <div className="ml-auto flex min-w-0 items-center gap-1">
+            {model}
+            <SendButton
+              form={formId}
+              running={running}
+              busy={busy}
+              disabled={disabled || !ready}
+              onStop={onStop}
+            />
+          </div>
+        </div>
       </div>
-    </form>
+      <Fineprint meter={meter} />
+    </div>
   );
 }

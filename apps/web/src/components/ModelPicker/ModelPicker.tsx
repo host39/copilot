@@ -69,8 +69,8 @@ type ModelPickerProps = {
   toolsOn?: boolean;
   disabled?: boolean;
   /**
-   * In a toolbar beside a title (the chat header): on phones the button takes at most 45% of the
-   * row and leaves out the capability icons, so the title keeps room.
+   * In the composer's bottom row, beside Send: quiet text without the capability icons, with the
+   * model's name cut short so the row's buttons keep their room on phones.
    */
   compact?: boolean;
 };
@@ -103,21 +103,22 @@ export function ModelPicker({
         onClick={() => setOpen(true)}
         disabled={disabled}
         aria-haspopup="dialog"
-        className={`inline-flex min-h-10 min-w-0 items-center gap-2 rounded-lg px-3 text-sm font-medium hover:bg-raised disabled:opacity-60 ${compact ? "max-w-[45%] shrink-0 sm:max-w-sm" : "max-w-full"}`}
+        title={compact ? "Choose a model" : undefined}
+        className={
+          compact
+            ? "inline-flex min-h-8 min-w-0 max-w-44 items-center gap-1 rounded-md px-2 text-sm pointer-coarse:min-h-10 text-fg hover:bg-raised focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60 sm:max-w-xs"
+            : "inline-flex min-h-10 min-w-0 max-w-full items-center gap-2 rounded-md px-3 text-sm font-medium hover:bg-raised disabled:opacity-60"
+        }
       >
         <span className="sr-only">Model: </span>
         <span className="truncate">{label}</span>
         {current?.capabilities.reasoning ? (
-          <span className="shrink-0 text-xs text-muted">
+          <span className={`shrink-0 text-xs text-muted ${compact ? "hidden sm:inline" : ""}`}>
             {levelLabel(fitLevel(current, reasoning), current)}
           </span>
         ) : null}
-        {current ? (
-          <span className={compact ? "hidden sm:inline-flex" : "inline-flex"}>
-            <CapabilityIcons model={current} />
-          </span>
-        ) : null}
-        <LuChevronDown aria-hidden className="shrink-0 text-muted" />
+        {current && !compact ? <CapabilityIcons model={current} /> : null}
+        <LuChevronDown aria-hidden className="size-3.5 shrink-0 text-muted" />
       </button>
       <Modal open={open} title="Choose a Model" onClose={() => setOpen(false)}>
         <Sheet

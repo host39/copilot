@@ -1,6 +1,6 @@
-// A person on a phone (390x844, touch): signs in, opens and closes the drawer, sends a message and
-// reads the streamed answer, turns on a tool server, approves the tool call on its card, and
-// closes a dialog the way Android's back does. scripts/tests/e2e.sh prepares the account, the fake
+// A person on a phone (390x844, touch): signs in, opens and closes the drawer, finds the model
+// picker in the composer beside Send, sends a message and reads the streamed answer, turns on a
+// tool server, approves the tool call on its card, and closes a dialog the way Android's back does. scripts/tests/e2e.sh prepares the account, the fake
 // model connection, and the tool server, and passes them in E2E_* variables.
 //
 // Android's back gesture sends the open modal <dialog> a close request; desktop Chrome sends the
@@ -25,6 +25,27 @@ async function fitsTheScreen(page: Page) {
   expect(overflow).toBeLessThanOrEqual(0);
 }
 
+/** The new chat screen's greeting ("Good evening, Ada"). */
+function greeting(page: Page) {
+  return page.getByRole("heading", { level: 1, name: /^Good (morning|afternoon|evening)/ });
+}
+
+/** The model picker and Send share the composer's bottom row, inside the screen. */
+async function pickerBesideSend(page: Page) {
+  const picker = await page.getByRole("button", { name: /^Model:/ }).boundingBox();
+  const send = await page.getByRole("button", { name: /^(Send|Stop)$/ }).boundingBox();
+  const width = page.viewportSize()?.width ?? 0;
+  expect(picker).not.toBeNull();
+  expect(send).not.toBeNull();
+  if (!picker || !send) return;
+  expect(Math.abs(picker.y + picker.height / 2 - (send.y + send.height / 2))).toBeLessThan(4);
+  expect(picker.x + picker.width).toBeLessThanOrEqual(send.x);
+  expect(send.x + send.width).toBeLessThanOrEqual(width);
+  // Touch targets stay at least 40px tall.
+  expect(picker.height).toBeGreaterThanOrEqual(40);
+  expect(send.height).toBeGreaterThanOrEqual(40);
+}
+
 /** The visible drawer button (the shell's, or a page's own top bar). */
 function menuButton(page: Page) {
   return page.getByRole("button", { name: "Open menu" }).filter({ visible: true }).first();
@@ -36,7 +57,7 @@ async function signIn(page: Page) {
   await page.getByRole("textbox", { name: "Username" }).fill(username);
   await page.getByRole("textbox", { name: "Password" }).fill(password);
   await page.getByRole("button", { name: "Sign in" }).tap();
-  await expect(page.getByRole("heading", { name: "New Chat" })).toBeVisible();
+  await expect(greeting(page)).toBeVisible();
 }
 
 test("a phone signs in, chats, approves a tool call, and closes dialogs with back", async ({
@@ -60,8 +81,18 @@ test("a phone signs in, chats, approves a tool call, and closes dialogs with bac
   await page.keyboard.press("Escape");
   await expect(drawer).not.toBeVisible();
 
+  // The model picker sits in the composer, beside Send, and opens the model sheet; a close
+  // request (back) closes the sheet.
+  await pickerBesideSend(page);
+  await page.getByRole("button", { name: /^Model:/ }).tap();
+  const sheet = page.getByRole("dialog", { name: "Choose a Model" });
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByRole("radio").first()).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(sheet).not.toBeVisible();
+
   // On a touch screen Enter adds a line; the Send button sends.
-  const composer = page.getByPlaceholder("Message");
+  const composer = page.getByRole("textbox", { name: "Message" });
   await composer.tap();
   await composer.pressSequentially("hello");
   await composer.press("Enter");
@@ -71,6 +102,9 @@ test("a phone signs in, chats, approves a tool call, and closes dialogs with bac
   await expect(page).toHaveURL(/\/chats\/[0-9a-f-]+$/);
   await expect(page.getByText("You said: hello from a phone")).toBeVisible();
   await fitsTheScreen(page);
+  // In the chat the picker stays in the composer, not in the top bar.
+  await pickerBesideSend(page);
+  await expect(page.locator("header").getByRole("button", { name: /^Model:/ })).toHaveCount(0);
 
   // The tool server goes on for this chat in the composer's tools menu; the call waits on its
   // approval card until the person taps Approve.
@@ -103,7 +137,7 @@ test("a phone signs in, chats, approves a tool call, and closes dialogs with bac
   await menuButton(page).tap();
   await drawer.getByRole("link", { name: "New chat" }).tap();
   await expect(drawer).not.toBeVisible();
-  await expect(page.getByRole("heading", { name: "New Chat" })).toBeVisible();
+  await expect(greeting(page)).toBeVisible();
 });
 
 // The page a native app's tool server sign-in returns to, in the phone's browser: it offers the
