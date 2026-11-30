@@ -1,6 +1,6 @@
 # Track D: Web
 
-Branch: `claude/copilot-project-planning-6y3fep` (shared with the other track checkout; merged before each push). Base: `p1-frozen`. Roadmap step: P2.D. Owns `interface/web/src/routes/**`, `interface/web/src/components/**`, and `interface/web/src/api/routes/**`, plus new test files under `interface/web/test/`.
+Branch: `claude/copilot-project-planning-6y3fep` (shared with the other track checkout; merged before each push). Base: `p1-frozen`. Roadmap step: P2.D. Owns `apps/web/src/routes/**`, `apps/web/src/components/**`, and `apps/web/src/api/routes/**`, plus new test files under `apps/web/test/`.
 
 ## Status
 
@@ -30,7 +30,7 @@ Part 2:
 - Adding a provider or a tool server saves it and tests it in one action; a failed test keeps it, and its page shows why (location state carries the outcome, never a secret). Tool server tests reach the MCP adapter that track C wired in `072e344`; before that they answered `502 ADAPTER_UNAVAILABLE`, which the screens show like any other failure.
 - Later users see the first-run setup on sign-in while they have no provider connection, and again on later sign-ins until they connect one (Skip for now goes to the new chat screen). The decision lives in `routes/welcome/setup.ts` (`landing`), which the sign-in screen calls; a failed check signs in as before.
 - A new account's temporary password is shown once on the add screen after creating it, not passed through history state.
-- Outside the owned paths: `interface/web/src/assets/styles/main.css` gained `.button-link`, `.list-panel`, `.list-row`, and `.form-warning` (shared-css rule), and `interface/web/test/chat.test.tsx` changed its one test of the new chat screen without models (it now links to the setup too). The new chat screen (`routes/home/page.tsx`) reads the setup's model from location state.
+- Outside the owned paths: `apps/web/src/assets/styles/main.css` gained `.button-link`, `.list-panel`, `.list-row`, and `.form-warning` (shared-css rule), and `apps/web/test/chat.test.tsx` changed its one test of the new chat screen without models (it now links to the setup too). The new chat screen (`routes/home/page.tsx`) reads the setup's model from location state.
 - Part 2 leaves these to P3.3, which owns streaming and schedules on the web: Schedule this prompt in the chat menu, the project page's Schedules panel and New schedule, the "Earlier messages not sent" divider (it needs the stream's `windowStartId`), approval cards, attachments in the composer and the capability warning chips, retry, regenerate, edit and resend, Continue, the tools menu, and the new chat draft's tools and instructions. Saved tool calls already show as simple cards that P3.3 can replace.
 - The sidebar refreshes on window focus and after the user's own changes until `GET /api/events` (P3.1) pushes `chat.updated` and the other user events.
 - Model output renders through `components/Chat/Markdown` (the spec's rendering rules, checked in `test/chat-view.test.tsx`); the streaming reply still shows as plain text until P3.3 moves it to the same renderer.
@@ -42,4 +42,4 @@ None.
 
 ## Interface-Change Requests
 
-- Resolved in P3.3d: `interface/web/src/api/client.ts` (frozen): an upload progress callback in `RequestOptions`, sent through an `XMLHttpRequest` transport in browsers. Until then `api/routes/files.ts` builds browser uploads with `XMLHttpRequest` itself (the configured server, the bearer token, a request id, the same `ApiError`, and the sign-out on a rejected token), and native builds upload through the client's transport without byte progress. With the change, `files.ts` keeps only the call. Done: `RequestOptions.onUploadProgress` sends through `Transport.upload` (an `XMLHttpRequest` in browsers, `null` in native builds), and `files.ts` keeps only the call.
+- Resolved in P3.3d: `apps/web/src/api/client.ts` (frozen): an upload progress callback in `RequestOptions`, sent through an `XMLHttpRequest` transport in browsers. Until then `api/routes/files.ts` builds browser uploads with `XMLHttpRequest` itself (the configured server, the bearer token, a request id, the same `ApiError`, and the sign-out on a rejected token), and native builds upload through the client's transport without byte progress. With the change, `files.ts` keeps only the call. Done: `RequestOptions.onUploadProgress` sends through `Transport.upload` (an `XMLHttpRequest` in browsers, `null` in native builds), and `files.ts` keeps only the call.

@@ -1,9 +1,9 @@
 name: Apps
 
-# Builds the Tauri shell (interface/app) around the production web build and uploads each bundle as a
-# workflow artifact: the .deb and the AppImage built on Ubuntu 24.04 (glibc 2.39 floor), and the
+# Builds the Linux app (apps/deb) and the Android app (apps/apk), both the shared Tauri shell
+# (packages/shell) around the production web build, and uploads each bundle as a workflow artifact: the .deb and the AppImage built on Ubuntu 24.04 (glibc 2.39 floor), and the
 # arm64 APK (release-signed on tags, debug-signed otherwise). Runs on version tags, on demand, and
-# when the shell, the web app it bundles, or what builds them changes (the Make targets, the
+# when the apps, the shell, the web app they bundle, or what builds them changes (the Make targets, the
 # toolchains, the pnpm lockfile that pins the Tauri CLI and its JS packages, and the contracts the
 # web app imports). The workflow-level path filter skips the run entirely otherwise, so no
 # path-filter job is needed; tag pushes ignore path filters and always build.
@@ -19,8 +19,10 @@ on:
     branches: ["main", "claude/**"]
     tags: ["v*"]
     paths:
-      - interface/app/**
-      - interface/web/**
+      - apps/apk/**
+      - apps/deb/**
+      - packages/shell/**
+      - apps/web/**
       - packages/contracts/**
       - .github/workflows/app.yml
       - Makefile
@@ -32,8 +34,10 @@ on:
       - scripts/release.sh
   pull_request:
     paths:
-      - interface/app/**
-      - interface/web/**
+      - apps/apk/**
+      - apps/deb/**
+      - packages/shell/**
+      - apps/web/**
       - packages/contracts/**
       - .github/workflows/app.yml
       - Makefile
@@ -55,6 +59,8 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  # The apps and the shell share one target directory, as `make app-lint` and the build targets do.
+  CARGO_TARGET_DIR: ${{ github.workspace }}/target/tauri
   # Tag builds are kept like releases; branch and pull request builds are for trying a change.
   RETENTION_DAYS: ${{ startsWith(github.ref, 'refs/tags/') && 90 || 14 }}
 
@@ -86,7 +92,7 @@ jobs:
       - name: Cache Cargo
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          workspaces: interface/app -> target
+          workspaces: apps/deb -> ../../target/tauri
 
       - name: Setup pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -100,23 +106,23 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # The shell's crate is outside the root workspace, so the Rust job never lints it.
-      - name: Lint the shell
+      # The apps and the shell are outside the root workspace, so the Rust job never lints them.
+      - name: Lint the shell and both apps
         run: make app-lint
 
-      - name: Test the shell
+      - name: Test the shell and the Linux app
         run: make app-test
 
-      # beforeBuildCommand builds interface/web first.
+      # beforeBuildCommand builds apps/web first.
       - name: Build the .deb and the AppImage
-        run: pnpm --filter @copilot/app tauri build --bundles deb,appimage
+        run: pnpm --filter @copilot/deb tauri build --bundles deb,appimage
 
       - name: Check the bundles
         id: bundles
         run: |
           set -euo pipefail
-          version="$(jq -r .version interface/app/package.json)"
-          dir=interface/app/target/release/bundle
+          version="$(jq -r .version apps/deb/package.json)"
+          dir="$CARGO_TARGET_DIR/release/bundle"
           deb="$dir/deb/Copilot_${version}_amd64.deb"
           appimage="$dir/appimage/Copilot_${version}_amd64.AppImage"
           ls -l "$deb" "$appimage"
@@ -137,12 +143,12 @@ jobs:
           [[ "$kind" == "ELF 64-bit LSB "*", x86-64,"* ]]
           test "$(od -An -tx1 -j 8 -N 3 "$appimage" | tr -d ' \n')" = 414902
           # Both desktop entries hand a copilot:// link to the app (`%u`) and name it the
-          # scheme's handler (interface/app/linux/copilot.desktop).
+          # scheme's handler (apps/deb/linux/copilot.desktop).
           image="$(realpath "$appimage")"
           (cd "$RUNNER_TEMP" && "$image" --appimage-extract 'usr/share/applications/*' >/dev/null)
           for entry in "$root/usr/share/applications/Copilot.desktop" "$RUNNER_TEMP/squashfs-root/usr/share/applications/Copilot.desktop"; do
             cat "$entry"
-            grep -qx 'Exec=copilot-app %u' "$entry"
+            grep -qx 'Exec=copilot-deb %u' "$entry"
             grep -qx 'MimeType=x-scheme-handler/copilot;' "$entry"
           done
           {
@@ -193,8 +199,8 @@ jobs:
           java-version: "21"
           cache: gradle
           cache-dependency-path: |
-            interface/app/gen/android/**/*.gradle*
-            interface/app/gen/android/**/gradle-wrapper.properties
+            apps/apk/gen/android/**/*.gradle*
+            apps/apk/gen/android/**/gradle-wrapper.properties
 
       # The image ships NDK 27, 29, and 30; Tauri 2.12's CLI installs 29 and 30 is untested with it.
       - name: Use the preinstalled NDK 29
@@ -217,7 +223,7 @@ jobs:
       - name: Cache Cargo
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          workspaces: interface/app -> target
+          workspaces: apps/apk -> ../../target/tauri
 
       - name: Setup pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -232,7 +238,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       # Tag builds are releases: they are signed with the release keystore from the repository
-      # secrets and fail without it (interface/app/README.md, "Release Signing"). Branch, pull
+      # secrets and fail without it (apps/apk/README.md, "Release Signing"). Branch, pull
       # request, and manual builds are signed with the runner's SDK debug key.
       - name: Release keystore
         if: startsWith(github.ref, 'refs/tags/')
@@ -241,7 +247,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "$KEYSTORE_BASE64" ]; then
-            echo "::error::Tag builds need the release keystore: add ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, and ANDROID_KEY_PASSWORD to the repository secrets (interface/app/README.md)"
+            echo "::error::Tag builds need the release keystore: add ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, and ANDROID_KEY_PASSWORD to the repository secrets (apps/apk/README.md)"
             exit 1
           fi
           printf '%s' "$KEYSTORE_BASE64" | base64 -d >"$RUNNER_TEMP/release.jks"
@@ -252,7 +258,7 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ startsWith(github.ref, 'refs/tags/') && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
           ANDROID_KEY_ALIAS: ${{ startsWith(github.ref, 'refs/tags/') && secrets.ANDROID_KEY_ALIAS || '' }}
           ANDROID_KEY_PASSWORD: ${{ startsWith(github.ref, 'refs/tags/') && secrets.ANDROID_KEY_PASSWORD || '' }}
-        run: make android-build
+        run: make apk-build
 
       - name: Check the APK
         id: apk
@@ -260,8 +266,8 @@ jobs:
           IS_TAG: ${{ startsWith(github.ref, 'refs/tags/') }}
         run: |
           set -euo pipefail
-          version="$(jq -r .version interface/app/package.json)"
-          mapfile -t apks < <(find interface/app/gen/android/app/build/outputs/apk -name '*.apk')
+          version="$(jq -r .version apps/apk/package.json)"
+          mapfile -t apks < <(find apps/apk/gen/android/app/build/outputs/apk -name '*.apk')
           printf '%s\n' "${apks[@]}"
           test "${#apks[@]}" = 1
           apk="${apks[0]}"
@@ -282,13 +288,13 @@ jobs:
           unzip -Z1 "$apk" 'lib/*' >"$RUNNER_TEMP/libs.txt"
           cat "$RUNNER_TEMP/libs.txt"
           test "$(cut -d/ -f2 "$RUNNER_TEMP/libs.txt" | sort -u)" = arm64-v8a
-          grep -qx 'lib/arm64-v8a/libcopilot_app_lib.so' "$RUNNER_TEMP/libs.txt"
+          grep -qx 'lib/arm64-v8a/libcopilot_apk_lib.so' "$RUNNER_TEMP/libs.txt"
           "$tools/aapt2" dump badging "$apk" >"$RUNNER_TEMP/badging.txt"
           package="$(head -n 1 "$RUNNER_TEMP/badging.txt")"
           echo "$package"
           [[ "$package" == "package: name='com.host39.copilot' "* ]]
           [[ "$package" == *" versionName='$version'"* ]]
-          # The microphone for push to talk, never the camera (interface/app/README.md).
+          # The microphone for push to talk, never the camera (apps/apk/README.md).
           grep -E "^uses-(permission|feature)" "$RUNNER_TEMP/badging.txt"
           grep -qx "uses-permission: name='android.permission.RECORD_AUDIO'" "$RUNNER_TEMP/badging.txt"
           grep -qx "uses-permission: name='android.permission.MODIFY_AUDIO_SETTINGS'" "$RUNNER_TEMP/badging.txt"
@@ -307,7 +313,7 @@ jobs:
           grep -qE ':scheme\(0x[0-9a-f]+\)="copilot"' "$RUNNER_TEMP/manifest.txt"
           grep -qE ':host\(0x[0-9a-f]+\)="oauth"' "$RUNNER_TEMP/manifest.txt"
           grep -qE ':path\(0x[0-9a-f]+\)="/done"' "$RUNNER_TEMP/manifest.txt"
-          git diff --exit-code -- interface/app/gen/android/app/src/main/AndroidManifest.xml
+          git diff --exit-code -- apps/apk/gen/android/app/src/main/AndroidManifest.xml
           out="$RUNNER_TEMP/Copilot_${version}_arm64.apk"
           cp "$apk" "$out"
           {
@@ -344,7 +350,7 @@ jobs:
         with:
           persist-credentials: false
 
-      # A tag must name the version in Cargo.toml and interface/app/package.json.
+      # A tag must name the version in Cargo.toml, apps/deb/package.json, and apps/apk/package.json.
       - name: Version
         id: version
         run: |

@@ -126,7 +126,7 @@ Every keyword, model, and setting is in [scripts/tests/mockllm/README.md](./scri
 
 The Linux and Android apps wrap the same web app with Tauri 2. On first launch they ask for your server's URL (they warn before using plain `http` to a public address) and then behave like the web app, with downloads through the system's save dialog and the microphone where the model supports audio.
 
-Download them from the [releases page](https://github.com/host39/copilot/releases): each release has `Copilot_<version>_amd64.deb`, `Copilot_<version>_amd64.AppImage`, and `Copilot_<version>_arm64.apk` (release-signed) with a `SHA256SUMS` file (`sha256sum -c SHA256SUMS --ignore-missing`). The **Apps** workflow (`.github/workflows/app.yml`) builds them on the version tag and attaches them; it also builds on manual dispatch and on pushes that change the apps or the web app, as run artifacts (debug-signed, kept 14 days). The `.deb` needs Ubuntu 24.04 or another system with glibc 2.39 or newer and WebKitGTK 4.1; the APK is for 64-bit ARM phones. Building them yourself, signing, and the device checklist are in [interface/app/README.md](./interface/app/README.md).
+Download them from the [releases page](https://github.com/host39/copilot/releases): each release has `Copilot_<version>_amd64.deb`, `Copilot_<version>_amd64.AppImage`, and `Copilot_<version>_arm64.apk` (release-signed) with a `SHA256SUMS` file (`sha256sum -c SHA256SUMS --ignore-missing`). The **Apps** workflow (`.github/workflows/app.yml`) builds them on the version tag and attaches them; it also builds on manual dispatch and on pushes that change the apps or the web app, as run artifacts (debug-signed, kept 14 days). The `.deb` needs Ubuntu 24.04 or another system with glibc 2.39 or newer and WebKitGTK 4.1; the APK is for 64-bit ARM phones. Building them yourself and the device checklists are in [apps/deb/README.md](./apps/deb/README.md) (Linux), [apps/apk/README.md](./apps/apk/README.md) (Android, with release signing), and [packages/shell/README.md](./packages/shell/README.md) (what both share).
 
 ## Development
 
@@ -156,7 +156,7 @@ Open <http://localhost:4000>. The OpenAPI document is at <http://localhost:3000/
 | `make test-upgrade` | A database written by the previous release tag, upgraded and used by this checkout |
 | `make e2e` | The phone-size browser test (Playwright in Google Chrome) against the server and the fake model server |
 | `make build` | Release binaries and the production web bundle |
-| `make app-dev` / `make android-dev` | The Linux or Android app on the web dev server |
+| `make deb-dev` / `make apk-dev` | The Linux or Android app on the web dev server |
 | `make update` / `make clean` | Update dependencies; remove build output, dependencies, and the database volume |
 
 Run `make check` before pushing; CI runs it plus the database tests, Bruno, the smoke test, the upgrade check, the phone-size browser test, the footprint budgets, and (when their inputs change) the image and the native apps. Every environment variable is in [docs/env.md](./docs/env.md); contributor and assistant rules are in [CLAUDE.md](./CLAUDE.md).
@@ -177,10 +177,12 @@ One process per install holds the runs in flight, the approvals, the scheduler, 
 
 | Path | Package | Responsibility |
 | --- | --- | --- |
-| `interface/api` | `copilot-api` | axum HTTP adapter: composition root, routes under `/api`, run registry, scheduler loop, the web bundle, the `server` binary |
-| `interface/web` | `@copilot/web` | Rsbuild + React Router SPA: chats, projects, schedules, settings |
+| `apps/api` | `copilot-api` | axum HTTP adapter: composition root, routes under `/api`, run registry, scheduler loop, the web bundle, the `server` binary |
+| `apps/web` | `@copilot/web` | Rsbuild + React Router SPA: chats, projects, schedules, settings |
 | `scripts/tests/e2e` | `@copilot/e2e` | Playwright browser tests at phone size (`make e2e`) |
-| `interface/app` | `@copilot/app` + `copilot-app` | Tauri 2 shell for Linux and Android around the web build (outside the Cargo workspace) |
+| `apps/deb` | `@copilot/deb` + `copilot-deb` | The Linux app (`.deb`, AppImage) around the shared shell (outside the Cargo workspace) |
+| `apps/apk` | `@copilot/apk` + `copilot-apk` | The Android app (APK) around the shared shell (outside the Cargo workspace) |
+| `packages/shell` | `copilot-shell` | The Tauri 2 shell both apps share: plugins, downloads, the navigation guard, the microphone answer (outside the Cargo workspace) |
 | `packages/core` | `copilot-core` | Domain entities, services, ports, the conversation engine, `DomainError` |
 | `packages/database` | `copilot-database` | Postgres pool, migrations, repositories, the `migrate` and `seed` binaries |
 | `packages/providers` | `copilot-providers` | OpenAI-compatible and Anthropic wire protocols (implements `LlmGateway`) |
@@ -195,7 +197,7 @@ The design is [docs/design/copilot.md](./docs/design/copilot.md); the decisions 
 
 ### Identity (rsauth)
 
-Accounts, sessions, passwords, roles, and user administration come from [rsauth](https://github.com/host39/rsauth) (MIT), a reusable authentication library for Rust applications on Postgres (Copilot uses its optional axum adapter), pinned by commit as a Cargo git dependency. It owns the `auth` schema and its own migrations, which `migrate` applies before Copilot's; Copilot's tables reference `auth.users`. Only `interface/api/src/helpers/auth.rs` names it, and the domain crate never depends on it. Changes Copilot needs go into rsauth as generic features, never as Copilot-specific code.
+Accounts, sessions, passwords, roles, and user administration come from [rsauth](https://github.com/host39/rsauth) (MIT), a reusable authentication library for Rust applications on Postgres (Copilot uses its optional axum adapter), pinned by commit as a Cargo git dependency. It owns the `auth` schema and its own migrations, which `migrate` applies before Copilot's; Copilot's tables reference `auth.users`. Only `apps/api/src/helpers/auth.rs` names it, and the domain crate never depends on it. Changes Copilot needs go into rsauth as generic features, never as Copilot-specific code.
 
 ## Documentation
 
@@ -209,7 +211,7 @@ Accounts, sessions, passwords, roles, and user administration come from [rsauth]
 | Decisions | [docs/adr/](./docs/adr/README.md) |
 | Research (providers, voice, MCP, native apps, dependencies) | [docs/research/](./docs/research/) |
 | OpenAPI and Swagger UI | [docs/openapi.md](./docs/openapi.md) |
-| Native apps | [interface/app/README.md](./interface/app/README.md) |
+| Native apps | [apps/deb](./apps/deb/README.md), [apps/apk](./apps/apk/README.md), and the shared [packages/shell](./packages/shell/README.md) |
 | Contributing with AI assistants | [CLAUDE.md](./CLAUDE.md) (rules in `.claude/rules/`, skills in `.claude/skills/`) |
 
 ## License

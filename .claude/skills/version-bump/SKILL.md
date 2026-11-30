@@ -17,9 +17,9 @@ One version covers the server image, the Linux and Android apps, and the web app
 | --- | --- |
 | `Cargo.toml` | `[workspace.package] version` (every workspace crate inherits it) |
 | `Cargo.lock` | Refreshed by `cargo check --workspace` after the change above; commit it |
-| `interface/app/package.json` | `"version"`; `interface/app/tauri.conf.json` reads it from there, and Android's version code is derived from it |
-| `interface/app/Cargo.toml` | `version` of `copilot-app` (outside the workspace) |
-| `interface/app/Cargo.lock` | Refreshed for `copilot-app`; commit it |
+| `apps/deb/package.json`, `apps/apk/package.json` | `"version"`; each app's `tauri.conf.json` reads it from there, and Android's version code is derived from it |
+| `apps/deb/Cargo.toml`, `apps/apk/Cargo.toml`, `packages/shell/Cargo.toml` | `version` of `copilot-deb`, `copilot-apk`, and `copilot-shell` (outside the workspace) |
+| `apps/deb/Cargo.lock`, `apps/apk/Cargo.lock`, `packages/shell/Cargo.lock` | Refreshed for those crates; commit them |
 | `CHANGELOG.md` | Rename `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD` and add a fresh empty `## [Unreleased]` above it |
 | `README.md`, `docs/self-hosting.md`, `deploy/compose.yml` | The example image tag `ghcr.io/host39/copilot:X.Y.Z` |
 

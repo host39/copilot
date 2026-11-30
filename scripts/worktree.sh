@@ -43,7 +43,7 @@ used_ports() {
   git -C "$ROOT" worktree list --porcelain |
     sed -n 's/^worktree //p' |
     while IFS= read -r path; do
-      sed -n 's/^PORT=//p' "$path/interface/api/.env.local" 2>/dev/null || true
+      sed -n 's/^PORT=//p' "$path/apps/api/.env.local" 2>/dev/null || true
     done
 }
 
@@ -70,14 +70,14 @@ set_var() {
   fi
 }
 
-set_var interface/api/.env.local PORT "$port"
-set_var interface/web/.env.local PUBLIC_API_URL "http://localhost:$port"
+set_var apps/api/.env.local PORT "$port"
+set_var apps/web/.env.local PUBLIC_API_URL "http://localhost:$port"
 
 cat <<EOF
 Worktree ready: $dir
   branch:   $branch (from $base)
-  API port: $port (interface/api/.env.local)
-  web:      PUBLIC_API_URL=http://localhost:$port (interface/web/.env.local)
+  API port: $port (apps/api/.env.local)
+  web:      PUBLIC_API_URL=http://localhost:$port (apps/web/.env.local)
   Bruno:    make test-bruno starts this worktree's API and tests http://localhost:$port
 Next: cd $dir, then create docs/design/tracks/$track.md from the template in docs/design/tracks/README.md.
 EOF

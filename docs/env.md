@@ -4,7 +4,7 @@ Every setting is an environment variable. The Rust binaries read the process env
 
 | Where | How the variables get there |
 | --- | --- |
-| Development | `make setup` (through `scripts/env-local.sh`) copies `interface/api/.env.sample` to `interface/api/.env.local` and `interface/web/.env.example` to `interface/web/.env.local` when they are missing, and fills in a generated `SECRET_KEY` when the API's is blank. `scripts/with-env.sh <file> <command>` loads a file first (variables already set in the shell win), which is how `make dev`, `make migrate`, `make seed`, and `make test-db` use `interface/api/.env.local` |
+| Development | `make setup` (through `scripts/env-local.sh`) copies `apps/api/.env.sample` to `apps/api/.env.local` and `apps/web/.env.example` to `apps/web/.env.local` when they are missing, and fills in a generated `SECRET_KEY` when the API's is blank. `scripts/with-env.sh <file> <command>` loads a file first (variables already set in the shell win), which is how `make dev`, `make migrate`, `make seed`, and `make test-db` use `apps/api/.env.local` |
 | Compose | [`deploy/compose.yml`](../deploy/compose.yml) sets most of them and reads the rest from the shell or `deploy/.env` (see [self-hosting.md](./self-hosting.md)) |
 | Image | The `Dockerfile` sets `HOST=0.0.0.0`, `PORT=3000`, `WEB_DIR=/app/web`, and glibc's `MALLOC_MMAP_THRESHOLD_=1048576` (buffers of 1 MiB and more go back to the system when freed) |
 
@@ -112,7 +112,7 @@ The server starts only when rsauth's `auth` migrations are applied (`migrate` ru
 
 The compose file fixes `ENVIRONMENT=production`, `DB_SSL=false` (Postgres never leaves the compose network), and the database name and roles.
 
-## Web (`interface/web/.env.local`)
+## Web (`apps/web/.env.local`)
 
 The web client calls the server that served it (`/api` and `/health` on the same origin); the image and `WEB_DIR` serve both from one origin. In development the dev server (port 4000) proxies `/api` and `/health` to the API.
 
@@ -121,7 +121,7 @@ The web client calls the server that served it (`/api` and `/health` on the same
 | `API_PROXY_TARGET` | No | `http://localhost:3000` | Where the dev server proxies `/api` and `/health` (for example a worktree's API on another port) |
 | `PUBLIC_API_URL` | No | none (same origin) | Another server to call directly, inlined at build time: requests go to `<PUBLIC_API_URL>/api/...` and `<PUBLIC_API_URL>/health`, and that server must list this origin in `CORS_ALLOWED_ORIGINS` |
 
-Native builds ignore both: they call the server URL stored by the Connect screen. The Tauri CLI sets two more for the dev server it starts (`make app-dev`, `make android-dev`); nobody sets them by hand. `TAURI_ENV_PLATFORM` makes the dev server keep port 4000 (the shell's `devUrl`) instead of moving to a free port, and `TAURI_DEV_HOST` (with `tauri android dev --host`) makes it listen on that address, with live reload connecting there, so a phone on the network can load it. Release signing for Android reads `ANDROID_KEYSTORE_PATH` and its passwords ([interface/app/README.md](../interface/app/README.md#release-signing)).
+Native builds ignore both: they call the server URL stored by the Connect screen. The Tauri CLI sets two more for the dev server it starts (`make deb-dev`, `make apk-dev`); nobody sets them by hand. `TAURI_ENV_PLATFORM` makes the dev server keep port 4000 (the shell's `devUrl`) instead of moving to a free port, and `TAURI_DEV_HOST` (with `tauri android dev --host`) makes it listen on that address, with live reload connecting there, so a phone on the network can load it. Release signing for Android reads `ANDROID_KEYSTORE_PATH` and its passwords ([apps/apk/README.md](../apps/apk/README.md#release-signing)).
 
 ## Development Tools
 

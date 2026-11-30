@@ -1,7 +1,8 @@
 packages:
   - scripts/tests/e2e
-  - interface/app
-  - interface/web
+  - apps/apk
+  - apps/deb
+  - apps/web
   - packages/contracts
 
 catalog:

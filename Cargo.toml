@@ -1,9 +1,9 @@
 [workspace]
 resolver = "3"
 # `scripts/tests/mockllm` is a dev-only binary (never a dependency of a product crate, never in the image).
-members = ["interface/api", "packages/*", "scripts/tests/mockllm"]
-# The Tauri shell builds on its own, so `make check` never needs WebKitGTK headers.
-exclude = ["interface/app"]
+members = ["apps/api", "packages/*", "scripts/tests/mockllm"]
+# The Tauri apps and their shared shell build on their own, so `make check` never needs WebKitGTK.
+exclude = ["apps/apk", "apps/deb", "packages/shell"]
 
 [workspace.package]
 version = "0.1.0"
@@ -43,7 +43,7 @@ futures-util = { version = "0.3.34", default-features = false, features = ["std"
 getrandom = "0.4.3"
 http = "1.5.0"
 http-body-util = "0.1.3"
-# The server's HTTP/1 connections, with a header read timeout (`interface/api` `helpers::serve`).
+# The server's HTTP/1 connections, with a header read timeout (`apps/api` `helpers::serve`).
 hyper = { version = "1.13.0", default-features = false }
 # The outbound clients check the peer address of each new connection (`connect::HttpInfo`).
 hyper-util = { version = "0.1.21", default-features = false, features = ["client-legacy", "tokio"] }

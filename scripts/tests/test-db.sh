@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Runs the tests that need Postgres (marked `#[ignore]`). `make test-db` calls this with
-# `interface/api/.env.local` loaded.
+# `apps/api/.env.local` loaded.
 #
 # DATABASE_URL points at the `postgres` maintenance database on the DB_* server. `#[sqlx::test]`
 # connects there and creates a throwaway database per test, so tests never touch DB_NAME (the
 # `copilot` database that `make migrate` and the dev server use).
 #
-# Usage: scripts/with-env.sh interface/api/.env.local bash scripts/tests/test-db.sh [cargo test args...]
+# Usage: scripts/with-env.sh apps/api/.env.local bash scripts/tests/test-db.sh [cargo test args...]
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -14,7 +14,7 @@ cd "$ROOT"
 
 for name in DB_HOST DB_PORT DB_USER DB_PASSWORD; do
   if [[ -z "${!name:-}" ]]; then
-    echo "scripts.test-db.env-missing $name (run \`make setup\` or set it in interface/api/.env.local)" >&2
+    echo "scripts.test-db.env-missing $name (run \`make setup\` or set it in apps/api/.env.local)" >&2
     exit 1
   fi
 done

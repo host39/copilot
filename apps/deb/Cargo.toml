@@ -1,0 +1,46 @@
+[package]
+name = "copilot-deb"
+version = "0.1.0"
+description = "Copilot for Linux: the shared Tauri shell (packages/shell) around the web app"
+edition = "2024"
+rust-version = "1.94"
+publish = false
+license = "PolyForm-Noncommercial-1.0.0"
+
+[build-dependencies]
+tauri-build = { version = "2.7.6", features = [] }
+
+# Linux only: the desktop bundles (.deb, AppImage, .rpm) are built on Linux.
+[dependencies]
+copilot-shell = { path = "../../packages/shell" }
+# `generate_context!` writes the plugins' configuration (`plugins` in tauri.conf.json) as
+# `serde_json` values; Tauri already depends on it.
+serde_json = "1.0"
+tauri = { version = "2.12.7", features = [] }
+# Plugins whose permissions the capability grants: Tauri's build script reads a plugin's
+# permissions only from the app's direct dependencies. The shell registers them (same versions).
+tauri-plugin-deep-link = "2.6.3"
+tauri-plugin-http = { version = "2.9.0", default-features = false, features = ["rustls-tls", "http2"] }
+tauri-plugin-opener = "2.7.3"
+# One app per desktop session: a second start (a `copilot://` link opened while the app runs)
+# hands its link to the running app through D-Bus and exits. `zbus` is already in the graph.
+tauri-plugin-single-instance = { version = "2.5.5", features = ["deep-link"] }
+# WebKitGTK's settings, to turn on media streams for the microphone (src/microphone.rs). Tauri
+# links the same crate, so nothing more is built.
+webkit2gtk = { version = "2.0.2", features = ["v2_4"] }
+
+# The workspace's Clippy lints; this crate is outside the root workspace and cannot inherit them.
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+dbg_macro = "deny"
+print_stderr = "deny"
+print_stdout = "deny"
+todo = "warn"
+
+# Small release binaries.
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true

@@ -1,13 +1,13 @@
 # Native Apps and CI Runners
 
-Research note for wrapping `interface/web` with Tauri v2 (Linux desktop and Android first, Windows and macOS later) and for choosing GitHub-hosted runners. Checked against live primary sources on 2026-11-26. Every load-bearing claim has its source next to it. Claims marked **UNVERIFIED** could not be confirmed from a primary source or a local test; check them on a real build before depending on them.
+Research note for wrapping `apps/web` with Tauri v2 (Linux desktop and Android first, Windows and macOS later) and for choosing GitHub-hosted runners. Checked against live primary sources on 2026-11-26. Every load-bearing claim has its source next to it. Claims marked **UNVERIFIED** could not be confirmed from a primary source or a local test; check them on a real build before depending on them.
 
 Treat this note as a draft: versions, runner images, and prices below are a snapshot and move weekly.
 
 ## Key Findings
 
 1. **Use Tauri 2.12.x, not 3.0.** Stable is `tauri` 2.12.7 and CLI 2.12.6 (both 2026-11-18). A `3.0.0-alpha.6` exists (2026-11-06, MSRV 1.95). `tauri-action` v1 dropped support for "Tauri v1 and unstable v2 (alpha, beta, rc) versions"; its changelog says nothing about 3.0 prereleases, so whether v1 can build a 3.0 alpha is **UNVERIFIED**. Sources: <https://crates.io/api/v1/crates/tauri>, <https://raw.githubusercontent.com/tauri-apps/tauri-action/dev/CHANGELOG.md>.
-2. **Keep the Tauri crate out of the root Cargo workspace.** Building `tauri` on Linux needs WebKitGTK headers, so a workspace member would make `make check`, `cargo clippy --workspace`, and every CI Rust job depend on `libwebkit2gtk-4.1-dev`. Add `exclude = ["interface/app"]`; Cargo refuses to build a nested non-member package without it (tested locally, see Section 2).
+2. **Keep the Tauri crate out of the root Cargo workspace.** Building `tauri` on Linux needs WebKitGTK headers, so a workspace member would make `make check`, `cargo clippy --workspace`, and every CI Rust job depend on `libwebkit2gtk-4.1-dev`. Add `exclude = ["apps/app"]`; Cargo refuses to build a nested non-member package without it (tested locally, see Section 2).
 3. **Our CORS layer cannot allow the Linux webview origin today.** The Linux and macOS webview origin is `tauri://localhost`; Windows and Android use `http://tauri.localhost` (or `https://tauri.localhost` with `useHttpsScheme`). `packages/middleware/src/cors.rs` drops any origin whose scheme is not `http` or `https`, so `tauri://localhost` is rejected whatever `CORS_ALLOWED_ORIGINS` says. Sources: <https://raw.githubusercontent.com/tauri-apps/tauri/tauri-v2.12.7/crates/tauri-utils/src/config.rs> (lines 2213 to 2223), <https://raw.githubusercontent.com/tauri-apps/plugins-workspace/http-v2.9.0/plugins/http/src/commands.rs> (lines 368 to 378).
 4. **Route API calls through `tauri-plugin-http` in native builds.** It sends requests from Rust, so it sidesteps CORS, a possible mixed-content block on Linux (the `tauri` scheme is registered as secure in WebKitGTK, but Tauri's own docs imply `tauri://localhost` allows mixed content; **UNVERIFIED**, see Section 5), and Android's cleartext policy, and it streams response bodies. Its URL scope must use explicit port wildcards (`http://*:*`, `https://*:*`); `http://*` does not match `http://192.168.1.10:3000` (tested locally with the plugin's own pattern parser).
 5. **`ubuntu-slim` is real, cheap, and small:** 1 vCPU, 5 GB RAM, 14 GB SSD, an unprivileged container, a hard **15-minute** job timeout, $0.002 per minute on private repos, and **no Docker daemon** (no `services:`, no `container:`). Use it for Biome, markdownlint, `tsc`, the web build, and automation. Rust with Postgres, the Tauri bundle, and Android need a standard runner. Sources: <https://docs.github.com/en/actions/reference/runners/github-hosted-runners>, <https://raw.githubusercontent.com/actions/runner-images/main/images/ubuntu-slim/scripts/build/install-docker-cli.sh>.
@@ -44,7 +44,7 @@ Queried on 2026-11-26.
 ### Proposed Tree
 
 ```text
-interface/app/
+apps/app/
   package.json              # "@copilot/app": devDependency @tauri-apps/cli, script "tauri": "tauri"
   src-tauri/
     Cargo.toml              # package "copilot-app", own [workspace]-less manifest, excluded from root
@@ -61,11 +61,11 @@ interface/app/
 - Tauri's layout and file roles (`tauri.conf.json` marks the project for the CLI, `lib.rs` holds the mobile entry point, `capabilities/` holds permissions). Source: <https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/start/project-structure.mdx>.
 - "You **SHOULD** commit the `src-tauri/Cargo.lock`" and should not commit `src-tauri/target`. Source: <https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/develop/index.mdx>.
 - The generated Android project ships its own `.gitignore` that already ignores `build`, `local.properties`, `keystore.properties`, `key.properties`, `/.tauri`, generated JNI libs, and `app/tauri.properties`, so committing `gen/android` is safe. Sources: <https://raw.githubusercontent.com/tauri-apps/tauri/tauri-cli-v2.12.6/crates/tauri-cli/templates/mobile/android/.gitignore>, `.../templates/mobile/android/app/.gitignore` (same tag).
-- Add `interface/app` to `pnpm-workspace.yaml` so `pnpm --filter @copilot/app tauri ...` works and the CLI version is locked in `pnpm-lock.yaml`.
+- Add `apps/app` to `pnpm-workspace.yaml` so `pnpm --filter @copilot/app tauri ...` works and the CLI version is locked in `pnpm-lock.yaml`.
 
 ### Pointing Tauri at Rsbuild
 
-`interface/app/tauri.conf.json`, build section (paths are relative to the config file):
+`apps/app/tauri.conf.json`, build section (paths are relative to the config file):
 
 ```json
 {
@@ -83,11 +83,11 @@ interface/app/
 - Rsbuild 2 output goes to `dist` by default (`output.distPath.root: 'dist'`). Source: <https://raw.githubusercontent.com/web-infra-dev/rsbuild/main/website/docs/en/config/output/dist-path.mdx>.
 - Rsbuild 2 `server.host` defaults to `localhost` (not `0.0.0.0`). For `tauri android dev` on a device, set `server.host` and `dev.client.host` from `process.env.TAURI_DEV_HOST`, as Tauri's Vite example does. Sources: <https://raw.githubusercontent.com/web-infra-dev/rsbuild/main/website/docs/en/config/server/host.mdx>, <https://raw.githubusercontent.com/web-infra-dev/rsbuild/main/website/docs/en/config/dev/client.mdx>, <https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/develop/index.mdx> (Development Server section).
 - React Router's browser routing works without changes: when an asset is missing, Tauri tries `<path>.html`, then `<path>/index.html`, then falls back to `index.html`. Source: <https://raw.githubusercontent.com/tauri-apps/tauri/tauri-v2.12.7/crates/tauri/src/manager/mod.rs> (lines 384 to 413).
-- `@rsbuild/core` is at 2.3.5 on npm (`npm view @rsbuild/core version`), matching `interface/web/package.json`.
+- `@rsbuild/core` is at 2.3.5 on npm (`npm view @rsbuild/core version`), matching `apps/web/package.json`.
 
 ### Root Cargo Workspace: Exclude the Tauri Crate
 
-Recommendation: **exclude**, with a separate `Cargo.lock` and target directory under `interface/app`.
+Recommendation: **exclude**, with a separate `Cargo.lock` and target directory under `apps/app`.
 
 | Concern | Member of root workspace | Excluded (recommended) |
 | --- | --- | --- |
@@ -98,11 +98,11 @@ Recommendation: **exclude**, with a separate `Cargo.lock` and target directory u
 | Workspace lints | Inherited | Copy the `[lints]` you want into its `Cargo.toml` |
 | `make boundaries` | Native crate appears in `cargo metadata` | Unaffected |
 
-Local test (cargo 1.97.0): a package at `interface/app` under a root workspace that does not list it fails with "current package believes it's in a workspace when it's not ... add the package to the `workspace.exclude` array, or add an empty `[workspace]` table to the package's manifest". With `exclude = ["interface/app"]` in the root `Cargo.toml`, `cargo metadata` in that folder reports the folder itself as the workspace root. Reference: <https://doc.rust-lang.org/cargo/reference/workspaces.html>. The root `rust-toolchain.toml` still applies (rustup searches upward), and the root `.cargo/config.toml` `[env]` entries also apply when Cargo runs from that folder; they are harmless (ts-rs variables).
+Local test (cargo 1.97.0): a package at `apps/app` under a root workspace that does not list it fails with "current package believes it's in a workspace when it's not ... add the package to the `workspace.exclude` array, or add an empty `[workspace]` table to the package's manifest". With `exclude = ["apps/app"]` in the root `Cargo.toml`, `cargo metadata` in that folder reports the folder itself as the workspace root. Reference: <https://doc.rust-lang.org/cargo/reference/workspaces.html>. The root `rust-toolchain.toml` still applies (rustup searches upward), and the root `.cargo/config.toml` `[env]` entries also apply when Cargo runs from that folder; they are harmless (ts-rs variables).
 
 `tauri-action` 0.6.2 fixed workspace-root detection, and Tauri's dev watcher reads `.taurignore` from the Cargo workspace root, so either layout works with the tooling. Sources: <https://raw.githubusercontent.com/tauri-apps/tauri-action/dev/CHANGELOG.md>, <https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/develop/index.mdx>.
 
-Proposed Make targets (not part of `make check`): `app-dev` (`pnpm --filter @copilot/app tauri dev`), `app-lint` (`cargo clippy --manifest-path interface/app/Cargo.toml --all-targets -- -D warnings`, needs the Linux packages below), `app-build`, `android-dev`, `android-build`.
+Proposed Make targets (not part of `make check`): `app-dev` (`pnpm --filter @copilot/app tauri dev`), `app-lint` (`cargo clippy --manifest-path apps/app/Cargo.toml --all-targets -- -D warnings`, needs the Linux packages below), `app-build`, `android-dev`, `android-build`.
 
 ## 3. Linux Desktop
 
@@ -192,7 +192,7 @@ Google's developer verification: from 2026-09-30, apps "must be registered by ve
 ### Server URL at Runtime
 
 - Detect native builds with `isTauri()` from `@tauri-apps/api/core` (since 2.0.0; reads `globalThis.isTauri`). Source: <https://raw.githubusercontent.com/tauri-apps/tauri/tauri-v2.12.7/packages/api/src/core.ts> (lines 600 to 608).
-- `interface/web/src/config.ts` today fixes `API_URL` at build time (`import.meta.env.PUBLIC_API_URL ?? "http://localhost:3000"`). Native builds need a runtime value: on first launch show a "Connect to server" screen, check `GET <url>/health`, store the URL, and build every request from it. Web builds keep the build-time value.
+- `apps/web/src/config.ts` today fixes `API_URL` at build time (`import.meta.env.PUBLIC_API_URL ?? "http://localhost:3000"`). Native builds need a runtime value: on first launch show a "Connect to server" screen, check `GET <url>/health`, store the URL, and build every request from it. Web builds keep the build-time value.
 - Storage: `localStorage` is enough for the server URL and the bearer token (auth uses `Authorization: Bearer`, per `docs/design/copilot.md`, so no cross-site cookies are involved). It survives restarts and lives in the app's data directory. Do not flip `useHttpsScheme` after release (it moves localStorage; see Section 4).
 
 ### Webview Origins
@@ -238,7 +238,7 @@ Make the API client's `fetch` injectable. In native builds use `fetch` from `@ta
 
 - Port wildcard: I ran the plugin's `parse_url_pattern` logic (copied from <https://raw.githubusercontent.com/tauri-apps/plugins-workspace/http-v2.9.0/plugins/http/src/scope.rs>, lines 17 to 34) against `urlpattern` 0.6 (the plugin's dependency). Results: `http://*` and `*://*` do **not** match `http://192.168.1.10:3000/chats`; `http://*:*` and `http://*:*/*` do; `https://*:*` matches `https://example.com:8443/a`.
 - Forbidden request headers are dropped unless the `unsafe-headers` feature is on; `Authorization` and `Content-Type` are not forbidden headers, so no feature flag is needed. Source: <https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/plugin/http-client.mdx>.
-- `interface/web` would gain `@tauri-apps/api` and `@tauri-apps/plugin-http` as dependencies. CLAUDE.md says `interface/web` "only imports `@copilot/contracts`"; that rule targets workspace packages, but record the exception in an ADR.
+- `apps/web` would gain `@tauri-apps/api` and `@tauri-apps/plugin-http` as dependencies. CLAUDE.md says `apps/web` "only imports `@copilot/contracts`"; that rule targets workspace packages, but record the exception in an ADR.
 - With all API traffic on IPC, a strict CSP becomes possible (`connect-src ipc: http://ipc.localhost`, as in Tauri's example); CSP is off unless set in config. Source: <https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/security/csp.mdx>. Audio playback should use `blob:` URLs created from fetched bytes, not `<audio src="http://...">`.
 
 ## 6. Microphone on Linux
@@ -295,9 +295,9 @@ Rust 1.100.0 and Cargo, Docker server, Node.js (22 on 24.04, 24 on 26.04), Java 
 | Job | Runner | Why not smaller | Notes |
 | --- | --- | --- | --- |
 | Biome, markdownlint, `tsc` (TypeScript 7), Rust import-path grep, web build (`rsbuild build`) | **`ubuntu-slim`** | n/a | Node 24 is preinstalled; add `pnpm/action-setup`. Set `timeout-minutes: 10`. Matches GitHub's listed uses (linting, webpack-style builds). |
-| Path filter / "what changed" gate, release notes, labels | **`ubuntu-slim`** | n/a | Lets heavy native jobs skip when `interface/app/**` and `interface/web/**` did not change. |
+| Path filter / "what changed" gate, release notes, labels | **`ubuntu-slim`** | n/a | Lets heavy native jobs skip when `apps/app/**` and `apps/web/**` did not change. |
 | Rust: `cargo fmt --check`, Clippy, unit tests, DB tests with Postgres, contracts drift, `make boundaries`, Bruno smoke | **`ubuntu-latest`** (x64) | Slim has no Docker daemon (no Postgres service), no Rust, 1 vCPU, and a 15-minute cap a cold axum/sqlx/utoipa build would likely exceed (**UNVERIFIED** estimate) | For private repos, `ubuntu-24.04-arm` is ~17% cheaper per minute with the same size; `postgres` images are multi-arch, but check every third-party action on arm64 first. |
-| API release build (`interface/api/Dockerfile`) | **`ubuntu-latest`** for amd64; **`ubuntu-24.04-arm`** for an arm64 image | Needs a Docker engine | Build each architecture natively instead of QEMU. For a bare binary shipped outside Docker, pin `ubuntu-24.04` (glibc 2.39 floor). |
+| API release build (`apps/api/Dockerfile`) | **`ubuntu-latest`** for amd64; **`ubuntu-24.04-arm`** for an arm64 image | Needs a Docker engine | Build each architecture natively instead of QEMU. For a bare binary shipped outside Docker, pin `ubuntu-24.04` (glibc 2.39 floor). |
 | Linux Tauri bundle (`.deb`, `.rpm`, AppImage) | **`ubuntu-24.04`** (pinned) | Slim: 15-minute cap, 1 vCPU, cold Tauri build; `ubuntu-latest` (26.04) would raise the glibc floor to 2.43 | Add `ubuntu-24.04-arm` later for arm64 Linux. |
 | Android APK / AAB | **`ubuntu-latest`** | Slim has no Java or Android SDK and the 15-minute cap | SDK, NDK 29, and Java 21 are preinstalled; glibc does not matter for Android. Build `--target aarch64` only to keep the job short. |
 | macOS / iOS bundles (later) | **`macos-latest`** (arm64) | Apple tooling only exists on macOS | About 10x the Linux per-minute price on private repos; run on tags only. |
@@ -330,7 +330,7 @@ app-linux:
         toolchain: stable
     - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       with:
-        workspaces: interface/app -> target
+        workspaces: apps/app -> target
         save-if: ${{ github.ref == 'refs/heads/main' }}
     - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
     - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -340,7 +340,7 @@ app-linux:
     - run: pnpm install --frozen-lockfile
     - uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0
       with:
-        projectPath: interface/app
+        projectPath: apps/app
         args: --bundles deb,rpm,appimage
         uploadWorkflowArtifacts: true
 ```
@@ -366,7 +366,7 @@ app-android:
         distribution: temurin
         java-version: "21"
         cache: gradle
-        cache-dependency-path: interface/app/gen/android/**/*.gradle*
+        cache-dependency-path: apps/app/gen/android/**/*.gradle*
     - name: Use the preinstalled NDK 29
       run: echo "NDK_HOME=$ANDROID_HOME/ndk/$(ls -1 "$ANDROID_HOME/ndk" | grep '^29\.' | tail -n 1)" >> "$GITHUB_ENV"
     - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
@@ -375,7 +375,7 @@ app-android:
         targets: aarch64-linux-android
     - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       with:
-        workspaces: interface/app -> target
+        workspaces: apps/app -> target
         save-if: ${{ github.ref == 'refs/heads/main' }}
     - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
     - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -385,7 +385,7 @@ app-android:
     - run: pnpm install --frozen-lockfile
     - name: Write release signing config
       if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')
-      working-directory: interface/app/gen/android
+      working-directory: apps/app/gen/android
       env:
         KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
@@ -402,7 +402,7 @@ app-android:
       if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')
       with:
         name: android-apk
-        path: interface/app/gen/android/app/build/outputs/apk/**/*.apk
+        path: apps/app/gen/android/app/build/outputs/apk/**/*.apk
 ```
 
 - Secrets go through `env:` rather than being interpolated into the script (the Tauri doc inlines `${{ secrets.* }}`; passing them as env vars avoids shell injection). Signing steps follow <https://raw.githubusercontent.com/tauri-apps/tauri-docs/v2/src/content/docs/distribute/Sign/android.mdx>.
@@ -411,9 +411,9 @@ app-android:
 
 ## 11. Changes This Implies for the Repo
 
-1. Root `Cargo.toml`: `exclude = ["interface/app"]`.
-2. `pnpm-workspace.yaml`: add `interface/app`.
-3. `interface/web`: injectable `fetch` (plugin-http in native, `window.fetch` on web); runtime server URL screen and storage for native builds; Rsbuild `server.host` / `dev.client.host` from `TAURI_DEV_HOST`; ADR note on the `@tauri-apps/*` dependency exception.
+1. Root `Cargo.toml`: `exclude = ["apps/app"]`.
+2. `pnpm-workspace.yaml`: add `apps/app`.
+3. `apps/web`: injectable `fetch` (plugin-http in native, `window.fetch` on web); runtime server URL screen and storage for native builds; Rsbuild `server.host` / `dev.client.host` from `TAURI_DEV_HOST`; ADR note on the `@tauri-apps/*` dependency exception.
 4. `packages/middleware/src/cors.rs`: exact-match rule for `tauri://localhost`, `http://tauri.localhost`, `https://tauri.localhost` (needed only if any native code path uses the webview `fetch`, but cheap insurance), plus `docs/env.md`.
 5. Android project: manifest entries for `RECORD_AUDIO`, `MODIFY_AUDIO_SETTINGS`, optional microphone feature; guarded release `signingConfigs`; keep `useHttpsScheme` false.
 6. Linux: `with_webview` media-stream setting and a microphone-only `on_permission_request`.
@@ -423,7 +423,7 @@ app-android:
 
 - Mixed-content behavior of a webview `fetch` from `tauri://localhost` to an `http://` LAN server on Linux (sources disagree; see Section 5).
 - `getUserMedia` on Android from `http://tauri.localhost` (expected allowed as a secure context) and the runtime permission prompt with Tauri 2.12.
-- Exact Linux `with_webview` code for `enable-media-stream`, and which GStreamer packages the `.deb` must list for capture and playback. (Settled in P5.3, see section 6: the code is in `interface/app/src/microphone.rs`, and the `.deb` needs no package beyond `libwebkit2gtk-4.1-0`'s own dependencies; a real microphone on both bundles is part of the P5.4 device test.)
+- Exact Linux `with_webview` code for `enable-media-stream`, and which GStreamer packages the `.deb` must list for capture and playback. (Settled in P5.3, see section 6: the code is in `apps/app/src/microphone.rs`, and the `.deb` needs no package beyond `libwebkit2gtk-4.1-0`'s own dependencies; a real microphone on both bundles is part of the P5.4 device test.)
 - NDK 30 compatibility (until then, pin 29.x).
 - Real sizes: `.deb`, `.rpm`, AppImage (with and without `bundleMediaFramework`), and the arm64 APK.
 - Job durations on the chosen runners, to confirm the slim lint job stays well under 15 minutes.

@@ -1,0 +1,41 @@
+# Copilot for Linux
+
+The Linux app: the shared shell ([`packages/shell`](../../packages/shell/README.md)) in one window, bundled as a `.deb`, an AppImage, and an `.rpm`. Security, sign-in links, the microphone, CI, and the shared device checklist are in the shell's README; this one covers what only Linux has.
+
+## Layout
+
+| Path | What it is |
+| --- | --- |
+| `package.json` | `@copilot/deb`: the Tauri CLI (`pnpm --filter @copilot/deb tauri ...`) and the configuration tests |
+| `Cargo.toml` | The `copilot-deb` crate (its binary is `copilot-deb`), with its own `Cargo.lock`; outside the root Cargo workspace |
+| `tauri.conf.json` | Name (`Copilot`), identifier (`com.host39.copilot`), version (from `package.json`), the web build it bundles, the window, the Content-Security-Policy, the desktop entry, and the `copilot` scheme |
+| `capabilities/default.json` | Everything the page may ask of the shell (the shell's README, "Security") |
+| `build.rs` | The app manifest: the shell's `save_file` gets permissions like a plugin command (`allow-save-file`) |
+| `src/main.rs` | Registers the single-instance plugin first, then the shell, then turns on the microphone and registers an AppImage for links, and starts the app |
+| `src/links.rs` | `copilot://` links: the window comes forward when a link reaches the running app, and an AppImage registers itself for the scheme, with unit tests |
+| `src/microphone.rs` | WebKitGTK's media stream setting, so the page has `navigator.mediaDevices` |
+| `linux/copilot.desktop` | The desktop entry template of the `.deb`, the `.rpm`, and the AppImage: Tauri's own, with `%u` after `Exec`, so a link reaches the app |
+| `test/config.test.ts` | The app's configuration and the shell's: identifier, CSP, capability scopes, plugin list, the microphone wiring, and the desktop links (scheme, desktop entry, single instance) |
+| `test/workflow.test.ts` | The CI workflow's triggers, its Linux job, and the release |
+
+## Run and Build
+
+| Command | What it does |
+| --- | --- |
+| `make deb-dev` | Starts the web dev server on port 4000 and opens the app on it, with live reload. Run the API too (`make dev-api`) and connect to `http://localhost:3000` |
+| `make deb-build` | `target/tauri/release/bundle/deb/Copilot_<version>_amd64.deb`. `pnpm --filter @copilot/deb tauri build` without `--bundles` also builds the `.rpm` and the AppImage |
+| `pnpm --filter @copilot/deb test` | The configuration tests (part of `make test`; no WebKitGTK needed) |
+
+Build the `.deb` on the oldest distribution you want to support: it requires that system's glibc or newer. CI builds it on Ubuntu 24.04.
+
+## Sign-In Links
+
+**AppImage caveats.** Nothing installs an AppImage, so the scheme is unknown to the desktop until the AppImage has run once. The registration names the AppImage's path at that start: after moving or renaming the file, links open nothing until it runs again from its new place (an AppImage launcher such as AppImageLauncher or Gear Lever registers its own entry instead). Only the AppImage registers: its `xdg-mime default` is a per-user choice (`~/.config/mimeapps.list`) that outranks the `.deb`'s system entry, and the `.deb` never writes one. So once an AppImage has run, a link starts the AppImage whenever no Copilot runs, even when the `.deb` started later; a running copy of either kind still receives the link through the single-instance handoff. Among several AppImages, the latest to start owns the scheme. To give it back to the `.deb`, run `xdg-mime default Copilot.desktop x-scheme-handler/copilot` and delete `~/.local/share/applications/copilot-deb-handler.desktop` (the next AppImage start takes the scheme again). Without `xdg-mime` (`xdg-utils`), nothing is registered and the code is the way in.
+
+**Trying it on a desktop.** A link given as the program's one argument reaches the running app, as the browser's would: `copilot-deb 'copilot://oauth/done?server=<id>&state=<state>#ABCD-EFGH'` (from `make deb-dev`, the binary is `target/tauri/debug/copilot-deb`). An unknown or forged link does nothing but log `web.sign-in.link-ignored` in the web view's console.
+
+## Device Test Checklist
+
+- [ ] **Microphone on the first page.** Right after starting the app, before anything else, tap the microphone in a `fake-audio` chat. Expect: recording starts (not "This browser cannot use a microphone.").
+- [ ] **Both bundles record.** Repeat push to talk with the `.deb` and with the AppImage. Expect: both record your voice. If the AppImage cannot start the microphone or records silence while the `.deb` works, the system's GStreamer plugins did not load in it: note it; the fix is `bundle > linux > appimage > bundleMediaFramework: true`, at the cost of a much larger AppImage.
+- [ ] **GStreamer packages.** Only on a system where the `.deb` cannot record: note the distribution and the output of `gst-inspect-1.0 pulseaudio`. Ubuntu's `libwebkit2gtk-4.1-0` already pulls in `gstreamer1.0-plugins-good`, which holds the PulseAudio source that PipeWire desktops also serve.

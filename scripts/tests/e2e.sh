@@ -10,7 +10,7 @@
 # tests in scripts/tests/e2e/tests against it, and everything stops and the database is dropped
 # (E2E_KEEP=1 keeps the database).
 #
-# Settings: DB_HOST, DB_PORT, DB_USER, DB_PASSWORD (the shell, then interface/api/.env.local, then
+# Settings: DB_HOST, DB_PORT, DB_USER, DB_PASSWORD (the shell, then apps/api/.env.local, then
 # localhost:5432 and postgres/postgres); E2E_API_PORT (3095) and E2E_FAKE_PORT (4095);
 # E2E_BIN_DIR, a folder with prebuilt `server`, `migrate`, and `mockllm` (CI), otherwise this
 # checkout's debug builds. The web bundle is built for the run into target/e2e/web the way the
@@ -23,7 +23,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT"
 
-ENV_FILE="interface/api/.env.local"
+ENV_FILE="apps/api/.env.local"
 if [[ -z "${E2E_ENV_LOADED:-}" && -f "$ENV_FILE" ]]; then
   export E2E_ENV_LOADED=1
   exec bash scripts/with-env.sh "$ENV_FILE" bash "$0" "$@"

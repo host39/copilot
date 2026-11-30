@@ -77,7 +77,7 @@ Both runs set `MALLOC_MMAP_THRESHOLD_` as the image does; the image's server pro
 ```bash
 cargo build --release -p copilot-api -p copilot-database
 bash scripts/footprint.sh binaries target/release
-pnpm --filter @copilot/web build && bash scripts/footprint.sh web interface/web/dist
+pnpm --filter @copilot/web build && bash scripts/footprint.sh web apps/web/dist
 docker build -t copilot:local . && bash scripts/footprint.sh image copilot:local
 cargo tree --workspace -e normal --prefix none --format '{p}' | sed -E 's/ \(\*\)$//; s/ \(proc-macro\)//' | sort -u | wc -l
 ```

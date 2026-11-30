@@ -1,0 +1,27 @@
+[package]
+name = "copilot-shell"
+version = "0.1.0"
+description = "The Tauri shell both Copilot apps share (apps/deb and apps/apk): plugins, commands, and guards"
+edition = "2024"
+rust-version = "1.94"
+publish = false
+license = "PolyForm-Noncommercial-1.0.0"
+
+# Outside the root Cargo workspace like the apps that use it, so `make check` never needs
+# WebKitGTK headers. Its Cargo.lock pins what `make app-lint` and `make app-test` build.
+[dependencies]
+percent-encoding = "2.3.2"
+tauri = { version = "2.12.7", features = [] }
+tauri-plugin-deep-link = "2.6.3"
+tauri-plugin-dialog = "2.8.4"
+tauri-plugin-fs = "2.7.1"
+tauri-plugin-http = { version = "2.9.0", default-features = false, features = ["rustls-tls", "http2"] }
+tauri-plugin-opener = "2.7.3"
+
+# The workspace's Clippy lints; this crate is outside the root workspace and cannot inherit them.
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+dbg_macro = "deny"
+print_stderr = "deny"
+print_stdout = "deny"
+todo = "warn"

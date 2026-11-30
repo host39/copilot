@@ -16,7 +16,7 @@ Pick an item with title close to "Page Not Found".
 
 ```bash
 pnpm exec undraw-cli download page_not_found --color "#3b82f6" --json --out /tmp
-mv /tmp/page_not_found.svg interface/web/src/assets/images/page-not-found.svg
+mv /tmp/page_not_found.svg apps/web/src/assets/images/page-not-found.svg
 ```
 
 **Wire up** (reuse existing pattern from `not-found/page.tsx`):
@@ -71,7 +71,7 @@ If a feature-specific illustration fits better than a generic empty state, downl
 
 ```bash
 pnpm exec undraw-cli download investing_re_3_0 --color "#3b82f6" --json --out /tmp
-mv /tmp/investing_re_3_0.svg interface/web/src/assets/images/investments-empty.svg
+mv /tmp/investing_re_3_0.svg apps/web/src/assets/images/investments-empty.svg
 ```
 
 **Wire up** in the route page:
@@ -111,7 +111,7 @@ If a shared `empty.svg` is sufficient, skip the download:
 **Detect:**
 
 ```bash
-grep '#6c63ff' interface/web/src/assets/images/generic_error.svg
+grep '#6c63ff' apps/web/src/assets/images/generic_error.svg
 ```
 
 **Fix:** Replace `#6c63ff` → `#3b82f6` in the file (accent only; leave `#3f3d56` etc. untouched).
@@ -120,7 +120,7 @@ Alternatively re-download:
 
 ```bash
 pnpm exec undraw-cli download warning --color "#3b82f6" --json --out /tmp
-mv /tmp/warning.svg interface/web/src/assets/images/generic_error.svg
+mv /tmp/warning.svg apps/web/src/assets/images/generic_error.svg
 ```
 
 **Report entry:**
@@ -144,7 +144,7 @@ mv /tmp/warning.svg interface/web/src/assets/images/generic_error.svg
 
 ```bash
 pnpm exec undraw-cli download warning --color "#f59e0b" --json --out /tmp
-mv /tmp/warning.svg interface/web/src/assets/images/maintenance.svg
+mv /tmp/warning.svg apps/web/src/assets/images/maintenance.svg
 ```
 
 **Report entry:**

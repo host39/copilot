@@ -22,7 +22,7 @@
 # notice. The database is dropped at the end (UPGRADE_KEEP=1 keeps it).
 #
 # Settings: DB_HOST, DB_PORT, DB_USER, DB_PASSWORD as for scripts/tests/smoke.sh (the shell, then
-# interface/api/.env.local, then localhost:5432 and postgres/postgres); UPGRADE_BIN_DIR, a folder with
+# apps/api/.env.local, then localhost:5432 and postgres/postgres); UPGRADE_BIN_DIR, a folder with
 # this commit's prebuilt `server`, `migrate`, and `mockllm` (CI's release build), otherwise
 # debug builds; UPGRADE_API_PORT (3094), and the ports of the seeding smoke run
 # (UPGRADE_SEED_API_PORT 3093, UPGRADE_FAKE_PORT 4093; the fake server keeps that port in step 3,
@@ -35,7 +35,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT"
 
-ENV_FILE="interface/api/.env.local"
+ENV_FILE="apps/api/.env.local"
 if [[ -z "${UPGRADE_ENV_LOADED:-}" && -f "$ENV_FILE" ]]; then
   export UPGRADE_ENV_LOADED=1
   exec bash scripts/with-env.sh "$ENV_FILE" bash "$0" "$@"

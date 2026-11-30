@@ -1,6 +1,6 @@
 //! Applies the SQL files in one seed folder (`local` by default).
 //!
-//! `make seed` runs this with `interface/api/.env.local` loaded. Pass a folder name to pick another
+//! `make seed` runs this with `apps/api/.env.local` loaded. Pass a folder name to pick another
 //! one, for example `cargo run -p copilot-database --bin seed -- dev`.
 
 use std::path::PathBuf;

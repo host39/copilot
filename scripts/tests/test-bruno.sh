@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs the Bruno collection against the API.
 #
-# Without BASE_URL, it builds and starts the API from this checkout with `interface/api/.env.local`
+# Without BASE_URL, it builds and starts the API from this checkout with `apps/api/.env.local`
 # (base URL http://localhost:$PORT, so a worktree with its own PORT tests its own server), runs
 # the collection, and stops the API afterwards. If something already answers on that port it
 # refuses to run, because that server may be another worktree's or an older build.
@@ -25,8 +25,8 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT"
 
-ENV_FILE="interface/api/.env.local"
-RUN_DIR="interface/api/tests/bruno/.run"
+ENV_FILE="apps/api/.env.local"
+RUN_DIR="apps/api/tests/bruno/.run"
 mkdir -p "$RUN_DIR"
 
 up() {
@@ -95,7 +95,7 @@ if [[ -z "$setup_token" && -f "$ENV_FILE" ]]; then
   setup_token="$(bash scripts/with-env.sh "$ENV_FILE" bash -c 'printf "%s" "${AUTH_SETUP_TOKEN:-}"')"
 fi
 
-cd interface/api/tests/bruno
+cd apps/api/tests/bruno
 "$ROOT/node_modules/.bin/bru" run --env development \
   --env-var "baseUrl=$BASE_URL" \
   --env-var "setupToken=$setup_token"

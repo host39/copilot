@@ -19,9 +19,9 @@
 #
 # Both servers stop and the database is dropped when the script exits (SMOKE_KEEP=1 keeps the
 # database and prints its name as `scripts.smoke.kept <name>`; scripts/tests/check-upgrade.sh keeps it
-# as the previous release's data). The dev database (DB_NAME in interface/api/.env.local) is never used.
+# as the previous release's data). The dev database (DB_NAME in apps/api/.env.local) is never used.
 #
-# Settings: DB_HOST, DB_PORT, DB_USER, DB_PASSWORD (the shell, then interface/api/.env.local, then
+# Settings: DB_HOST, DB_PORT, DB_USER, DB_PASSWORD (the shell, then apps/api/.env.local, then
 # localhost:5432 and postgres/postgres); SMOKE_API_PORT (3091) and SMOKE_FAKE_PORT (4091);
 # SMOKE_BIN_DIR, a folder with prebuilt `server`, `migrate`, and `mockllm` binaries (CI),
 # otherwise this checkout's debug builds; SMOKE_SECRET_KEY and SMOKE_FAKE_KEY, the server's
@@ -34,7 +34,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT"
 
-ENV_FILE="interface/api/.env.local"
+ENV_FILE="apps/api/.env.local"
 if [[ -z "${SMOKE_ENV_LOADED:-}" && -f "$ENV_FILE" ]]; then
   export SMOKE_ENV_LOADED=1
   exec bash scripts/with-env.sh "$ENV_FILE" bash "$0" "$@"

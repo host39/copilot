@@ -9,7 +9,7 @@ With the API running locally:
 - **OpenAPI JSON**: <http://localhost:3000/api/doc>
 - **Swagger UI**: <http://localhost:3000/api/ui> (assets load from the jsDelivr CDN)
 
-Both endpoints are public (no token required). Swagger UI shares the web app's origin, where the browser keeps the session token, so `/api/ui` pins its two CDN files with Subresource Integrity (`integrity="sha384-..."`) and sends a Content-Security-Policy (`UI_CSP` in `interface/api/src/routes/docs.rs`) that runs only those files and its one inline script, by hash. To move to another `swagger-ui-dist` version, change the version in both URLs and in `UI_CSP`, and take the new hashes from the files in the npm package (`openssl dgst -sha384 -binary swagger-ui-bundle.js | openssl base64 -A`); a test checks that the policy names every file and the inline script's hash. The document holds Copilot's routes and rsauth's (`/api/auth/*`, `/api/admin/users*`, with schemas named `rsauth.*` and tags `rsauth.auth` and `rsauth.admin`). Every Copilot route lists the `bearerAuth` security scheme and has an operation id `<module>_<handler>` (`chats_send`); a test checks that ids are unique.
+Both endpoints are public (no token required). Swagger UI shares the web app's origin, where the browser keeps the session token, so `/api/ui` pins its two CDN files with Subresource Integrity (`integrity="sha384-..."`) and sends a Content-Security-Policy (`UI_CSP` in `apps/api/src/routes/docs.rs`) that runs only those files and its one inline script, by hash. To move to another `swagger-ui-dist` version, change the version in both URLs and in `UI_CSP`, and take the new hashes from the files in the npm package (`openssl dgst -sha384 -binary swagger-ui-bundle.js | openssl base64 -A`); a test checks that the policy names every file and the inline script's hash. The document holds Copilot's routes and rsauth's (`/api/auth/*`, `/api/admin/users*`, with schemas named `rsauth.*` and tags `rsauth.auth` and `rsauth.admin`). Every Copilot route lists the `bearerAuth` security scheme and has an operation id `<module>_<handler>` (`chats_send`); a test checks that ids are unique.
 
 ## Adding a Documented Route
 
@@ -56,7 +56,7 @@ Both endpoints are public (no token required). Swagger UI shares the web app's o
 
    /// A widget as the API shows it. Core entities and contract DTOs are both foreign to this
    /// crate, so `From` cannot join them: map in the route module (or with the local `ToDto`
-   /// traits of `interface/api/src/wire/convert.rs` for shared enums and values).
+   /// traits of `apps/api/src/wire/convert.rs` for shared enums and values).
    fn response(widget: &Widget) -> WidgetDto {
        WidgetDto {
            id: widget.id().to_string(),
@@ -65,11 +65,11 @@ Both endpoints are public (no token required). Swagger UI shares the web app's o
    }
    ```
 
-3. Merge the router into `api()` in `interface/api/src/routes/mod.rs` (`.merge(widgets::router())`), which mounts it under `/api` behind rsauth's guard, and add a tag to `ApiDoc` in `interface/api/src/routes/docs.rs`. Paths in the annotation are relative to `/api`.
+3. Merge the router into `api()` in `apps/api/src/routes/mod.rs` (`.merge(widgets::router())`), which mounts it under `/api` behind rsauth's guard, and add a tag to `ApiDoc` in `apps/api/src/routes/docs.rs`. Paths in the annotation are relative to `/api`.
 4. Restart the API and refresh `/api/ui` to see the new operation.
 
 Routes registered with `routes!` share one handler function per path and method, and `split_for_parts` turns the collected router into the axum `Router` plus the OpenAPI document.
 
 ## Health Routes (Reference)
 
-See [`interface/api/src/routes/health.rs`](../interface/api/src/routes/health.rs) for the current example using `HealthResponse` and `ReadyResponse` from `copilot-contracts`.
+See [`apps/api/src/routes/health.rs`](../apps/api/src/routes/health.rs) for the current example using `HealthResponse` and `ReadyResponse` from `copilot-contracts`.

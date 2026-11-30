@@ -5,7 +5,7 @@ description: >-
   client-facing DomainError messages. Use when adding logs, config or database errors, or when
   reviewing error message style.
 paths:
-  - "interface/**"
+  - "apps/**"
   - "packages/**"
 ---
 
@@ -68,8 +68,8 @@ Use `code`, `field`, and `with_context` for machines, not dotted prose in the me
 
 | Source path | Prefix |
 | --- | --- |
-| `interface/api/` | `api` |
-| `interface/web/` | `web` |
+| `apps/api/` | `api` |
+| `apps/web/` | `web` |
 | `packages/database/` | `database` |
 | `packages/middleware/` | `middleware` |
 | `packages/logger/` | `logger` |

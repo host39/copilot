@@ -1,0 +1,46 @@
+[package]
+name = "copilot-apk"
+version = "0.1.0"
+description = "Copilot for Android: the shared Tauri shell (packages/shell) around the web app"
+edition = "2024"
+rust-version = "1.94"
+publish = false
+license = "PolyForm-Noncommercial-1.0.0"
+
+# Android loads the app as a native library (`libcopilot_apk_lib.so`) from its activity; there is
+# no binary.
+[lib]
+name = "copilot_apk_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2.7.6", features = [] }
+
+[dependencies]
+copilot-shell = { path = "../../packages/shell" }
+# `generate_context!` writes the plugins' configuration (`plugins` in tauri.conf.json) as
+# `serde_json` values; Tauri already depends on it.
+serde_json = "1.0"
+tauri = { version = "2.12.7", features = [] }
+# Plugins whose permissions the capability grants: Tauri's build script reads a plugin's
+# permissions only from the app's direct dependencies. The shell registers them (same versions).
+tauri-plugin-deep-link = "2.6.3"
+tauri-plugin-http = { version = "2.9.0", default-features = false, features = ["rustls-tls", "http2"] }
+tauri-plugin-opener = "2.7.3"
+
+# The workspace's Clippy lints; this crate is outside the root workspace and cannot inherit them.
+# `unsafe_code` is left out: Tauri's Android entry point expands to `no_mangle` JNI functions here.
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+dbg_macro = "deny"
+print_stderr = "deny"
+print_stdout = "deny"
+todo = "warn"
+
+# Small release libraries.
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true

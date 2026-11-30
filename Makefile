@@ -1,8 +1,8 @@
-.PHONY: help install update update-latest setup dev dev-api dev-web run-api mockllm migrate seed migrations contracts test test-db test-bruno smoke test-upgrade e2e lint format type-check boundaries check ci build app-dev app-lint app-test app-build android-dev android-build clean
+.PHONY: help install update update-latest setup dev dev-api dev-web run-api mockllm migrate seed migrations contracts test test-db test-bruno smoke test-upgrade e2e lint format type-check boundaries check ci build app-lint app-test deb-dev deb-build apk-dev apk-build clean
 
 .DEFAULT_GOAL := help
 
-API_ENV := interface/api/.env.local
+API_ENV := apps/api/.env.local
 WITH_API_ENV := bash scripts/with-env.sh $(API_ENV)
 CONTRACTS_TS := packages/contracts/ts/generated
 CONTRACTS_FIXTURES := packages/contracts/test/fixtures
@@ -34,12 +34,12 @@ help:
 	@echo "  check          format + lint + type-check + test + boundaries"
 	@echo "  ci             check without writes, plus contract drift"
 	@echo "  build          Release API binaries + production web bundle"
-	@echo "  app-dev        Desktop app on the web dev server (needs WebKitGTK; interface/app/README.md)"
-	@echo "  app-lint       rustfmt and Clippy for the Tauri shell (needs WebKitGTK)"
-	@echo "  app-test       Rust unit tests of the Tauri shell (needs WebKitGTK)"
-	@echo "  app-build      Linux .deb of the desktop app (needs WebKitGTK)"
-	@echo "  android-dev    Android app on a device or emulator (needs the Android SDK and NDK)"
-	@echo "  android-build  Debug-signed arm64 APK (needs the Android SDK and NDK)"
+	@echo "  app-lint       rustfmt and Clippy for the shell and both apps (needs WebKitGTK)"
+	@echo "  app-test       Rust unit tests of the shell and the Linux app (needs WebKitGTK)"
+	@echo "  deb-dev        Linux app on the web dev server (needs WebKitGTK; apps/deb/README.md)"
+	@echo "  deb-build      Linux .deb (needs WebKitGTK)"
+	@echo "  apk-dev        Android app on a device or emulator (needs the Android SDK and NDK; apps/apk/README.md)"
+	@echo "  apk-build      Debug-signed arm64 APK (needs the Android SDK and NDK)"
 	@echo "  clean          Wipe build output, dependencies, and the database volume"
 
 install:
@@ -139,31 +139,37 @@ build:
 	cargo build --release -p copilot-api -p copilot-database
 	pnpm --filter @copilot/web build
 
-# The Tauri shell (interface/app) builds outside the Cargo workspace and outside `make check`.
-APP_CRATE := interface/app/Cargo.toml
-
-app-dev:
-	pnpm --filter @copilot/app tauri dev
+# The Tauri apps (apps/deb for Linux, apps/apk for Android) and the shell they share
+# (packages/shell) build outside the Cargo workspace and outside `make check`. They share one
+# target directory, so Tauri and its plugins compile once for all three.
+TAURI_CRATES := packages/shell/Cargo.toml apps/deb/Cargo.toml apps/apk/Cargo.toml
+TAURI_TARGET := $(CURDIR)/target/tauri
 
 app-lint:
-	cargo fmt --manifest-path $(APP_CRATE) --check
-	cargo clippy --manifest-path $(APP_CRATE) --all-targets -- -D warnings
+	@for crate in $(TAURI_CRATES); do \
+		cargo fmt --manifest-path $$crate --check && \
+		CARGO_TARGET_DIR=$(TAURI_TARGET) cargo clippy --manifest-path $$crate --all-targets -- -D warnings || exit 1; \
+	done
 
 app-test:
-	cargo test --manifest-path $(APP_CRATE)
+	@for crate in packages/shell/Cargo.toml apps/deb/Cargo.toml; do \
+		CARGO_TARGET_DIR=$(TAURI_TARGET) cargo test --manifest-path $$crate || exit 1; \
+	done
 
-app-build:
-	pnpm --filter @copilot/app tauri build --bundles deb
+deb-dev:
+	CARGO_TARGET_DIR=$(TAURI_TARGET) pnpm --filter @copilot/deb tauri dev
 
-android-dev:
-	pnpm --filter @copilot/app tauri android dev
+deb-build:
+	CARGO_TARGET_DIR=$(TAURI_TARGET) pnpm --filter @copilot/deb tauri build --bundles deb
 
-android-build:
-	pnpm --filter @copilot/app tauri android build --apk --target aarch64
+apk-dev:
+	CARGO_TARGET_DIR=$(TAURI_TARGET) pnpm --filter @copilot/apk tauri android dev
+
+apk-build:
+	CARGO_TARGET_DIR=$(TAURI_TARGET) pnpm --filter @copilot/apk tauri android build --apk --target aarch64
 
 clean:
 	docker compose down -v
 	cargo clean
-	cargo clean --manifest-path $(APP_CRATE)
 	find . -name node_modules -type d -prune -exec rm -rf {} +
 	find . \( -name dist -o -name out -o -name .run \) -type d -prune -exec rm -rf {} +

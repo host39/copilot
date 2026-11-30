@@ -1,6 +1,6 @@
 //! Live turn events port.
 //!
-//! `interface/api` implements [`TurnSink`] in its run registry: it numbers each event (`seq`), keeps
+//! `apps/api` implements [`TurnSink`] in its run registry: it numbers each event (`seq`), keeps
 //! it in the run's replay buffer, and broadcasts it to attached SSE streams. The port is frozen
 //! from P1.3 on; P3.1 added [`TurnSink::ended`] (with a default, so other sinks need nothing).
 

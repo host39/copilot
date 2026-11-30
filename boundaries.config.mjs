@@ -10,7 +10,7 @@
 // `features`.
 //
 // Identity comes from rsauth, through its `rsauth` facade only (the inner crates may
-// change in any release). Only `interface/api` and `copilot-database` may depend on it: `interface/api`
+// change in any release). Only `apps/api` and `copilot-database` may depend on it: `apps/api`
 // with the `axum` and `postgres` features (and only in `helpers/auth.rs`, which a test checks),
 // `copilot-database` only with the `migrate` feature, for the `auth` migrations.
 
@@ -130,7 +130,7 @@ export default {
     {
       name: "api-rsauth-facade-only",
       severity: "error",
-      comment: "interface/api uses rsauth through its facade crate only, never the inner crates",
+      comment: "apps/api uses rsauth through its facade crate only, never the inner crates",
       from: "copilot-api",
       to: RSAUTH.filter((crate) => crate !== "rsauth"),
     },
@@ -171,7 +171,7 @@ export default {
       name: "api-rsauth-axum-postgres",
       severity: "error",
       comment:
-        'interface/api uses the rsauth facade for its router, guard, and Postgres storage: default-features = false, features = ["axum", "postgres"] (dev-dependencies may add "testing")',
+        'apps/api uses the rsauth facade for its router, guard, and Postgres storage: default-features = false, features = ["axum", "postgres"] (dev-dependencies may add "testing")',
       from: "copilot-api",
       to: "rsauth",
       features: ["axum", "postgres"],
