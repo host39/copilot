@@ -89,6 +89,68 @@ pub struct Usage {
     pub cache_write_tokens: Option<u32>,
 }
 
+/// How one assistant answer was served: what Copilot asked for and measured, and what the
+/// provider reported. Each assistant message is one provider call (a turn with tool calls has one
+/// assistant message per round). Every field may be `null`: answers saved before details were
+/// recorded have none at all, and a provider reports only some.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize, ToSchema)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "camelCase")]
+pub struct AnswerDetails {
+    /// The remote model id Copilot asked for.
+    pub requested_model: Option<String>,
+    /// The model the response names (`model` of Chat Completions chunks, Responses
+    /// `response.model`, Anthropic `message.model`); a gateway may have changed it.
+    pub served_model: Option<String>,
+    /// The origin (`scheme://host[:port]`) of the connection's base URL when the answer was
+    /// requested; the path, which may carry a credential, is never kept. Only the chat's owner
+    /// sees it.
+    pub api_base: Option<String>,
+    /// The LiteLLM tags the request sent (`x-litellm-tags`); `null` when it sent none.
+    pub tags: Option<Vec<String>>,
+    /// Milliseconds from sending the request to the first streamed text, reasoning, audio, or
+    /// tool call, measured by Copilot.
+    pub first_token_ms: Option<u32>,
+    /// Milliseconds from sending the request to the end of the answer (or its failure).
+    pub total_ms: Option<u32>,
+    /// What the provider said the call cost, in its currency (US dollars for LiteLLM and
+    /// OpenRouter): the body's `usage.cost`, else LiteLLM's `x-litellm-response-cost`. Never
+    /// estimated. A LiteLLM proxy may send no cost header with a streamed answer, and puts
+    /// `usage.cost` in the stream only with its `include_cost_in_streaming_usage` setting, so a
+    /// streamed answer may have none.
+    pub cost: Option<f64>,
+    /// What a LiteLLM proxy reported in its response headers, also for a refused request;
+    /// `null` when it reported nothing.
+    pub litellm: Option<LitellmRouting>,
+}
+
+/// A LiteLLM proxy's routing headers of one answer: a fixed allow-list, never other headers.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize, ToSchema)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "camelCase")]
+pub struct LitellmRouting {
+    /// `x-litellm-call-id`: LiteLLM's id of the request.
+    pub call_id: Option<String>,
+    /// `x-litellm-model-id`: the deployment that served it.
+    pub model_id: Option<String>,
+    /// `x-litellm-model-api-base`: the upstream's origin (`scheme://host[:port]`); its path is
+    /// never kept.
+    pub model_api_base: Option<String>,
+    /// `x-litellm-model-group`: the model name the proxy routed.
+    pub model_group: Option<String>,
+    /// `x-litellm-attempted-fallbacks`.
+    pub attempted_fallbacks: Option<u32>,
+    /// `x-litellm-attempted-retries`.
+    pub attempted_retries: Option<u32>,
+    /// `x-litellm-fallback-reason`.
+    pub fallback_reason: Option<String>,
+    /// `x-litellm-overhead-duration-ms`: LiteLLM's own processing time.
+    pub overhead_ms: Option<f64>,
+    /// `x-litellm-response-duration-ms`: the proxy's time for the call. On a streamed answer it
+    /// may cover only the time until the stream started; `totalMs` is Copilot's own measure.
+    pub duration_ms: Option<f64>,
+}
+
 /// One piece of a tool result. Tool output renders as preformatted text, never as Markdown or
 /// HTML.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
@@ -176,6 +238,8 @@ pub struct MessageResponse {
     pub model_id: Option<Uuid>,
     pub parts: Vec<MessagePartDto>,
     pub usage: Option<Usage>,
+    /// How an assistant answer was served; `null` on other messages and on older answers.
+    pub details: Option<AnswerDetails>,
     /// Human-readable: why the run failed, or the model's refusal.
     pub error: Option<String>,
     pub created_at: DateTime<Utc>,
@@ -260,6 +324,47 @@ mod tests {
         }))
         .expect("valid part");
         assert!(matches!(file, MessagePartDto::File { .. }));
+    }
+
+    #[test]
+    fn details_use_camel_case_and_null_for_what_was_not_reported() {
+        let details = AnswerDetails {
+            requested_model: Some("gpt-5".to_owned()),
+            served_model: Some("gpt-5-2026".to_owned()),
+            tags: Some(vec!["restricted".to_owned()]),
+            first_token_ms: Some(120),
+            cost: Some(0.5),
+            litellm: Some(LitellmRouting {
+                call_id: Some("c1".to_owned()),
+                attempted_fallbacks: Some(1),
+                overhead_ms: Some(2.5),
+                ..LitellmRouting::default()
+            }),
+            ..AnswerDetails::default()
+        };
+        assert_eq!(
+            serde_json::to_value(&details).expect("serializes"),
+            serde_json::json!({
+                "requestedModel": "gpt-5",
+                "servedModel": "gpt-5-2026",
+                "apiBase": null,
+                "tags": ["restricted"],
+                "firstTokenMs": 120,
+                "totalMs": null,
+                "cost": 0.5,
+                "litellm": {
+                    "callId": "c1",
+                    "modelId": null,
+                    "modelApiBase": null,
+                    "modelGroup": null,
+                    "attemptedFallbacks": 1,
+                    "attemptedRetries": null,
+                    "fallbackReason": null,
+                    "overheadMs": 2.5,
+                    "durationMs": null,
+                },
+            })
+        );
     }
 
     #[test]

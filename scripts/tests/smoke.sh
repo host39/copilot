@@ -12,7 +12,11 @@
 #      (`/chat-only`) is detected as Chat Completions, and its "hello" completes without usage
 #      (none was asked); a `custom` connection to the fake's gateway behind Cloudflare Access
 #      (`/access`) sends its custom headers on every request, is detected as Responses, and
-#      answers; without the headers its test fails;
+#      answers; without the headers its test fails; a `custom` connection to the fake's LiteLLM
+#      proxy (`/litellm`) with default tags sends them as `x-litellm-tags` (the fake's `tags`
+#      keyword echoes them), a chat's own tags replace them (`[]` sends none), a custom
+#      `x-litellm-tags` header is refused, and each answer keeps its details (requested and
+#      served model, tags, timings, cost, LiteLLM's routing headers, cached tokens);
 #   3. add the fake MCP server as a tool server, Test it, ask for `tool echo {...}`, approve the
 #      call, and check the result and "Tool said: ..."; then the same over stdio, with
 #      `mockllm --stdio` as a stdio tool server that the API starts for the Test and the run;
@@ -353,6 +357,65 @@ request POST "/providers/$access_provider/refresh"
 expect 502 "refresh without the custom headers"
 [[ "$(field .code)" == PROVIDER_AUTH ]] || fail "Access should refuse the list: $body"
 pass "custom headers: without them Cloudflare Access refuses the connection"
+
+# A LiteLLM proxy: the connection's default tags go out as `x-litellm-tags` on every answer, a
+# chat's own tags replace them, and each answer keeps how it was served.
+request POST /providers \
+  "{\"kind\":\"openai\",\"preset\":\"custom\",\"name\":\"Fake LiteLLM\",\"baseUrl\":\"$FAKE/litellm/v1\",\"apiKey\":\"$FAKE_KEY\",\"api\":\"chat_completions\",\"tags\":[\"team:smoke\",\"restricted\",\"team:smoke\"]}"
+expect 201 "add the LiteLLM connection with default tags"
+[[ "$(field '.data.tags | join(",")')" == "team:smoke,restricted" ]] ||
+  fail "the tags should come back checked and once each: $body"
+litellm_provider="$(field .data.id)"
+request PATCH "/providers/$litellm_provider" '{"headers":{"X-LiteLLM-Tags":"sneaky"}}'
+expect 400 "a custom x-litellm-tags header"
+[[ "$(field .field)" == headers ]] || fail "the refusal should name headers: $body"
+request PATCH "/providers/$litellm_provider" '{"tags":["no spaces allowed"]}'
+expect 400 "a tag with spaces"
+[[ "$(field .field)" == tags ]] || fail "the refusal should name tags: $body"
+request POST "/providers/$litellm_provider/refresh"
+expect 200 "refresh the LiteLLM models"
+request GET "/providers/$litellm_provider/models"
+expect 200 "list the LiteLLM models"
+model="$(field '.items[] | select(.remoteId == "fake-chat") | .id')"
+request POST /chats "{\"modelId\":\"$model\"}"
+expect 201 "create a LiteLLM chat"
+[[ "$(jq -r '.data.tags == null' <<<"$body")" == true ]] ||
+  fail "a new chat uses the connection's tags: $body"
+litellm_chat="$(field .data.id)"
+stream "/chats/$litellm_chat/messages" '{"text":"tags"}'
+[[ "$(text)" == "Tags: team:smoke,restricted" ]] || fail "litellm tags: streamed $(text)"
+check "litellm: the connection's tags reach the proxy and the answer keeps how it was served" '
+  any(.[]; .type == "message.finished" and .status == "complete"
+    and .details.requestedModel == "fake-chat"
+    and .details.servedModel == "upstream/fake-chat"
+    and (.details.apiBase | test("^http://127\\.0\\.0\\.1:[0-9]+$"))
+    and .details.tags == ["team:smoke", "restricted"]
+    and .details.cost > 0 and .details.cost != 0.0001
+    and .details.firstTokenMs != null and .details.totalMs >= .details.firstTokenMs
+    and .details.litellm.modelId == "mockllm-deployment-1"
+    and .details.litellm.modelApiBase == "https://upstream.mockllm.invalid"
+    and .details.litellm.modelGroup == "fake-chat"
+    and .details.litellm.attemptedFallbacks == 1
+    and .details.litellm.attemptedRetries == 0
+    and (.details.litellm.callId | startswith("litellm-"))
+    and .usage.cacheReadTokens > 0)'
+finished="$(jq -c '[.[] | select(.type == "message.finished")] | last | .details' <<<"$events")"
+request GET "/chats/$litellm_chat/messages"
+expect 200 "read the LiteLLM messages"
+[[ "$(jq -c '.items[1].details' <<<"$body")" == "$finished" ]] ||
+  fail "the saved details should be the streamed ones: $body"
+[[ "$(jq -c '.items[0].details' <<<"$body")" == null ]] || fail "a user message has no details: $body"
+request PATCH "/chats/$litellm_chat" '{"tags":["restricted"]}'
+expect 200 "set the chat's own tags"
+[[ "$(field '.data.tags | join(",")')" == restricted ]] || fail "the chat's tags: $body"
+stream "/chats/$litellm_chat/messages" '{"text":"tags"}'
+[[ "$(text)" == "Tags: restricted" ]] || fail "chat tags: streamed $(text)"
+request PATCH "/chats/$litellm_chat" '{"tags":[]}'
+expect 200 "send no tags"
+stream "/chats/$litellm_chat/messages" '{"text":"tags"}'
+[[ "$(text)" == "Tags: none" ]] || fail "no tags: streamed $(text)"
+check "litellm: a chat's own tags replace the connection's, and [] sends none" '
+  any(.[]; .type == "message.finished" and .details.tags == null)'
 
 # --- 3. Tools ---------------------------------------------------------------------------------
 

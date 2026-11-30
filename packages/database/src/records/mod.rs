@@ -14,7 +14,7 @@ mod tool;
 use std::str::FromStr;
 
 pub use crate::records::capabilities::{CapabilitiesRecord, OverridesRecord};
-pub use crate::records::message::{ProviderStateRecord, UsageRecord};
+pub use crate::records::message::{DetailsRecord, ProviderStateRecord, RoutingRecord, UsageRecord};
 pub use crate::records::part::{ContentRecord, PartRecord};
 pub use crate::records::snapshot::{SnapshotFileRecord, SnapshotToolRecord};
 pub use crate::records::tool::{RemoteToolRecord, ToolCacheRecord, modes, to_modes};

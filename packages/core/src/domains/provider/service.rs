@@ -25,6 +25,7 @@ use crate::shared::headers::Redacted;
 use crate::shared::ids::ProviderId;
 use crate::shared::net::PrivateNetwork;
 use crate::shared::secret::REDACTED;
+use crate::shared::tags::Tags;
 
 /// Input of [`ProviderService::create`]. `Debug` prints `***` for the key and header values.
 #[derive(Clone)]
@@ -42,6 +43,8 @@ pub struct NewProvider {
     pub api_key: Option<String>,
     /// Custom headers sent with every request (`ProviderHeaders`); empty means none.
     pub headers: BTreeMap<String, String>,
+    /// Default LiteLLM tags (`Tags::parse`); empty means none.
+    pub tags: Vec<String>,
 }
 
 impl fmt::Debug for NewProvider {
@@ -55,6 +58,7 @@ impl fmt::Debug for NewProvider {
             .field("base_url", &self.base_url)
             .field("api_key", &self.api_key.as_ref().map(|_| REDACTED))
             .field("headers", &Redacted(&self.headers))
+            .field("tags", &self.tags)
             .finish()
     }
 }
@@ -71,6 +75,8 @@ pub struct ProviderUpdate {
     pub api_key: Option<KeyChange>,
     /// Replaces every custom header; an empty map removes them.
     pub headers: Option<BTreeMap<String, String>>,
+    /// Replaces the default LiteLLM tags; an empty list removes them.
+    pub tags: Option<Vec<String>>,
     pub enabled: Option<bool>,
 }
 
@@ -83,6 +89,7 @@ impl fmt::Debug for ProviderUpdate {
             .field("base_url", &self.base_url)
             .field("api_key", &self.api_key)
             .field("headers", &self.headers.as_ref().map(Redacted))
+            .field("tags", &self.tags)
             .field("enabled", &self.enabled)
             .finish()
     }
@@ -198,6 +205,7 @@ impl ProviderService {
     /// server that cannot tell never fails the creation.
     pub async fn create(&self, actor: &Actor, input: NewProvider) -> DomainResult<Provider> {
         let headers = ProviderHeaders::new(&input.headers)?;
+        let tags = Tags::parse(&input.tags)?;
         let base_url = match input.base_url.as_deref().or(input.preset.base_url()) {
             Some(text) => self.base_url(actor, text)?,
             None => {
@@ -220,7 +228,10 @@ impl ProviderService {
         }
         let sealed = self.seal(&provider, input.api_key.as_deref())?;
         let headers = self.seal_headers(&provider, &headers)?;
-        provider = provider.with_key(sealed).with_headers(headers);
+        provider = provider
+            .with_key(sealed)
+            .with_headers(headers)
+            .with_tags(tags);
         if input.api.is_none() && detects(&provider) {
             provider = self.probe(actor, provider).await?.0;
         }
@@ -260,6 +271,9 @@ impl ProviderService {
         }
         if let Some(api) = changes.api {
             provider = provider.with_api(api)?;
+        }
+        if let Some(tags) = &changes.tags {
+            provider = provider.with_tags(Tags::parse(tags)?);
         }
         let mut key = changes.api_key;
         let mut headers = changes
@@ -475,6 +489,7 @@ mod tests {
             base_url: None,
             api_key: Some("sk-live-TOPSECRET".to_owned()),
             headers: Default::default(),
+            tags: Vec::new(),
         };
         let update = ProviderUpdate {
             api_key: Some(KeyChange::Set("sk-live-TOPSECRET".to_owned())),
@@ -525,6 +540,7 @@ mod tests {
             base_url: None,
             api_key: key.map(str::to_owned),
             headers: Default::default(),
+            tags: Vec::new(),
         }
     }
 
@@ -537,6 +553,7 @@ mod tests {
             base_url: Some(url.to_owned()),
             api_key: None,
             headers: Default::default(),
+            tags: Vec::new(),
         }
     }
 
@@ -565,6 +582,91 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn keeps_checked_default_tags_through_create_and_update() {
+        let f = fixture(PrivateNetwork::Admins);
+        let caller = actor();
+        let tags = |list: &[&str]| list.iter().map(|tag| (*tag).to_owned()).collect::<Vec<_>>();
+        let provider = f
+            .service
+            .create(
+                &caller,
+                NewProvider {
+                    tags: tags(&["team", " restricted ", "team"]),
+                    ..openai(None)
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(provider.tags().as_slice(), ["team", "restricted"]);
+
+        let error = f
+            .service
+            .create(
+                &caller,
+                NewProvider {
+                    tags: tags(&["no spaces"]),
+                    ..openai(None)
+                },
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(validation_field(&error), Some("tags"));
+
+        let renamed = f
+            .service
+            .update(
+                &caller,
+                provider.id(),
+                ProviderUpdate {
+                    name: Some("Gateway".to_owned()),
+                    ..ProviderUpdate::default()
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(renamed.tags(), provider.tags(), "absent keeps them");
+        let moved = f
+            .service
+            .update(
+                &caller,
+                provider.id(),
+                ProviderUpdate {
+                    base_url: Some("https://litellm.example.com/v1".to_owned()),
+                    ..ProviderUpdate::default()
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(moved.tags(), provider.tags(), "tags are no secret");
+        let cleared = f
+            .service
+            .update(
+                &caller,
+                provider.id(),
+                ProviderUpdate {
+                    tags: Some(Vec::new()),
+                    ..ProviderUpdate::default()
+                },
+            )
+            .await
+            .unwrap();
+        assert!(cleared.tags().is_empty());
+        let error = f
+            .service
+            .update(
+                &caller,
+                provider.id(),
+                ProviderUpdate {
+                    tags: Some((0..17).map(|index| format!("t{index}")).collect()),
+                    ..ProviderUpdate::default()
+                },
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(error.to_string(), "Enter at most 16 tags.");
+    }
+
+    #[tokio::test]
     async fn stores_no_key_when_it_is_blank() {
         let f = fixture(PrivateNetwork::Admins);
         let provider = f
@@ -586,6 +688,7 @@ mod tests {
             base_url: None,
             api_key: None,
             headers: Default::default(),
+            tags: Vec::new(),
         };
         let error = f.service.create(&actor(), input).await.unwrap_err();
         assert_eq!(error.to_string(), "Enter the base URL of this connection.");
@@ -934,6 +1037,7 @@ mod tests {
             base_url: Some("https://gateway.example.com/v1".to_owned()),
             api_key: None,
             headers: Default::default(),
+            tags: Vec::new(),
         };
         let custom = f.service.create(&caller, custom).await.unwrap();
         assert_eq!(custom.api(), Some(OpenAiApi::Responses));
@@ -1114,6 +1218,7 @@ mod tests {
             base_url: Some("https://llm.example.com/v1".to_owned()),
             api_key: Some("sk-1".to_owned()),
             headers,
+            tags: Vec::new(),
         }
     }
 

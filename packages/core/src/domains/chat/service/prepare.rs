@@ -32,6 +32,7 @@ use crate::shared::actor::Actor;
 use crate::shared::constants::MAX_PARALLEL_READS;
 use crate::shared::errors::{DomainError, DomainResult};
 use crate::shared::ids::{ChatId, FileId, MessageId, ModelId, ProjectId, ToolServerId};
+use crate::shared::tags::Tags;
 
 /// Code of a decision on a message that does not wait for one.
 const NOT_AWAITING_APPROVAL: &str = "NOT_AWAITING_APPROVAL";
@@ -188,7 +189,8 @@ impl ChatService {
         if let Some(paused) = model_pause(&model, &provider) {
             return Ok(paused);
         }
-        let (capabilities, target) = self.target(&actor, &model, &provider)?;
+        // The run's chat is new, so its answers send the connection's tags.
+        let (capabilities, target) = self.target(&actor, &model, &provider, None)?;
         let files = self.project_files(&actor, project.as_ref()).await?;
 
         let title = format!("{} · {}", schedule.name(), schedule.rule().local_date(at));
@@ -685,7 +687,7 @@ impl ChatService {
             );
         };
         let provider = self.provider(actor, &model).await?;
-        let (capabilities, target) = self.target(actor, &model, &provider)?;
+        let (capabilities, target) = self.target(actor, &model, &provider, Some(chat))?;
         Ok(Loaded {
             settings: settings.unwrap_or_else(|| UserSettings::empty(user, self.clock.now())),
             project,
@@ -744,17 +746,22 @@ impl ChatService {
     }
 
     /// What the model can do and the adapter's target with the opened key and custom headers
-    /// (`SECRET_UNREADABLE` when either no longer opens).
+    /// (`SECRET_UNREADABLE` when either no longer opens), and the LiteLLM tags `chat` sends (the
+    /// connection's when it names none, or for a run whose chat does not exist yet).
     fn target(
         &self,
         actor: &Actor,
         model: &Model,
         provider: &Provider,
+        chat: Option<&Chat>,
     ) -> DomainResult<(Capabilities, ModelTarget)> {
-        let target = model.target(
-            provider.open(&*self.cipher, self.network.scope(actor))?,
-            provider.dialect(),
-        );
+        let target = ModelTarget {
+            tags: Tags::effective(chat.and_then(Chat::tags), provider.tags()),
+            ..model.target(
+                provider.open(&*self.cipher, self.network.scope(actor))?,
+                provider.dialect(),
+            )
+        };
         Ok((model.effective(provider), target))
     }
 

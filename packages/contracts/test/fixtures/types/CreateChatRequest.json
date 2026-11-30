@@ -5,6 +5,9 @@
     "modelId": "019abf6c-2f6e-7a51-8c3e-000000000002",
     "projectId": "019abf6c-2f6e-7a51-8c3e-000000000004",
     "reasoning": "off",
+    "tags": [
+      "restricted"
+    ],
     "toolOverrides": [
       {
         "enabled": false,

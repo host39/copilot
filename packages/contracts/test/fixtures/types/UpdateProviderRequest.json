@@ -7,10 +7,15 @@
     "headers": {
       "X-Team": "core"
     },
-    "name": "Renamed"
+    "name": "Renamed",
+    "tags": [
+      "team:core",
+      "restricted"
+    ]
   },
   {
-    "headers": {}
+    "headers": {},
+    "tags": []
   },
   {}
 ]

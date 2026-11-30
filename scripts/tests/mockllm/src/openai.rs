@@ -106,7 +106,7 @@ fn answer(state: &AppState, headers: &HeaderMap, body: &[u8], sequence: u64) -> 
         );
     }
     let turn = match turn(&request) {
-        Ok(turn) => turn,
+        Ok(turn) => turn.tagged(headers),
         Err(message) => {
             tracing::warn!(model = name, reason = %message, "mockllm.openai.invalid");
             return error(

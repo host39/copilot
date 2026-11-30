@@ -18,8 +18,9 @@ use futures_util::stream::{self, BoxStream, StreamExt};
 use reqwest::Client;
 use reqwest::header::{ACCEPT, AUTHORIZATION, HeaderValue};
 
-use crate::http::{bearer, client, send};
+use crate::http::{bearer, client};
 use crate::openai::decode::{Decoder, Flow};
+use crate::served;
 use crate::sse::{events, is_json, json_reply};
 
 /// The connection's models, with what the provider reports about each.
@@ -47,14 +48,20 @@ pub(crate) async fn stream(
     if let Some(value) = bearer(provider)? {
         http = http.header(AUTHORIZATION, value);
     }
-    let response = send(provider, http).await?;
+    let response = match served::send(provider, served::tag(target, http)?).await? {
+        Ok(response) => response,
+        Err(refused) => return Ok(refused),
+    };
     if is_json(&response) {
         return Err(json_reply(provider, response).await);
     }
     let state = State {
+        queue: served::headers(response.headers())
+            .map(|served| Ok(LlmEvent::Served(Box::new(served))))
+            .into_iter()
+            .collect(),
         events: events(provider.provider_id, response.bytes_stream()),
         decoder: Decoder::new(provider.provider_id, target.dialect),
-        queue: VecDeque::new(),
         done: false,
     };
     Ok(stream::unfold(state, next).boxed())

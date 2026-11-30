@@ -7,7 +7,7 @@ use chrono::{DateTime, Utc};
 use copilot_core::{
     BaseUrl, Capabilities, CapabilityOverrides, DetectedModel, DomainError, DomainResult, Model,
     ModelId, ModelParts, ModelQuery, ModelRepository, Provider, ProviderId, ProviderParts,
-    ProviderRepository, ProviderUsage, SyncReport, UserId,
+    ProviderRepository, ProviderUsage, SyncReport, Tags, UserId,
 };
 use serde_json::Value;
 use sqlx::types::Json;
@@ -17,7 +17,7 @@ use crate::records::{CapabilitiesRecord, OverridesRecord};
 use crate::repositories::store::{PgStore, failed, int, invalid, json, record, text, uint};
 
 const PROVIDER_COLUMNS: &str = "created_at, updated_at, id, user_id, enabled, kind, preset, \
-     name, base_url, api_key_sealed, api, headers_sealed";
+     name, base_url, api_key_sealed, api, headers_sealed, tags";
 
 #[derive(sqlx::FromRow)]
 struct ProviderRow {
@@ -33,6 +33,7 @@ struct ProviderRow {
     api_key_sealed: Option<Vec<u8>>,
     api: Option<String>,
     headers_sealed: Option<Vec<u8>>,
+    tags: Vec<String>,
 }
 
 impl TryFrom<ProviderRow> for Provider {
@@ -53,6 +54,7 @@ impl TryFrom<ProviderRow> for Provider {
             base_url: BaseUrl::restore(&row.base_url)?,
             api_key_sealed: row.api_key_sealed,
             headers_sealed: row.headers_sealed,
+            tags: Tags::restore(row.tags),
             enabled: row.enabled,
             created_at: row.created_at,
             updated_at: row.updated_at,
@@ -136,8 +138,8 @@ impl ProviderRepository for PgStore {
     async fn insert(&self, provider: &Provider) -> DomainResult<()> {
         sqlx::query(
             "INSERT INTO providers (created_at, updated_at, id, user_id, enabled, kind, preset, \
-             name, base_url, api_key_sealed, api, headers_sealed) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
+             name, base_url, api_key_sealed, api, headers_sealed, tags) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)",
         )
         .bind(provider.created_at())
         .bind(provider.updated_at())
@@ -151,6 +153,7 @@ impl ProviderRepository for PgStore {
         .bind(provider.api_key_sealed())
         .bind(provider.api().map(|api| api.as_str()))
         .bind(provider.headers_sealed())
+        .bind(provider.tags().as_slice())
         .execute(self.pool())
         .await
         .map_err(failed("database.providers.insert.failed"))?;
@@ -160,7 +163,8 @@ impl ProviderRepository for PgStore {
     async fn update(&self, provider: &Provider) -> DomainResult<()> {
         sqlx::query(
             "UPDATE providers SET updated_at = $3, enabled = $4, name = $5, base_url = $6, \
-             api_key_sealed = $7, api = $8, headers_sealed = $9 WHERE id = $1 AND user_id = $2",
+             api_key_sealed = $7, api = $8, headers_sealed = $9, tags = $10 \
+             WHERE id = $1 AND user_id = $2",
         )
         .bind(provider.id().uuid())
         .bind(provider.user_id().uuid())
@@ -171,6 +175,7 @@ impl ProviderRepository for PgStore {
         .bind(provider.api_key_sealed())
         .bind(provider.api().map(|api| api.as_str()))
         .bind(provider.headers_sealed())
+        .bind(provider.tags().as_slice())
         .execute(self.pool())
         .await
         .map_err(failed("database.providers.update.failed"))?;

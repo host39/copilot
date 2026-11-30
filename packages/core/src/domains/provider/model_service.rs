@@ -277,6 +277,7 @@ mod tests {
                     },
                     api_key: Some("key".to_owned()),
                     headers: Default::default(),
+                    tags: Vec::new(),
                 },
             )
             .await

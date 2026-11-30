@@ -36,6 +36,7 @@ fn target(server: &MockServer, preset: Preset) -> ModelTarget {
         },
         remote_id: "gpt-test".to_owned(),
         dialect: Dialect::new(ProviderKind::OpenAi, preset),
+        tags: copilot_core::Tags::default(),
     }
 }
 

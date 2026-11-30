@@ -3,7 +3,9 @@
 use bytes::Bytes;
 use serde_json::Value;
 
-use crate::domains::chat::{FinishReason, MessageStatus, ResultContent, Role, ToolStatus, Usage};
+use crate::domains::chat::{
+    AnswerDetails, FinishReason, MessageStatus, ResultContent, Role, ToolStatus, Usage,
+};
 use crate::ports::llm_gateway::{PartKind, Refusal};
 use crate::shared::ids::{CallId, MessageId, ToolServerId};
 
@@ -71,6 +73,8 @@ pub enum TurnEvent {
         finish_reason: Option<FinishReason>,
         refusal: Option<Refusal>,
         usage: Option<Usage>,
+        /// How an assistant answer was served; `None` for `tool` messages.
+        details: Option<Box<AnswerDetails>>,
     },
     /// The run failed; `message` is human-readable.
     Error { message: String, code: String },

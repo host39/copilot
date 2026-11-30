@@ -19,4 +19,9 @@ builtinTools?: Array<BuiltinTool> | null,
 /**
  * Replaces every override.
  */
-toolOverrides?: Array<ToolOverride>, pinned?: boolean, voiceReplies?: boolean, };
+toolOverrides?: Array<ToolOverride>, pinned?: boolean, voiceReplies?: boolean, 
+/**
+ * Replaces the chat's LiteLLM tags (the rules of `CreateChatRequest.tags`): `null` uses the
+ * connection's again, and `[]` sends none.
+ */
+tags?: Array<string> | null, };

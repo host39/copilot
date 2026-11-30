@@ -104,6 +104,11 @@ impl BaseUrl {
         self.url.scheme() == "https"
     }
 
+    /// `scheme://host[:port]`, without the path (which may carry a credential).
+    pub fn origin(&self) -> String {
+        self.url.origin().ascii_serialization()
+    }
+
     /// Same scheme, host, and port (default ports included).
     pub fn same_origin(&self, other: &Self) -> bool {
         self.url.origin() == other.url.origin()

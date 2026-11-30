@@ -2,6 +2,7 @@
 //! deltas, whole items from servers that skip deltas, refusals, replay state, usage, every
 //! terminal event, and failures.
 
+use copilot_core::Served;
 use serde_json::json;
 
 use super::*;
@@ -464,4 +465,49 @@ fn replay_state_over_the_limit_fails() {
     let huge = json!({ "id": "rs_1", "type": "reasoning", "summary": [], "encrypted_content": "a".repeat(REPLAY_MAX_BYTES) });
     let error = failure(decode(&[done(0, huge)]));
     assert_eq!(error.code(), PROVIDER_BAD_RESPONSE);
+}
+
+#[test]
+fn reports_the_served_model_when_it_changes_and_the_cost_after_the_counts() {
+    let created = json!({ "type": "response.created", "response": {
+        "id": "resp_1", "status": "in_progress", "model": "gpt-5", "output": [],
+    } });
+    let in_progress = json!({ "type": "response.in_progress", "response": {
+        "id": "resp_1", "status": "in_progress", "model": "gpt-5", "output": [],
+    } });
+    let mut done = completed(json!({
+        "input_tokens": 120,
+        "input_tokens_details": { "cached_tokens": 100 },
+        "output_tokens": 40,
+        "cost": 0.002,
+    }));
+    done["response"]["model"] = json!("gpt-5-2026-08");
+    let events = ok(decode(&[created, in_progress, done]));
+    let served: Vec<&LlmEvent> = events
+        .iter()
+        .filter(|event| matches!(event, LlmEvent::Served(_) | LlmEvent::Usage(_)))
+        .collect();
+    assert_eq!(
+        served,
+        [
+            &LlmEvent::Served(Box::new(Served {
+                model: Some("gpt-5".to_owned()),
+                ..Served::default()
+            })),
+            &LlmEvent::Served(Box::new(Served {
+                model: Some("gpt-5-2026-08".to_owned()),
+                ..Served::default()
+            })),
+            &LlmEvent::Usage(Usage {
+                input_tokens: Some(120),
+                output_tokens: Some(40),
+                cache_read_tokens: Some(100),
+                ..Usage::default()
+            }),
+            &LlmEvent::Served(Box::new(Served {
+                cost: Some(0.002),
+                ..Served::default()
+            })),
+        ]
+    );
 }

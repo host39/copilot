@@ -1,0 +1,24 @@
+[
+  {
+    "attemptedFallbacks": 1,
+    "attemptedRetries": 2,
+    "callId": "7f3a9c2e-1b4d-4e5f-8a6b-0c1d2e3f4a5b",
+    "durationMs": 2250.75,
+    "fallbackReason": "rate limited",
+    "modelApiBase": "https://api.openai.com",
+    "modelGroup": "gpt-5",
+    "modelId": "deployment-openai-eu",
+    "overheadMs": 12.5
+  },
+  {
+    "attemptedFallbacks": null,
+    "attemptedRetries": null,
+    "callId": null,
+    "durationMs": null,
+    "fallbackReason": null,
+    "modelApiBase": null,
+    "modelGroup": "gpt-5",
+    "modelId": null,
+    "overheadMs": null
+  }
+]

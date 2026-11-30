@@ -20,4 +20,8 @@ apiKey?: string,
  * Replaces every custom header (values are never shown, so the client sends them all);
  * `{}` removes them, and an absent field keeps them.
  */
-headers?: { [key in string]: string }, enabled?: boolean, };
+headers?: { [key in string]: string }, 
+/**
+ * Replaces the default LiteLLM tags; `[]` removes them, and an absent field keeps them.
+ */
+tags?: Array<string>, enabled?: boolean, };

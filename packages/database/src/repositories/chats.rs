@@ -7,24 +7,25 @@
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use copilot_core::{
-    ApprovedTool, BuiltinTool, CallDecision, Chat, ChatCursor, ChatId, ChatParts, ChatQuery,
-    ChatRepository, ChatSummary, ContextHash, DomainError, DomainResult, FileId, INTERRUPTED,
-    Message, MessageId, MessageParts, MessageRepository, ModelId, Page, Part, ProjectId,
-    ProviderId, ReasoningLevel, ScheduleId, SearchHit, ServerOverride, SnapshotFile, SnapshotTool,
-    ToolServerId, TurnContext, TurnContextRepository, Usage, UserId,
+    AnswerDetails, ApprovedTool, BuiltinTool, CallDecision, Chat, ChatCursor, ChatId, ChatParts,
+    ChatQuery, ChatRepository, ChatSummary, ContextHash, DomainError, DomainResult, FileId,
+    INTERRUPTED, Message, MessageId, MessageParts, MessageRepository, ModelId, Page, Part,
+    ProjectId, ProviderId, ReasoningLevel, ScheduleId, SearchHit, ServerOverride, SnapshotFile,
+    SnapshotTool, Tags, ToolServerId, TurnContext, TurnContextRepository, Usage, UserId,
 };
 use serde_json::Value;
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
 use crate::records::{
-    PartRecord, ProviderStateRecord, SnapshotFileRecord, SnapshotToolRecord, UsageRecord,
+    DetailsRecord, PartRecord, ProviderStateRecord, SnapshotFileRecord, SnapshotToolRecord,
+    UsageRecord,
 };
 use crate::repositories::store::{PgStore, failed, invalid, json, record, text};
 
 const CHAT_COLUMNS: &str = "c.created_at, c.updated_at, c.last_read_at, c.id, c.user_id, \
      c.project_id, c.model_id, c.schedule_id, c.pinned, c.voice_replies, c.title, \
-     c.instructions, c.reasoning, c.builtin_tools, \
+     c.instructions, c.reasoning, c.builtin_tools, c.tags, \
      ARRAY(SELECT s.tool_server_id FROM chat_tool_servers s WHERE s.chat_id = c.id \
        ORDER BY s.tool_server_id) AS override_ids, \
      ARRAY(SELECT s.enabled FROM chat_tool_servers s WHERE s.chat_id = c.id \
@@ -69,6 +70,7 @@ struct ChatRow {
     instructions: String,
     reasoning: Option<String>,
     builtin_tools: Option<Vec<String>>,
+    tags: Option<Vec<String>>,
     override_ids: Vec<Uuid>,
     override_enabled: Vec<bool>,
     approval_ids: Vec<Uuid>,
@@ -116,6 +118,7 @@ impl TryFrom<ChatRow> for Chat {
                     enabled,
                 })
                 .collect(),
+            tags: row.tags.map(Tags::restore),
             pinned: row.pinned,
             voice_replies: row.voice_replies,
             last_read_at: row.last_read_at,
@@ -264,7 +267,8 @@ impl ChatRepository for PgStore {
         sqlx::query(
             "INSERT INTO chats (created_at, updated_at, last_read_at, id, user_id, project_id, \
              model_id, schedule_id, pinned, voice_replies, title, instructions, reasoning, \
-             builtin_tools) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)",
+             builtin_tools, tags) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)",
         )
         .bind(chat.created_at())
         .bind(chat.updated_at())
@@ -280,6 +284,7 @@ impl ChatRepository for PgStore {
         .bind(chat.instructions())
         .bind(chat.reasoning().map(ReasoningLevel::as_str))
         .bind(builtin(chat))
+        .bind(chat.tags().map(Tags::as_slice))
         .execute(&mut *tx)
         .await
         .map_err(failed("database.chats.insert.failed"))?;
@@ -332,7 +337,7 @@ impl ChatRepository for PgStore {
         let updated = sqlx::query(
             "UPDATE chats SET project_id = $3, model_id = $4, schedule_id = $5, pinned = $6, \
              voice_replies = $7, title = $8, instructions = $9, reasoning = $10, \
-             builtin_tools = $11 WHERE id = $1 AND user_id = $2",
+             builtin_tools = $11, tags = $12 WHERE id = $1 AND user_id = $2",
         )
         .bind(chat.id().uuid())
         .bind(chat.user_id().uuid())
@@ -345,6 +350,7 @@ impl ChatRepository for PgStore {
         .bind(chat.instructions())
         .bind(chat.reasoning().map(ReasoningLevel::as_str))
         .bind(builtin(chat))
+        .bind(chat.tags().map(Tags::as_slice))
         .execute(&mut *tx)
         .await
         .map_err(failed("database.chats.update.failed"))?
@@ -398,7 +404,8 @@ impl ChatRepository for PgStore {
 }
 
 const MESSAGE_COLUMNS: &str = "created_at, updated_at, id, user_id, chat_id, model_id, \
-     provider_id, role, status, finish_reason, context_hash, parts, provider_state, usage, error";
+     provider_id, role, status, finish_reason, context_hash, parts, provider_state, usage, \
+     details, error";
 
 #[derive(sqlx::FromRow)]
 struct MessageRow {
@@ -416,6 +423,7 @@ struct MessageRow {
     parts: Value,
     provider_state: Option<Value>,
     usage: Option<Value>,
+    details: Option<Value>,
     error: Option<String>,
 }
 
@@ -447,6 +455,16 @@ impl TryFrom<MessageRow> for Message {
                 .map_err(invalid("database.messages.usage.invalid"))
             })
             .transpose()?;
+        let details = row
+            .details
+            .map(|value| {
+                AnswerDetails::try_from(record::<DetailsRecord>(
+                    value,
+                    "database.messages.details.invalid",
+                )?)
+                .map_err(invalid("database.messages.details.invalid"))
+            })
+            .transpose()?;
         let context_hash = row
             .context_hash
             .map(|bytes| {
@@ -472,6 +490,7 @@ impl TryFrom<MessageRow> for Message {
             parts,
             provider_state,
             usage,
+            details,
             error: row.error,
             created_at: row.created_at,
             updated_at: row.updated_at,
@@ -523,11 +542,12 @@ struct SearchRow {
     snippet: String,
 }
 
-/// The stored `jsonb` values of a message: parts, provider state, and usage.
+/// The stored `jsonb` values of a message: parts, provider state, usage, and details.
 struct Stored {
     parts: Vec<PartRecord>,
     provider_state: Option<ProviderStateRecord>,
     usage: Option<UsageRecord>,
+    details: Option<DetailsRecord>,
 }
 
 impl Stored {
@@ -538,6 +558,7 @@ impl Stored {
                 ProviderStateRecord::new(content.clone(), message.provider_id(), message.model_id())
             }),
             usage: message.usage().copied().map(UsageRecord::from),
+            details: message.details().map(DetailsRecord::from),
         }
     }
 }
@@ -605,8 +626,8 @@ async fn insert(
     sqlx::query(
         "INSERT INTO messages (created_at, updated_at, id, user_id, chat_id, model_id, \
          provider_id, role, status, finish_reason, context_hash, parts, provider_state, \
-         usage, error, text_content) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)",
+         usage, details, error, text_content) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)",
     )
     .bind(message.created_at())
     .bind(message.updated_at())
@@ -622,6 +643,7 @@ async fn insert(
     .bind(json(stored.parts))
     .bind(stored.provider_state.map(json))
     .bind(stored.usage.map(json))
+    .bind(stored.details.map(json))
     .bind(message.error())
     .bind(message.text_content())
     .execute(&mut **tx)
@@ -667,8 +689,8 @@ impl MessageRepository for PgStore {
         // since (`ON DELETE SET NULL`), and writing them back would break the foreign keys.
         let updated = sqlx::query(
             "UPDATE messages SET updated_at = $3, status = $4, finish_reason = $5, \
-             context_hash = $6, parts = $7, provider_state = $8, usage = $9, error = $10, \
-             text_content = $11 WHERE id = $1 AND user_id = $2",
+             context_hash = $6, parts = $7, provider_state = $8, usage = $9, details = $10, \
+             error = $11, text_content = $12 WHERE id = $1 AND user_id = $2",
         )
         .bind(message.id().uuid())
         .bind(user.uuid())
@@ -679,6 +701,7 @@ impl MessageRepository for PgStore {
         .bind(json(stored.parts))
         .bind(stored.provider_state.map(json))
         .bind(stored.usage.map(json))
+        .bind(stored.details.map(json))
         .bind(message.error())
         .bind(message.text_content())
         .execute(&mut *tx)

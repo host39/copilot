@@ -70,6 +70,9 @@ pub struct ProviderResponse {
     pub header_names: Vec<String>,
     /// Whether custom headers are stored, like `key`.
     pub headers: KeyState,
+    /// Default LiteLLM tags, sent as `x-litellm-tags` with every answer of a chat whose `tags`
+    /// are `null`. Empty when there are none.
+    pub tags: Vec<String>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -122,6 +125,11 @@ pub struct CreateProviderRequest {
     /// or `{}` means none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub headers: Option<BTreeMap<String, String>>,
+    /// Default LiteLLM tags (1 to 64 ASCII letters, digits, `-`, `_`, `.`, `:`, or `/` each,
+    /// at most 16, repeats dropped). Absent or `[]` means none. A custom `x-litellm-tags` header
+    /// is refused: tags are set here.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tags: Option<Vec<String>>,
 }
 
 impl fmt::Debug for CreateProviderRequest {
@@ -141,6 +149,7 @@ impl fmt::Debug for CreateProviderRequest {
                     .as_ref()
                     .map(|headers| headers.keys().collect::<Vec<_>>()),
             )
+            .field("tags", &self.tags)
             .finish()
     }
 }
@@ -167,6 +176,9 @@ pub struct UpdateProviderRequest {
     /// `{}` removes them, and an absent field keeps them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub headers: Option<BTreeMap<String, String>>,
+    /// Replaces the default LiteLLM tags; `[]` removes them, and an absent field keeps them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tags: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub enabled: Option<bool>,
 }
@@ -186,6 +198,7 @@ impl fmt::Debug for UpdateProviderRequest {
                     .as_ref()
                     .map(|headers| headers.keys().collect::<Vec<_>>()),
             )
+            .field("tags", &self.tags)
             .field("enabled", &self.enabled)
             .finish()
     }
@@ -239,6 +252,7 @@ mod tests {
             key: KeyState::Set,
             header_names: vec!["CF-Access-Client-Id".to_owned()],
             headers: KeyState::Set,
+            tags: vec!["team".to_owned()],
             created_at: at,
             updated_at: at,
         }
@@ -267,6 +281,7 @@ mod tests {
                 "key": "set",
                 "headerNames": ["CF-Access-Client-Id"],
                 "headers": "set",
+                "tags": ["team"],
                 "createdAt": "2026-11-26T12:00:00Z",
                 "updatedAt": "2026-11-26T12:00:00Z",
                 "usage": { "chats": 3, "projects": 1, "schedules": 0 },
@@ -351,6 +366,7 @@ mod tests {
                 "X-Access".to_owned(),
                 "header-secret".to_owned(),
             )])),
+            tags: None,
         };
         let update = UpdateProviderRequest {
             api_key: Some("sk-secret".to_owned()),

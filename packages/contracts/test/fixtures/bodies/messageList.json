@@ -4,6 +4,7 @@
       {
         "chatId": "019abf6c-2f6e-7a51-8c3e-000000000005",
         "createdAt": "2026-11-26T12:11:00.123456Z",
+        "details": null,
         "error": null,
         "finishReason": null,
         "id": "019abf6c-2f6e-7a51-8c3e-00000000000f",
@@ -22,6 +23,29 @@
       {
         "chatId": "019abf6c-2f6e-7a51-8c3e-000000000005",
         "createdAt": "2026-11-26T12:11:00.123456Z",
+        "details": {
+          "apiBase": "https://llm.example.com",
+          "cost": 0.00415,
+          "firstTokenMs": 420,
+          "litellm": {
+            "attemptedFallbacks": 1,
+            "attemptedRetries": 2,
+            "callId": "7f3a9c2e-1b4d-4e5f-8a6b-0c1d2e3f4a5b",
+            "durationMs": 2250.75,
+            "fallbackReason": "rate limited",
+            "modelApiBase": "https://api.openai.com",
+            "modelGroup": "gpt-5",
+            "modelId": "deployment-openai-eu",
+            "overheadMs": 12.5
+          },
+          "requestedModel": "gpt-5",
+          "servedModel": "gpt-5-2026-08-07",
+          "tags": [
+            "team:core",
+            "restricted"
+          ],
+          "totalMs": 2310
+        },
         "error": null,
         "finishReason": "stop",
         "id": "019abf6c-2f6e-7a51-8c3e-00000000000e",

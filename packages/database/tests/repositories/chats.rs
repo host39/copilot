@@ -1,10 +1,10 @@
 use chrono::{DateTime, Utc};
 use copilot_core::{
-    Approval, ApprovedTool, BuiltinTool, CallDecision, CallId, Chat, ChatCursor, ChatId, ChatQuery,
-    ChatRepository, ContextHash, Decision, DecisionScope, FileId, FinishReason, Message,
-    MessageParts, MessageRepository, MessageStatus, Part, Project, ProjectRepository,
-    ReasoningLevel, Rendering, ResultContent, ScheduleId, ServerOverride, SnapshotFile,
-    SnapshotTool, ToolAlias, ToolCallPart, ToolResultPart, ToolStatus, TurnContext,
+    AnswerDetails, Approval, ApprovedTool, BuiltinTool, CallDecision, CallId, Chat, ChatCursor,
+    ChatId, ChatQuery, ChatRepository, ContextHash, Decision, DecisionScope, FileId, FinishReason,
+    Message, MessageParts, MessageRepository, MessageStatus, Part, Project, ProjectRepository,
+    ReasoningLevel, Rendering, ResultContent, Routing, ScheduleId, ServerOverride, SnapshotFile,
+    SnapshotTool, Tags, ToolAlias, ToolCallPart, ToolResultPart, ToolStatus, TurnContext,
     TurnContextRepository, Usage, UserId,
 };
 use copilot_database::{DbPool, PgStore};
@@ -47,7 +47,10 @@ async fn chats_round_trip_with_their_overrides_and_approvals(pool: DbPool) {
         .approving(ApprovedTool {
             server_id: docs.id(),
             name: "search".to_owned(),
-        });
+        })
+        .with_tags(Some(
+            Tags::parse(&["restricted".to_owned(), "team:a".to_owned()]).unwrap(),
+        ));
     ChatRepository::insert(&store, &created).await.unwrap();
     assert_eq!(
         ChatRepository::get(&store, owner, created.id())
@@ -69,6 +72,7 @@ async fn chats_round_trip_with_their_overrides_and_approvals(pool: DbPool) {
         .titled_by("What is Rust?")
         .with_pinned(true)
         .with_builtin_tools(None)
+        .with_tags(Some(Tags::default()))
         .with_tool_overrides(vec![ServerOverride {
             server_id: web.id(),
             enabled: true,
@@ -87,6 +91,21 @@ async fn chats_round_trip_with_their_overrides_and_approvals(pool: DbPool) {
     assert_eq!(stored.title(), "What is Rust?");
     assert!(stored.pinned());
     assert_eq!(stored.builtin_tools(), None);
+    assert_eq!(
+        stored.tags(),
+        Some(&Tags::default()),
+        "[] stays apart from null"
+    );
+    let inherited = Chat::restore(copilot_core::ChatParts {
+        tags: None,
+        ..stored.to_parts()
+    });
+    ChatRepository::update(&store, &inherited).await.unwrap();
+    let reread = ChatRepository::get(&store, owner, created.id())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(reread.tags(), None);
     assert_eq!(stored.tool_overrides(), changed.tool_overrides());
     assert_eq!(stored.approved_tools(), created.approved_tools());
     assert_eq!(stored.updated_at(), at(0));
@@ -480,7 +499,28 @@ async fn messages_keep_every_part_and_move_the_chat(pool: DbPool) {
         usage: Some(Usage {
             input_tokens: Some(20),
             output_tokens: Some(5),
+            cache_read_tokens: Some(16),
             ..Usage::default()
+        }),
+        details: Some(AnswerDetails {
+            requested_model: Some("gpt-5".to_owned()),
+            served_model: Some("gpt-5-2026-08".to_owned()),
+            api_base: Some("https://litellm.example.com".to_owned()),
+            tags: vec!["restricted".to_owned()],
+            first_token_ms: Some(240),
+            total_ms: Some(1_830),
+            cost: Some(0.000_42),
+            routing: Routing {
+                call_id: Some("call-7f3a".to_owned()),
+                model_id: Some("deployment-2".to_owned()),
+                api_base: Some("https://api.openai.com".to_owned()),
+                model_group: Some("gpt-5".to_owned()),
+                attempted_fallbacks: Some(1),
+                attempted_retries: Some(0),
+                fallback_reason: None,
+                overhead_ms: Some(3.5),
+                duration_ms: Some(1_790.25),
+            },
         }),
         updated_at: at(12),
         ..started.to_parts()
@@ -527,6 +567,21 @@ async fn messages_keep_every_part_and_move_the_chat(pool: DbPool) {
     assert_eq!(state["v"], 1);
     assert_eq!(state["provider_id"], json!(model.provider_id().uuid()));
     assert_eq!(state["model_id"], json!(model.id().uuid()));
+    let details: serde_json::Value =
+        sqlx::query_scalar("SELECT details FROM messages WHERE id = $1")
+            .bind(history[1].id().uuid())
+            .fetch_one(store.pool())
+            .await
+            .unwrap();
+    assert_eq!(details["v"], 1);
+    assert_eq!(details["routing"]["call_id"], "call-7f3a");
+    let none: Option<serde_json::Value> =
+        sqlx::query_scalar("SELECT details FROM messages WHERE id = $1")
+            .bind(history[0].id().uuid())
+            .fetch_one(store.pool())
+            .await
+            .unwrap();
+    assert_eq!(none, None, "user messages have no details");
 }
 
 #[sqlx::test(migrations = false)]

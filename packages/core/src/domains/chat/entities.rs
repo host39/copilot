@@ -10,6 +10,7 @@ use crate::shared::constants::{NAME_MAX_CHARS, TITLE_MAX_CHARS};
 use crate::shared::errors::DomainResult;
 use crate::shared::ids::{ChatId, ModelId, ProjectId, ScheduleId, ToolServerId, UserId};
 use crate::shared::reasoning::ReasoningLevel;
+use crate::shared::tags::Tags;
 use crate::shared::text;
 
 /// A tool server's tool approved for the rest of a chat ("Approve for this chat"), by server id
@@ -39,6 +40,8 @@ pub struct Chat {
     builtin_tools: Option<Vec<BuiltinTool>>,
     approved_tools: Vec<ApprovedTool>,
     tool_overrides: Vec<ServerOverride>,
+    /// LiteLLM tags; `None` uses the connection's defaults, and an empty list sends none.
+    tags: Option<Tags>,
     pinned: bool,
     voice_replies: bool,
     last_read_at: Option<DateTime<Utc>>,
@@ -60,6 +63,7 @@ pub struct ChatParts {
     pub builtin_tools: Option<Vec<BuiltinTool>>,
     pub approved_tools: Vec<ApprovedTool>,
     pub tool_overrides: Vec<ServerOverride>,
+    pub tags: Option<Tags>,
     pub pinned: bool,
     pub voice_replies: bool,
     pub last_read_at: Option<DateTime<Utc>>,
@@ -83,6 +87,7 @@ impl Chat {
             builtin_tools: None,
             approved_tools: Vec::new(),
             tool_overrides: Vec::new(),
+            tags: None,
             pinned: false,
             voice_replies: false,
             last_read_at: Some(now),
@@ -123,6 +128,7 @@ impl Chat {
             builtin_tools: parts.builtin_tools,
             approved_tools: parts.approved_tools,
             tool_overrides: parts.tool_overrides,
+            tags: parts.tags,
             pinned: parts.pinned,
             voice_replies: parts.voice_replies,
             last_read_at: parts.last_read_at,
@@ -145,6 +151,7 @@ impl Chat {
             builtin_tools: self.builtin_tools.clone(),
             approved_tools: self.approved_tools.clone(),
             tool_overrides: self.tool_overrides.clone(),
+            tags: self.tags.clone(),
             pinned: self.pinned,
             voice_replies: self.voice_replies,
             last_read_at: self.last_read_at,
@@ -232,6 +239,13 @@ impl Chat {
         self
     }
 
+    /// LiteLLM tags (checked with `Tags::parse`); `None` uses the connection's again.
+    #[must_use]
+    pub fn with_tags(mut self, tags: Option<Tags>) -> Self {
+        self.tags = tags;
+        self
+    }
+
     #[must_use]
     pub fn with_pinned(mut self, pinned: bool) -> Self {
         self.pinned = pinned;
@@ -268,6 +282,11 @@ impl Chat {
     pub fn effective_reasoning(&self, project: Option<&Project>) -> Option<ReasoningLevel> {
         self.reasoning
             .or_else(|| project.and_then(Project::reasoning))
+    }
+
+    /// The LiteLLM tags this chat's answers send: its own, else `connection`'s defaults.
+    pub fn effective_tags(&self, connection: &Tags) -> Tags {
+        Tags::effective(self.tags.as_ref(), connection)
     }
 
     /// What the built-in schedule tools fill a new schedule from.
@@ -321,6 +340,11 @@ impl Chat {
 
     pub fn builtin_tools(&self) -> Option<&[BuiltinTool]> {
         self.builtin_tools.as_deref()
+    }
+
+    /// `None` uses the connection's tags.
+    pub fn tags(&self) -> Option<&Tags> {
+        self.tags.as_ref()
     }
 
     pub fn approved_tools(&self) -> &[ApprovedTool] {
@@ -496,6 +520,21 @@ mod tests {
         assert_eq!(run.id(), id, "the id the scheduler reserved");
         assert!(run.unread());
         assert_eq!(run.title(), "Digest · 2026-01-01");
+    }
+
+    #[test]
+    fn tags_fall_back_to_the_connection_unless_the_chat_names_its_own() {
+        let connection = Tags::parse(&["team".to_owned()]).unwrap();
+        let chat = chat();
+        assert_eq!(chat.tags(), None);
+        assert_eq!(chat.effective_tags(&connection), connection);
+        let restricted = Tags::parse(&["restricted".to_owned()]).unwrap();
+        let chat = chat.with_tags(Some(restricted.clone()));
+        assert_eq!(chat.effective_tags(&connection), restricted);
+        let chat = chat.with_tags(Some(Tags::default()));
+        assert!(chat.effective_tags(&connection).is_empty(), "[] sends none");
+        let chat = chat.with_tags(None);
+        assert_eq!(chat.effective_tags(&connection), connection);
     }
 
     #[test]

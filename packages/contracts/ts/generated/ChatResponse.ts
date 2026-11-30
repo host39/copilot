@@ -27,7 +27,12 @@ reasoning: ReasoningLevel | null,
 /**
  * `null` inherits the project's (none for a standalone chat).
  */
-builtinTools: Array<BuiltinTool> | null, toolOverrides: Array<ToolOverride>, approvedTools: Array<ApprovedTool>, pinned: boolean, 
+builtinTools: Array<BuiltinTool> | null, toolOverrides: Array<ToolOverride>, approvedTools: Array<ApprovedTool>, 
+/**
+ * LiteLLM tags its answers send as `x-litellm-tags`: `null` uses the connection's `tags`,
+ * and `[]` sends none.
+ */
+tags: Array<string> | null, pinned: boolean, 
 /**
  * "Speak replies", for models that return audio.
  */

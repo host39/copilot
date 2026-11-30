@@ -30,6 +30,23 @@ pub struct Turn {
     pub audio: bool,
     /// Characters of request text, for the usage counts.
     pub input_chars: usize,
+    /// The request's `x-litellm-tags` header, as received.
+    pub tags: Option<String>,
+}
+
+/// The header LiteLLM reads tags from; the `tags` keyword answers with what it carried.
+pub const TAGS_HEADER: &str = "x-litellm-tags";
+
+impl Turn {
+    /// Keeps the request's `x-litellm-tags` header for the `tags` keyword.
+    #[must_use]
+    pub fn tagged(mut self, headers: &axum::http::HeaderMap) -> Self {
+        self.tags = headers
+            .get(TAGS_HEADER)
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_owned);
+        self
+    }
 }
 
 impl Turn {
@@ -173,6 +190,10 @@ pub fn plan(turn: &Turn, sequence: u64) -> Plan {
         Ending::Stop
     } else if script.long {
         blocks.push(Block::Text(long_text()));
+        Ending::Stop
+    } else if script.tags {
+        let tags = turn.tags.as_deref().unwrap_or("none");
+        blocks.push(Block::Text(format!("Tags: {tags}")));
         Ending::Stop
     } else {
         let mut text = format!("You said: {}", turn.text);
@@ -357,6 +378,19 @@ mod tests {
             vec![Block::Text(
                 "You said: look (with 3 attachments)".to_owned()
             )]
+        );
+    }
+
+    #[test]
+    fn tags_answers_with_the_received_header() {
+        let (reply, _) = answer(plan(&turn("tags please"), 1));
+        assert_eq!(reply.blocks, vec![Block::Text("Tags: none".to_owned())]);
+        let mut tagged = turn("tags");
+        tagged.tags = Some("restricted,team:a".to_owned());
+        let (reply, _) = answer(plan(&tagged, 1));
+        assert_eq!(
+            reply.blocks,
+            vec![Block::Text("Tags: restricted,team:a".to_owned())]
         );
     }
 

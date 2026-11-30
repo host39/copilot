@@ -30,6 +30,44 @@ pub fn trimmed(value: &str) -> String {
     value.trim().to_owned()
 }
 
+/// Text another system sent, without the characters that do not show: control characters
+/// (Postgres also refuses NUL in `jsonb`) and Unicode format characters such as bidirectional
+/// overrides and zero-width marks, which could make a value read as something else.
+pub fn visible(value: &str) -> String {
+    value
+        .chars()
+        .filter(|character| !character.is_control() && !is_format(*character))
+        .collect()
+}
+
+/// A Unicode format character (general category Cf).
+fn is_format(character: char) -> bool {
+    matches!(
+        character,
+        '\u{00AD}'
+            | '\u{0600}'..='\u{0605}'
+            | '\u{061C}'
+            | '\u{06DD}'
+            | '\u{070F}'
+            | '\u{0890}'..='\u{0891}'
+            | '\u{08E2}'
+            | '\u{180E}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{202A}'..='\u{202E}'
+            | '\u{2060}'..='\u{2064}'
+            | '\u{2066}'..='\u{206F}'
+            | '\u{FEFF}'
+            | '\u{FFF9}'..='\u{FFFB}'
+            | '\u{110BD}'
+            | '\u{110CD}'
+            | '\u{13430}'..='\u{1343F}'
+            | '\u{1BCA0}'..='\u{1BCA3}'
+            | '\u{1D173}'..='\u{1D17A}'
+            | '\u{E0001}'
+            | '\u{E0020}'..='\u{E007F}'
+    )
+}
+
 /// Implements `as_str`, `Display`, and `FromStr` for a fieldless enum stored as text.
 macro_rules! text_enum {
     ($name:ident { $($variant:ident => $text:literal),+ $(,)? }) => {
@@ -65,6 +103,14 @@ pub(crate) use text_enum;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn visible_drops_control_and_format_characters() {
+        assert_eq!(visible("gpt\u{0}-5"), "gpt-5");
+        assert_eq!(visible("a\u{202E}b\u{200B}c\u{FEFF}d\u{2066}e"), "abcde");
+        assert_eq!(visible("line\nbreak\ttab\u{7F}"), "linebreaktab");
+        assert_eq!(visible("Grüße 東京 🙂"), "Grüße 東京 🙂");
+    }
 
     fn field(error: &DomainError) -> Option<&str> {
         match error {

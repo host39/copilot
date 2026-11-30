@@ -11,6 +11,7 @@
     "kind": "openai",
     "name": "OpenRouter",
     "preset": "openrouter",
+    "tags": [],
     "updatedAt": "2026-11-26T12:01:00.123456Z",
     "usage": {
       "chats": 3,

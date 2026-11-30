@@ -243,6 +243,7 @@ mod tests {
                     base_url: None,
                     api_key: Some("sk".to_owned()),
                     headers: Default::default(),
+                    tags: Vec::new(),
                 },
             )
             .await

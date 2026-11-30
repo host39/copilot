@@ -10,7 +10,7 @@ Dev only: no Copilot crate depends on it (`pnpm boundaries`), the release build 
 make mockllm       # http://127.0.0.1:4010, key "fake-key"
 ```
 
-`GET /health` answers `ok`. Each answer logs one line (`mockllm.openai.answered`, `mockllm.anthropic.failed`, `mockllm.mcp.called`, ...).
+`GET /health` answers `ok`. Each answer logs one line (`mockllm.openai.answered`, `mockllm.anthropic.failed`, `mockllm.mcp.called`, `mockllm.litellm.proxied`, ...).
 
 ## Connect Copilot
 
@@ -29,10 +29,11 @@ The server is on loopback, so the connection must be allowed to reach private ad
 | `fake-reasoner` | images, PDFs, tools, reasoning | images, PDFs, adaptive thinking with low, medium, and high effort |
 | `fake-audio` | text and audio in, text and audio out, tools | images, PDFs (Claude models have no audio, and Copilot locks it) |
 
-Two more mounts serve the same models for checks of their own.
+Three more mounts serve the same models for checks of their own.
 
 - `/chat-only` (base URL `http://127.0.0.1:4010/chat-only/v1`): the model list and Chat Completions without the Responses API, so `POST /chat-only/v1/responses` answers `404` and Copilot detects Chat Completions.
 - `/access` (base URL `http://127.0.0.1:4010/access/v1`, or `http://127.0.0.1:4010/access` for the Anthropic format): every model route behind a stand-in for Cloudflare Access, which answers `403` unless the request carries the custom headers `CF-Access-Client-Id: fake-access-id` and `CF-Access-Client-Secret: fake-access-secret`.
+- `/litellm` (base URL `http://127.0.0.1:4010/litellm/v1`, or `http://127.0.0.1:4010/litellm` for the Anthropic format): every model route answered as a [LiteLLM proxy](https://docs.litellm.ai/docs/proxy/response_headers) answers. A successful answer carries `x-litellm-call-id` (`litellm-<request id>`), `x-litellm-model-id: mockllm-deployment-1`, `x-litellm-model-api-base: https://upstream.mockllm.invalid/v1`, `x-litellm-model-group` (the requested model), `x-litellm-attempted-fallbacks: 1`, `x-litellm-attempted-retries: 0`, `x-litellm-overhead-duration-ms`, `x-litellm-response-duration-ms`, `x-litellm-response-cost: 0.0001`, `x-litellm-version`, and the request's `x-litellm-tags` echoed back. Its body names the upstream's model (`upstream/<requested>`, so the served model differs from the requested one), and its usage reports cached tokens (half the prompt, rounded up; on the Anthropic format `cache_read_input_tokens` equal to `input_tokens`) and, on the OpenAI-compatible formats, a `cost` of 1 dollar per million prompt tokens and 4 per million output tokens, which differs from the header's. Streamed Chat Completions always end with usage there, as with LiteLLM's `always_include_stream_usage` (`general_settings`), and carry `usage.cost`, as a real proxy does only with `include_cost_in_streaming_usage: true` under `litellm_settings`; a real proxy may also send no `x-litellm-response-cost` on a stream, and Copilot never estimates a cost. Failures pass through without the LiteLLM headers.
 
 Every model reports a 128,000-token context window and 8,192 output tokens. For tools, add a tool server in Settings, Tool servers, with the URL `http://127.0.0.1:4010/mcp`. Test lists `echo` (answers with its `text`) and `add` (answers with the sum of `a` and `b`).
 
@@ -50,9 +51,10 @@ Words match whole and in any case; punctuation around them is ignored. Only the 
 | `think` | Reasoning first: `reasoning_content` deltas, a reasoning summary with `encrypted_content` (Responses), or a `thinking` block with a signature |
 | `tool <name> <json>` | A call to that tool with exactly those arguments (`{}` when none; text that is not JSON is sent as it is). The name matches an offered tool by name or by Copilot's alias (`<slug>__<name>`) |
 | `refuse` | A little text, then a refusal: finish reason `content_filter`, a `refusal` content part "I can't help with that." (Responses), or stop reason `refusal` with `stop_details` |
+| `tags` | `Tags: <value>` with the request's `x-litellm-tags` header as received (`Tags: none` without one), on every mount |
 | `audio` (on `fake-audio`, OpenAI-compatible) | A one-second 440 Hz tone as 24 kHz PCM16 `audio` deltas with the transcript "Here is a short tone."; without Speak replies (no `audio` in `modalities`) a text reply says to turn it on |
 
-When the request ends with tool results (the turn after an approved call), the answer is `Tool said: <result>` whatever the message was. Otherwise `failed` wins over every other keyword; then a `tool` command, `refuse`, `midstream error`, `audio`, and `long`, in that order. `think` and `slow` combine with any streamed reply, also when they come before `tool` (`think tool add {"a": 1, "b": 2}`). `tool` only counts when the name is the last word or a `{` follows it, so "which tool do you use" is plain text.
+When the request ends with tool results (the turn after an approved call), the answer is `Tool said: <result>` whatever the message was. Otherwise `failed` wins over every other keyword; then a `tool` command, `refuse`, `midstream error`, `audio`, `long`, and `tags`, in that order. `think` and `slow` combine with any streamed reply, also when they come before `tool` (`think tool add {"a": 1, "b": 2}`). `tool` only counts when the name is the last word or a `{` follows it, so "which tool do you use" is plain text.
 
 `fake-reasoner` also reasons without `think` whenever the request turns reasoning on: on Chat Completions unless `reasoning_effort` is `none`, on Responses unless `reasoning.effort` is `none`, on the Anthropic format when `thinking.type` is `adaptive` or `enabled`. The Responses API takes no audio, so `audio` there gets the text reply that asks for Speak replies.
 

@@ -1,0 +1,40 @@
+meta {
+  name: 04-18 Tags Header Refused
+  type: http
+  seq: 19
+}
+
+post {
+  url: {{baseUrl}}/api/providers
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "kind": "openai",
+    "preset": "custom",
+    "name": "Bruno LiteLLM",
+    "baseUrl": "https://litellm.example.com/v1",
+    "headers": { "X-LiteLLM-Tags": "restricted" }
+  }
+}
+
+assert {
+  res.status: eq 400
+  res.body.code: eq VALIDATION_ERROR
+  res.body.field: eq headers
+  res.body.error: eq "The X-LiteLLM-Tags header is set by Copilot."
+}
+
+docs {
+  **Endpoint:** `POST /api/providers`
+
+  **This test verifies:** a custom header cannot carry LiteLLM tags (`x-litellm-tags`, in any
+  case): Copilot sends that header from the connection's or the chat's `tags`, so the two can
+  never conflict; nothing is created.
+}

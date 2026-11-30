@@ -37,6 +37,10 @@ pub const SCHEMA_TABLES: &[TableDoc] = &[
                 name: "headers_sealed",
                 reason: "Sealed custom request headers.",
             },
+            OmittedColumn {
+                name: "tags",
+                reason: "LiteLLM tags, which may name teams, customers, or budgets.",
+            },
         ],
     },
     TableDoc {

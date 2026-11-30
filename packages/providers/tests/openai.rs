@@ -41,6 +41,7 @@ fn target(server: &MockServer, preset: Preset) -> ModelTarget {
         provider: provider(server, preset, Some("sk-test")),
         remote_id: "model-1".to_owned(),
         dialect: Dialect::new(ProviderKind::OpenAi, preset),
+        tags: copilot_core::Tags::default(),
     }
 }
 

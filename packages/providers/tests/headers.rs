@@ -46,6 +46,7 @@ fn model(provider: ProviderTarget) -> ModelTarget {
         provider,
         remote_id: "model-1".to_owned(),
         dialect,
+        tags: copilot_core::Tags::default(),
     }
 }
 

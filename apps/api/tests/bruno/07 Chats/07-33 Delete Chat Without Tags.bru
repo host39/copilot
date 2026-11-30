@@ -1,0 +1,25 @@
+meta {
+  name: 07-33 Delete Chat Without Tags
+  type: http
+  seq: 34
+}
+
+delete {
+  url: {{baseUrl}}/api/chats/{{taggedChatId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+assert {
+  res.status: eq 204
+}
+
+docs {
+  **Endpoint:** `DELETE /api/chats/{id}`
+
+  **This test verifies:** the tags test's chat is deleted again.
+}

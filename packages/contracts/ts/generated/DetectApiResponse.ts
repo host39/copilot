@@ -31,4 +31,9 @@ headerNames: Array<string>,
 /**
  * Whether custom headers are stored, like `key`.
  */
-headers: KeyState, createdAt: string, updatedAt: string, };
+headers: KeyState, 
+/**
+ * Default LiteLLM tags, sent as `x-litellm-tags` with every answer of a chat whose `tags`
+ * are `null`. Empty when there are none.
+ */
+tags: Array<string>, createdAt: string, updatedAt: string, };

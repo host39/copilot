@@ -20,6 +20,8 @@
 //! - **Usage.** `message_start` and every `message_delta` report counts; each report replaces
 //!   the values it names. `input_tokens` is the whole prompt: uncached input plus cache reads
 //!   and writes, as OpenAI-compatible servers count it.
+//! - **Served.** `message_start`'s `message.model` (the model that answered) is reported, and a
+//!   usage `cost` (LiteLLM) after the counts.
 //! - **Finish.** `message_stop` reports the replay state and `Finished` with the held stop
 //!   reason (`refusal` with its `stop_details`). A body that ends after a stop reason without
 //!   `message_stop` still finishes; one that ends before reports nothing more, and the engine
@@ -34,6 +36,7 @@ use copilot_core::{
 use serde_json::{Map, Value, json};
 
 use crate::http::{PROVIDER_BAD_RESPONSE, PROVIDER_RATE_LIMITED, bad_response};
+use crate::served::{self, ModelName};
 use crate::sse::{PROVIDER_ERROR, failed};
 
 /// The most replay state one answer may collect beyond what it streams (signatures,
@@ -145,10 +148,14 @@ impl Decoder {
         let kind = event.get("type").and_then(Value::as_str).or(name);
         match kind {
             Some("message_start") => {
-                if let Some(usage) = event
-                    .get("message")
-                    .and_then(|message| message.get("usage"))
-                {
+                let message = event.get("message");
+                let named = message
+                    .and_then(|message| message.get("model"))
+                    .and_then(Value::as_str);
+                if let Some(served) = ModelName::default().see(named) {
+                    out.push(Ok(LlmEvent::Served(Box::new(served))));
+                }
+                if let Some(usage) = message.and_then(|message| message.get("usage")) {
                     self.usage(usage, out);
                 }
             }
@@ -370,6 +377,9 @@ impl Decoder {
         }
         if reported {
             out.push(Ok(LlmEvent::Usage(counts.to_usage())));
+        }
+        if let Some(served) = served::cost(usage) {
+            out.push(Ok(LlmEvent::Served(Box::new(served))));
         }
     }
 

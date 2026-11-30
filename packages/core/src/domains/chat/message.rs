@@ -4,6 +4,7 @@ use chrono::{DateTime, Utc};
 use serde_json::Value;
 
 use crate::domains::chat::context::ContextHash;
+use crate::domains::chat::details::AnswerDetails;
 use crate::domains::tool::ToolAlias;
 use crate::shared::ids::{
     CallId, ChatId, FileId, MessageId, ModelId, ProviderId, ToolServerId, UserId,
@@ -238,6 +239,7 @@ pub struct Message {
     parts: Vec<Part>,
     provider_state: Option<Value>,
     usage: Option<Usage>,
+    details: Option<AnswerDetails>,
     error: Option<String>,
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
@@ -258,6 +260,9 @@ pub struct MessageParts {
     pub parts: Vec<Part>,
     pub provider_state: Option<Value>,
     pub usage: Option<Usage>,
+    /// How an assistant answer was served; `None` on other messages and on answers saved before
+    /// details were recorded.
+    pub details: Option<AnswerDetails>,
     pub error: Option<String>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
@@ -336,6 +341,7 @@ impl Message {
             parts,
             provider_state: None,
             usage: None,
+            details: None,
             error: None,
             created_at: now,
             updated_at: now,
@@ -357,6 +363,7 @@ impl Message {
             parts: parts.parts,
             provider_state: parts.provider_state,
             usage: parts.usage,
+            details: parts.details,
             error: parts.error,
             created_at: parts.created_at,
             updated_at: parts.updated_at,
@@ -378,6 +385,7 @@ impl Message {
             parts: self.parts.clone(),
             provider_state: self.provider_state.clone(),
             usage: self.usage,
+            details: self.details.clone(),
             error: self.error.clone(),
             created_at: self.created_at,
             updated_at: self.updated_at,
@@ -516,6 +524,10 @@ impl Message {
 
     pub fn usage(&self) -> Option<&Usage> {
         self.usage.as_ref()
+    }
+
+    pub fn details(&self) -> Option<&AnswerDetails> {
+        self.details.as_ref()
     }
 
     /// Human-readable.

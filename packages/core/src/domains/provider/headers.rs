@@ -8,9 +8,10 @@ use crate::shared::headers;
 use crate::shared::secret::Secret;
 
 /// Headers the provider adapters set themselves, compared in lowercase: the key
-/// (`Authorization`, `x-api-key`, `x-goog-api-key`), the Anthropic API version, and what HTTP and
-/// the request body decide.
-const RESERVED: [&str; 16] = [
+/// (`Authorization`, `x-api-key`, `x-goog-api-key`), the Anthropic API version, LiteLLM's tags
+/// (`x-litellm-tags`, from the connection's or the chat's tags), and what HTTP and the request
+/// body decide.
+const RESERVED: [&str; 17] = [
     "accept",
     "accept-encoding",
     "anthropic-version",
@@ -27,6 +28,7 @@ const RESERVED: [&str; 16] = [
     "upgrade",
     "x-api-key",
     "x-goog-api-key",
+    "x-litellm-tags",
 ];
 
 /// A connection's custom headers, sealed as one JSON object of name to value (`headers_sealed`).
@@ -132,6 +134,7 @@ mod tests {
             "Host",
             "Content-Length",
             "Transfer-Encoding",
+            "X-LiteLLM-Tags",
         ] {
             let error = ProviderHeaders::new(&custom(&[(name, "x")])).unwrap_err();
             assert_eq!(

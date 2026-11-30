@@ -3,6 +3,7 @@
 //! `PreparedTurn`).
 
 mod context;
+mod details;
 mod entities;
 mod message;
 mod ports;
@@ -12,6 +13,7 @@ mod turn;
 pub use crate::domains::chat::context::{
     ContextHash, Rendering, SnapshotFile, SnapshotTool, TurnContext,
 };
+pub use crate::domains::chat::details::{AnswerDetails, DETAIL_MAX_CHARS, Routing, Served};
 pub use crate::domains::chat::entities::{ApprovedTool, Chat, ChatParts};
 pub use crate::domains::chat::message::{
     Approval, CallDecision, Decision, DecisionScope, FinishReason, INTERRUPTED, Message,

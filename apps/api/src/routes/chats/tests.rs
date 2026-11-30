@@ -952,3 +952,234 @@ async fn deleting_a_chat_stops_its_live_run_first(pool: DbPool) {
         "the cancelled answer did not bring it back"
     );
 }
+
+/// A LiteLLM proxy: lists `mock-1`, and answers with LiteLLM's routing headers, another model
+/// name, cached tokens, and a cost in the usage.
+async fn litellm() -> MockServer {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/v1/models"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "object": "list",
+            "data": [{ "id": "mock-1", "object": "model", "created": 1, "owned_by": "test" }],
+        })))
+        .mount(&server)
+        .await;
+    let body = [
+        json!({ "model": "mock-1-served", "choices": [{ "index": 0, "delta": { "content": "Routed." } }] }),
+        json!({ "model": "mock-1-served", "choices": [{ "index": 0, "delta": {}, "finish_reason": "stop" }] }),
+        json!({
+            "model": "mock-1-served",
+            "choices": [],
+            "usage": {
+                "prompt_tokens": 30,
+                "completion_tokens": 2,
+                "prompt_tokens_details": { "cached_tokens": 24 },
+                "cost": 0.0025,
+            },
+        }),
+    ]
+    .iter()
+    .map(|event| format!("data: {event}\n\n"))
+    .chain(["data: [DONE]\n\n".to_owned()])
+    .collect::<String>();
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .insert_header("content-type", "text/event-stream")
+                .insert_header("x-litellm-call-id", "call-1")
+                .insert_header("x-litellm-model-id", "deployment-1")
+                .insert_header(
+                    "x-litellm-model-api-base",
+                    "https://upstream.example.com/v1",
+                )
+                .insert_header("x-litellm-model-group", "mock-1")
+                .insert_header("x-litellm-attempted-fallbacks", "1")
+                .insert_header("x-litellm-attempted-retries", "0")
+                .insert_header("x-litellm-overhead-duration-ms", "4.5")
+                .insert_header("x-litellm-response-duration-ms", "120.5")
+                .insert_header("x-litellm-response-cost", "0.002")
+                .insert_header("set-cookie", "proxy=secret")
+                .set_body_string(body),
+        )
+        .mount(&server)
+        .await;
+    server
+}
+
+/// The `x-litellm-tags` values of each completion request so far.
+async fn sent_tags(server: &MockServer) -> Vec<Option<String>> {
+    server
+        .received_requests()
+        .await
+        .expect("recording")
+        .iter()
+        .filter(|request| request.url.path() == "/v1/chat/completions")
+        .map(|request| {
+            request
+                .headers
+                .get("x-litellm-tags")
+                .map(|value| value.to_str().expect("ascii").to_owned())
+        })
+        .collect()
+}
+
+#[sqlx::test(migrations = false)]
+#[ignore = "requires Postgres: run `make check` with Postgres up"]
+async fn tags_reach_the_proxy_and_answers_keep_how_they_were_served(pool: DbPool) {
+    let server = litellm().await;
+    let app = live_app(pool).await;
+    let token = register(&app, "admin").await;
+    let model = connect(&app, &token, &server).await;
+    let providers = call(&app, &token, Method::GET, "/api/providers", None).await;
+    let provider = providers["items"][0]["id"]
+        .as_str()
+        .expect("an id")
+        .to_owned();
+    assert_eq!(providers["items"][0]["tags"], json!([]));
+
+    // A custom header cannot carry the tags.
+    let refused = send(
+        app.clone(),
+        request(
+            Method::PATCH,
+            &format!("/api/providers/{provider}"),
+            Some(&token),
+            Some(json!({ "headers": { "X-LiteLLM-Tags": "restricted" } })),
+        ),
+    )
+    .await;
+    assert_eq!(refused.status, StatusCode::BAD_REQUEST);
+    assert_eq!(refused.body["field"], "headers");
+    let refused = send(
+        app.clone(),
+        request(
+            Method::PATCH,
+            &format!("/api/providers/{provider}"),
+            Some(&token),
+            Some(json!({ "tags": ["two words"] })),
+        ),
+    )
+    .await;
+    assert_eq!(refused.status, StatusCode::BAD_REQUEST);
+    assert_eq!(refused.body["field"], "tags");
+    let tagged = call(
+        &app,
+        &token,
+        Method::PATCH,
+        &format!("/api/providers/{provider}"),
+        Some(json!({ "tags": ["team", "team", "restricted"] })),
+    )
+    .await;
+    assert_eq!(tagged["data"]["tags"], json!(["team", "restricted"]));
+
+    let chat = call(
+        &app,
+        &token,
+        Method::POST,
+        "/api/chats",
+        Some(json!({ "modelId": model })),
+    )
+    .await;
+    assert_eq!(chat["data"]["tags"], Value::Null, "the connection's");
+    let chat = chat["data"]["id"].as_str().expect("an id").to_owned();
+    let say = |text: &str| {
+        request(
+            Method::POST,
+            &format!("/api/chats/{chat}/messages"),
+            Some(&token),
+            Some(json!({ "text": text })),
+        )
+    };
+    let (status, _, body) = read(app.clone(), say("Route me")).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let finished = events(&body)
+        .into_iter()
+        .find(|event| event["type"] == "message.finished")
+        .expect("message.finished");
+    let details = &finished["details"];
+    assert_eq!(details["requestedModel"], "mock-1");
+    assert_eq!(details["servedModel"], "mock-1-served");
+    assert_eq!(details["apiBase"], server.uri(), "the origin only");
+    assert_eq!(details["tags"], json!(["team", "restricted"]));
+    assert_eq!(
+        details["cost"], 0.0025,
+        "the body's cost wins over the header's"
+    );
+    assert!(details["firstTokenMs"].is_u64(), "{details}");
+    assert!(details["totalMs"].is_u64(), "{details}");
+    assert_eq!(
+        details["litellm"],
+        json!({
+            "callId": "call-1",
+            "modelId": "deployment-1",
+            "modelApiBase": "https://upstream.example.com",
+            "modelGroup": "mock-1",
+            "attemptedFallbacks": 1,
+            "attemptedRetries": 0,
+            "fallbackReason": null,
+            "overheadMs": 4.5,
+            "durationMs": 120.5,
+        })
+    );
+    assert_eq!(finished["usage"]["cacheReadTokens"], 24);
+
+    let saved = call(
+        &app,
+        &token,
+        Method::GET,
+        &format!("/api/chats/{chat}/messages"),
+        None,
+    )
+    .await;
+    assert_eq!(
+        saved["items"][0]["details"],
+        Value::Null,
+        "user messages have none"
+    );
+    assert_eq!(&saved["items"][1]["details"], details, "saved as streamed");
+
+    // The chat's own tags replace the connection's; [] sends none; null takes them back.
+    for (tags, expected) in [
+        (json!(["restricted"]), json!(["restricted"])),
+        (json!([]), json!([])),
+        (Value::Null, Value::Null),
+    ] {
+        let updated = call(
+            &app,
+            &token,
+            Method::PATCH,
+            &format!("/api/chats/{chat}"),
+            Some(json!({ "tags": tags })),
+        )
+        .await;
+        assert_eq!(updated["data"]["tags"], expected);
+        let (status, _, body) = read(app.clone(), say("Again")).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+    assert_eq!(
+        sent_tags(&server).await,
+        [
+            Some("team,restricted".to_owned()),
+            Some("restricted".to_owned()),
+            None,
+            Some("team,restricted".to_owned()),
+        ]
+    );
+    let saved = call(
+        &app,
+        &token,
+        Method::GET,
+        &format!("/api/chats/{chat}/messages"),
+        None,
+    )
+    .await;
+    let answers: Vec<&Value> = saved["items"]
+        .as_array()
+        .expect("items")
+        .iter()
+        .filter(|message| message["role"] == "assistant")
+        .collect();
+    assert_eq!(answers[2]["details"]["tags"], Value::Null, "none sent");
+}

@@ -88,6 +88,26 @@ describe("stream events", () => {
           cacheReadTokens: null,
           cacheWriteTokens: null,
         },
+        details: {
+          requestedModel: "gpt-5",
+          servedModel: "gpt-5-2026-08-07",
+          apiBase: "https://llm.example.com",
+          tags: ["team:core", "restricted"],
+          firstTokenMs: 420,
+          totalMs: 2310,
+          cost: 0.00415,
+          litellm: {
+            callId: "7f3a9c2e",
+            modelId: "deployment-openai-eu",
+            modelApiBase: "https://api.openai.com",
+            modelGroup: "gpt-5",
+            attemptedFallbacks: 1,
+            attemptedRetries: 0,
+            fallbackReason: null,
+            overheadMs: 12.5,
+            durationMs: 2250.75,
+          },
+        },
       },
       {
         type: "error",
@@ -100,6 +120,10 @@ describe("stream events", () => {
     const events = run.map((event) => chatStreamEventSchema.parse(event));
     expect(events.map((event) => event.seq)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
     expect(events.at(-1)?.type).toBe("done");
+    const finished = events.find((event) => event.type === "message.finished");
+    expect(finished?.type === "message.finished" && finished.details?.litellm?.modelGroup).toBe(
+      "gpt-5"
+    );
   });
 
   test("reject events without seq or of an unknown type", () => {
@@ -166,6 +190,16 @@ describe("chats and messages", () => {
         },
       ],
       usage: null,
+      details: {
+        requestedModel: "gpt-5",
+        servedModel: null,
+        apiBase: null,
+        tags: null,
+        firstTokenMs: null,
+        totalMs: 140,
+        cost: null,
+        litellm: null,
+      },
       error: null,
       createdAt: AT,
       updatedAt: AT,
@@ -176,6 +210,7 @@ describe("chats and messages", () => {
       status: "complete",
       finishReason: null,
       modelId: null,
+      details: null,
       parts: [
         {
           type: "toolResult",

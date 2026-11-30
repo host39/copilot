@@ -19,24 +19,24 @@ use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, Utc};
 use copilot_contracts::{
-    Approval, ApprovalMode, ApprovedTool, AuthMode, BuiltinTool, CallDecision, Capabilities,
-    CapabilitiesResponse, Capability, CapabilityLock, CapabilityOverrides, Capacity, CapacityLevel,
-    ChatListQuery, ChatResponse, ChatStreamEvent, ChatSummaryResponse, CreateChatRequest,
-    CreateProjectRequest, CreateProviderRequest, CreateScheduleRequest, CreateToolServerRequest,
-    CreatedBy, Credentials, Decision, DecisionScope, DecisionsRequest, DetailsResponse,
-    DetectApiResponse, ErrorResponse, FileResponse, FinishReason, HealthResponse, KeyState,
-    ListResponse, MessagePartDto, MessageResponse, MessageStatus, ModelResponse, MoveFileRequest,
-    OAuthClientInput, OAuthConfirmRequest, OAuthStartRequest, OAuthStartResponse, OAuthStatus,
-    OnAsk, PageResponse, PartKind, Preset, ProjectDetailsResponse, ProjectListQuery,
-    ProjectResponse, ProviderApi, ProviderDetailsResponse, ProviderKind, ProviderResponse,
-    ProviderUsage, ReadyResponse, ReasoningLevel, RefreshResponse, Refusal, ResultContent, Role,
-    RunStatus, ScheduleListQuery, SchedulePreviewRequest, SchedulePreviewResponse,
-    ScheduleResponse, ScheduleRunResponse, SearchHitResponse, SearchQuery, SendMessageRequest,
-    ServerTool, SettingsResponse, SignInState, StdioInput, StdioPatch, StdioProgram, StreamQuery,
-    ToolChanges, ToolMode, ToolOverride, ToolServerResponse, ToolStatus, ToolTestResponse,
-    Transport, UpdateChatRequest, UpdateFileRequest, UpdateModelRequest, UpdateProjectRequest,
-    UpdateProviderRequest, UpdateScheduleRequest, UpdateSettingsRequest, UpdateToolServerRequest,
-    Usage, UserEvent,
+    AnswerDetails, Approval, ApprovalMode, ApprovedTool, AuthMode, BuiltinTool, CallDecision,
+    Capabilities, CapabilitiesResponse, Capability, CapabilityLock, CapabilityOverrides, Capacity,
+    CapacityLevel, ChatListQuery, ChatResponse, ChatStreamEvent, ChatSummaryResponse,
+    CreateChatRequest, CreateProjectRequest, CreateProviderRequest, CreateScheduleRequest,
+    CreateToolServerRequest, CreatedBy, Credentials, Decision, DecisionScope, DecisionsRequest,
+    DetailsResponse, DetectApiResponse, ErrorResponse, FileResponse, FinishReason, HealthResponse,
+    KeyState, ListResponse, LitellmRouting, MessagePartDto, MessageResponse, MessageStatus,
+    ModelResponse, MoveFileRequest, OAuthClientInput, OAuthConfirmRequest, OAuthStartRequest,
+    OAuthStartResponse, OAuthStatus, OnAsk, PageResponse, PartKind, Preset, ProjectDetailsResponse,
+    ProjectListQuery, ProjectResponse, ProviderApi, ProviderDetailsResponse, ProviderKind,
+    ProviderResponse, ProviderUsage, ReadyResponse, ReasoningLevel, RefreshResponse, Refusal,
+    ResultContent, Role, RunStatus, ScheduleListQuery, SchedulePreviewRequest,
+    SchedulePreviewResponse, ScheduleResponse, ScheduleRunResponse, SearchHitResponse, SearchQuery,
+    SendMessageRequest, ServerTool, SettingsResponse, SignInState, StdioInput, StdioPatch,
+    StdioProgram, StreamQuery, ToolChanges, ToolMode, ToolOverride, ToolServerResponse, ToolStatus,
+    ToolTestResponse, Transport, UpdateChatRequest, UpdateFileRequest, UpdateModelRequest,
+    UpdateProjectRequest, UpdateProviderRequest, UpdateScheduleRequest, UpdateSettingsRequest,
+    UpdateToolServerRequest, Usage, UserEvent,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -218,6 +218,7 @@ fn provider() -> ProviderResponse {
         key: KeyState::Set,
         header_names: Vec::new(),
         headers: KeyState::Missing,
+        tags: Vec::new(),
         created_at: at(0),
         updated_at: at(1),
     }
@@ -276,6 +277,7 @@ fn providers(fixtures: &mut Fixtures) {
             "CF-Access-Client-Secret".to_owned(),
         ],
         headers: KeyState::Set,
+        tags: vec!["team:core".to_owned(), "restricted".to_owned()],
         ..provider()
     };
     let detected = DetectApiResponse {
@@ -315,6 +317,7 @@ fn providers(fixtures: &mut Fixtures) {
                     ("CF-Access-Client-Id".to_owned(), "id.access".to_owned()),
                     ("CF-Access-Client-Secret".to_owned(), "sample".to_owned()),
                 ])),
+                tags: Some(vec!["restricted".to_owned()]),
             },
             CreateProviderRequest {
                 kind: ProviderKind::Anthropic,
@@ -324,6 +327,7 @@ fn providers(fixtures: &mut Fixtures) {
                 base_url: None,
                 api_key: None,
                 headers: None,
+                tags: None,
             },
         ],
     );
@@ -336,10 +340,12 @@ fn providers(fixtures: &mut Fixtures) {
                 base_url: Some("https://api.example.com/v1".to_owned()),
                 api_key: Some("sk-new".to_owned()),
                 headers: Some(BTreeMap::from([("X-Team".to_owned(), "core".to_owned())])),
+                tags: Some(vec!["team:core".to_owned(), "restricted".to_owned()]),
                 enabled: Some(false),
             },
             UpdateProviderRequest {
                 headers: Some(BTreeMap::new()),
+                tags: Some(Vec::new()),
                 ..UpdateProviderRequest::default()
             },
             UpdateProviderRequest::default(),
@@ -1122,6 +1128,30 @@ fn schedules(fixtures: &mut Fixtures) {
     fixtures.bodies("scheduleRun", &[DetailsResponse { data: run }]);
 }
 
+/// The details of an answer a LiteLLM proxy served, with every field set.
+fn details() -> AnswerDetails {
+    AnswerDetails {
+        requested_model: Some("gpt-5".to_owned()),
+        served_model: Some("gpt-5-2026-08-07".to_owned()),
+        api_base: Some("https://llm.example.com".to_owned()),
+        tags: Some(vec!["team:core".to_owned(), "restricted".to_owned()]),
+        first_token_ms: Some(420),
+        total_ms: Some(2_310),
+        cost: Some(0.004_15),
+        litellm: Some(LitellmRouting {
+            call_id: Some("7f3a9c2e-1b4d-4e5f-8a6b-0c1d2e3f4a5b".to_owned()),
+            model_id: Some("deployment-openai-eu".to_owned()),
+            model_api_base: Some("https://api.openai.com".to_owned()),
+            model_group: Some("gpt-5".to_owned()),
+            attempted_fallbacks: Some(1),
+            attempted_retries: Some(2),
+            fallback_reason: Some("rate limited".to_owned()),
+            overhead_ms: Some(12.5),
+            duration_ms: Some(2_250.75),
+        }),
+    }
+}
+
 fn usage() -> Usage {
     Usage {
         input_tokens: Some(1_200),
@@ -1200,6 +1230,7 @@ fn message() -> MessageResponse {
         model_id: Some(id(2)),
         parts: parts(),
         usage: Some(usage()),
+        details: Some(details()),
         error: None,
         created_at: at(11),
         updated_at: at(12),
@@ -1251,6 +1282,28 @@ fn messages(fixtures: &mut Fixtures) {
         ],
     );
     fixtures.types("Usage", &[usage(), Usage::default()]);
+    let direct = AnswerDetails {
+        served_model: Some("gpt-5-2026-08-07".to_owned()),
+        requested_model: Some("gpt-5".to_owned()),
+        api_base: Some("https://api.openai.com".to_owned()),
+        first_token_ms: Some(380),
+        total_ms: Some(1_900),
+        ..AnswerDetails::default()
+    };
+    fixtures.types(
+        "AnswerDetails",
+        &[details(), direct, AnswerDetails::default()],
+    );
+    fixtures.types(
+        "LitellmRouting",
+        &[
+            details().litellm.expect("set"),
+            LitellmRouting {
+                model_group: Some("gpt-5".to_owned()),
+                ..LitellmRouting::default()
+            },
+        ],
+    );
     fixtures.types(
         "ResultContent",
         &[
@@ -1270,6 +1323,7 @@ fn messages(fixtures: &mut Fixtures) {
             text: "What is the weather?".to_owned(),
         }],
         usage: None,
+        details: None,
         ..message()
     };
     let failed = MessageResponse {
@@ -1278,6 +1332,12 @@ fn messages(fixtures: &mut Fixtures) {
         finish_reason: Some(FinishReason::Error),
         parts: Vec::new(),
         usage: None,
+        details: Some(AnswerDetails {
+            requested_model: Some("gpt-5".to_owned()),
+            api_base: Some("https://llm.example.com".to_owned()),
+            total_ms: Some(140),
+            ..AnswerDetails::default()
+        }),
         error: Some("The provider rejected the API key.".to_owned()),
         ..message()
     };
@@ -1309,6 +1369,7 @@ fn chat() -> ChatResponse {
             server_id: id(6),
             name: "forecast".to_owned(),
         }],
+        tags: Some(vec!["restricted".to_owned()]),
         pinned: true,
         voice_replies: true,
         last_read_at: Some(at(13)),
@@ -1343,9 +1404,14 @@ fn chats(fixtures: &mut Fixtures) {
         builtin_tools: None,
         tool_overrides: Vec::new(),
         approved_tools: Vec::new(),
+        tags: None,
         pinned: false,
         voice_replies: false,
         last_read_at: None,
+        ..chat()
+    };
+    let untagged = ChatResponse {
+        tags: Some(Vec::new()),
         ..chat()
     };
     let standalone = ChatSummaryResponse {
@@ -1383,7 +1449,7 @@ fn chats(fixtures: &mut Fixtures) {
             name: "forecast".to_owned(),
         }],
     );
-    fixtures.types("ChatResponse", &[chat(), bare]);
+    fixtures.types("ChatResponse", &[chat(), bare, untagged]);
     fixtures.types("ChatSummaryResponse", &[summary(), standalone.clone()]);
     fixtures.types("SearchHitResponse", &[hit.clone(), title_hit.clone()]);
     fixtures.types(
@@ -1457,6 +1523,7 @@ fn requests(fixtures: &mut Fixtures) {
                     enabled: false,
                 }]),
                 voice_replies: Some(true),
+                tags: Some(vec!["restricted".to_owned()]),
             },
             CreateChatRequest::default(),
         ],
@@ -1474,12 +1541,18 @@ fn requests(fixtures: &mut Fixtures) {
                 tool_overrides: Some(Vec::new()),
                 pinned: Some(true),
                 voice_replies: Some(false),
+                tags: Some(Some(vec!["team:core".to_owned(), "restricted".to_owned()])),
             },
             UpdateChatRequest {
                 project_id: Some(None),
                 model_id: Some(None),
                 reasoning: Some(None),
                 builtin_tools: Some(None),
+                tags: Some(None),
+                ..UpdateChatRequest::default()
+            },
+            UpdateChatRequest {
+                tags: Some(Some(Vec::new())),
                 ..UpdateChatRequest::default()
             },
             UpdateChatRequest::default(),
@@ -1634,6 +1707,7 @@ fn stream(refusal: Refusal) -> Vec<ChatStreamEvent> {
             finish_reason: Some(FinishReason::ToolCalls),
             refusal: None,
             usage: Some(usage()),
+            details: Some(Box::new(details())),
         },
         ChatStreamEvent::MessageFinished {
             seq: 10,
@@ -1642,6 +1716,7 @@ fn stream(refusal: Refusal) -> Vec<ChatStreamEvent> {
             finish_reason: Some(FinishReason::Refusal),
             refusal: Some(refusal),
             usage: None,
+            details: None,
         },
         ChatStreamEvent::MessageFinished {
             seq: 11,
@@ -1650,6 +1725,7 @@ fn stream(refusal: Refusal) -> Vec<ChatStreamEvent> {
             finish_reason: None,
             refusal: None,
             usage: Some(Usage::default()),
+            details: Some(Box::default()),
         },
         ChatStreamEvent::Error {
             seq: 12,

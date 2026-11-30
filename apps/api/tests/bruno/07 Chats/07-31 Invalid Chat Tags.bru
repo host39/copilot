@@ -1,0 +1,35 @@
+meta {
+  name: 07-31 Invalid Chat Tags
+  type: http
+  seq: 32
+}
+
+patch {
+  url: {{baseUrl}}/api/chats/{{taggedChatId}}
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "tags": ["t0", "t1", "t2", "t3", "t4", "t5", "t6", "t7", "t8", "t9", "t10", "t11", "t12", "t13", "t14", "t15", "t16"]
+  }
+}
+
+assert {
+  res.status: eq 400
+  res.body.code: eq VALIDATION_ERROR
+  res.body.field: eq tags
+  res.body.error: eq "Enter at most 16 tags."
+}
+
+docs {
+  **Endpoint:** `PATCH /api/chats/{id}`
+
+  **This test verifies:** a chat takes at most 16 tags, with a readable message on the `tags`
+  field.
+}

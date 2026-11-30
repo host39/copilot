@@ -67,6 +67,7 @@ const provider: ProviderResponse = {
   key: "set",
   headerNames: [],
   headers: "missing",
+  tags: [],
   createdAt: AT,
   updatedAt: AT,
 };
@@ -628,6 +629,7 @@ describe("the provider screens", () => {
             name: "LiteLLM",
             baseUrl: "https://llm.example.com/v1",
             headers: "unreadable",
+            tags: [],
           },
         ],
       ],
@@ -646,6 +648,7 @@ describe("the provider screens", () => {
           api: "chat_completions",
           baseUrl: "https://llm.example.com/v1",
           headers: "set",
+          tags: [],
           headerNames: ["CF-Access-Client-Id", "CF-Access-Client-Secret"],
         },
       ],
