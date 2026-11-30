@@ -1,5 +1,5 @@
-// rustauth's account routes, mounted under `/api`. Bodies and statuses follow its spec; the schemas
-// come from `@rustauth/contracts` through `@copilot/contracts`.
+// rsauth's account routes, mounted under `/api`. Bodies and statuses follow its spec; the schemas
+// come from `@rsauth/contracts` through `@copilot/contracts`.
 
 import {
   type ChangePasswordRequest,

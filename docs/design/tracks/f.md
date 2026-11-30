@@ -28,7 +28,7 @@ Carried to later serial steps; none blocks Phase 3. P3.1a resolved the Track B a
 
 - Live checks with real keys (an Anthropic tool loop with thinking, a refusal, and cache reads; a Gemini tool loop over two turns) stay with the P3.4 owner checkpoint.
 - The security reviews that the agent-workflows risk table asks for after P2.A (tenant isolation, migrations, schedules) and P2.C (outbound requests, a protocol adapter) have not run; P6.1 lists them too.
-- Rustauth's DTOs are re-exported from `@rustauth/contracts` and are not part of these fixtures; lib-rustauth tests them.
+- Rsauth's DTOs are re-exported from `@rsauth/contracts` and are not part of these fixtures; rsauth tests them.
 - Cargo warns that `futures-core`, `mime_guess`, and `tokio-stream` are workspace dependencies no crate uses yet. `docs/research/dependencies.md` plans them (`tokio-stream` for the event streams of P3.1), so they stay.
 
 ## Blockers

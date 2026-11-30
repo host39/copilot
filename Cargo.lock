@@ -388,7 +388,7 @@ dependencies = [
  "hyper",
  "hyper-util",
  "rmcp",
- "rustauth",
+ "rsauth",
  "serde",
  "serde_json",
  "sha2",
@@ -451,7 +451,7 @@ dependencies = [
  "chrono",
  "copilot-core",
  "copilot-logger",
- "rustauth",
+ "rsauth",
  "serde",
  "serde_json",
  "sqlx",
@@ -1962,15 +1962,15 @@ dependencies = [
 ]
 
 [[package]]
-name = "rustauth"
+name = "rsauth"
 version = "0.1.0"
-source = "git+https://github.com/host39/lib-rustauth?rev=5b7c5c54e7e9dde853d0cf90df85638a4a9e15f9#5b7c5c54e7e9dde853d0cf90df85638a4a9e15f9"
+source = "git+https://github.com/host39/rsauth?rev=e3c9c5aa8935e67cd61f956f915fd8dd2f3d0a7f#e3c9c5aa8935e67cd61f956f915fd8dd2f3d0a7f"
 dependencies = [
- "rustauth-axum",
- "rustauth-contracts",
- "rustauth-core",
- "rustauth-crypto",
- "rustauth-postgres",
+ "rsauth-axum",
+ "rsauth-contracts",
+ "rsauth-core",
+ "rsauth-crypto",
+ "rsauth-postgres",
  "sqlx",
  "thiserror",
  "tracing",
@@ -1978,13 +1978,13 @@ dependencies = [
 ]
 
 [[package]]
-name = "rustauth-axum"
+name = "rsauth-axum"
 version = "0.1.0"
-source = "git+https://github.com/host39/lib-rustauth?rev=5b7c5c54e7e9dde853d0cf90df85638a4a9e15f9#5b7c5c54e7e9dde853d0cf90df85638a4a9e15f9"
+source = "git+https://github.com/host39/rsauth?rev=e3c9c5aa8935e67cd61f956f915fd8dd2f3d0a7f#e3c9c5aa8935e67cd61f956f915fd8dd2f3d0a7f"
 dependencies = [
  "axum",
- "rustauth-contracts",
- "rustauth-core",
+ "rsauth-contracts",
+ "rsauth-core",
  "serde",
  "serde_json",
  "tokio",
@@ -1996,9 +1996,9 @@ dependencies = [
 ]
 
 [[package]]
-name = "rustauth-contracts"
+name = "rsauth-contracts"
 version = "0.1.0"
-source = "git+https://github.com/host39/lib-rustauth?rev=5b7c5c54e7e9dde853d0cf90df85638a4a9e15f9#5b7c5c54e7e9dde853d0cf90df85638a4a9e15f9"
+source = "git+https://github.com/host39/rsauth?rev=e3c9c5aa8935e67cd61f956f915fd8dd2f3d0a7f#e3c9c5aa8935e67cd61f956f915fd8dd2f3d0a7f"
 dependencies = [
  "chrono",
  "serde",
@@ -2008,9 +2008,9 @@ dependencies = [
 ]
 
 [[package]]
-name = "rustauth-core"
+name = "rsauth-core"
 version = "0.1.0"
-source = "git+https://github.com/host39/lib-rustauth?rev=5b7c5c54e7e9dde853d0cf90df85638a4a9e15f9#5b7c5c54e7e9dde853d0cf90df85638a4a9e15f9"
+source = "git+https://github.com/host39/rsauth?rev=e3c9c5aa8935e67cd61f956f915fd8dd2f3d0a7f#e3c9c5aa8935e67cd61f956f915fd8dd2f3d0a7f"
 dependencies = [
  "async-trait",
  "chrono",
@@ -2020,27 +2020,27 @@ dependencies = [
 ]
 
 [[package]]
-name = "rustauth-crypto"
+name = "rsauth-crypto"
 version = "0.1.0"
-source = "git+https://github.com/host39/lib-rustauth?rev=5b7c5c54e7e9dde853d0cf90df85638a4a9e15f9#5b7c5c54e7e9dde853d0cf90df85638a4a9e15f9"
+source = "git+https://github.com/host39/rsauth?rev=e3c9c5aa8935e67cd61f956f915fd8dd2f3d0a7f#e3c9c5aa8935e67cd61f956f915fd8dd2f3d0a7f"
 dependencies = [
  "argon2",
  "async-trait",
  "base64 0.23.1",
  "getrandom 0.4.3",
- "rustauth-core",
+ "rsauth-core",
  "sha2",
  "tokio",
 ]
 
 [[package]]
-name = "rustauth-postgres"
+name = "rsauth-postgres"
 version = "0.1.0"
-source = "git+https://github.com/host39/lib-rustauth?rev=5b7c5c54e7e9dde853d0cf90df85638a4a9e15f9#5b7c5c54e7e9dde853d0cf90df85638a4a9e15f9"
+source = "git+https://github.com/host39/rsauth?rev=e3c9c5aa8935e67cd61f956f915fd8dd2f3d0a7f#e3c9c5aa8935e67cd61f956f915fd8dd2f3d0a7f"
 dependencies = [
  "async-trait",
  "chrono",
- "rustauth-core",
+ "rsauth-core",
  "sqlx",
  "tokio",
  "tracing",

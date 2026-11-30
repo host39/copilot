@@ -14,7 +14,7 @@ Values are trimmed, and a blank value counts as unset. Invalid or missing variab
 
 | Binary | Variables |
 | --- | --- |
-| `server` | [Server](#server), [Database](#database), and [Identity](#identity-lib-rustauth) |
+| `server` | [Server](#server), [Database](#database), and [Identity](#identity-rsauth) |
 | `migrate` | `ENVIRONMENT`, `LOG_LEVEL`, [Database](#database), and the [roles](#migrate-roles) |
 | `seed` | `ENVIRONMENT`, `LOG_LEVEL`, [Database](#database), and the [seed settings](#seed) |
 
@@ -53,7 +53,7 @@ Read by `server`, `migrate`, and `seed`. Each process opens at most 4 connection
 
 ### Migrate Roles
 
-Read by `migrate` only, after it applies the migrations (lib-rustauth's `auth` migrations first, then Copilot's).
+Read by `migrate` only, after it applies the migrations (rsauth's `auth` migrations first, then Copilot's).
 
 | Variable | Required | Default | Description |
 | --- | --- | --- | --- |
@@ -71,14 +71,14 @@ Read by `seed` only (`make seed`, development data).
 | `SEED_SKIP_IF_POPULATED` | No | none | `1` enables `SEED_SKIP_QUERY` |
 | `SEED_SKIP_QUERY` | No | none | SQL returning one boolean; `true` skips the seed |
 
-## Identity (lib-rustauth)
+## Identity (rsauth)
 
-lib-rustauth reads these itself (`AuthConfig::parse`); one startup error names every invalid one together with the server's. Numbers are whole numbers from 1.
+rsauth reads these itself (`AuthConfig::parse`); one startup error names every invalid one together with the server's. Numbers are whole numbers from 1.
 
 | Variable | Required | Default | Description |
 | --- | --- | --- | --- |
 | `AUTH_REGISTRATION_OPEN` | No | `false` (`true` in `.env.sample`) | `true` or `false` (any letter case): allow sign-ups after the first account. Closed, an administrator adds people in Settings, Users |
-| `AUTH_SETUP_TOKEN` | No | generated | The token the first registration needs (that account becomes the administrator): 16 or more characters without whitespace. Unset: the server generates one at each start and logs it (`rustauth.setup.token-issued`) while no account exists |
+| `AUTH_SETUP_TOKEN` | No | generated | The token the first registration needs (that account becomes the administrator): 16 or more characters without whitespace. Unset: the server generates one at each start and logs it (`rsauth.setup.token-issued`) while no account exists |
 | `AUTH_SESSION_TTL_DAYS` | No | `30` | Sliding session lifetime: a session unused this long ends. 1 to 3650 |
 | `AUTH_SESSION_MAX_DAYS` | No | `90` | Absolute session lifetime, 1 to 3650 and at least `AUTH_SESSION_TTL_DAYS` |
 | `AUTH_TRUSTED_PROXIES` | No | none | Comma-separated IPs or CIDRs (`10.0.0.0/8, ::1`) whose `X-Forwarded-For` is trusted for the client address. List what connects to the server on behalf of clients (your reverse proxy, or Docker's port proxy, see [Trusted Proxies](./self-hosting.md#trusted-proxies)); otherwise every client shares one address in the per-IP limits below |
@@ -90,9 +90,9 @@ lib-rustauth reads these itself (`AuthConfig::parse`); one startup error names e
 
 ## Authentication
 
-Authentication comes from lib-rustauth and has no bypass setting. Its routes live under `/api/auth/*` and `/api/admin/users*`, and its guard answers `401` on every other `/api` route without a valid `Authorization: Bearer <token>`. Public: `GET /api/auth/setup`, `POST /api/auth/register`, `POST /api/auth/login`, `/api/doc`, `/api/ui`, `/health`, `/health/ready`, the tool server sign-in's `GET /api/oauth/callback`, `GET /api/oauth/callback/{tag}`, and `GET /api/oauth/client` (with `PUBLIC_URL`), and the web bundle outside `/api`.
+Authentication comes from rsauth and has no bypass setting. Its routes live under `/api/auth/*` and `/api/admin/users*`, and its guard answers `401` on every other `/api` route without a valid `Authorization: Bearer <token>`. Public: `GET /api/auth/setup`, `POST /api/auth/register`, `POST /api/auth/login`, `/api/doc`, `/api/ui`, `/health`, `/health/ready`, the tool server sign-in's `GET /api/oauth/callback`, `GET /api/oauth/callback/{tag}`, and `GET /api/oauth/client` (with `PUBLIC_URL`), and the web bundle outside `/api`.
 
-The server starts only when lib-rustauth's `auth` migrations are applied (`migrate` runs them before Copilot's); otherwise it stops with `api.server.start.failed api.auth.start.failed: Auth schema is out of date: run migrations`. While no account exists, the first registration needs the setup token, and that account becomes the administrator.
+The server starts only when rsauth's `auth` migrations are applied (`migrate` runs them before Copilot's); otherwise it stops with `api.server.start.failed api.auth.start.failed: Auth schema is out of date: run migrations`. While no account exists, the first registration needs the setup token, and that account becomes the administrator.
 
 `make test-bruno` registers a run-unique account in the database it tests (the first one becomes the administrator of an empty database), so register your own account first, or create a throwaway database and run `DB_NAME=<name> make migrate test-bruno`. The server it starts gets `AUTH_REGISTRATION_OPEN=true` and a setup token unless the shell sets them.
 

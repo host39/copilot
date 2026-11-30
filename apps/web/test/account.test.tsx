@@ -46,7 +46,7 @@ afterEach(() => {
 });
 
 describe("the password form", () => {
-  test("needs the current password, rustauth's rules, and a matching repeat", () => {
+  test("needs the current password, rsauth's rules, and a matching repeat", () => {
     const parsed = passwordSchema.safeParse({ current: "", new: "short", confirm: "other" });
     expect(parsed.success).toBe(false);
     if (parsed.success) return;

@@ -2,7 +2,7 @@
 //! bodies for the rest of the request, and echo it on the response.
 //!
 //! A generated id is also written into the request's `X-Request-Id` header, because
-//! lib-rustauth's router and guard read the id from there for their error bodies and logs. Run
+//! rsauth's router and guard read the id from there for their error bodies and logs. Run
 //! this layer outside them.
 
 use axum::extract::Request;

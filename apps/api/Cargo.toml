@@ -33,7 +33,7 @@ futures-util = { workspace = true }
 hyper = { workspace = true, features = ["http1", "server"] }
 hyper-util = { workspace = true, features = ["http1", "server", "server-graceful", "service", "tokio"] }
 # Identity: the router, guard, and Postgres storage. Only `helpers/auth.rs` names it.
-rustauth = { workspace = true, features = ["axum", "postgres"] }
+rsauth = { workspace = true, features = ["axum", "postgres"] }
 # Query strings (`routes::path::Params`).
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -62,7 +62,7 @@ rmcp = { workspace = true, features = ["server", "transport-streamable-http-serv
 # Checks the hash of Swagger UI's inline script against its Content-Security-Policy.
 sha2 = { workspace = true }
 # The real router and guard on in-memory fakes, for route tests without Postgres.
-rustauth = { workspace = true, features = ["axum", "postgres", "testing"] }
+rsauth = { workspace = true, features = ["axum", "postgres", "testing"] }
 # `#[sqlx::test]` database tests (`make test-db`).
 sqlx = { workspace = true, features = ["macros", "migrate", "postgres", "runtime-tokio"] }
 # A model provider for the end-to-end turn test.

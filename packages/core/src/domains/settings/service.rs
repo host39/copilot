@@ -9,7 +9,7 @@ use crate::shared::actor::Actor;
 use crate::shared::errors::DomainResult;
 
 /// The caller's personal settings. Account, session, and user administration operations are
-/// lib-rustauth's `AuthService` and `AdminService`.
+/// rsauth's `AuthService` and `AdminService`.
 #[derive(Clone)]
 pub struct SettingsService {
     settings: Arc<dyn SettingsRepository>,
@@ -28,7 +28,7 @@ impl SettingsService {
     }
 
     /// Replaces the personal instructions (upsert). The first save creates the row, so
-    /// registration in lib-rustauth needs no hook into Copilot.
+    /// registration in rsauth needs no hook into Copilot.
     pub async fn update(&self, actor: &Actor, instructions: &str) -> DomainResult<UserSettings> {
         let now = self.clock.now();
         let current = self.settings.get(actor.user_id).await?;

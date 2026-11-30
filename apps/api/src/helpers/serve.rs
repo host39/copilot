@@ -20,7 +20,7 @@ use tower::ServiceExt;
 
 /// Serves `app` on `listener` until `shutdown` resolves, then stops accepting and waits for the
 /// open connections to finish. Each request carries the peer address as
-/// `ConnectInfo<SocketAddr>` (lib-rustauth's per-IP limits read it).
+/// `ConnectInfo<SocketAddr>` (rsauth's per-IP limits read it).
 pub async fn serve(
     listener: TcpListener,
     app: Router,

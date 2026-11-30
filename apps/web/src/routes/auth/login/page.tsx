@@ -13,7 +13,7 @@ import { landing } from "@web/routes/welcome/setup";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { z } from "zod";
 
-/** rustauth's login schema, with messages for empty fields. */
+/** rsauth's login schema, with messages for empty fields. */
 const schema = loginRequestSchema.extend({
   username: z.string().min(1, "Enter your username."),
   password: z.string().min(1, "Enter your password."),

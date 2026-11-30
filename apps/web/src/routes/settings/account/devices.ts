@@ -1,4 +1,4 @@
-// The Devices list of Settings, Account: rustauth's sessions, named after their browser and system.
+// The Devices list of Settings, Account: rsauth's sessions, named after their browser and system.
 
 import type { SessionResponse } from "@copilot/contracts";
 

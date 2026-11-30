@@ -1,4 +1,4 @@
-//! `/settings`: the caller's own settings. Account, password, and devices are rustauth's
+//! `/settings`: the caller's own settings. Account, password, and devices are rsauth's
 //! `/auth/*` routes.
 
 use serde::{Deserialize, Serialize};

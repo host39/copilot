@@ -68,7 +68,7 @@ describe("account states", () => {
 });
 
 describe("temporary passwords", () => {
-  test("are four groups of four unambiguous letters and digits that rustauth accepts", () => {
+  test("are four groups of four unambiguous letters and digits that rsauth accepts", () => {
     for (let round = 0; round < 50; round++) {
       const password = temporaryPassword();
       expect(password).toMatch(/^[a-hjkmnp-zA-HJKMNP-Z2-9]{4}(-[a-hjkmnp-zA-HJKMNP-Z2-9]{4}){3}$/);
@@ -107,7 +107,7 @@ describe("the account forms", () => {
     });
   });
 
-  test("the profile form keeps rustauth's rules", () => {
+  test("the profile form keeps rsauth's rules", () => {
     expect(parse(profileSchema(grace), { displayName: " ", role: "user" })).toEqual({
       errors: { displayName: "Display name is required." },
     });

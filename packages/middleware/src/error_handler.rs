@@ -15,7 +15,7 @@
 //! | `Internal` | 500 (generic message; details only in logs) |
 //! | `Upstream` | 502 |
 //!
-//! The bodies and headers match lib-rustauth's, so clients parse one error shape for both.
+//! The bodies and headers match rsauth's, so clients parse one error shape for both.
 
 use std::error::Error as _;
 

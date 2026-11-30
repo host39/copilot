@@ -7,7 +7,7 @@ use crate::types::{DbConfig, DbPool};
 const PING_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// Creates the connection pool. Connections open on first use, but the API still needs a
-/// reachable, migrated database to start (lib-rustauth checks its schema, and startup recovery
+/// reachable, migrated database to start (rsauth checks its schema, and startup recovery
 /// runs a query); `/health/ready` reports outages that happen after startup.
 pub fn create_pool(config: &DbConfig) -> DbPool {
     pool_options(config).connect_lazy_with(connect_options(config))

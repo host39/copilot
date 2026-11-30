@@ -1,4 +1,4 @@
-//! The scheduler end to end (`make test-db`): rustauth and Copilot on a throwaway Postgres
+//! The scheduler end to end (`make test-db`): rsauth and Copilot on a throwaway Postgres
 //! database, wiremock (or the scripted [`LlmServer`]) as the provider, and ticks at chosen
 //! instants instead of the clock.
 

@@ -2,17 +2,17 @@
 // of truth: `make contracts` regenerates the types in `ts/generated/`, and each schema below must
 // satisfy its generated type, so drift fails `make type-check`.
 //
-// Identity DTOs come from lib-rustauth. `@rustauth/contracts` is pinned to the same commit as the
-// `rustauth` crate (bump both together) and re-exported here, so `apps/web` imports only
+// Identity DTOs come from rsauth. `@rsauth/contracts` is pinned to the same commit as the
+// `rsauth` crate (bump both together) and re-exported here, so `apps/web` imports only
 // `@copilot/contracts`. Names defined in this file take precedence over the re-export: the shared
-// envelopes, `errorResponseSchema`, and `REQUEST_ID_HEADER` match rustauth's (see
+// envelopes, `errorResponseSchema`, and `REQUEST_ID_HEADER` match rsauth's (see
 // `test/auth.test.ts`).
 //
 // Response schemas mirror what the server sends (every field, `null` for a missing value).
 // Request schemas accept what the server accepts; the server stays the authority on rules and
 // answers `400 VALIDATION_ERROR` with the failing `field`.
 
-export * from "@rustauth/contracts";
+export * from "@rsauth/contracts";
 
 import type { Approval } from "@contracts/generated/Approval";
 import type { ApprovalMode } from "@contracts/generated/ApprovalMode";

@@ -1,8 +1,8 @@
-//! Rows for the schema tests: users in lib-rustauth's `auth.users`, and one of every Copilot row
+//! Rows for the schema tests: users in rsauth's `auth.users`, and one of every Copilot row
 //! for a user.
 //!
 //! Copilot code never writes to the `auth` schema; these fixtures do, because the tests need
-//! accounts without lib-rustauth's services. They write only the columns `auth.users` requires.
+//! accounts without rsauth's services. They write only the columns `auth.users` requires.
 
 use copilot_database::DbPool;
 use copilot_database::operations::migrate;
@@ -37,7 +37,7 @@ pub const TABLES: &[&str] = &[
     "user_settings",
 ];
 
-/// Applies lib-rustauth's migrations, then Copilot's, like `make migrate`.
+/// Applies rsauth's migrations, then Copilot's, like `make migrate`.
 pub async fn migrated(pool: &DbPool) {
     migrate::run(pool).await.expect("migrations apply");
 }

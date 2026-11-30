@@ -2,7 +2,7 @@
 //!
 //! Every entity id is a UUID wrapped in its own type, so a `ChatId` can never be passed where a
 //! `ProjectId` is expected. Copilot generates ids in Rust as time-ordered UUID v7
-//! (`ProjectId::generate()`). `UserId` is the exception: it wraps the id of a lib-rustauth user,
+//! (`ProjectId::generate()`). `UserId` is the exception: it wraps the id of a rsauth user,
 //! and Copilot never creates one.
 
 use std::fmt;
@@ -70,7 +70,7 @@ macro_rules! generated_id {
 }
 
 typed_id!(
-    /// The id of a lib-rustauth user (`auth.users.id`).
+    /// The id of a rsauth user (`auth.users.id`).
     UserId
 );
 generated_id!(
@@ -131,7 +131,7 @@ mod tests {
     }
 
     #[test]
-    fn wraps_a_rustauth_user_id() {
+    fn wraps_a_rsauth_user_id() {
         let raw = Uuid::now_v7();
         let user = UserId::new(raw);
         assert_eq!(Uuid::from(user), raw);

@@ -51,7 +51,7 @@ pub(crate) struct Tables {
     pub(crate) users: HashMap<UserId, Owner>,
 }
 
-/// A lib-rustauth user as `ScheduleRepository::due` sees it.
+/// A rsauth user as `ScheduleRepository::due` sees it.
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Owner {
     pub(crate) is_admin: bool,
@@ -67,7 +67,7 @@ impl MemoryStore {
         }
     }
 
-    /// Records a lib-rustauth user's role for `ScheduleRepository::due`. Owners never added count
+    /// Records a rsauth user's role for `ScheduleRepository::due`. Owners never added count
     /// as active plain users.
     pub fn add_user(&self, actor: &Actor) {
         self.tables().users.insert(

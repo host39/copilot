@@ -41,7 +41,7 @@
 //!   `mcp.http.failed`. Never echo a response body, an address, or a credential, and never log
 //!   tool arguments or results.
 //! - No rmcp types leave this crate, so an rmcp major bump touches only this crate.
-//! - No `axum`, `sqlx`, `utoipa`, contracts, database, middleware, other adapter, or rustauth
+//! - No `axum`, `sqlx`, `utoipa`, contracts, database, middleware, other adapter, or rsauth
 //!   crates (`make boundaries`).
 
 mod connection;

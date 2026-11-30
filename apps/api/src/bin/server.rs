@@ -64,7 +64,7 @@ async fn serve(context: ApiContext) -> Result<(), BoxError> {
             drain(&runs).await;
         }
     });
-    // The peer address feeds lib-rustauth's per-IP limits and `AUTH_TRUSTED_PROXIES`.
+    // The peer address feeds rsauth's per-IP limits and `AUTH_TRUSTED_PROXIES`.
     let header_timeout = Duration::from_secs(HEADER_READ_TIMEOUT_SECS);
     run(
         listener,

@@ -14,7 +14,7 @@ Each track edits only the paths it owns. Everything in the frozen row changes on
 | D: Web | `apps/web/src/routes/**`, `apps/web/src/components/**`, `apps/web/src/api/routes/**` |
 | Frozen for all tracks | Root `Cargo.toml` and `Cargo.lock`, `packages/core/**`, `packages/contracts/**`, `apps/api/src/{lib.rs,config/**,helpers/auth.rs,helpers/bootstrap.rs,routes/mod.rs}`, `packages/middleware/**`, `docs/env.md`, `apps/api/.env.sample`, `apps/web/src/{api/client.ts,api/endpoints.ts,config.ts,routes/index.tsx,routes/path.tsx}`, `apps/web/rsbuild.config.ts`, `pnpm-lock.yaml`, `.github/workflows/**` |
 
-The rustauth pin (in the root `Cargo.toml`, `Cargo.lock`, and `pnpm-lock.yaml`) is frozen with them. A track that needs a change in lib-rustauth files an interface-change request; the change lands in lib-rustauth first, then as a pin bump on the base branch.
+The rsauth pin (in the root `Cargo.toml`, `Cargo.lock`, and `pnpm-lock.yaml`) is frozen with them. A track that needs a change in rsauth files an interface-change request; the change lands in rsauth first, then as a pin bump on the base branch.
 
 When generated contract files conflict, rerun `make contracts`; never merge them by hand.
 

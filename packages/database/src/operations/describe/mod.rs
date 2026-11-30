@@ -1,7 +1,7 @@
 //! Registry of application tables and what the `readonly` role may read from them.
 //!
 //! `migrate` revokes `SELECT` on every table, then grants it back only for tables listed here, and
-//! never on lib-rustauth's `auth` schema. A table that is not listed stays unreadable, so register
+//! never on rsauth's `auth` schema. A table that is not listed stays unreadable, so register
 //! a new table here only when nothing in it is private.
 
 /// A column the readonly role must not read, with the reason (for example a secret or token).

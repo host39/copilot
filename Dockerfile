@@ -55,6 +55,6 @@ ENV HOST=0.0.0.0 \
     MALLOC_MMAP_THRESHOLD_=1048576
 EXPOSE 3000
 
-# `migrate` (rustauth's `auth` migrations, then Copilot's) runs once before `server`; the compose
+# `migrate` (rsauth's `auth` migrations, then Copilot's) runs once before `server`; the compose
 # file's `migrate` service does that on every `docker compose up`.
 CMD ["server"]

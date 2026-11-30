@@ -1,10 +1,10 @@
 # Copilot Product and Architecture Design
 
-Status: draft v2.1 (2026-11-26). v2 was revised after a six-lens review (UX, architecture, security, protocols, footprint, delivery); v2.1 moves identity to lib-rustauth. This is the working spec for the first release; [ADR-005](../adr/005-copilot-architecture.md) records the key decisions. Treat it as a draft: every provider limit or library behavior marked **verify** must be confirmed with a live request or a test before code depends on it.
+Status: draft v2.1 (2026-11-26). v2 was revised after a six-lens review (UX, architecture, security, protocols, footprint, delivery); v2.1 moves identity to rsauth. This is the working spec for the first release; [ADR-005](../adr/005-copilot-architecture.md) records the key decisions. Treat it as a draft: every provider limit or library behavior marked **verify** must be confirmed with a live request or a test before code depends on it.
 
 ## Goal
 
-A lightweight, self-hosted chat client for any model provider. The backend stores chats, projects, files, tool server settings, schedules, and personal settings; accounts, sign-in, and roles come from the shared lib-rustauth library (see [Identity (lib-rustauth)](#identity-lib-rustauth)). It **forwards** every model request to a provider and never runs a model itself.
+A lightweight, self-hosted chat client for any model provider. The backend stores chats, projects, files, tool server settings, schedules, and personal settings; accounts, sign-in, and roles come from the shared rsauth library (see [Identity (rsauth)](#identity-rsauth)). It **forwards** every model request to a provider and never runs a model itself.
 
 ### Hard Constraints
 
@@ -45,13 +45,13 @@ The owner asked for five capabilities. The design maps them to four concepts: **
 | Run a prompt at a set time | **Schedule** (in a project, or standalone) |
 | Call external systems | **Tool server** (MCP), enabled per project or per chat |
 
-Terminology: a chat is what the owner calls a session. In code and in this spec, "session" means a login (a rustauth session) only. Tool approval modes are written `auto` and `ask` everywhere.
+Terminology: a chat is what the owner calls a session. In code and in this spec, "session" means a login (a rsauth session) only. Tool approval modes are written `auto` and `ask` everywhere.
 
 ### Projects Replace Agents
 
 A project is a reusable context: **name, icon, instructions (system prompt), files, default model, reasoning level, enabled tools, and schedules.** Every chat in a project inherits all of them at each turn. A prompt-only "agent" is a project with no files. One concept instead of two, matching ChatGPT and Claude projects.
 
-- **Personal instructions** (Settings, Account) apply to every chat of the user. They are stored in Copilot's `user_settings`, not in rustauth.
+- **Personal instructions** (Settings, Account) apply to every chat of the user. They are stored in Copilot's `user_settings`, not in rsauth.
 - **Project instructions** are the project's system prompt.
 - **Chat instructions** are appended after the project's. Standalone chats use them as their system prompt.
 - **Save as project** is offered on standalone chats. One action creates a project from the chat: name = chat title, instructions = chat instructions, default model = chat model, reasoning = chat reasoning, tools = the chat's enabled tool servers and built-in tools. The chat's attachments (the files its user messages sent) **move** into the project as project files (no copy, no re-upload); spoken replies, tool result images, and unsent uploads stay with the chat, the chat moves into the project, and its chat instructions and tool overrides are cleared so nothing is sent twice. It is one transaction, and it moves the chat only while the chat is still standalone: of two saves at once (a double-click, a retry), one creates the project and the other gets `CHAT_IN_PROJECT`.
@@ -94,14 +94,14 @@ A list of schedules with name, target (project or standalone), a plain-language 
 
 | Section | Contents |
 | --- | --- |
-| Account | Display name, change password, and Devices (user agent, last used, Sign out per device, Sign out other devices) through rustauth's routes; personal instructions through `/api/settings` |
+| Account | Display name, change password, and Devices (user agent, last used, Sign out per device, Sign out other devices) through rsauth's routes; personal instructions through `/api/settings` |
 | Providers | Connections, test, refresh, models with enable toggles, capability overrides, context window and max output tokens |
 | Tool servers | Servers, test, the tool list with per-tool mode, review of changed tools |
-| Users (admins only) | rustauth's admin routes: create with a temporary password, reset password, disable, change role (`administrator`, `manager`, `user`), delete |
+| Users (admins only) | rsauth's admin routes: create with a temporary password, reset password, disable, change role (`administrator`, `manager`, `user`), delete |
 
 #### First Run
 
-After the first account registers with the setup token (rustauth makes it the administrator), a three-step setup: (1) pick a preset and paste a key, or enter an Ollama URL; (2) Test; (3) models are enabled automatically when the provider lists 20 or fewer, otherwise the user picks with search. Then a new chat opens with that model. A model picker with no models shows "Add a provider", linking to this setup. Every later user sees the same setup on first sign-in.
+After the first account registers with the setup token (rsauth makes it the administrator), a three-step setup: (1) pick a preset and paste a key, or enter an Ollama URL; (2) Test; (3) models are enabled automatically when the provider lists 20 or fewer, otherwise the user picks with search. Then a new chat opens with that model. A model picker with no models shows "Add a provider", linking to this setup. Every later user sees the same setup on first sign-in.
 
 #### Platform Behavior
 
@@ -202,7 +202,7 @@ flowchart LR
   API --> Providers["copilot-providers (LLM adapters)"]
   API --> Mcp["copilot-mcp (MCP client)"]
   API --> Security["copilot-security (crypto, outbound client)"]
-  API --> Auth["rustauth (lib-rustauth: accounts, sessions, roles)"]
+  API --> Auth["rsauth (rsauth: accounts, sessions, roles)"]
   Providers -->|HTTPS| LLM[("OpenAI-compatible / Anthropic")]
   Mcp -->|HTTPS| Tools[("MCP servers")]
 ```
@@ -212,29 +212,29 @@ flowchart LR
 | Crate | Role | Implements |
 | --- | --- | --- |
 | `copilot-core` | Entities, value objects, services, ports, the conversation engine, the cron rule, the outbound address policy and client choice (`Outbound`, `Blocked`), the response size caps | none |
-| `copilot-database` | sqlx repositories, versioned JSON records, file bytes in `file_contents`, `migrate` (rustauth's migrations, then Copilot's) and `seed` binaries | repository ports |
+| `copilot-database` | sqlx repositories, versioned JSON records, file bytes in `file_contents`, `migrate` (rsauth's migrations, then Copilot's) and `seed` binaries | repository ports |
 | `copilot-providers` | OpenAI-compatible (Chat Completions and Responses) and Anthropic wire protocols over reqwest with SSE parsing | `LlmGateway` |
 | `copilot-mcp` | MCP client over Streamable HTTP (rmcp), and the OAuth requests of a tool server sign-in | `ToolHost`, `ToolAuth` |
 | `copilot-security` | AES-256-GCM sealing, the hardened outbound `reqwest::Client` builder (a DNS resolver and a peer check that apply the core address policy) | `SecretCipher` |
-| `copilot-contracts` | DTOs, `ChatStreamEvent`, `UserEvent`, Zod schemas (re-exports rustauth's for the web app) | none |
+| `copilot-contracts` | DTOs, `ChatStreamEvent`, `UserEvent`, Zod schemas (re-exports rsauth's for the web app) | none |
 | `copilot-middleware` | CORS (dev), errors, request id, request logger | none |
 | `copilot-logger` | tracing subscriber setup | none |
-| `apps/api` | Composition root (including rustauth, named only in `helpers/auth.rs`), routes, SSE serialization, `RunRegistry`, scheduler loop, SPA serving | none |
-| `rustauth` (lib-rustauth, git dependency) | Accounts, password hashing, sessions, roles, user administration, login throttling, setup token; its router, guard, and `auth` schema migrations | its own ports |
+| `apps/api` | Composition root (including rsauth, named only in `helpers/auth.rs`), routes, SSE serialization, `RunRegistry`, scheduler loop, SPA serving | none |
+| `rsauth` (rsauth, git dependency) | Accounts, password hashing, sessions, roles, user administration, login throttling, setup token; its router, guard, and `auth` schema migrations | its own ports |
 
-**Dependencies.** Versions and features come from `docs/research/dependencies.md`: `reqwest` 0.13 with `rustls-no-provider` and the ring provider installed once by `copilot-security` before the first client is built (sqlx already uses ring), `sse-stream` for SSE parsing, `croner` on `jiff` for schedules, `aes-gcm`, `rmcp` 3.12 with `client` and `transport-streamable-http-client-reqwest` only. `copilot-security` also uses `hyper-util` and `http` (the peer address of each connection), `tower` (the connector layer), and `zeroize` (the decoded `SECRET_KEY`), all already in the tree through reqwest and rustls; its tests also use `rcgen` and `tokio-rustls` (dev only) for a local HTTPS server. `argon2` and the session token code come with rustauth, which uses the template's versions of the shared crates, so the workspace keeps one copy of each. `copilot-core` may depend on these pure libraries: `uuid`, `chrono`, `jiff`, `croner`, `url`, `sha2`, `bytes`, `serde_json`, `thiserror`, `async-trait`, `futures-util` (`default-features = false`, `std`), `miniz_oxide`, `idna_adapter` (pinned to 1.1, the unicode-rs IDNA back end of `url`), and `tokio-util` (`default-features = false`, for `sync::CancellationToken`; it brings in only tokio `sync`). `apps/web` may depend on `@tauri-apps/api`, `@tauri-apps/plugin-http`, `react-markdown`, `remark-gfm`, and `@tanstack/react-query` (recorded in ADR-005).
+**Dependencies.** Versions and features come from `docs/research/dependencies.md`: `reqwest` 0.13 with `rustls-no-provider` and the ring provider installed once by `copilot-security` before the first client is built (sqlx already uses ring), `sse-stream` for SSE parsing, `croner` on `jiff` for schedules, `aes-gcm`, `rmcp` 3.12 with `client` and `transport-streamable-http-client-reqwest` only. `copilot-security` also uses `hyper-util` and `http` (the peer address of each connection), `tower` (the connector layer), and `zeroize` (the decoded `SECRET_KEY`), all already in the tree through reqwest and rustls; its tests also use `rcgen` and `tokio-rustls` (dev only) for a local HTTPS server. `argon2` and the session token code come with rsauth, which uses the template's versions of the shared crates, so the workspace keeps one copy of each. `copilot-core` may depend on these pure libraries: `uuid`, `chrono`, `jiff`, `croner`, `url`, `sha2`, `bytes`, `serde_json`, `thiserror`, `async-trait`, `futures-util` (`default-features = false`, `std`), `miniz_oxide`, `idna_adapter` (pinned to 1.1, the unicode-rs IDNA back end of `url`), and `tokio-util` (`default-features = false`, for `sync::CancellationToken`; it brings in only tokio `sync`). `apps/web` may depend on `@tauri-apps/api`, `@tauri-apps/plugin-http`, `react-markdown`, `remark-gfm`, and `@tanstack/react-query` (recorded in ADR-005).
 
 ### Boundary Rules
 
 `boundaries.config.mjs` gains these rules in the commit that scaffolds the crates (the script fails on a rule that names a crate that does not exist):
 
-1. `core-no-infrastructure` adds `copilot-providers`, `copilot-mcp`, `copilot-security`, `tokio`, `reqwest`, `rmcp`, `sse-stream`, `aes-gcm`, `argon2`, and the rustauth crates (`rustauth`, `rustauth-core`, `rustauth-crypto`, `rustauth-postgres`, `rustauth-contracts`, `rustauth-axum`), and drops `lambda_http`.
-2. One rule per adapter (`copilot-providers`, `copilot-mcp`, `copilot-security`) forbids `copilot-api`, `copilot-database`, `copilot-contracts`, `copilot-middleware`, the other two adapters, the rustauth crates, `axum`, `sqlx`, and `utoipa`.
-3. `contracts-no-infrastructure` adds `copilot-core`, the three adapters, and the rustauth crates.
-4. `middleware-no-database` and `database-no-apps` add the three adapters. `middleware-no-database` also forbids every rustauth crate; `database-no-apps` forbids every rustauth crate except the `rustauth` facade, which runs the `auth` migrations.
-5. `database-rustauth-migrate-only` (a `limited` rule: default features off, no features beyond the list) lets `copilot-database` use the facade with the `migrate` feature only, so the database crate pulls in no HTTP, OpenAPI, or hashing crates.
+1. `core-no-infrastructure` adds `copilot-providers`, `copilot-mcp`, `copilot-security`, `tokio`, `reqwest`, `rmcp`, `sse-stream`, `aes-gcm`, `argon2`, and the rsauth crates (`rsauth`, `rsauth-core`, `rsauth-crypto`, `rsauth-postgres`, `rsauth-contracts`, `rsauth-axum`), and drops `lambda_http`.
+2. One rule per adapter (`copilot-providers`, `copilot-mcp`, `copilot-security`) forbids `copilot-api`, `copilot-database`, `copilot-contracts`, `copilot-middleware`, the other two adapters, the rsauth crates, `axum`, `sqlx`, and `utoipa`.
+3. `contracts-no-infrastructure` adds `copilot-core`, the three adapters, and the rsauth crates.
+4. `middleware-no-database` and `database-no-apps` add the three adapters. `middleware-no-database` also forbids every rsauth crate; `database-no-apps` forbids every rsauth crate except the `rsauth` facade, which runs the `auth` migrations.
+5. `database-rsauth-migrate-only` (a `limited` rule: default features off, no features beyond the list) lets `copilot-database` use the facade with the `migrate` feature only, so the database crate pulls in no HTTP, OpenAPI, or hashing crates.
 
-Only `apps/api` and `copilot-database` depend on lib-rustauth, both through the `rustauth` facade (lib-rustauth's inner crates may change in any release).
+Only `apps/api` and `copilot-database` depend on rsauth, both through the `rsauth` facade (rsauth's inner crates may change in any release).
 
 The pure address policy (`net::is_allowed(ip, scope)`, std only) lives in core, with what the adapters need around it: `Outbound<T>` (the three clients; `pick(url, scope)` chooses one and checks IP-literal hosts), `Blocked` (the refusal, found in an error's source chain with `Blocked::find`), and the response caps (`read_capped`, `cap_events`). The reqwest DNS resolver and peer check that call the policy live in `copilot-security`. The composition root builds one `Outbound<reqwest::Client>` per adapter with `copilot_security::clients(Purpose::Providers)` and `clients(Purpose::Tools)` and injects it into the provider and MCP adapter constructors; adapters never build their own client and never depend on `copilot-security`.
 
@@ -242,10 +242,10 @@ The pure address policy (`net::is_allowed(ip, scope)`, std only) lives in core, 
 
 - **Image:** a multi-stage `Dockerfile` at the repository root (web build with Node and pnpm plus `.gz` and `.br` copies of the bundle, Rust build with the `dist` profile: fat LTO, one codegen unit, no symbols; a distroless `cc-debian12` runtime as its `nonroot` user, with `MALLOC_MMAP_THRESHOLD_` so large buffers go back to the system) holds `server`, `migrate`, and the web bundle at `/app/web` (`WEB_DIR=/app/web`). CI builds it and starts the compose stack when its inputs change (`.github/workflows/image.yml`), runs `migrate` a second time to show it changes nothing, and backs up and restores the stack as the self-hosting guide says; on a `v*` tag it pushes the image it tested to `ghcr.io/host39/copilot` as `<version>`, `<major>.<minor>`, and `latest`, and an install sets `COPILOT_IMAGE` to it instead of building.
 - **Routing:** every API route, including OpenAPI (`/api/doc`) and Swagger UI (`/api/ui`), lives under `/api`. `/health` and `/health/ready` stay at the root for probes. With `WEB_DIR` set (startup fails unless it holds `index.html`), the server serves the bundle with tower-http `ServeDir` and falls back to `index.html` for any other `GET` or `HEAD`, so React Router paths survive a reload; `/api` paths and other methods keep the JSON `404`. Bundle responses carry the web CSP (see [Rendering Untrusted Output](#rendering-untrusted-output)) and `X-Content-Type-Options: nosniff`, and HTML gets `Cache-Control: no-cache` so a deploy's new asset names load at once. Without `WEB_DIR`, `/` is a JSON `404` (the template's API info route is gone). The web client uses relative `/api` URLs; the dev server proxies `/api` to the API on port 3000, so CORS is not needed in development either.
-- **Compose:** `deploy/compose.yml` has three services: `postgres` (one named volume, reachable only on the compose network), `migrate` (same image, `command: migrate`, runs once as the database owner; applies rustauth's `auth` migrations, then Copilot's, then creates or updates the server's role `copilot_server` with `DB_SERVER_PASSWORD`), and `copilot` (`depends_on: migrate: condition: service_completed_successfully`), which connects as `copilot_server`: rows of every table in `public` and `auth`, read-only migration histories, no superuser, `CREATE`, or role rights, so a compromised server cannot run DDL or `COPY ... TO PROGRAM`. The compose network has a fixed subnet (`COPILOT_SUBNET`, default `172.31.239.0/24`) so that `AUTH_TRUSTED_PROXIES` can default to its gateway: Docker's port proxy connects every request through the loopback-only published port from that gateway, and a host reverse proxy's `X-Forwarded-For` then reaches rustauth's per-IP limits. It sets `ENVIRONMENT=production`, `DB_SSL=false`, and leaves `DB_READONLY_*` unset. Install and upgrade are one `docker compose up -d`, which keeps ADR-002's rule against migrating inside the API.
+- **Compose:** `deploy/compose.yml` has three services: `postgres` (one named volume, reachable only on the compose network), `migrate` (same image, `command: migrate`, runs once as the database owner; applies rsauth's `auth` migrations, then Copilot's, then creates or updates the server's role `copilot_server` with `DB_SERVER_PASSWORD`), and `copilot` (`depends_on: migrate: condition: service_completed_successfully`), which connects as `copilot_server`: rows of every table in `public` and `auth`, read-only migration histories, no superuser, `CREATE`, or role rights, so a compromised server cannot run DDL or `COPY ... TO PROGRAM`. The compose network has a fixed subnet (`COPILOT_SUBNET`, default `172.31.239.0/24`) so that `AUTH_TRUSTED_PROXIES` can default to its gateway: Docker's port proxy connects every request through the loopback-only published port from that gateway, and a host reverse proxy's `X-Forwarded-For` then reaches rsauth's per-IP limits. It sets `ENVIRONMENT=production`, `DB_SSL=false`, and leaves `DB_READONLY_*` unset. Install and upgrade are one `docker compose up -d`, which keeps ADR-002's rule against migrating inside the API.
 - **Operator supplies:** `SECRET_KEY` (`openssl rand -base64 32`), `DB_PASSWORD` (the owner's, for `migrate` only), `DB_SERVER_PASSWORD`, one volume. `DB_SSL=true` and `DB_SSL_ROOT_CERT` are for an external managed Postgres.
 - **Reverse proxy:** TLS terminates at a reverse proxy (recommended for any non-loopback use). SSE responses send `Cache-Control: no-cache` and `X-Accel-Buffering: no`; the docs show the one proxy setting streaming needs (for nginx, `proxy_buffering off`).
-- **First start:** rustauth logs a setup token once (`rustauth.setup.token-issued`), or the operator sets `AUTH_SETUP_TOKEN`; the first registration needs it.
+- **First start:** rsauth logs a setup token once (`rsauth.setup.token-issued`), or the operator sets `AUTH_SETUP_TOKEN`; the first registration needs it.
 - **Backups:** one `pg_dump` covers everything, because file bytes live in Postgres. `deploy/backup.sh` writes a checked dump and keeps `BACKUP_KEEP_DAYS` (14) days of them, for cron or a systemd timer.
 - **Upgrades:** releases are tags `vMAJOR.MINOR.PATCH` with notes and upgrade notes in `CHANGELOG.md`; CI upgrades a database written by the previous tag with the current `migrate` and uses it through the current server (`scripts/check-upgrade.sh`).
 
@@ -256,27 +256,27 @@ The pure address policy (`net::is_allowed(ip, scope)`, std only) lives in core, 
 - `ApiContext::close` finishes the same drain (its times count from the signal) before closing the pool. The compose file gives the container `stop_grace_period: 20s`, above the 15 seconds the two waits may take.
 - Before serving, `ApiContext::create` calls `ChatService::recover()`, which marks `streaming` messages as `error` ("Interrupted by a server restart."), and so does a `complete` answer with tool calls that ends its chat (the process stopped while the calls ran, before their `tool` message was written), without moving their chats (nothing turns unread). Messages in `awaiting_approval` stay valid. Every `tool_call` without a result gets a synthesized result before the chat's next model request (see [Ending a Turn](#ending-a-turn)), and Retry answers an interrupted answer again.
 
-## Identity (lib-rustauth)
+## Identity (rsauth)
 
-Copilot does not build accounts, passwords, sessions, roles, user administration, login throttling, or the setup token. They come from lib-rustauth (`host39/lib-rustauth`, spec in its `docs/design/rustauth.md`), the owner's shared authentication library, so every app gets security fixes and, later, SSO, passkeys, and two-factor sign-in in one place ([ADR-005](../adr/005-copilot-architecture.md#identity-comes-from-lib-rustauth)).
+Copilot does not build accounts, passwords, sessions, roles, user administration, login throttling, or the setup token. They come from rsauth (`host39/rsauth`, spec in its `docs/design/rsauth.md`), the owner's shared authentication library, so every app gets security fixes and, later, SSO, passkeys, and two-factor sign-in in one place ([ADR-005](../adr/005-copilot-architecture.md#identity-comes-from-rsauth)).
 
-- **Dependency:** pinned by Cargo git `rev` until lib-rustauth tags `v0.1.0`, then by `tag` (see the roadmap's Track R). `apps/api` uses the `rustauth` facade with the `postgres` and `axum` features; `copilot-database` uses the facade with the `migrate` feature only, for the `auth` migrations. Neither names lib-rustauth's inner crates. `copilot-core` never depends on a rustauth crate ([Boundary Rules](#boundary-rules)).
-- **Routes:** the composition root builds `RustAuth::builder().pool(pool).config(AuthConfig::parse(&env)?).build()?` and merges `auth.router()` under `/api`, so its routes and schemas join Copilot's OpenAPI document: `/api/auth/*` (setup status, register, login, logout, me, password, sessions) and `/api/admin/users*` (administrators only), with the bodies and statuses of the rustauth spec.
-- **Adapter module:** every rustauth use lives in `apps/api/src/helpers/auth.rs` (a test fails when another module names `rustauth`), so a library upgrade touches one place: `IdentityConfig::parse` (the `AUTH_*` variables, reported with `AppConfig`'s in one `api.config.env.invalid` error), `Identity::start` (the builder; `build()` checks the `auth` schema, so the server needs the database at startup and stops with `api.auth.start.failed: Auth schema is out of date: run migrations` before `make migrate`), `Identity::api(routes)` (rustauth's router plus `routes` behind the guard), `Identity::purge` (expired sessions and stale sign-in failures, hourly until shutdown), `Caller`, and `to_domain`. `make boundaries` limits `apps/api` to the facade with `axum` and `postgres` (`testing` in dev-dependencies).
-- **Guard:** `auth.guard()` wraps every other `/api` route. Public routes are rustauth's `GET /auth/setup`, `POST /auth/register`, and `POST /auth/login`, plus `/api/doc` and `/api/ui`; `/health`, `/health/ready`, and the SPA are outside `/api`. The guard loads the session and its user from the database on every request, so a disabled or deleted user loses access at once. The server runs with `into_make_service_with_connect_info::<SocketAddr>()` so rustauth sees the peer address for throttling and `AUTH_TRUSTED_PROXIES`.
-- **Actor:** core services receive `Actor { user_id: UserId, is_admin: bool }` (`core/src/shared/`), never rustauth types. `apps/api` builds it from rustauth's `AuthUser`: `user_id` from the principal, `is_admin` true only for the role `administrator` (`manager` acts as a plain user in v1). A local `Caller(Actor)` extractor does this, because the orphan rule forbids a `From` or extractor impl between two foreign types. Scheduled runs get their owner's `Actor` from `ScheduleRepository::due`.
-- **Errors:** `apps/api` maps `AuthError` into `DomainError` with one function, `helpers::auth::to_domain(error)`, for the rustauth calls Copilot code makes (the extractor and the composition root): `InvalidCredentials` and `Unauthorized` become `Unauthorized`; `Forbidden`, `SetupRequired`, and `RegistrationClosed` become `Forbidden`; `Validation` stays `Validation` with its field; `NotFound` becomes `EntityNotFound` (its entity name; the id reads `unknown`); `UsernameTaken`, `LastAdministrator`, and `UserInUse` become `BusinessRule` with the same code; `RateLimited` and `AccountLocked` become `RateLimited` with their code and `retry_after_secs`; `Internal` keeps its dotted key and source; a variant added in a later rustauth release becomes `RateLimited` when it has a wait, else `Domain` with its code. Codes survive the mapping (`DomainError::Unauthorized` and `RateLimited` carry one), so `INVALID_CREDENTIALS` and `ACCOUNT_LOCKED` reach the client. rustauth's own routes and guard answer with rustauth's mapping and the same error envelope.
-- **Migrations:** rustauth's migrations (schema `auth`, history in `auth._sqlx_migrations`) run before Copilot's. `copilot_database::operations::migrate::run` calls `rustauth::migrate(&pool)`, then Copilot's `MIGRATOR`; the `migrate` binary and the DB tests both use it. Reverting Copilot's migrations (`MIGRATOR.undo`) leaves the `auth` schema and its history alone.
-- **Data:** Copilot's tables reference `auth.users (id)` with `ON DELETE CASCADE`, so deleting a user through the admin route removes all of their Copilot data in the same statement. Copilot never writes to the `auth` schema and never reads it beyond the `auth.users (id)` its foreign keys name, the one database contract rustauth keeps stable. The scheduler resolves the owners of due schedules through core's `Accounts` port, which `apps/api/src/helpers/auth.rs` implements on rustauth's `AuthService::users` (one query for many ids): a disabled account's schedules never run, and only the role `administrator` acts as an admin, the same rule as for callers. Personal instructions live in Copilot's [`user_settings`](#user_settings).
-- **Configuration:** rustauth reads its own `AUTH_*` variables (see [Environment Variables](#environment-variables)).
-- **Web:** auth screens use rustauth's DTOs through `@copilot/contracts`, which re-exports the types and Zod schemas of `@rustauth/contracts` (installed from the same lib-rustauth commit), so `apps/web` still imports only `@copilot/contracts`. `packages/contracts/package.json` installs it with pnpm's git subdirectory syntax (`github:host39/lib-rustauth#<commit>&path:packages/contracts`, verified in P1.5; bump it with the crate), and `ts/index.ts` re-exports it with `export *`. Copilot's own envelopes, `errorResponseSchema`, and `REQUEST_ID_HEADER` take precedence over rustauth's identical ones, and `packages/contracts/test/auth.test.ts` proves they still match. So `copilot-contracts` (Rust) never depends on rustauth: the auth routes add their own schemas to the OpenAPI document.
+- **Dependency:** pinned by Cargo git `rev` until rsauth tags `v0.1.0`, then by `tag` (see the roadmap's Track R). `apps/api` uses the `rsauth` facade with the `postgres` and `axum` features; `copilot-database` uses the facade with the `migrate` feature only, for the `auth` migrations. Neither names rsauth's inner crates. `copilot-core` never depends on a rsauth crate ([Boundary Rules](#boundary-rules)).
+- **Routes:** the composition root builds `RsAuth::builder().pool(pool).config(AuthConfig::parse(&env)?).build()?` and merges `auth.router()` under `/api`, so its routes and schemas join Copilot's OpenAPI document: `/api/auth/*` (setup status, register, login, logout, me, password, sessions) and `/api/admin/users*` (administrators only), with the bodies and statuses of the rsauth spec.
+- **Adapter module:** every rsauth use lives in `apps/api/src/helpers/auth.rs` (a test fails when another module names `rsauth`), so a library upgrade touches one place: `IdentityConfig::parse` (the `AUTH_*` variables, reported with `AppConfig`'s in one `api.config.env.invalid` error), `Identity::start` (the builder; `build()` checks the `auth` schema, so the server needs the database at startup and stops with `api.auth.start.failed: Auth schema is out of date: run migrations` before `make migrate`), `Identity::api(routes)` (rsauth's router plus `routes` behind the guard), `Identity::purge` (expired sessions and stale sign-in failures, hourly until shutdown), `Caller`, and `to_domain`. `make boundaries` limits `apps/api` to the facade with `axum` and `postgres` (`testing` in dev-dependencies).
+- **Guard:** `auth.guard()` wraps every other `/api` route. Public routes are rsauth's `GET /auth/setup`, `POST /auth/register`, and `POST /auth/login`, plus `/api/doc` and `/api/ui`; `/health`, `/health/ready`, and the SPA are outside `/api`. The guard loads the session and its user from the database on every request, so a disabled or deleted user loses access at once. The server runs with `into_make_service_with_connect_info::<SocketAddr>()` so rsauth sees the peer address for throttling and `AUTH_TRUSTED_PROXIES`.
+- **Actor:** core services receive `Actor { user_id: UserId, is_admin: bool }` (`core/src/shared/`), never rsauth types. `apps/api` builds it from rsauth's `AuthUser`: `user_id` from the principal, `is_admin` true only for the role `administrator` (`manager` acts as a plain user in v1). A local `Caller(Actor)` extractor does this, because the orphan rule forbids a `From` or extractor impl between two foreign types. Scheduled runs get their owner's `Actor` from `ScheduleRepository::due`.
+- **Errors:** `apps/api` maps `AuthError` into `DomainError` with one function, `helpers::auth::to_domain(error)`, for the rsauth calls Copilot code makes (the extractor and the composition root): `InvalidCredentials` and `Unauthorized` become `Unauthorized`; `Forbidden`, `SetupRequired`, and `RegistrationClosed` become `Forbidden`; `Validation` stays `Validation` with its field; `NotFound` becomes `EntityNotFound` (its entity name; the id reads `unknown`); `UsernameTaken`, `LastAdministrator`, and `UserInUse` become `BusinessRule` with the same code; `RateLimited` and `AccountLocked` become `RateLimited` with their code and `retry_after_secs`; `Internal` keeps its dotted key and source; a variant added in a later rsauth release becomes `RateLimited` when it has a wait, else `Domain` with its code. Codes survive the mapping (`DomainError::Unauthorized` and `RateLimited` carry one), so `INVALID_CREDENTIALS` and `ACCOUNT_LOCKED` reach the client. rsauth's own routes and guard answer with rsauth's mapping and the same error envelope.
+- **Migrations:** rsauth's migrations (schema `auth`, history in `auth._sqlx_migrations`) run before Copilot's. `copilot_database::operations::migrate::run` calls `rsauth::migrate(&pool)`, then Copilot's `MIGRATOR`; the `migrate` binary and the DB tests both use it. Reverting Copilot's migrations (`MIGRATOR.undo`) leaves the `auth` schema and its history alone.
+- **Data:** Copilot's tables reference `auth.users (id)` with `ON DELETE CASCADE`, so deleting a user through the admin route removes all of their Copilot data in the same statement. Copilot never writes to the `auth` schema and never reads it beyond the `auth.users (id)` its foreign keys name, the one database contract rsauth keeps stable. The scheduler resolves the owners of due schedules through core's `Accounts` port, which `apps/api/src/helpers/auth.rs` implements on rsauth's `AuthService::users` (one query for many ids): a disabled account's schedules never run, and only the role `administrator` acts as an admin, the same rule as for callers. Personal instructions live in Copilot's [`user_settings`](#user_settings).
+- **Configuration:** rsauth reads its own `AUTH_*` variables (see [Environment Variables](#environment-variables)).
+- **Web:** auth screens use rsauth's DTOs through `@copilot/contracts`, which re-exports the types and Zod schemas of `@rsauth/contracts` (installed from the same rsauth commit), so `apps/web` still imports only `@copilot/contracts`. `packages/contracts/package.json` installs it with pnpm's git subdirectory syntax (`github:host39/rsauth#<commit>&path:packages/contracts`, verified in P1.5; bump it with the crate), and `ts/index.ts` re-exports it with `export *`. Copilot's own envelopes, `errorResponseSchema`, and `REQUEST_ID_HEADER` take precedence over rsauth's identical ones, and `packages/contracts/test/auth.test.ts` proves they still match. So `copilot-contracts` (Rust) never depends on rsauth: the auth routes add their own schemas to the OpenAPI document.
 - **Seed:** seed files never create users.
 
 ## Domain Model
 
 ### Conventions
 
-- Ids are UUID v7 generated in Rust (`Uuid::now_v7()`), wrapped in newtypes (`UserId`, `ChatId`, `MessageId`, ...). `UserId` wraps the id of a rustauth user; Copilot never creates one.
+- Ids are UUID v7 generated in Rust (`Uuid::now_v7()`), wrapped in newtypes (`UserId`, `ChatId`, `MessageId`, ...). `UserId` wraps the id of a rsauth user; Copilot never creates one.
 - `UserId` and `Actor` live in `core/src/shared/`, because every domain uses them. Service methods that act for a user take `&Actor`; services read `is_admin` from it and pass `actor.user_id` to repositories.
 - Every repository method on owner-scoped data takes the caller's `UserId`. The exceptions are the system operations (`due`, `advance`, `record`, `recover`). A row of another user is reported as `DomainError::EntityNotFound` (404), never 403.
 - Entities are plain Rust types with no serde derives. `copilot-database` maps rows and versioned JSON records to entities; `copilot-contracts` defines the wire DTOs; `apps/api` maps between them.
@@ -295,13 +295,13 @@ Copilot does not build accounts, passwords, sessions, roles, user administration
 | `schedule` | `Schedule`, `CronRule`, built-in schedule tools | `ScheduleRepository` |
 | `conversation` | `ChatEngine`, `context::build`, approval policy, `TurnEvent` | none (uses the ports above) |
 
-Ports used by several domains live in `core/src/ports/`: `Clock`, `SecretCipher`, `LlmGateway`, `ToolHost`, `ToolAuth` (with `AccessTokens`, P7.2), `TurnSink`. There is no logger port: core logs through the `tracing` facade (`copilot-logger` installs the subscriber), and `ports::logger` only holds the shared `LogLevel`. There are no identity ports: rustauth owns users, passwords, and tokens.
+Ports used by several domains live in `core/src/ports/`: `Clock`, `SecretCipher`, `LlmGateway`, `ToolHost`, `ToolAuth` (with `AccessTokens`, P7.2), `TurnSink`. There is no logger port: core logs through the `tracing` facade (`copilot-logger` installs the subscriber), and `ports::logger` only holds the shared `LogLevel`. There are no identity ports: rsauth owns users, passwords, and tokens.
 
 ### Value Objects
 
 | Type | Rule |
 | --- | --- |
-| `Actor` | `user_id: UserId`, `is_admin: bool`; the caller of a service. Built by `apps/api` from rustauth's `AuthUser`, or by `ScheduleRepository::due` for a scheduled run (see [Identity (lib-rustauth)](#identity-lib-rustauth)) |
+| `Actor` | `user_id: UserId`, `is_admin: bool`; the caller of a service. Built by `apps/api` from rsauth's `AuthUser`, or by `ScheduleRepository::due` for a scheduled run (see [Identity (rsauth)](#identity-rsauth)) |
 | `Secret` | Decrypted key or header map; `Debug` prints `***`; never logged |
 | `BaseUrl` | `url::Url`; `https`, or `http` only for permitted private hosts; no userinfo |
 | `Slug` | `[a-z0-9]{1,12}`, unique per user, immutable |
@@ -482,7 +482,7 @@ Fakes for every port (in-memory repositories, a scripted `LlmGateway` with scrip
 
 | Service | Key operations |
 | --- | --- |
-| `SettingsService` | `get` (empty instructions when no row exists), `update` (`instructions`; upsert). Account, session, and user administration operations are rustauth's `AuthService` and `AdminService` |
+| `SettingsService` | `get` (empty instructions when no row exists), `update` (`instructions`; upsert). Account, session, and user administration operations are rsauth's `AuthService` and `AdminService` |
 | `ProviderService` | `create`, `update` (clears the key when the base URL origin changes and no new key is given), `delete` (disables schedules that lose their model), `refresh` (lists remote models, at most 2000, applies defaults and locks, auto-enables up to 20, keeps at most 2000 per connection) |
 | `ModelService` | `list` (picker), `update` (enable, rename, overrides; locked flags rejected; disabling pauses schedules) |
 | `ProjectService` | CRUD; `delete` (the handler cancels live runs of the project's chats first) |
@@ -638,7 +638,7 @@ Further adapter decisions (P2.B, details in `docs/design/tracks/b.md`):
 
 ## Stream Events
 
-Core emits `TurnEvent` (Uuid ids, full tool output, no serde). Contracts define `ChatStreamEvent` and `UserEvent` (`#[serde(tag = "type")]`, each variant with its dotted `rename` and `rename_all = "camelCase"` for its fields, ts-rs export, a Zod discriminated union in `packages/contracts/ts/index.ts`). Every `ChatStreamEvent` variant has a `seq` field, read with `ChatStreamEvent::seq()`. `apps/api/src/wire/serializer.rs` maps one to the other and cuts tool output text for display to 8 KiB in total (`DISPLAY_MAX_BYTES`, on a character boundary, setting `truncated`); `apps/api/src/routes/sse.rs` builds every event stream response (the run streams and `/api/events`): a keep-alive comment every 15 seconds, `Cache-Control: no-cache`, `X-Accel-Buffering: no`, and an end on shutdown or once the stream's session has ended (signed out, revoked, expired, or the account disabled or deleted), checked through rustauth every `SESSION_RECHECK_SECS` (60).
+Core emits `TurnEvent` (Uuid ids, full tool output, no serde). Contracts define `ChatStreamEvent` and `UserEvent` (`#[serde(tag = "type")]`, each variant with its dotted `rename` and `rename_all = "camelCase"` for its fields, ts-rs export, a Zod discriminated union in `packages/contracts/ts/index.ts`). Every `ChatStreamEvent` variant has a `seq` field, read with `ChatStreamEvent::seq()`. `apps/api/src/wire/serializer.rs` maps one to the other and cuts tool output text for display to 8 KiB in total (`DISPLAY_MAX_BYTES`, on a character boundary, setting `truncated`); `apps/api/src/routes/sse.rs` builds every event stream response (the run streams and `/api/events`): a keep-alive comment every 15 seconds, `Cache-Control: no-cache`, `X-Accel-Buffering: no`, and an end on shutdown or once the stream's session has ended (signed out, revoked, expired, or the account disabled or deleted), checked through rsauth every `SESSION_RECHECK_SECS` (60).
 
 ### Chat Stream
 
@@ -671,11 +671,11 @@ Every event has `type` and `seq` (per run).
 
 ## HTTP API (v1)
 
-All routes below are under `/api`. rustauth's guard requires `Authorization: Bearer <token>` on every route except rustauth's public routes (`GET /auth/setup`, `POST /auth/register`, `POST /auth/login`), the docs, and the sign-in routes (`GET /oauth/callback`, `GET /oauth/callback/{tag}`, `GET /oauth/client`, P7.2 and the P7 review), which answer `404` without `PUBLIC_URL`. Lists use `ListResponse`, single items `DetailsResponse`, and `GET /chats` a cursor page (`PageResponse { items, next }`, where `next` goes back as `cursor` and is `null` on the last page). JSON fields are camelCase. Errors use the template's error body.
+All routes below are under `/api`. rsauth's guard requires `Authorization: Bearer <token>` on every route except rsauth's public routes (`GET /auth/setup`, `POST /auth/register`, `POST /auth/login`), the docs, and the sign-in routes (`GET /oauth/callback`, `GET /oauth/callback/{tag}`, `GET /oauth/client`, P7.2 and the P7 review), which answer `404` without `PUBLIC_URL`. Lists use `ListResponse`, single items `DetailsResponse`, and `GET /chats` a cursor page (`PageResponse { items, next }`, where `next` goes back as `cursor` and is `null` on the last page). JSON fields are camelCase. Errors use the template's error body.
 
 | Area | Routes |
 | --- | --- |
-| Identity (rustauth) | `/auth/*` (setup status, register, login, logout, me, password, sessions) and `/admin/users*` (administrators only), mounted from rustauth's router with the bodies and statuses of its spec; see [Identity (lib-rustauth)](#identity-lib-rustauth) |
+| Identity (rsauth) | `/auth/*` (setup status, register, login, logout, me, password, sessions) and `/admin/users*` (administrators only), mounted from rsauth's router with the bodies and statuses of its spec; see [Identity (rsauth)](#identity-rsauth) |
 | Settings | `GET /settings`, `PATCH /settings` (`instructions`): the caller's personal instructions |
 | Providers | `GET/POST /providers`, `GET/PATCH/DELETE /providers/{id}` (an `openai` connection carries `api`, `chat_completions` or `responses`, which `POST` defaults per preset and `PATCH` may change on the `openai` and `custom` presets; details include `usage` counts for the delete confirmation; a delete first stops the caller's answers on that connection, which save as `cancelled`), `POST /providers/{id}/refresh`, `GET /providers/{id}/models` (all known) |
 | Models | `GET /models` (enabled and available, for the picker), `PATCH /models/{id}` (`enabled`, `displayName`, `capabilityOverrides`, `contextWindow`, `maxOutputTokens`) |
@@ -701,7 +701,7 @@ Contracts (`copilot-contracts`, one module per route family) follow these rules 
 - Uploads are `multipart/form-data` with one part named `file` (`UPLOAD_FIELD`).
 - A path id that is not a UUID is a `400 VALIDATION_ERROR` with `field: id` (`routes::path::Id`), never axum's plain-text rejection.
 
-Root routes: `GET /health`, `GET /health/ready`, and the SPA. HTTP statuses add `401` (`DomainError::Unauthorized { message, code }`, with `WWW-Authenticate: Bearer`) and `429` (`DomainError::RateLimited { message, code, retry_after_secs }`, with `Retry-After`, repeated as `details.retryAfterSecs`) for rustauth errors that `apps/api` maps, and `502` (`DomainError::Upstream { message, code }`: a provider or tool server failed during a non-streaming call such as refresh or test), all mapped in `copilot-middleware`. `403` bodies carry the code `FORBIDDEN`, like rustauth's. The request id middleware writes a generated id into the request's `X-Request-Id` header and runs outside rustauth's router and guard, so their error bodies echo it too. rustauth's own routes and guard answer `401`, `403`, and `429` themselves, with the same error envelope.
+Root routes: `GET /health`, `GET /health/ready`, and the SPA. HTTP statuses add `401` (`DomainError::Unauthorized { message, code }`, with `WWW-Authenticate: Bearer`) and `429` (`DomainError::RateLimited { message, code, retry_after_secs }`, with `Retry-After`, repeated as `details.retryAfterSecs`) for rsauth errors that `apps/api` maps, and `502` (`DomainError::Upstream { message, code }`: a provider or tool server failed during a non-streaming call such as refresh or test), all mapped in `copilot-middleware`. `403` bodies carry the code `FORBIDDEN`, like rsauth's. The request id middleware writes a generated id into the request's `X-Request-Id` header and runs outside rsauth's router and guard, so their error bodies echo it too. rsauth's own routes and guard answer `401`, `403`, and `429` themselves, with the same error envelope.
 
 ## Data Model (Postgres)
 
@@ -722,7 +722,7 @@ Migrations, one per domain, in dependency order: `user_settings`; `providers` (w
 
 `packages/database/tests/schema` checks these rules against a migrated database: the alignment order, `user_id` on every owner-scoped table, the composite keys and their delete actions, the checks, the defaults, the readonly role, and every cascade.
 
-Copilot's tables live in the `public` schema. Users, password credentials, and sessions are rustauth's tables in the `auth` schema (`auth.users`, `auth.password_credentials`, `auth.sessions`), created by rustauth's migrations before Copilot's (see [Identity (lib-rustauth)](#identity-lib-rustauth)). Copilot migrations never alter the `auth` schema.
+Copilot's tables live in the `public` schema. Users, password credentials, and sessions are rsauth's tables in the `auth` schema (`auth.users`, `auth.password_credentials`, `auth.sessions`), created by rsauth's migrations before Copilot's (see [Identity (rsauth)](#identity-rsauth)). Copilot migrations never alter the `auth` schema.
 
 ### Tables
 
@@ -735,7 +735,7 @@ Copilot's tables live in the `public` schema. Users, password credentials, and s
 | `user_id` | `uuid` | primary key, references `auth.users (id)` on delete cascade |
 | `instructions` | `text` | not null, default `''`; personal instructions |
 
-One row per user, written on the first `PATCH /api/settings`; a missing row reads as empty instructions, so registration needs no hook into rustauth.
+One row per user, written on the first `PATCH /api/settings`; a missing row reads as empty instructions, so registration needs no hook into rsauth.
 
 #### `providers`
 
@@ -958,7 +958,7 @@ Sign-ins in progress (P7.2); the readonly role reads none of it.
 | `file_id` | `uuid` | primary key, references `files` on delete cascade |
 | `bytes` | `bytea` | not null; `SET STORAGE EXTERNAL` so already-compressed files are not recompressed |
 
-Deletes cascade through the database in one transaction: deleting an `auth.users` row (rustauth's `DELETE /api/admin/users/{id}`) removes the user's settings, providers, models, tool servers, projects, schedules, chats, messages, files, and contents. Deleting a provider sets model references to null and first disables affected schedules (`disabled_reason = 'Model removed'`). A chat with no model shows the picker with "Choose a model to continue", and the engine fails with `validation("Choose a model for this chat.")`.
+Deletes cascade through the database in one transaction: deleting an `auth.users` row (rsauth's `DELETE /api/admin/users/{id}`) removes the user's settings, providers, models, tool servers, projects, schedules, chats, messages, files, and contents. Deleting a provider sets model references to null and first disables affected schedules (`disabled_reason = 'Model removed'`). A chat with no model shows the picker with "Choose a model to continue", and the engine fails with `validation("Choose a model for this chat.")`.
 
 ### Stored JSON Shapes
 
@@ -983,20 +983,20 @@ Deletes cascade through the database in one transaction: deleting an `auth.users
 
 ### Readonly Role
 
-`SCHEMA_TABLES` registers only `providers` (omitting `api_key_sealed` and `base_url`), `models`, `tool_servers` (omitting `headers_sealed`, `url`, `tools_cached`, `oauth_client_id`, `oauth_client_secret_sealed`, `oauth_client_issuer`, `oauth_tokens_sealed`, `command`, `args`, and `env_sealed`), `schedules` (omitting `name`, `prompt`, `instructions`, and `last_error`), and `files` (omitting `name` and `sha256`). `user_settings`, `projects`, `chats`, `messages`, `turn_contexts`, `file_contents`, `oauth_flows`, and the join tables are not registered, so the readonly role cannot read private conversations or instructions, anything else a user wrote or uploaded, or an address that may carry a credential in its path. Each `migrate` run first revokes the role's table and column grants in `public` and everything in rustauth's `auth` schema (no `USAGE`, no table grants), then grants `SELECT` back on the registered columns only. A table added later stays unreadable until it is registered: the default privileges for new tables in `public` are revoked, not granted. `tests/schema` checks every column of every table as the role.
+`SCHEMA_TABLES` registers only `providers` (omitting `api_key_sealed` and `base_url`), `models`, `tool_servers` (omitting `headers_sealed`, `url`, `tools_cached`, `oauth_client_id`, `oauth_client_secret_sealed`, `oauth_client_issuer`, `oauth_tokens_sealed`, `command`, `args`, and `env_sealed`), `schedules` (omitting `name`, `prompt`, `instructions`, and `last_error`), and `files` (omitting `name` and `sha256`). `user_settings`, `projects`, `chats`, `messages`, `turn_contexts`, `file_contents`, `oauth_flows`, and the join tables are not registered, so the readonly role cannot read private conversations or instructions, anything else a user wrote or uploaded, or an address that may carry a credential in its path. Each `migrate` run first revokes the role's table and column grants in `public` and everything in rsauth's `auth` schema (no `USAGE`, no table grants), then grants `SELECT` back on the registered columns only. A table added later stays unreadable until it is registered: the default privileges for new tables in `public` are revoked, not granted. `tests/schema` checks every column of every table as the role.
 
 ### Portability
 
-Postgres is the v1 database (ADR-005). The schema stays portable enough for a later SQLite adapter behind the same ports: ids from Rust, `text` plus `CHECK` instead of enum types, `jsonb` only for blobs SQL never filters on, no `LISTEN/NOTIFY`, triggers, or `SKIP LOCKED`. Postgres-only details stay inside repositories: full-text search and `ON DELETE SET NULL (column)`. A SQLite install would also need a SQLite adapter in lib-rustauth.
+Postgres is the v1 database (ADR-005). The schema stays portable enough for a later SQLite adapter behind the same ports: ids from Rust, `text` plus `CHECK` instead of enum types, `jsonb` only for blobs SQL never filters on, no `LISTEN/NOTIFY`, triggers, or `SKIP LOCKED`. Postgres-only details stay inside repositories: full-text search and `ON DELETE SET NULL (column)`. A SQLite install would also need a SQLite adapter in rsauth.
 
 ## Security
 
 ### Authentication
 
-Passwords (Argon2id), session tokens (stored as SHA-256), sliding and absolute session expiry, the setup token and first administrator, registration rules, login throttling per username and client IP, trusted proxies, and the last-administrator guard are lib-rustauth's; its spec holds the rules and its tests prove them. Copilot's part:
+Passwords (Argon2id), session tokens (stored as SHA-256), sliding and absolute session expiry, the setup token and first administrator, registration rules, login throttling per username and client IP, trusted proxies, and the last-administrator guard are rsauth's; its spec holds the rules and its tests prove them. Copilot's part:
 
-- No bypass: `AUTH_DISABLED`, the template's `TokenVerifier` guard, `NoopTokenVerifier`, `RejectingTokenVerifier`, and `default_verifier` are removed. API tests create real sessions through rustauth's register and login routes; core tests pass a fixed `Actor`.
-- rustauth's guard covers every `/api` route except its public routes and the docs (see [Identity (lib-rustauth)](#identity-lib-rustauth)). Core services trust only the `Actor` that `apps/api` builds for the request, and load every referenced row with its `user_id`.
+- No bypass: `AUTH_DISABLED`, the template's `TokenVerifier` guard, `NoopTokenVerifier`, `RejectingTokenVerifier`, and `default_verifier` are removed. API tests create real sessions through rsauth's register and login routes; core tests pass a fixed `Actor`.
+- rsauth's guard covers every `/api` route except its public routes and the docs (see [Identity (rsauth)](#identity-rsauth)). Core services trust only the `Actor` that `apps/api` builds for the request, and load every referenced row with its `user_id`.
 - Copilot keeps no session or credential state. A disabled user's sessions stop verifying at once, and the scheduler skips their schedules.
 
 ### Secrets
@@ -1013,7 +1013,7 @@ Passwords (Argon2id), session tokens (stored as SHA-256), sliding and absolute s
 2. URLs are parsed with `url::Url`. `https` is required for public hosts; `http` is allowed only for permitted private hosts. URLs with userinfo are rejected.
 3. Checks run in a custom `dns_resolver`, which keeps only the addresses the client's policy allows (reqwest connects to exactly those, so there is no rebinding window) and fails a name with none, plus two checks for IP-literal hosts, which hyper never passes to the resolver: `Outbound::pick` refuses a disallowed literal before any request (the URL parser has already turned `2130706433`, `0x7f.1`, and `127.0.0.1.` into dotted form), and a reqwest connector layer checks the peer address of every new connection and drops it before any request bytes, failing closed when the peer is unknown. An IPv6 address that carries an IPv4 address is classified as that address: IPv4-mapped `::ffff:0:0/96`, NAT64 `64:ff9b::/96`, 6to4 `2002::/16`, and IPv4-compatible `::a.b.c.d`. The local-use NAT64 prefix `64:ff9b:1::/48` is always blocked, because its IPv4 layout is the operator's choice.
 4. Always blocked, whatever the setting: `169.254.0.0/16`, `fe80::/10`, `fd00:ec2::254`, `100.100.100.200`, `0.0.0.0/8`, `::`, multicast, and broadcast.
-5. `ALLOW_PRIVATE_NETWORK` (`none`, `admins`, `all`; default `admins`): which connections may reach private and loopback ranges (RFC 1918, loopback, unique local `fc00::/7`, CGNAT `100.64.0.0/10`). With `admins`, only connections owned by an admin (rustauth role `administrator`) may.
+5. `ALLOW_PRIVATE_NETWORK` (`none`, `admins`, `all`; default `admins`): which connections may reach private and loopback ranges (RFC 1918, loopback, unique local `fc00::/7`, CGNAT `100.64.0.0/10`). With `admins`, only connections owned by an admin (rsauth role `administrator`) may.
 6. `redirect::Policy::none()` and `.no_proxy()` on every client; `connect_timeout` `OUTBOUND_CONNECT_TIMEOUT_SECS` (10); `read_timeout` as an idle timeout (`PROVIDER_IDLE_TIMEOUT_SECS`, 300, for providers; `MCP_IDLE_TIMEOUT_SECS`, 60, for MCP); no total timeout (it would cut streams); `pool_max_idle_per_host(0)` for MCP. The MCP set is `clients(Purpose::Tools)`, the provider set `clients(Purpose::Providers)`.
 7. Response caps: `MCP_RESPONSE_MAX_BYTES` (4 MiB) passed to rmcp's `max_json_response_size` and `max_sse_event_size`; the same per-event cap on provider SSE through core's `cap_events` (bytes between blank lines, LF, CRLF, or CR line endings), and whole provider bodies through `read_capped` (a larger `Content-Length` fails before reading). A streamed answer as a whole is capped by the engine (see [Limits](#limits)), whatever the provider does with the token limit it was sent.
 8. Failed fetches never echo response bodies or resolved IPs to the client; they are logged as `provider.http.blocked`, `mcp.http.blocked` (when `Blocked::find` finds a refusal in the error's source chain), or `*.http.failed`.
@@ -1101,7 +1101,7 @@ Template variables stay (`ENVIRONMENT`, `HOST`, `PORT`, `LOG_LEVEL`, `CORS_ALLOW
 | `MCP_STDIO_ENABLED` | `false` | Whether administrators may add and run stdio tool servers, programs on this server ([stdio Servers](#stdio-servers), P7.3) |
 | `MCP_STDIO_DIR` | unset | Absolute path under which each stdio server gets its working directory; required when `MCP_STDIO_ENABLED` is on (P7.3) |
 
-Identity variables are rustauth's, read by `AuthConfig::parse` in the composition root. Copilot documents them in the same two files:
+Identity variables are rsauth's, read by `AuthConfig::parse` in the composition root. Copilot documents them in the same two files:
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
@@ -1117,7 +1117,7 @@ Web: `PUBLIC_API_URL` becomes optional (default: the origin that served the app)
 
 ### Constants
 
-Tuning values live in `copilot-core` `shared/constants.rs`, following the `DB_POOL_MAX` pattern. Session, login-throttle, password, and Argon2 values are rustauth's.
+Tuning values live in `copilot-core` `shared/constants.rs`, following the `DB_POOL_MAX` pattern. Session, login-throttle, password, and Argon2 values are rsauth's.
 
 | Constant | Value |
 | --- | --- |
@@ -1180,10 +1180,10 @@ Each job uses the smallest GitHub-hosted runner that can finish it (`docs/resear
 | Job | Runner | When |
 | --- | --- | --- |
 | Biome, markdownlint, `tsc`, web build, TS tests (including the contract conformance test, which parses the committed fixtures with the Zod schemas), path filters | `ubuntu-slim` | Every push |
-| Rust fmt, Clippy, tests, `make boundaries`, DB tests (`#[sqlx::test]`, rustauth's migrations then Copilot's) with a Postgres service, contracts drift (bindings and conformance fixtures), Bruno | `ubuntu-latest` | Every push |
+| Rust fmt, Clippy, tests, `make boundaries`, DB tests (`#[sqlx::test]`, rsauth's migrations then Copilot's) with a Postgres service, contracts drift (bindings and conformance fixtures), Bruno | `ubuntu-latest` | Every push |
 | Smoke test (`scripts/smoke.sh`): the API against `tools/fake-llm` over HTTP, a step of the Rust job on its release binaries (never uploaded as an artifact) | `ubuntu-latest` | Every push, in the Rust job |
 | Linux Tauri bundles (`native-linux` in `native.yml`: `.deb` and AppImage artifacts) | `ubuntu-24.04` (pinned for a lower glibc floor) | Tags `v*`, manual dispatch, pushes and pull requests that change `apps/native`, `apps/web`, `packages/contracts`, or the root build files (`Makefile`, the pnpm manifests and lockfile, `.nvmrc`, `rust-toolchain.toml`); pull requests from forks upload no artifacts |
 | Android APK (`native-android` in `native.yml`: arm64 APK artifact, release-signed on tags, debug-signed otherwise) | `ubuntu-latest` | Tags `v*`, manual dispatch, pushes and pull requests that change `apps/native`, `apps/web`, `packages/contracts`, or the root build files (`Makefile`, the pnpm manifests and lockfile, `.nvmrc`, `rust-toolchain.toml`); pull requests from forks upload no artifacts |
 | macOS, iOS, Windows bundles (later) | `macos-latest`, `windows-latest` | Tags only |
 
-There is no migration immutability guard. A migration becomes immutable once it is part of a release or applied to a deployed database (sqlx checksums applied migrations); fix mistakes after that with a new migration. The Rust job fetches lib-rustauth by git; if that repository is private, CI needs read access to it (**verify** at P1.4).
+There is no migration immutability guard. A migration becomes immutable once it is part of a release or applied to a deployed database (sqlx checksums applied migrations); fix mistakes after that with a new migration. The Rust job fetches rsauth by git; if that repository is private, CI needs read access to it (**verify** at P1.4).

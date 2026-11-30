@@ -48,8 +48,8 @@ pub async fn store(pool: DbPool) -> PgStore {
     PgStore::new(pool, Arc::new(Still))
 }
 
-/// A new account in lib-rustauth's `auth.users` (Copilot code never writes there; the tests need
-/// accounts without lib-rustauth's services).
+/// A new account in rsauth's `auth.users` (Copilot code never writes there; the tests need
+/// accounts without rsauth's services).
 pub async fn user(store: &PgStore) -> UserId {
     let id = Uuid::now_v7();
     sqlx::query(

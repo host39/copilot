@@ -1,6 +1,6 @@
 //! Ports used by several domains: traits and types that adapters in other crates implement.
 //! Repository ports live with their domain (`domains/<name>/ports.rs`). There are no identity
-//! ports beyond `Accounts`, which resolves the owners of scheduled runs: lib-rustauth owns users,
+//! ports beyond `Accounts`, which resolves the owners of scheduled runs: rsauth owns users,
 //! passwords, and sessions.
 
 pub mod accounts;

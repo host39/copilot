@@ -2,7 +2,7 @@ import { changePasswordRequestSchema } from "@copilot/contracts";
 import { z } from "zod";
 
 /**
- * The change-password form: rustauth's rules for the new password, a required current one, and
+ * The change-password form: rsauth's rules for the new password, a required current one, and
  * a repeat that must match. It parses to the request body (`current`, `new`).
  */
 export const passwordSchema = changePasswordRequestSchema

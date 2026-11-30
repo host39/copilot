@@ -28,7 +28,7 @@ CI measured the same commit's code within a few kilobytes (run 46046421711: `ser
 
 - **Release profile** (`make build`, and what CI builds for the smoke test and the budgets): `server` 22,271,536 bytes, `migrate` 5,209,888, `seed` 4,483,280. `[profile.release]` strips symbols since P6.1; without stripping, the same build is 36,856,944 bytes for `server`.
 - **Image profile** (`dist`, only the Dockerfile builds it): `server` 16,120,456 bytes, `migrate` 3,526,720.
-- **Against the baseline:** the baseline's 8.0 MiB was the default profile without stripping, built with rustc 1.97. Rebuilt today with rustc 1.100 and stripped, the baseline `server` is 5,952,056 bytes, so the stripped server grew 3.7 times (5.7 MiB to 21.2 MiB) while gaining the conversation engine, two provider protocols, the MCP client, the scheduler, files, and lib-rustauth; `migrate` stayed about the same (4,936,440 to 5,209,888 bytes stripped).
+- **Against the baseline:** the baseline's 8.0 MiB was the default profile without stripping, built with rustc 1.97. Rebuilt today with rustc 1.100 and stripped, the baseline `server` is 5,952,056 bytes, so the stripped server grew 3.7 times (5.7 MiB to 21.2 MiB) while gaining the conversation engine, two provider protocols, the MCP client, the scheduler, files, and rsauth; `migrate` stayed about the same (4,936,440 to 5,209,888 bytes stripped).
 
 ## Image
 
@@ -70,7 +70,7 @@ The server ran against a migrated throwaway database on the local Postgres, thre
 | Release binary on the host | 55 to 70 ms | 21,444 KiB | 21,516 KiB (22.0 MB) | 29,176 KiB | 5 |
 | Image (`docker run`, host network) | 181 to 203 ms | 17,048 KiB | 17,052 KiB (17.5 MB) | 26,568 KiB | 5 |
 
-Both runs set `MALLOC_MMAP_THRESHOLD_` as the image does; the image's server probably uses less memory because its `dist` binary is smaller (fewer code pages resident) and it runs on Debian 12's glibc. The start time of the image includes creating the container. A good part of the start and most of the peak come from lib-rustauth's dummy Argon2 hash (about 25 ms of the start and the 19 MiB peak at P6.1), recorded for lib-rustauth's next version. These are idle numbers: a streaming answer, an upload, or a download adds its own buffers, which the run, upload, and download limits bound ([copilot.md, Limits](./design/copilot.md#limits)).
+Both runs set `MALLOC_MMAP_THRESHOLD_` as the image does; the image's server probably uses less memory because its `dist` binary is smaller (fewer code pages resident) and it runs on Debian 12's glibc. The start time of the image includes creating the container. A good part of the start and most of the peak come from rsauth's dummy Argon2 hash (about 25 ms of the start and the 19 MiB peak at P6.1), recorded for rsauth's next version. These are idle numbers: a streaming answer, an upload, or a download adds its own buffers, which the run, upload, and download limits bound ([copilot.md, Limits](./design/copilot.md#limits)).
 
 ## How to Measure Again
 

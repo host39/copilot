@@ -1,5 +1,5 @@
 //! Composition root: parse configuration, install the logger, create the database pool, start
-//! lib-rustauth, wire every service on the database and security adapters, and build the app.
+//! rsauth, wire every service on the database and security adapters, and build the app.
 //! Every entrypoint starts here.
 
 use std::sync::Arc;
@@ -46,7 +46,7 @@ pub struct ApiContext {
 
 impl ApiContext {
     /// Builds the context from the process environment. Must run inside a Tokio runtime, and
-    /// needs the database: lib-rustauth checks its `auth` schema at startup (run `make migrate`
+    /// needs the database: rsauth checks its `auth` schema at startup (run `make migrate`
     /// first).
     pub async fn create() -> Result<Self, BoxError> {
         let config = AppConfig::parse(&Env::load())?;
@@ -186,7 +186,7 @@ pub fn sign_in(config: &AppConfig) -> Option<SignInConfig> {
 }
 
 /// Builds every service once, on the database adapter ([`PgStore`]), the security adapter
-/// ([`AesCipher`] under `SECRET_KEY`), the system clock, `adapters`, and `accounts` (lib-rustauth,
+/// ([`AesCipher`] under `SECRET_KEY`), the system clock, `adapters`, and `accounts` (rsauth,
 /// through `helpers::auth`).
 pub fn wire(
     config: Arc<AppConfig>,

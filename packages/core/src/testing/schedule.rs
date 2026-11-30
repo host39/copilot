@@ -215,7 +215,7 @@ impl ScheduleRepository for MemoryStore {
     }
 }
 
-/// lib-rustauth's accounts as the memory store knows them (`add_user`, `disable_user`); an
+/// rsauth's accounts as the memory store knows them (`add_user`, `disable_user`); an
 /// unknown user is an active plain user.
 #[async_trait]
 impl Accounts for MemoryStore {

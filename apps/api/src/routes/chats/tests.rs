@@ -1,5 +1,5 @@
 //! The walking skeleton end to end, then the chat list, settings, read state, deletes, and save
-//! as project (`make test-db`): rustauth and Copilot on a throwaway Postgres database, and a
+//! as project (`make test-db`): rsauth and Copilot on a throwaway Postgres database, and a
 //! wiremock server as the OpenAI-compatible provider, reached through the real adapter and the
 //! hardened clients. The first account is an administrator, so its connection may use the
 //! loopback address of the mock (`ALLOW_PRIVATE_NETWORK=admins`).

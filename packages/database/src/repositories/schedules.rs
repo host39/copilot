@@ -1,5 +1,5 @@
 //! `ScheduleRepository` on Postgres (`schedules`). It reads Copilot's tables only: the owners'
-//! accounts come from lib-rustauth through core's `Accounts` port. User writes and the
+//! accounts come from rsauth through core's `Accounts` port. User writes and the
 //! scheduler's writes never undo each other: `update` writes settings only, `reschedule` writes
 //! the rule and the on/off state only while the scheduler's columns still hold what the caller
 //! read, `advance` claims a fire by compare-and-set, and `record` applies `Schedule::recorded`

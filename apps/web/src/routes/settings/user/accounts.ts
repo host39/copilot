@@ -74,5 +74,5 @@ export function profileSchema(user: UserResponse) {
     });
 }
 
-/** The reset form: a new temporary password with rustauth's rules. */
+/** The reset form: a new temporary password with rsauth's rules. */
 export const resetSchema = updateUserRequestSchema.pick({ password: true }).required();

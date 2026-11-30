@@ -4,8 +4,8 @@
 //! [`request_logger()`] around the routes. Handlers return `Result<_, HttpError>` and let
 //! [`HttpError`] map domain errors to status codes and the shared error body.
 //!
-//! Authentication is not here: lib-rustauth's guard protects the `/api` routes (wired in
-//! `apps/api`). This crate must not depend on `copilot-database` or any rustauth crate.
+//! Authentication is not here: rsauth's guard protects the `/api` routes (wired in
+//! `apps/api`). This crate must not depend on `copilot-database` or any rsauth crate.
 
 pub mod cors;
 pub mod error_handler;

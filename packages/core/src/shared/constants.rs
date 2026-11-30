@@ -1,5 +1,5 @@
 //! Tuning values (`docs/design/copilot.md`, Constants). Session, login-throttle, password, and
-//! Argon2 values belong to lib-rustauth.
+//! Argon2 values belong to rsauth.
 
 /// Database reads a use case runs at once (`parallel-db-reads`: the pool holds 4 connections).
 pub const MAX_PARALLEL_READS: usize = 4;

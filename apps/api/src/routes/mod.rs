@@ -1,6 +1,6 @@
 //! Route modules. Each exposes `router()` with its OpenAPI-documented handlers; mount it here.
 //!
-//! [`router`] puts `/health` at the root and everything else under `/api`: lib-rustauth's routes
+//! [`router`] puts `/health` at the root and everything else under `/api`: rsauth's routes
 //! and Copilot's, which [`Identity::api`] puts behind the guard. [`convert`] maps
 //! core values to their wire forms, [`path::Id`] reads `{id}`, and [`path::MessageIds`] reads
 //! `{id}` and `{messageId}`.
@@ -73,8 +73,8 @@ mod tests {
         let doc = get(app.clone(), "/api/doc").await.body;
         let mut operations = Vec::new();
         for (path, item) in doc["paths"].as_object().expect("paths") {
-            let rustauth = path.starts_with("/api/auth/") || path.starts_with("/api/admin/");
-            if !path.starts_with("/api/") || rustauth || public(path) {
+            let rsauth = path.starts_with("/api/auth/") || path.starts_with("/api/admin/");
+            if !path.starts_with("/api/") || rsauth || public(path) {
                 continue;
             }
             let uri = path.replace("{id}", ID).replace("{messageId}", ID);
@@ -254,7 +254,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn rustauth_routes_are_mounted_under_api() {
+    async fn rsauth_routes_are_mounted_under_api() {
         let app = app().await;
         let setup = get(app.clone(), "/api/auth/setup").await;
         assert_eq!(setup.status, StatusCode::OK, "public");
@@ -278,7 +278,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn rustauth_errors_echo_the_generated_request_id() {
+    async fn rsauth_errors_echo_the_generated_request_id() {
         let response = get(app().await, "/api/settings").await;
         assert_eq!(response.status, StatusCode::UNAUTHORIZED);
         let header = response.headers[REQUEST_ID_HEADER].to_str().expect("ascii");

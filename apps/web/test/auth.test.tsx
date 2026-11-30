@@ -1,4 +1,4 @@
-// The sign-in, setup, and register screens follow rustauth's setup status, the Connect screen's
+// The sign-in, setup, and register screens follow rsauth's setup status, the Connect screen's
 // warning for unencrypted servers, and the native app's link to change its server.
 
 import type { SetupStatusResponse } from "@copilot/contracts";

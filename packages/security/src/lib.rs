@@ -8,8 +8,8 @@
 //!   MCP adapters; no other crate builds a `reqwest::Client`.
 //! - reqwest uses `rustls-no-provider`: the ring provider is installed once, before the first
 //!   client is built ([`crypto::install`]), so aws-lc-rs stays out of the tree.
-//! - Passwords and sessions are not here: they come from lib-rustauth.
-//! - No `axum`, `sqlx`, `utoipa`, contracts, database, middleware, other adapter, or rustauth
+//! - Passwords and sessions are not here: they come from rsauth.
+//! - No `axum`, `sqlx`, `utoipa`, contracts, database, middleware, other adapter, or rsauth
 //!   crates (`make boundaries`).
 
 pub mod cipher;

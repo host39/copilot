@@ -26,7 +26,7 @@
 //!   `provider.http.blocked`, other failures as `provider.http.failed`. Never echo a response
 //!   body or a resolved address to the client, and never log prompts, answers, or keys.
 //! - No provider types leave this crate: map them to the core port types.
-//! - No `axum`, `sqlx`, `utoipa`, contracts, database, middleware, other adapter, or rustauth
+//! - No `axum`, `sqlx`, `utoipa`, contracts, database, middleware, other adapter, or rsauth
 //!   crates (`make boundaries`).
 
 mod anthropic;

@@ -1,4 +1,4 @@
-// Every Copilot API route, relative to `/api` (see the spec's HTTP API section). rustauth's routes
+// Every Copilot API route, relative to `/api` (see the spec's HTTP API section). rsauth's routes
 // (`/auth/*`, `/admin/users*`) come from `authRoutes` in `@copilot/contracts`. `/health` and
 // `/health/ready` live at the server root: call them with `{ root: true }`.
 

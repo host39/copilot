@@ -46,7 +46,7 @@ pub struct AppConfig {
     /// `MCP_STDIO_DIR`: the absolute path under which each stdio server gets its working
     /// directory. Required when `MCP_STDIO_ENABLED` is on.
     pub stdio_dir: Option<PathBuf>,
-    /// lib-rustauth's `AUTH_*` variables.
+    /// rsauth's `AUTH_*` variables.
     pub identity: IdentityConfig,
 }
 

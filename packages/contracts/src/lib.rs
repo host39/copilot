@@ -3,8 +3,8 @@
 //! - The API serializes these types and documents them in OpenAPI (`utoipa::ToSchema`).
 //! - `cargo test -p copilot-contracts` exports TypeScript bindings to `ts/generated/`, which the
 //!   Zod schemas in `ts/index.ts` must satisfy. Run `make contracts` after changing a type.
-//! - Identity DTOs are lib-rustauth's: its router adds them to the OpenAPI document, and
-//!   `ts/index.ts` re-exports `@rustauth/contracts`, so this crate never depends on rustauth.
+//! - Identity DTOs are rsauth's: its router adds them to the OpenAPI document, and
+//!   `ts/index.ts` re-exports `@rsauth/contracts`, so this crate never depends on rsauth.
 //!
 //! Wire rules:
 //!
@@ -18,7 +18,7 @@
 //! - Secrets (API keys, bearer tokens, header values) only go in. Responses say whether one is
 //!   stored ([`KeyState`]), and `Debug` on requests prints `***`.
 //!
-//! This crate must not depend on core, database, adapter, rustauth, or HTTP framework crates.
+//! This crate must not depend on core, database, adapter, rsauth, or HTTP framework crates.
 
 pub mod chat;
 pub mod envelopes;

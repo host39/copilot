@@ -27,7 +27,7 @@ It is deliberately small: the server only **forwards** requests to model provide
 - **MCP tools.** Remote MCP servers over Streamable HTTP, with a bearer token, custom headers, or an OAuth sign-in ([`PUBLIC_URL`](./docs/self-hosting.md#tool-server-sign-in-oauth)), Off, Ask, or Auto per tool, approval cards (Approve, Approve for this chat, Deny with a reason), and a fresh review whenever a server changes its tools. Administrators may also run stdio MCP programs on the server, off by default ([stdio servers](./docs/self-hosting.md#local-stdio-mcp-servers)): no shell, only the environment they enter, checked again before every start.
 - **Schedules.** Run a prompt on a cron rule in your time zone; each run opens a new chat. The assistant can propose a schedule with the built-in schedule tools, but only you approve it, and the system clock (never the model) decides when it runs.
 - **Voice where the model has it.** Push to talk for models that take audio (OpenAI's audio models, Gemini, OpenRouter models that list audio input, compatible servers), and spoken replies for models that return audio. Claude models have no audio API, so they get no voice controls; nothing is transcribed or synthesized on the side.
-- **Accounts.** The first account is the administrator; registration is closed by default and the administrator adds people. Sessions, lockout after wrong passwords, and per-address limits come from [lib-rustauth](#identity-lib-rustauth). Nobody sees anyone else's chats, files, keys, or tools.
+- **Accounts.** The first account is the administrator; registration is closed by default and the administrator adds people. Sessions, lockout after wrong passwords, and per-address limits come from [rsauth](#identity-rsauth). Nobody sees anyone else's chats, files, keys, or tools.
 - **Apps.** An installable web app, a Linux app (`.deb` and AppImage), and an Android app (APK), all the same interface.
 
 Not in this version: retrieval with vector search, running code inside Copilot (stdio MCP programs are an administrator's own, [opt-in](./docs/self-hosting.md#local-stdio-mcp-servers)), branching conversations, live voice, and shared provider connections ([non-goals](./docs/design/copilot.md#non-goals-for-v1)).
@@ -59,7 +59,7 @@ Keep `deploy/.env`: `SECRET_KEY` seals the stored API keys, and a different one 
 The first account needs the setup token, which the server logs while no account exists (a new one at each start; or set your own with `AUTH_SETUP_TOKEN` in `deploy/.env`):
 
 ```bash
-docker compose -f deploy/compose.yml logs copilot | grep rustauth.setup.token-issued
+docker compose -f deploy/compose.yml logs copilot | grep rsauth.setup.token-issued
 ```
 
 Open <http://127.0.0.1:3000>, create the administrator account with that token, and follow the setup: pick a provider, paste a key (or enter an Ollama address), Test, and start chatting. Add more people in Settings, Users, or set `AUTH_REGISTRATION_OPEN=true` to let them sign up.
@@ -144,7 +144,7 @@ Open <http://localhost:4000>. The OpenAPI document is at <http://localhost:3000/
 | `make setup` | Install, create the env files, start Postgres, migrate, seed |
 | `make dev` / `make dev-api` / `make dev-web` | Postgres plus API and web, the API only, or the web dev server only |
 | `make fake-llm` | The fake model and MCP server on `:4010` |
-| `make migrate` | Apply migrations (lib-rustauth's, then Copilot's) and the role grants |
+| `make migrate` | Apply migrations (rsauth's, then Copilot's) and the role grants |
 | `make migrations name=<name>` | Scaffold a migration pair |
 | `make seed` | Apply the local SQL seed |
 | `make contracts` | Regenerate the TypeScript bindings and conformance fixtures from the Rust contracts |
@@ -193,9 +193,9 @@ One process per install holds the runs in flight, the approvals, the scheduler, 
 
 The design is [docs/design/copilot.md](./docs/design/copilot.md); the decisions behind it are in [ADR-005](./docs/adr/005-copilot-architecture.md).
 
-### Identity (lib-rustauth)
+### Identity (rsauth)
 
-Accounts, sessions, passwords, roles, and user administration come from [lib-rustauth](https://github.com/host39/lib-rustauth) (MIT), a reusable authentication library for axum and Postgres, pinned by commit as a Cargo git dependency. It owns the `auth` schema and its own migrations, which `migrate` applies before Copilot's; Copilot's tables reference `auth.users`. Only `apps/api/src/helpers/auth.rs` names it, and the domain crate never depends on it. Changes Copilot needs go into lib-rustauth as generic features, never as Copilot-specific code.
+Accounts, sessions, passwords, roles, and user administration come from [rsauth](https://github.com/host39/rsauth) (MIT), a reusable authentication library for axum and Postgres, pinned by commit as a Cargo git dependency. It owns the `auth` schema and its own migrations, which `migrate` applies before Copilot's; Copilot's tables reference `auth.users`. Only `apps/api/src/helpers/auth.rs` names it, and the domain crate never depends on it. Changes Copilot needs go into rsauth as generic features, never as Copilot-specific code.
 
 ## Documentation
 
@@ -214,4 +214,4 @@ Accounts, sessions, passwords, roles, and user administration come from [lib-rus
 
 ## License
 
-Copilot is licensed under the [PolyForm Noncommercial License 1.0.0](./LICENSE): use, change, and share it for any noncommercial purpose, as long as the license terms and its `Required Notice` line travel with the code. Commercial use needs a separate license from the copyright holder. lib-rustauth, a separate project, is MIT licensed.
+Copilot is licensed under the [PolyForm Noncommercial License 1.0.0](./LICENSE): use, change, and share it for any noncommercial purpose, as long as the license terms and its `Required Notice` line travel with the code. Commercial use needs a separate license from the copyright holder. rsauth, a separate project, is MIT licensed.

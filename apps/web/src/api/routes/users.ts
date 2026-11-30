@@ -1,4 +1,4 @@
-// rustauth's user administration (`/admin/users*`), for administrators only. Every change to an
+// rsauth's user administration (`/admin/users*`), for administrators only. Every change to an
 // account signs that account out on every device.
 
 import {

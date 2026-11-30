@@ -77,7 +77,7 @@ pub fn statements(
         format!("GRANT USAGE ON SCHEMA public TO {role};"),
         // Also revokes every column grant on those tables.
         format!("REVOKE SELECT ON ALL TABLES IN SCHEMA public FROM {role};"),
-        // lib-rustauth's accounts, password hashes, and sessions: never readable.
+        // rsauth's accounts, password hashes, and sessions: never readable.
         format!("REVOKE ALL ON ALL TABLES IN SCHEMA {AUTH_SCHEMA} FROM {role};"),
         format!("REVOKE ALL ON SCHEMA {AUTH_SCHEMA} FROM {role};"),
     ];

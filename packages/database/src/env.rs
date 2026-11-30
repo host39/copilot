@@ -27,7 +27,7 @@ impl Env {
         std::env::vars().collect()
     }
 
-    /// Every variable, for parsers that take a map (lib-rustauth's `AuthConfig::parse`, which
+    /// Every variable, for parsers that take a map (rsauth's `AuthConfig::parse`, which
     /// also treats blank values as unset).
     pub fn vars(&self) -> &HashMap<String, String> {
         &self.0

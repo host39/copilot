@@ -8,7 +8,7 @@
 #
 # Keep the three secrets (for example in deploy/.env, which compose reads): a new SECRET_KEY
 # makes every stored provider key unreadable. Install and upgrade are the same command:
-# `migrate` connects as the database owner (`copilot`), applies lib-rustauth's `auth`
+# `migrate` connects as the database owner (`copilot`), applies rsauth's `auth`
 # migrations, then Copilot's, and grants the server's role (`copilot_server`, password
 # DB_SERVER_PASSWORD) the rows of every table and nothing more; the server starts only after
 # it succeeds and never holds the owner's password. The server listens on 127.0.0.1:3000; put
@@ -66,7 +66,7 @@ services:
       SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY (openssl rand -base64 32)}
       ALLOW_PRIVATE_NETWORK: ${ALLOW_PRIVATE_NETWORK:-admins}
       AUTH_REGISTRATION_OPEN: ${AUTH_REGISTRATION_OPEN:-false}
-      # Unset: the server logs a setup token once (`rustauth.setup.token-issued`).
+      # Unset: the server logs a setup token once (`rsauth.setup.token-issued`).
       AUTH_SETUP_TOKEN: ${AUTH_SETUP_TOKEN:-}
       # Whose X-Forwarded-For the per-IP sign-in limits trust. Every connection through the
       # published port reaches the server from the network's gateway (Docker's port proxy), so

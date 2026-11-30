@@ -1,4 +1,4 @@
-// The session token from rustauth's register and login routes. It is a bearer credential: whoever
+// The session token from rsauth's register and login routes. It is a bearer credential: whoever
 // holds it acts as the user until it expires or is revoked. It lives in `localStorage`, so the
 // user stays signed in across restarts (the server sends a strict CSP and the SPA loads no
 // third-party scripts), and in memory when storage is blocked. Signing out revokes it on the server

@@ -13,7 +13,7 @@ import path from "@web/routes/path";
 import { Navigate, useNavigate } from "react-router-dom";
 import { z } from "zod";
 
-/** rustauth's register schema, with the setup token required. */
+/** rsauth's register schema, with the setup token required. */
 const schema = registerRequestSchema.extend({
   setupToken: z.string().min(1, "Enter the setup token from the server log."),
 });
@@ -40,7 +40,7 @@ export default function SetupPage() {
       description={
         <>
           Create the administrator account. The setup token is in the server log (look for{" "}
-          <code className="text-fg">rustauth.setup.token-issued</code>) or in{" "}
+          <code className="text-fg">rsauth.setup.token-issued</code>) or in{" "}
           <code className="text-fg">AUTH_SETUP_TOKEN</code>.
         </>
       }

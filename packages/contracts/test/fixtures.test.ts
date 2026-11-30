@@ -9,7 +9,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import * as contracts from "@contracts/index";
 import { describe, expect, test } from "@rstest/core";
-import * as auth from "@rustauth/contracts";
+import * as auth from "@rsauth/contracts";
 import { z } from "zod";
 
 const FIXTURES = "test/fixtures";
@@ -42,7 +42,7 @@ function names(folder: string, extension: string): string[] {
 /** Every generated contract type except the envelopes. */
 const TYPES = names("ts/generated", ".ts").filter((name) => !ENVELOPES.has(name));
 
-/** Every route body schema of `@copilot/contracts` (rustauth's are tested in lib-rustauth). */
+/** Every route body schema of `@copilot/contracts` (rsauth's are tested in rsauth). */
 const BODIES = Object.keys(contracts)
   .filter((name) => name.endsWith(BODY) && !(name in auth))
   .map((name) => name.slice(0, -BODY.length))

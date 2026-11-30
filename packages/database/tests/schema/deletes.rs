@@ -62,7 +62,7 @@ async fn deleting_an_account_removes_every_row_of_the_user(pool: DbPool) {
         "the fixture fills every table"
     );
 
-    // What lib-rustauth's `DELETE /admin/users/{id}` runs: a plain delete that only succeeds
+    // What rsauth's `DELETE /admin/users/{id}` runs: a plain delete that only succeeds
     // when every reference cascades or sets null.
     sqlx::query("DELETE FROM auth.users WHERE id = $1")
         .bind(first)

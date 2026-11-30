@@ -1,4 +1,4 @@
-// `@copilot/contracts` re-exports lib-rustauth's contracts, so the web app imports one package.
+// `@copilot/contracts` re-exports rsauth's contracts, so the web app imports one package.
 // Where both define a name (the envelopes, `errorResponseSchema`, `REQUEST_ID_HEADER`), Copilot's
 // definition wins, so these tests prove the two still agree.
 
@@ -17,7 +17,7 @@ import {
   type UserRole,
 } from "@contracts/index";
 import { describe, expect, test } from "@rstest/core";
-import * as auth from "@rustauth/contracts";
+import * as auth from "@rsauth/contracts";
 
 /** `true` only when `A` and `B` are the same type. */
 type Equal<A, B> =
@@ -30,7 +30,7 @@ const sameDetails: Equal<DetailsResponse<string>, auth.DetailsResponse<string>> 
 const sameSignIn: Equal<SignInResponse, auth.SignInResponse> = true;
 const sameRole: Equal<UserRole, auth.UserRole> = true;
 
-describe("rustauth re-export", () => {
+describe("rsauth re-export", () => {
   test("shares the envelope types", () => {
     expect([sameError, sameList, sameDetails, sameSignIn, sameRole]).toEqual([
       true,
@@ -41,7 +41,7 @@ describe("rustauth re-export", () => {
     ]);
   });
 
-  test("passes rustauth's schemas and helpers through unchanged", () => {
+  test("passes rsauth's schemas and helpers through unchanged", () => {
     expect(signInBodySchema).toBe(auth.signInBodySchema);
     expect(registerRequestSchema).toBe(auth.registerRequestSchema);
     expect(authRoutes).toBe(auth.authRoutes);
@@ -63,7 +63,7 @@ describe("rustauth re-export", () => {
     expect(REQUEST_ID_HEADER).toBe(auth.REQUEST_ID_HEADER);
   });
 
-  test("parses error bodies like rustauth", () => {
+  test("parses error bodies like rsauth", () => {
     const body = {
       error: "Too many failed sign-in attempts. Try again in 15 minutes.",
       code: "ACCOUNT_LOCKED",

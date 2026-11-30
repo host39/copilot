@@ -1,18 +1,18 @@
-//! The lib-rustauth adapter: the only module that names `rustauth` (a test below checks this),
+//! The rsauth adapter: the only module that names `rsauth` (a test below checks this),
 //! so a library upgrade touches one place.
 //!
-//! - [`IdentityConfig`] reads rustauth's `AUTH_*` variables.
-//! - [`Identity`] starts rustauth on the database, mounts its routes, and puts its guard in front
+//! - [`IdentityConfig`] reads rsauth's `AUTH_*` variables.
+//! - [`Identity`] starts rsauth on the database, mounts its routes, and puts its guard in front
 //!   of Copilot's `/api` routes.
-//! - [`Caller`] turns rustauth's `AuthUser` into core's [`Actor`].
-//! - [`Directory`] is core's `Accounts` port: the owners of scheduled runs, through rustauth's
+//! - [`Caller`] turns rsauth's `AuthUser` into core's [`Actor`].
+//! - [`Directory`] is core's `Accounts` port: the owners of scheduled runs, through rsauth's
 //!   `AuthService::users`, never by reading the `auth` tables. It also tells a long-lived stream
 //!   when its [`Session`] ended ([`Directory::ended`]).
-//! - [`to_domain`] maps `AuthError` into [`DomainError`] for the rustauth calls Copilot code makes
-//!   (the extractor and the composition root). rustauth's own routes and guard answer with
-//!   rustauth's mapping and the same error envelope.
+//! - [`to_domain`] maps `AuthError` into [`DomainError`] for the rsauth calls Copilot code makes
+//!   (the extractor and the composition root). rsauth's own routes and guard answer with
+//!   rsauth's mapping and the same error envelope.
 //!
-//! See "Identity (lib-rustauth)" in `docs/design/copilot.md` and lib-rustauth's
+//! See "Identity (rsauth)" in `docs/design/copilot.md` and rsauth's
 //! `docs/integration.md`.
 
 use std::sync::Arc;
@@ -29,8 +29,8 @@ use copilot_core::shared::constants::SESSION_RECHECK_SECS;
 use copilot_core::{Accounts, Actor, DomainError, DomainResult, UserId};
 use copilot_database::{DbPool, Env};
 use copilot_middleware::HttpError;
-use rustauth::{
-    AuthConfig, AuthError, AuthService, AuthUser, BuildError, Principal, Role, RustAuth, User,
+use rsauth::{
+    AuthConfig, AuthError, AuthService, AuthUser, BuildError, Principal, Role, RsAuth, User,
 };
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
@@ -39,7 +39,7 @@ use utoipa_axum::router::OpenApiRouter;
 /// How often expired sessions and stale sign-in failure records are deleted.
 const PURGE_INTERVAL: Duration = Duration::from_secs(60 * 60);
 
-/// lib-rustauth's settings, from its `AUTH_*` variables (documented in `docs/env.md`).
+/// rsauth's settings, from its `AUTH_*` variables (documented in `docs/env.md`).
 #[derive(Clone, Debug)]
 pub struct IdentityConfig(AuthConfig);
 
@@ -52,16 +52,16 @@ impl IdentityConfig {
     }
 }
 
-/// lib-rustauth, started on Copilot's pool. Cheap to clone.
+/// rsauth, started on Copilot's pool. Cheap to clone.
 #[derive(Clone, Debug)]
-pub struct Identity(RustAuth);
+pub struct Identity(RsAuth);
 
 impl Identity {
-    /// Starts rustauth: checks that its `auth` migrations are applied (`make migrate` runs them
+    /// Starts rsauth: checks that its `auth` migrations are applied (`make migrate` runs them
     /// before Copilot's) and, while no account exists and `AUTH_SETUP_TOKEN` is unset, logs a
-    /// setup token once (`rustauth.setup.token-issued`). Needs a reachable database.
+    /// setup token once (`rsauth.setup.token-issued`). Needs a reachable database.
     pub async fn start(pool: DbPool, config: &IdentityConfig) -> DomainResult<Self> {
-        RustAuth::builder()
+        RsAuth::builder()
             .pool(pool)
             .config(config.0.clone())
             .build()
@@ -70,7 +70,7 @@ impl Identity {
             .map_err(build_error)
     }
 
-    /// rustauth's routes (`/auth/*`, `/admin/users*`, with their OpenAPI documentation) plus
+    /// rsauth's routes (`/auth/*`, `/admin/users*`, with their OpenAPI documentation) plus
     /// `routes` behind its guard, which answers `401` without a valid bearer token. Mount the
     /// result under `/api`.
     pub fn api<S>(&self, routes: OpenApiRouter<S>) -> OpenApiRouter<S>
@@ -82,7 +82,7 @@ impl Identity {
 }
 
 impl Identity {
-    /// Core's `Accounts` port on rustauth's service.
+    /// Core's `Accounts` port on rsauth's service.
     pub fn directory(&self) -> Directory {
         Directory(Arc::clone(self.0.service()))
     }
@@ -108,7 +108,7 @@ impl Identity {
 
 /// The signed-in caller, for handlers behind the guard ([`Identity::api`]). Anonymous requests
 /// never reach a handler (the guard answers `401`); on a route without the guard the extractor
-/// answers `500` and rustauth logs `rustauth.guard.missing`.
+/// answers `500` and rsauth logs `rsauth.guard.missing`.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Caller(pub Actor);
 
@@ -123,7 +123,7 @@ impl<S: Send + Sync> FromRequestParts<S> for Caller {
     }
 }
 
-/// Core's view of a rustauth caller: `is_admin` only for the role `administrator` (`manager`
+/// Core's view of a rsauth caller: `is_admin` only for the role `administrator` (`manager`
 /// acts as a plain user in v1).
 fn actor(principal: &Principal) -> Actor {
     Actor::new(
@@ -140,8 +140,8 @@ fn account(user: &User) -> Actor {
     )
 }
 
-/// The `Accounts` port: accounts many at once through rustauth's `AuthService::users` (one
-/// query), so Copilot never reads lib-rustauth's tables beyond `auth.users (id)`.
+/// The `Accounts` port: accounts many at once through rsauth's `AuthService::users` (one
+/// query), so Copilot never reads rsauth's tables beyond `auth.users (id)`.
 #[derive(Clone)]
 pub struct Directory(Arc<AuthService>);
 
@@ -170,18 +170,14 @@ impl<S: Send + Sync> FromRequestParts<S> for Session {
     type Rejection = Infallible;
 
     async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Self, Self::Rejection> {
+        // rsauth's own header rules, the ones its guard applied.
         let token = parts
             .headers
             .get(AUTHORIZATION)
             .and_then(|value| value.to_str().ok())
-            .and_then(|value| {
-                let (scheme, token) = value.trim().split_once(' ')?;
-                scheme
-                    .eq_ignore_ascii_case("bearer")
-                    .then(|| token.trim().to_owned())
-            })
+            .and_then(rsauth::bearer)
             .unwrap_or_default();
-        Ok(Self(token))
+        Ok(Self(token.to_owned()))
     }
 }
 
@@ -191,9 +187,9 @@ impl Accounts for Directory {
         if ids.is_empty() {
             return Ok(Vec::new());
         }
-        let ids: Vec<rustauth::UserId> = ids
+        let ids: Vec<rsauth::UserId> = ids
             .iter()
-            .map(|id| rustauth::UserId::from(id.uuid()))
+            .map(|id| rsauth::UserId::from(id.uuid()))
             .collect();
         let users = self.0.users(&ids).await.map_err(to_domain)?;
         Ok(users
@@ -205,7 +201,7 @@ impl Accounts for Directory {
 }
 
 /// Maps an `AuthError` into a [`DomainError`]; codes and waits survive the mapping. Variants
-/// added in a later rustauth release fall back on their code.
+/// added in a later rsauth release fall back on their code.
 pub fn to_domain(error: AuthError) -> DomainError {
     let message = error.to_string();
     match error {
@@ -235,8 +231,8 @@ pub fn to_domain(error: AuthError) -> DomainError {
     }
 }
 
-/// A rejection of rustauth's `AuthUser` extractor, answered with Copilot's error type.
-fn rejected(error: rustauth::HttpError) -> HttpError {
+/// A rejection of rsauth's `AuthUser` extractor, answered with Copilot's error type.
+fn rejected(error: rsauth::HttpError) -> HttpError {
     let status = error.status();
     let body = error.body();
     match error.into_error() {
@@ -262,11 +258,11 @@ fn build_error(error: BuildError) -> DomainError {
     }
 }
 
-/// rustauth on in-memory fakes with a known setup token, for route tests without Postgres.
+/// rsauth on in-memory fakes with a known setup token, for route tests without Postgres.
 #[cfg(test)]
 pub(crate) mod testing {
-    use rustauth::testing::Fakes;
-    use rustauth::{AuthConfig, RustAuth};
+    use rsauth::testing::Fakes;
+    use rsauth::{AuthConfig, RsAuth};
 
     use crate::helpers::auth::{Identity, IdentityConfig};
 
@@ -283,12 +279,12 @@ pub(crate) mod testing {
     }
 
     pub async fn identity() -> Identity {
-        let auth = RustAuth::builder()
+        let auth = RsAuth::builder()
             .ports(Fakes::new().ports())
             .config(config().0)
             .build()
             .await
-            .expect("rustauth on fakes");
+            .expect("rsauth on fakes");
         Identity(auth)
     }
 }
@@ -301,7 +297,7 @@ mod tests {
 
     use axum::http::{Method, Request, StatusCode};
     use copilot_middleware::error_handler::{format_error, status_code};
-    use rustauth::{SessionId, Username};
+    use rsauth::{SessionId, Username};
     use serde_json::Value;
     use uuid::Uuid;
 
@@ -310,7 +306,7 @@ mod tests {
 
     fn principal(role: Role) -> Principal {
         Principal::new(
-            rustauth::UserId::from(Uuid::now_v7()),
+            rsauth::UserId::from(Uuid::now_v7()),
             Username::new("alice").expect("valid username"),
             role,
             SessionId::generate(),
@@ -364,7 +360,7 @@ mod tests {
         let HttpError::Domain(error) = error else {
             panic!("a domain error");
         };
-        assert_eq!(error.to_string(), "rustauth.guard.missing");
+        assert_eq!(error.to_string(), "rsauth.guard.missing");
         assert_eq!(status_code(&error), StatusCode::INTERNAL_SERVER_ERROR);
     }
 
@@ -466,19 +462,13 @@ mod tests {
 
     #[test]
     fn keeps_the_dotted_key_and_source_of_internal_errors() {
-        let error = to_domain(AuthError::internal(
-            "rustauth.sessions.insert.failed",
-            "boom",
-        ));
-        assert_eq!(error.to_string(), "rustauth.sessions.insert.failed");
+        let error = to_domain(AuthError::internal("rsauth.sessions.insert.failed", "boom"));
+        assert_eq!(error.to_string(), "rsauth.sessions.insert.failed");
         assert_eq!(
             error.source().map(ToString::to_string).as_deref(),
             Some("boom")
         );
-        let (status, body) = mapped(AuthError::internal(
-            "rustauth.sessions.insert.failed",
-            "boom",
-        ));
+        let (status, body) = mapped(AuthError::internal("rsauth.sessions.insert.failed", "boom"));
         assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
         assert_eq!(body.code.as_deref(), Some("INTERNAL_ERROR"));
     }
@@ -492,10 +482,10 @@ mod tests {
             Some("Auth schema is out of date: run migrations")
         );
         let error = build_error(BuildError::Auth(AuthError::internal(
-            "rustauth.users.count.failed",
+            "rsauth.users.count.failed",
             "down",
         )));
-        assert_eq!(error.to_string(), "rustauth.users.count.failed");
+        assert_eq!(error.to_string(), "rsauth.users.count.failed");
     }
 
     #[test]
@@ -599,9 +589,9 @@ mod tests {
         assert!(directory.active(&[]).await.unwrap().is_empty());
     }
 
-    /// Every rustauth use stays in this module, so a library upgrade touches one place.
+    /// Every rsauth use stays in this module, so a library upgrade touches one place.
     #[test]
-    fn no_other_module_names_rustauth() {
+    fn no_other_module_names_rsauth() {
         fn visit(dir: &Path, offenders: &mut Vec<String>) {
             for entry in std::fs::read_dir(dir).expect("source directory") {
                 let path = entry.expect("entry").path();
@@ -611,7 +601,7 @@ mod tests {
                     && !path.ends_with("helpers/auth.rs")
                 {
                     let source = std::fs::read_to_string(&path).expect("source file");
-                    if source.contains("rustauth::") || source.contains("use rustauth") {
+                    if source.contains("rsauth::") || source.contains("use rsauth") {
                         offenders.push(path.display().to_string());
                     }
                 }
@@ -624,7 +614,7 @@ mod tests {
         );
         assert!(
             offenders.is_empty(),
-            "rustauth used outside helpers/auth.rs: {offenders:?}"
+            "rsauth used outside helpers/auth.rs: {offenders:?}"
         );
     }
 }

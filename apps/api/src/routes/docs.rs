@@ -130,7 +130,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn documents_rustauth_and_copilot_routes_under_api() {
+    async fn documents_rsauth_and_copilot_routes_under_api() {
         let doc = document().await;
         for path in [
             "/api/auth/setup",
@@ -152,8 +152,8 @@ mod tests {
         }
         assert!(doc["components"]["securitySchemes"]["bearerAuth"].is_object());
         assert!(
-            doc["components"]["schemas"]["rustauth.SignInResponse"].is_object(),
-            "rustauth's schemas join the document"
+            doc["components"]["schemas"]["rsauth.SignInResponse"].is_object(),
+            "rsauth's schemas join the document"
         );
     }
 
@@ -163,7 +163,7 @@ mod tests {
         let paths = doc["paths"].as_object().expect("paths");
         let mut checked = 0;
         for (path, item) in paths {
-            let rustauth = path.starts_with("/api/auth/") || path.starts_with("/api/admin/");
+            let rsauth = path.starts_with("/api/auth/") || path.starts_with("/api/admin/");
             // The tool server sign-in's callback and client document are public on purpose.
             let public = path.starts_with("/api/oauth/");
             if public {
@@ -171,7 +171,7 @@ mod tests {
                     assert!(operation.get("security").is_none(), "{path} is public");
                 }
             }
-            if !path.starts_with("/api/") || rustauth || public {
+            if !path.starts_with("/api/") || rsauth || public {
                 continue;
             }
             for (method, operation) in item.as_object().expect("path item") {

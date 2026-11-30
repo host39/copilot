@@ -1,6 +1,6 @@
 //! The role the server connects as (`copilot_server`). `migrate` connects as the database owner,
 //! applies the migrations, then creates or updates this role: it may read and write the rows of
-//! every table in `public` and lib-rustauth's `auth` schema, and nothing more. It is not a
+//! every table in `public` and rsauth's `auth` schema, and nothing more. It is not a
 //! superuser, cannot create databases, roles, or tables, and cannot change either migration
 //! history, so a compromised server process cannot run DDL or `COPY ... TO PROGRAM`.
 
@@ -15,7 +15,7 @@ use crate::types::DbPool;
 /// its password.
 pub const SERVER_ROLE: &str = "copilot_server";
 
-/// The tables that record applied migrations, which the server reads (lib-rustauth checks the
+/// The tables that record applied migrations, which the server reads (rsauth checks the
 /// `auth` schema at startup) but never writes.
 const HISTORY: [&str; 2] = ["public._sqlx_migrations", "auth._sqlx_migrations"];
 

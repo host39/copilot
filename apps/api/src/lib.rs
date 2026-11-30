@@ -5,7 +5,7 @@
 //! the composition root. Route handlers never wire services themselves.
 //!
 //! Routing: `/health` and `/health/ready` at the root for probes; every other route under `/api`
-//! (lib-rustauth's `/api/auth/*` and `/api/admin/users*`, Copilot's routes behind its guard, and
+//! (rsauth's `/api/auth/*` and `/api/admin/users*`, Copilot's routes behind its guard, and
 //! the public `/api/doc` and `/api/ui`); with `WEB_DIR` set, the web bundle for any other `GET`.
 
 pub mod config;
@@ -41,7 +41,7 @@ pub struct App {
     pub state: AppState,
 }
 
-/// Builds the app: every service wired once, rustauth's routes and guard, Copilot's routes, the
+/// Builds the app: every service wired once, rsauth's routes and guard, Copilot's routes, the
 /// OpenAPI document, and the web bundle.
 pub fn create_app(dependencies: AppDependencies) -> Router {
     assemble(dependencies).router
@@ -82,7 +82,7 @@ pub fn assemble(dependencies: AppDependencies) -> App {
     };
 
     // `layer` wraps everything added before it, so the last layer is the outermost. The request
-    // id runs outside rustauth's router and guard, so their error bodies echo it too.
+    // id runs outside rsauth's router and guard, so their error bodies echo it too.
     let router = router
         .layer(from_fn(request_logger))
         .layer(from_fn(request_id))

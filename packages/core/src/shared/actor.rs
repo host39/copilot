@@ -2,10 +2,10 @@
 
 use crate::shared::ids::UserId;
 
-/// Who is acting: built by `apps/api` from lib-rustauth's `AuthUser` for a request, or by
-/// `ScheduleRepository::due` for a scheduled run. Core never sees rustauth types.
+/// Who is acting: built by `apps/api` from rsauth's `AuthUser` for a request, or by
+/// `ScheduleRepository::due` for a scheduled run. Core never sees rsauth types.
 ///
-/// `is_admin` is true only for the rustauth role `administrator`; `manager` acts as a plain
+/// `is_admin` is true only for the rsauth role `administrator`; `manager` acts as a plain
 /// user in v1. Services read `is_admin` here and pass `user_id` to repositories.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub struct Actor {

@@ -1,4 +1,4 @@
-//! Port for the accounts schedules run as. lib-rustauth owns accounts; the API adapts it.
+//! Port for the accounts schedules run as. rsauth owns accounts; the API adapts it.
 
 use async_trait::async_trait;
 

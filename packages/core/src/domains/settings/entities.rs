@@ -6,7 +6,7 @@ use crate::shared::ids::UserId;
 use crate::shared::text;
 
 /// A user's personal settings (`user_settings`). Today that is the personal instructions that
-/// apply to every chat of the user. Accounts and passwords are lib-rustauth's.
+/// apply to every chat of the user. Accounts and passwords are rsauth's.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct UserSettings {
     user_id: UserId,

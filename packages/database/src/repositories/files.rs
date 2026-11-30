@@ -113,7 +113,7 @@ impl FileRepository for PgStore {
         let mut tx = self.pool().begin().await.map_err(failed(key))?;
         // One upload of the user at a time checks the quota and inserts, so uploads at once
         // cannot all fit the same room. The two-key form keeps clear of the single-key locks
-        // that sqlx and lib-rustauth take.
+        // that sqlx and rsauth take.
         sqlx::query(
             "SELECT pg_advisory_xact_lock(hashtext('copilot.files.quota'), hashtext($1::text))",
         )

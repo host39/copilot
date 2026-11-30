@@ -9,18 +9,18 @@
 // `limited`: `from` may depend on `to` only with default features off and no features beyond
 // `features`.
 //
-// Identity comes from lib-rustauth, through its `rustauth` facade only (the inner crates may
+// Identity comes from rsauth, through its `rsauth` facade only (the inner crates may
 // change in any release). Only `apps/api` and `copilot-database` may depend on it: `apps/api`
 // with the `axum` and `postgres` features (and only in `helpers/auth.rs`, which a test checks),
 // `copilot-database` only with the `migrate` feature, for the `auth` migrations.
 
-const RUSTAUTH = [
-  "rustauth",
-  "rustauth-axum",
-  "rustauth-contracts",
-  "rustauth-core",
-  "rustauth-crypto",
-  "rustauth-postgres",
+const RSAUTH = [
+  "rsauth",
+  "rsauth-axum",
+  "rsauth-contracts",
+  "rsauth-core",
+  "rsauth-crypto",
+  "rsauth-postgres",
 ];
 
 const ADAPTERS = ["copilot-mcp", "copilot-providers", "copilot-security"];
@@ -44,7 +44,7 @@ function adapterRule(crate) {
   return {
     name: `${crate.replace("copilot-", "")}-adapter-only`,
     severity: "error",
-    comment: `${crate} implements core ports only: no apps, database, contracts, middleware, other adapters, rustauth, axum, sqlx, or utoipa`,
+    comment: `${crate} implements core ports only: no apps, database, contracts, middleware, other adapters, rsauth, axum, sqlx, or utoipa`,
     from: crate,
     to: [
       "copilot-api",
@@ -52,7 +52,7 @@ function adapterRule(crate) {
       "copilot-database",
       "copilot-middleware",
       ...ADAPTERS.filter((adapter) => adapter !== crate),
-      ...RUSTAUTH,
+      ...RSAUTH,
       "axum",
       "sqlx",
       "utoipa",
@@ -80,7 +80,7 @@ export default {
         "copilot-logger",
         "copilot-middleware",
         ...ADAPTERS,
-        ...RUSTAUTH,
+        ...RSAUTH,
         "aes-gcm",
         "argon2",
         "axum",
@@ -101,13 +101,13 @@ export default {
       name: "database-no-apps",
       severity: "error",
       comment:
-        "packages/database must not depend on apps, adapters, HTTP crates, or rustauth's inner crates (the rustauth facade runs the auth migrations)",
+        "packages/database must not depend on apps, adapters, HTTP crates, or rsauth's inner crates (the rsauth facade runs the auth migrations)",
       from: "copilot-database",
       to: [
         "copilot-api",
         "copilot-middleware",
         ...ADAPTERS,
-        ...RUSTAUTH.filter((crate) => crate !== "rustauth"),
+        ...RSAUTH.filter((crate) => crate !== "rsauth"),
         "axum",
         "tower-http",
         "utoipa",
@@ -116,9 +116,9 @@ export default {
     {
       name: "middleware-no-database",
       severity: "error",
-      comment: "packages/middleware must not depend on packages/database, adapters, or rustauth",
+      comment: "packages/middleware must not depend on packages/database, adapters, or rsauth",
       from: "copilot-middleware",
-      to: ["copilot-database", ...ADAPTERS, ...RUSTAUTH, "sqlx"],
+      to: ["copilot-database", ...ADAPTERS, ...RSAUTH, "sqlx"],
     },
     {
       name: "logger-no-database",
@@ -128,25 +128,25 @@ export default {
       to: ["copilot-database", "sqlx"],
     },
     {
-      name: "api-rustauth-facade-only",
+      name: "api-rsauth-facade-only",
       severity: "error",
       comment:
-        "apps/api uses lib-rustauth through its rustauth facade only, never the inner crates",
+        "apps/api uses rsauth through its rsauth facade only, never the inner crates",
       from: "copilot-api",
-      to: RUSTAUTH.filter((crate) => crate !== "rustauth"),
+      to: RSAUTH.filter((crate) => crate !== "rsauth"),
     },
     {
       name: "contracts-no-infrastructure",
       severity: "error",
       comment:
-        "packages/contracts must stay transport-agnostic (no core, database, adapters, apps, rustauth, axum, or sqlx)",
+        "packages/contracts must stay transport-agnostic (no core, database, adapters, apps, rsauth, axum, or sqlx)",
       from: "copilot-contracts",
       to: [
         "copilot-api",
         "copilot-core",
         "copilot-database",
         ...ADAPTERS,
-        ...RUSTAUTH,
+        ...RSAUTH,
         "axum",
         "sqlx",
       ],
@@ -155,9 +155,9 @@ export default {
       name: "fake-llm-standalone",
       severity: "error",
       comment:
-        "tools/fake-llm is a dev-only fake of the providers and an MCP server: axum, tokio, serde, rmcp and the like only, never a Copilot crate, rustauth, or sqlx",
+        "tools/fake-llm is a dev-only fake of the providers and an MCP server: axum, tokio, serde, rmcp and the like only, never a Copilot crate, rsauth, or sqlx",
       from: "fake-llm",
-      to: [...PRODUCT, ...RUSTAUTH, "sqlx"],
+      to: [...PRODUCT, ...RSAUTH, "sqlx"],
     },
     ...PRODUCT.map((crate) => ({
       name: `${crate.replace("copilot-", "")}-no-dev-tools`,
@@ -169,21 +169,21 @@ export default {
   ],
   limited: [
     {
-      name: "api-rustauth-axum-postgres",
+      name: "api-rsauth-axum-postgres",
       severity: "error",
       comment:
-        'apps/api uses the rustauth facade for its router, guard, and Postgres storage: default-features = false, features = ["axum", "postgres"] (dev-dependencies may add "testing")',
+        'apps/api uses the rsauth facade for its router, guard, and Postgres storage: default-features = false, features = ["axum", "postgres"] (dev-dependencies may add "testing")',
       from: "copilot-api",
-      to: "rustauth",
+      to: "rsauth",
       features: ["axum", "postgres"],
     },
     {
-      name: "database-rustauth-migrate-only",
+      name: "database-rsauth-migrate-only",
       severity: "error",
       comment:
-        'packages/database uses the rustauth facade for the auth migrations only: default-features = false, features = ["migrate"]',
+        'packages/database uses the rsauth facade for the auth migrations only: default-features = false, features = ["migrate"]',
       from: "copilot-database",
-      to: "rustauth",
+      to: "rsauth",
       features: ["migrate"],
     },
   ],

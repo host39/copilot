@@ -56,12 +56,12 @@ pub enum DomainError {
     },
 
     /// The caller is not signed in, the session ended, or the credentials are wrong. Maps to
-    /// 401. `code` is `UNAUTHORIZED`, or lib-rustauth's code (`INVALID_CREDENTIALS`).
+    /// 401. `code` is `UNAUTHORIZED`, or rsauth's code (`INVALID_CREDENTIALS`).
     #[error("{message}")]
     Unauthorized { message: String, code: String },
 
     /// The caller sent too many requests and may retry after `retry_after_secs`. Maps to 429
-    /// with `Retry-After`. `code` is `RATE_LIMITED`, or lib-rustauth's code (`ACCOUNT_LOCKED`).
+    /// with `Retry-After`. `code` is `RATE_LIMITED`, or rsauth's code (`ACCOUNT_LOCKED`).
     #[error("{message}")]
     RateLimited {
         message: String,

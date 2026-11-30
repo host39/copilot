@@ -1,4 +1,4 @@
-//! Helpers for colocated route tests: the app on a lazy pool and lib-rustauth's in-memory fakes,
+//! Helpers for colocated route tests: the app on a lazy pool and rsauth's in-memory fakes,
 //! so route tests need no Postgres.
 
 use std::time::Duration;
@@ -51,12 +51,12 @@ pub fn config() -> AppConfig {
     }
 }
 
-/// The app on `db` with `config`, rustauth on fakes, and the unavailable adapters.
+/// The app on `db` with `config`, rsauth on fakes, and the unavailable adapters.
 pub async fn app_with(config: AppConfig, db: DbPool) -> Router {
     app_on_identity(config, db, identity().await)
 }
 
-/// The app with a given rustauth (for example one started on a migrated test database).
+/// The app with a given rsauth (for example one started on a migrated test database).
 pub fn app_on_identity(config: AppConfig, db: DbPool, identity: Identity) -> Router {
     create_app(AppDependencies {
         config,
@@ -78,7 +78,7 @@ pub async fn app_on(db: DbPool) -> Router {
     app_with(config(), db).await
 }
 
-/// The whole app on a throwaway database (`#[sqlx::test]`): migrated, rustauth on Postgres, and
+/// The whole app on a throwaway database (`#[sqlx::test]`): migrated, rsauth on Postgres, and
 /// the real provider and MCP adapters on the hardened clients.
 pub async fn live_app(db: DbPool) -> Router {
     live_app_with(db, config()).await
@@ -97,7 +97,7 @@ pub async fn live(db: DbPool, config: AppConfig) -> App {
         .expect("migrated");
     let identity = Identity::start(db.clone(), &identity_config())
         .await
-        .expect("rustauth on Postgres");
+        .expect("rsauth on Postgres");
     let adapters = Adapters::create(&config).expect("the outbound clients build");
     assemble(AppDependencies {
         config,
@@ -247,7 +247,7 @@ pub fn request(
     .expect("request")
 }
 
-/// Registers the first account (the administrator) through rustauth's route and returns its
+/// Registers the first account (the administrator) through rsauth's route and returns its
 /// session token.
 pub async fn register(app: &Router, username: &str) -> String {
     let body = json!({
@@ -269,7 +269,7 @@ pub async fn register(app: &Router, username: &str) -> String {
 }
 
 /// A second account (role `user`), created by the administrator whose token is `admin` through
-/// rustauth's admin route, and its session token.
+/// rsauth's admin route, and its session token.
 pub async fn other_user(app: &Router, admin: &str, username: &str) -> String {
     let password = "another horse battery staple";
     let body = json!({
