@@ -82,6 +82,7 @@ When it asks for the server, enter `http://localhost:3000`. To build an installa
 - Stop `make dev` and `make mockllm` with `Ctrl+C`.
 - `pnpm db:stop` stops Postgres and keeps its data.
 - `make clean` removes build output, dependencies, and the database volume (all local data).
+- `pnpm db:reset` wipes only the database. Run it once if your local database was created with Postgres 18: Postgres 19 starts empty and the old data is never read again.
 
 ## Troubleshooting
 

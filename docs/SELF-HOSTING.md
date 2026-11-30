@@ -10,7 +10,7 @@ What it needs: Docker with Compose v2, a few hundred MB of disk for the image an
 
 | Service | Role |
 | --- | --- |
-| `postgres` | Postgres 18 with one named volume (`postgres`), reachable only on the compose network |
+| `postgres` | Postgres 19 with one named volume (`postgres`), reachable only on the compose network |
 | `migrate` | The image with `command: migrate`: runs on every `up` and exits; connects as the database owner (`copilot`), applies rsauth's `auth` migrations, then Copilot's, and creates or updates the server's role |
 | `copilot` | The server, started only after `migrate` succeeded; connects as `copilot_server` and listens on `127.0.0.1:3000` |
 

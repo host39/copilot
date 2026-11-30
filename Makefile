@@ -44,14 +44,17 @@ help:
 
 install:
 	pnpm install
+	pnpm --dir scripts/tests/bruno install
 	cargo fetch
 
 update:
 	pnpm update
+	pnpm --dir scripts/tests/bruno update
 	cargo update
 
 update-latest:
 	pnpm update-latest
+	pnpm --dir scripts/tests/bruno update --latest
 	cargo update
 
 setup: install

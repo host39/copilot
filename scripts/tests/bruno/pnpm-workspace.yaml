@@ -1,5 +1,6 @@
-# Its own workspace (with its own lockfile), so the root `pnpm install` skips the Bruno CLI.
-# `scripts/tests/test-bruno.sh` installs it on first use.
+# A dev-only workspace with its own lockfile. `make install` (and so `make setup`) installs it,
+# and `scripts/tests/test-bruno.sh` does when it is missing. The image build and the CI jobs that
+# run no Bruno tests use only the root workspace, so they never download the Bruno CLI.
 
 # protobufjs only prints a notice for @usebruno/cli.
 allowBuilds:
