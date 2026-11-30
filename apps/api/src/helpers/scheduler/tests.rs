@@ -1,4 +1,4 @@
-//! The scheduler end to end (`make test-db`): rsauth and Copilot on a throwaway Postgres
+//! The scheduler end to end (part of `make check`, with Postgres up): rsauth and Copilot on a throwaway Postgres
 //! database, wiremock (or the scripted [`LlmServer`]) as the provider, and ticks at chosen
 //! instants instead of the clock.
 
@@ -195,7 +195,7 @@ async fn the_loop_stops_on_shutdown() {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run `make test-db`"]
+#[ignore = "requires Postgres: run `make check` with Postgres up"]
 async fn a_due_schedule_runs_as_its_owner_in_a_new_chat_with_a_streamed_answer(pool: DbPool) {
     let (app, token, model, provider) = start(pool).await;
     let state = app.state.clone();
@@ -291,7 +291,7 @@ async fn a_due_schedule_runs_as_its_owner_in_a_new_chat_with_a_streamed_answer(p
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run `make test-db`"]
+#[ignore = "requires Postgres: run `make check` with Postgres up"]
 async fn two_schedulers_on_one_database_fire_each_due_schedule_once(pool: DbPool) {
     let provider = testing::provider().await;
     Mock::given(method("POST"))
@@ -334,7 +334,7 @@ async fn two_schedulers_on_one_database_fire_each_due_schedule_once(pool: DbPool
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run `make test-db`"]
+#[ignore = "requires Postgres: run `make check` with Postgres up"]
 async fn at_most_two_scheduled_runs_execute_at_once_and_a_waiting_fire_runs_later(pool: DbPool) {
     let llm = LlmServer::start().await;
     let (app, token, model) = setup(pool, &llm.url).await;
@@ -402,7 +402,7 @@ async fn at_most_two_scheduled_runs_execute_at_once_and_a_waiting_fire_runs_late
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run `make test-db`"]
+#[ignore = "requires Postgres: run `make check` with Postgres up"]
 async fn unattended_runs_never_see_the_schedule_tools(pool: DbPool) {
     let (app, token, model, provider) = start(pool).await;
     let state = app.state.clone();
@@ -485,7 +485,7 @@ async fn unattended_runs_never_see_the_schedule_tools(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run `make test-db`"]
+#[ignore = "requires Postgres: run `make check` with Postgres up"]
 async fn three_failed_runs_in_a_row_turn_the_schedule_off(pool: DbPool) {
     let (app, token, model, provider) = start(pool).await;
     let state = app.state.clone();
@@ -534,7 +534,7 @@ async fn three_failed_runs_in_a_row_turn_the_schedule_off(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run `make test-db`"]
+#[ignore = "requires Postgres: run `make check` with Postgres up"]
 async fn a_schedule_whose_model_is_gone_pauses_instead_of_failing(pool: DbPool) {
     let (app, token, model, provider) = start(pool.clone()).await;
     let state = app.state.clone();
@@ -603,7 +603,7 @@ async fn run_now(app: &Router, token: &str, schedule: &Value) -> testing::TestRe
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run `make test-db`"]
+#[ignore = "requires Postgres: run `make check` with Postgres up"]
 async fn one_users_runs_never_keep_another_users_due_schedule_waiting(pool: DbPool) {
     let llm = LlmServer::start().await;
     let mut open = config();
@@ -666,7 +666,7 @@ async fn one_users_runs_never_keep_another_users_due_schedule_waiting(pool: DbPo
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run `make test-db`"]
+#[ignore = "requires Postgres: run `make check` with Postgres up"]
 async fn run_now_starts_an_unattended_run_and_keeps_the_next_run(pool: DbPool) {
     let (app, token, model, provider) = start(pool).await;
     let state = app.state.clone();

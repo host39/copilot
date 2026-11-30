@@ -41,7 +41,7 @@ async fn due_at(store: &PgStore, id: Uuid, when: DateTime<Utc>) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run make test-db"]
+#[ignore = "requires Postgres: run make check with Postgres up"]
 async fn due_schedules_take_turns_between_owners_and_busy_owners_wait(pool: DbPool) {
     let store = store(pool).await;
     let alice = user(&store).await;
@@ -101,7 +101,7 @@ async fn state(store: &PgStore, id: Uuid) -> State {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run make test-db"]
+#[ignore = "requires Postgres: run make check with Postgres up"]
 async fn turning_a_model_off_disables_only_its_enabled_schedules(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -162,7 +162,7 @@ async fn stored(store: &PgStore, owner: UserId, id: copilot_core::ScheduleId) ->
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run make test-db"]
+#[ignore = "requires Postgres: run make check with Postgres up"]
 async fn schedules_round_trip_and_list_by_target(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -254,7 +254,7 @@ async fn schedules_round_trip_and_list_by_target(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run make test-db"]
+#[ignore = "requires Postgres: run make check with Postgres up"]
 async fn settings_writes_never_touch_the_rule_or_the_schedulers_columns(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -310,7 +310,7 @@ async fn settings_writes_never_touch_the_rule_or_the_schedulers_columns(pool: Db
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run make test-db"]
+#[ignore = "requires Postgres: run make check with Postgres up"]
 async fn reschedule_writes_only_while_the_schedulers_columns_are_unchanged(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -374,7 +374,7 @@ async fn reschedule_writes_only_while_the_schedulers_columns_are_unchanged(pool:
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run make test-db"]
+#[ignore = "requires Postgres: run make check with Postgres up"]
 async fn concurrent_claims_fire_a_due_schedule_once(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -417,7 +417,7 @@ async fn concurrent_claims_fire_a_due_schedule_once(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run make test-db"]
+#[ignore = "requires Postgres: run make check with Postgres up"]
 async fn due_reads_copilots_tables_only_and_leaves_out_skipped_owners(pool: DbPool) {
     let store = store(pool).await;
     let first = user(&store).await;
@@ -480,7 +480,7 @@ async fn due_reads_copilots_tables_only_and_leaves_out_skipped_owners(pool: DbPo
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run make test-db"]
+#[ignore = "requires Postgres: run make check with Postgres up"]
 async fn run_records_count_failures_and_disable_after_the_third(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -517,7 +517,7 @@ async fn run_records_count_failures_and_disable_after_the_third(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run make test-db"]
+#[ignore = "requires Postgres: run make check with Postgres up"]
 async fn a_paused_runs_follow_up_and_an_interrupted_run_count_nothing_extra(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;

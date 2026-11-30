@@ -763,7 +763,7 @@ mod tests {
     }
 
     #[sqlx::test(migrations = false)]
-    #[ignore = "requires Postgres: run make test-db"]
+    #[ignore = "requires Postgres: run make check with Postgres up"]
     async fn a_large_file_downloads_whole_in_pieces(pool: DbPool) {
         let app = live_app(pool).await;
         let alice = register(&app, "alice").await;
@@ -797,7 +797,7 @@ mod tests {
     }
 
     #[sqlx::test(migrations = false)]
-    #[ignore = "requires Postgres: run make test-db"]
+    #[ignore = "requires Postgres: run make check with Postgres up"]
     async fn files_are_uploaded_read_changed_moved_and_deleted(pool: DbPool) {
         let app = live_app(pool).await;
         let alice = register(&app, "alice").await;
@@ -984,7 +984,7 @@ mod tests {
     }
 
     #[sqlx::test(migrations = false)]
-    #[ignore = "requires Postgres: run make test-db"]
+    #[ignore = "requires Postgres: run make check with Postgres up"]
     async fn another_user_gets_404_for_files_and_their_owners(pool: DbPool) {
         let app = live_app(pool).await;
         let alice = register(&app, "alice").await;
@@ -1075,7 +1075,7 @@ mod tests {
     }
 
     #[sqlx::test(migrations = false)]
-    #[ignore = "requires Postgres: run make test-db"]
+    #[ignore = "requires Postgres: run make check with Postgres up"]
     async fn uploads_stop_at_the_file_limit_and_the_storage_quota(pool: DbPool) {
         let mut limits = config();
         limits.files.max_upload_mb = 1;

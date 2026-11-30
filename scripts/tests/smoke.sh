@@ -32,7 +32,7 @@
 # SECRET_KEY and the fake server's key (random otherwise), so a kept database's sealed keys can be
 # opened again. Needs curl, jq, and psql.
 #
-# Usage: bash scripts/tests/smoke.sh   (part of `make test-full`)
+# Usage: bash scripts/tests/smoke.sh   (part of `make check`, with Postgres up)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"

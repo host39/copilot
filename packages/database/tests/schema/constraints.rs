@@ -61,7 +61,7 @@ const NO_SIGN_IN: &str = "auth_mode = 'none', oauth_client_id = NULL, \
      oauth_refreshable = false";
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run `make test-db`"]
+#[ignore = "requires Postgres: run `make check` with Postgres up"]
 async fn owner_scoped_tables_carry_a_user_id(pool: DbPool) {
     fixtures::migrated(&pool).await;
     let owned: Vec<String> = sqlx::query_scalar(
@@ -81,7 +81,7 @@ async fn owner_scoped_tables_carry_a_user_id(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run `make test-db`"]
+#[ignore = "requires Postgres: run `make check` with Postgres up"]
 async fn references_keep_rows_with_their_owner(pool: DbPool) {
     fixtures::migrated(&pool).await;
     let keys = foreign_keys(&pool).await;
@@ -128,7 +128,7 @@ async fn references_keep_rows_with_their_owner(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run `make test-db`"]
+#[ignore = "requires Postgres: run `make check` with Postgres up"]
 async fn rows_cannot_reference_another_users_rows(pool: DbPool) {
     fixtures::migrated(&pool).await;
     let first = fixtures::user(&pool).await;
@@ -217,7 +217,7 @@ async fn rows_cannot_reference_another_users_rows(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run `make test-db`"]
+#[ignore = "requires Postgres: run `make check` with Postgres up"]
 async fn checks_reject_values_core_cannot_read(pool: DbPool) {
     fixtures::migrated(&pool).await;
     let user = fixtures::user(&pool).await;
@@ -473,7 +473,7 @@ async fn checks_reject_values_core_cannot_read(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run `make test-db`"]
+#[ignore = "requires Postgres: run `make check` with Postgres up"]
 async fn columns_default_as_specified(pool: DbPool) {
     fixtures::migrated(&pool).await;
     let user = fixtures::user(&pool).await;

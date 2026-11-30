@@ -32,7 +32,7 @@ fn text_file(owner: UserId, to: FileOwner, name: &str, bytes: &[u8], seconds: i6
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run make test-db"]
+#[ignore = "requires Postgres: run make check with Postgres up"]
 async fn files_round_trip_with_their_bytes_for_their_owner_only(pool: DbPool) {
     let store = store(pool).await;
     let files: &dyn FileRepository = &store;
@@ -98,7 +98,7 @@ async fn files_round_trip_with_their_bytes_for_their_owner_only(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run make test-db"]
+#[ignore = "requires Postgres: run make check with Postgres up"]
 async fn files_move_between_owners_of_one_user(pool: DbPool) {
     let store = store(pool).await;
     let files: &dyn FileRepository = &store;
@@ -175,7 +175,7 @@ async fn files_move_between_owners_of_one_user(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run make test-db"]
+#[ignore = "requires Postgres: run make check with Postgres up"]
 async fn uploads_at_once_never_pass_the_quota_together(pool: DbPool) {
     let store = store(pool).await;
     let files: &dyn FileRepository = &store;
@@ -244,7 +244,7 @@ async fn uploads_at_once_never_pass_the_quota_together(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run make test-db"]
+#[ignore = "requires Postgres: run make check with Postgres up"]
 async fn tail_changes_delete_the_orphans_the_chat_still_owns(pool: DbPool) {
     let store = store(pool).await;
     let files: &dyn FileRepository = &store;

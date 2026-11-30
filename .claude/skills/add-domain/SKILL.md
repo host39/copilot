@@ -60,7 +60,7 @@ Method names follow the `naming` rule: the trait already says `Widget`, so `get`
 
 ### 5. Migration
 
-Run `make migrations name=create_<name>s`, then write the SQL in the new `.up.sql` / `.down.sql` files. Follow the `postgres-column-alignment` rule and keep `.down.sql` an exact revert of `.up.sql`. Reference `auth.users (id) ON DELETE CASCADE` from a top-level table, and other owner-scoped rows with composite `(id, user_id)` keys (the spec's Tenant Isolation). Register the table in `packages/database/src/operations/describe/mod.rs` (`SCHEMA_TABLES`) only when the readonly role may read it, omitting sealed columns; unregistered tables stay unreadable. `packages/database/tests/schema` checks the alignment, keys, and readonly grants of every table, so run `make test-db`.
+Run `make migrations name=create_<name>s`, then write the SQL in the new `.up.sql` / `.down.sql` files. Follow the `postgres-column-alignment` rule and keep `.down.sql` an exact revert of `.up.sql`. Reference `auth.users (id) ON DELETE CASCADE` from a top-level table, and other owner-scoped rows with composite `(id, user_id)` keys (the spec's Tenant Isolation). Register the table in `packages/database/src/operations/describe/mod.rs` (`SCHEMA_TABLES`) only when the readonly role may read it, omitting sealed columns; unregistered tables stay unreadable. `packages/database/tests/schema` checks the alignment, keys, and readonly grants of every table, so run `make check` with Postgres up.
 
 Apply it with `make migrate` (Postgres must be running). Do not edit a migration that a shared or deployed database has already applied; add a new one instead.
 
@@ -120,9 +120,9 @@ The web app only talks to the API over HTTP and only imports `@copilot/contracts
 
 - Core: `#[cfg(test)] mod tests` at the bottom of each entity and service file, using the fakes in `copilot_core::testing` (feature `testing`): add the repository trait's implementation to `MemoryStore` in `packages/core/src/testing/<name>.rs`.
 - API: colocated tests with `crate::helpers::testing::{app_with, get, send}` and `tower::ServiceExt::oneshot`.
-- Database: repository tests use `#[sqlx::test(migrations = false)]` plus `` #[ignore = "requires Postgres: run `make test-db`"] ``, take a `DbPool`, and start with `copilot_database::operations::migrate::run(&pool).await`, which applies the same migrations as a real install (rsauth's `auth` schema first, from P1.4 on, because Copilot tables reference `auth.users`). `make test-db` points `DATABASE_URL` at the `postgres` maintenance database, so each test gets its own throwaway database and never touches `copilot`. API tests build the app with `crate::helpers::testing::app().await` (rsauth on in-memory fakes; `register(&app, name)` returns a session token) or, with a database, `app_on(pool).await`.
+- Database: repository tests use `#[sqlx::test(migrations = false)]` plus `` #[ignore = "requires Postgres: run `make check` with Postgres up"] ``, take a `DbPool`, and start with `copilot_database::operations::migrate::run(&pool).await`, which applies the same migrations as a real install (rsauth's `auth` schema first, from P1.4 on, because Copilot tables reference `auth.users`). `scripts/tests/test-db.sh` points `DATABASE_URL` at the `postgres` maintenance database, so each test gets its own throwaway database and never touches `copilot`. API tests build the app with `crate::helpers::testing::app().await` (rsauth on in-memory fakes; `register(&app, name)` returns a session token) or, with a database, `app_on(pool).await`.
 - Bruno: a new numbered folder under `apps/api/tests/bruno/` (`/bruno-tests`).
-- Run `make check` yourself; run `make test-db` (needs Postgres, not an applied migration) and `scripts/tests/test-bruno.sh` (needs the migration applied with `make migrate`). Say so if you could not run them.
+- Run `make check` yourself; run `make check` with Postgres up (the database tests need no applied migration) and `scripts/tests/test-bruno.sh` (needs the migration applied with `make migrate`). Say so if you could not run them.
 
 ## Reference: Health Flow (No Domain Layer)
 

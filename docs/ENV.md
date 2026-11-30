@@ -4,7 +4,7 @@ Every setting is an environment variable. The Rust binaries read the process env
 
 | Where | How the variables get there |
 | --- | --- |
-| Development | `make setup` (through `scripts/env.dev.sh`) copies `apps/api/.env.sample` to `apps/api/.env.local` and `apps/web/.env.example` to `apps/web/.env.local` when they are missing, and fills in a generated `SECRET_KEY` when the API's is blank. `scripts/with-env.sh <file> <command>` loads a file first (variables already set in the shell win), which is how `make dev`, `make migrate`, `make seed`, and `make test-db` use `apps/api/.env.local` |
+| Development | `make setup` (through `scripts/env.dev.sh`) copies `apps/api/.env.sample` to `apps/api/.env.local` and `apps/web/.env.example` to `apps/web/.env.local` when they are missing, and fills in a generated `SECRET_KEY` when the API's is blank. `scripts/with-env.sh <file> <command>` loads a file first (variables already set in the shell win), which is how `make dev`, `make migrate`, `make seed`, and `make check` (its Postgres tests) use `apps/api/.env.local` |
 | Compose | [`deploy/compose.yml`](../deploy/compose.yml) sets most of them and reads the rest from the shell or `deploy/.env` (see [SELF-HOSTING.md](./SELF-HOSTING.md)) |
 | Image | The `Dockerfile` sets `HOST=0.0.0.0`, `PORT=3000`, `WEB_DIR=/app/web`, and glibc's `MALLOC_MMAP_THRESHOLD_=1048576` (buffers of 1 MiB and more go back to the system when freed) |
 
@@ -127,7 +127,7 @@ Native builds ignore both: they call the server URL stored by the Connect screen
 
 | Variable | Used by | Description |
 | --- | --- | --- |
-| `DATABASE_URL` | `make test-db` | Set by `scripts/tests/test-db.sh` to the `postgres` maintenance database on the `DB_*` server, where `#[sqlx::test]` creates one throwaway database per test |
+| `DATABASE_URL` | `scripts/tests/test-db.sh` | Set by `scripts/tests/test-db.sh` to the `postgres` maintenance database on the `DB_*` server, where `#[sqlx::test]` creates one throwaway database per test |
 | `BASE_URL` | `scripts/tests/test-bruno.sh` | Test a server that is already running instead of starting this checkout's |
 | `SMOKE_API_PORT`, `SMOKE_FAKE_PORT` | `scripts/tests/smoke.sh` | Ports of the API and the fake model server the smoke test starts (`3091`, `4091`) |
 | `SMOKE_KEEP` | `scripts/tests/smoke.sh` | Any value keeps the throwaway database and prints its name |

@@ -9,7 +9,7 @@ use copilot_database::operations::server::{self, SERVER_ROLE};
 use crate::fixtures::{self, Graph, INSUFFICIENT_PRIVILEGE};
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run `make test-db`"]
+#[ignore = "requires Postgres: run `make check` with Postgres up"]
 async fn the_server_role_writes_rows_and_nothing_else(pool: DbPool) {
     fixtures::migrated(&pool).await;
     let user = fixtures::user(&pool).await;

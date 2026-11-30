@@ -57,13 +57,13 @@ uuid = { workspace = true }
 # `start_paused`: upload pace tests on a paused clock.
 tokio = { workspace = true, features = ["sync", "test-util"] }
 http-body-util = { workspace = true }
-# An in-process MCP server for the tool server test route (`make test-db`).
+# An in-process MCP server for the tool server test route (part of `make check`, with Postgres up).
 rmcp = { workspace = true, features = ["server", "transport-streamable-http-server"] }
 # Checks the hash of Swagger UI's inline script against its Content-Security-Policy.
 sha2 = { workspace = true }
 # The real router and guard on in-memory fakes, for route tests without Postgres.
 rsauth = { workspace = true, features = ["axum", "postgres", "testing"] }
-# `#[sqlx::test]` database tests (`make test-db`).
+# `#[sqlx::test]` database tests (part of `make check`, with Postgres up).
 sqlx = { workspace = true, features = ["macros", "migrate", "postgres", "runtime-tokio"] }
 # A model provider for the end-to-end turn test.
 wiremock = { workspace = true }

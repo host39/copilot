@@ -18,7 +18,7 @@
 # the server's AUTH_SETUP_TOKEN in the shell or the env file when its database has no account
 # yet.
 #
-# Usage: bash scripts/tests/test-bruno.sh                                  (part of `make test-full`)
+# Usage: bash scripts/tests/test-bruno.sh                                  (part of `make check`, with Postgres up)
 #        BASE_URL=http://localhost:3001 bash scripts/tests/test-bruno.sh
 set -euo pipefail
 

@@ -49,7 +49,7 @@ async fn rows(pool: &DbPool, user: Uuid) -> Vec<(&'static str, i64)> {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run `make test-db`"]
+#[ignore = "requires Postgres: run `make check` with Postgres up"]
 async fn deleting_an_account_removes_every_row_of_the_user(pool: DbPool) {
     fixtures::migrated(&pool).await;
     let first = fixtures::user(&pool).await;
@@ -81,7 +81,7 @@ async fn deleting_an_account_removes_every_row_of_the_user(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run `make test-db`"]
+#[ignore = "requires Postgres: run `make check` with Postgres up"]
 async fn deleting_a_model_clears_references_to_it(pool: DbPool) {
     fixtures::migrated(&pool).await;
     let user = fixtures::user(&pool).await;
@@ -125,7 +125,7 @@ async fn deleting_a_model_clears_references_to_it(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run `make test-db`"]
+#[ignore = "requires Postgres: run `make check` with Postgres up"]
 async fn deleting_a_provider_removes_its_models_and_keeps_messages(pool: DbPool) {
     fixtures::migrated(&pool).await;
     let user = fixtures::user(&pool).await;
@@ -154,7 +154,7 @@ async fn deleting_a_provider_removes_its_models_and_keeps_messages(pool: DbPool)
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run `make test-db`"]
+#[ignore = "requires Postgres: run `make check` with Postgres up"]
 async fn deleting_a_schedule_keeps_the_chats_it_started(pool: DbPool) {
     fixtures::migrated(&pool).await;
     let user = fixtures::user(&pool).await;
@@ -170,7 +170,7 @@ async fn deleting_a_schedule_keeps_the_chats_it_started(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run `make test-db`"]
+#[ignore = "requires Postgres: run `make check` with Postgres up"]
 async fn deleting_a_chat_removes_its_rows_and_keeps_its_schedules(pool: DbPool) {
     fixtures::migrated(&pool).await;
     let user = fixtures::user(&pool).await;
@@ -205,7 +205,7 @@ async fn deleting_a_chat_removes_its_rows_and_keeps_its_schedules(pool: DbPool) 
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run `make test-db`"]
+#[ignore = "requires Postgres: run `make check` with Postgres up"]
 async fn deleting_a_project_removes_its_chats_files_and_schedules(pool: DbPool) {
     fixtures::migrated(&pool).await;
     let user = fixtures::user(&pool).await;
@@ -244,7 +244,7 @@ async fn deleting_a_project_removes_its_chats_files_and_schedules(pool: DbPool) 
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run `make test-db`"]
+#[ignore = "requires Postgres: run `make check` with Postgres up"]
 async fn deleting_a_tool_server_removes_its_selections(pool: DbPool) {
     fixtures::migrated(&pool).await;
     let user = fixtures::user(&pool).await;
@@ -269,7 +269,7 @@ async fn deleting_a_tool_server_removes_its_selections(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run `make test-db`"]
+#[ignore = "requires Postgres: run `make check` with Postgres up"]
 async fn deleting_a_file_removes_its_bytes(pool: DbPool) {
     fixtures::migrated(&pool).await;
     let user = fixtures::user(&pool).await;

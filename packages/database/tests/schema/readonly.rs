@@ -11,7 +11,7 @@ use crate::fixtures::{self, Graph, INSUFFICIENT_PRIVILEGE, TABLES};
 const READABLE: &[&str] = &["files", "models", "providers", "schedules", "tool_servers"];
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run `make test-db`"]
+#[ignore = "requires Postgres: run `make check` with Postgres up"]
 async fn reads_registered_columns_only_and_nothing_in_auth(pool: DbPool) {
     fixtures::migrated(&pool).await;
     let user = fixtures::user(&pool).await;

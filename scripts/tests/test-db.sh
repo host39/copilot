@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs the tests that need Postgres (marked `#[ignore]`). `make test-db` calls this with
+# Runs the tests that need Postgres (marked `#[ignore]`). `scripts/tests/integration.sh` (part of `make check`) calls this with
 # `apps/api/.env.local` loaded.
 #
 # DATABASE_URL points at the `postgres` maintenance database on the DB_* server. `#[sqlx::test]`

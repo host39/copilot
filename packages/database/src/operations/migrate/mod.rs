@@ -54,7 +54,7 @@ mod tests {
     use super::*;
 
     #[sqlx::test(migrations = false)]
-    #[ignore = "requires Postgres: run `make test-db`"]
+    #[ignore = "requires Postgres: run `make check` with Postgres up"]
     async fn applies_every_migration_once(pool: DbPool) {
         let embedded = run(&pool).await.expect("first run applies the migrations");
         let again = run(&pool).await.expect("second run is a no-op");

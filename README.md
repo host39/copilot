@@ -147,9 +147,7 @@ Open <http://localhost:4000>. The OpenAPI document is at <http://localhost:3000/
 | `make dev` / `make dev-api` / `make dev-web` | Postgres plus API and web, the API only, or the web dev server only |
 | `make dev-deb` / `make dev-apk` | The Linux or Android app on the web dev server |
 | `make mockllm` | The fake model and MCP server on `:4010` |
-| `make check` | Format, regenerate the contract bindings and fixtures, lint (Clippy, import paths, Biome, markdownlint), type-check, test, boundaries, and the Tauri crates where WebKitGTK is installed |
-| `make test-db` | Tests that need Postgres (one throwaway database each) |
-| `make test-full` | `make test-db`, Bruno, the smoke test, the upgrade check, and the phone-size browser test (each also runs alone from `scripts/tests/`) |
+| `make check` | Everything: format, regenerate the contract bindings and fixtures, lint (Clippy, import paths, Biome, markdownlint), type-check, test, boundaries, the Tauri crates where WebKitGTK is installed, and, with Postgres up, the database tests, Bruno, the smoke test, the upgrade check, and the browser test (with Google Chrome). Each Postgres script also runs alone from `scripts/tests/` |
 | `make migrate` / `make migrations name=<name>` / `make seed` | Apply migrations and role grants; scaffold a migration pair; apply the local seed |
 | `make build` | Release binaries and the production web bundle |
 | `make update` / `make clean` | Update dependencies to their newest stable versions; remove build output, dependencies, and the database volume |

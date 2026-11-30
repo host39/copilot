@@ -83,7 +83,7 @@ mod tests {
     }
 
     #[sqlx::test(migrations = false)]
-    #[ignore = "requires Postgres: run `make test-db`"]
+    #[ignore = "requires Postgres: run `make check` with Postgres up"]
     async fn ready_returns_healthy_when_the_database_is_reachable(pool: DbPool) {
         let response = get(app_on(pool).await, "/health/ready").await;
         assert_eq!(response.status, StatusCode::OK);

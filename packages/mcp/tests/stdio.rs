@@ -40,7 +40,7 @@ fn main() {
         Some("serve") => serve(),
         Some("silent") => silent(),
         Some("tests") => tests(),
-        // `make test-db` runs the ignored tests; there are none here.
+        // `make check` runs the ignored tests when Postgres is up; there are none here.
         Some("--ignored" | "--list") => {}
         _ => parent(),
     }

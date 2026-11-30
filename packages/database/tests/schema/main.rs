@@ -1,4 +1,4 @@
-//! Tests of the schema as a whole (`make test-db`): migrations up, down, and up again with
+//! Tests of the schema as a whole (part of `make check`, with Postgres up): migrations up, down, and up again with
 //! rsauth's `auth` schema intact, column alignment, tenant isolation keys, `CHECK`
 //! constraints, the readonly and server roles, and what deleting rows cascades or clears.
 //!

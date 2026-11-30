@@ -62,7 +62,7 @@ mod tests {
     use crate::helpers::testing::{live_app, other_user, register, request, send};
 
     #[sqlx::test(migrations = false)]
-    #[ignore = "requires Postgres: run make test-db"]
+    #[ignore = "requires Postgres: run make check with Postgres up"]
     async fn search_finds_only_the_callers_chats(pool: DbPool) {
         let app = live_app(pool).await;
         let alice = register(&app, "alice").await;

@@ -43,7 +43,7 @@ async fn project_and_schedule_on(store: &PgStore, owner: UserId, model: ModelId)
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run make test-db"]
+#[ignore = "requires Postgres: run make check with Postgres up"]
 async fn connections_round_trip_and_stay_with_their_owner(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -111,7 +111,7 @@ async fn connections_round_trip_and_stay_with_their_owner(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run make test-db"]
+#[ignore = "requires Postgres: run make check with Postgres up"]
 async fn sealed_headers_are_inserted_replaced_and_cleared(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -160,7 +160,7 @@ async fn sealed_headers_are_inserted_replaced_and_cleared(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run make test-db"]
+#[ignore = "requires Postgres: run make check with Postgres up"]
 async fn a_refresh_adds_updates_and_retires_models(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -266,7 +266,7 @@ async fn a_refresh_adds_updates_and_retires_models(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run make test-db"]
+#[ignore = "requires Postgres: run make check with Postgres up"]
 async fn the_picker_needs_an_enabled_connection_and_the_owner(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -320,7 +320,7 @@ async fn the_picker_needs_an_enabled_connection_and_the_owner(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run make test-db"]
+#[ignore = "requires Postgres: run make check with Postgres up"]
 async fn a_refresh_writes_a_long_list_in_a_few_statements(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -365,7 +365,7 @@ async fn a_refresh_writes_a_long_list_in_a_few_statements(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run make test-db"]
+#[ignore = "requires Postgres: run make check with Postgres up"]
 async fn a_refresh_past_what_a_connection_keeps_drops_only_spare_models(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -415,7 +415,7 @@ async fn a_refresh_past_what_a_connection_keeps_drops_only_spare_models(pool: Db
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run make test-db"]
+#[ignore = "requires Postgres: run make check with Postgres up"]
 async fn usage_counts_the_owner_rows_that_name_one_of_the_connection_models(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -512,7 +512,7 @@ async fn old_connection(
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run make test-db"]
+#[ignore = "requires Postgres: run make check with Postgres up"]
 async fn the_api_migration_moves_openai_preset_connections_to_responses(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;

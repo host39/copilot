@@ -4,7 +4,7 @@ use copilot_database::DbPool;
 use crate::{at, store, user};
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run make test-db"]
+#[ignore = "requires Postgres: run make check with Postgres up"]
 async fn settings_are_upserted_per_user(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;

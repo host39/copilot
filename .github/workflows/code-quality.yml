@@ -142,7 +142,7 @@ jobs:
         run: make migrate
 
       - name: Run database tests
-        run: make test-db
+        run: bash scripts/with-env.sh apps/api/.env.local bash scripts/tests/test-db.sh
 
       # The contract steps of `make check` rewrite the bindings and the conformance fixtures that the
       # TypeScript tests (lint job) parse with the Zod schemas; the committed files must match.

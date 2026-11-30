@@ -8,7 +8,7 @@ use uuid::Uuid;
 use crate::{at, file_in, lock_waiters, model, server, store, user};
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run make test-db"]
+#[ignore = "requires Postgres: run make check with Postgres up"]
 async fn a_project_is_read_with_its_tool_servers_by_its_owner_only(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -111,7 +111,7 @@ async fn rows(store: &PgStore, table: &str, column: &str, project: ProjectId) ->
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run make test-db"]
+#[ignore = "requires Postgres: run make check with Postgres up"]
 async fn projects_are_inserted_listed_and_updated_with_their_tool_servers(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -233,7 +233,7 @@ async fn projects_are_inserted_listed_and_updated_with_their_tool_servers(pool: 
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run make test-db"]
+#[ignore = "requires Postgres: run make check with Postgres up"]
 async fn project_writes_never_reach_another_users_rows(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -303,7 +303,7 @@ async fn project_writes_never_reach_another_users_rows(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run make test-db"]
+#[ignore = "requires Postgres: run make check with Postgres up"]
 async fn deleting_a_project_removes_its_chats_files_and_schedules(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -356,7 +356,7 @@ async fn deleting_a_project_removes_its_chats_files_and_schedules(pool: DbPool) 
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run make test-db"]
+#[ignore = "requires Postgres: run make check with Postgres up"]
 async fn saving_a_chat_as_a_project_moves_the_chat_and_its_attachments(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -446,7 +446,7 @@ async fn saving_a_chat_as_a_project_moves_the_chat_and_its_attachments(pool: DbP
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run make test-db"]
+#[ignore = "requires Postgres: run make check with Postgres up"]
 async fn two_saves_of_one_chat_at_once_create_one_project(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;

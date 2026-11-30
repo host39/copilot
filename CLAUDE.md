@@ -8,9 +8,7 @@ Run these yourself from the repo root to verify work:
 
 | Command | Checks |
 | --- | --- |
-| `make check` | Everything in one go, and it writes: rustfmt and Biome fixes, markdownlint fixes, regenerated contract bindings and fixtures (`packages/contracts/ts/generated/`, `packages/contracts/test/fixtures/`), Clippy (`-D warnings`), Rust import paths, `tsc`, `cargo test --workspace`, the TypeScript tests, `pnpm boundaries`, and the Tauri crates (`scripts/tests/native.sh`, skipped with a message where WebKitGTK is missing) |
-| `make test-db` | Tests marked `#[ignore]` that need Postgres (`#[sqlx::test]`, one throwaway database per test) |
-| `make test-full` | `make test-db`, then every script below that needs Postgres |
+| `make check` | Everything in one go, and it writes: rustfmt and Biome fixes, markdownlint fixes, regenerated contract bindings and fixtures (`packages/contracts/ts/generated/`, `packages/contracts/test/fixtures/`), Clippy (`-D warnings`), Rust import paths, `tsc`, `cargo test --workspace`, the TypeScript tests, `pnpm boundaries`, the Tauri crates (`scripts/tests/native.sh`), and everything that needs Postgres (`scripts/tests/integration.sh`: the tests marked `#[ignore]` through `scripts/tests/test-db.sh`, then the scripts below, the browser test only with Google Chrome). The Tauri and Postgres steps skip with a message where WebKitGTK or a reachable Postgres is missing |
 | `bash scripts/tests/test-bruno.sh` | Bruno API tests (needs a migrated database; starts this checkout's API on its `PORT` and refuses to reuse a running server unless `BASE_URL` is set). Registers a run-unique account, which becomes the administrator of a database without accounts |
 | `bash scripts/tests/smoke.sh` | The API against `scripts/tests/mockllm` over HTTP: providers of both kinds, streamed replies, a provider error, an approved MCP tool call. Creates and drops its own throwaway database (needs Postgres, `jq`, `psql`) |
 | `bash scripts/tests/check-upgrade.sh` | The previous release tag's smoke test writes a database, this checkout's `migrate` upgrades it, and its server must read the data and answer a new turn (before the first tag both sides are this checkout). Needs Postgres, `jq`, `psql`, and the tags |
@@ -19,7 +17,9 @@ Run these yourself from the repo root to verify work:
 | `make migrations name=<name>` | Scaffolds a migration pair |
 | `make migrate` | Applies migrations + readonly role grants, and the server role's when `DB_SERVER_PASSWORD` is set (needs Postgres) |
 
-Run `make check` before considering work done. If a check needs infrastructure that is not running (Postgres for `make test-db` and `make test-full`), say so instead of skipping it silently.
+Run `make check` before considering work done. If a check needs infrastructure that is not running (WebKitGTK, Postgres, Chrome), the step prints that it skipped: say so instead of skipping it silently.
+
+With Postgres up, `make check` also creates throwaway databases and starts local servers on test ports; that is expected.
 
 **User-only** (these start Docker, change the database, or delete data): give the user the command instead of running it.
 
@@ -27,7 +27,6 @@ Run `make check` before considering work done. If a check needs infrastructure t
 | --- | --- |
 | `make setup` | Install, copy env, start Postgres, migrate, seed |
 | `make dev` / `make dev-api` | Start Postgres and run the apps |
-| `make test-full` | Creates throwaway databases and starts servers |
 | `make seed` | Apply local SQL seed (`packages/database/seed/local/`) |
 | `make clean` | Remove build output, dependencies, and the database volume |
 

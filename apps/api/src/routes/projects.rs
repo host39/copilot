@@ -274,7 +274,7 @@ mod tests {
     }
 
     #[sqlx::test(migrations = false)]
-    #[ignore = "requires Postgres: run make test-db"]
+    #[ignore = "requires Postgres: run make check with Postgres up"]
     async fn projects_are_created_listed_changed_and_deleted(pool: DbPool) {
         let server = provider().await;
         let app = live_app(pool.clone()).await;
@@ -388,7 +388,7 @@ mod tests {
     }
 
     #[sqlx::test(migrations = false)]
-    #[ignore = "requires Postgres: run make test-db"]
+    #[ignore = "requires Postgres: run make check with Postgres up"]
     async fn another_user_gets_404_for_projects_and_for_ids_in_bodies(pool: DbPool) {
         let server = provider().await;
         let app = live_app(pool.clone()).await;
@@ -457,7 +457,7 @@ mod tests {
     }
 
     #[sqlx::test(migrations = false)]
-    #[ignore = "requires Postgres: run make test-db"]
+    #[ignore = "requires Postgres: run make check with Postgres up"]
     async fn deleting_a_project_stops_the_live_runs_of_its_chats_first(pool: DbPool) {
         let server = provider().await;
         // A provider that takes long to answer keeps the run live.

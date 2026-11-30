@@ -1,4 +1,4 @@
-.PHONY: help setup update dev dev-api api dev-web dev-deb dev-apk mockllm check test-db test-full migrate migrations seed build clean
+.PHONY: help setup update dev dev-api api dev-web dev-deb dev-apk mockllm check migrate migrations seed build clean
 
 .DEFAULT_GOAL := help
 
@@ -14,9 +14,7 @@ help:
 	@echo "  dev-deb      Linux app on the web dev server, with live reload (needs WebKitGTK; apps/deb/README.md)"
 	@echo "  dev-apk      Android app on a device or emulator (needs the Android SDK and NDK; apps/apk/README.md)"
 	@echo "  mockllm      The fake model and MCP server (:4010, key fake-key; scripts/tests/mockllm/README.md)"
-	@echo "  check        Format, regenerate contracts, lint, type-check, test, boundaries, and the Tauri crates"
-	@echo "  test-db      Tests that need Postgres (one throwaway database each)"
-	@echo "  test-full    test-db, Bruno, the smoke test, the upgrade check, and the browser test (needs Postgres)"
+	@echo "  check        Everything: format, contracts, lint, type-check, tests, boundaries, the Tauri crates, and the Postgres tests"
 	@echo "  migrate      Apply migrations and role grants"
 	@echo "  migrations   Scaffold a migration pair (name=<name>)"
 	@echo "  seed         Apply the local SQL seed"
@@ -62,7 +60,8 @@ mockllm:
 	cargo run -q -p mockllm
 
 # Writes: formats the code and regenerates the contract bindings and fixtures, so CI's
-# `git diff --exit-code` catches anything not committed.
+# `git diff --exit-code` catches anything not committed. The last two steps skip, with a
+# message, where WebKitGTK or Postgres is missing.
 check:
 	cargo fmt --all
 	pnpm check:fix:all
@@ -77,15 +76,7 @@ check:
 	pnpm test
 	pnpm boundaries
 	bash scripts/tests/native.sh
-
-test-db:
-	$(WITH_API_ENV) bash scripts/tests/test-db.sh
-
-test-full: test-db
-	bash scripts/tests/test-bruno.sh
-	bash scripts/tests/smoke.sh
-	bash scripts/tests/check-upgrade.sh
-	bash scripts/tests/e2e.sh
+	bash scripts/tests/integration.sh
 
 migrate:
 	$(WITH_API_ENV) cargo run -q -p copilot-database --bin migrate

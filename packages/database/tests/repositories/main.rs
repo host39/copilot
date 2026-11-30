@@ -1,4 +1,4 @@
-//! Repository tests (`make test-db`): every row and stored JSON record round-trips, every read
+//! Repository tests (part of `make check`, with Postgres up): every row and stored JSON record round-trips, every read
 //! and write is scoped to its owner, multi-row writes are one transaction, a refresh syncs
 //! models, and message writes move the chat in the recent list.
 //!
