@@ -2,13 +2,22 @@
 //! the rules every name and value follows, the JSON object they are sealed as, and a `Debug`
 //! helper that prints names only.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 
 use serde_json::{Map, Value};
 
 use crate::shared::errors::{DomainError, DomainResult};
 use crate::shared::secret::{REDACTED, Secret};
+
+/// At most this many custom headers per connection.
+pub const HEADERS_MAX: usize = 32;
+/// The longest header name, in bytes.
+pub const HEADER_NAME_MAX_BYTES: usize = 256;
+/// The longest header value, in bytes.
+pub const HEADER_VALUE_MAX_BYTES: usize = 4096;
+/// All names and values together, in bytes (servers commonly refuse much more than 8 KiB).
+pub const HEADERS_MAX_BYTES: usize = 8192;
 
 /// Checks custom headers as the user entered them and returns them trimmed. Each name must be
 /// an HTTP token (RFC 9110) that `reserved` does not claim (it gets the lowercase name) and that
@@ -18,8 +27,15 @@ pub fn check(
     custom: &BTreeMap<String, String>,
     reserved: impl Fn(&str) -> bool,
 ) -> DomainResult<BTreeMap<String, String>> {
+    if custom.len() > HEADERS_MAX {
+        return Err(DomainError::validation(format!(
+            "Enter at most {HEADERS_MAX} custom headers."
+        ))
+        .with_field("headers"));
+    }
     let mut entries = BTreeMap::new();
-    let mut seen = Vec::new();
+    let mut seen = HashSet::new();
+    let mut total = 0;
     for (name, value) in custom {
         let name = name.trim();
         check_name(name)?;
@@ -38,7 +54,14 @@ pub fn check(
         }
         let value = value.trim();
         check_value(name, value)?;
-        seen.push(lower);
+        total += name.len() + value.len();
+        if total > HEADERS_MAX_BYTES {
+            return Err(DomainError::validation(format!(
+                "Custom headers may hold at most {HEADERS_MAX_BYTES} bytes in all."
+            ))
+            .with_field("headers"));
+        }
+        seen.insert(lower);
         entries.insert(name.to_owned(), value.to_owned());
     }
     Ok(entries)
@@ -90,6 +113,12 @@ fn check_name(name: &str) -> DomainResult<()> {
         && name.chars().all(|character| {
             character.is_ascii_alphanumeric() || "!#$%&'*+-.^_`|~".contains(character)
         });
+    if name.len() > HEADER_NAME_MAX_BYTES {
+        return Err(DomainError::validation(format!(
+            "Header names may be at most {HEADER_NAME_MAX_BYTES} characters long."
+        ))
+        .with_field("headers"));
+    }
     if valid {
         Ok(())
     } else {
@@ -106,6 +135,12 @@ fn check_value(name: &str, value: &str) -> DomainResult<()> {
             DomainError::validation(format!("Enter a value for the {name} header."))
                 .with_field("headers"),
         );
+    }
+    if value.len() > HEADER_VALUE_MAX_BYTES {
+        return Err(DomainError::validation(format!(
+            "The {name} header may be at most {HEADER_VALUE_MAX_BYTES} bytes long."
+        ))
+        .with_field("headers"));
     }
     if value
         .chars()
@@ -132,6 +167,29 @@ mod tests {
 
     fn host(name: &str) -> bool {
         name == "host"
+    }
+
+    #[test]
+    fn the_count_and_sizes_are_bounded() {
+        let many: BTreeMap<String, String> = (0..=HEADERS_MAX)
+            .map(|index| (format!("x-{index}"), "v".to_owned()))
+            .collect();
+        let error = check(&many, host).unwrap_err();
+        assert!(error.to_string().contains("at most 32"), "{error}");
+
+        let long_name = "n".repeat(HEADER_NAME_MAX_BYTES + 1);
+        assert!(check(&custom(&[(&long_name, "v")]), host).is_err());
+
+        let long_value = "v".repeat(HEADER_VALUE_MAX_BYTES + 1);
+        assert!(check(&custom(&[("x-one", &long_value)]), host).is_err());
+
+        let big = "v".repeat(HEADER_VALUE_MAX_BYTES - 10);
+        let three = custom(&[("x-a", &big), ("x-b", &big), ("x-c", &big)]);
+        let error = check(&three, host).unwrap_err();
+        assert!(error.to_string().contains("in all"), "{error}");
+
+        let fits = custom(&[("x-a", &big), ("x-b", "short")]);
+        assert_eq!(check(&fits, host).unwrap().len(), 2);
     }
 
     #[test]

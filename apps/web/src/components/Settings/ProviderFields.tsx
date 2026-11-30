@@ -75,7 +75,11 @@ export function ProviderFields({
           label="Use my own server"
           hint={`LiteLLM, vLLM, or another gateway that speaks the ${base.label} API.`}
           checked={own}
-          onChange={(event) => onPick(event.target.checked ? (base.own as Choice) : base)}
+          onChange={(event) => {
+            // Headers meant for one server never follow the user to another.
+            onRows([]);
+            onPick(event.target.checked ? (base.own as Choice) : base);
+          }}
         />
       ) : null}
 

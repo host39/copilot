@@ -14,7 +14,7 @@ import { keys } from "@web/api/routes/keys";
 import { clearToken, setToken } from "@web/auth/token";
 import { fieldErrors } from "@web/forms";
 import path from "@web/routes/path";
-import type { HeaderRow } from "@web/routes/settings/headers";
+import { HEADERS_MAX, type HeaderRow, headerMap, rowsProblem } from "@web/routes/settings/headers";
 import {
   choosesApi,
   connectionSchema,
@@ -235,6 +235,21 @@ describe("the add-provider form", () => {
     expect(
       parse(providerSchema(pick("openai")), { ...filled, apiKey: "sk", rows: [row("X-Team", "")] })
     ).toEqual({ errors: { headers: "Enter a value for the X-Team header." } });
+  });
+
+  test("header rows follow the server's count and size limits", () => {
+    const none = () => false;
+    const rows = (count: number, value = "v"): HeaderRow[] =>
+      Array.from({ length: count }, (_, id) => ({ id, name: `x-${id}`, value }));
+    expect(rowsProblem(rows(HEADERS_MAX), none)).toBeUndefined();
+    expect(rowsProblem(rows(HEADERS_MAX + 1), none)).toBe("Enter at most 32 custom headers.");
+    expect(rowsProblem(rows(1, "v".repeat(4097)), none)).toContain("at most 4096 bytes");
+    expect(rowsProblem(rows(3, "v".repeat(4000)), none)).toContain("in all");
+  });
+
+  test("a header named __proto__ is kept", () => {
+    const headers = headerMap([{ id: 1, name: "__proto__", value: "x" }]);
+    expect(Object.keys(headers)).toEqual(["__proto__"]);
   });
 
   test("Ollama takes an optional address and never sends a key", () => {
