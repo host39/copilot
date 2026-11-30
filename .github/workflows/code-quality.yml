@@ -133,7 +133,7 @@ jobs:
         run: bash scripts/lint.rust.dev.sh
 
       - name: Enforce dependency boundaries
-        run: make boundaries
+        run: pnpm boundaries
 
       - name: Run unit tests
         run: cargo test --workspace --locked
@@ -144,11 +144,13 @@ jobs:
       - name: Run database tests
         run: make test-db
 
-      # `make contracts` rewrites the bindings and the conformance fixtures that the TypeScript
-      # tests (lint job) parse with the Zod schemas; the committed files must match.
+      # The contract steps of `make check` rewrite the bindings and the conformance fixtures that the
+      # TypeScript tests (lint job) parse with the Zod schemas; the committed files must match.
       - name: Check contract bindings and fixtures are current
         run: |
-          make contracts
+          rm -rf packages/contracts/ts/generated
+          cargo test -q -p copilot-contracts export_bindings
+          cargo test -q -p copilot-contracts --test fixtures
           git diff --exit-code -- packages/contracts/ts/generated packages/contracts/test/fixtures
           test -z "$(git ls-files --others --exclude-standard -- packages/contracts/ts/generated packages/contracts/test/fixtures)"
 
@@ -200,4 +202,4 @@ jobs:
           retention-days: 7
 
       - name: Run Bruno smoke tests
-        run: make test-bruno
+        run: bash scripts/tests/test-bruno.sh

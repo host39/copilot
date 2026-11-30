@@ -4,7 +4,7 @@
 // parse with its Zod schema and come back unchanged (a field the schema does not know would be
 // dropped), and the samples together must set every field, enum value, and union variant the
 // schema declares. A new contract type or route body fails here until it has samples: run
-// `make contracts` and commit the fixtures with the bindings.
+// `make check` and commit the fixtures with the bindings.
 
 import { readdirSync, readFileSync } from "node:fs";
 import * as contracts from "@contracts/index";

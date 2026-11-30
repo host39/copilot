@@ -12,7 +12,7 @@ How to try Copilot on your own computer, from this checkout. These steps assume 
 | pnpm | 12 | `npm install -g pnpm@12` (pnpm then switches to the exact version in `package.json`) |
 | Docker | with Compose | Runs the local Postgres |
 | Make | any | |
-| `jq`, `psql` | optional | Only for `make smoke`, `make e2e`, and the other test scripts |
+| `jq`, `psql` | optional | Only for `scripts/tests/smoke.sh`, `scripts/tests/e2e.sh`, and the other test scripts |
 
 ## 2. Get the Code
 
@@ -72,10 +72,10 @@ sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev librsvg2-dev
 Keep the API running (`make dev`, or `make dev-api` for the API alone), then open the app on the web dev server:
 
 ```bash
-make deb-dev
+make dev-deb
 ```
 
-When it asks for the server, enter `http://localhost:3000`. To build an installable package instead, run `make deb-build`; the `.deb` lands in `target/tauri/release/bundle/deb/`. More in [apps/deb/README.md](../apps/deb/README.md); the Android app is in [apps/apk/README.md](../apps/apk/README.md).
+When it asks for the server, enter `http://localhost:3000`. To build an installable package instead, run `pnpm --filter @copilot/deb tauri:build`; the `.deb` lands in `target/tauri/release/bundle/deb/`. More in [apps/deb/README.md](../apps/deb/README.md); the Android app is in [apps/apk/README.md](../apps/apk/README.md).
 
 ## Stopping and Cleaning Up
 

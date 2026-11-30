@@ -22,9 +22,9 @@ The Linux app: the shared shell ([`packages/shell`](../../packages/shell/README.
 
 | Command | What it does |
 | --- | --- |
-| `make deb-dev` | Starts the web dev server on port 4000 and opens the app on it, with live reload. Run the API too (`make dev-api`) and connect to `http://localhost:3000` |
-| `make deb-build` | `target/tauri/release/bundle/deb/Copilot_<version>_amd64.deb`. `pnpm --filter @copilot/deb tauri build` without `--bundles` also builds the `.rpm` and the AppImage |
-| `pnpm --filter @copilot/deb test` | The configuration tests (part of `make test`; no WebKitGTK needed) |
+| `make dev-deb` | Starts the web dev server on port 4000 and opens the app on it, with live reload. Run the API too (`make dev-api`) and connect to `http://localhost:3000` |
+| `pnpm --filter @copilot/deb tauri:build` | `target/tauri/release/bundle/deb/Copilot_<version>_amd64.deb`. `pnpm --filter @copilot/deb tauri build` without `--bundles` also builds the `.rpm` and the AppImage |
+| `pnpm --filter @copilot/deb test` | The configuration tests (part of `make check`; no WebKitGTK needed) |
 
 Build the `.deb` on the oldest distribution you want to support: it requires that system's glibc or newer. CI builds it on Ubuntu 24.04.
 
@@ -32,7 +32,7 @@ Build the `.deb` on the oldest distribution you want to support: it requires tha
 
 **AppImage caveats.** Nothing installs an AppImage, so the scheme is unknown to the desktop until the AppImage has run once. The registration names the AppImage's path at that start: after moving or renaming the file, links open nothing until it runs again from its new place (an AppImage launcher such as AppImageLauncher or Gear Lever registers its own entry instead). Only the AppImage registers: its `xdg-mime default` is a per-user choice (`~/.config/mimeapps.list`) that outranks the `.deb`'s system entry, and the `.deb` never writes one. So once an AppImage has run, a link starts the AppImage whenever no Copilot runs, even when the `.deb` started later; a running copy of either kind still receives the link through the single-instance handoff. Among several AppImages, the latest to start owns the scheme. To give it back to the `.deb`, run `xdg-mime default Copilot.desktop x-scheme-handler/copilot` and delete `~/.local/share/applications/copilot-deb-handler.desktop` (the next AppImage start takes the scheme again). Without `xdg-mime` (`xdg-utils`), nothing is registered and the code is the way in.
 
-**Trying it on a desktop.** A link given as the program's one argument reaches the running app, as the browser's would: `copilot-deb 'copilot://oauth/done?server=<id>&state=<state>#ABCD-EFGH'` (from `make deb-dev`, the binary is `target/tauri/debug/copilot-deb`). An unknown or forged link does nothing but log `web.sign-in.link-ignored` in the web view's console.
+**Trying it on a desktop.** A link given as the program's one argument reaches the running app, as the browser's would: `copilot-deb 'copilot://oauth/done?server=<id>&state=<state>#ABCD-EFGH'` (from `make dev-deb`, the binary is `target/tauri/debug/copilot-deb`). An unknown or forged link does nothing but log `web.sign-in.link-ignored` in the web view's console.
 
 ## Device Test Checklist
 

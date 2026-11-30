@@ -2,7 +2,7 @@
 
 All notable changes to Copilot are recorded here. The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), and releases follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) with tags `vMAJOR.MINOR.PATCH`. One version covers the server image, the Linux and Android apps, and the web app they bundle: the root `Cargo.toml` (`workspace.package.version`) and `apps/deb/package.json` and `apps/apk/package.json` hold it, and a release tag must name it.
 
-Every release lists what an operator must do under "Upgrade Notes": schema changes, new or changed environment variables, and whether the release may be skipped. The steps of an upgrade are in [docs/SELF-HOSTING.md](./docs/SELF-HOSTING.md#upgrades). `make test-upgrade` and CI upgrade a database written by the previous release tag with the current code and use it ([scripts/tests/check-upgrade.sh](./scripts/tests/check-upgrade.sh)).
+Every release lists what an operator must do under "Upgrade Notes": schema changes, new or changed environment variables, and whether the release may be skipped. The steps of an upgrade are in [docs/SELF-HOSTING.md](./docs/SELF-HOSTING.md#upgrades). `scripts/tests/check-upgrade.sh` and CI upgrade a database written by the previous release tag with the current code and use it ([scripts/tests/check-upgrade.sh](./scripts/tests/check-upgrade.sh)).
 
 ## [Unreleased]
 
@@ -26,6 +26,7 @@ The first release, planned as `v0.1.0`. It has no predecessor, so there is nothi
 - **Accounts:** rsauth (formerly lib-rustauth; pinned by commit, after its `v0.1.0`): the first account is the administrator, registration is closed by default, sessions, lockout, and per-address limits.
 - **Apps:** the installable web app, a Linux app (`.deb` and AppImage, glibc 2.39 or newer), and an Android app (arm64 APK), attached to each GitHub Release with `SHA256SUMS`.
 - **Deployment:** `deploy/compose.yml` (Postgres, `migrate`, the server on `127.0.0.1:3000`), the image `ghcr.io/host39/copilot:<version>` published on each release tag, `deploy/backup.sh` for nightly dumps with retention (with a crontab line and a systemd timer), and the self-hosting guide (reverse proxy, private network policy, Ollama, a stdio MCP server behind a bridge, upgrades, backups).
+- **Development commands:** the Makefile keeps what developers run (`setup`, `update`, `dev`, `dev-api`, `dev-web`, `dev-deb`, `dev-apk`, `mockllm`, `check`, `test-db`, `test-full`, `migrate`, `migrations`, `seed`, `build`, `clean`). `make check` now also regenerates the contract bindings and checks the Tauri crates where WebKitGTK is installed; `make test-full` runs every test that needs Postgres; the app bundles build with `pnpm --filter @copilot/deb tauri:build` and `pnpm --filter @copilot/apk tauri:build`.
 
 ### Upgrade Notes
 

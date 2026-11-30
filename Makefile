@@ -1,175 +1,104 @@
-.PHONY: help install update update-latest setup dev dev-api dev-web run-api mockllm migrate seed migrations contracts test test-db test-bruno smoke test-upgrade e2e lint format type-check boundaries check ci build app-lint app-test deb-dev deb-build apk-dev apk-build clean
+.PHONY: help setup update dev dev-api api dev-web dev-deb dev-apk mockllm check test-db test-full migrate migrations seed build clean
 
 .DEFAULT_GOAL := help
 
-API_ENV := apps/api/.env.local
-WITH_API_ENV := bash scripts/with-env.sh $(API_ENV)
-CONTRACTS_TS := packages/contracts/ts/generated
-CONTRACTS_FIXTURES := packages/contracts/test/fixtures
+WITH_API_ENV := bash scripts/with-env.sh apps/api/.env.local
 
 help:
 	@echo "Targets:"
-	@echo "  install        Install pnpm and Cargo dependencies"
-	@echo "  update         Update dependencies within semver ranges"
-	@echo "  update-latest  Update pnpm dependencies to latest stable (Cargo: see README)"
-	@echo "  setup          Install, create env files (with a SECRET_KEY), start Postgres, migrate, seed"
-	@echo "  dev            Start Postgres, then run API (:3000) + web (:4000)"
-	@echo "  dev-api        Start Postgres, then run the API only"
-	@echo "  dev-web        Run the web dev server only"
-	@echo "  mockllm        Run the fake model and MCP server (:4010, key fake-key; scripts/tests/mockllm/README.md)"
-	@echo "  migrate        Apply migrations + readonly grants"
-	@echo "  seed           Apply local SQL seed files"
-	@echo "  migrations     Scaffold a migration pair (name=<name>)"
-	@echo "  contracts      Regenerate TypeScript bindings and conformance fixtures from Rust contracts"
-	@echo "  test           Rust and TypeScript unit tests"
-	@echo "  test-db        Tests that need Postgres (ignored by default; one throwaway database each)"
-	@echo "  test-bruno     Bruno API tests (starts this checkout's API; BASE_URL=<url> tests a running one)"
-	@echo "  smoke          The API against mockllm over HTTP, on a throwaway database (needs Postgres)"
-	@echo "  test-upgrade   A database written by the previous release tag, upgraded and used by this commit (needs Postgres)"
-	@echo "  e2e            Phone-size browser test (Playwright, Google Chrome) against the server and mockllm (needs Postgres)"
-	@echo "  lint           rustfmt, clippy, Rust import paths, Biome, markdownlint"
-	@echo "  format         Auto-fix formatting and lint"
-	@echo "  type-check     cargo check + tsc across the workspace"
-	@echo "  boundaries     Enforce crate dependency rules"
-	@echo "  check          format + lint + type-check + test + boundaries"
-	@echo "  ci             check without writes, plus contract drift"
-	@echo "  build          Release API binaries + production web bundle"
-	@echo "  app-lint       rustfmt and Clippy for the shell and both apps (needs WebKitGTK)"
-	@echo "  app-test       Rust unit tests of the shell and the Linux app (needs WebKitGTK)"
-	@echo "  deb-dev        Linux app on the web dev server (needs WebKitGTK; apps/deb/README.md)"
-	@echo "  deb-build      Linux .deb (needs WebKitGTK)"
-	@echo "  apk-dev        Android app on a device or emulator (needs the Android SDK and NDK; apps/apk/README.md)"
-	@echo "  apk-build      Debug-signed arm64 APK (needs the Android SDK and NDK)"
-	@echo "  clean          Wipe build output, dependencies, and the database volume"
+	@echo "  setup        Install dependencies, create env files (with a SECRET_KEY), start Postgres, migrate, seed"
+	@echo "  update       Update every dependency to its newest stable version"
+	@echo "  dev          Start Postgres, then run the API (:3000) and the web dev server (:4000)"
+	@echo "  dev-api      Start Postgres, then run the API only"
+	@echo "  dev-web      Run the web dev server only"
+	@echo "  dev-deb      Linux app on the web dev server, with live reload (needs WebKitGTK; apps/deb/README.md)"
+	@echo "  dev-apk      Android app on a device or emulator (needs the Android SDK and NDK; apps/apk/README.md)"
+	@echo "  mockllm      The fake model and MCP server (:4010, key fake-key; scripts/tests/mockllm/README.md)"
+	@echo "  check        Format, regenerate contracts, lint, type-check, test, boundaries, and the Tauri crates"
+	@echo "  test-db      Tests that need Postgres (one throwaway database each)"
+	@echo "  test-full    test-db, Bruno, the smoke test, the upgrade check, and the browser test (needs Postgres)"
+	@echo "  migrate      Apply migrations and role grants"
+	@echo "  migrations   Scaffold a migration pair (name=<name>)"
+	@echo "  seed         Apply the local SQL seed"
+	@echo "  build        Release API binaries and the production web bundle"
+	@echo "  clean        Remove build output, dependencies, and the database volume"
 
-install:
+setup:
 	pnpm install
 	pnpm --dir scripts/tests/bruno install
 	cargo fetch
-
-update:
-	pnpm update
-	pnpm --dir scripts/tests/bruno update
-	cargo update
-
-update-latest:
-	pnpm update-latest
-	pnpm --dir scripts/tests/bruno update --latest
-	cargo update
-
-setup: install
 	bash scripts/env.dev.sh
 	pnpm db:start
 	$(MAKE) --no-print-directory migrate
 	$(MAKE) --no-print-directory seed
 
+update:
+	pnpm up -r --latest
+	pnpm --dir scripts/tests/bruno up --latest
+	cargo update
+
 dev:
 	pnpm db:start
-	$(MAKE) --no-print-directory -j 2 run-api dev-web
+	$(MAKE) --no-print-directory -j 2 dev-web api
 
 dev-api:
 	pnpm db:start
-	$(MAKE) --no-print-directory run-api
+	bash scripts/api.dev.sh
+
+# The API without starting Postgres, for `dev` (which starts it once).
+api:
+	bash scripts/api.dev.sh
 
 dev-web:
 	pnpm --filter @copilot/web dev
 
-run-api:
-	bash scripts/api.dev.sh
+dev-deb:
+	pnpm --filter @copilot/deb tauri:dev
+
+dev-apk:
+	pnpm --filter @copilot/apk tauri:dev
 
 mockllm:
 	cargo run -q -p mockllm
 
-migrate:
-	$(WITH_API_ENV) cargo run -q -p copilot-database --bin migrate
-
-seed:
-	$(WITH_API_ENV) cargo run -q -p copilot-database --bin seed
-
-migrations:
-	bash packages/database/scripts/generate-migration.sh $(name)
-
-contracts:
-	rm -rf $(CONTRACTS_TS)
+# Writes: formats the code and regenerates the contract bindings and fixtures, so CI's
+# `git diff --exit-code` catches anything not committed.
+check:
+	cargo fmt --all
+	pnpm check:fix:all
+	pnpm check:markdown:fix
+	rm -rf packages/contracts/ts/generated
 	cargo test -q -p copilot-contracts export_bindings
 	cargo test -q -p copilot-contracts --test fixtures
-
-test:
+	cargo clippy --workspace --all-targets --all-features -- -D warnings
+	bash scripts/lint.rust.dev.sh
+	pnpm type-check
 	cargo test --workspace
 	pnpm test
+	pnpm boundaries
+	bash scripts/tests/native.sh
 
 test-db:
 	$(WITH_API_ENV) bash scripts/tests/test-db.sh
 
-test-bruno:
+test-full: test-db
 	bash scripts/tests/test-bruno.sh
-
-smoke:
 	bash scripts/tests/smoke.sh
-
-test-upgrade:
 	bash scripts/tests/check-upgrade.sh
-
-e2e:
 	bash scripts/tests/e2e.sh
 
-lint:
-	cargo fmt --all --check
-	cargo clippy --workspace --all-targets --all-features -- -D warnings
-	bash scripts/lint.rust.dev.sh
-	pnpm check:all
-	pnpm check:markdown
+migrate:
+	$(WITH_API_ENV) cargo run -q -p copilot-database --bin migrate
 
-format:
-	cargo fmt --all
-	pnpm check:fix:all
-	pnpm check:markdown:fix
+migrations:
+	bash packages/database/scripts/generate-migration.sh $(name)
 
-type-check:
-	cargo check --workspace --all-targets --all-features
-	pnpm type-check
-
-boundaries:
-	pnpm boundaries
-
-check: format lint type-check test boundaries
-
-ci: lint type-check test boundaries contracts
-	git diff --exit-code -- $(CONTRACTS_TS) $(CONTRACTS_FIXTURES) || (echo "Run 'make contracts' and commit the result." && false)
-	@test -z "$$(git ls-files --others --exclude-standard -- $(CONTRACTS_TS) $(CONTRACTS_FIXTURES))" || (echo "Untracked bindings or fixtures: run 'make contracts' and commit." && false)
+seed:
+	$(WITH_API_ENV) cargo run -q -p copilot-database --bin seed
 
 build:
 	cargo build --release -p copilot-api -p copilot-database
 	pnpm --filter @copilot/web build
-
-# The Tauri apps (apps/deb for Linux, apps/apk for Android) and the shell they share
-# (packages/shell) build outside the Cargo workspace and outside `make check`. They share one
-# target directory, so Tauri and its plugins compile once for all three.
-TAURI_CRATES := packages/shell/Cargo.toml apps/deb/Cargo.toml apps/apk/Cargo.toml
-TAURI_TARGET := $(CURDIR)/target/tauri
-
-app-lint:
-	@for crate in $(TAURI_CRATES); do \
-		cargo fmt --manifest-path $$crate --check && \
-		CARGO_TARGET_DIR=$(TAURI_TARGET) cargo clippy --manifest-path $$crate --all-targets -- -D warnings || exit 1; \
-	done
-
-app-test:
-	@for crate in packages/shell/Cargo.toml apps/deb/Cargo.toml; do \
-		CARGO_TARGET_DIR=$(TAURI_TARGET) cargo test --manifest-path $$crate || exit 1; \
-	done
-
-deb-dev:
-	CARGO_TARGET_DIR=$(TAURI_TARGET) pnpm --filter @copilot/deb tauri dev
-
-deb-build:
-	CARGO_TARGET_DIR=$(TAURI_TARGET) pnpm --filter @copilot/deb tauri build --bundles deb
-
-apk-dev:
-	CARGO_TARGET_DIR=$(TAURI_TARGET) pnpm --filter @copilot/apk tauri android dev
-
-apk-build:
-	CARGO_TARGET_DIR=$(TAURI_TARGET) pnpm --filter @copilot/apk tauri android build --apk --target aarch64
 
 clean:
 	docker compose down -v

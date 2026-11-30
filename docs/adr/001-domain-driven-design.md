@@ -59,7 +59,7 @@ flowchart TB
 - **`apps/api`**: HTTP adapter. The composition root wires dependencies; routes map requests to services; middleware translates domain errors to HTTP responses.
 - **`apps/web`**: UI adapter. Talks to the API over HTTP and reuses the contract schemas.
 
-The rules are enforced by Cargo (a crate only sees what its `Cargo.toml` lists) and by `make boundaries`, which checks that those lists never cross a forbidden edge.
+The rules are enforced by Cargo (a crate only sees what its `Cargo.toml` lists) and by `pnpm boundaries`, which checks that those lists never cross a forbidden edge.
 
 ### How to Add a Domain End to End
 
@@ -71,7 +71,7 @@ Suppose you are adding a `Widget` domain (the `/add-domain` skill has the detail
 4. **Domain barrel**: `packages/core/src/domains/widget/mod.rs`, then re-export from `packages/core/src/lib.rs`.
 5. **Migration**: `make migrations name=create_widgets`, write the SQL, and apply it with `make migrate` (ADR-002; never edit a migration a shared or deployed database has applied).
 6. **Repository implementation**: `impl WidgetRepository for PgStore` in `packages/database/src/repositories/widgets.rs` (one store, one module per port, declared in `repositories/mod.rs`), mapping driver errors with `store::failed` and stored values with `store::invalid`.
-7. **Contract**: `packages/contracts/src/widget.rs` DTOs, `make contracts`, and Zod schemas in `packages/contracts/ts/index.ts`.
+7. **Contract**: `packages/contracts/src/widget.rs` DTOs, `make check`, and Zod schemas in `packages/contracts/ts/index.ts`.
 8. **API route**: `apps/api/src/routes/widgets.rs` with `#[utoipa::path]` handlers, merged in `routes/mod.rs`; the service is built in the composition root and stored in `AppState`.
 9. **Web**: `apps/web/src/api/routes/widgets.ts` for the typed client and a page under `apps/web/src/routes/widgets/`.
 

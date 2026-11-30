@@ -51,7 +51,7 @@ Put helpers under `apps/api/tests/bruno/lib/` and require them from the collecti
 ## Running
 
 ```bash
-make test-bruno
+bash scripts/tests/test-bruno.sh
 ```
 
 `scripts/tests/test-bruno.sh` builds and starts this checkout's API with `apps/api/.env.local` and stops it afterwards. It refuses to run when a server already answers on that port (it may be another worktree's or an older build); set `BASE_URL=http://localhost:<port>` to test a server that is already running. Readiness checks need Postgres: if the run cannot reach the database, tell the user to run `make setup` (or `pnpm db:start` once set up) instead of treating it as a test failure.

@@ -50,13 +50,6 @@ function uploads(job: Job): Step[] {
   return job.steps.filter((step) => step.uses?.startsWith("actions/upload-artifact@"));
 }
 
-/** The recipe of a Make target. */
-function recipe(target: string): string {
-  const match = new RegExp(`^${target}:\\n((?:\\t.*\\n)+)`, "m").exec(read("../../Makefile"));
-  if (!match) throw new Error(`no ${target} target in the Makefile`);
-  return match[1];
-}
-
 describe("app workflow triggers", () => {
   test("runs on version tags and on demand", () => {
     expect(workflow.on.push.tags).toEqual(["v*"]);
@@ -74,8 +67,9 @@ describe("app workflow triggers", () => {
           ".github/workflows/app.yml",
           // The web app bundles the contracts.
           "packages/contracts/**",
-          // The jobs run Make targets; the lockfile pins the Tauri CLI and its JS packages.
-          "Makefile",
+          // The Linux job runs the Tauri check script; the lockfile pins the Tauri CLI and its JS
+          // packages.
+          "scripts/tests/native.sh",
           "package.json",
           "pnpm-lock.yaml",
           "pnpm-workspace.yaml",
@@ -130,15 +124,13 @@ describe("app-linux", () => {
 
   test("lints both apps and the shell, tests the shell, and builds the .deb and the AppImage", () => {
     const commands = scripts(linux);
-    expect(commands).toContain("make app-lint");
-    expect(commands).toContain("make app-test");
-    expect(recipe("app-test")).toContain("cargo test --manifest-path $$crate");
-    expect(recipe("app-lint")).toContain(
-      "cargo clippy --manifest-path $$crate --all-targets -- -D warnings"
+    expect(commands).toContain("bash scripts/tests/native.sh");
+    const native = read("../../scripts/tests/native.sh");
+    expect(native).toContain(
+      "CRATES=(packages/shell/Cargo.toml apps/deb/Cargo.toml apps/apk/Cargo.toml)"
     );
-    expect(read("../../Makefile")).toContain(
-      "TAURI_CRATES := packages/shell/Cargo.toml apps/deb/Cargo.toml apps/apk/Cargo.toml"
-    );
+    expect(native).toContain('cargo clippy --manifest-path "$crate" --all-targets -- -D warnings');
+    expect(native).toContain('cargo test --manifest-path "$crate"');
     expect(commands).toContain("pnpm --filter @copilot/deb tauri build --bundles deb,appimage");
   });
 

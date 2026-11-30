@@ -2,7 +2,7 @@
 
 A scriptable fake model server for trying Copilot by hand and for the smoke test (`scripts/tests/smoke.sh`). It speaks every wire format Copilot's adapters use (OpenAI's Chat Completions and Responses APIs, and Anthropic's Messages API) and serves a tiny MCP server, all on one port. Words in the last user message decide what it answers, so every path of the chat view (streaming, reasoning, tool calls with approvals, refusals, provider errors, broken streams, spoken replies) can be reached without a real key.
 
-Dev only: no Copilot crate depends on it (`make boundaries`), the release build never compiles it, and the image never contains it.
+Dev only: no Copilot crate depends on it (`pnpm boundaries`), the release build never compiles it, and the image never contains it.
 
 ## Run It
 

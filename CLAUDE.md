@@ -8,22 +8,18 @@ Run these yourself from the repo root to verify work:
 
 | Command | Checks |
 | --- | --- |
-| `make lint` | rustfmt, Clippy (`-D warnings`), Rust import paths, Biome, markdownlint |
-| `make type-check` | `cargo check` (all targets, all features) + `tsc` |
-| `make test` | `cargo test --workspace` + TypeScript tests |
-| `make boundaries` | Crate dependency rules in `boundaries.config.mjs` |
-| `make contracts` | Regenerates `packages/contracts/ts/generated/` and the conformance fixtures in `packages/contracts/test/fixtures/` after contract changes |
-| `make check` | format + lint + type-check + test + boundaries |
+| `make check` | Everything in one go, and it writes: rustfmt and Biome fixes, markdownlint fixes, regenerated contract bindings and fixtures (`packages/contracts/ts/generated/`, `packages/contracts/test/fixtures/`), Clippy (`-D warnings`), Rust import paths, `tsc`, `cargo test --workspace`, the TypeScript tests, `pnpm boundaries`, and the Tauri crates (`scripts/tests/native.sh`, skipped with a message where WebKitGTK is missing) |
 | `make test-db` | Tests marked `#[ignore]` that need Postgres (`#[sqlx::test]`, one throwaway database per test) |
-| `make test-bruno` | Bruno API tests (needs a migrated database; starts this checkout's API on its `PORT` and refuses to reuse a running server unless `BASE_URL` is set). Registers a run-unique account, which becomes the administrator of a database without accounts |
-| `make test-upgrade` | The previous release tag's smoke test writes a database, this checkout's `migrate` upgrades it, and its server must read the data and answer a new turn (`scripts/tests/check-upgrade.sh`; before the first tag both sides are this checkout). Needs Postgres, `jq`, `psql`, and the tags |
-| `make e2e` | The phone-size browser test (`scripts/tests/e2e`, Playwright in the system's Google Chrome at 390x844 with touch) against the server serving the production bundle and `scripts/tests/mockllm`, on a throwaway database (`scripts/tests/e2e.sh`; needs Postgres, `jq`, `psql`, Chrome) |
-| `make smoke` | The API against `scripts/tests/mockllm` over HTTP (`scripts/tests/smoke.sh`): providers of both kinds, streamed replies, a provider error, an approved MCP tool call. Creates and drops its own throwaway database (needs Postgres, `jq`, `psql`) |
+| `make test-full` | `make test-db`, then every script below that needs Postgres |
+| `bash scripts/tests/test-bruno.sh` | Bruno API tests (needs a migrated database; starts this checkout's API on its `PORT` and refuses to reuse a running server unless `BASE_URL` is set). Registers a run-unique account, which becomes the administrator of a database without accounts |
+| `bash scripts/tests/smoke.sh` | The API against `scripts/tests/mockllm` over HTTP: providers of both kinds, streamed replies, a provider error, an approved MCP tool call. Creates and drops its own throwaway database (needs Postgres, `jq`, `psql`) |
+| `bash scripts/tests/check-upgrade.sh` | The previous release tag's smoke test writes a database, this checkout's `migrate` upgrades it, and its server must read the data and answer a new turn (before the first tag both sides are this checkout). Needs Postgres, `jq`, `psql`, and the tags |
+| `bash scripts/tests/e2e.sh` | The phone-size browser test (`scripts/tests/e2e`, Playwright in the system's Google Chrome at 390x844 with touch) against the server serving the production bundle and `scripts/tests/mockllm`, on a throwaway database (needs Postgres, `jq`, `psql`, Chrome) |
 | `make mockllm` | Runs the fake model and MCP server on port 4010 (key `fake-key`) for trying the app by hand; keywords in `scripts/tests/mockllm/README.md` |
 | `make migrations name=<name>` | Scaffolds a migration pair |
 | `make migrate` | Applies migrations + readonly role grants, and the server role's when `DB_SERVER_PASSWORD` is set (needs Postgres) |
 
-Run `make check` before considering work done. If a check needs infrastructure that is not running (Postgres for `test-db`, `test-bruno`, and `smoke`), say so instead of skipping it silently.
+Run `make check` before considering work done. If a check needs infrastructure that is not running (Postgres for `make test-db` and `make test-full`), say so instead of skipping it silently.
 
 **User-only** (these start Docker, change the database, or delete data): give the user the command instead of running it.
 
@@ -31,6 +27,7 @@ Run `make check` before considering work done. If a check needs infrastructure t
 | --- | --- |
 | `make setup` | Install, copy env, start Postgres, migrate, seed |
 | `make dev` / `make dev-api` | Start Postgres and run the apps |
+| `make test-full` | Creates throwaway databases and starts servers |
 | `make seed` | Apply local SQL seed (`packages/database/seed/local/`) |
 | `make clean` | Remove build output, dependencies, and the database volume |
 
@@ -54,9 +51,9 @@ After bumping `@biomejs/biome` in the catalog, run `pnpm biome migrate --write` 
 | `packages/providers` | `copilot-providers`: OpenAI-compatible (Chat Completions and Responses) and Anthropic wire protocols over reqwest (implements `LlmGateway`) |
 | `packages/mcp` | `copilot-mcp`: MCP client over Streamable HTTP and stdio child processes with rmcp (implements `ToolHost`) and the OAuth requests of a tool server sign-in (implements `ToolAuth`) |
 | `packages/security` | `copilot-security`: AES-256-GCM sealing (`SecretCipher`) and the hardened outbound reqwest client builder |
-| `scripts/tests/mockllm` | Dev only: a scriptable fake model server (OpenAI Chat Completions and Responses, and Anthropic) with an MCP server at `/mcp` (and over stdio with `--stdio`); no Copilot crate depends on it and it depends on none (`make boundaries`), so it never reaches the image |
+| `scripts/tests/mockllm` | Dev only: a scriptable fake model server (OpenAI Chat Completions and Responses, and Anthropic) with an MCP server at `/mcp` (and over stdio with `--stdio`); no Copilot crate depends on it and it depends on none (`pnpm boundaries`), so it never reaches the image |
 
-The three adapter crates use only core ports and the outbound client the composition root injects. The Tauri apps (`apps/deb`, `apps/apk`) and their shell (`packages/shell`) are excluded from the Cargo workspace, so `make check` never needs WebKitGTK; check them with `make app-lint` and `make app-test` where WebKitGTK is installed. An app's build script reads plugin permissions only from its own dependencies, so each app also depends on the plugins its capability grants.
+The three adapter crates use only core ports and the outbound client the composition root injects. The Tauri apps (`apps/deb`, `apps/apk`) and their shell (`packages/shell`) are excluded from the Cargo workspace, so `make check` never needs WebKitGTK; check them with `scripts/tests/native.sh` where WebKitGTK is installed. An app's build script reads plugin permissions only from its own dependencies, so each app also depends on the plugins its capability grants.
 
 Identity comes from rsauth (`host39/rsauth`, a Cargo git dependency): users, sessions, passwords, roles, user administration, and the `auth` schema. `copilot-core` never depends on it.
 
@@ -69,8 +66,8 @@ Identity comes from rsauth (`host39/rsauth`, a Cargo git dependency): users, ses
 | `scripts/api.dev.sh` | Runs the API with `apps/api/.env.local` (`make dev`, `make dev-api`), restarting on change when `watchexec` is installed |
 | `scripts/env.dev.sh` | Creates the local env files from their samples and generates a `SECRET_KEY` (`make setup`, CI) |
 | `scripts/with-env.sh` | Runs a command with an env file loaded, shell variables winning; the Rust binaries read only the process environment |
-| `scripts/lint.rust.dev.sh` | The `rust-imports` rule's `super::` check (`make lint`); no Clippy lint covers it |
-| `scripts/boundaries.mjs` | Checks `boundaries.config.mjs` against `cargo metadata` (`make boundaries`) |
+| `scripts/lint.rust.dev.sh` | The `rust-imports` rule's `super::` check (`make check`); no Clippy lint covers it |
+| `scripts/boundaries.mjs` | Checks `boundaries.config.mjs` against `cargo metadata` (`pnpm boundaries`) |
 | `scripts/web.compress.mjs` | Writes the gzip and Brotli copies of the web bundle (the image build) |
 | `scripts/release.sh` | Version, tag, image tag, and release note helpers for the release workflows |
 | `scripts/tests/` | Test runners (`smoke.sh`, `e2e.sh`, `check-upgrade.sh`, `test-bruno.sh`, `test-db.sh`, `footprint.sh`), the Playwright tests (`e2e/`), the Bruno CLI's own workspace (`bruno/`), and the fake model server (`mockllm/`) |
@@ -78,10 +75,10 @@ Identity comes from rsauth (`host39/rsauth`, a Cargo git dependency): users, ses
 ## Non-Negotiables
 
 - Domain logic lives in `copilot-core`; sqlx adapters in `copilot-database`. No domain logic in repositories or handlers.
-- `copilot-core` must not depend on `axum`, `sqlx`, `utoipa`, `tokio`, `reqwest`, `rmcp`, contracts, database, middleware, logger, the adapter crates (providers, mcp, security), rsauth crates, or apps (`make boundaries`). Only `apps/api` and `copilot-database` may depend on rsauth, through its `rsauth` facade; `copilot-database` only with the `migrate` feature, for the `auth` migrations.
+- `copilot-core` must not depend on `axum`, `sqlx`, `utoipa`, `tokio`, `reqwest`, `rmcp`, contracts, database, middleware, logger, the adapter crates (providers, mcp, security), rsauth crates, or apps (`pnpm boundaries`). Only `apps/api` and `copilot-database` may depend on rsauth, through its `rsauth` facade; `copilot-database` only with the `migrate` feature, for the `auth` migrations.
 - Services fail with `DomainError` variants carrying human-readable messages; HTTP mapping lives in `copilot-middleware` (`HttpError`). Infrastructure failures use `DomainError::internal("<dotted.key>", error)`.
 - Wire services in the composition root (`ApiContext::create` / `create_app`), store them in `AppState`, and never construct repositories in handlers.
-- Contracts are for the API and the web app; core does not depend on contracts. After changing a contract struct, update its samples in `packages/contracts/tests/fixtures.rs`, run `make contracts`, and update the Zod schema in `packages/contracts/ts/index.ts` (it must `satisfies` the generated type and parse every sample in `test/fixtures/`).
+- Contracts are for the API and the web app; core does not depend on contracts. After changing a contract struct, update its samples in `packages/contracts/tests/fixtures.rs`, run `make check`, and update the Zod schema in `packages/contracts/ts/index.ts` (it must `satisfies` the generated type and parse every sample in `test/fixtures/`).
 - `apps/web` only imports `@copilot/contracts` and talks to the API over HTTP.
 - Log with `tracing` macros and dotted keys; no `println!` / `eprintln!` / `dbg!` (Clippy denies them) and no `console.*` outside `apps/web/src/logging.ts` (Biome denies it).
 - TypeScript uses alias imports only (no `./` or `../`); Rust uses `crate::` paths (no `super::` outside test modules).

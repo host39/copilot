@@ -25,7 +25,7 @@ on:
       - apps/web/**
       - packages/contracts/**
       - .github/workflows/app.yml
-      - Makefile
+      - scripts/tests/native.sh
       - package.json
       - pnpm-lock.yaml
       - pnpm-workspace.yaml
@@ -40,7 +40,7 @@ on:
       - apps/web/**
       - packages/contracts/**
       - .github/workflows/app.yml
-      - Makefile
+      - scripts/tests/native.sh
       - package.json
       - pnpm-lock.yaml
       - pnpm-workspace.yaml
@@ -59,7 +59,7 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
-  # The apps and the shell share one target directory, as `make app-lint` and the build targets do.
+  # The apps and the shell share one target directory, as `scripts/tests/native.sh` and the apps' tauri:build scripts do.
   CARGO_TARGET_DIR: ${{ github.workspace }}/target/tauri
   # Tag builds are kept like releases; branch and pull request builds are for trying a change.
   RETENTION_DAYS: ${{ startsWith(github.ref, 'refs/tags/') && 90 || 14 }}
@@ -107,11 +107,8 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       # The apps and the shell are outside the root workspace, so the Rust job never lints them.
-      - name: Lint the shell and both apps
-        run: make app-lint
-
-      - name: Test the shell and the Linux app
-        run: make app-test
+      - name: Lint the shell and both apps, and test the shell and the Linux app
+        run: bash scripts/tests/native.sh
 
       # beforeBuildCommand builds apps/web first.
       - name: Build the .deb and the AppImage
@@ -258,7 +255,7 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ startsWith(github.ref, 'refs/tags/') && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
           ANDROID_KEY_ALIAS: ${{ startsWith(github.ref, 'refs/tags/') && secrets.ANDROID_KEY_ALIAS || '' }}
           ANDROID_KEY_PASSWORD: ${{ startsWith(github.ref, 'refs/tags/') && secrets.ANDROID_KEY_PASSWORD || '' }}
-        run: make apk-build
+        run: pnpm --filter @copilot/apk tauri:build
 
       - name: Check the APK
         id: apk

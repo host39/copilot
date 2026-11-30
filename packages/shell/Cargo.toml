@@ -8,7 +8,7 @@ publish = false
 license = "PolyForm-Noncommercial-1.0.0"
 
 # Outside the root Cargo workspace like the apps that use it, so `make check` never needs
-# WebKitGTK headers. Its Cargo.lock pins what `make app-lint` and `make app-test` build.
+# WebKitGTK headers. Its Cargo.lock pins what `scripts/tests/native.sh` builds.
 [dependencies]
 percent-encoding = "2.3.2"
 tauri = { version = "2.12.7", features = [] }

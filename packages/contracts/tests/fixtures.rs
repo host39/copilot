@@ -9,7 +9,7 @@
 //!   `<name>BodySchema` (the envelope around a response DTO).
 //!
 //! Every sample must read back in Rust to the value that wrote it. `cargo test` (and
-//! `make contracts`) rewrites the files and removes stale ones; CI fails when the committed files
+//! `make check`) rewrites the files and removes stale ones; CI fails when the committed files
 //! differ from what this test writes.
 
 use std::collections::{BTreeMap, BTreeSet};

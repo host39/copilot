@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The upgrade check (`make test-upgrade`, and a step of CI's Rust job right after `make test-db`
+# The upgrade check (`scripts/tests/check-upgrade.sh`, and a step of CI's Rust job right after `make test-db`
 # and the smoke test): a database written by the previous release, migrated by this commit's
 # `migrate`, keeps working with this commit's server.
 #
@@ -29,7 +29,7 @@
 # because the stored connections name it). Needs the full git history with tags (in CI,
 # actions/checkout with `fetch-depth: 0`), curl, jq, and psql.
 #
-# Usage: bash scripts/tests/check-upgrade.sh   (or `make test-upgrade`)
+# Usage: bash scripts/tests/check-upgrade.sh   (part of `make test-full`)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"

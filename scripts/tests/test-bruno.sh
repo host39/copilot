@@ -18,7 +18,7 @@
 # the server's AUTH_SETUP_TOKEN in the shell or the env file when its database has no account
 # yet.
 #
-# Usage: bash scripts/tests/test-bruno.sh                                  (or `make test-bruno`)
+# Usage: bash scripts/tests/test-bruno.sh                                  (part of `make test-full`)
 #        BASE_URL=http://localhost:3001 bash scripts/tests/test-bruno.sh
 set -euo pipefail
 
@@ -96,7 +96,7 @@ if [[ -z "$setup_token" && -f "$ENV_FILE" ]]; then
 fi
 
 # The Bruno CLI has its own dev-only workspace and lockfile (scripts/tests/bruno), which
-# `make install` installs; install it here when it is missing (CI, or a checkout set up by hand).
+# `make setup` installs; install it here when it is missing (CI, or a checkout set up by hand).
 BRU="$ROOT/scripts/tests/bruno/node_modules/.bin/bru"
 if [[ ! -x "$BRU" ]]; then
   pnpm --dir scripts/tests/bruno install --frozen-lockfile

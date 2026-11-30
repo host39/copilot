@@ -1,6 +1,6 @@
 // Zod schemas for the API contracts. The Rust structs in `packages/contracts/src/` are the source
-// of truth: `make contracts` regenerates the types in `ts/generated/`, and each schema below must
-// satisfy its generated type, so drift fails `make type-check`.
+// of truth: `make check` regenerates the types in `ts/generated/`, and each schema below must
+// satisfy its generated type, so drift fails `make check`.
 //
 // Identity DTOs come from rsauth. `@rsauth/contracts` is pinned to the same commit as the
 // `rsauth` crate (bump both together) and re-exported here, so `apps/web` imports only

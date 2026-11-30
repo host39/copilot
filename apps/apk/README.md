@@ -20,9 +20,9 @@ The Android app: the shared shell ([`packages/shell`](../../packages/shell/READM
 
 | Command | What it does |
 | --- | --- |
-| `make apk-dev` | The app on a connected device or emulator, against the web dev server. For a phone that must reach the dev server over the network, run `pnpm --filter @copilot/apk tauri android dev --host`: Tauri sets `TAURI_DEV_HOST`, and the Rsbuild config listens there |
-| `make apk-build` | `gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk`, for arm64 phones. Install it with `adb install -r <file>` or by opening it on the phone |
-| `pnpm --filter @copilot/apk test` | The configuration tests (part of `make test`) |
+| `make dev-apk` | The app on a connected device or emulator, against the web dev server. For a phone that must reach the dev server over the network, run `pnpm --filter @copilot/apk tauri android dev --host`: Tauri sets `TAURI_DEV_HOST`, and the Rsbuild config listens there |
+| `pnpm --filter @copilot/apk tauri:build` | `gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk`, for arm64 phones. Install it with `adb install -r <file>` or by opening it on the phone |
+| `pnpm --filter @copilot/apk test` | The configuration tests (part of `make check`) |
 
 Android's version code is derived from the version (`major * 1000000 + minor * 1000 + patch`), so bump it for every APK you hand out. Outside tags, each CI runner signs with a debug key of its own, so an APK from a later branch run does not install over one from an earlier run: uninstall first.
 
@@ -78,7 +78,7 @@ The app's identifier is `com.host39.copilot`. Tauri also turns the identifier in
 1. Leave `identifier` in `tauri.conf.json` at `com.host39.copilot`. It keeps naming the Kotlin package (`app/src/main/java/com/host39/copilot/`), the Gradle `namespace`, and the JNI bindings.
 2. In `gen/android/app/build.gradle.kts`, change only the store-facing id: `applicationId = "in.host39.copilot"`. Android identifies the installed app, its data, and its store listing by the application id; the namespace is a build-time detail. The FileProvider authority follows it (`${applicationId}.fileprovider`).
 3. Optionally, for the Linux app, add `tauri.linux.conf.json` with `{ "identifier": "in.host39.copilot" }`. It is merged only into Linux builds and names the desktop entry and the data folder (`~/.local/share/in.host39.copilot`).
-4. Update the expectations in `test/config.test.ts` (and `apps/deb/test/config.test.ts` after step 3), then build the APK once (CI or `make apk-build`) to confirm the Tauri CLI leaves the edited `applicationId` alone.
+4. Update the expectations in `test/config.test.ts` (and `apps/deb/test/config.test.ts` after step 3), then build the APK once (CI or `pnpm --filter @copilot/apk tauri:build`) to confirm the Tauri CLI leaves the edited `applicationId` alone.
 
 Do it before handing out the first build, if at all: a different application id is a different app to Android (no in-place update, its own data), and on Linux a different identifier moves the stored server and session.
 

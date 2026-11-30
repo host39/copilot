@@ -32,7 +32,7 @@
 # SECRET_KEY and the fake server's key (random otherwise), so a kept database's sealed keys can be
 # opened again. Needs curl, jq, and psql.
 #
-# Usage: bash scripts/tests/smoke.sh   (or `make smoke`)
+# Usage: bash scripts/tests/smoke.sh   (part of `make test-full`)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -118,7 +118,7 @@ trap cleanup EXIT
 if [[ -n "${SMOKE_BIN_DIR:-}" ]]; then
   BIN="$(cd "$SMOKE_BIN_DIR" && pwd)"
 else
-  # One build per package, as `make test-bruno`, `make migrate`, and `make mockllm` build them,
+  # One build per package, as `scripts/tests/test-bruno.sh`, `make migrate`, and `make mockllm` build them,
   # so their artifacts are reused and mockllm's rmcp server features stay out of the server.
   cargo build -q -p copilot-api --bin server
   cargo build -q -p copilot-database --bin migrate

@@ -10,7 +10,7 @@
 //! The provider and MCP adapters receive an [`Outbound`] of the hardened `reqwest` clients that
 //! `copilot-security` builds, pick one per request with [`Outbound::pick`], and tell a refused
 //! request from a failed one with [`Blocked::find`]. Both types live here because the adapters
-//! may not depend on `copilot-security` (`make boundaries`).
+//! may not depend on `copilot-security` (`pnpm boundaries`).
 
 use std::error::Error;
 use std::fmt;

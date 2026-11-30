@@ -111,8 +111,8 @@ Added in P7.2 (2026-11-27), after v0.1, for remote MCP servers that require OAut
 
 ### Fake Model Server for Development and CI
 
-- `scripts/tests/mockllm` (added in P4.3 at the owner's request) is a dev-only workspace binary that speaks every wire protocol Copilot uses (OpenAI's Chat Completions and, since P7.1, Responses, and Anthropic's Messages, streamed or whole) and serves an MCP server at `/mcp` (both eras). Keywords in the newest user message choose its behavior: errors with provider-shaped bodies, a broken stream, reasoning, tool calls, refusals, and audio. `make smoke` and CI drive the real API over HTTP against it (both provider kinds, a streamed reply, a provider error, an approved MCP tool call), and `make mockllm` lets a person click through every chat path without a key.
-- No Copilot crate depends on it and it depends on none (`make boundaries`), so it never reaches the image.
+- `scripts/tests/mockllm` (added in P4.3 at the owner's request) is a dev-only workspace binary that speaks every wire protocol Copilot uses (OpenAI's Chat Completions and, since P7.1, Responses, and Anthropic's Messages, streamed or whole) and serves an MCP server at `/mcp` (both eras). Keywords in the newest user message choose its behavior: errors with provider-shaped bodies, a broken stream, reasoning, tool calls, refusals, and audio. `scripts/tests/smoke.sh` and CI drive the real API over HTTP against it (both provider kinds, a streamed reply, a provider error, an approved MCP tool call), and `make mockllm` lets a person click through every chat path without a key.
+- No Copilot crate depends on it and it depends on none (`pnpm boundaries`), so it never reaches the image.
 - **Why:** wiremock fixtures test each adapter in isolation, but only a whole server exercises the API, the run registry, the outbound client policy, and the web app together; a fake that follows the real APIs' rules (for example, refusing a tool call that is not answered right away) catches what fixtures shaped by the same author miss. It does not replace live checks with real keys (roadmap P3.4).
 
 ### Built-In stdio Servers

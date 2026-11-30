@@ -132,7 +132,7 @@ Download them from the [releases page](https://github.com/host39/copilot/release
 
 ## Development
 
-Prerequisites: Rust stable (`rust-toolchain.toml`; rustup installs it on the first build), Node.js 26 (`.nvmrc`) and pnpm 12, Docker for the local Postgres, and Make. Optional: [`watchexec`](https://github.com/watchexec/watchexec) to restart the API on change, and `jq` plus `psql` for `make smoke`.
+Prerequisites: Rust stable (`rust-toolchain.toml`; rustup installs it on the first build), Node.js 26 (`.nvmrc`) and pnpm 12, Docker for the local Postgres, and Make. Optional: [`watchexec`](https://github.com/watchexec/watchexec) to restart the API on change, and `jq` plus `psql` for `scripts/tests/smoke.sh`.
 
 ```bash
 make setup      # install, create the .env.local files (with a SECRET_KEY), start Postgres, migrate, seed
@@ -145,21 +145,16 @@ Open <http://localhost:4000>. The OpenAPI document is at <http://localhost:3000/
 | --- | --- |
 | `make setup` | Install, create the env files, start Postgres, migrate, seed |
 | `make dev` / `make dev-api` / `make dev-web` | Postgres plus API and web, the API only, or the web dev server only |
+| `make dev-deb` / `make dev-apk` | The Linux or Android app on the web dev server |
 | `make mockllm` | The fake model and MCP server on `:4010` |
-| `make migrate` | Apply migrations (rsauth's, then Copilot's) and the role grants |
-| `make migrations name=<name>` | Scaffold a migration pair |
-| `make seed` | Apply the local SQL seed |
-| `make contracts` | Regenerate the TypeScript bindings and conformance fixtures from the Rust contracts |
-| `make check` | Format, lint (rustfmt, Clippy, import paths, Biome, markdownlint), type-check, test, boundaries |
-| `make ci` | The same without writes, plus contract drift |
-| `make test` / `make test-db` | Unit tests; tests that need Postgres (one throwaway database each) |
-| `make test-bruno` | Bruno API tests against this checkout's API |
-| `make smoke` | The API against the fake model server over HTTP, on a throwaway database |
-| `make test-upgrade` | A database written by the previous release tag, upgraded and used by this checkout |
-| `make e2e` | The phone-size browser test (Playwright in Google Chrome) against the server and the fake model server |
+| `make check` | Format, regenerate the contract bindings and fixtures, lint (Clippy, import paths, Biome, markdownlint), type-check, test, boundaries, and the Tauri crates where WebKitGTK is installed |
+| `make test-db` | Tests that need Postgres (one throwaway database each) |
+| `make test-full` | `make test-db`, Bruno, the smoke test, the upgrade check, and the phone-size browser test (each also runs alone from `scripts/tests/`) |
+| `make migrate` / `make migrations name=<name>` / `make seed` | Apply migrations and role grants; scaffold a migration pair; apply the local seed |
 | `make build` | Release binaries and the production web bundle |
-| `make deb-dev` / `make apk-dev` | The Linux or Android app on the web dev server |
-| `make update` / `make clean` | Update dependencies; remove build output, dependencies, and the database volume |
+| `make update` / `make clean` | Update dependencies to their newest stable versions; remove build output, dependencies, and the database volume |
+
+The app bundles build with `pnpm --filter @copilot/deb tauri:build` (the `.deb`) and `pnpm --filter @copilot/apk tauri:build` (the arm64 APK).
 
 Run `make check` before pushing; CI runs it plus the database tests, Bruno, the smoke test, the upgrade check, the phone-size browser test, the footprint budgets, and (when their inputs change) the image and the native apps. Every environment variable is in [docs/ENV.md](./docs/ENV.md); contributor and assistant rules are in [CLAUDE.md](./CLAUDE.md).
 
@@ -175,13 +170,13 @@ Run `make check` before pushing; CI runs it plus the database tests, Bruno, the 
  Postgres: accounts (auth schema), chats, projects, files, schedules
 ```
 
-One process per install holds the runs in flight, the approvals, the scheduler, and the live event streams; everything durable is in Postgres, including file bytes. The Rust code follows a clean, domain-driven layering ([ADR-001](./docs/adr/001-domain-driven-design.md)): the domain (`copilot-core`) defines entities, services, and ports and depends on no framework; adapters implement the ports; the API crate wires them together. `make boundaries` enforces the dependency rules.
+One process per install holds the runs in flight, the approvals, the scheduler, and the live event streams; everything durable is in Postgres, including file bytes. The Rust code follows a clean, domain-driven layering ([ADR-001](./docs/adr/001-domain-driven-design.md)): the domain (`copilot-core`) defines entities, services, and ports and depends on no framework; adapters implement the ports; the API crate wires them together. `pnpm boundaries` enforces the dependency rules.
 
 | Path | Package | Responsibility |
 | --- | --- | --- |
 | `apps/api` | `copilot-api` | axum HTTP adapter: composition root, routes under `/api`, run registry, scheduler loop, the web bundle, the `server` binary |
 | `apps/web` | `@copilot/web` | Rsbuild + React Router SPA: chats, projects, schedules, settings |
-| `scripts/tests/e2e` | `@copilot/e2e` | Playwright browser tests at phone size (`make e2e`) |
+| `scripts/tests/e2e` | `@copilot/e2e` | Playwright browser tests at phone size (`scripts/tests/e2e.sh`) |
 | `apps/deb` | `@copilot/deb` + `copilot-deb` | The Linux app (`.deb`, AppImage) around the shared shell (outside the Cargo workspace) |
 | `apps/apk` | `@copilot/apk` + `copilot-apk` | The Android app (APK) around the shared shell (outside the Cargo workspace) |
 | `packages/shell` | `copilot-shell` | The Tauri 2 shell both apps share: plugins, downloads, the navigation guard, the microphone answer (outside the Cargo workspace) |

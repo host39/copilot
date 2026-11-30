@@ -17,7 +17,7 @@
 # image builds it (no `.env` files, so no PUBLIC_API_URL: the app calls the server that served
 # it). Needs curl, jq, psql, and Google Chrome (Playwright's `chrome` channel).
 #
-# Usage: bash scripts/tests/e2e.sh [playwright arguments]   (or `make e2e`)
+# Usage: bash scripts/tests/e2e.sh [playwright arguments]   (part of `make test-full`)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"

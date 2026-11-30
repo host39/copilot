@@ -11,7 +11,7 @@ license.workspace = true
 name = "mockllm"
 path = "src/main.rs"
 
-# Never a dependency of a Copilot crate, and it depends on none (`make boundaries`). The release
+# Never a dependency of a Copilot crate, and it depends on none (`pnpm boundaries`). The release
 # build names its packages (`-p copilot-api -p copilot-database`), so nothing here reaches the
 # image, and rmcp's server features stay out of the product's feature set.
 [dependencies]

@@ -48,11 +48,9 @@ function uploads(job: Job): Step[] {
   return job.steps.filter((step) => step.uses?.startsWith("actions/upload-artifact@"));
 }
 
-/** The recipe of a Make target. */
-function recipe(target: string): string {
-  const match = new RegExp(`^${target}:\\n((?:\\t.*\\n)+)`, "m").exec(read("../../Makefile"));
-  if (!match) throw new Error(`no ${target} target in the Makefile`);
-  return match[1];
+/** The `tauri:build` script of the Android app. */
+function build(): string {
+  return JSON.parse(read("package.json")).scripts["tauri:build"];
 }
 
 describe("app-android", () => {
@@ -65,10 +63,10 @@ describe("app-android", () => {
     expect(rust?.with).toMatchObject({ targets: "aarch64-linux-android" });
   });
 
-  test("builds a release APK for arm64 only, the way make apk-build does", () => {
-    expect(scripts(android)).toContain("make apk-build");
-    expect(recipe("apk-build")).toContain("tauri android build --apk --target aarch64");
-    expect(recipe("apk-build")).not.toContain("--debug");
+  test("builds a release APK for arm64 only, the way its tauri:build script does", () => {
+    expect(scripts(android)).toContain("pnpm --filter @copilot/apk tauri:build");
+    expect(build()).toContain("tauri android build --apk --target aarch64");
+    expect(build()).not.toContain("--debug");
   });
 
   test("tag builds sign with the release keystore from the secrets, and fail without it", () => {

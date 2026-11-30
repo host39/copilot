@@ -42,7 +42,7 @@
 //!   tool arguments or results.
 //! - No rmcp types leave this crate, so an rmcp major bump touches only this crate.
 //! - No `axum`, `sqlx`, `utoipa`, contracts, database, middleware, other adapter, or rsauth
-//!   crates (`make boundaries`).
+//!   crates (`pnpm boundaries`).
 
 mod connection;
 mod convert;

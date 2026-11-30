@@ -32,7 +32,7 @@ url = { workspace = true }
 
 [dev-dependencies]
 # The in-process MCP server of the tests: rmcp's own Streamable HTTP server (both eras), served
-# by axum on loopback. Dev only: `make boundaries` checks normal dependencies.
+# by axum on loopback. Dev only: `pnpm boundaries` checks normal dependencies.
 axum = { workspace = true }
 rmcp = { workspace = true, features = ["server", "transport-streamable-http-server", "transport-io"] }
 # The tests connect through the real hardened clients, as the composition root injects them.

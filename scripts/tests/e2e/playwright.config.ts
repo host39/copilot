@@ -1,4 +1,4 @@
-// Playwright for the phone-size browser tests (tests/), run by scripts/tests/e2e.sh (`make e2e`), which
+// Playwright for the phone-size browser tests (tests/), run by scripts/tests/e2e.sh (`scripts/tests/e2e.sh`), which
 // starts the server and the fake model server first and passes their address and the account.
 // The browser is the system's Google Chrome (the `chrome` channel), so neither CI nor a developer
 // downloads one; the viewport is a 390x844 phone with touch, where `(pointer: coarse)` holds.

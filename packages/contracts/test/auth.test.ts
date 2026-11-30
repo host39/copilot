@@ -23,7 +23,7 @@ import { describe, expect, test } from "@rstest/core";
 type Equal<A, B> =
   (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
 
-// Compile-time checks: `make type-check` fails when the shared shapes drift apart.
+// Compile-time checks: `make check` fails when the shared shapes drift apart.
 const sameError: Equal<ErrorResponse, auth.ErrorResponse> = true;
 const sameList: Equal<ListResponse<string>, auth.ListResponse<string>> = true;
 const sameDetails: Equal<DetailsResponse<string>, auth.DetailsResponse<string>> = true;

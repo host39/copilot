@@ -94,7 +94,7 @@ Authentication comes from rsauth and has no bypass setting. Its routes live unde
 
 The server starts only when rsauth's `auth` migrations are applied (`migrate` runs them before Copilot's); otherwise it stops with `api.server.start.failed api.auth.start.failed: Auth schema is out of date: run migrations`. While no account exists, the first registration needs the setup token, and that account becomes the administrator.
 
-`make test-bruno` registers a run-unique account in the database it tests (the first one becomes the administrator of an empty database), so register your own account first, or create a throwaway database and run `DB_NAME=<name> make migrate test-bruno`. The server it starts gets `AUTH_REGISTRATION_OPEN=true` and a setup token unless the shell sets them.
+`scripts/tests/test-bruno.sh` registers a run-unique account in the database it tests (the first one becomes the administrator of an empty database), so register your own account first, or create a throwaway database and run `DB_NAME=<name> make migrate test-bruno`. The server it starts gets `AUTH_REGISTRATION_OPEN=true` and a setup token unless the shell sets them.
 
 ## Compose
 
@@ -121,15 +121,15 @@ The web client calls the server that served it (`/api` and `/health` on the same
 | `API_PROXY_TARGET` | No | `http://localhost:3000` | Where the dev server proxies `/api` and `/health` (for example a worktree's API on another port) |
 | `PUBLIC_API_URL` | No | none (same origin) | Another server to call directly, inlined at build time: requests go to `<PUBLIC_API_URL>/api/...` and `<PUBLIC_API_URL>/health`, and that server must list this origin in `CORS_ALLOWED_ORIGINS` |
 
-Native builds ignore both: they call the server URL stored by the Connect screen. The Tauri CLI sets two more for the dev server it starts (`make deb-dev`, `make apk-dev`); nobody sets them by hand. `TAURI_ENV_PLATFORM` makes the dev server keep port 4000 (the shell's `devUrl`) instead of moving to a free port, and `TAURI_DEV_HOST` (with `tauri android dev --host`) makes it listen on that address, with live reload connecting there, so a phone on the network can load it. Release signing for Android reads `ANDROID_KEYSTORE_PATH` and its passwords ([apps/apk/README.md](../apps/apk/README.md#release-signing)).
+Native builds ignore both: they call the server URL stored by the Connect screen. The Tauri CLI sets two more for the dev server it starts (`make dev-deb`, `make dev-apk`); nobody sets them by hand. `TAURI_ENV_PLATFORM` makes the dev server keep port 4000 (the shell's `devUrl`) instead of moving to a free port, and `TAURI_DEV_HOST` (with `tauri android dev --host`) makes it listen on that address, with live reload connecting there, so a phone on the network can load it. Release signing for Android reads `ANDROID_KEYSTORE_PATH` and its passwords ([apps/apk/README.md](../apps/apk/README.md#release-signing)).
 
 ## Development Tools
 
 | Variable | Used by | Description |
 | --- | --- | --- |
 | `DATABASE_URL` | `make test-db` | Set by `scripts/tests/test-db.sh` to the `postgres` maintenance database on the `DB_*` server, where `#[sqlx::test]` creates one throwaway database per test |
-| `BASE_URL` | `make test-bruno` | Test a server that is already running instead of starting this checkout's |
-| `SMOKE_API_PORT`, `SMOKE_FAKE_PORT` | `make smoke` | Ports of the API and the fake model server the smoke test starts (`3091`, `4091`) |
-| `SMOKE_KEEP` | `make smoke` | Any value keeps the throwaway database and prints its name |
-| `SMOKE_BIN_DIR` | `make smoke` | A folder with prebuilt `server`, `migrate`, and `mockllm` binaries (CI); otherwise the debug builds |
+| `BASE_URL` | `scripts/tests/test-bruno.sh` | Test a server that is already running instead of starting this checkout's |
+| `SMOKE_API_PORT`, `SMOKE_FAKE_PORT` | `scripts/tests/smoke.sh` | Ports of the API and the fake model server the smoke test starts (`3091`, `4091`) |
+| `SMOKE_KEEP` | `scripts/tests/smoke.sh` | Any value keeps the throwaway database and prints its name |
+| `SMOKE_BIN_DIR` | `scripts/tests/smoke.sh` | A folder with prebuilt `server`, `migrate`, and `mockllm` binaries (CI); otherwise the debug builds |
 | `MOCKLLM_HOST`, `MOCKLLM_PORT`, `MOCKLLM_KEY`, `MOCKLLM_CHUNK_MS`, `MOCKLLM_SLOW_MS`, `MOCKLLM_MCP_TOKEN` | `make mockllm` | The fake model server's address, key, pacing, and MCP token ([scripts/tests/mockllm/README.md](../scripts/tests/mockllm/README.md)) |

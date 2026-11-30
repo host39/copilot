@@ -2,7 +2,7 @@
 //!
 //! - The API serializes these types and documents them in OpenAPI (`utoipa::ToSchema`).
 //! - `cargo test -p copilot-contracts` exports TypeScript bindings to `ts/generated/`, which the
-//!   Zod schemas in `ts/index.ts` must satisfy. Run `make contracts` after changing a type.
+//!   Zod schemas in `ts/index.ts` must satisfy. Run `make check` after changing a type.
 //! - Identity DTOs are rsauth's: its router adds them to the OpenAPI document, and
 //!   `ts/index.ts` re-exports `@rsauth/contracts`, so this crate never depends on rsauth.
 //!

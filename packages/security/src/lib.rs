@@ -10,7 +10,7 @@
 //!   client is built ([`crypto::install`]), so aws-lc-rs stays out of the tree.
 //! - Passwords and sessions are not here: they come from rsauth.
 //! - No `axum`, `sqlx`, `utoipa`, contracts, database, middleware, other adapter, or rsauth
-//!   crates (`make boundaries`).
+//!   crates (`pnpm boundaries`).
 
 pub mod cipher;
 pub mod crypto;

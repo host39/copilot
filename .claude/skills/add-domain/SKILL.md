@@ -17,7 +17,7 @@ End-to-end workflow for a new business domain: `$ARGUMENTS` (for example `Widget
 - [ ] 4. Domain mod.rs barrel + re-export from core lib.rs
 - [ ] 5. Migration (scaffold + SQL), apply with make migrate
 - [ ] 6. sqlx repository in packages/database
-- [ ] 7. Contract DTOs in packages/contracts (Rust + Zod + fixture samples), make contracts
+- [ ] 7. Contract DTOs in packages/contracts (Rust + Zod + fixture samples), make check
 - [ ] 8. API route with OpenAPI, wired in the composition root
 - [ ] 9. Web API client + page
 - [ ] 10. Colocated tests, Bruno folder; make check
@@ -84,7 +84,7 @@ pub struct WidgetDto { pub id: String, pub name: String, pub created_at: String 
 Requests (`CreateWidgetRequest`) and responses get their own types; wrap responses in `ListResponse<T>` / `DetailsResponse<T>` (see `/api-response-patterns`). Then:
 
 - Add samples of each new type (every optional field set at least once, every enum value) and of each new route body to `packages/contracts/tests/fixtures.rs`.
-- `make contracts` regenerates `packages/contracts/ts/generated/` and the fixtures in `packages/contracts/test/fixtures/`.
+- `make check` regenerates `packages/contracts/ts/generated/` and the fixtures in `packages/contracts/test/fixtures/`.
 - Add Zod schemas to `packages/contracts/ts/index.ts` with `satisfies z.ZodType<WidgetDto>` (named `widgetDtoSchema`, body schemas `<name>BodySchema`), and re-export the generated types. `test/fixtures.test.ts` parses every sample with its schema.
 
 Core must **not** depend on contracts; map between entity and DTO in the API.
@@ -122,7 +122,7 @@ The web app only talks to the API over HTTP and only imports `@copilot/contracts
 - API: colocated tests with `crate::helpers::testing::{app_with, get, send}` and `tower::ServiceExt::oneshot`.
 - Database: repository tests use `#[sqlx::test(migrations = false)]` plus `` #[ignore = "requires Postgres: run `make test-db`"] ``, take a `DbPool`, and start with `copilot_database::operations::migrate::run(&pool).await`, which applies the same migrations as a real install (rsauth's `auth` schema first, from P1.4 on, because Copilot tables reference `auth.users`). `make test-db` points `DATABASE_URL` at the `postgres` maintenance database, so each test gets its own throwaway database and never touches `copilot`. API tests build the app with `crate::helpers::testing::app().await` (rsauth on in-memory fakes; `register(&app, name)` returns a session token) or, with a database, `app_on(pool).await`.
 - Bruno: a new numbered folder under `apps/api/tests/bruno/` (`/bruno-tests`).
-- Run `make check` yourself; run `make test-db` (needs Postgres, not an applied migration) and `make test-bruno` (needs the migration applied with `make migrate`). Say so if you could not run them.
+- Run `make check` yourself; run `make test-db` (needs Postgres, not an applied migration) and `scripts/tests/test-bruno.sh` (needs the migration applied with `make migrate`). Say so if you could not run them.
 
 ## Reference: Health Flow (No Domain Layer)
 

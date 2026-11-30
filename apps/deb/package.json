@@ -6,6 +6,8 @@
   "type": "module",
   "scripts": {
     "tauri": "tauri",
+    "tauri:dev": "CARGO_TARGET_DIR=../../target/tauri tauri dev",
+    "tauri:build": "CARGO_TARGET_DIR=../../target/tauri tauri build --bundles deb",
     "type-check": "tsc --noEmit",
     "test": "rstest run"
   },
