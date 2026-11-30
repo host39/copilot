@@ -13,7 +13,7 @@ export type CreateChatRequest = { projectId?: string, modelId?: string, instruct
  */
 builtinTools?: Array<BuiltinTool>, toolOverrides?: Array<ToolOverride>, voiceReplies?: boolean, 
 /**
- * LiteLLM tags (1 to 64 letters, digits, `-`, `_`, `.`, `:`, or `/` each, at most 16,
- * repeats dropped). Absent uses the connection's.
+ * LiteLLM tags (1 to 64 ASCII letters, digits, `-`, `_`, `.`, `:`, or `/` each, at most
+ * 16, repeats dropped). Absent uses the connection's.
  */
 tags?: Array<string>, };

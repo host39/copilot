@@ -16,9 +16,9 @@ pub const TAGS_MAX: usize = 16;
 /// The longest tag, in characters.
 pub const TAG_MAX_CHARS: usize = 64;
 
-/// A checked tag list: each tag 1 to [`TAG_MAX_CHARS`] letters, digits, `-`, `_`, `.`, `:`, or
-/// `/` (so a comma never splits one), at most [`TAGS_MAX`], in the order entered, without
-/// duplicates (compared case-sensitively).
+/// A checked tag list: each tag 1 to [`TAG_MAX_CHARS`] ASCII letters, digits, `-`, `_`, `.`,
+/// `:`, or `/` (so a comma never splits one), at most [`TAGS_MAX`], in the order entered,
+/// without duplicates (compared case-sensitively).
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Tags(Vec<String>);
 
@@ -92,7 +92,7 @@ fn check(tag: &str) -> DomainResult<()> {
         Ok(())
     } else {
         Err(DomainError::validation(format!(
-            "The tag \"{tag}\" may contain only letters, digits, and - _ . : /."
+            "The tag \"{tag}\" may contain only ASCII letters, digits, and - _ . : /."
         ))
         .with_field("tags"))
     }
@@ -137,7 +137,7 @@ mod tests {
         assert!(Tags::parse(&input(&[&"t".repeat(TAG_MAX_CHARS)])).is_ok());
         for odd in ["a,b", "a b", "ä", "a;b", "a\nb"] {
             assert!(
-                message(&[odd]).contains("may contain only letters, digits"),
+                message(&[odd]).contains("may contain only ASCII letters, digits"),
                 "{odd}"
             );
         }

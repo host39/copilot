@@ -21,7 +21,7 @@ use reqwest::header::{ACCEPT, HeaderValue};
 use reqwest::{Client, RequestBuilder};
 
 use crate::anthropic::decode::{Decoder, Flow};
-use crate::http::{api_key, client, send};
+use crate::http::{api_key, client};
 use crate::served;
 use crate::sse::{events, is_json, json_reply};
 
@@ -53,7 +53,10 @@ pub(crate) async fn stream(
         .header(ACCEPT, HeaderValue::from_static("text/event-stream"))
         .json(&body);
     let http = served::tag(target, headers(provider, http)?)?;
-    let response = send(provider, http).await?;
+    let response = match served::send(provider, http).await? {
+        Ok(response) => response,
+        Err(refused) => return Ok(refused),
+    };
     if is_json(&response) {
         return Err(json_reply(provider, response).await);
     }

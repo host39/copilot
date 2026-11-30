@@ -1133,7 +1133,7 @@ fn details() -> AnswerDetails {
     AnswerDetails {
         requested_model: Some("gpt-5".to_owned()),
         served_model: Some("gpt-5-2026-08-07".to_owned()),
-        api_base: Some("https://llm.example.com/v1".to_owned()),
+        api_base: Some("https://llm.example.com".to_owned()),
         tags: Some(vec!["team:core".to_owned(), "restricted".to_owned()]),
         first_token_ms: Some(420),
         total_ms: Some(2_310),
@@ -1141,7 +1141,7 @@ fn details() -> AnswerDetails {
         litellm: Some(LitellmRouting {
             call_id: Some("7f3a9c2e-1b4d-4e5f-8a6b-0c1d2e3f4a5b".to_owned()),
             model_id: Some("deployment-openai-eu".to_owned()),
-            model_api_base: Some("https://api.openai.com/v1".to_owned()),
+            model_api_base: Some("https://api.openai.com".to_owned()),
             model_group: Some("gpt-5".to_owned()),
             attempted_fallbacks: Some(1),
             attempted_retries: Some(2),
@@ -1285,7 +1285,7 @@ fn messages(fixtures: &mut Fixtures) {
     let direct = AnswerDetails {
         served_model: Some("gpt-5-2026-08-07".to_owned()),
         requested_model: Some("gpt-5".to_owned()),
-        api_base: Some("https://api.openai.com/v1".to_owned()),
+        api_base: Some("https://api.openai.com".to_owned()),
         first_token_ms: Some(380),
         total_ms: Some(1_900),
         ..AnswerDetails::default()
@@ -1334,7 +1334,7 @@ fn messages(fixtures: &mut Fixtures) {
         usage: None,
         details: Some(AnswerDetails {
             requested_model: Some("gpt-5".to_owned()),
-            api_base: Some("https://llm.example.com/v1".to_owned()),
+            api_base: Some("https://llm.example.com".to_owned()),
             total_ms: Some(140),
             ..AnswerDetails::default()
         }),

@@ -18,7 +18,9 @@ requestedModel: string | null,
  */
 servedModel: string | null, 
 /**
- * The connection's base URL when the answer was requested. Only the chat's owner sees it.
+ * The origin (`scheme://host[:port]`) of the connection's base URL when the answer was
+ * requested; the path, which may carry a credential, is never kept. Only the chat's owner
+ * sees it.
  */
 apiBase: string | null, 
 /**
@@ -37,10 +39,13 @@ totalMs: number | null,
 /**
  * What the provider said the call cost, in its currency (US dollars for LiteLLM and
  * OpenRouter): the body's `usage.cost`, else LiteLLM's `x-litellm-response-cost`. Never
- * estimated.
+ * estimated. A LiteLLM proxy may send no cost header with a streamed answer, and puts
+ * `usage.cost` in the stream only with its `include_cost_in_streaming_usage` setting, so a
+ * streamed answer may have none.
  */
 cost: number | null, 
 /**
- * What a LiteLLM proxy reported in its response headers; `null` when it reported nothing.
+ * What a LiteLLM proxy reported in its response headers, also for a refused request;
+ * `null` when it reported nothing.
  */
 litellm: LitellmRouting | null, };

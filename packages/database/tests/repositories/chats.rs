@@ -505,7 +505,7 @@ async fn messages_keep_every_part_and_move_the_chat(pool: DbPool) {
         details: Some(AnswerDetails {
             requested_model: Some("gpt-5".to_owned()),
             served_model: Some("gpt-5-2026-08".to_owned()),
-            api_base: Some("https://litellm.example.com/v1".to_owned()),
+            api_base: Some("https://litellm.example.com".to_owned()),
             tags: vec!["restricted".to_owned()],
             first_token_ms: Some(240),
             total_ms: Some(1_830),
@@ -513,7 +513,7 @@ async fn messages_keep_every_part_and_move_the_chat(pool: DbPool) {
             routing: Routing {
                 call_id: Some("call-7f3a".to_owned()),
                 model_id: Some("deployment-2".to_owned()),
-                api_base: Some("https://api.openai.com/v1".to_owned()),
+                api_base: Some("https://api.openai.com".to_owned()),
                 model_group: Some("gpt-5".to_owned()),
                 attempted_fallbacks: Some(1),
                 attempted_retries: Some(0),

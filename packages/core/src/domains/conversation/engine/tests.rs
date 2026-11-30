@@ -2603,7 +2603,7 @@ async fn saves_the_details_of_each_answer() {
     assert_eq!(details.served_model.as_deref(), Some("gpt-test-2026"));
     assert_eq!(
         details.api_base.as_deref(),
-        Some(target.provider.base_url.as_str())
+        Some(target.provider.base_url.origin().as_str())
     );
     assert_eq!(details.tags, ["team", "restricted"]);
     assert_eq!(
@@ -2721,4 +2721,192 @@ async fn a_failed_request_keeps_what_copilot_sent_and_how_long_it_took() {
     assert_eq!(details.first_token_ms, None);
     assert!(details.total_ms.is_some());
     assert_eq!(details.served_model, None);
+}
+
+/// Refuses the first `update` of a message, as Postgres refuses a value it cannot store, and
+/// keeps the rest.
+struct Refusing {
+    store: Arc<MemoryStore>,
+    refusals: AtomicUsize,
+}
+
+#[async_trait]
+impl MessageRepository for Refusing {
+    async fn history(&self, user: UserId, chat: ChatId) -> DomainResult<Vec<Message>> {
+        self.store.history(user, chat).await
+    }
+
+    async fn append(&self, user: UserId, message: &Message) -> DomainResult<()> {
+        self.store.append(user, message).await
+    }
+
+    async fn update(&self, user: UserId, message: &Message) -> DomainResult<()> {
+        if self.refusals.load(Ordering::SeqCst) > 0 {
+            self.refusals.fetch_sub(1, Ordering::SeqCst);
+            return Err(DomainError::Internal {
+                key: "database.messages.update.failed".to_owned(),
+                source: None,
+            });
+        }
+        MessageRepository::update(self.store.as_ref(), user, message).await
+    }
+
+    async fn replace_tail(
+        &self,
+        user: UserId,
+        chat: ChatId,
+        from: MessageId,
+        message: &Message,
+        orphans: &[FileId],
+    ) -> DomainResult<()> {
+        self.store
+            .replace_tail(user, chat, from, message, orphans)
+            .await
+    }
+
+    async fn delete_after(
+        &self,
+        user: UserId,
+        chat: ChatId,
+        after: MessageId,
+        orphans: &[FileId],
+    ) -> DomainResult<u64> {
+        self.store.delete_after(user, chat, after, orphans).await
+    }
+
+    async fn decide(
+        &self,
+        user: UserId,
+        message: MessageId,
+        decisions: &[CallDecision],
+    ) -> DomainResult<bool> {
+        self.store.decide(user, message, decisions).await
+    }
+
+    async fn search(
+        &self,
+        user: UserId,
+        query: &str,
+        limit: u32,
+    ) -> DomainResult<Vec<crate::domains::chat::SearchHit>> {
+        self.store.search(user, query, limit).await
+    }
+
+    async fn recover(&self, now: DateTime<Utc>) -> DomainResult<u64> {
+        self.store.recover(now).await
+    }
+}
+
+#[tokio::test]
+async fn an_answer_that_cannot_be_stored_is_saved_as_an_error_without_what_the_provider_sent() {
+    let f = fixture();
+    let chat = f.chat(NewChat::default()).await;
+    let messages = Arc::new(Refusing {
+        store: f.store.clone(),
+        refusals: AtomicUsize::new(1),
+    });
+    let files = FileService::new(
+        f.store.clone(),
+        f.store.clone(),
+        f.store.clone(),
+        f.store.clone(),
+        f.clock.clone(),
+        FileLimits::default(),
+    );
+    let engine = ChatEngine::new(
+        f.gateway.clone(),
+        f.host.clone(),
+        messages,
+        f.tools.clone(),
+        f.schedules.clone(),
+        files,
+        f.clock.clone(),
+    );
+    let mut events = vec![LlmEvent::Served(Box::new(crate::domains::chat::Served {
+        model: Some("odd\u{0}model".to_owned()),
+        ..Default::default()
+    }))];
+    events.extend(text_reply("Hi"));
+    f.gateway.push_events(events);
+    let turn = f.prepare(&chat, send("Hello")).await;
+    let result = engine
+        .run(
+            turn,
+            Arc::new(RecordingSink::new()),
+            CancellationToken::new(),
+        )
+        .await;
+    assert!(result.is_err(), "the write failed");
+    let answer = f.history(&chat).await.pop().unwrap();
+    assert_eq!(answer.role(), Role::Assistant);
+    assert_eq!(
+        answer.status(),
+        MessageStatus::Error,
+        "never left streaming"
+    );
+    assert_eq!(answer.error(), Some(INTERRUPTED));
+    assert_eq!(answer.details(), None);
+    assert!(answer.parts().is_empty());
+    assert_eq!(answer.provider_state(), None);
+}
+
+#[tokio::test]
+async fn details_keep_no_control_characters_and_only_the_origin() {
+    let f = fixture();
+    let chat = f.chat(NewChat::default()).await;
+    let mut events = vec![LlmEvent::Served(Box::new(crate::domains::chat::Served {
+        model: Some("gpt\u{0}-served\u{202E}".to_owned()),
+        routing: crate::domains::chat::Routing {
+            api_base: Some("https://api.upstream.example/v1/secret".to_owned()),
+            ..Default::default()
+        },
+        ..Default::default()
+    }))];
+    events.extend(text_reply("Hi"));
+    f.gateway.push_events(events);
+    f.send(&chat, "Hello").await;
+    let answer = f.history(&chat).await.pop().unwrap();
+    let details = answer.details().unwrap();
+    assert_eq!(details.served_model.as_deref(), Some("gpt-served"));
+    assert_eq!(
+        details.api_base.as_deref(),
+        Some("https://api.openai.com"),
+        "the connection's origin, not its path"
+    );
+    assert_eq!(
+        details.routing.api_base.as_deref(),
+        Some("https://api.upstream.example")
+    );
+}
+
+#[tokio::test]
+async fn a_refused_request_keeps_the_routing_headers_it_reported() {
+    let f = fixture();
+    let chat = f.chat(NewChat::default()).await;
+    f.gateway.push_steps(vec![
+        Step::Event(Ok(LlmEvent::Served(Box::new(
+            crate::domains::chat::Served {
+                routing: crate::domains::chat::Routing {
+                    call_id: Some("call-429".to_owned()),
+                    attempted_retries: Some(2),
+                    attempted_fallbacks: Some(1),
+                    fallback_reason: Some("rate limited".to_owned()),
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+        )))),
+        Step::Event(Err(DomainError::upstream(
+            "The provider is rate limiting requests. Try again later.",
+            "PROVIDER_RATE_LIMITED",
+        ))),
+    ]);
+    let (outcome, _) = f.send(&chat, "Hello").await;
+    assert_eq!(outcome.status, MessageStatus::Error);
+    let answer = f.history(&chat).await.pop().unwrap();
+    let routing = &answer.details().unwrap().routing;
+    assert_eq!(routing.call_id.as_deref(), Some("call-429"));
+    assert_eq!(routing.attempted_retries, Some(2));
+    assert_eq!(routing.attempted_fallbacks, Some(1));
+    assert_eq!(routing.fallback_reason.as_deref(), Some("rate limited"));
 }

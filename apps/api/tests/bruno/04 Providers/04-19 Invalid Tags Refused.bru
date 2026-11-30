@@ -32,14 +32,14 @@ assert {
 
 tests {
   test("the message names the tag and the characters allowed", function () {
-    expect(res.body.error).to.eql('The tag "a,b" may contain only letters, digits, and - _ . : /.');
+    expect(res.body.error).to.eql('The tag "a,b" may contain only ASCII letters, digits, and - _ . : /.');
   });
 }
 
 docs {
   **Endpoint:** `POST /api/providers`
 
-  **This test verifies:** a tag outside 1 to 64 letters, digits, `-`, `_`, `.`, `:`, or `/` (here
+  **This test verifies:** a tag outside 1 to 64 ASCII letters, digits, `-`, `_`, `.`, `:`, or `/` (here
   one with a comma, which would split the header value) is refused with a readable message on
   the `tags` field; nothing is created.
 }

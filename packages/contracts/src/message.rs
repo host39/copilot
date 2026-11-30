@@ -102,7 +102,9 @@ pub struct AnswerDetails {
     /// The model the response names (`model` of Chat Completions chunks, Responses
     /// `response.model`, Anthropic `message.model`); a gateway may have changed it.
     pub served_model: Option<String>,
-    /// The connection's base URL when the answer was requested. Only the chat's owner sees it.
+    /// The origin (`scheme://host[:port]`) of the connection's base URL when the answer was
+    /// requested; the path, which may carry a credential, is never kept. Only the chat's owner
+    /// sees it.
     pub api_base: Option<String>,
     /// The LiteLLM tags the request sent (`x-litellm-tags`); `null` when it sent none.
     pub tags: Option<Vec<String>>,
@@ -113,9 +115,12 @@ pub struct AnswerDetails {
     pub total_ms: Option<u32>,
     /// What the provider said the call cost, in its currency (US dollars for LiteLLM and
     /// OpenRouter): the body's `usage.cost`, else LiteLLM's `x-litellm-response-cost`. Never
-    /// estimated.
+    /// estimated. A LiteLLM proxy may send no cost header with a streamed answer, and puts
+    /// `usage.cost` in the stream only with its `include_cost_in_streaming_usage` setting, so a
+    /// streamed answer may have none.
     pub cost: Option<f64>,
-    /// What a LiteLLM proxy reported in its response headers; `null` when it reported nothing.
+    /// What a LiteLLM proxy reported in its response headers, also for a refused request;
+    /// `null` when it reported nothing.
     pub litellm: Option<LitellmRouting>,
 }
 
@@ -128,7 +133,8 @@ pub struct LitellmRouting {
     pub call_id: Option<String>,
     /// `x-litellm-model-id`: the deployment that served it.
     pub model_id: Option<String>,
-    /// `x-litellm-model-api-base`: the upstream API base, without credentials or query.
+    /// `x-litellm-model-api-base`: the upstream's origin (`scheme://host[:port]`); its path is
+    /// never kept.
     pub model_api_base: Option<String>,
     /// `x-litellm-model-group`: the model name the proxy routed.
     pub model_group: Option<String>,
@@ -140,7 +146,8 @@ pub struct LitellmRouting {
     pub fallback_reason: Option<String>,
     /// `x-litellm-overhead-duration-ms`: LiteLLM's own processing time.
     pub overhead_ms: Option<f64>,
-    /// `x-litellm-response-duration-ms`: the proxy's time for the call.
+    /// `x-litellm-response-duration-ms`: the proxy's time for the call. On a streamed answer it
+    /// may cover only the time until the stream started; `totalMs` is Copilot's own measure.
     pub duration_ms: Option<f64>,
 }
 

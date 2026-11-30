@@ -125,9 +125,9 @@ pub struct CreateProviderRequest {
     /// or `{}` means none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub headers: Option<BTreeMap<String, String>>,
-    /// Default LiteLLM tags (1 to 64 letters, digits, `-`, `_`, `.`, `:`, or `/` each, at most
-    /// 16, repeats dropped). Absent or `[]` means none. A custom `x-litellm-tags` header is
-    /// refused: tags are set here.
+    /// Default LiteLLM tags (1 to 64 ASCII letters, digits, `-`, `_`, `.`, `:`, or `/` each,
+    /// at most 16, repeats dropped). Absent or `[]` means none. A custom `x-litellm-tags` header
+    /// is refused: tags are set here.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tags: Option<Vec<String>>,
 }

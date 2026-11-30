@@ -214,7 +214,7 @@ mod tests {
         let details = AnswerDetails {
             requested_model: Some("gpt-5".to_owned()),
             served_model: Some("gpt-5-2026".to_owned()),
-            api_base: Some("https://litellm.example.com/v1".to_owned()),
+            api_base: Some("https://litellm.example.com".to_owned()),
             tags: vec!["restricted".to_owned()],
             first_token_ms: Some(120),
             total_ms: Some(900),

@@ -91,7 +91,7 @@ describe("stream events", () => {
         details: {
           requestedModel: "gpt-5",
           servedModel: "gpt-5-2026-08-07",
-          apiBase: "https://llm.example.com/v1",
+          apiBase: "https://llm.example.com",
           tags: ["team:core", "restricted"],
           firstTokenMs: 420,
           totalMs: 2310,
@@ -99,7 +99,7 @@ describe("stream events", () => {
           litellm: {
             callId: "7f3a9c2e",
             modelId: "deployment-openai-eu",
-            modelApiBase: "https://api.openai.com/v1",
+            modelApiBase: "https://api.openai.com",
             modelGroup: "gpt-5",
             attemptedFallbacks: 1,
             attemptedRetries: 0,

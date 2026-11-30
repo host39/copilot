@@ -116,13 +116,31 @@ pub(crate) async fn send(
     target: &ProviderTarget,
     request: RequestBuilder,
 ) -> DomainResult<Response> {
-    let response = custom(target, request)?
+    let response = deliver(target, request).await?;
+    match refusal(target, &response) {
+        Some(error) => Err(error),
+        None => Ok(response),
+    }
+}
+
+/// Sends `request` with the connection's custom headers: the response whatever its status, or
+/// the human-readable error of a request that got none.
+pub(crate) async fn deliver(
+    target: &ProviderTarget,
+    request: RequestBuilder,
+) -> DomainResult<Response> {
+    custom(target, request)?
         .send()
         .await
-        .map_err(|error| failed(target, error))?;
+        .map_err(|error| failed(target, error))
+}
+
+/// The error of a response whose status is not a success, logged with the status and the
+/// provider's request id; `None` for a success.
+pub(crate) fn refusal(target: &ProviderTarget, response: &Response) -> Option<DomainError> {
     let status = response.status();
     if status.is_success() {
-        return Ok(response);
+        return None;
     }
     let request_id = PROVIDER_REQUEST_IDS
         .into_iter()
@@ -134,7 +152,7 @@ pub(crate) async fn send(
         provider_request_id = request_id.as_deref(),
         "provider.http.failed"
     );
-    Err(status_error(status, retry_after(&response)))
+    Some(status_error(status, retry_after(response)))
 }
 
 /// Reads a whole body of at most [`RESPONSE_MAX_BYTES`].

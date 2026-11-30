@@ -388,12 +388,12 @@ check "litellm: the connection's tags reach the proxy and the answer keeps how i
   any(.[]; .type == "message.finished" and .status == "complete"
     and .details.requestedModel == "fake-chat"
     and .details.servedModel == "upstream/fake-chat"
-    and (.details.apiBase | endswith("/litellm/v1"))
+    and (.details.apiBase | test("^http://127\\.0\\.0\\.1:[0-9]+$"))
     and .details.tags == ["team:smoke", "restricted"]
     and .details.cost > 0 and .details.cost != 0.0001
     and .details.firstTokenMs != null and .details.totalMs >= .details.firstTokenMs
     and .details.litellm.modelId == "mockllm-deployment-1"
-    and .details.litellm.modelApiBase == "https://upstream.mockllm.invalid/v1"
+    and .details.litellm.modelApiBase == "https://upstream.mockllm.invalid"
     and .details.litellm.modelGroup == "fake-chat"
     and .details.litellm.attemptedFallbacks == 1
     and .details.litellm.attemptedRetries == 0

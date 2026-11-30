@@ -1,20 +1,31 @@
 //! What every answer request shares about LiteLLM and how an answer was served: the
 //! `x-litellm-tags` header Copilot sends, and the fixed allow-list of response headers it reads
-//! back (<https://docs.litellm.ai/docs/proxy/response_headers>). No other response header is
-//! read, and nothing here is ever logged.
+//! back (<https://docs.litellm.ai/docs/proxy/response_headers>), on successful answers and on
+//! refused ones alike. No other response header is read, and nothing here is ever logged.
+//!
+//! A LiteLLM proxy may leave `x-litellm-response-cost` out of a streamed answer, and its
+//! `x-litellm-response-duration-ms` may then cover only the time until the stream started. The
+//! stream's usage carries `cost` only with LiteLLM's `include_cost_in_streaming_usage` setting;
+//! Copilot never estimates a cost.
 
-use copilot_core::{DomainError, DomainResult, ModelTarget, Routing, Served, TAGS_HEADER};
+use copilot_core::{
+    DomainError, DomainResult, LlmEvent, ModelTarget, ProviderTarget, Routing, Served, TAGS_HEADER,
+};
+use futures_util::stream::{self, BoxStream, StreamExt};
 use reqwest::header::{HeaderMap, HeaderValue};
-use reqwest::{RequestBuilder, Url};
+use reqwest::{RequestBuilder, Response, Url};
 use serde_json::Value;
 
-use crate::http::PROVIDER_HEADER_INVALID;
+use crate::http::{PROVIDER_HEADER_INVALID, deliver, refusal};
+
+/// The events of one answer.
+pub(crate) type Events = BoxStream<'static, DomainResult<LlmEvent>>;
 
 /// LiteLLM's id of the request.
 const CALL_ID: &str = "x-litellm-call-id";
 /// The deployment that served it (`model_info.id`).
 const MODEL_ID: &str = "x-litellm-model-id";
-/// The upstream API base, without a query string.
+/// The upstream API base, without a query string (only its origin is kept).
 const MODEL_API_BASE: &str = "x-litellm-model-api-base";
 /// The model name the proxy routed.
 const MODEL_GROUP: &str = "x-litellm-model-group";
@@ -37,11 +48,33 @@ pub(crate) fn tag(target: &ModelTarget, request: RequestBuilder) -> DomainResult
     };
     let value = HeaderValue::from_str(&value).map_err(|_| {
         DomainError::upstream(
-            "The tags of this chat cannot be sent. Enter them again.",
+            "The LiteLLM tags of this answer cannot be sent. Enter the tags again.",
             PROVIDER_HEADER_INVALID,
         )
     })?;
     Ok(request.header(TAGS_HEADER, value))
+}
+
+/// Sends an answer request (with the connection's custom headers) and returns a successful
+/// response. A refused one fails as `http::send` fails, unless its headers report how the proxy
+/// handled it (a LiteLLM call id, retries, fallbacks): then the answer is those events, that
+/// report and the error, so the failed answer keeps them.
+pub(crate) async fn send(
+    target: &ProviderTarget,
+    request: RequestBuilder,
+) -> DomainResult<Result<Response, Events>> {
+    let response = deliver(target, request).await?;
+    let Some(error) = refusal(target, &response) else {
+        return Ok(Ok(response));
+    };
+    match headers(response.headers()) {
+        Some(served) => Ok(Err(stream::iter([
+            Ok(LlmEvent::Served(Box::new(served))),
+            Err(error),
+        ])
+        .boxed())),
+        None => Err(error),
+    }
 }
 
 /// What the allow-listed response headers report, `None` when there are none (a server that is
@@ -110,17 +143,14 @@ impl ModelName {
     }
 }
 
-/// An API base without credentials, query, or fragment; `None` when it is not a URL.
+/// The origin (`scheme://host[:port]`) of an API base: its path may carry a credential.
+/// `None` when it is not an `http` or `https` URL.
 fn api_base(text: &str) -> Option<String> {
-    let mut url = Url::parse(text).ok()?;
+    let url = Url::parse(text).ok()?;
     if !matches!(url.scheme(), "http" | "https") {
         return None;
     }
-    url.set_username("").ok()?;
-    url.set_password(None).ok()?;
-    url.set_query(None);
-    url.set_fragment(None);
-    Some(url.to_string().trim_end_matches('/').to_owned())
+    Some(url.origin().ascii_serialization())
 }
 
 #[cfg(test)]
@@ -152,7 +182,7 @@ mod tests {
             ("x-litellm-model-id", "deploy-1"),
             (
                 "x-litellm-model-api-base",
-                "https://user:pass@api.openai.com/v1?api-key=secret#frag",
+                "https://user:pass@api.openai.com/v1/key-in-path?api-key=secret#frag",
             ),
             ("x-litellm-model-group", "gpt-5"),
             ("x-litellm-attempted-fallbacks", "1"),
@@ -170,7 +200,7 @@ mod tests {
             Routing {
                 call_id: Some("c0ffee".to_owned()),
                 model_id: Some("deploy-1".to_owned()),
-                api_base: Some("https://api.openai.com/v1".to_owned()),
+                api_base: Some("https://api.openai.com".to_owned()),
                 model_group: Some("gpt-5".to_owned()),
                 attempted_fallbacks: Some(1),
                 attempted_retries: Some(2),

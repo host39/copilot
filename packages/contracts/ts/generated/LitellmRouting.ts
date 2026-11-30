@@ -13,7 +13,8 @@ callId: string | null,
  */
 modelId: string | null, 
 /**
- * `x-litellm-model-api-base`: the upstream API base, without credentials or query.
+ * `x-litellm-model-api-base`: the upstream's origin (`scheme://host[:port]`); its path is
+ * never kept.
  */
 modelApiBase: string | null, 
 /**
@@ -37,6 +38,7 @@ fallbackReason: string | null,
  */
 overheadMs: number | null, 
 /**
- * `x-litellm-response-duration-ms`: the proxy's time for the call.
+ * `x-litellm-response-duration-ms`: the proxy's time for the call. On a streamed answer it
+ * may cover only the time until the stream started; `totalMs` is Copilot's own measure.
  */
 durationMs: number | null, };

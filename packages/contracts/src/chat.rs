@@ -124,8 +124,8 @@ pub struct CreateChatRequest {
     pub tool_overrides: Option<Vec<ToolOverride>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub voice_replies: Option<bool>,
-    /// LiteLLM tags (1 to 64 letters, digits, `-`, `_`, `.`, `:`, or `/` each, at most 16,
-    /// repeats dropped). Absent uses the connection's.
+    /// LiteLLM tags (1 to 64 ASCII letters, digits, `-`, `_`, `.`, `:`, or `/` each, at most
+    /// 16, repeats dropped). Absent uses the connection's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tags: Option<Vec<String>>,
 }

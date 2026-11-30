@@ -30,8 +30,11 @@ pub trait LlmGateway: Send + Sync {
     async fn models(&self, target: &ProviderTarget) -> DomainResult<Vec<RemoteModel>>;
 
     /// Streams one answer. Failing before the first event (connection, HTTP status) returns
-    /// `Err`; a failure after that is an `Err` item, and the stream ends after it. A finished
-    /// answer ends with [`LlmEvent::Finished`]. Dropping the stream cancels the request.
+    /// `Err`; a failure after that is an `Err` item, and the stream ends after it. An error
+    /// status whose response headers report how a LiteLLM proxy handled the request (its call
+    /// id, retries, fallbacks) is a stream of that [`LlmEvent::Served`] and the error instead, so
+    /// the failed answer keeps them. A finished answer ends with [`LlmEvent::Finished`].
+    /// Dropping the stream cancels the request.
     async fn stream(
         &self,
         target: &ModelTarget,

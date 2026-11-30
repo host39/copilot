@@ -322,7 +322,7 @@ impl Run<'_> {
         let target = &turn.target;
         answer.begin(AnswerDetails::request(
             &request.model,
-            target.provider.base_url.as_str(),
+            &target.provider.base_url.origin(),
             &target.tags,
         ));
         let opened = or_cancel(
@@ -787,6 +787,8 @@ impl Run<'_> {
         finish_reason: Option<FinishReason>,
         error: Option<String>,
     ) -> DomainResult<Message> {
+        // Before the spoken reply is saved, so the total time is the provider's.
+        let details = answer.details();
         let mut parts = answer.parts.clone();
         if let Some(audio) = self.speech(started, answer).await {
             parts.push(audio);
@@ -797,7 +799,7 @@ impl Run<'_> {
             parts,
             provider_state: answer.provider_state.clone(),
             usage: answer.usage,
-            details: answer.details(),
+            details,
             error,
             updated_at: self.now(),
             ..started.to_parts()
@@ -805,9 +807,13 @@ impl Run<'_> {
         let user = self.turn.actor.user_id;
         if let Err(error) = self.engine.messages.update(user, &saved).await {
             // Best effort: an answer left `streaming` would read as in progress, and refuse
-            // Retry, until the next restart.
+            // Retry, until the next restart. What the provider sent may be what could not be
+            // stored (a value the database refuses), so only the error is written.
             let failed = Message::restore(MessageParts {
                 status: MessageStatus::Error,
+                parts: Vec::new(),
+                provider_state: None,
+                details: None,
                 error: Some(INTERRUPTED.to_owned()),
                 ..saved.to_parts()
             });

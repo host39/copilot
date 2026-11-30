@@ -1,13 +1,14 @@
 //! A LiteLLM proxy in front of each answer protocol (Chat Completions, Responses, Messages): the
 //! turn's tags go out as one `x-litellm-tags` header on every answer request (and none without
 //! tags), and the answer reports the allow-listed routing headers first, then the model the
-//! body names, the token counts (cached ones included), and the body's cost. The mock listens on
-//! loopback over plain `http`, which only a private-scope connection may reach.
+//! body names, the token counts (cached ones included), and the body's cost; a refused answer
+//! still reports the routing headers before its error. The mock listens on loopback over plain
+//! `http`, which only a private-scope connection may reach.
 
 use copilot_core::{
-    BaseUrl, Dialect, LlmEvent, LlmGateway, LlmMessage, LlmPart, LlmRequest, ModelTarget,
-    NetworkScope, OpenAiApi, Preset, ProviderId, ProviderKind, ProviderTarget, Role, Routing,
-    Secret, Served, Tags, Usage,
+    BaseUrl, Dialect, DomainResult, LlmEvent, LlmGateway, LlmMessage, LlmPart, LlmRequest,
+    ModelTarget, NetworkScope, OpenAiApi, Preset, ProviderId, ProviderKind, ProviderTarget, Role,
+    Routing, Secret, Served, Tags, Usage,
 };
 use copilot_providers::Gateway;
 use copilot_security::{Purpose, clients};
@@ -95,7 +96,7 @@ fn routing() -> Served {
         routing: Routing {
             call_id: Some("call-7f3a".to_owned()),
             model_id: Some("deployment-2".to_owned()),
-            api_base: Some("https://api.upstream.example/v1".to_owned()),
+            api_base: Some("https://api.upstream.example".to_owned()),
             model_group: Some("gpt-requested".to_owned()),
             attempted_fallbacks: Some(1),
             attempted_retries: Some(0),
@@ -391,4 +392,86 @@ async fn a_server_without_litellm_headers_reports_only_the_body() {
     ))
     .await;
     assert_eq!(served(&events), [model("gpt-4o-2024")]);
+}
+
+#[tokio::test]
+async fn a_refused_answer_reports_the_routing_headers_before_its_error() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(
+            ResponseTemplate::new(429)
+                .insert_header("content-type", "application/json")
+                .insert_header("retry-after", "3")
+                .insert_header("x-litellm-call-id", "call-429")
+                .insert_header("x-litellm-model-group", "gpt-requested")
+                .insert_header("x-litellm-attempted-retries", "2")
+                .insert_header("x-litellm-attempted-fallbacks", "1")
+                .insert_header("x-litellm-fallback-reason", "rate limited")
+                .set_body_json(
+                    json!({ "error": { "message": "Rate limit reached for the team key." } }),
+                ),
+        )
+        .mount(&server)
+        .await;
+    let base = format!("{}/v1", server.uri());
+    let events: Vec<DomainResult<LlmEvent>> = gateway()
+        .stream(
+            &target(
+                &base,
+                ProviderKind::OpenAi,
+                Some(OpenAiApi::ChatCompletions),
+                &["restricted"],
+            ),
+            request(),
+        )
+        .await
+        .expect("the refusal comes as events")
+        .collect()
+        .await;
+    assert_eq!(events.len(), 2, "the report, then the error");
+    let Ok(LlmEvent::Served(served)) = &events[0] else {
+        panic!("a report first: {events:?}");
+    };
+    assert_eq!(
+        served.routing,
+        Routing {
+            call_id: Some("call-429".to_owned()),
+            model_group: Some("gpt-requested".to_owned()),
+            attempted_fallbacks: Some(1),
+            attempted_retries: Some(2),
+            fallback_reason: Some("rate limited".to_owned()),
+            ..Routing::default()
+        }
+    );
+    let error = events[1].as_ref().expect_err("then the error");
+    assert_eq!(error.code(), "PROVIDER_RATE_LIMITED");
+    assert_eq!(
+        error.to_string(),
+        "The provider is rate limiting requests. Try again in 3 seconds."
+    );
+    assert!(
+        !error.to_string().contains("team key"),
+        "the body is never echoed"
+    );
+}
+
+#[tokio::test]
+async fn a_refused_answer_without_litellm_headers_fails_before_streaming() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/messages"))
+        .respond_with(ResponseTemplate::new(429).insert_header("x-request-id", "req-1"))
+        .mount(&server)
+        .await;
+    let refused = gateway()
+        .stream(
+            &target(&server.uri(), ProviderKind::Anthropic, None, &[]),
+            request(),
+        )
+        .await;
+    let Err(error) = refused else {
+        panic!("an error before any event");
+    };
+    assert_eq!(error.code(), "PROVIDER_RATE_LIMITED");
 }

@@ -1101,7 +1101,7 @@ async fn tags_reach_the_proxy_and_answers_keep_how_they_were_served(pool: DbPool
     let details = &finished["details"];
     assert_eq!(details["requestedModel"], "mock-1");
     assert_eq!(details["servedModel"], "mock-1-served");
-    assert_eq!(details["apiBase"], format!("{}/v1", server.uri()));
+    assert_eq!(details["apiBase"], server.uri(), "the origin only");
     assert_eq!(details["tags"], json!(["team", "restricted"]));
     assert_eq!(
         details["cost"], 0.0025,
@@ -1114,7 +1114,7 @@ async fn tags_reach_the_proxy_and_answers_keep_how_they_were_served(pool: DbPool
         json!({
             "callId": "call-1",
             "modelId": "deployment-1",
-            "modelApiBase": "https://upstream.example.com/v1",
+            "modelApiBase": "https://upstream.example.com",
             "modelGroup": "mock-1",
             "attemptedFallbacks": 1,
             "attemptedRetries": 0,

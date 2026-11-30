@@ -206,12 +206,13 @@ impl ChatService {
         id: ChatId,
         changes: ChatUpdate,
     ) -> DomainResult<Chat> {
+        let mut chat = self.get(actor, id).await?;
+        // Checked before anything changes, so a refused update leaves the chat as it was.
         let tags = changes
             .tags
             .as_ref()
             .map(|tags| tags.as_deref().map(Tags::parse).transpose())
             .transpose()?;
-        let mut chat = self.get(actor, id).await?;
         if let Some(title) = &changes.title {
             chat = chat.with_title(title)?;
         }
@@ -644,6 +645,15 @@ mod tests {
             "a refused update changes nothing"
         );
 
+        let unknown = f
+            .chats
+            .update(&caller, ChatId::generate(), update(Some(vec!["a,b"])))
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(unknown, DomainError::EntityNotFound { .. }),
+            "an unknown chat is not found before its tags are checked: {unknown:?}"
+        );
         let inherited = f
             .chats
             .update(&caller, chat.id(), update(None))

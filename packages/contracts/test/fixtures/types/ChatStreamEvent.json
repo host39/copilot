@@ -80,7 +80,7 @@
   },
   {
     "details": {
-      "apiBase": "https://llm.example.com/v1",
+      "apiBase": "https://llm.example.com",
       "cost": 0.00415,
       "firstTokenMs": 420,
       "litellm": {
@@ -89,7 +89,7 @@
         "callId": "7f3a9c2e-1b4d-4e5f-8a6b-0c1d2e3f4a5b",
         "durationMs": 2250.75,
         "fallbackReason": "rate limited",
-        "modelApiBase": "https://api.openai.com/v1",
+        "modelApiBase": "https://api.openai.com",
         "modelGroup": "gpt-5",
         "modelId": "deployment-openai-eu",
         "overheadMs": 12.5

@@ -18,7 +18,7 @@ use reqwest::header::{ACCEPT, AUTHORIZATION, HeaderValue};
 use reqwest::{Client, StatusCode};
 use serde_json::json;
 
-use crate::http::{bearer, client, custom, failed, send};
+use crate::http::{bearer, client, custom, failed};
 use crate::responses::decode::{Decoder, Flow};
 use crate::served;
 use crate::sse::{events, is_json, json_reply};
@@ -40,7 +40,10 @@ pub(crate) async fn stream(
     if let Some(value) = bearer(provider)? {
         http = http.header(AUTHORIZATION, value);
     }
-    let response = send(provider, served::tag(target, http)?).await?;
+    let response = match served::send(provider, served::tag(target, http)?).await? {
+        Ok(response) => response,
+        Err(refused) => return Ok(refused),
+    };
     if is_json(&response) {
         return Err(json_reply(provider, response).await);
     }
