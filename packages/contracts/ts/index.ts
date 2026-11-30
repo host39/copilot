@@ -41,6 +41,7 @@ import type { Credentials } from "@contracts/generated/Credentials";
 import type { Decision } from "@contracts/generated/Decision";
 import type { DecisionScope } from "@contracts/generated/DecisionScope";
 import type { DecisionsRequest } from "@contracts/generated/DecisionsRequest";
+import type { DetectApiResponse } from "@contracts/generated/DetectApiResponse";
 import type { ErrorResponse } from "@contracts/generated/ErrorResponse";
 import type { FileResponse } from "@contracts/generated/FileResponse";
 import type { FinishReason } from "@contracts/generated/FinishReason";
@@ -136,6 +137,7 @@ export type { Decision } from "@contracts/generated/Decision";
 export type { DecisionScope } from "@contracts/generated/DecisionScope";
 export type { DecisionsRequest } from "@contracts/generated/DecisionsRequest";
 export type { DetailsResponse } from "@contracts/generated/DetailsResponse";
+export type { DetectApiResponse } from "@contracts/generated/DetectApiResponse";
 export type { ErrorResponse } from "@contracts/generated/ErrorResponse";
 export type { FileResponse } from "@contracts/generated/FileResponse";
 export type { FinishReason } from "@contracts/generated/FinishReason";
@@ -310,6 +312,8 @@ export const providerResponseSchema = z.object({
   baseUrl: z.string(),
   enabled: z.boolean(),
   key: keyStateSchema,
+  headerNames: z.array(z.string()),
+  headers: keyStateSchema,
   createdAt: timestamp,
   updatedAt: timestamp,
 }) satisfies z.ZodType<ProviderResponse>;
@@ -324,6 +328,10 @@ export const providerDetailsResponseSchema = providerResponseSchema.extend({
   usage: providerUsageSchema,
 }) satisfies z.ZodType<ProviderDetailsResponse>;
 
+export const detectApiResponseSchema = providerResponseSchema.extend({
+  detected: z.boolean(),
+}) satisfies z.ZodType<DetectApiResponse>;
+
 export const createProviderRequestSchema = z.object({
   kind: providerKindSchema,
   preset: presetSchema,
@@ -331,6 +339,7 @@ export const createProviderRequestSchema = z.object({
   name: z.string(),
   baseUrl: z.string().optional(),
   apiKey: z.string().optional(),
+  headers: z.record(z.string(), z.string()).optional(),
 }) satisfies z.ZodType<CreateProviderRequest>;
 
 export const updateProviderRequestSchema = z.object({
@@ -338,6 +347,7 @@ export const updateProviderRequestSchema = z.object({
   api: providerApiSchema.optional(),
   baseUrl: z.string().optional(),
   apiKey: z.string().optional(),
+  headers: z.record(z.string(), z.string()).optional(),
   enabled: z.boolean().optional(),
 }) satisfies z.ZodType<UpdateProviderRequest>;
 
@@ -1030,6 +1040,8 @@ export const providerBodySchema = detailsResponseSchema(providerResponseSchema);
 export const providerDetailsBodySchema = detailsResponseSchema(providerDetailsResponseSchema);
 /** `POST /providers/{id}/refresh` */
 export const refreshBodySchema = detailsResponseSchema(refreshResponseSchema);
+/** `POST /providers/{id}/detect-api` */
+export const detectApiBodySchema = detailsResponseSchema(detectApiResponseSchema);
 /** `GET /models`, `GET /providers/{id}/models` */
 export const modelListBodySchema = listResponseSchema(modelResponseSchema);
 /** `PATCH /models/{id}` */

@@ -15,12 +15,10 @@ import type {
 import { describeError } from "@web/api/errors";
 import { createToolServer, testToolServer } from "@web/api/routes/tool-servers";
 import { isHttp } from "@web/forms";
+import { type HeaderRow, headerMap, headerProblem } from "@web/routes/settings/headers";
 import { NAME_MAX_CHARS } from "@web/routes/settings/providers/presets";
 import { environment, parseArgs, programProblem } from "@web/routes/settings/tool-server/stdio";
 import { z } from "zod";
-
-/** One custom header row of the form; `id` keeps React's keys stable while rows are removed. */
-export type HeaderRow = { id: number; name: string; value: string };
 
 /** Headers the MCP client sets itself (compared in lowercase), plus every `mcp-*` name. */
 const RESERVED = new Set([
@@ -34,38 +32,15 @@ const RESERVED = new Set([
   "transfer-encoding",
 ]);
 
-/** An HTTP token (RFC 9110). */
-const TOKEN = /^[A-Za-z0-9!#$%&'*+.^_`|~-]+$/;
-
-/** Control characters other than tab (Rust's `char::is_control`, which the server uses). */
-const CONTROL = /(?!\t)\p{Cc}/u;
-
 /** Longest slug the server accepts. */
 export const SLUG_MAX_CHARS = 12;
 
 /** Longest OAuth client id or secret the server accepts. */
 export const OAUTH_CLIENT_MAX_CHARS = 512;
 
-/** Why one header is refused, with the server's message; `seen` holds the lowercase names before it. */
-function headerProblem(
-  name: string,
-  value: string,
-  bearer: string,
-  seen: ReadonlySet<string>
-): string | undefined {
-  const lower = name.toLowerCase();
-  if (!TOKEN.test(name)) {
-    return "Header names may contain only letters, digits, and !#$%&'*+-.^_`|~.";
-  }
-  if (RESERVED.has(lower) || lower.startsWith("mcp-"))
-    return `The ${name} header is set by Copilot.`;
-  if (lower === "authorization" && bearer !== "") {
-    return "Set either a bearer token or a custom Authorization header, not both.";
-  }
-  if (seen.has(lower)) return `The ${name} header is listed twice.`;
-  if (value === "") return `Enter a value for the ${name} header.`;
-  if (CONTROL.test(value)) return `The ${name} header must be a single line.`;
-  return undefined;
+/** Whether the MCP client sets the (lowercase) header name itself. */
+function reserved(lower: string): boolean {
+  return RESERVED.has(lower) || lower.startsWith("mcp-");
 }
 
 /**
@@ -82,7 +57,10 @@ export function credentialsProblem(
     const name = row.name.trim();
     const value = row.value.trim();
     if (name === "" && value === "") continue;
-    const message = headerProblem(name, value, token, seen);
+    const message =
+      name.toLowerCase() === "authorization" && token !== ""
+        ? "Set either a bearer token or a custom Authorization header, not both."
+        : headerProblem(name, value, seen, reserved);
     if (message) return { field: "headers", message };
     seen.add(name.toLowerCase());
   }
@@ -139,11 +117,7 @@ export const confirmSchema = z.object({
 
 /** The credentials the rows and token make: blank rows and a blank token are left out. */
 export function credentials(bearer: string, rows: readonly HeaderRow[]): Credentials {
-  const headers: Record<string, string> = {};
-  for (const row of rows) {
-    const name = row.name.trim();
-    if (name !== "") headers[name] = row.value.trim();
-  }
+  const headers = headerMap(rows);
   const token = bearer.trim();
   return token === "" ? { headers } : { bearer: token, headers };
 }

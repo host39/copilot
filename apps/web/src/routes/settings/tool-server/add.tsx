@@ -17,10 +17,10 @@ import { TransportPicker } from "@web/components/Settings/TransportPicker";
 import { text } from "@web/forms";
 import { useSubmit } from "@web/hooks/useSubmit";
 import path, { link } from "@web/routes/path";
+import type { HeaderRow } from "@web/routes/settings/headers";
 import {
   type AddedState,
   addServer,
-  type HeaderRow,
   SLUG_MAX_CHARS,
   serverSchema,
 } from "@web/routes/settings/tool-server/forms";

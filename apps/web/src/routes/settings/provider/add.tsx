@@ -6,6 +6,7 @@ import { ProviderFields, providerValues } from "@web/components/Settings/Provide
 import { SettingsPage } from "@web/components/Settings/SettingsPage";
 import { useSubmit } from "@web/hooks/useSubmit";
 import path, { link } from "@web/routes/path";
+import type { HeaderRow } from "@web/routes/settings/headers";
 import {
   CHOICES,
   type Choice,
@@ -19,6 +20,7 @@ import { useNavigate } from "react-router-dom";
 /** Settings, Providers, Add: saves the connection, tests it, and opens its page with the result. */
 export function AddProvider() {
   const [pick, setPick] = useState<Choice>(CHOICES[0] as Choice);
+  const [rows, setRows] = useState<HeaderRow[]>([]);
   const client = useQueryClient();
   const navigate = useNavigate();
   const form = useSubmit(providerSchema(pick), connect, (connected) => {
@@ -39,11 +41,17 @@ export function AddProvider() {
         className="card-panel space-y-6"
         onSubmit={(event) => {
           event.preventDefault();
-          void form.submit(providerValues(new FormData(event.currentTarget)));
+          void form.submit(providerValues(new FormData(event.currentTarget), rows));
         }}
       >
         <FormAlert>{form.alert}</FormAlert>
-        <ProviderFields pick={pick} onPick={setPick} errors={form.errors} />
+        <ProviderFields
+          pick={pick}
+          onPick={setPick}
+          rows={rows}
+          onRows={setRows}
+          errors={form.errors}
+        />
         <div className="flex justify-end">
           <Button type="submit" busy={form.busy} disabled={form.wait > 0}>
             {form.busy ? "Connecting" : "Add and test"}

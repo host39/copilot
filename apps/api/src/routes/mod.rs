@@ -143,6 +143,7 @@ mod tests {
         ("PATCH", "/api/providers/{id}"),
         ("DELETE", "/api/providers/{id}"),
         ("POST", "/api/providers/{id}/refresh"),
+        ("POST", "/api/providers/{id}/detect-api"),
         ("GET", "/api/providers/{id}/models"),
         ("GET", "/api/models"),
         ("PATCH", "/api/models/{id}"),

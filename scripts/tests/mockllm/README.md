@@ -18,8 +18,8 @@ In Settings, Providers, add one connection per format (or both):
 
 | Kind | Preset | Base URL | API key |
 | --- | --- | --- | --- |
-| OpenAI-compatible | Custom (or OpenAI, to have Copilot ask for streamed usage on Chat Completions; the OpenAI preset uses the Responses API unless its API is set to Chat Completions) | `http://127.0.0.1:4010/v1` | `fake-key` |
-| Anthropic | Custom | `http://127.0.0.1:4010` | `fake-key` |
+| OpenAI-compatible | OpenAI with Use my own server, the `custom` preset (or the OpenAI preset, to have Copilot ask for streamed usage on Chat Completions; the OpenAI preset uses the Responses API unless its API is set to Chat Completions). Copilot finds the Responses API here; use `http://127.0.0.1:4010/chat-only/v1` for a server without it | `http://127.0.0.1:4010/v1` | `fake-key` |
+| Anthropic | Anthropic with Use my own server (the `custom` preset) | `http://127.0.0.1:4010` | `fake-key` |
 
 The server is on loopback, so the connection must be allowed to reach private addresses: with the default `ALLOW_PRIVATE_NETWORK=admins` that works for connections the administrator (the first account) owns; set `ALLOW_PRIVATE_NETWORK=all` to let every account use it. Saving the connection lists three models, enabled automatically:
 
@@ -28,6 +28,11 @@ The server is on loopback, so the connection must be allowed to reach private ad
 | `fake-chat` | images, PDFs, tools | images, PDFs |
 | `fake-reasoner` | images, PDFs, tools, reasoning | images, PDFs, adaptive thinking with low, medium, and high effort |
 | `fake-audio` | text and audio in, text and audio out, tools | images, PDFs (Claude models have no audio, and Copilot locks it) |
+
+Two more mounts serve the same models for checks of their own.
+
+- `/chat-only` (base URL `http://127.0.0.1:4010/chat-only/v1`): the model list and Chat Completions without the Responses API, so `POST /chat-only/v1/responses` answers `404` and Copilot detects Chat Completions.
+- `/access` (base URL `http://127.0.0.1:4010/access/v1`, or `http://127.0.0.1:4010/access` for the Anthropic format): every model route behind a stand-in for Cloudflare Access, which answers `403` unless the request carries the custom headers `CF-Access-Client-Id: fake-access-id` and `CF-Access-Client-Secret: fake-access-secret`.
 
 Every model reports a 128,000-token context window and 8,192 output tokens. For tools, add a tool server in Settings, Tool servers, with the URL `http://127.0.0.1:4010/mcp`. Test lists `echo` (answers with its `text`) and `add` (answers with the sum of `a` and `b`).
 
@@ -57,7 +62,7 @@ The fake refuses what the real APIs refuse, so a client bug shows up here rather
 
 - A missing or wrong key: `401` (`Authorization: Bearer` for the OpenAI-compatible format, `x-api-key` for Anthropic's).
 - A model it does not list: `404`.
-- Responses (`POST /v1/responses`, stateless as with `store: false`): `previous_response_id` (`404`, nothing is stored), a replayed `reasoning` item without `encrypted_content` (`404`, "Items are not persisted when `store` is set to false") or with one this server did not give for its summary and the request's model (`400`; a model without reasoning answers OpenAI's "Reasoning input items can only be provided to a reasoning or computer use model"), a `function_call` without its `function_call_output` in the same input, and an output without a call before it: `400`. Each request that replays verified reasoning logs `mockllm.responses.reasoning-replayed`.
+- Responses (`POST /v1/responses`, stateless as with `store: false`): a body without `model`, such as the empty object Copilot probes with (`400`, as OpenAI validates the body first), `previous_response_id` (`404`, nothing is stored), a replayed `reasoning` item without `encrypted_content` (`404`, "Items are not persisted when `store` is set to false") or with one this server did not give for its summary and the request's model (`400`; a model without reasoning answers OpenAI's "Reasoning input items can only be provided to a reasoning or computer use model"), a `function_call` without its `function_call_output` in the same input, and an output without a call before it: `400`. Each request that replays verified reasoning logs `mockllm.responses.reasoning-replayed`.
 - OpenAI-compatible: an assistant message with `tool_calls` that is not followed by `tool` messages answering each call (the message lists the ids that got no answer), and a `tool` message that answers no call of the assistant message before its run of `tool` messages: `400`.
 - Anthropic: a missing `anthropic-version` header or `max_tokens`, a conversation that ends with an assistant message (prefill), a `tool_use` whose `tool_result` is not at the start of the next message, a `tool_result` that answers no `tool_use` of the message before it, and a replayed `thinking` block whose signature is not the one this server gave it: `400`.
 

@@ -20,7 +20,11 @@ body:json {
     "preset": "custom",
     "name": "Bruno Gateway",
     "baseUrl": "https://api.example.com/v1",
-    "apiKey": "sk-bruno"
+    "apiKey": "sk-bruno",
+    "headers": {
+      "CF-Access-Client-Id": "bruno.access",
+      "CF-Access-Client-Secret": "bruno-secret"
+    }
   }
 }
 
@@ -36,13 +40,23 @@ assert {
   res.body.data.name: eq "Bruno Gateway"
   res.body.data.api: eq chat_completions
   res.body.data.key: eq set
+  res.body.data.headers: eq set
+  res.body.data.headerNames: isArray
   res.body.data.enabled: eq true
+}
+
+tests {
+  test("only the header names come back", function () {
+    expect(res.body.data.headerNames).to.eql(["CF-Access-Client-Id", "CF-Access-Client-Secret"]);
+    expect(JSON.stringify(res.body)).to.not.contain("bruno-secret");
+  });
 }
 
 docs {
   **Endpoint:** `POST /api/providers`
 
-  **This test verifies:** a connection is created with a sealed key that the answer reports as
-  `set`, never as its value, on Chat Completions (the `custom` preset's default API); its id is
-  stored as `providerId`.
+  **This test verifies:** a connection is created with a sealed key and sealed custom headers that
+  the answer reports as `set` (the headers by name only), never as their values, on Chat
+  Completions (the `custom` preset's server cannot be asked here, and Chat Completions is the
+  fallback); its id is stored as `providerId`.
 }

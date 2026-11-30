@@ -14,10 +14,14 @@ import { keys } from "@web/api/routes/keys";
 import { clearToken, setToken } from "@web/auth/token";
 import { fieldErrors } from "@web/forms";
 import path from "@web/routes/path";
+import type { HeaderRow } from "@web/routes/settings/headers";
 import {
   choosesApi,
   connectionSchema,
+  detectsApi,
+  dropsHeaders,
   dropsKey,
+  headersSchema,
   sameOrigin,
 } from "@web/routes/settings/provider/connection";
 import {
@@ -33,6 +37,8 @@ import {
   type Choice,
   choice,
   connect,
+  hosted,
+  presetLabel,
   providerSchema,
   refreshSummary,
 } from "@web/routes/settings/providers/presets";
@@ -45,6 +51,11 @@ const ID = "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708100";
 
 const pick = (id: string) => CHOICES.find((item) => item.id === id) as Choice;
 
+/** The own-server variant of a hosted provider ("Use my own server" on). */
+const own = (id: string) => pick(id).own as Choice;
+
+const row = (name: string, value: string, id = 1): HeaderRow => ({ id, name, value });
+
 const provider: ProviderResponse = {
   id: ID,
   kind: "openai",
@@ -54,6 +65,8 @@ const provider: ProviderResponse = {
   baseUrl: "https://api.openai.com/v1",
   enabled: true,
   key: "set",
+  headerNames: [],
+  headers: "missing",
   createdAt: AT,
   updatedAt: AT,
 };
@@ -129,8 +142,8 @@ describe("the add-provider form", () => {
     });
   });
 
-  test("compatible servers need an http address; the key is optional", () => {
-    const schema = providerSchema(pick("custom-openai"));
+  test("own servers need an http address; the key is optional", () => {
+    const schema = providerSchema(own("openai"));
     expect(parse(schema, { name: "", baseUrl: "", apiKey: "" })).toEqual({
       errors: { baseUrl: "Enter the server address." },
     });
@@ -144,33 +157,84 @@ describe("the add-provider form", () => {
           preset: "custom",
           name: "vLLM",
           baseUrl: "http://10.0.0.5:8000/v1",
-          api: "chat_completions",
         },
       }
     );
   });
 
-  test("OpenAI and compatible servers choose an API; other presets send none", () => {
+  test("the form never sends an API: the server picks it", () => {
     const filled = { name: "", baseUrl: "https://llm.example.com/v1", apiKey: "sk-1" };
     expect(parse(providerSchema(pick("openai")), filled)).toEqual({
-      value: { kind: "openai", preset: "openai", name: "OpenAI", apiKey: "sk-1", api: "responses" },
+      value: { kind: "openai", preset: "openai", name: "OpenAI", apiKey: "sk-1" },
     });
-    expect(
-      parse(providerSchema(pick("openai")), { ...filled, api: "chat_completions" })
-    ).toMatchObject({ value: { api: "chat_completions" } });
-    expect(
-      parse(providerSchema(pick("custom-openai")), { ...filled, api: "responses" })
-    ).toMatchObject({ value: { preset: "custom", api: "responses" } });
-    expect(parse(providerSchema(pick("openai")), { ...filled, api: "completions" })).toEqual({
-      errors: { api: expect.any(String) },
-    });
-    for (const id of ["gemini", "openrouter", "anthropic", "custom-anthropic"]) {
-      const result = parse(providerSchema(pick(id)), { ...filled, api: "responses" });
+    for (const choice of [...CHOICES, own("openai"), own("anthropic")]) {
+      const result = parse(providerSchema(choice), { ...filled, api: "responses" });
       expect(result.value).not.toHaveProperty("api");
     }
+  });
+
+  test("the own-server switch turns OpenAI and Anthropic into their custom preset", () => {
+    expect(CHOICES.map((item) => item.id)).toEqual([
+      "openai",
+      "anthropic",
+      "gemini",
+      "openrouter",
+      "ollama",
+    ]);
+    expect(own("openai")).toMatchObject({ kind: "openai", preset: "custom", asks: "both" });
+    expect(own("anthropic")).toMatchObject({ kind: "anthropic", preset: "custom", asks: "both" });
+    expect(own("openai").urlHint).toBe("https://llm.example.com/v1");
+    expect(pick("gemini").own).toBeUndefined();
+    expect(pick("ollama").own).toBeUndefined();
+    expect(hosted(own("anthropic")).id).toBe("anthropic");
+    expect(hosted(pick("gemini")).id).toBe("gemini");
     expect(
-      parse(providerSchema(pick("ollama")), { ...filled, api: "responses" }).value
-    ).not.toHaveProperty("api");
+      parse(providerSchema(own("anthropic")), {
+        name: "",
+        baseUrl: "https://gateway.example.com",
+        apiKey: "",
+      })
+    ).toEqual({
+      value: {
+        kind: "anthropic",
+        preset: "custom",
+        name: "Anthropic",
+        baseUrl: "https://gateway.example.com",
+      },
+    });
+  });
+
+  test("sends custom headers, checked with the server's rules", () => {
+    const filled = { name: "", baseUrl: "https://llm.example.com/v1", apiKey: "" };
+    const schema = providerSchema(own("openai"));
+    expect(
+      parse(schema, {
+        ...filled,
+        rows: [
+          row(" CF-Access-Client-Id ", " id.access ", 1),
+          row("CF-Access-Client-Secret", "secret", 2),
+          row("", "", 3),
+        ],
+      })
+    ).toMatchObject({
+      value: {
+        headers: { "CF-Access-Client-Id": "id.access", "CF-Access-Client-Secret": "secret" },
+      },
+    });
+    expect(parse(schema, { ...filled, rows: [] }).value).not.toHaveProperty("headers");
+    for (const [name, message] of [
+      ["Authorization", "The Authorization header is set by Copilot."],
+      ["x-api-key", "The x-api-key header is set by Copilot."],
+      ["Content-Type", "The Content-Type header is set by Copilot."],
+      ["X Bad", "Header names may contain only letters, digits, and !#$%&'*+-.^_`|~."],
+    ] as const) {
+      expect(parse(schema, { ...filled, rows: [row(name, "v")] })).toEqual({
+        errors: { headers: message },
+      });
+    }
+    expect(
+      parse(providerSchema(pick("openai")), { ...filled, apiKey: "sk", rows: [row("X-Team", "")] })
+    ).toEqual({ errors: { headers: "Enter a value for the X-Team header." } });
   });
 
   test("Ollama takes an optional address and never sends a key", () => {
@@ -189,10 +253,13 @@ describe("the add-provider form", () => {
     expect(result).toEqual({ errors: { name: "Use at most 100 characters." } });
   });
 
-  test("an existing connection maps back to its preset", () => {
+  test("an existing connection maps back to its preset; custom is an own server", () => {
     expect(choice("openai", "gemini").label).toBe("Gemini");
-    expect(choice("anthropic", "custom").label).toBe("Anthropic-compatible");
-    expect(choice("anthropic", "openrouter").label).toBe("Anthropic-compatible");
+    expect(choice("anthropic", "custom").id).toBe("anthropic-own");
+    expect(choice("anthropic", "openrouter").id).toBe("anthropic-own");
+    expect(presetLabel("openai", "custom")).toBe("OpenAI (own server)");
+    expect(presetLabel("anthropic", "custom")).toBe("Anthropic (own server)");
+    expect(presetLabel("openai", "openai")).toBe("OpenAI");
   });
 });
 
@@ -299,6 +366,34 @@ describe("the connection form", () => {
     expect(parse(connectionSchema(provider), { name: "", baseUrl: "api", apiKey: "" })).toEqual({
       errors: { name: "Enter a name.", baseUrl: "Enter a full http:// or https:// address." },
     });
+  });
+
+  test("only an own OpenAI-compatible server detects its API", () => {
+    expect(detectsApi({ ...provider, preset: "custom" })).toBe(true);
+    expect(detectsApi(provider)).toBe(false);
+    expect(detectsApi({ ...provider, kind: "anthropic", preset: "custom", api: null })).toBe(false);
+  });
+
+  test("the headers form replaces every header and needs one", () => {
+    expect(parse(headersSchema, { rows: [row("X-Team", " core "), row("", "", 2)] })).toEqual({
+      value: { headers: { "X-Team": "core" } },
+    });
+    expect(parse(headersSchema, { rows: [] })).toEqual({
+      errors: { headers: "Enter at least one header." },
+    });
+    expect(parse(headersSchema, { rows: [row("Host", "x")] })).toEqual({
+      errors: { headers: "The Host header is set by Copilot." },
+    });
+  });
+
+  test("a new origin without new headers drops the stored headers", () => {
+    const stored: ProviderResponse = { ...provider, headers: "set", headerNames: ["X-Team"] };
+    expect(dropsHeaders(stored, { baseUrl: "https://gateway.example.com/v1" })).toBe(true);
+    expect(
+      dropsHeaders(stored, { baseUrl: "https://gateway.example.com/v1", headers: { A: "b" } })
+    ).toBe(false);
+    expect(dropsHeaders(stored, { baseUrl: "https://api.openai.com/v2" })).toBe(false);
+    expect(dropsHeaders(provider, { baseUrl: "https://gateway.example.com/v1" })).toBe(false);
   });
 
   test("a new origin without a new key drops the stored key", () => {
@@ -491,15 +586,65 @@ describe("the provider screens", () => {
     expect(render(path.providers, [[keys.providers, []]])).toContain("No providers yet");
   });
 
-  test("the add screen asks for a hosted provider's key", () => {
+  test("the add screen asks for a hosted provider's key, with an own-server switch", () => {
     const html = render(path.providerNew, []);
     expect(html).toContain("Add Provider");
-    expect(html).toContain("Anthropic-compatible");
+    expect(html).not.toContain("Anthropic-compatible");
+    expect(html).not.toContain("OpenAI-compatible");
+    expect(html).toContain("Use my own server");
+    expect(html).toContain("LiteLLM, vLLM, or another gateway that speaks the OpenAI API.");
+    expect(html).toContain('role="switch"');
     expect(html).toContain('name="apiKey"');
     expect(html).not.toContain('name="baseUrl"');
-    expect(html).toContain('name="api"');
-    expect(html).toMatch(/name="api" checked="" value="responses"/);
-    expect(html).toContain("Chat Completions");
+    expect(html).not.toContain('name="api"');
+    expect(html).not.toContain("Chat Completions");
+    expect(html).toContain("Custom headers (optional)");
+    expect(html).toContain("Cloudflare Access");
+  });
+
+  test("lists an own server as its provider with own server on", () => {
+    const html = render(path.providers, [
+      [
+        keys.providers,
+        [
+          {
+            ...provider,
+            preset: "custom",
+            name: "LiteLLM",
+            baseUrl: "https://llm.example.com/v1",
+            headers: "unreadable",
+          },
+        ],
+      ],
+    ]);
+    expect(html).toContain("OpenAI (own server) · llm.example.com/v1");
+    expect(html).toContain("Headers unreadable");
+  });
+
+  test("an own server keeps its API under Advanced, with Detect again, and lists its headers", () => {
+    const html = render(`/settings/providers/${ID}`, [
+      [
+        keys.provider(ID),
+        {
+          ...details,
+          preset: "custom",
+          api: "chat_completions",
+          baseUrl: "https://llm.example.com/v1",
+          headers: "set",
+          headerNames: ["CF-Access-Client-Id", "CF-Access-Client-Secret"],
+        },
+      ],
+      [keys.providerModels(ID), []],
+    ]);
+    expect(html).toContain("OpenAI (own server)");
+    expect(html).toMatch(/<details[^>]*><summary[^>]*>Advanced<\/summary>/);
+    expect(html).not.toMatch(/<details[^>]* open/);
+    expect(html).toMatch(/name="api" checked="" value="chat_completions"/);
+    expect(html).toContain("Detect again");
+    expect(html).toContain("Custom Headers");
+    expect(html).toContain("Stored: CF-Access-Client-Id, CF-Access-Client-Secret.");
+    expect(html).toContain("Replace headers");
+    expect(html).not.toContain("secret-value");
   });
 
   test("a connection shows its settings, its models, and delete", () => {
@@ -514,6 +659,10 @@ describe("the provider screens", () => {
     expect(html).toContain("Key stored");
     expect(html).toContain("Responses API");
     expect(html).toMatch(/name="api" checked="" value="responses"/);
+    expect(html).toContain("Advanced");
+    expect(html).not.toContain("Detect again");
+    expect(html).toContain("Save headers");
+    expect(html).not.toContain("Replace headers");
     expect(html).toContain("Leave empty to keep the stored key");
     expect(html).toContain("2 of 2 turned on");
     expect(html).toContain("Tool use · 128K context");

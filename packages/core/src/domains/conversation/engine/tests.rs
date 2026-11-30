@@ -151,6 +151,7 @@ impl Fixture {
                     name: "OpenAI".to_owned(),
                     base_url: None,
                     api_key: Some("sk-1".to_owned()),
+                    headers: Default::default(),
                 },
             )
             .await

@@ -1,13 +1,13 @@
-//! `/api/providers`: provider connections, their models, and refreshes (`ProviderService`,
-//! `ModelService`).
+//! `/api/providers`: provider connections, their models, refreshes, and API detection
+//! (`ProviderService`, `ModelService`).
 
 use std::time::Duration;
 
 use axum::extract::State;
 use axum::http::StatusCode;
 use copilot_contracts::{
-    CreateProviderRequest, DetailsResponse, ErrorResponse, ListResponse, ModelResponse,
-    ProviderDetailsResponse, ProviderResponse, ProviderUsage, RefreshResponse,
+    CreateProviderRequest, DetailsResponse, DetectApiResponse, ErrorResponse, ListResponse,
+    ModelResponse, ProviderDetailsResponse, ProviderResponse, ProviderUsage, RefreshResponse,
     UpdateProviderRequest,
 };
 use copilot_core::shared::constants::SHUTDOWN_DRAIN_SECS;
@@ -29,12 +29,21 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(list, create))
         .routes(routes!(get, update, delete))
         .routes(routes!(refresh))
+        .routes(routes!(detect))
         .routes(routes!(models))
 }
 
-/// A connection as the API shows it. `key` comes from the caller: lists report `set` for any
-/// stored key without opening it.
-pub fn response(provider: &Provider, key: KeyState) -> ProviderResponse {
+/// What a response says about a connection's secrets: whether the key and the custom headers
+/// are stored (and, for details, still open), and the headers' names.
+struct Secrets {
+    key: KeyState,
+    headers: KeyState,
+    header_names: Vec<String>,
+}
+
+/// A connection as the API shows it. `secrets` come from the caller: lists and writes report
+/// `set` for any stored key or headers without checking that they open.
+fn response(provider: &Provider, secrets: Secrets) -> ProviderResponse {
     ProviderResponse {
         id: provider.id().uuid(),
         kind: provider.kind().to_dto(),
@@ -43,15 +52,25 @@ pub fn response(provider: &Provider, key: KeyState) -> ProviderResponse {
         name: provider.name().to_owned(),
         base_url: provider.base_url().as_str().to_owned(),
         enabled: provider.enabled(),
-        key: key.to_dto(),
+        key: secrets.key.to_dto(),
+        header_names: secrets.header_names,
+        headers: secrets.headers.to_dto(),
         created_at: provider.created_at(),
         updated_at: provider.updated_at(),
     }
 }
 
-/// `set` when a key is stored, without opening it.
-fn stored_key(provider: &Provider) -> KeyState {
-    KeyState::stored(provider.api_key_sealed())
+/// A connection with whether its key and headers are stored, without checking that they open;
+/// the headers open for their names.
+fn shown(state: &AppState, provider: &Provider) -> ProviderResponse {
+    response(
+        provider,
+        Secrets {
+            key: KeyState::stored(provider.api_key_sealed()),
+            headers: KeyState::stored(provider.headers_sealed()),
+            header_names: state.providers.header_names(provider),
+        },
+    )
 }
 
 #[utoipa::path(
@@ -71,7 +90,7 @@ pub async fn list(
     let providers = state.providers.list(&caller).await?;
     let items: Vec<ProviderResponse> = providers
         .iter()
-        .map(|provider| response(provider, stored_key(provider)))
+        .map(|provider| shown(&state, provider))
         .collect();
     Ok(axum::Json(ListResponse {
         total: items.len() as u64,
@@ -107,10 +126,11 @@ pub async fn create(
                 name: body.name,
                 base_url: body.base_url,
                 api_key: body.api_key,
+                headers: body.headers.unwrap_or_default(),
             },
         )
         .await?;
-    let data = response(&provider, stored_key(&provider));
+    let data = shown(&state, &provider);
     Ok((StatusCode::CREATED, axum::Json(DetailsResponse { data })))
 }
 
@@ -133,9 +153,14 @@ pub async fn get(
 ) -> Result<axum::Json<DetailsResponse<ProviderDetailsResponse>>, HttpError> {
     let details = state.providers.get(&caller, ProviderId::new(id)).await?;
     let usage = details.usage;
+    let secrets = Secrets {
+        key: details.key,
+        headers: details.headers,
+        header_names: state.providers.header_names(&details.provider),
+    };
     Ok(axum::Json(DetailsResponse {
         data: ProviderDetailsResponse {
-            provider: response(&details.provider, details.key),
+            provider: response(&details.provider, secrets),
             usage: ProviderUsage {
                 chats: usage.chats,
                 projects: usage.projects,
@@ -171,6 +196,7 @@ pub async fn update(
         base_url: body.base_url,
         // A blank key clears the stored one (`ProviderService` seals only non-blank keys).
         api_key: body.api_key.map(KeyChange::Set),
+        headers: body.headers,
         enabled: body.enabled,
     };
     let provider = state
@@ -178,7 +204,7 @@ pub async fn update(
         .update(&caller, ProviderId::new(id), changes)
         .await?;
     Ok(axum::Json(DetailsResponse {
-        data: response(&provider, stored_key(&provider)),
+        data: shown(&state, &provider),
     }))
 }
 
@@ -248,6 +274,33 @@ pub async fn refresh(
 }
 
 #[utoipa::path(
+    post,
+    path = "/providers/{id}/detect-api",
+    operation_id = "providers_detect_api",
+    tag = "providers",
+    security(("bearerAuth" = [])),
+    params(("id" = Uuid, Path, description = "The connection's id")),
+    responses(
+        (status = OK, description = "The connection on the API its server has (Chat Completions when the server's answer does not tell)", body = DetailsResponse<DetectApiResponse>),
+        (status = BAD_REQUEST, description = "Not an OpenAI-compatible connection of the custom preset", body = ErrorResponse),
+        (status = NOT_FOUND, description = "The caller has no such connection", body = ErrorResponse)
+    )
+)]
+pub async fn detect(
+    State(state): State<AppState>,
+    Caller(caller): Caller,
+    Id(id): Id,
+) -> Result<axum::Json<DetailsResponse<DetectApiResponse>>, HttpError> {
+    let found = state.providers.detect(&caller, ProviderId::new(id)).await?;
+    Ok(axum::Json(DetailsResponse {
+        data: DetectApiResponse {
+            provider: shown(&state, &found.provider),
+            detected: found.detected,
+        },
+    }))
+}
+
+#[utoipa::path(
     get,
     path = "/providers/{id}/models",
     operation_id = "providers_models",
@@ -279,7 +332,7 @@ mod tests {
     use axum::http::{Method, StatusCode};
     use copilot_database::DbPool;
     use serde_json::{Value, json};
-    use wiremock::matchers::{method, path};
+    use wiremock::matchers::{header, method, path};
     use wiremock::{Mock, ResponseTemplate};
 
     use crate::helpers::testing::{
@@ -407,6 +460,102 @@ mod tests {
 
     #[sqlx::test(migrations = false)]
     #[ignore = "requires Postgres: run make test-db"]
+    async fn custom_headers_reach_the_server_and_only_their_names_come_back(pool: DbPool) {
+        let server = wiremock::MockServer::start().await;
+        // A gateway behind Cloudflare Access: nothing answers without the Access pair.
+        Mock::given(method("GET"))
+            .and(path("/v1/models"))
+            .and(header("cf-access-client-id", "id.access"))
+            .and(header("cf-access-client-secret", "TOPSECRET"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "data": [{ "id": "gateway-1", "object": "model" }],
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/v1/responses"))
+            .and(header("cf-access-client-secret", "TOPSECRET"))
+            .respond_with(ResponseTemplate::new(400))
+            .mount(&server)
+            .await;
+        let app = live_app(pool).await;
+        let alice = register(&app, "alice").await;
+        let created = call(
+            &app,
+            &alice,
+            Method::POST,
+            "/api/providers",
+            Some(json!({
+                "kind": "openai",
+                "preset": "custom",
+                "name": "LiteLLM",
+                "baseUrl": format!("{}/v1", server.uri()),
+                "headers": {
+                    "CF-Access-Client-Id": "id.access",
+                    "CF-Access-Client-Secret": "TOPSECRET",
+                },
+            })),
+        )
+        .await;
+        assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+        assert!(!created.body.to_string().contains("TOPSECRET"));
+        let data = &created.body["data"];
+        assert_eq!(data["api"], "responses", "the server validated the probe");
+        assert_eq!(data["headers"], "set");
+        assert_eq!(
+            data["headerNames"],
+            json!(["CF-Access-Client-Id", "CF-Access-Client-Secret"])
+        );
+        let uri = format!("/api/providers/{}", data["id"].as_str().expect("an id"));
+
+        let refreshed = call(&app, &alice, Method::POST, &format!("{uri}/refresh"), None).await;
+        assert_eq!(refreshed.status, StatusCode::OK, "{}", refreshed.body);
+        assert_eq!(refreshed.body["data"]["added"], 1);
+        let details = call(&app, &alice, Method::GET, &uri, None).await;
+        assert_eq!(details.body["data"]["headers"], "set", "they open");
+
+        let reserved = call(
+            &app,
+            &alice,
+            Method::PATCH,
+            &uri,
+            Some(json!({ "headers": { "Authorization": "Bearer x" } })),
+        )
+        .await;
+        assert_eq!(reserved.status, StatusCode::BAD_REQUEST);
+        assert_eq!(reserved.body["field"], "headers");
+        assert_eq!(
+            reserved.body["error"],
+            "The Authorization header is set by Copilot."
+        );
+
+        let cleared = call(
+            &app,
+            &alice,
+            Method::PATCH,
+            &uri,
+            Some(json!({ "headers": {} })),
+        )
+        .await;
+        assert_eq!(cleared.body["data"]["headers"], "missing");
+        assert_eq!(cleared.body["data"]["headerNames"], json!([]));
+
+        // Without the Access pair the probe matches no mock: a 404, so no Responses API.
+        let detected = call(
+            &app,
+            &alice,
+            Method::POST,
+            &format!("{uri}/detect-api"),
+            None,
+        )
+        .await;
+        assert_eq!(detected.status, StatusCode::OK, "{}", detected.body);
+        assert_eq!(detected.body["data"]["api"], "chat_completions");
+        assert_eq!(detected.body["data"]["detected"], true);
+    }
+
+    #[sqlx::test(migrations = false)]
+    #[ignore = "requires Postgres: run make test-db"]
     async fn another_user_gets_404_for_every_connection_route(pool: DbPool) {
         let app = live_app(pool).await;
         let alice = register(&app, "alice").await;
@@ -419,6 +568,7 @@ mod tests {
             (Method::PATCH, uri.clone(), Some(json!({ "name": "Mine" }))),
             (Method::DELETE, uri.clone(), None),
             (Method::POST, format!("{uri}/refresh"), None),
+            (Method::POST, format!("{uri}/detect-api"), None),
             (Method::GET, format!("{uri}/models"), None),
         ] {
             let response = call(&app, &bob, method.clone(), &path, body).await;

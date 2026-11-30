@@ -15,6 +15,9 @@ pub const OUTBOUND_CONNECT_TIMEOUT_SECS: u64 = 10;
 /// Longest silence in a provider response. Reasoning models may think for minutes before the
 /// first byte.
 pub const PROVIDER_IDLE_TIMEOUT_SECS: u64 = 300;
+/// The whole request that asks a provider's server whether it has the Responses API
+/// (`LlmGateway::has_responses`): a slower answer counts as "cannot tell".
+pub const API_PROBE_TIMEOUT_SECS: u64 = 5;
 /// Timeout of one MCP tool call.
 pub const MCP_CALL_TIMEOUT_SECS: u64 = 60;
 /// Longest silence in an MCP response: a call never outlives its timeout anyway.

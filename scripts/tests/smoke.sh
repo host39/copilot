@@ -8,7 +8,11 @@
 #   2. add an OpenAI-compatible connection (the `openai` preset on Chat Completions, with the
 #      fake's base URL) to the fake server, refresh its models, enable fake-chat, chat "hello" (streamed "You said:
 #      hello" with usage), then "failed 403" (a PROVIDER_AUTH error), and read the saved
-#      messages back; a `custom` connection's "hello" completes without usage (none was asked);
+#      messages back; a `custom` connection to the fake's server without the Responses API
+#      (`/chat-only`) is detected as Chat Completions, and its "hello" completes without usage
+#      (none was asked); a `custom` connection to the fake's gateway behind Cloudflare Access
+#      (`/access`) sends its custom headers on every request, is detected as Responses, and
+#      answers; without the headers its test fails;
 #   3. add the fake MCP server as a tool server, Test it, ask for `tool echo {...}`, approve the
 #      call, and check the result and "Tool said: ..."; then the same over stdio, with
 #      `mockllm --stdio` as a stdio tool server that the API starts for the Test and the run;
@@ -300,8 +304,17 @@ connect openai openai "Fake OpenAI" "$FAKE/v1" chat_completions
 openai_model="$model"
 chat openai
 
-# A `custom` connection asks for no usage, so the fake sends none: the reply still completes.
-connect openai custom "Fake compatible" "$FAKE/v1"
+# A `custom` connection asks for no usage, so the fake sends none: the reply still completes. The
+# fake's `/chat-only` server has no Responses API, so Copilot detects Chat Completions.
+connect openai custom "Fake compatible" "$FAKE/chat-only/v1"
+[[ "$connected_api" == chat_completions ]] ||
+  fail "a server without the Responses API should be detected as Chat Completions"
+compatible_provider="$connected_provider"
+request POST "/providers/$compatible_provider/detect-api"
+expect 200 "detect the API again"
+[[ "$(field .data.api)" == chat_completions && "$(field .data.detected)" == true ]] ||
+  fail "detect again should find Chat Completions: $body"
+pass "custom: the probe finds no Responses API on /chat-only, at creation and again"
 request POST /chats "{\"modelId\":\"$model\"}"
 expect 201 "create a custom chat"
 stream "/chats/$(field .data.id)/messages" '{"text":"hello"}'
@@ -310,6 +323,36 @@ check "custom: hello completes without usage (none was asked for)" '
   any(.[]; .type == "message.finished" and .status == "complete" and .finishReason == "stop"
     and ((.usage.outputTokens // 0) == 0))
   and (map(.type) | last == "done")'
+
+# A gateway behind Cloudflare Access answers 403 without its service token headers: the custom
+# headers must reach the model list, the probe, and the answers, and never come back.
+access_headers='{"CF-Access-Client-Id":"fake-access-id","CF-Access-Client-Secret":"fake-access-secret"}'
+request POST /providers \
+  "{\"kind\":\"openai\",\"preset\":\"custom\",\"name\":\"Fake Access\",\"baseUrl\":\"$FAKE/access/v1\",\"apiKey\":\"$FAKE_KEY\",\"headers\":$access_headers}"
+expect 201 "add the connection behind Cloudflare Access"
+[[ "$body" != *fake-access-secret* ]] || fail "a header value came back: $body"
+[[ "$(field '.data.headerNames | join(",")')" == "CF-Access-Client-Id,CF-Access-Client-Secret" ]] ||
+  fail "the header names should come back: $body"
+[[ "$(field .data.api)" == responses ]] ||
+  fail "the probe with the headers should find the Responses API: $body"
+access_provider="$(field .data.id)"
+request POST "/providers/$access_provider/refresh"
+expect 200 "refresh the models behind Cloudflare Access"
+request GET "/providers/$access_provider/models"
+expect 200 "list the models behind Cloudflare Access"
+model="$(field '.items[] | select(.remoteId == "fake-chat") | .id')"
+request POST /chats "{\"modelId\":\"$model\"}"
+expect 201 "create a chat behind Cloudflare Access"
+stream "/chats/$(field .data.id)/messages" '{"text":"hello"}'
+[[ "$(text)" == "You said: hello" ]] || fail "access hello: streamed $(text)"
+pass "custom headers: the gateway behind Cloudflare Access lists its models and answers on Responses"
+request PATCH "/providers/$access_provider" '{"headers":{}}'
+expect 200 "remove the custom headers"
+[[ "$(field .data.headers)" == missing ]] || fail "the headers should be gone: $body"
+request POST "/providers/$access_provider/refresh"
+expect 502 "refresh without the custom headers"
+[[ "$(field .code)" == PROVIDER_AUTH ]] || fail "Access should refuse the list: $body"
+pass "custom headers: without them Cloudflare Access refuses the connection"
 
 # --- 3. Tools ---------------------------------------------------------------------------------
 

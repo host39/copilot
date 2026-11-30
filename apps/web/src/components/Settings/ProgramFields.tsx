@@ -1,7 +1,7 @@
 import { TextArea } from "@web/components/Form/TextArea";
 import { TextField } from "@web/components/Form/TextField";
 import { HeaderRows } from "@web/components/Settings/HeaderRows";
-import type { HeaderRow } from "@web/routes/settings/tool-server/forms";
+import type { HeaderRow } from "@web/routes/settings/headers";
 
 type ProgramFieldsProps = {
   rows: HeaderRow[];

@@ -2,7 +2,8 @@
 //!
 //! `copilot-providers` implements [`LlmGateway`] for the OpenAI-compatible (Chat Completions and
 //! Responses) and Anthropic wire protocols. Core builds every target and every request (`conversation::context`), so adapters
-//! never read the database or the cipher, and never decide what a model sees. The port is frozen.
+//! never read the database or the cipher, and never decide what a model sees. The port is frozen;
+//! `has_responses` was added later, at the owner's request, for connections whose API is detected.
 
 use async_trait::async_trait;
 use bytes::Bytes;
@@ -35,12 +36,22 @@ pub trait LlmGateway: Send + Sync {
         target: &ModelTarget,
         request: LlmRequest,
     ) -> DomainResult<BoxStream<'static, DomainResult<LlmEvent>>>;
+
+    /// Whether an `openai` connection's server has the Responses API, asked with a request that
+    /// costs no tokens (`POST {base}/responses` with an empty body, the key, and the custom
+    /// headers, within `API_PROBE_TIMEOUT_SECS`). `Some(false)` when the server answered that
+    /// there is no such endpoint, `Some(true)` when it validated the body, and `None` when the
+    /// answer does not tell (refused, unreachable, too slow, rejected credentials, a server
+    /// error). It never fails.
+    async fn has_responses(&self, target: &ProviderTarget) -> Option<bool>;
 }
 
 /// Everything an adapter needs to reach a provider connection. `network` picks the outbound
 /// client (public-only or private-allowed); a plain `http` `base_url` (`!is_https()`) takes the
 /// plaintext client, whose resolver admits only `net::is_allowed_plaintext` addresses. `api`
-/// picks the endpoint of an `openai` connection's answers (`None` for `anthropic` ones).
+/// picks the endpoint of an `openai` connection's answers (`None` for `anthropic` ones). `headers`
+/// are the connection's custom headers, sent with every request; core refused the names the
+/// adapter sets itself (`ProviderHeaders::reserved`), and their values print as `***`.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ProviderTarget {
     pub provider_id: ProviderId,
@@ -49,6 +60,7 @@ pub struct ProviderTarget {
     pub api: Option<OpenAiApi>,
     pub base_url: BaseUrl,
     pub api_key: Option<Secret>,
+    pub headers: Vec<(String, Secret)>,
     pub network: NetworkScope,
 }
 

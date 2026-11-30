@@ -979,6 +979,7 @@ mod tests {
                     name: "OpenAI".to_owned(),
                     base_url: None,
                     api_key: None,
+                    headers: Default::default(),
                 },
             )
             .await

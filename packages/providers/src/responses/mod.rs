@@ -9,13 +9,16 @@ mod replay;
 mod request;
 
 use std::collections::VecDeque;
+use std::time::Duration;
 
-use copilot_core::{DomainResult, LlmEvent, LlmRequest, ModelTarget, Outbound};
+use copilot_core::shared::constants::API_PROBE_TIMEOUT_SECS;
+use copilot_core::{DomainResult, LlmEvent, LlmRequest, ModelTarget, Outbound, ProviderTarget};
 use futures_util::stream::{self, BoxStream, StreamExt};
-use reqwest::Client;
 use reqwest::header::{ACCEPT, AUTHORIZATION, HeaderValue};
+use reqwest::{Client, StatusCode};
+use serde_json::json;
 
-use crate::http::{bearer, client, send};
+use crate::http::{bearer, client, custom, failed, send};
 use crate::responses::decode::{Decoder, Flow};
 use crate::sse::{events, is_json, json_reply};
 
@@ -47,6 +50,47 @@ pub(crate) async fn stream(
         done: false,
     };
     Ok(stream::unfold(state, next).boxed())
+}
+
+/// Whether the connection's server has the Responses API: `POST {base}/responses` with an empty
+/// JSON object, the key, and the custom headers, which no server answers with a model reply. A
+/// `404` or `405` means no such endpoint, a `400` or `422` that the server validated the body;
+/// anything else (a refusal by the outbound policy, no answer within `API_PROBE_TIMEOUT_SECS`,
+/// `401`, `403`, a `5xx`, even a success) does not tell.
+pub(crate) async fn probe(clients: &Outbound<Client>, target: &ProviderTarget) -> Option<bool> {
+    let client = client(clients, target).ok()?;
+    let mut http = client
+        .post(format!("{}/responses", target.base_url.as_str()))
+        .timeout(Duration::from_secs(API_PROBE_TIMEOUT_SECS))
+        .json(&json!({}));
+    if let Some(value) = bearer(target).ok()? {
+        http = http.header(AUTHORIZATION, value);
+    }
+    let response = match custom(target, http).ok()?.send().await {
+        Ok(response) => response,
+        Err(error) => {
+            // Logs the refusal or failure like any provider request; the probe only cannot tell.
+            failed(target, error);
+            return None;
+        }
+    };
+    let answer = answer(response.status());
+    tracing::info!(
+        provider_id = %target.provider_id,
+        status = response.status().as_u16(),
+        responses = answer,
+        "provider.probe.answered"
+    );
+    answer
+}
+
+/// What a probe's status says about the Responses API.
+fn answer(status: StatusCode) -> Option<bool> {
+    match status {
+        StatusCode::NOT_FOUND | StatusCode::METHOD_NOT_ALLOWED => Some(false),
+        StatusCode::BAD_REQUEST | StatusCode::UNPROCESSABLE_ENTITY => Some(true),
+        _ => None,
+    }
 }
 
 /// The decoding state of one answer.
@@ -83,5 +127,27 @@ async fn next(mut state: State) -> Option<(DomainResult<LlmEvent>, State)> {
             None => state.done = true,
         }
         state.queue.extend(out);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn maps_probe_statuses() {
+        for status in [404, 405] {
+            assert_eq!(answer(StatusCode::from_u16(status).unwrap()), Some(false));
+        }
+        for status in [400, 422] {
+            assert_eq!(answer(StatusCode::from_u16(status).unwrap()), Some(true));
+        }
+        for status in [200, 401, 403, 429, 500, 502, 503] {
+            assert_eq!(
+                answer(StatusCode::from_u16(status).unwrap()),
+                None,
+                "{status}"
+            );
+        }
     }
 }

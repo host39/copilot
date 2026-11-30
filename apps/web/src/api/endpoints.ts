@@ -18,6 +18,7 @@ const API = {
   providers: "/providers",
   provider: (providerId: string) => `/providers/${id(providerId)}`,
   providerRefresh: (providerId: string) => `/providers/${id(providerId)}/refresh`,
+  providerDetectApi: (providerId: string) => `/providers/${id(providerId)}/detect-api`,
   providerModels: (providerId: string) => `/providers/${id(providerId)}/models`,
 
   models: "/models",

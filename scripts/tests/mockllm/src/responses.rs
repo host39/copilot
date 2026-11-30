@@ -100,11 +100,19 @@ fn read(body: &[u8]) -> Result<(String, Request), Box<Response>> {
             None,
         )));
     };
-    let name = request
+    let Some(name) = request
         .get("model")
         .and_then(Value::as_str)
-        .unwrap_or_default()
-        .to_owned();
+        .map(str::to_owned)
+    else {
+        // OpenAI validates the body before it looks for the model.
+        return Err(Box::new(error(
+            StatusCode::BAD_REQUEST,
+            "Missing required parameter: 'model'.",
+            "invalid_request_error",
+            Some("missing_required_parameter"),
+        )));
+    };
     if model(&name).is_none() {
         return Err(Box::new(error(
             StatusCode::NOT_FOUND,

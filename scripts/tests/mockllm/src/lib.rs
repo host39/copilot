@@ -8,6 +8,11 @@
 //! - **Anthropic** (base URL `http://127.0.0.1:4010`): `GET /v1/models` and `POST /v1/messages`,
 //!   streamed or not, with `x-api-key: <key>` and `anthropic-version`.
 //! - **MCP** at `/mcp` (Streamable HTTP, both protocol eras) with the tools `echo` and `add`.
+//! - **A server without the Responses API** under `/chat-only` (base URL
+//!   `http://127.0.0.1:4010/chat-only/v1`): the model list and Chat Completions only.
+//! - **A gateway behind Cloudflare Access** under `/access`: every model route again, answering
+//!   `403` unless the request carries [`ACCESS_ID`] and [`ACCESS_SECRET`] as
+//!   `CF-Access-Client-Id` and `CF-Access-Client-Secret`.
 //!
 //! Keywords in the last user message pick the reply (`scripts/tests/mockllm/README.md`). Dev only: no
 //! Copilot crate depends on it, and the image never contains it.
@@ -25,12 +30,18 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use axum::Router;
-use axum::extract::{DefaultBodyLimit, State};
+use axum::extract::{DefaultBodyLimit, Request, State};
 use axum::http::{HeaderMap, StatusCode};
+use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 
 pub use crate::config::{Config, ConfigError, DEFAULT_KEY, DEFAULT_PORT};
+
+/// The `CF-Access-Client-Id` the `/access` routes require.
+pub const ACCESS_ID: &str = "fake-access-id";
+/// The `CF-Access-Client-Secret` the `/access` routes require.
+pub const ACCESS_SECRET: &str = "fake-access-secret";
 
 /// The largest request body: requests carry images, PDFs, and audio clips inline as base64.
 const BODY_MAX_BYTES: usize = 64 * 1_024 * 1_024;
@@ -91,23 +102,53 @@ impl AppState {
     }
 }
 
-/// The whole server: the model routes, `/mcp`, and `/health`.
+/// The whole server: the model routes (also under `/chat-only` without the Responses API, and
+/// under `/access` behind a Cloudflare Access check), `/mcp`, and `/health`.
 pub fn app(config: Config) -> Router {
     let mcp = mcp::router(config.mcp_token.clone());
     let state = AppState {
         config: Arc::new(config),
         sequence: Arc::new(AtomicU64::new(0)),
     };
+    let chat_only = Router::new()
+        .route("/v1/models", get(models))
+        .route("/v1/chat/completions", post(openai::complete));
     Router::new()
         .route("/health", get(|| async { "ok" }))
-        .route("/v1/models", get(models))
-        .route("/v1/chat/completions", post(openai::complete))
-        .route("/v1/responses", post(responses::respond))
-        .route("/v1/messages", post(anthropic::messages))
+        .merge(model_routes())
+        .nest("/chat-only", chat_only)
+        .nest("/access", model_routes().layer(middleware::from_fn(access)))
         .with_state(state)
         .merge(mcp)
         .fallback(|| async { (StatusCode::NOT_FOUND, "mockllm: no such route") })
         .layer(DefaultBodyLimit::max(BODY_MAX_BYTES))
+}
+
+/// Every model route of both formats.
+fn model_routes() -> Router<AppState> {
+    Router::new()
+        .route("/v1/models", get(models))
+        .route("/v1/chat/completions", post(openai::complete))
+        .route("/v1/responses", post(responses::respond))
+        .route("/v1/messages", post(anthropic::messages))
+}
+
+/// Cloudflare Access in front of a gateway: `403` unless both service token headers match.
+async fn access(request: Request, next: Next) -> Response {
+    let headers = request.headers();
+    let carries =
+        |name: &str, expected: &str| headers.get(name).is_some_and(|value| value == expected);
+    let allowed = carries("cf-access-client-id", ACCESS_ID)
+        && carries("cf-access-client-secret", ACCESS_SECRET);
+    if allowed {
+        return next.run(request).await;
+    }
+    tracing::info!(path = %request.uri().path(), "mockllm.access.refused");
+    (
+        StatusCode::FORBIDDEN,
+        "mockllm: Cloudflare Access needs CF-Access-Client-Id and CF-Access-Client-Secret",
+    )
+        .into_response()
 }
 
 /// `GET /v1/models`: Anthropic's list when the request carries Anthropic's headers, else the

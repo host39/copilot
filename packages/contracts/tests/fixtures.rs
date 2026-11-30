@@ -24,8 +24,8 @@ use copilot_contracts::{
     ChatListQuery, ChatResponse, ChatStreamEvent, ChatSummaryResponse, CreateChatRequest,
     CreateProjectRequest, CreateProviderRequest, CreateScheduleRequest, CreateToolServerRequest,
     CreatedBy, Credentials, Decision, DecisionScope, DecisionsRequest, DetailsResponse,
-    ErrorResponse, FileResponse, FinishReason, HealthResponse, KeyState, ListResponse,
-    MessagePartDto, MessageResponse, MessageStatus, ModelResponse, MoveFileRequest,
+    DetectApiResponse, ErrorResponse, FileResponse, FinishReason, HealthResponse, KeyState,
+    ListResponse, MessagePartDto, MessageResponse, MessageStatus, ModelResponse, MoveFileRequest,
     OAuthClientInput, OAuthConfirmRequest, OAuthStartRequest, OAuthStartResponse, OAuthStatus,
     OnAsk, PageResponse, PartKind, Preset, ProjectDetailsResponse, ProjectListQuery,
     ProjectResponse, ProviderApi, ProviderDetailsResponse, ProviderKind, ProviderResponse,
@@ -216,6 +216,8 @@ fn provider() -> ProviderResponse {
         base_url: "https://openrouter.ai/api/v1".to_owned(),
         enabled: true,
         key: KeyState::Set,
+        header_names: Vec::new(),
+        headers: KeyState::Missing,
         created_at: at(0),
         updated_at: at(1),
     }
@@ -264,7 +266,38 @@ fn providers(fixtures: &mut Fixtures) {
         base_url: "https://api.anthropic.com".to_owned(),
         ..provider()
     };
-    fixtures.types("ProviderResponse", &[provider(), claude]);
+    let gateway = ProviderResponse {
+        preset: Preset::Custom,
+        api: Some(ProviderApi::Responses),
+        name: "LiteLLM".to_owned(),
+        base_url: "https://llm.example.com/v1".to_owned(),
+        header_names: vec![
+            "CF-Access-Client-Id".to_owned(),
+            "CF-Access-Client-Secret".to_owned(),
+        ],
+        headers: KeyState::Set,
+        ..provider()
+    };
+    let detected = DetectApiResponse {
+        provider: gateway.clone(),
+        detected: true,
+    };
+    fixtures.types("ProviderResponse", &[provider(), claude, gateway]);
+    fixtures.types(
+        "DetectApiResponse",
+        &[
+            detected.clone(),
+            DetectApiResponse {
+                provider: ProviderResponse {
+                    api: Some(ProviderApi::ChatCompletions),
+                    headers: KeyState::Unreadable,
+                    header_names: Vec::new(),
+                    ..detected.provider.clone()
+                },
+                detected: false,
+            },
+        ],
+    );
     fixtures.types("ProviderUsage", &[usage]);
     fixtures.types("ProviderDetailsResponse", std::slice::from_ref(&details));
     fixtures.types("RefreshResponse", &[refresh]);
@@ -278,6 +311,10 @@ fn providers(fixtures: &mut Fixtures) {
                 name: "Local".to_owned(),
                 base_url: Some("http://192.168.1.20:8000/v1".to_owned()),
                 api_key: Some("sk-sample".to_owned()),
+                headers: Some(BTreeMap::from([
+                    ("CF-Access-Client-Id".to_owned(), "id.access".to_owned()),
+                    ("CF-Access-Client-Secret".to_owned(), "sample".to_owned()),
+                ])),
             },
             CreateProviderRequest {
                 kind: ProviderKind::Anthropic,
@@ -286,6 +323,7 @@ fn providers(fixtures: &mut Fixtures) {
                 name: "Anthropic".to_owned(),
                 base_url: None,
                 api_key: None,
+                headers: None,
             },
         ],
     );
@@ -297,7 +335,12 @@ fn providers(fixtures: &mut Fixtures) {
                 api: Some(ProviderApi::ChatCompletions),
                 base_url: Some("https://api.example.com/v1".to_owned()),
                 api_key: Some("sk-new".to_owned()),
+                headers: Some(BTreeMap::from([("X-Team".to_owned(), "core".to_owned())])),
                 enabled: Some(false),
+            },
+            UpdateProviderRequest {
+                headers: Some(BTreeMap::new()),
+                ..UpdateProviderRequest::default()
             },
             UpdateProviderRequest::default(),
         ],
@@ -318,6 +361,7 @@ fn providers(fixtures: &mut Fixtures) {
     fixtures.bodies("provider", &[DetailsResponse { data: provider() }]);
     fixtures.bodies("providerDetails", &[DetailsResponse { data: details }]);
     fixtures.bodies("refresh", &[DetailsResponse { data: refresh }]);
+    fixtures.bodies("detectApi", &[DetailsResponse { data: detected }]);
 }
 
 fn capabilities(reasoning: bool) -> Capabilities {

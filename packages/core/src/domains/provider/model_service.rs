@@ -276,6 +276,7 @@ mod tests {
                         _ => None,
                     },
                     api_key: Some("key".to_owned()),
+                    headers: Default::default(),
                 },
             )
             .await

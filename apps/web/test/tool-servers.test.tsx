@@ -10,6 +10,7 @@ import { clearToken, setToken } from "@web/auth/token";
 import { fieldErrors } from "@web/forms";
 import SignInDonePage from "@web/routes/oauth-done/page";
 import path from "@web/routes/path";
+import type { HeaderRow } from "@web/routes/settings/headers";
 import {
   addServer,
   clientProblem,
@@ -17,7 +18,6 @@ import {
   credentials,
   credentialsProblem,
   credentialsSchema,
-  type HeaderRow,
   NO_CREDENTIALS,
   serverSchema,
   settingsSchema,

@@ -34,6 +34,7 @@ use crate::shared::constants::{
     MAX_PARALLEL_READS, OAUTH_CLIENT_MAX_CHARS, TOOL_REFRESH_BACKOFF_SECS,
 };
 use crate::shared::errors::{DomainError, DomainResult};
+use crate::shared::headers::Redacted;
 use crate::shared::ids::ToolServerId;
 use crate::shared::net::PrivateNetwork;
 use crate::shared::secret::REDACTED;
@@ -153,18 +154,6 @@ impl fmt::Debug for CredentialChange {
                 .finish(),
             Self::Clear => formatter.write_str("Clear"),
         }
-    }
-}
-
-/// Header names with `***` for each value.
-struct Redacted<'a>(&'a BTreeMap<String, String>);
-
-impl fmt::Debug for Redacted<'_> {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_map()
-            .entries(self.0.keys().map(|name| (name, REDACTED)))
-            .finish()
     }
 }
 

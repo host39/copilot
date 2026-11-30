@@ -87,13 +87,15 @@ Settings, Providers (or the first-run setup) offers these choices. Every connect
 
 | Choice | Base URL (default) | Key | Notes |
 | --- | --- | --- | --- |
-| OpenAI | `https://api.openai.com/v1` | Required | The Responses API: tool calls and reasoning summaries on the newest models. For push to talk and spoken replies, switch the connection's API to Chat Completions and turn on audio in and out on its audio models |
+| OpenAI | `https://api.openai.com/v1` | Required | The Responses API: tool calls and reasoning summaries on the newest models. For push to talk and spoken replies, switch the connection's API to Chat Completions (under Advanced on its page) and turn on audio in and out on its audio models |
+| OpenAI with **Use my own server** | Your server's `/v1` URL | Optional | LiteLLM, vLLM, LM Studio, llama.cpp server, Groq, Together, and other gateways that speak the OpenAI API. Copilot asks the server whether it has the Responses API when you add it (`POST {base}/responses` with an empty body, which costs no tokens) and uses it when it does, else Chat Completions; **Detect again** and the manual choice are under Advanced on the connection's page |
 | Anthropic | `https://api.anthropic.com` | Required | Messages API with thinking, prompt caching, and tools; no audio |
+| Anthropic with **Use my own server** | Your gateway's URL | Optional | Gateways that speak the Messages API |
 | Gemini | `https://generativelanguage.googleapis.com/v1beta/openai` | Required | Google's OpenAI-compatible endpoint; limits and thinking from Google's model list, images and PDFs on by default, audio input when you turn it on |
 | OpenRouter | `https://openrouter.ai/api/v1` | Required | Capabilities come from OpenRouter's model list |
 | Ollama | `http://localhost:11434/v1` | None | Any self-hosted OpenAI-compatible server works the same way |
-| OpenAI-compatible | Your server's `/v1` URL | Optional | vLLM, LM Studio, llama.cpp server, Groq, Together, gateways; Chat Completions, or the Responses API when the server has it |
-| Anthropic-compatible | Your gateway's URL | Optional | Gateways that speak the Messages API |
+
+**Custom headers.** Every connection can send extra headers with each request, for example `CF-Access-Client-Id` and `CF-Access-Client-Secret` for a server behind Cloudflare Access. Enter them when you add the connection or under Custom Headers on its page. They are stored encrypted like the key and never shown again (the page lists their names), so saving replaces all of them: enter every header the server needs. The headers Copilot sets itself (`Authorization`, `x-api-key`, `x-goog-api-key`, `anthropic-version`, `Content-Type`, `Accept`, `Host`, and the like) cannot be used. Moving the connection's address to another host removes the stored key and headers unless you enter new ones.
 
 **Ollama and other servers on your network.** In Docker, `localhost` is the container itself, so point the connection at an address the server can reach: `http://ollama:11434/v1` for an Ollama container in the same compose project, or the machine's LAN address. Private addresses are reachable only by connections that `ALLOW_PRIVATE_NETWORK` permits: by default the administrator's (`admins`); set `all` when you trust every account, or `none` to allow public `https` endpoints only. See [Private Network and Ollama](./docs/SELF-HOSTING.md#private-network-and-ollama).
 
@@ -108,7 +110,7 @@ make dev        # Postgres, API on :3000, web on :4000
 make mockllm   # in another terminal
 ```
 
-In the app (as the administrator, since the fake server is on loopback), add an **OpenAI-compatible** connection with the base URL `http://127.0.0.1:4010/v1` or an **Anthropic-compatible** one with `http://127.0.0.1:4010`, key `fake-key`, and a tool server at `http://127.0.0.1:4010/mcp` (tools `echo` and `add`). Words in your message choose the answer:
+In the app (as the administrator, since the fake server is on loopback), add **OpenAI** with **Use my own server** and the base URL `http://127.0.0.1:4010/v1`, or **Anthropic** with **Use my own server** and `http://127.0.0.1:4010`, key `fake-key`, and a tool server at `http://127.0.0.1:4010/mcp` (tools `echo` and `add`). Words in your message choose the answer:
 
 | Message | Answer |
 | --- | --- |

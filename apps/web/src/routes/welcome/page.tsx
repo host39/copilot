@@ -11,6 +11,7 @@ import { ProviderFields, providerValues } from "@web/components/Settings/Provide
 import { QueryState } from "@web/components/Settings/QueryState";
 import { useSubmit } from "@web/hooks/useSubmit";
 import path from "@web/routes/path";
+import type { HeaderRow } from "@web/routes/settings/headers";
 import { filterModels } from "@web/routes/settings/provider/models";
 import { providerSchema, refreshSummary } from "@web/routes/settings/providers/presets";
 import {
@@ -85,6 +86,7 @@ function Connect({ state, dispatch }: StepProps) {
   const client = useQueryClient();
   const test = useTest(dispatch);
   const keep = keepsKey(state);
+  const [rows, setRows] = useState<HeaderRow[]>([]);
   const form = useSubmit(
     providerSchema(state.pick, keep),
     (body) => saveConnection(state.provider, body),
@@ -101,16 +103,20 @@ function Connect({ state, dispatch }: StepProps) {
       className="space-y-6"
       onSubmit={(event) => {
         event.preventDefault();
-        void form.submit(providerValues(new FormData(event.currentTarget)));
+        void form.submit(providerValues(new FormData(event.currentTarget), rows));
       }}
     >
       <FormAlert>{form.alert}</FormAlert>
       {keep ? (
-        <p className="text-sm text-muted">Leave the key empty to keep the one you entered.</p>
+        <p className="text-sm text-muted">
+          Leave the key and headers empty to keep the ones you entered.
+        </p>
       ) : null}
       <ProviderFields
         pick={state.pick}
         onPick={(pick) => dispatch({ type: "pick", pick })}
+        rows={rows}
+        onRows={setRows}
         errors={form.errors}
         askName={false}
         baseUrl={

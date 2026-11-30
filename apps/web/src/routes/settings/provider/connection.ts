@@ -1,5 +1,6 @@
 // The Connection form of a provider's Settings page: it sends only what changed, and a key only
-// when the user typed one (a blank field keeps the stored key).
+// when the user typed one (a blank field keeps the stored key). The Custom headers form sends
+// every header at once, since stored values are never shown.
 
 import {
   type ProviderResponse,
@@ -7,7 +8,8 @@ import {
   type UpdateProviderRequest,
 } from "@copilot/contracts";
 import { isHttp } from "@web/forms";
-import { NAME_MAX_CHARS } from "@web/routes/settings/providers/presets";
+import { type HeaderRow, headerMap } from "@web/routes/settings/headers";
+import { NAME_MAX_CHARS, providerHeadersProblem } from "@web/routes/settings/providers/presets";
 import { z } from "zod";
 
 /** Whether two URLs share scheme, host, and port (the server keeps the key only then). */
@@ -27,6 +29,14 @@ export function choosesApi(provider: ProviderResponse): boolean {
   return (
     provider.kind === "openai" && (provider.preset === "openai" || provider.preset === "custom")
   );
+}
+
+/**
+ * Whether the server can ask the connection's server which OpenAI API it has ("Detect again"):
+ * an own OpenAI-compatible server, the `custom` preset of the `openai` kind.
+ */
+export function detectsApi(provider: ProviderResponse): boolean {
+  return provider.kind === "openai" && provider.preset === "custom";
 }
 
 /** The Connection form of `provider`; parses to a `PATCH /providers/{id}` body. */
@@ -69,3 +79,38 @@ export function dropsKey(provider: ProviderResponse, body: UpdateProviderRequest
     !sameOrigin(body.baseUrl, provider.baseUrl)
   );
 }
+
+/**
+ * Whether saving `body` drops the stored custom headers: the address moves to another origin and
+ * no new headers come with it.
+ */
+export function dropsHeaders(provider: ProviderResponse, body: UpdateProviderRequest): boolean {
+  return (
+    provider.headers !== "missing" &&
+    body.headers === undefined &&
+    body.baseUrl !== undefined &&
+    !sameOrigin(body.baseUrl, provider.baseUrl)
+  );
+}
+
+/**
+ * The Custom headers form: every header the connection should send (the stored ones are
+ * replaced, since their values are never shown). It parses to the `PATCH /providers/{id}` body;
+ * rows without a name or a value are left out, and no header at all is refused (removing them is
+ * its own action).
+ */
+export const headersSchema = z
+  .object({ rows: z.array(z.custom<HeaderRow>()) })
+  .superRefine((input, context) => {
+    const problem = providerHeadersProblem(input.rows);
+    if (problem) {
+      context.addIssue({ code: "custom", path: ["headers"], message: problem });
+    } else if (Object.keys(headerMap(input.rows)).length === 0) {
+      context.addIssue({
+        code: "custom",
+        path: ["headers"],
+        message: "Enter at least one header.",
+      });
+    }
+  })
+  .transform((input): UpdateProviderRequest => ({ headers: headerMap(input.rows) }));

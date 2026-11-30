@@ -113,6 +113,7 @@ pub(super) async fn model(f: &Fixture, caller: &Actor) -> (ModelId, ProviderId) 
                 name: "OpenAI".to_owned(),
                 base_url: None,
                 api_key: Some("sk-1".to_owned()),
+                headers: Default::default(),
             },
         )
         .await

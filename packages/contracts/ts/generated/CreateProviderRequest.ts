@@ -8,8 +8,10 @@ import type { ProviderKind } from "./ProviderKind";
  */
 export type CreateProviderRequest = { kind: ProviderKind, preset: Preset, 
 /**
- * `openai` connections only. Default: `responses` for the `openai` preset,
- * `chat_completions` for the others; `responses` fits the `openai` and `custom` presets.
+ * `openai` connections only. Default: `responses` for the `openai` preset; for the `custom`
+ * preset, what the server has (`POST {base}/responses` with an empty body is asked first:
+ * `responses` when it validates the body, else `chat_completions`); `chat_completions` for
+ * the others. `responses` fits the `openai` and `custom` presets.
  */
 api?: ProviderApi, name: string, 
 /**
@@ -20,4 +22,11 @@ baseUrl?: string,
 /**
  * Sealed at rest and never returned. Blank or absent means no key.
  */
-apiKey?: string, };
+apiKey?: string, 
+/**
+ * Custom headers sent with every request, sealed at rest; only their names come back. The
+ * headers Copilot sets itself (`Authorization`, `x-api-key`, `x-goog-api-key`,
+ * `anthropic-version`, `Content-Type`, `Accept`, `Host`, and the like) are refused. Absent
+ * or `{}` means none.
+ */
+headers?: { [key in string]: string }, };

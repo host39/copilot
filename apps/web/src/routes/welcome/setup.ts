@@ -11,6 +11,7 @@ import type {
 import {
   createProvider,
   deleteProvider,
+  detectProviderApi,
   fetchProviders,
   updateProvider,
 } from "@web/api/routes/providers";
@@ -85,8 +86,10 @@ export function setupReducer(state: SetupState, event: SetupEvent): SetupState {
 }
 
 /**
- * Saves step 1: creates the connection, or updates the one saved before with a new key or
- * address. A different preset replaces it (kind and preset cannot change).
+ * Saves step 1: creates the connection, or updates the one saved before with a new key, address,
+ * or custom headers (headers left empty keep the stored ones). A different preset replaces it
+ * (kind and preset cannot change). An own OpenAI-compatible server whose key, address, or headers
+ * changed is asked again which API it has, since the first answer may have been a refusal.
  */
 export async function saveConnection(
   saved: ProviderResponse | undefined,
@@ -102,9 +105,12 @@ export async function saveConnection(
       ? { baseUrl: body.baseUrl }
       : {}),
     ...(body.apiKey !== undefined ? { apiKey: body.apiKey } : {}),
-    ...(body.api !== undefined && body.api !== saved.api ? { api: body.api } : {}),
+    ...(body.headers !== undefined ? { headers: body.headers } : {}),
   };
-  return Object.keys(changes).length === 0 ? saved : updateProvider(saved.id, changes);
+  if (Object.keys(changes).length === 0) return saved;
+  const updated = await updateProvider(saved.id, changes);
+  if (updated.kind !== "openai" || updated.preset !== "custom") return updated;
+  return detectProviderApi(updated.id);
 }
 
 /**

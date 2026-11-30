@@ -3,7 +3,8 @@ import type { ProviderApi } from "./ProviderApi";
 
 /**
  * `PATCH /providers/{id}`: only the given fields change. A base URL with another origin
- * (scheme, host, or port) clears the stored key unless `apiKey` comes with it.
+ * (scheme, host, or port) clears the stored key and custom headers unless `apiKey` or
+ * `headers` comes with it.
  */
 export type UpdateProviderRequest = { name?: string, 
 /**
@@ -14,4 +15,9 @@ api?: ProviderApi, baseUrl?: string,
 /**
  * A new key; an empty string clears the stored one.
  */
-apiKey?: string, enabled?: boolean, };
+apiKey?: string, 
+/**
+ * Replaces every custom header (values are never shown, so the client sends them all);
+ * `{}` removes them, and an absent field keeps them.
+ */
+headers?: { [key in string]: string }, enabled?: boolean, };

@@ -1,11 +1,12 @@
 //! Provider connection use cases.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 use std::sync::Arc;
 
 use crate::domains::provider::capabilities::Capabilities;
 use crate::domains::provider::entities::{KeyState, Provider};
+use crate::domains::provider::headers::ProviderHeaders;
 use crate::domains::provider::ports::{
     DetectedModel, ModelQuery, ModelRepository, ProviderRepository, ProviderUsage, SyncReport,
 };
@@ -20,22 +21,27 @@ use crate::shared::constants::{
     MAX_MODELS_PER_PROVIDER, MODEL_AUTO_ENABLE_MAX, MODEL_ID_MAX_CHARS, NAME_MAX_CHARS,
 };
 use crate::shared::errors::{DomainError, DomainResult};
+use crate::shared::headers::Redacted;
 use crate::shared::ids::ProviderId;
 use crate::shared::net::PrivateNetwork;
 use crate::shared::secret::REDACTED;
 
-/// Input of [`ProviderService::create`]. `Debug` prints `***` for the key.
+/// Input of [`ProviderService::create`]. `Debug` prints `***` for the key and header values.
 #[derive(Clone)]
 pub struct NewProvider {
     pub kind: ProviderKind,
     pub preset: Preset,
-    /// `None` takes the preset's default (`OpenAiApi::default_for`).
+    /// `None` takes the preset's default (`OpenAiApi::default_for`), except on an `openai`
+    /// connection of the `custom` preset, whose server is asked (`LlmGateway::has_responses`):
+    /// Responses when it has that API, else Chat Completions.
     pub api: Option<OpenAiApi>,
     pub name: String,
     /// `None` takes the preset's base URL (`custom` requires one).
     pub base_url: Option<String>,
     /// Blank means no key.
     pub api_key: Option<String>,
+    /// Custom headers sent with every request (`ProviderHeaders`); empty means none.
+    pub headers: BTreeMap<String, String>,
 }
 
 impl fmt::Debug for NewProvider {
@@ -48,12 +54,14 @@ impl fmt::Debug for NewProvider {
             .field("name", &self.name)
             .field("base_url", &self.base_url)
             .field("api_key", &self.api_key.as_ref().map(|_| REDACTED))
+            .field("headers", &Redacted(&self.headers))
             .finish()
     }
 }
 
 /// Input of [`ProviderService::update`]; `None` keeps a field. Kind and preset never change.
-#[derive(Clone, Debug, Default)]
+/// `Debug` prints `***` for the key and header values.
+#[derive(Clone, Default)]
 pub struct ProviderUpdate {
     pub name: Option<String>,
     /// Switches the OpenAI API (`openai` connections; Responses on the `openai` and `custom`
@@ -61,7 +69,23 @@ pub struct ProviderUpdate {
     pub api: Option<OpenAiApi>,
     pub base_url: Option<String>,
     pub api_key: Option<KeyChange>,
+    /// Replaces every custom header; an empty map removes them.
+    pub headers: Option<BTreeMap<String, String>>,
     pub enabled: Option<bool>,
+}
+
+impl fmt::Debug for ProviderUpdate {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("ProviderUpdate")
+            .field("name", &self.name)
+            .field("api", &self.api)
+            .field("base_url", &self.base_url)
+            .field("api_key", &self.api_key)
+            .field("headers", &self.headers.as_ref().map(Redacted))
+            .field("enabled", &self.enabled)
+            .finish()
+    }
 }
 
 /// A change to the stored API key. `Debug` prints `***` for the key.
@@ -87,6 +111,17 @@ pub struct ProviderDetails {
     pub provider: Provider,
     pub usage: ProviderUsage,
     pub key: KeyState,
+    /// Whether the custom headers are stored and still open.
+    pub headers: KeyState,
+}
+
+/// What [`ProviderService::detect`] found: the connection on the API it now uses, and whether
+/// the server's answer told (`false`: Copilot could not tell, and the connection uses Chat
+/// Completions).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Detection {
+    pub provider: Provider,
+    pub detected: bool,
 }
 
 #[derive(Clone)]
@@ -135,14 +170,34 @@ impl ProviderService {
             provider.api_key_sealed(),
             &provider.key_context(),
         )?;
+        let headers = KeyState::check(
+            &*self.cipher,
+            provider.headers_sealed(),
+            &provider.headers_context(),
+        )?;
         Ok(ProviderDetails {
             provider,
             usage,
             key,
+            headers,
         })
     }
 
+    /// The names of a connection's custom headers (never their values); empty when it has none
+    /// or they no longer open.
+    pub fn header_names(&self, provider: &Provider) -> Vec<String> {
+        provider
+            .headers_sealed()
+            .and_then(|sealed| self.cipher.open(sealed, &provider.headers_context()).ok())
+            .and_then(|secret| ProviderHeaders::names(&secret).ok())
+            .unwrap_or_default()
+    }
+
+    /// Saves a new connection. An `openai` connection of the `custom` preset created without an
+    /// API asks its server which one it has first (the rule of [`ProviderService::detect`]); a
+    /// server that cannot tell never fails the creation.
     pub async fn create(&self, actor: &Actor, input: NewProvider) -> DomainResult<Provider> {
+        let headers = ProviderHeaders::new(&input.headers)?;
         let base_url = match input.base_url.as_deref().or(input.preset.base_url()) {
             Some(text) => self.base_url(actor, text)?,
             None => {
@@ -164,13 +219,35 @@ impl ProviderService {
             provider = provider.with_api(api)?;
         }
         let sealed = self.seal(&provider, input.api_key.as_deref())?;
-        let provider = provider.with_key(sealed);
+        let headers = self.seal_headers(&provider, &headers)?;
+        provider = provider.with_key(sealed).with_headers(headers);
+        if input.api.is_none() && detects(&provider) {
+            provider = self.probe(actor, provider).await?.0;
+        }
         self.providers.insert(&provider).await?;
         Ok(provider)
     }
 
-    /// Changing the origin (scheme, host, or port) of the base URL clears the stored key unless
-    /// the same update sets a new one, so a key never goes to a host it was not entered for.
+    /// Asks the server of an `openai` connection of the `custom` preset again whether it has the
+    /// Responses API, and stores the answer: Responses when it has, Chat Completions when it has
+    /// not or the answer does not tell.
+    pub async fn detect(&self, actor: &Actor, id: ProviderId) -> DomainResult<Detection> {
+        let provider = self.load(actor, id).await?;
+        if !detects(&provider) {
+            return Err(DomainError::validation(
+                "Copilot detects the API of your own OpenAI-compatible servers only.",
+            )
+            .with_field("api"));
+        }
+        let (provider, detected) = self.probe(actor, provider).await?;
+        let provider = provider.touched(self.clock.now());
+        self.providers.update(&provider).await?;
+        Ok(Detection { provider, detected })
+    }
+
+    /// Changing the origin (scheme, host, or port) of the base URL clears the stored key and
+    /// custom headers unless the same update sets new ones, so neither goes to a host it was not
+    /// entered for.
     pub async fn update(
         &self,
         actor: &Actor,
@@ -185,12 +262,27 @@ impl ProviderService {
             provider = provider.with_api(api)?;
         }
         let mut key = changes.api_key;
+        let mut headers = changes
+            .headers
+            .as_ref()
+            .map(ProviderHeaders::new)
+            .transpose()?;
         if let Some(text) = &changes.base_url {
             let base_url = self.base_url(actor, text)?;
-            if !base_url.same_origin(provider.base_url()) && key.is_none() {
-                key = Some(KeyChange::Clear);
+            if !base_url.same_origin(provider.base_url()) {
+                // Secrets entered for one host never follow the address to another.
+                if key.is_none() {
+                    key = Some(KeyChange::Clear);
+                }
+                if headers.is_none() {
+                    headers = Some(ProviderHeaders::default());
+                }
             }
             provider = provider.with_base_url(base_url);
+        }
+        if let Some(headers) = headers {
+            let sealed = self.seal_headers(&provider, &headers)?;
+            provider = provider.with_headers(sealed);
         }
         match key {
             Some(KeyChange::Set(text)) => {
@@ -294,15 +386,24 @@ impl ProviderService {
             .await
     }
 
-    /// The adapter's view of a connection owned by `actor`: the opened key and the network scope
-    /// from `ALLOW_PRIVATE_NETWORK` and the owner's `is_admin`. Fails with `SECRET_UNREADABLE`
-    /// when the stored key no longer opens.
+    /// The adapter's view of a connection owned by `actor`: the opened key and custom headers,
+    /// and the network scope from `ALLOW_PRIVATE_NETWORK` and the owner's `is_admin`. Fails with
+    /// `SECRET_UNREADABLE` when the stored key or headers no longer open.
     pub fn target(&self, actor: &Actor, provider: &Provider) -> DomainResult<ProviderTarget> {
-        let api_key = provider
-            .api_key_sealed()
-            .map(|sealed| self.cipher.open(sealed, &provider.key_context()))
-            .transpose()?;
-        Ok(provider.target(api_key, self.network.scope(actor)))
+        provider.open(&*self.cipher, self.network.scope(actor))
+    }
+
+    /// Asks the connection's server whether it has the Responses API and switches the
+    /// connection to the answer (Chat Completions when it cannot tell); `true` when it told.
+    async fn probe(&self, actor: &Actor, provider: Provider) -> DomainResult<(Provider, bool)> {
+        let target = self.target(actor, &provider)?;
+        let answer = self.gateway.has_responses(&target).await;
+        let api = if answer == Some(true) {
+            OpenAiApi::Responses
+        } else {
+            OpenAiApi::ChatCompletions
+        };
+        Ok((provider.with_api(api)?, answer.is_some()))
     }
 
     async fn load(&self, actor: &Actor, id: ProviderId) -> DomainResult<Provider> {
@@ -323,6 +424,27 @@ impl ProviderService {
             .map(|key| self.cipher.seal(key.as_bytes(), &provider.key_context()))
             .transpose()
     }
+
+    /// Seals custom headers for `provider`'s row; none means nothing stored.
+    fn seal_headers(
+        &self,
+        provider: &Provider,
+        headers: &ProviderHeaders,
+    ) -> DomainResult<Option<Vec<u8>>> {
+        if headers.is_empty() {
+            return Ok(None);
+        }
+        self.cipher
+            .seal(&headers.to_json(), &provider.headers_context())
+            .map(Some)
+    }
+}
+
+/// Whether Copilot asks the connection's server for its API: an own OpenAI-compatible server
+/// (the `custom` preset of the `openai` kind), the one kind of connection that may use either
+/// API and has no known default.
+fn detects(provider: &Provider) -> bool {
+    provider.kind() == ProviderKind::OpenAi && provider.preset() == Preset::Custom
 }
 
 /// The code of a model list Copilot does not accept.
@@ -336,7 +458,9 @@ fn not_found(id: ProviderId) -> DomainError {
 mod tests {
     use super::*;
     use crate::ports::llm_gateway::{RemoteModel, ReportedCapabilities};
+    use crate::ports::secret_cipher::SECRET_UNREADABLE;
     use crate::shared::net::NetworkScope;
+    use crate::shared::secret::Secret;
     use crate::testing::{
         FakeCipher, FixedClock, MemoryStore, ScriptedGateway, actor, admin, remote_model,
     };
@@ -350,6 +474,7 @@ mod tests {
             name: "OpenAI".to_owned(),
             base_url: None,
             api_key: Some("sk-live-TOPSECRET".to_owned()),
+            headers: Default::default(),
         };
         let update = ProviderUpdate {
             api_key: Some(KeyChange::Set("sk-live-TOPSECRET".to_owned())),
@@ -399,6 +524,7 @@ mod tests {
             name: "OpenAI".to_owned(),
             base_url: None,
             api_key: key.map(str::to_owned),
+            headers: Default::default(),
         }
     }
 
@@ -410,6 +536,7 @@ mod tests {
             name: "Ollama".to_owned(),
             base_url: Some(url.to_owned()),
             api_key: None,
+            headers: Default::default(),
         }
     }
 
@@ -458,6 +585,7 @@ mod tests {
             name: "Gateway".to_owned(),
             base_url: None,
             api_key: None,
+            headers: Default::default(),
         };
         let error = f.service.create(&actor(), input).await.unwrap_err();
         assert_eq!(error.to_string(), "Enter the base URL of this connection.");
@@ -805,6 +933,7 @@ mod tests {
             name: "Gateway".to_owned(),
             base_url: Some("https://gateway.example.com/v1".to_owned()),
             api_key: None,
+            headers: Default::default(),
         };
         let custom = f.service.create(&caller, custom).await.unwrap();
         assert_eq!(custom.api(), Some(OpenAiApi::Responses));
@@ -966,6 +1095,302 @@ mod tests {
             .unwrap();
         assert!(models.is_empty());
         let error = f.service.delete(&caller, provider.id()).await.unwrap_err();
+        assert!(matches!(error, DomainError::EntityNotFound { .. }));
+    }
+
+    fn headers(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
+        pairs
+            .iter()
+            .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+            .collect()
+    }
+
+    fn gateway(headers: BTreeMap<String, String>) -> NewProvider {
+        NewProvider {
+            kind: ProviderKind::OpenAi,
+            preset: Preset::Custom,
+            api: None,
+            name: "Gateway".to_owned(),
+            base_url: Some("https://llm.example.com/v1".to_owned()),
+            api_key: Some("sk-1".to_owned()),
+            headers,
+        }
+    }
+
+    fn access() -> BTreeMap<String, String> {
+        headers(&[
+            ("CF-Access-Client-Id", "id.access"),
+            ("CF-Access-Client-Secret", "TOPSECRET"),
+        ])
+    }
+
+    fn opened(f: &Fixture, provider: &Provider) -> Vec<(String, Secret)> {
+        let sealed = provider.headers_sealed().expect("sealed headers");
+        let secret = f.cipher.open(sealed, &provider.headers_context()).unwrap();
+        ProviderHeaders::open(&secret).unwrap()
+    }
+
+    #[test]
+    fn inputs_never_print_header_values() {
+        let new = gateway(access());
+        let update = ProviderUpdate {
+            headers: Some(access()),
+            ..ProviderUpdate::default()
+        };
+        for printed in [format!("{new:?}"), format!("{update:?}")] {
+            assert!(!printed.contains("TOPSECRET"), "{printed}");
+            assert!(printed.contains("CF-Access-Client-Secret"), "{printed}");
+        }
+    }
+
+    #[tokio::test]
+    async fn seals_custom_headers_bound_to_the_row_and_sends_them() {
+        let f = fixture(PrivateNetwork::Admins);
+        let caller = actor();
+        let provider = f.service.create(&caller, gateway(access())).await.unwrap();
+        assert_eq!(
+            opened(&f, &provider),
+            [
+                ("CF-Access-Client-Id".to_owned(), Secret::new("id.access")),
+                (
+                    "CF-Access-Client-Secret".to_owned(),
+                    Secret::new("TOPSECRET")
+                ),
+            ]
+        );
+        assert!(
+            f.cipher
+                .open(provider.headers_sealed().unwrap(), &provider.key_context())
+                .is_err(),
+            "sealed for the headers column only"
+        );
+        assert_eq!(
+            f.service.header_names(&provider),
+            ["CF-Access-Client-Id", "CF-Access-Client-Secret"]
+        );
+        let details = f.service.get(&caller, provider.id()).await.unwrap();
+        assert_eq!(details.headers, KeyState::Set);
+
+        f.gateway.push_models(vec![remote_model("a")]);
+        f.service.refresh(&caller, provider.id()).await.unwrap();
+        let targets = f.gateway.targets();
+        let target = targets.last().expect("a model list");
+        assert_eq!(target.headers.len(), 2, "the model list carries them");
+        assert_eq!(target.headers[1].1, Secret::new("TOPSECRET"));
+        assert_eq!(target.api_key, Some(Secret::new("sk-1")));
+    }
+
+    #[tokio::test]
+    async fn refuses_the_adapters_own_headers() {
+        let f = fixture(PrivateNetwork::Admins);
+        for name in ["Authorization", "x-api-key", "Content-Type", "HOST"] {
+            let error = f
+                .service
+                .create(&actor(), gateway(headers(&[(name, "x")])))
+                .await
+                .unwrap_err();
+            assert_eq!(
+                error.to_string(),
+                format!("The {name} header is set by Copilot.")
+            );
+            assert_eq!(validation_field(&error), Some("headers"));
+        }
+        assert!(f.gateway.probe_targets().is_empty(), "nothing is sent");
+    }
+
+    #[tokio::test]
+    async fn replaces_keeps_and_removes_the_headers() {
+        let f = fixture(PrivateNetwork::Admins);
+        let caller = actor();
+        let provider = f.service.create(&caller, gateway(access())).await.unwrap();
+
+        let renamed = ProviderUpdate {
+            name: Some("Work".to_owned()),
+            ..ProviderUpdate::default()
+        };
+        let kept = f
+            .service
+            .update(&caller, provider.id(), renamed)
+            .await
+            .unwrap();
+        assert_eq!(opened(&f, &kept).len(), 2, "an absent map keeps them");
+
+        let replaced = ProviderUpdate {
+            headers: Some(headers(&[("X-Team", "core")])),
+            ..ProviderUpdate::default()
+        };
+        let replaced = f
+            .service
+            .update(&caller, provider.id(), replaced)
+            .await
+            .unwrap();
+        assert_eq!(
+            opened(&f, &replaced),
+            [("X-Team".to_owned(), Secret::new("core"))]
+        );
+
+        let invalid = ProviderUpdate {
+            headers: Some(headers(&[("anthropic-version", "1")])),
+            ..ProviderUpdate::default()
+        };
+        let error = f
+            .service
+            .update(&caller, provider.id(), invalid)
+            .await
+            .unwrap_err();
+        assert_eq!(validation_field(&error), Some("headers"));
+
+        let removed = ProviderUpdate {
+            headers: Some(BTreeMap::new()),
+            ..ProviderUpdate::default()
+        };
+        let removed = f
+            .service
+            .update(&caller, provider.id(), removed)
+            .await
+            .unwrap();
+        assert_eq!(removed.headers_sealed(), None, "an empty map removes them");
+        assert!(removed.has_key(), "the key stays");
+    }
+
+    #[tokio::test]
+    async fn clears_the_headers_when_the_origin_changes_unless_new_ones_come() {
+        let f = fixture(PrivateNetwork::Admins);
+        let caller = actor();
+        let provider = f.service.create(&caller, gateway(access())).await.unwrap();
+
+        let path = ProviderUpdate {
+            base_url: Some("https://llm.example.com/v2".to_owned()),
+            ..ProviderUpdate::default()
+        };
+        let moved = f
+            .service
+            .update(&caller, provider.id(), path)
+            .await
+            .unwrap();
+        assert!(moved.headers_sealed().is_some(), "a path change keeps them");
+
+        let with_new = ProviderUpdate {
+            base_url: Some("https://other.example.com/v1".to_owned()),
+            headers: Some(headers(&[("X-Team", "core")])),
+            ..ProviderUpdate::default()
+        };
+        let moved = f
+            .service
+            .update(&caller, provider.id(), with_new)
+            .await
+            .unwrap();
+        assert_eq!(
+            opened(&f, &moved),
+            [("X-Team".to_owned(), Secret::new("core"))]
+        );
+        assert!(!moved.has_key(), "the key went");
+
+        let elsewhere = ProviderUpdate {
+            base_url: Some("https://third.example.com/v1".to_owned()),
+            ..ProviderUpdate::default()
+        };
+        let moved = f
+            .service
+            .update(&caller, provider.id(), elsewhere)
+            .await
+            .unwrap();
+        assert_eq!(moved.headers_sealed(), None, "a new origin clears them");
+    }
+
+    #[tokio::test]
+    async fn reports_headers_that_no_longer_open() {
+        let f = fixture(PrivateNetwork::Admins);
+        let caller = actor();
+        let provider = f.service.create(&caller, gateway(access())).await.unwrap();
+        f.cipher.rotate();
+        let details = f.service.get(&caller, provider.id()).await.unwrap();
+        assert_eq!(details.headers, KeyState::Unreadable);
+        assert!(f.service.header_names(&provider).is_empty());
+        let error = f.service.refresh(&caller, provider.id()).await.unwrap_err();
+        assert_eq!(error.code(), SECRET_UNREADABLE);
+    }
+
+    #[tokio::test]
+    async fn detects_the_api_of_an_own_server_when_none_is_given() {
+        let f = fixture(PrivateNetwork::Admins);
+        let caller = actor();
+        f.gateway.push_probe(Some(true));
+        let responses = f.service.create(&caller, gateway(access())).await.unwrap();
+        assert_eq!(responses.api(), Some(OpenAiApi::Responses));
+        let probes = f.gateway.probe_targets();
+        assert_eq!(probes.len(), 1);
+        assert_eq!(probes[0].api_key, Some(Secret::new("sk-1")));
+        assert_eq!(probes[0].headers.len(), 2, "the probe carries the headers");
+        assert_eq!(probes[0].base_url.as_str(), "https://llm.example.com/v1");
+
+        f.gateway.push_probe(Some(false));
+        let chat = f.service.create(&caller, gateway(access())).await.unwrap();
+        assert_eq!(chat.api(), Some(OpenAiApi::ChatCompletions));
+
+        // Unreachable, rejected credentials, a server error: never fails the creation.
+        f.gateway.push_probe(None);
+        let unknown = f.service.create(&caller, gateway(access())).await.unwrap();
+        assert_eq!(unknown.api(), Some(OpenAiApi::ChatCompletions));
+        assert_eq!(f.service.list(&caller).await.unwrap().len(), 3);
+    }
+
+    #[tokio::test]
+    async fn asks_no_server_when_the_api_is_known() {
+        let f = fixture(PrivateNetwork::Admins);
+        let caller = actor();
+        let mut chosen = gateway(BTreeMap::new());
+        chosen.api = Some(OpenAiApi::ChatCompletions);
+        f.gateway.push_probe(Some(true));
+        let chosen = f.service.create(&caller, chosen).await.unwrap();
+        assert_eq!(chosen.api(), Some(OpenAiApi::ChatCompletions), "as given");
+        let hosted = f
+            .service
+            .create(&caller, openai(Some("sk-1")))
+            .await
+            .unwrap();
+        assert_eq!(
+            hosted.api(),
+            Some(OpenAiApi::Responses),
+            "the preset default"
+        );
+        let mut claude = gateway(BTreeMap::new());
+        claude.kind = ProviderKind::Anthropic;
+        let claude = f.service.create(&caller, claude).await.unwrap();
+        assert_eq!(claude.api(), None);
+        assert!(f.gateway.probe_targets().is_empty());
+    }
+
+    #[tokio::test]
+    async fn detects_the_api_again_and_stores_it() {
+        let f = fixture(PrivateNetwork::Admins);
+        let caller = actor();
+        let provider = f.service.create(&caller, gateway(access())).await.unwrap();
+        assert_eq!(provider.api(), Some(OpenAiApi::ChatCompletions));
+
+        f.gateway.push_probe(Some(true));
+        let found = f.service.detect(&caller, provider.id()).await.unwrap();
+        assert!(found.detected);
+        assert_eq!(found.provider.api(), Some(OpenAiApi::Responses));
+        let details = f.service.get(&caller, provider.id()).await.unwrap();
+        assert_eq!(details.provider.api(), Some(OpenAiApi::Responses), "stored");
+
+        f.gateway.push_probe(None);
+        let unknown = f.service.detect(&caller, provider.id()).await.unwrap();
+        assert!(!unknown.detected);
+        assert_eq!(unknown.provider.api(), Some(OpenAiApi::ChatCompletions));
+
+        let hosted = f
+            .service
+            .create(&caller, openai(Some("sk-1")))
+            .await
+            .unwrap();
+        let error = f.service.detect(&caller, hosted.id()).await.unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "Copilot detects the API of your own OpenAI-compatible servers only."
+        );
+        let error = f.service.detect(&actor(), provider.id()).await.unwrap_err();
         assert!(matches!(error, DomainError::EntityNotFound { .. }));
     }
 }

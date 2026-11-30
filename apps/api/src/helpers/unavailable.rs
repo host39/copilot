@@ -45,6 +45,10 @@ impl LlmGateway for Unavailable {
     ) -> DomainResult<BoxStream<'static, DomainResult<LlmEvent>>> {
         Err(providers())
     }
+
+    async fn has_responses(&self, _target: &ProviderTarget) -> Option<bool> {
+        None
+    }
 }
 
 #[async_trait]

@@ -1,6 +1,7 @@
-//! `/providers`: model provider connections. API keys go in and never come out; responses say
-//! whether one is stored.
+//! `/providers`: model provider connections. API keys and custom header values go in and never
+//! come out; responses say whether they are stored, and name the headers.
 
+use std::collections::BTreeMap;
 use std::fmt;
 
 use chrono::{DateTime, Utc};
@@ -64,6 +65,11 @@ pub struct ProviderResponse {
     /// Lists report `set` or `missing` without opening the key; `GET /providers/{id}` reports
     /// `unreadable` when it was sealed with another `SECRET_KEY`.
     pub key: KeyState,
+    /// The names of the custom headers sent with every request; their values never come out.
+    /// Empty when there are none or they no longer open.
+    pub header_names: Vec<String>,
+    /// Whether custom headers are stored, like `key`.
+    pub headers: KeyState,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -96,8 +102,10 @@ pub struct ProviderDetailsResponse {
 pub struct CreateProviderRequest {
     pub kind: ProviderKind,
     pub preset: Preset,
-    /// `openai` connections only. Default: `responses` for the `openai` preset,
-    /// `chat_completions` for the others; `responses` fits the `openai` and `custom` presets.
+    /// `openai` connections only. Default: `responses` for the `openai` preset; for the `custom`
+    /// preset, what the server has (`POST {base}/responses` with an empty body is asked first:
+    /// `responses` when it validates the body, else `chat_completions`); `chat_completions` for
+    /// the others. `responses` fits the `openai` and `custom` presets.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub api: Option<ProviderApi>,
     pub name: String,
@@ -108,6 +116,12 @@ pub struct CreateProviderRequest {
     /// Sealed at rest and never returned. Blank or absent means no key.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub api_key: Option<String>,
+    /// Custom headers sent with every request, sealed at rest; only their names come back. The
+    /// headers Copilot sets itself (`Authorization`, `x-api-key`, `x-goog-api-key`,
+    /// `anthropic-version`, `Content-Type`, `Accept`, `Host`, and the like) are refused. Absent
+    /// or `{}` means none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub headers: Option<BTreeMap<String, String>>,
 }
 
 impl fmt::Debug for CreateProviderRequest {
@@ -120,12 +134,20 @@ impl fmt::Debug for CreateProviderRequest {
             .field("name", &self.name)
             .field("base_url", &self.base_url)
             .field("api_key", &redacted(self.api_key.as_ref()))
+            .field(
+                "headers",
+                &self
+                    .headers
+                    .as_ref()
+                    .map(|headers| headers.keys().collect::<Vec<_>>()),
+            )
             .finish()
     }
 }
 
 /// `PATCH /providers/{id}`: only the given fields change. A base URL with another origin
-/// (scheme, host, or port) clears the stored key unless `apiKey` comes with it.
+/// (scheme, host, or port) clears the stored key and custom headers unless `apiKey` or
+/// `headers` comes with it.
 #[derive(Clone, Default, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, optional_fields))]
 #[serde(rename_all = "camelCase")]
@@ -141,6 +163,10 @@ pub struct UpdateProviderRequest {
     /// A new key; an empty string clears the stored one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub api_key: Option<String>,
+    /// Replaces every custom header (values are never shown, so the client sends them all);
+    /// `{}` removes them, and an absent field keeps them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub headers: Option<BTreeMap<String, String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub enabled: Option<bool>,
 }
@@ -153,9 +179,29 @@ impl fmt::Debug for UpdateProviderRequest {
             .field("api", &self.api)
             .field("base_url", &self.base_url)
             .field("api_key", &redacted(self.api_key.as_ref()))
+            .field(
+                "headers",
+                &self
+                    .headers
+                    .as_ref()
+                    .map(|headers| headers.keys().collect::<Vec<_>>()),
+            )
             .field("enabled", &self.enabled)
             .finish()
     }
+}
+
+/// `POST /providers/{id}/detect-api`: the connection on the API its server was found to have.
+/// Only `openai` connections of the `custom` preset are asked.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "camelCase")]
+pub struct DetectApiResponse {
+    #[serde(flatten)]
+    pub provider: ProviderResponse,
+    /// `false` when the server's answer did not tell (unreachable, credentials rejected, an
+    /// error): the connection then uses `chat_completions`.
+    pub detected: bool,
 }
 
 /// `POST /providers/{id}/refresh`: what listing the provider's models changed. A refresh never
@@ -191,6 +237,8 @@ mod tests {
             base_url: "https://openrouter.ai/api/v1".to_owned(),
             enabled: true,
             key: KeyState::Set,
+            header_names: vec!["CF-Access-Client-Id".to_owned()],
+            headers: KeyState::Set,
             created_at: at,
             updated_at: at,
         }
@@ -217,6 +265,8 @@ mod tests {
                 "baseUrl": "https://openrouter.ai/api/v1",
                 "enabled": true,
                 "key": "set",
+                "headerNames": ["CF-Access-Client-Id"],
+                "headers": "set",
                 "createdAt": "2026-11-26T12:00:00Z",
                 "updatedAt": "2026-11-26T12:00:00Z",
                 "usage": { "chats": 3, "projects": 1, "schedules": 0 },
@@ -241,6 +291,25 @@ mod tests {
         assert_eq!(request.api, None);
         assert_eq!(request.base_url, None);
         assert_eq!(request.api_key.as_deref(), Some("sk-ant-secret"));
+        assert_eq!(request.headers, None);
+    }
+
+    #[test]
+    fn patch_headers_keep_replace_or_clear() {
+        let keep: UpdateProviderRequest =
+            serde_json::from_value(serde_json::json!({ "name": "Gateway" })).expect("valid body");
+        assert_eq!(keep.headers, None);
+        let clear: UpdateProviderRequest =
+            serde_json::from_value(serde_json::json!({ "headers": {} })).expect("valid body");
+        assert_eq!(clear.headers, Some(BTreeMap::new()));
+        let replace: UpdateProviderRequest = serde_json::from_value(serde_json::json!({
+            "headers": { "CF-Access-Client-Id": "id" },
+        }))
+        .expect("valid body");
+        assert_eq!(
+            replace.headers.expect("headers")["CF-Access-Client-Id"],
+            "id"
+        );
     }
 
     #[test]
@@ -278,14 +347,24 @@ mod tests {
             name: "OpenAI".to_owned(),
             base_url: None,
             api_key: Some("sk-secret".to_owned()),
+            headers: Some(BTreeMap::from([(
+                "X-Access".to_owned(),
+                "header-secret".to_owned(),
+            )])),
         };
         let update = UpdateProviderRequest {
             api_key: Some("sk-secret".to_owned()),
+            headers: Some(BTreeMap::from([(
+                "X-Access".to_owned(),
+                "header-secret".to_owned(),
+            )])),
             ..UpdateProviderRequest::default()
         };
         let printed = format!("{create:?} {update:?}");
         assert!(!printed.contains("sk-secret"), "{printed}");
+        assert!(!printed.contains("header-secret"), "{printed}");
         assert!(printed.contains("***"), "{printed}");
+        assert!(printed.contains("X-Access"), "{printed}");
     }
 
     #[test]

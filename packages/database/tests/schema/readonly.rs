@@ -91,6 +91,7 @@ async fn reads_registered_columns_only_and_nothing_in_auth(pool: DbPool) {
             "SELECT * FROM later",
             "SELECT api_key_sealed FROM providers",
             "SELECT base_url FROM providers",
+            "SELECT headers_sealed FROM providers",
             "SELECT headers_sealed FROM tool_servers",
             "SELECT url FROM tool_servers",
             "SELECT tools_cached FROM tool_servers",

@@ -1,5 +1,5 @@
 import Button from "@web/components/Button/Button";
-import type { HeaderRow } from "@web/routes/settings/tool-server/forms";
+import type { HeaderRow } from "@web/routes/settings/headers";
 import { useId, useState } from "react";
 import { LuEye, LuEyeOff, LuPlus, LuTrash2 } from "react-icons/lu";
 

@@ -31,6 +31,7 @@ fn provider(server: &MockServer, preset: Preset, key: Option<&str>) -> ProviderT
         base_url: BaseUrl::parse(&format!("{}/v1", server.uri()), NetworkScope::Private)
             .expect("a loopback URL"),
         api_key: key.map(Secret::new),
+        headers: Vec::new(),
         network: NetworkScope::Private,
     }
 }
