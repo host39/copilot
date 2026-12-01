@@ -16,7 +16,8 @@
 #      proxy (`/litellm`) with default tags sends them as `x-litellm-tags` (the fake's `tags`
 #      keyword echoes them), a chat's own tags replace them (`[]` sends none), a custom
 #      `x-litellm-tags` header is refused, and each answer keeps its details (requested and
-#      served model, tags, timings, cost, LiteLLM's routing headers, cached tokens);
+#      served model, tags, timings, the streamed cost it asked for, LiteLLM's routing headers,
+#      cached tokens);
 #   3. add the fake MCP server as a tool server, Test it, ask for `tool echo {...}`, approve the
 #      call, and check the result and "Tool said: ..."; then the same over stdio, with
 #      `mockllm --stdio` as a stdio tool server that the API starts for the Test and the run;
@@ -359,7 +360,9 @@ expect 502 "refresh without the custom headers"
 pass "custom headers: without them Cloudflare Access refuses the connection"
 
 # A LiteLLM proxy: the connection's default tags go out as `x-litellm-tags` on every answer, a
-# chat's own tags replace them, and each answer keeps how it was served.
+# chat's own tags replace them, and each answer keeps how it was served. The streamed answer's
+# cost (the body's, not the header's 0.0001) comes only because Copilot asks an own server for it
+# (`x-litellm-include-cost-in-streaming-usage: true`).
 request POST /providers \
   "{\"kind\":\"openai\",\"preset\":\"custom\",\"name\":\"Fake LiteLLM\",\"baseUrl\":\"$FAKE/litellm/v1\",\"apiKey\":\"$FAKE_KEY\",\"api\":\"chat_completions\",\"tags\":[\"team:smoke\",\"restricted\",\"team:smoke\"]}"
 expect 201 "add the LiteLLM connection with default tags"

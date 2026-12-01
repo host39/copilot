@@ -4,6 +4,7 @@ import { HeaderRows } from "@web/components/Settings/HeaderRows";
 import { text } from "@web/forms";
 import type { HeaderRow } from "@web/routes/settings/headers";
 import { CHOICES, type Choice, HEADERS_HINT, hosted } from "@web/routes/settings/providers/presets";
+import type { ReactNode } from "react";
 
 type ProviderFieldsProps = {
   /** The chosen preset, or a hosted provider's own-server variant (`Choice.own`). */
@@ -17,6 +18,8 @@ type ProviderFieldsProps = {
   askName?: boolean;
   /** The address of a connection being fixed (the first-run setup's Back). */
   baseUrl?: string;
+  /** An own server's LiteLLM tags field, after the custom headers (Settings' add form). */
+  tags?: ReactNode;
 };
 
 function addressHint(pick: Choice): string {
@@ -43,6 +46,7 @@ export function ProviderFields({
   errors,
   askName = true,
   baseUrl,
+  tags,
 }: ProviderFieldsProps) {
   const base = hosted(pick);
   const own = base.own !== undefined && base.own.id === pick.id;
@@ -123,16 +127,21 @@ export function ProviderFields({
         />
       ) : null}
       <HeaderRows rows={rows} onChange={onRows} error={errors.headers} hint={HEADERS_HINT} />
+      {pick.preset === "custom" ? tags : null}
     </>
   );
 }
 
-/** The add-provider fields of a submitted form and the header rows, as `providerSchema` input. */
-export function providerValues(data: FormData, rows: HeaderRow[]) {
+/**
+ * The add-provider fields of a submitted form, the header rows, and the LiteLLM tags, as
+ * `providerSchema` input.
+ */
+export function providerValues(data: FormData, rows: HeaderRow[], tags: string[] = []) {
   return {
     name: text(data, "name"),
     baseUrl: text(data, "baseUrl"),
     apiKey: text(data, "apiKey"),
     rows,
+    tags,
   };
 }

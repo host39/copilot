@@ -23,10 +23,11 @@
 //! - Add the connection's custom headers to every request (`http::send` does; the Responses API
 //!   probe calls `http::custom`), marked sensitive, and never one whose name the adapter sets
 //!   itself (`copilot_core::ProviderHeaders::reserved`).
-//! - Add the turn's LiteLLM tags to every answer request (`served::tag`, `x-litellm-tags`), and
-//!   report how an answer was served (`LlmEvent::Served`): the allow-listed LiteLLM response
-//!   headers first (`served::headers`, never any other header), then the model the body names
-//!   and its `usage.cost`. Send answer requests with `served::send`, so a refused one still
+//! - Add the turn's LiteLLM tags to every answer request, and to an own server's the request for
+//!   the streamed cost (`served::prepare`: `x-litellm-tags`,
+//!   `x-litellm-include-cost-in-streaming-usage`), and report how an answer was served
+//!   (`LlmEvent::Served`): the allow-listed LiteLLM response headers first (`served::headers`,
+//!   never any other header), then the model the body names and its `usage.cost`. Send answer requests with `served::send`, so a refused one still
 //!   reports those headers before its error. Copilot never estimates a cost.
 //! - Cap the size of each SSE event (`copilot_core::cap_events`) and of each whole body
 //!   (`copilot_core::read_capped`); `sse-stream` does not bound an event in progress.

@@ -48,6 +48,7 @@ function message(role: ViewMessage["role"], parts: MessagePartDto[]): ViewMessag
     status: "complete",
     finishReason: "stop",
     usage: null,
+    details: null,
     error: null,
     parts,
   };

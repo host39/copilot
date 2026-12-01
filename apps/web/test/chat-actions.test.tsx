@@ -197,6 +197,7 @@ describe("edits", () => {
       status: "complete",
       finishReason: null,
       usage: null,
+      details: null,
       error: null,
       parts: [
         { type: "text", text: "Hi" },

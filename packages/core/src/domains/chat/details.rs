@@ -69,8 +69,9 @@ impl Routing {
 /// `message.model`), the cost when the provider charged one (`usage.cost` in the body, LiteLLM's
 /// `x-litellm-response-cost` header), and LiteLLM's routing headers. A LiteLLM proxy may leave the
 /// cost header out of a streamed answer; it puts `usage.cost` in the stream's usage only with its
-/// `include_cost_in_streaming_usage` setting (`litellm_settings`), and Copilot never estimates
-/// a cost it was not told.
+/// `include_cost_in_streaming_usage` setting (`litellm_settings`) or when the request sends
+/// `x-litellm-include-cost-in-streaming-usage: true` (the adapters do for own servers), and
+/// Copilot never estimates a cost it was not told.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Served {
     pub model: Option<String>,
@@ -97,7 +98,7 @@ pub struct AnswerDetails {
     /// From sending the request to the end of the answer (or its failure).
     pub total_ms: Option<u32>,
     /// What the provider said the call cost. Copilot never estimates one, so a streamed answer
-    /// from a LiteLLM proxy without `include_cost_in_streaming_usage` may have none.
+    /// from a LiteLLM proxy that ignores the request for it may have none.
     pub cost: Option<f64>,
     pub routing: Routing,
 }

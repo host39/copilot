@@ -9,8 +9,10 @@
 //!   ([`HEADER_COST`]), `x-litellm-version`, and the request's `x-litellm-tags` echoed back.
 //! - **Body.** The model it names is the upstream's ([`served`]: `upstream/<requested>`), and
 //!   its usage reports cached tokens (half the prompt, rounded up) and, on the OpenAI-compatible
-//!   formats, a `cost` ([`cost`]) that differs from the header's. Chat Completions streams always
-//!   end with usage, as with LiteLLM's `always_include_stream_usage`.
+//!   formats, a `cost` ([`cost`]) that differs from the header's. A whole answer always carries
+//!   the cost; a streamed one only when the request sends [`STREAM_COST`]`: true`, as a proxy
+//!   without `include_cost_in_streaming_usage` in its settings answers. Chat Completions streams
+//!   always end with usage, as with LiteLLM's `always_include_stream_usage`.
 
 use std::time::Instant;
 
@@ -27,6 +29,9 @@ use crate::reply::TAGS_HEADER;
 
 /// The cost the response header reports; a body with usage reports [`cost`] instead.
 pub const HEADER_COST: &str = "0.0001";
+/// The request header that asks for `usage.cost` in a streamed answer (LiteLLM's
+/// `x-litellm-include-cost-in-streaming-usage`, which takes only `true`).
+pub const STREAM_COST: &str = "x-litellm-include-cost-in-streaming-usage";
 /// The deployment every answer names.
 pub const MODEL_ID: &str = "mockllm-deployment-1";
 /// The upstream API base every answer names.
@@ -66,6 +71,11 @@ pub async fn proxy(request: Request, next: Next) -> Response {
         _ => bytes,
     };
     let tags = parts.headers.get(TAGS_HEADER).cloned();
+    let stream_cost = parts
+        .headers
+        .get(STREAM_COST)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|value| value.trim().eq_ignore_ascii_case("true"));
     let response = next
         .run(Request::from_parts(parts, Body::from(bytes)))
         .await;
@@ -104,7 +114,7 @@ pub async fn proxy(request: Request, next: Next) -> Response {
     tracing::info!(model = %requested, "mockllm.litellm.proxied");
     let served = served(&requested);
     let body = if is_stream(&parts.headers) {
-        events(body, served)
+        events(body, served, stream_cost)
     } else {
         parts.headers.remove(header::CONTENT_LENGTH);
         match to_bytes(body, BODY_MAX_BYTES).await {
@@ -126,25 +136,28 @@ fn is_stream(headers: &HeaderMap) -> bool {
 fn rewrite_document(bytes: &[u8], served: &str) -> Vec<u8> {
     match serde_json::from_slice::<Value>(bytes) {
         Ok(mut value) => {
-            rewrite(&mut value, served);
+            rewrite(&mut value, served, true);
             value.to_string().into_bytes()
         }
         Err(_) => bytes.to_vec(),
     }
 }
 
-/// An event stream, rewritten event by event as it streams.
-fn events(body: Body, served: String) -> Body {
+/// An event stream, rewritten event by event as it streams; its usage reports the cost when
+/// `cost` says the request asked for it.
+fn events(body: Body, served: String, cost: bool) -> Body {
     struct State {
         inner: axum::body::BodyDataStream,
         buffer: Vec<u8>,
         served: String,
+        cost: bool,
         done: bool,
     }
     let state = State {
         inner: body.into_data_stream(),
         buffer: Vec::new(),
         served,
+        cost,
         done: false,
     };
     let rewritten = stream::unfold(state, |mut state| async move {
@@ -152,7 +165,7 @@ fn events(body: Body, served: String) -> Body {
             if let Some(end) = state.buffer.windows(2).position(|pair| pair == b"\n\n") {
                 let block: Vec<u8> = state.buffer.drain(..end + 2).collect();
                 let text = String::from_utf8_lossy(&block);
-                let out = rewrite_event(&text, &state.served);
+                let out = rewrite_event(&text, &state.served, state.cost);
                 return Some((Ok::<_, axum::Error>(Bytes::from(out)), state));
             }
             if state.done {
@@ -176,7 +189,7 @@ fn events(body: Body, served: String) -> Body {
 }
 
 /// One SSE event (its lines and the blank line after them) with its JSON data rewritten.
-fn rewrite_event(event: &str, served: &str) -> String {
+fn rewrite_event(event: &str, served: &str, cost: bool) -> String {
     let mut out = String::with_capacity(event.len());
     for line in event.split_inclusive('\n') {
         let content = line.trim_end_matches('\n');
@@ -185,7 +198,7 @@ fn rewrite_event(event: &str, served: &str) -> String {
             .or_else(|| content.strip_prefix("data:"));
         match data.and_then(|data| serde_json::from_str::<Value>(data).ok()) {
             Some(mut value) => {
-                rewrite(&mut value, served);
+                rewrite(&mut value, served, cost);
                 out.push_str("data: ");
                 out.push_str(&value.to_string());
                 out.push('\n');
@@ -196,35 +209,39 @@ fn rewrite_event(event: &str, served: &str) -> String {
     out
 }
 
-/// Names the served model and fills in cached tokens and the cost, in a Chat Completions chunk
-/// or answer, a Responses event or response, or an Anthropic event or message.
-fn rewrite(value: &mut Value, served: &str) {
+/// Names the served model and fills in cached tokens and, when `priced`, the cost, in a Chat
+/// Completions chunk or answer, a Responses event or response, or an Anthropic event or message.
+fn rewrite(value: &mut Value, served: &str, priced: bool) {
     if value.get("model").is_some_and(Value::is_string) {
         value["model"] = Value::String(served.to_owned());
     }
     for nested in ["response", "message"] {
         if let Some(inner) = value.get_mut(nested).filter(|inner| inner.is_object()) {
-            rewrite(inner, served);
+            rewrite(inner, served, priced);
         }
     }
     if let Some(usage) = value.get_mut("usage").filter(|usage| usage.is_object()) {
-        usage_with_cache_and_cost(usage);
+        usage_with_cache_and_cost(usage, priced);
     }
 }
 
-fn usage_with_cache_and_cost(usage: &mut Value) {
+fn usage_with_cache_and_cost(usage: &mut Value, priced: bool) {
     let count = |usage: &Value, name: &str| usage.get(name).and_then(Value::as_u64);
     if let (Some(prompt), Some(output)) = (
         count(usage, "prompt_tokens"),
         count(usage, "completion_tokens"),
     ) {
         usage["prompt_tokens_details"] = json!({ "cached_tokens": prompt.div_ceil(2) });
-        usage["cost"] = json!(cost(prompt, output));
+        if priced {
+            usage["cost"] = json!(cost(prompt, output));
+        }
     } else if usage.get("input_tokens_details").is_some() {
         let prompt = count(usage, "input_tokens").unwrap_or(0);
         let output = count(usage, "output_tokens").unwrap_or(0);
         usage["input_tokens_details"]["cached_tokens"] = json!(prompt.div_ceil(2));
-        usage["cost"] = json!(cost(prompt, output));
+        if priced {
+            usage["cost"] = json!(cost(prompt, output));
+        }
     } else if usage.get("cache_read_input_tokens").is_some() {
         // Anthropic counts cached tokens apart from `input_tokens`, which stay uncached.
         let uncached = count(usage, "input_tokens").unwrap_or(0);
@@ -243,16 +260,23 @@ mod tests {
             "choices": [],
             "usage": { "prompt_tokens": 10, "completion_tokens": 5 },
         });
-        rewrite(&mut chunk, "upstream/fake-chat");
+        let mut unpriced = chunk.clone();
+        rewrite(&mut chunk, "upstream/fake-chat", true);
         assert_eq!(chunk["model"], "upstream/fake-chat");
         assert_eq!(chunk["usage"]["prompt_tokens_details"]["cached_tokens"], 5);
         assert_eq!(chunk["usage"]["cost"], json!(cost(10, 5)));
+        rewrite(&mut unpriced, "upstream/fake-chat", false);
+        assert_eq!(
+            unpriced["usage"]["prompt_tokens_details"]["cached_tokens"],
+            5
+        );
+        assert_eq!(unpriced["usage"].get("cost"), None);
 
         let mut completed = json!({ "type": "response.completed", "response": {
             "model": "fake-chat",
             "usage": { "input_tokens": 8, "input_tokens_details": { "cached_tokens": 0 }, "output_tokens": 2 },
         } });
-        rewrite(&mut completed, "upstream/fake-chat");
+        rewrite(&mut completed, "upstream/fake-chat", true);
         assert_eq!(completed["response"]["model"], "upstream/fake-chat");
         assert_eq!(
             completed["response"]["usage"]["input_tokens_details"]["cached_tokens"],
@@ -264,16 +288,19 @@ mod tests {
             "model": "fake-chat",
             "usage": { "input_tokens": 6, "cache_read_input_tokens": 0, "output_tokens": 1 },
         } });
-        rewrite(&mut start, "upstream/fake-chat");
+        rewrite(&mut start, "upstream/fake-chat", true);
         assert_eq!(start["message"]["model"], "upstream/fake-chat");
         assert_eq!(start["message"]["usage"]["cache_read_input_tokens"], 6);
     }
 
     #[test]
     fn keeps_events_that_are_not_json() {
-        assert_eq!(rewrite_event("data: [DONE]\n\n", "x"), "data: [DONE]\n\n");
         assert_eq!(
-            rewrite_event("event: ping\ndata: {\"model\":\"m\"}\n\n", "x"),
+            rewrite_event("data: [DONE]\n\n", "x", true),
+            "data: [DONE]\n\n"
+        );
+        assert_eq!(
+            rewrite_event("event: ping\ndata: {\"model\":\"m\"}\n\n", "x", false),
             "event: ping\ndata: {\"model\":\"x\"}\n\n"
         );
     }

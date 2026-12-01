@@ -86,6 +86,7 @@ export function draftMessage(text: string, files: Attached[]): ViewMessage {
     status: "complete",
     finishReason: null,
     usage: null,
+    details: null,
     error: null,
     parts: [
       ...(text ? [{ type: "text" as const, text }] : []),

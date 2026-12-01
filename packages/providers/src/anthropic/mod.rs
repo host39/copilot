@@ -52,7 +52,7 @@ pub(crate) async fn stream(
         .post(endpoint(provider.base_url.as_str(), "messages"))
         .header(ACCEPT, HeaderValue::from_static("text/event-stream"))
         .json(&body);
-    let http = served::tag(target, headers(provider, http)?)?;
+    let http = served::prepare(target, headers(provider, http)?)?;
     let response = match served::send(provider, http).await? {
         Ok(response) => response,
         Err(refused) => return Ok(refused),

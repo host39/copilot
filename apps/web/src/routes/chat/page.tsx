@@ -18,6 +18,7 @@ import { Composer, type Picked, type Upload } from "@web/components/Chat/Compose
 import { draftKey } from "@web/components/Chat/drafts";
 import { type ListActions, MessageList } from "@web/components/Chat/MessageList";
 import { lastAnswer, messageText, VOICE_MESSAGE } from "@web/components/Chat/messages";
+import { RequestSettings } from "@web/components/Chat/RequestSettings";
 import { ToolsMenu } from "@web/components/Chat/ToolsMenu";
 import { TOOLS_OFF_NOTE, toolsWarning } from "@web/components/Chat/tools";
 import { chatTitle } from "@web/components/Chats/ChatRow";
@@ -25,6 +26,7 @@ import { FormAlert } from "@web/components/Form/FormAlert";
 import { PageTitle } from "@web/components/Layout/PageTitle";
 import { MenuButton, useOwnHeader } from "@web/components/Layout/Shell";
 import { ModelPicker } from "@web/components/ModelPicker/ModelPicker";
+import { popoverOpen } from "@web/components/Popover/anchored";
 import { QueryState } from "@web/components/Settings/QueryState";
 import { useShortcuts } from "@web/hooks/useShortcuts";
 import { useSpeaker } from "@web/hooks/useSpeaker";
@@ -200,8 +202,9 @@ function JumpButton({ shown, onClick }: { shown: boolean; onClick: () => void })
 const COPIED_MS = 2_000;
 
 /**
- * The chat's shortcuts: Esc stops the answer being written (unless a dialog or a menu takes the
- * key), and Ctrl/Cmd+Shift+C copies the last answer's text, which `copied` confirms for a moment.
+ * The chat's shortcuts: Esc stops the answer being written (unless a dialog, a menu, or a
+ * pop-over takes the key), and Ctrl/Cmd+Shift+C copies the last answer's text, which `copied`
+ * confirms for a moment.
  */
 function useChatKeys(running: boolean, stop: () => void, shown: ViewMessage[]) {
   const [copied, setCopied] = useState(false);
@@ -212,7 +215,8 @@ function useChatKeys(running: boolean, stop: () => void, shown: ViewMessage[]) {
   }, [copied]);
   useShortcuts({
     stop: () => {
-      if (!running) return false;
+      // An open pop-over (an answer's details, the request settings) closes on Escape instead.
+      if (!running || popoverOpen()) return false;
       stop();
     },
     copy: () => {
@@ -378,6 +382,7 @@ function Footer({
   send,
   stop,
   tools,
+  settings,
   picker,
   toolsOff,
   changeError,
@@ -397,6 +402,8 @@ function Footer({
   send: (text: string, files: Picked[]) => Promise<boolean>;
   stop: () => void;
   tools: ReactNode;
+  /** The request settings (LiteLLM tags), after the tools. */
+  settings: ReactNode;
   /** The model picker, beside Send. */
   picker: ReactNode;
   /** Tools are on but the model cannot call them. */
@@ -431,6 +438,7 @@ function Footer({
         upload={upload}
         discard={(fileId) => void deleteFile(fileId).catch(() => undefined)}
         tools={tools}
+        settings={settings}
         model={picker}
         meter={meterText(meter)}
         placeholder="Reply"
@@ -556,6 +564,13 @@ function ChatView({ chatId }: { chatId: string }) {
               servers={servers.data}
               model={model}
               onError={setChangeError}
+            />
+          }
+          settings={
+            <RequestSettings
+              tags={data.tags}
+              providerId={model?.providerId}
+              onChange={(tags) => change(data, { tags })}
             />
           }
           toolsOff={toolsWarning(toolsOn(data, project.data), model?.capabilities)}

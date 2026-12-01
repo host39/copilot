@@ -167,6 +167,7 @@ describe("every event", () => {
         status: "complete",
         finishReason: "tool_calls",
         usage,
+        details: null,
         error: null,
         parts: [
           { type: "reasoning", text: "Look it up." },
@@ -189,6 +190,7 @@ describe("every event", () => {
         status: "complete",
         finishReason: null,
         usage: null,
+        details: null,
         error: null,
         parts: [
           {
@@ -207,6 +209,7 @@ describe("every event", () => {
         status: "complete",
         finishReason: "stop",
         usage,
+        details: null,
         error: null,
         parts: [{ type: "text", text: "It is sunny." }],
       },
@@ -217,10 +220,47 @@ describe("every event", () => {
     const partial = view(run(turn().slice(0, 6)));
     expect(partial).toHaveLength(1);
     expect(partial[0]?.status).toBe("streaming");
+    expect(partial[0]?.details).toBeNull();
     expect(partial[0]?.parts).toEqual([
       { type: "reasoning", text: "Look it up." },
       { type: "text", text: "Checking" },
     ]);
+  });
+
+  test("an answer carries its details from message.finished, as the saved message will", () => {
+    const details = {
+      requestedModel: "gpt-requested",
+      servedModel: "upstream/gpt-requested",
+      apiBase: "http://127.0.0.1:4010",
+      tags: ["restricted", "team:a"],
+      firstTokenMs: 1_230,
+      totalMs: 11_100,
+      cost: 0.0012,
+      litellm: {
+        callId: "litellm-req_1",
+        modelId: "deployment-1",
+        modelApiBase: "https://upstream.example",
+        modelGroup: "gpt-requested",
+        attemptedFallbacks: 1,
+        attemptedRetries: 0,
+        fallbackReason: null,
+        overheadMs: 1.5,
+        durationMs: 830.25,
+      },
+    };
+    const events = turn();
+    const finished = events.map((event) =>
+      event.type === "message.finished" && event.messageId === NEXT ? { ...event, details } : event
+    );
+    const live = view(run(finished));
+    expect(live.find((message) => message.id === NEXT)?.details).toEqual(details);
+    expect(live.find((message) => message.id === ANSWER)?.details).toBeNull();
+    // Before the answer ends it has none; the saved copy wins once it is final.
+    const writing = view(run(finished.slice(0, 15)));
+    expect(writing.find((message) => message.id === NEXT)?.details).toBeNull();
+    const history = [saved(USER, "user"), saved(NEXT, "assistant", { details })];
+    const shown = timeline(history, run(finished.slice(0, 15)), null);
+    expect(shown.find((message) => message.id === NEXT)?.details).toEqual(details);
   });
 
   test("a call that needs approval is pending, and failed results are errors", () => {
@@ -493,6 +533,7 @@ describe("events out of order", () => {
         status: "streaming",
         finishReason: null,
         usage: null,
+        details: null,
         error: null,
         parts: [
           { type: "reasoning", text: "Hmm" },
@@ -566,6 +607,7 @@ describe("the conversation on screen", () => {
         finishReason: null,
         parts: [{ type: "text" as const, text: "Weather?" }],
         usage: null,
+        details: null,
         error: null,
       },
       after: USER,

@@ -1,15 +1,19 @@
 //! What every answer request shares about LiteLLM and how an answer was served: the
-//! `x-litellm-tags` header Copilot sends, and the fixed allow-list of response headers it reads
-//! back (<https://docs.litellm.ai/docs/proxy/response_headers>), on successful answers and on
-//! refused ones alike. No other response header is read, and nothing here is ever logged.
+//! `x-litellm-tags` header Copilot sends, the request for the cost on a streamed answer an own
+//! server gets, and the fixed allow-list of response headers it reads back
+//! (<https://docs.litellm.ai/docs/proxy/response_headers>), on successful answers and on refused
+//! ones alike. No other response header is read, and nothing here is ever logged.
 //!
 //! A LiteLLM proxy may leave `x-litellm-response-cost` out of a streamed answer, and its
 //! `x-litellm-response-duration-ms` may then cover only the time until the stream started. The
-//! stream's usage carries `cost` only with LiteLLM's `include_cost_in_streaming_usage` setting;
-//! Copilot never estimates a cost.
+//! stream's usage carries `cost` when the proxy's `include_cost_in_streaming_usage` setting is on
+//! or the request sends `x-litellm-include-cost-in-streaming-usage: true`, which every answer
+//! request to an own server (the `custom` preset) does; a hosted provider never gets it. Copilot
+//! never estimates a cost.
 
 use copilot_core::{
-    DomainError, DomainResult, LlmEvent, ModelTarget, ProviderTarget, Routing, Served, TAGS_HEADER,
+    DomainError, DomainResult, LlmEvent, ModelTarget, Preset, ProviderTarget, Routing, Served,
+    TAGS_HEADER,
 };
 use futures_util::stream::{self, BoxStream, StreamExt};
 use reqwest::header::{HeaderMap, HeaderValue};
@@ -40,9 +44,29 @@ const DURATION_MS: &str = "x-litellm-response-duration-ms";
 /// The cost of the call, in US dollars.
 const RESPONSE_COST: &str = "x-litellm-response-cost";
 
+/// Asks a LiteLLM proxy to put the call's `cost` in a streamed answer's usage (LiteLLM's
+/// `stream_cost_injection_requested` reads it, and takes only `true`). Reserved:
+/// `ProviderHeaders::reserved` refuses a custom header of this name.
+pub(crate) const STREAM_COST: &str = "x-litellm-include-cost-in-streaming-usage";
+
+/// Adds what an answer request tells a LiteLLM proxy: the turn's tags ([`tag`]), and on an own
+/// server (the `custom` preset, OpenAI-compatible or Anthropic-compatible) [`STREAM_COST`], so a
+/// streamed answer reports its cost. A hosted provider never gets that header.
+pub(crate) fn prepare(
+    target: &ModelTarget,
+    request: RequestBuilder,
+) -> DomainResult<RequestBuilder> {
+    let request = tag(target, request)?;
+    Ok(if target.provider.preset == Preset::Custom {
+        request.header(STREAM_COST, HeaderValue::from_static("true"))
+    } else {
+        request
+    })
+}
+
 /// Adds the turn's LiteLLM tags to an answer request as `x-litellm-tags: a,b,c`; without tags
 /// the request is unchanged.
-pub(crate) fn tag(target: &ModelTarget, request: RequestBuilder) -> DomainResult<RequestBuilder> {
+fn tag(target: &ModelTarget, request: RequestBuilder) -> DomainResult<RequestBuilder> {
     let Some(value) = target.tags.header() else {
         return Ok(request);
     };
@@ -264,11 +288,15 @@ mod tests {
     }
 
     fn target(tags: &[&str]) -> ModelTarget {
+        hosted(Preset::Custom, tags)
+    }
+
+    fn hosted(preset: Preset, tags: &[&str]) -> ModelTarget {
         ModelTarget {
             provider: ProviderTarget {
                 provider_id: ProviderId::generate(),
                 kind: ProviderKind::OpenAi,
-                preset: Preset::Custom,
+                preset,
                 api: None,
                 base_url: BaseUrl::parse("https://litellm.example.com/v1", NetworkScope::Public)
                     .expect("valid"),
@@ -277,7 +305,7 @@ mod tests {
                 network: NetworkScope::Public,
             },
             remote_id: "gpt-5".to_owned(),
-            dialect: Dialect::new(ProviderKind::OpenAi, Preset::Custom),
+            dialect: Dialect::new(ProviderKind::OpenAi, preset),
             tags: Tags::parse(&tags.iter().map(|tag| (*tag).to_owned()).collect::<Vec<_>>())
                 .expect("valid tags"),
         }
@@ -289,7 +317,7 @@ mod tests {
             copilot_security::clients(copilot_security::Purpose::Providers).expect("clients build");
         let request = |target: &ModelTarget| {
             let client = crate::http::client(&clients, &target.provider).expect("a client");
-            tag(
+            prepare(
                 target,
                 client.post("https://litellm.example.com/v1/chat/completions"),
             )
@@ -303,6 +331,39 @@ mod tests {
             !request(&target(&[]))
                 .headers()
                 .contains_key("x-litellm-tags")
+        );
+    }
+
+    #[test]
+    fn asks_only_an_own_server_for_the_streamed_cost() {
+        let clients =
+            copilot_security::clients(copilot_security::Purpose::Providers).expect("clients build");
+        let sent = |target: &ModelTarget| {
+            let client = crate::http::client(&clients, &target.provider).expect("a client");
+            prepare(
+                target,
+                client.post("https://litellm.example.com/v1/messages"),
+            )
+            .expect("valid")
+            .build()
+            .expect("a request")
+            .headers()
+            .get(STREAM_COST)
+            .map(|value| value.to_str().expect("ascii").to_owned())
+        };
+        assert_eq!(sent(&target(&[])).as_deref(), Some("true"));
+        for preset in [
+            Preset::OpenAi,
+            Preset::Anthropic,
+            Preset::Gemini,
+            Preset::OpenRouter,
+            Preset::Ollama,
+        ] {
+            assert_eq!(sent(&hosted(preset, &["restricted"])), None, "{preset:?}");
+        }
+        assert!(
+            copilot_core::ProviderHeaders::reserved(STREAM_COST),
+            "a custom header never replaces it"
         );
     }
 }

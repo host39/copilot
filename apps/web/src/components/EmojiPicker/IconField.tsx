@@ -1,4 +1,5 @@
-import { EmojiPicker, hasPopover } from "@web/components/EmojiPicker/EmojiPicker";
+import { EmojiPicker } from "@web/components/EmojiPicker/EmojiPicker";
+import { hasPopover } from "@web/components/Popover/anchored";
 import { type ReactNode, useId, useRef, useState } from "react";
 import { LuSmilePlus } from "react-icons/lu";
 

@@ -227,6 +227,11 @@ describe("the add-provider form", () => {
       ["Authorization", "The Authorization header is set by Copilot."],
       ["x-api-key", "The x-api-key header is set by Copilot."],
       ["Content-Type", "The Content-Type header is set by Copilot."],
+      ["X-LiteLLM-Tags", "The X-LiteLLM-Tags header is set by Copilot."],
+      [
+        "X-LiteLLM-Include-Cost-In-Streaming-Usage",
+        "The X-LiteLLM-Include-Cost-In-Streaming-Usage header is set by Copilot.",
+      ],
       ["X Bad", "Header names may contain only letters, digits, and !#$%&'*+-.^_`|~."],
     ] as const) {
       expect(parse(schema, { ...filled, rows: [row(name, "v")] })).toEqual({

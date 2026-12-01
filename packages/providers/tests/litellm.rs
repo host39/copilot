@@ -2,7 +2,9 @@
 //! turn's tags go out as one `x-litellm-tags` header on every answer request (and none without
 //! tags), and the answer reports the allow-listed routing headers first, then the model the
 //! body names, the token counts (cached ones included), and the body's cost; a refused answer
-//! still reports the routing headers before its error. The mock listens on loopback over plain
+//! still reports the routing headers before its error. Every answer request to an own server
+//! asks for the cost in a streamed answer's usage (`x-litellm-include-cost-in-streaming-usage:
+//! true`); a hosted provider never gets that header. The mock listens on loopback over plain
 //! `http`, which only a private-scope connection may reach.
 
 use copilot_core::{
@@ -22,12 +24,22 @@ fn gateway() -> Gateway {
 }
 
 fn target(base: &str, kind: ProviderKind, api: Option<OpenAiApi>, tags: &[&str]) -> ModelTarget {
+    with_preset(base, kind, Preset::Custom, api, tags)
+}
+
+fn with_preset(
+    base: &str,
+    kind: ProviderKind,
+    preset: Preset,
+    api: Option<OpenAiApi>,
+    tags: &[&str],
+) -> ModelTarget {
     let tags: Vec<String> = tags.iter().map(|tag| (*tag).to_owned()).collect();
     ModelTarget {
         provider: ProviderTarget {
             provider_id: ProviderId::generate(),
             kind,
-            preset: Preset::Custom,
+            preset,
             api,
             base_url: BaseUrl::parse(base, NetworkScope::Private).expect("a loopback URL"),
             api_key: Some(Secret::new("sk-test")),
@@ -35,7 +47,7 @@ fn target(base: &str, kind: ProviderKind, api: Option<OpenAiApi>, tags: &[&str])
             network: NetworkScope::Private,
         },
         remote_id: "gpt-requested".to_owned(),
-        dialect: Dialect::new(kind, Preset::Custom),
+        dialect: Dialect::new(kind, preset),
         tags: Tags::parse(&tags).expect("valid tags"),
     }
 }
@@ -167,6 +179,21 @@ async fn sent_tags(server: &MockServer) -> Vec<Vec<String>> {
         .collect()
 }
 
+/// The `x-litellm-include-cost-in-streaming-usage` value each request carried, one entry per
+/// request (`None` without the header).
+async fn sent_cost(server: &MockServer) -> Vec<Option<String>> {
+    let requests: Vec<Request> = server.received_requests().await.unwrap_or_default();
+    requests
+        .iter()
+        .map(|request| {
+            request
+                .headers
+                .get("x-litellm-include-cost-in-streaming-usage")
+                .map(|value| value.to_str().expect("ascii").to_owned())
+        })
+        .collect()
+}
+
 fn chat_completions() -> ResponseTemplate {
     proxied(
         &[
@@ -234,6 +261,11 @@ async fn chat_completions_sends_tags_and_reports_how_it_was_served() {
         sent_tags(&server).await,
         [vec!["restricted,team:a".to_owned()], Vec::new()]
     );
+    assert_eq!(
+        sent_cost(&server).await,
+        [Some("true".to_owned()), Some("true".to_owned())],
+        "an own server is asked for the streamed cost, with tags or without"
+    );
 }
 
 #[tokio::test]
@@ -295,6 +327,7 @@ async fn responses_sends_tags_and_reports_how_it_was_served() {
     assert_eq!(usage.cache_read_tokens, Some(64));
     assert_eq!(usage.reasoning_tokens, Some(2));
     assert_eq!(sent_tags(&server).await, [vec!["restricted".to_owned()]]);
+    assert_eq!(sent_cost(&server).await, [Some("true".to_owned())]);
 }
 
 #[tokio::test]
@@ -365,6 +398,34 @@ async fn messages_sends_tags_and_reports_how_it_was_served() {
     assert_eq!(
         sent_tags(&server).await,
         [vec!["restricted,team:a".to_owned()]]
+    );
+    assert_eq!(sent_cost(&server).await, [Some("true".to_owned())]);
+}
+
+#[tokio::test]
+async fn a_hosted_provider_is_never_asked_for_the_streamed_cost() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(chat_completions())
+        .mount(&server)
+        .await;
+    let base = format!("{}/v1", server.uri());
+    for preset in [Preset::OpenRouter, Preset::OpenAi, Preset::Ollama] {
+        answer(&with_preset(
+            &base,
+            ProviderKind::OpenAi,
+            preset,
+            Some(OpenAiApi::ChatCompletions),
+            &["restricted"],
+        ))
+        .await;
+    }
+    assert_eq!(sent_cost(&server).await, [None, None, None]);
+    assert_eq!(
+        sent_tags(&server).await,
+        vec![vec!["restricted".to_owned()]; 3],
+        "tags still go to every connection"
     );
 }
 

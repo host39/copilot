@@ -4,6 +4,7 @@ import Button from "@web/components/Button/Button";
 import { FormAlert } from "@web/components/Form/FormAlert";
 import { ProviderFields, providerValues } from "@web/components/Settings/ProviderFields";
 import { SettingsPage } from "@web/components/Settings/SettingsPage";
+import { TagEditor } from "@web/components/Tags/TagEditor";
 import { useSubmit } from "@web/hooks/useSubmit";
 import path, { link } from "@web/routes/path";
 import type { HeaderRow } from "@web/routes/settings/headers";
@@ -13,6 +14,7 @@ import {
   type ConnectState,
   connect,
   providerSchema,
+  TAGS_HINT,
 } from "@web/routes/settings/providers/presets";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -21,6 +23,7 @@ import { useNavigate } from "react-router-dom";
 export function AddProvider() {
   const [pick, setPick] = useState<Choice>(CHOICES[0] as Choice);
   const [rows, setRows] = useState<HeaderRow[]>([]);
+  const [tags, setTags] = useState<string[]>([]);
   const client = useQueryClient();
   const navigate = useNavigate();
   const form = useSubmit(providerSchema(pick), connect, (connected) => {
@@ -41,7 +44,9 @@ export function AddProvider() {
         className="max-w-2xl space-y-6"
         onSubmit={(event) => {
           event.preventDefault();
-          void form.submit(providerValues(new FormData(event.currentTarget), rows));
+          // Tags belong to an own server (a LiteLLM proxy); the form asks for them only there.
+          const sent = pick.preset === "custom" ? tags : [];
+          void form.submit(providerValues(new FormData(event.currentTarget), rows, sent));
         }}
       >
         <FormAlert>{form.alert}</FormAlert>
@@ -51,6 +56,15 @@ export function AddProvider() {
           rows={rows}
           onRows={setRows}
           errors={form.errors}
+          tags={
+            <TagEditor
+              label="LiteLLM tags (optional)"
+              value={tags}
+              onChange={setTags}
+              error={form.errors.tags}
+              hint={`${TAGS_HINT} For example restricted or team:core.`}
+            />
+          }
         />
         <div className="flex justify-end">
           <Button type="submit" busy={form.busy} disabled={form.wait > 0}>

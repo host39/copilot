@@ -1,5 +1,6 @@
 import { finePointer } from "@web/components/Chat/composer";
 import { EMOJI_GROUPS, type EmojiGroup, findEmojis } from "@web/components/EmojiPicker/emojis";
+import { WIDE_QUERY } from "@web/components/Popover/anchored";
 import { isIcon } from "@web/routes/project/forms";
 import {
   type KeyboardEvent,
@@ -187,15 +188,10 @@ export function EmojiGrid({ query, value, onPick, groups = EMOJI_GROUPS }: GridP
   );
 }
 
-/** Whether this browser shows popovers in the top layer (above the dialog the field is in). */
-export function hasPopover(): boolean {
-  return typeof HTMLElement !== "undefined" && Object.hasOwn(HTMLElement.prototype, "popover");
-}
-
-/** Wider screens place the picker beside its button; phones get a sheet at the bottom. */
-const WIDE_QUERY = "(min-width: 40rem)";
-
-/** Places the open picker under its button, or above it when the screen has no room below. */
+/**
+ * Places the open picker under its button, or above it when the screen has no room below (wider
+ * screens beside the button, phones a sheet: `WIDE_QUERY`).
+ */
 function place(panel: HTMLElement, anchor: HTMLElement) {
   if (!window.matchMedia?.(WIDE_QUERY).matches) {
     panel.style.removeProperty("top");
@@ -338,7 +334,7 @@ export function EmojiPicker({
         reset();
         anchor.current?.focus();
       }}
-      className={`emoji-panel ${popover ? "" : "absolute top-full left-0 z-40 mt-1"}`}
+      className={`pop-panel sm:w-80 ${popover ? "" : "absolute top-full left-0 z-40 mt-1"}`}
     >
       <div className="relative border-b border-line p-2">
         <LuSearch aria-hidden className="input-icon left-4" />

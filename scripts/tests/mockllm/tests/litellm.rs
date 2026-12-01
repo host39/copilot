@@ -1,17 +1,32 @@
 //! The LiteLLM mount (`/litellm`): LiteLLM's routing headers, the upstream's model name, cached
-//! tokens, and a cost on every answer format, and the request's tags echoed back.
+//! tokens, and a cost on every answer format (on a stream only when the request asks for it with
+//! `x-litellm-include-cost-in-streaming-usage: true`), and the request's tags echoed back.
 
 mod common;
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
-use mockllm::litellm::{API_BASE, HEADER_COST, MODEL_ID, cost};
+use mockllm::litellm::{API_BASE, HEADER_COST, MODEL_ID, STREAM_COST, cost};
 use serde_json::{Value, json};
 
 use crate::common::{Answer, KEY, send};
 
 async fn post(uri: &str, anthropic: bool, tags: Option<&str>, body: Value) -> Answer {
+    send_with(uri, anthropic, tags, false, body).await
+}
+
+/// `post`, asking for the cost in a streamed answer's usage when `priced`.
+async fn send_with(
+    uri: &str,
+    anthropic: bool,
+    tags: Option<&str>,
+    priced: bool,
+    body: Value,
+) -> Answer {
     let mut request = Request::post(uri).header("content-type", "application/json");
+    if priced {
+        request = request.header(STREAM_COST, "true");
+    }
     request = if anthropic {
         request
             .header("x-api-key", KEY)
@@ -44,10 +59,11 @@ fn assert_headers(answer: &Answer, requested: &str) {
 
 #[tokio::test]
 async fn chat_completions_streams_through_the_proxy_with_usage_and_cost() {
-    let answer = post(
+    let answer = send_with(
         "/litellm/v1/chat/completions",
         false,
         Some("restricted,team:a"),
+        true,
         json!({
             "model": "fake-chat",
             "stream": true,
@@ -80,11 +96,41 @@ async fn chat_completions_streams_through_the_proxy_with_usage_and_cost() {
 }
 
 #[tokio::test]
-async fn responses_and_whole_answers_name_the_upstream_model() {
+async fn a_stream_reports_its_cost_only_when_asked() {
     let answer = post(
+        "/litellm/v1/chat/completions",
+        false,
+        None,
+        json!({
+            "model": "fake-chat",
+            "stream": true,
+            "messages": [{ "role": "user", "content": "hello" }],
+        }),
+    )
+    .await;
+    assert_headers(&answer, "fake-chat");
+    let chunks = answer.chunks();
+    let usage = &chunks.last().expect("a usage chunk")["usage"];
+    assert!(usage["prompt_tokens"].as_u64().is_some(), "{usage}");
+    assert!(
+        usage["prompt_tokens_details"]["cached_tokens"]
+            .as_u64()
+            .is_some()
+    );
+    assert_eq!(
+        usage.get("cost"),
+        None,
+        "no cost without the request header"
+    );
+}
+
+#[tokio::test]
+async fn responses_and_whole_answers_name_the_upstream_model() {
+    let answer = send_with(
         "/litellm/v1/responses",
         false,
         None,
+        true,
         json!({ "model": "fake-chat", "stream": true, "store": false, "input": "tags" }),
     )
     .await;
@@ -109,7 +155,24 @@ async fn responses_and_whole_answers_name_the_upstream_model() {
     assert_headers(&whole, "fake-chat");
     let body = whole.json();
     assert_eq!(body["model"], "upstream/fake-chat");
-    assert!(body["usage"]["cost"].as_f64().is_some());
+    assert!(
+        body["usage"]["cost"].as_f64().is_some(),
+        "a whole answer carries its cost unasked"
+    );
+
+    let unasked = post(
+        "/litellm/v1/responses",
+        false,
+        None,
+        json!({ "model": "fake-chat", "stream": true, "store": false, "input": "hello" }),
+    )
+    .await;
+    let completed = unasked
+        .chunks()
+        .into_iter()
+        .find(|event| event["type"] == "response.completed")
+        .expect("completed");
+    assert_eq!(completed["response"]["usage"].get("cost"), None);
 }
 
 #[tokio::test]

@@ -95,6 +95,13 @@ describe("the shortcut registry", () => {
     // Cmd+Shift+[ and ] switch tabs on a Mac.
     expect(findShortcut(press("[", { metaKey: true, shiftKey: true }), true, "none")).toBeNull();
     expect(findShortcut(press("]", { metaKey: true, shiftKey: true }), true, "none")).toBeNull();
+    // The developer tools: F12, Ctrl+Shift+I and J, and Cmd+Option+I on a Mac.
+    expect(linux(press("F12"))).toBeNull();
+    expect(linux(press("I", { ctrlKey: true, shiftKey: true, code: "KeyI" }))).toBeNull();
+    expect(linux(press("J", { ctrlKey: true, shiftKey: true, code: "KeyJ" }))).toBeNull();
+    expect(
+      findShortcut(press("ˆ", { metaKey: true, altKey: true, code: "KeyI" }), true, "none")
+    ).toBeNull();
   });
 
   test("every shortcut has a group the cheat sheet shows and at least one combination", () => {
@@ -125,6 +132,9 @@ describe("the shortcut registry", () => {
     expect(linux(press("M", { ctrlKey: true, shiftKey: true }))).toBe("model");
     expect(linux(press("C", { ctrlKey: true, shiftKey: true }))).toBe("copy");
     expect(linux(press("Backspace", { ctrlKey: true, shiftKey: true }))).toBe("delete");
+    expect(linux(press("i", { ctrlKey: true }))).toBe("details");
+    expect(linux(press("i", { ctrlKey: true }), "text")).toBe("details");
+    expect(findShortcut(press("i", { metaKey: true }), true, "none")?.id).toBe("details");
     expect(linux(press("ArrowUp", { altKey: true }))).toBe("previousChat");
     expect(linux(press("ArrowDown", { altKey: true }))).toBe("nextChat");
     expect(linux(press("Escape"))).toBe("stop");

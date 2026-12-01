@@ -10,6 +10,7 @@ import type {
 } from "@copilot/contracts";
 import { describeError } from "@web/api/errors";
 import { createProvider, refreshProvider } from "@web/api/routes/providers";
+import { checkTags } from "@web/components/Tags/tags";
 import { isHttp } from "@web/forms";
 import { plural } from "@web/routes/settings/format";
 import {
@@ -110,6 +111,10 @@ export function presetLabel(kind: ProviderKind, preset: Preset): string {
 export const HEADERS_HINT =
   "Sent with every request to this provider, for example CF-Access-Client-Id and CF-Access-Client-Secret for a server behind Cloudflare Access. Stored encrypted; values are never shown again.";
 
+/** What a connection's LiteLLM tags do (its page and the add form). */
+export const TAGS_HINT =
+  "Sent as x-litellm-tags with every answer request unless a chat sets its own.";
+
 /** Why custom header rows of a provider connection are refused, with the server's messages. */
 export function providerHeadersProblem(rows: readonly HeaderRow[]): string | undefined {
   return rowsProblem(rows, providerReserved);
@@ -130,8 +135,8 @@ const optional = z
  * The add-provider form for `pick`: a name (the preset's label when blank), the address (required
  * for an own server, optional for Ollama, not asked for hosted providers), the key (required for
  * hosted providers unless `keyStored`: the first-run setup edits a saved connection whose key a
- * blank field keeps), and custom headers (blank rows left out). It parses to the
- * `POST /providers` body; the server picks the OpenAI API.
+ * blank field keeps), custom headers (blank rows left out), and LiteLLM tags (an own server's
+ * form asks for them). It parses to the `POST /providers` body; the server picks the OpenAI API.
  */
 export function providerSchema(pick: Choice, keyStored = false) {
   return z
@@ -146,10 +151,13 @@ export function providerSchema(pick: Choice, keyStored = false) {
       ),
       apiKey: optional,
       rows: z.array(z.custom<HeaderRow>()).default([]),
+      tags: z.array(z.string()).default([]),
     })
     .superRefine((input, context) => {
       const problem = providerHeadersProblem(input.rows);
       if (problem) context.addIssue({ code: "custom", path: ["headers"], message: problem });
+      const tags = checkTags(input.tags).problem;
+      if (tags) context.addIssue({ code: "custom", path: ["tags"], message: tags });
       if (pick.asks === "both" && input.baseUrl === undefined) {
         context.addIssue({
           code: "custom",
@@ -174,6 +182,7 @@ export function providerSchema(pick: Choice, keyStored = false) {
         ...(pick.asks !== "key" && input.baseUrl ? { baseUrl: input.baseUrl } : {}),
         ...(pick.asks !== "url" && input.apiKey ? { apiKey: input.apiKey } : {}),
         ...(Object.keys(headers).length > 0 ? { headers } : {}),
+        ...(input.tags.length > 0 ? { tags: checkTags(input.tags).tags ?? input.tags } : {}),
       };
     });
 }

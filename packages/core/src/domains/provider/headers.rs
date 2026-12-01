@@ -9,9 +9,10 @@ use crate::shared::secret::Secret;
 
 /// Headers the provider adapters set themselves, compared in lowercase: the key
 /// (`Authorization`, `x-api-key`, `x-goog-api-key`), the Anthropic API version, LiteLLM's tags
-/// (`x-litellm-tags`, from the connection's or the chat's tags), and what HTTP and the request
-/// body decide.
-const RESERVED: [&str; 17] = [
+/// (`x-litellm-tags`, from the connection's or the chat's tags) and its request for the cost on
+/// a streamed answer (`x-litellm-include-cost-in-streaming-usage`, sent to own servers), and what
+/// HTTP and the request body decide.
+const RESERVED: [&str; 18] = [
     "accept",
     "accept-encoding",
     "anthropic-version",
@@ -28,6 +29,7 @@ const RESERVED: [&str; 17] = [
     "upgrade",
     "x-api-key",
     "x-goog-api-key",
+    "x-litellm-include-cost-in-streaming-usage",
     "x-litellm-tags",
 ];
 
@@ -135,6 +137,7 @@ mod tests {
             "Content-Length",
             "Transfer-Encoding",
             "X-LiteLLM-Tags",
+            "X-LiteLLM-Include-Cost-In-Streaming-Usage",
         ] {
             let error = ProviderHeaders::new(&custom(&[(name, "x")])).unwrap_err();
             assert_eq!(

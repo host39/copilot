@@ -1,6 +1,6 @@
 // What the user was writing, kept while they look elsewhere: the composer's text and attached
 // files per chat (or per new chat draft, by project), and a new chat's model, reasoning, tools,
-// and Speak replies. Drafts live in memory for this page only (a reload starts empty, and nothing
+// Speak replies, and LiteLLM tags. Drafts live in memory for this page only (a reload starts empty, and nothing
 // reaches the disk), and every one is forgotten when the session changes, so the next account
 // never sees them.
 
@@ -22,6 +22,8 @@ export type StartDraft = {
   choice?: { modelId: string; reasoning: ReasoningLevel | null };
   tools: ToolChoice;
   speak: boolean;
+  /** LiteLLM tags: `null` (or absent) uses the connection's, `[]` sends none. */
+  tags?: string[] | null;
 };
 
 /** How many drafts of each kind are kept; the oldest goes first. */

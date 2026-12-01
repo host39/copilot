@@ -1,7 +1,8 @@
 // A person on a phone (390x844, touch): signs in, opens and closes the drawer, opens Settings and
 // Search as full-screen sheets, finds the model picker in the composer beside Send, sends a
 // message and reads the streamed answer, turns on a tool server, approves the tool call on its
-// card, and closes a dialog the way Android's back does. scripts/tests/e2e.sh prepares the
+// card, opens an answer's details as a sheet, gives the chat its own LiteLLM tags in the request
+// settings, and closes a dialog the way Android's back does. scripts/tests/e2e.sh prepares the
 // account, the fake model connection, and the tool server, and passes them in E2E_* variables.
 //
 // Android's back gesture sends the open modal <dialog> a close request; desktop Chrome sends the
@@ -36,6 +37,17 @@ async function fillsTheScreen(page: Page, dialog: ReturnType<Page["getByRole"]>)
   expect(Math.round(box.y)).toBe(0);
   expect(Math.round(box.width)).toBe(size.width);
   expect(Math.round(box.height)).toBe(size.height);
+}
+
+/** A pop-over that opens as a sheet lies along the bottom of the phone screen, full width. */
+async function alongTheBottom(page: Page, panel: ReturnType<Page["getByRole"]>) {
+  const box = await panel.boundingBox();
+  const size = page.viewportSize();
+  expect(box).not.toBeNull();
+  if (!box || !size) return;
+  expect(Math.round(box.x)).toBe(0);
+  expect(Math.round(box.width)).toBe(size.width);
+  expect(Math.abs(box.y + box.height - size.height)).toBeLessThan(2);
 }
 
 /** The new chat screen's greeting ("Good evening, Ada"). */
@@ -172,6 +184,47 @@ test("a phone signs in, chats, approves a tool call, and closes dialogs with bac
   await expect(page.getByText("Tool said: from the phone")).toBeVisible();
   await expect(approvals).not.toBeVisible();
   await fitsTheScreen(page);
+
+  // A written answer has a stats line, and a tap on its details button opens how it was served
+  // as a sheet along the bottom; a close request (back) closes it.
+  await expect(page.getByText(/total · \d[\d,]* in · \d[\d,]* out/).last()).toBeVisible();
+  const info = page.getByRole("button", { name: "Answer details" }).last();
+  await info.tap();
+  const details = page.getByRole("dialog", { name: "Answer details" });
+  await expect(details).toBeVisible();
+  await expect(details.getByText("Routing")).toBeVisible();
+  await expect(details.getByText("Speed and cost")).toBeVisible();
+  // The fake is no LiteLLM proxy: no cost, and the hint says where one comes from.
+  await expect(details.getByText("Not reported")).toBeVisible();
+  await alongTheBottom(page, details);
+  await fitsTheScreen(page);
+  await page.keyboard.press("Escape");
+  await expect(details).not.toBeVisible();
+
+  // The request settings give the chat its own LiteLLM tags; the next answer request carries
+  // them (the fake's `tags` keyword answers with the x-litellm-tags header it got).
+  await page.getByRole("button", { name: "Request settings", exact: true }).tap();
+  const request = page.getByRole("dialog", { name: "Request settings" });
+  await expect(request).toBeVisible();
+  await alongTheBottom(page, request);
+  await request.getByRole("radio", { name: "Use these tags" }).tap();
+  const tagField = request.getByRole("textbox", { name: "Chat tags" });
+  await tagField.tap();
+  await tagField.pressSequentially("no spaces");
+  await tagField.press("Enter");
+  await expect(request.getByRole("alert")).toContainText("may contain only ASCII letters");
+  await tagField.fill("");
+  await tagField.pressSequentially("phone-test");
+  await tagField.press("Enter");
+  await expect(request.getByRole("button", { name: "Remove phone-test" })).toBeVisible();
+  await fitsTheScreen(page);
+  await page.keyboard.press("Escape");
+  await expect(request).not.toBeVisible();
+  await expect(page.getByRole("button", { name: "Request settings (1 chat tag)" })).toBeVisible();
+  await composer.tap();
+  await composer.fill("tags");
+  await page.getByRole("button", { name: "Send" }).tap();
+  await expect(page.getByText("Tags: phone-test")).toBeVisible();
 
   // Back closes the drawer over a chat too, and leaves the chat where it was.
   await menuButton(page).tap();

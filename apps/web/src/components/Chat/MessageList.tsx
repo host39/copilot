@@ -1,5 +1,7 @@
 import type { CallDecision } from "@copilot/contracts";
 import Button from "@web/components/Button/Button";
+import { AnswerInfo } from "@web/components/Chat/AnswerInfo";
+import { segments, stats } from "@web/components/Chat/details";
 import { FileChip } from "@web/components/Chat/FileChip";
 import { Markdown } from "@web/components/Chat/Markdown";
 import {
@@ -418,6 +420,29 @@ function Ending({ message, actions }: { message: ViewMessage; actions?: ListActi
   }
 }
 
+/**
+ * The stats line beside an answer's actions, small and muted, with only the parts it has
+ * ("1.23s to first token · 11.10s total · 1,198 in · 872 out · 1,148 cached · $0.0012"). Phones
+ * keep it to one line with the total and the token counts.
+ */
+function Stats({ message }: { message: ViewMessage }) {
+  const parts = segments(stats(message));
+  if (parts.length === 0) return null;
+  return (
+    <p className="ml-1 min-w-0 truncate text-xs text-muted tabular-nums">
+      {parts.map((part) =>
+        part.wide ? (
+          <span key={part.text} className="hidden sm:inline">
+            {part.text}
+          </span>
+        ) : (
+          part.text
+        )
+      )}
+    </p>
+  );
+}
+
 type RowProps = {
   message: ViewMessage;
   /** Every message on screen, for what an edit deletes. */
@@ -426,6 +451,8 @@ type RowProps = {
   names: ToolNames;
   /** The message is the last answer: Retry, Continue, decisions, Copy, and Regenerate are its. */
   last: boolean;
+  /** The message is the last finished answer, whose details Ctrl/Cmd+I opens. */
+  latest: boolean;
   writing: boolean;
   running: boolean;
   /** Earlier messages were left out of the model's context. */
@@ -433,13 +460,17 @@ type RowProps = {
   actions?: ListActions;
 };
 
-/** An answer with its approvals, its ending, and (the last one) Copy and Regenerate. */
+/**
+ * An answer with its approvals, its ending, and under it a row: (the last one) Copy and
+ * Regenerate, then once it is written its details button and stats line.
+ */
 function Answer({
   message,
   results,
   names,
   writing,
   running,
+  latest,
   own,
 }: Omit<RowProps, "messages" | "last" | "divider" | "actions"> & {
   /** The actions, when this is the last answer and no turn runs. */
@@ -447,6 +478,8 @@ function Answer({
 }) {
   const pending = own ? pendingCalls(message) : [];
   const text = messageText(message.parts);
+  const written = message.status !== "streaming" && !writing;
+  const actions = own !== undefined && pending.length === 0;
   return (
     <>
       <Assistant
@@ -464,12 +497,22 @@ function Answer({
         />
       ) : null}
       <Ending message={message} actions={own} />
-      {own && pending.length === 0 ? (
-        <div className="-ml-1.5 flex gap-0.5">
-          {text ? <CopyAction text={text} /> : null}
-          <Action label="Regenerate" onClick={own.regenerate}>
-            <LuRefreshCw aria-hidden />
-          </Action>
+      {actions || written ? (
+        <div className="-ml-1.5 flex min-w-0 items-center gap-0.5">
+          {own && actions ? (
+            <>
+              {text ? <CopyAction text={text} /> : null}
+              <Action label="Regenerate" onClick={own.regenerate}>
+                <LuRefreshCw aria-hidden />
+              </Action>
+            </>
+          ) : null}
+          {written ? (
+            <>
+              <AnswerInfo message={message} shortcut={latest} />
+              <Stats message={message} />
+            </>
+          ) : null}
         </div>
       ) : null}
     </>
@@ -505,7 +548,8 @@ function Row({ message, messages, last, divider, actions, ...rest }: RowProps) {
  * text shows as typed; answers render as Markdown without raw HTML (model output is untrusted),
  * with reasoning folded into a line, consecutive tool calls folded into one line that opens
  * their cards with the results (tool messages show inside the calls they answer), approval cards, error banners with Retry, and Continue after a limit.
- * Each user message offers Edit and the last answer Copy and Regenerate while no turn runs.
+ * Each user message offers Edit and the last answer Copy and Regenerate while no turn runs;
+ * every written answer has its details button (how it was served) and a stats line.
  */
 export function MessageList({
   messages,
@@ -519,6 +563,12 @@ export function MessageList({
 }: MessageListProps) {
   const results = toolResults(messages);
   const last = lastAnswer(messages);
+  const latest = [...messages]
+    .reverse()
+    .find(
+      (message) =>
+        message.role === "assistant" && message.status !== "streaming" && !writing?.has(message.id)
+    );
   const names: ToolNames = { titles, servers, schedule };
   const shown = messages.filter((message) => message.role !== "tool");
   return (
@@ -531,6 +581,7 @@ export function MessageList({
           results={results}
           names={names}
           last={message.id === last?.id}
+          latest={message.id === latest?.id}
           writing={writing?.has(message.id) ?? false}
           running={running}
           divider={message.id === windowStartId && index > 0}

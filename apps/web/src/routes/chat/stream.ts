@@ -16,10 +16,13 @@ import type {
   Role,
 } from "@copilot/contracts";
 
-/** A message on screen: saved, or being written by a run. */
+/**
+ * A message on screen: saved, or being written by a run. An answer's `details` (how it was
+ * served) arrive with its `message.finished`, so a live answer shows them as soon as it ends.
+ */
 export type ViewMessage = Pick<
   MessageResponse,
-  "id" | "role" | "status" | "finishReason" | "parts" | "usage" | "error"
+  "id" | "role" | "status" | "finishReason" | "parts" | "usage" | "details" | "error"
 >;
 
 export type ToolCall = Extract<MessagePartDto, { type: "toolCall" }>;
@@ -73,6 +76,7 @@ function blank(id: string, role: Role): RunMessage {
     status: "streaming",
     finishReason: null,
     usage: null,
+    details: null,
     error: null,
     slots: [],
     tools: [],
@@ -202,6 +206,7 @@ export function apply(run: Run, event: ChatStreamEvent): Run {
         status: event.status,
         finishReason: event.finishReason,
         usage: event.usage,
+        details: event.details,
         // A refusal's explanation replaces the partial answer.
         slots: event.refusal
           ? message.slots.filter((item) => item.part.type !== "text")
@@ -301,6 +306,7 @@ export function view(run: Run): ViewMessage[] {
     finishReason: message.finishReason,
     parts: layout(message),
     usage: message.usage,
+    details: message.details,
     error: message.error,
   }));
 }

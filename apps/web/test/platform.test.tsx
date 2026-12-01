@@ -192,15 +192,27 @@ describe("the tools menu", () => {
       toolOverrides: [],
       builtinTools: null,
       voiceReplies: false,
+      tags: null,
     });
     expect(
-      retryBody(MODEL, "high", { toolOverrides: [], builtinTools: ["schedules"] }, true)
+      retryBody(MODEL, "high", { toolOverrides: [], builtinTools: ["schedules"] }, true, [])
     ).toEqual({
       modelId: MODEL,
       reasoning: "high",
       toolOverrides: [],
       builtinTools: ["schedules"],
       voiceReplies: true,
+      tags: [],
+    });
+  });
+
+  test("a new chat sends its own LiteLLM tags only when the draft chose them", () => {
+    const none = { toolOverrides: [], builtinTools: null };
+    expect(draftBody(MODEL, null, null, none, false, null)).toEqual({ modelId: MODEL });
+    expect(draftBody(MODEL, null, null, none, false, [])).toEqual({ modelId: MODEL, tags: [] });
+    expect(draftBody(MODEL, null, null, none, false, ["restricted"])).toEqual({
+      modelId: MODEL,
+      tags: ["restricted"],
     });
   });
 });

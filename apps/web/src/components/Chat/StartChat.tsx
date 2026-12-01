@@ -13,6 +13,7 @@ import { fetchModels } from "@web/api/routes/models";
 import { fetchToolServers } from "@web/api/routes/tool-servers";
 import { Composer, type Picked } from "@web/components/Chat/Composer";
 import { draftKey, dropStart, keepStart, readStart } from "@web/components/Chat/drafts";
+import { RequestSettings } from "@web/components/Chat/RequestSettings";
 import { type ToolChoice, ToolsMenu } from "@web/components/Chat/ToolsMenu";
 import { TOOLS_OFF_NOTE, toolsWarning } from "@web/components/Chat/tools";
 import { FormAlert } from "@web/components/Form/FormAlert";
@@ -65,14 +66,16 @@ async function uploadAll(
 /**
  * The `POST /chats` body of the draft: only what differs from the defaults, so a chat in a project
  * keeps following the project's tools unless the draft changed them. `voiceReplies` is Speak
- * replies, sent only when on.
+ * replies, sent only when on; `tags` only when the draft names its own (`[]` sends none), so the
+ * chat otherwise uses the connection's.
  */
 export function draftBody(
   modelId: string,
   project: Pick<ProjectResponse, "id"> | null | undefined,
   reasoning: ReasoningLevel | null,
   tools: ToolChoice,
-  voiceReplies = false
+  voiceReplies = false,
+  tags: string[] | null = null
 ): CreateChatRequest {
   return {
     modelId,
@@ -81,18 +84,20 @@ export function draftBody(
     ...(tools.toolOverrides.length > 0 ? { toolOverrides: tools.toolOverrides } : {}),
     ...(tools.builtinTools !== null ? { builtinTools: tools.builtinTools } : {}),
     ...(voiceReplies ? { voiceReplies: true } : {}),
+    ...(tags !== null ? { tags } : {}),
   };
 }
 
 /**
  * The `PATCH /chats/{id}` body that brings a chat created by a failed first send in line with the
- * draft as it is now: the model, reasoning, tools, and Speak replies may have changed since.
+ * draft as it is now: the model, reasoning, tools, Speak replies, and tags may have changed since.
  */
 export function retryBody(
   modelId: string,
   reasoning: ReasoningLevel | null,
   tools: ToolChoice,
-  voiceReplies: boolean
+  voiceReplies: boolean,
+  tags: string[] | null = null
 ): UpdateChatRequest {
   return {
     modelId,
@@ -100,13 +105,15 @@ export function retryBody(
     toolOverrides: tools.toolOverrides,
     builtinTools: tools.builtinTools,
     voiceReplies,
+    tags,
   };
 }
 
 /**
  * The new chat draft: a model (the project's default, else the model of the most recently updated
- * chat, else the first enabled one), its reasoning level, and the tools (the project's, with the
- * draft's changes on top). The first send creates the chat with
+ * chat, else the first enabled one), its reasoning level, the tools (the project's, with the
+ * draft's changes on top), and the LiteLLM tags (the connection's unless the request settings
+ * choose others). The first send creates the chat with
  * the draft, uploads the attached files to it, and opens it, which sends the message, so empty
  * chats never exist. When an upload fails, sending again reuses the chat and the files already
  * uploaded, with the draft's current choices; leaving without a successful send deletes it.
@@ -130,6 +137,7 @@ export function StartChat({ project, preferred, placeholder, extra, draft }: Sta
   const [alert, setAlert] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [speak, setSpeak] = useState(kept?.speak ?? false);
+  const [tags, setTags] = useState<string[] | null>(kept?.tags ?? null);
   const navigate = useNavigate();
   const client = useQueryClient();
   // The chat and uploads of a first send that failed part way, reused when sending again.
@@ -138,10 +146,11 @@ export function StartChat({ project, preferred, placeholder, extra, draft }: Sta
   // The choices are kept with the message (`Composer`'s draft), so "Add tool server..." or a look
   // at another page never resets them.
   useEffect(() => {
-    if (choice || speak || tools.toolOverrides.length > 0 || tools.builtinTools !== null) {
-      keepStart(choices, { choice, tools, speak });
+    const changed = tools.toolOverrides.length > 0 || tools.builtinTools !== null;
+    if (choice || speak || changed || tags !== null) {
+      keepStart(choices, { choice, tools, speak, tags });
     } else dropStart(choices);
-  }, [choices, choice, tools, speak]);
+  }, [choices, choice, tools, speak, tags]);
 
   // A chat a failed first send created holds no message: it goes when the draft is left.
   useEffect(
@@ -175,13 +184,15 @@ export function StartChat({ project, preferred, placeholder, extra, draft }: Sta
     setAlert(null);
     try {
       if (!created.current) {
-        const chat = await createChat(draftBody(model.id, project, reasoning, tools, voiceReplies));
+        const chat = await createChat(
+          draftBody(model.id, project, reasoning, tools, voiceReplies, tags)
+        );
         created.current = { chatId: chat.id, files: new Map() };
         void client.invalidateQueries({ queryKey: keys.chats });
       } else {
         await updateChat(
           created.current.chatId,
-          retryBody(model.id, reasoning, tools, voiceReplies)
+          retryBody(model.id, reasoning, tools, voiceReplies, tags)
         );
       }
       const { chatId, files } = created.current;
@@ -250,6 +261,7 @@ export function StartChat({ project, preferred, placeholder, extra, draft }: Sta
             warning={toolsOff}
           />
         }
+        settings={<RequestSettings tags={tags} providerId={model?.providerId} onChange={setTags} />}
         context={extra}
       />
     </div>

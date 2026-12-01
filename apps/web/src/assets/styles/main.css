@@ -151,15 +151,21 @@ body {
   }
 
   /*
-   * The emoji picker: a popover beside its button on wider screens, a sheet along the bottom on
-   * phones (the popover's own position and size give way to both).
+   * A panel beside its button (the emoji picker, an answer's details, the request settings): a
+   * popover placed by script on wider screens, a sheet along the bottom on phones (the popover's
+   * own position and size give way to both); it scrolls when it is taller than the room it has.
    */
-  .emoji-panel {
-    @apply inset-auto m-0 w-[19.75rem] overflow-hidden rounded-md border border-line bg-canvas p-0 text-fg shadow-md max-sm:inset-x-0 max-sm:top-auto max-sm:bottom-0 max-sm:w-full max-sm:max-w-none max-sm:rounded-b-none max-sm:border-x-0 max-sm:border-b-0 max-sm:pb-[env(safe-area-inset-bottom)];
+  .pop-panel {
+    @apply inset-auto m-0 max-h-[85dvh] overflow-y-auto rounded-md border border-line bg-canvas p-0 text-fg shadow-md max-sm:inset-x-0 max-sm:top-auto max-sm:bottom-0 max-sm:w-full max-sm:max-w-none max-sm:rounded-b-none max-sm:border-x-0 max-sm:border-b-0 max-sm:pb-[env(safe-area-inset-bottom)];
 
     &::backdrop {
       @apply max-sm:bg-black/40;
     }
+  }
+
+  /* A LiteLLM tag: in the tag field (with its x), in an answer's details, in request settings. */
+  .tag-chip {
+    @apply inline-flex max-w-full min-w-0 items-center gap-0.5 rounded border border-line bg-surface px-1.5 font-mono text-xs leading-6 break-all text-fg;
   }
 
   /* One emoji in the picker's grid. */

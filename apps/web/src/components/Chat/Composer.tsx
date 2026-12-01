@@ -50,6 +50,8 @@ type ComposerProps = {
   discard?: (fileId: string) => void;
   /** The tools button, after attach. */
   tools?: ReactNode;
+  /** The request settings button (LiteLLM tags), after the tools. */
+  settings?: ReactNode;
   /** A quiet choice after the tools and voice (the new chat's project). */
   context?: ReactNode;
   /** The model picker, at the right of the bottom row beside Send. */
@@ -199,7 +201,8 @@ function SendButton({
 
 /**
  * The message box: an auto-growing text area over a row with attach (`+`, always shown; a file
- * the model cannot read gets a warning chip), the tools, voice, and on the right the model picker
+ * the model cannot read gets a warning chip), the tools, the request settings, voice, and on the
+ * right the model picker
  * and Send, which becomes Stop while an answer is written. Under the box a line holds the
  * disclaimer and the context meter. With a
  * mouse or trackpad Enter sends and Shift+Enter adds a line; on touch screens Enter adds a line.
@@ -218,6 +221,7 @@ export function Composer({
   upload,
   discard,
   tools,
+  settings,
   context,
   model,
   meter,
@@ -454,6 +458,7 @@ export function Composer({
                 <LuPlus aria-hidden className="size-[1.125rem]" />
               </button>
               {tools}
+              {settings}
               {speak && capabilities?.audioOut ? (
                 <SpeakToggle on={speak.on} onChange={speak.onChange} disabled={disabled} />
               ) : null}

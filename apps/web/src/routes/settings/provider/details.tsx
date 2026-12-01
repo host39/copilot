@@ -23,6 +23,7 @@ import { ModelRow } from "@web/components/Settings/ModelRow";
 import { QueryState } from "@web/components/Settings/QueryState";
 import { Section } from "@web/components/Settings/Section";
 import { SettingsPage } from "@web/components/Settings/SettingsPage";
+import { TagEditor } from "@web/components/Tags/TagEditor";
 import { text } from "@web/forms";
 import { useSubmit } from "@web/hooks/useSubmit";
 import path from "@web/routes/path";
@@ -41,6 +42,7 @@ import {
   HEADERS_HINT,
   presetLabel,
   refreshSummary,
+  TAGS_HINT,
 } from "@web/routes/settings/providers/presets";
 import { useState } from "react";
 import { LuChevronRight, LuRefreshCw, LuSearch } from "react-icons/lu";
@@ -372,6 +374,58 @@ function CustomHeaders({ provider }: { provider: ProviderResponse }) {
   );
 }
 
+/**
+ * The connection's default LiteLLM tags, which every answer of a chat that names none sends as
+ * `x-litellm-tags`. Saving replaces them; an empty list sends none.
+ */
+function LitellmTags({ provider }: { provider: ProviderResponse }) {
+  const store = useStore(provider.id);
+  const [tags, setTags] = useState(provider.tags);
+  const [notice, setNotice] = useState<string>();
+  const save = useMutation({
+    mutationFn: (next: string[]) => updateProvider(provider.id, { tags: next }),
+    onMutate: () => setNotice(undefined),
+    onSuccess: (saved) => {
+      store(saved);
+      setTags(saved.tags);
+      setNotice(saved.tags.length > 0 ? "Tags saved." : "Tags removed.");
+    },
+  });
+  const changed = tags.join(",") !== provider.tags.join(",");
+  const error = save.error ? describeError(save.error) : null;
+
+  return (
+    <Section title="LiteLLM Tags" description={TAGS_HINT}>
+      <form
+        noValidate
+        className="space-y-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          save.mutate(tags);
+        }}
+      >
+        <FormAlert>{error && error.field !== "tags" ? error.message : null}</FormAlert>
+        <FormNotice>{notice}</FormNotice>
+        <TagEditor
+          label="Default tags"
+          value={tags}
+          onChange={(next) => {
+            setTags(next);
+            setNotice(undefined);
+          }}
+          error={error?.field === "tags" ? error.message : undefined}
+          hint="For example restricted or team:core. Enter or a comma adds a tag; a chat can use its own in Request settings."
+        />
+        <div className="flex justify-end">
+          <Button type="submit" busy={save.isPending} disabled={!changed}>
+            Save tags
+          </Button>
+        </div>
+      </form>
+    </Section>
+  );
+}
+
 function Models({ provider, state }: { provider: ProviderResponse; state: ConnectState | null }) {
   const stale = useStale();
   const models = useQuery({
@@ -547,6 +601,7 @@ export function ProviderDetails({ id }: { id: string }) {
           <>
             <Connection provider={provider} />
             <CustomHeaders provider={provider} />
+            <LitellmTags provider={provider} />
             <Models provider={provider} state={state} />
             <Remove provider={provider} reload={() => void details.refetch()} />
           </>

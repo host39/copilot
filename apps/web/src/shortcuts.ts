@@ -4,10 +4,10 @@
 //
 // `mod` is Cmd on macOS and Ctrl elsewhere. The list leaves the combinations browsers keep for
 // themselves alone (Ctrl/Cmd with N, T, W, R, L, P, and Tab: new window and tab, close, reload,
-// the address bar, print, switching tabs), and on macOS Cmd+Shift+[ and ] (switching tabs) and
-// Ctrl with letters (the text fields' Emacs keys, Ctrl+K deletes to the line's end). The
-// combinations it does take only replace a browser default the page may override, named beside
-// each one.
+// the address bar, print, switching tabs), the developer tools (F12, Ctrl+Shift+I and J, and
+// Cmd+Option+I on a Mac), and on macOS Cmd+Shift+[ and ] (switching tabs) and Ctrl with letters
+// (the text fields' Emacs keys, Ctrl+K deletes to the line's end). The combinations it does take
+// only replace a browser default the page may override, named beside each one.
 
 export type ShortcutId =
   | "help"
@@ -23,6 +23,7 @@ export type ShortcutId =
   | "newline"
   | "stop"
   | "copy"
+  | "details"
   | "delete";
 
 /** The cheat sheet's groups, in its order. */
@@ -164,6 +165,15 @@ export const SHORTCUTS: readonly Shortcut[] = [
     label: "Copy the last answer",
     // ChatGPT's key; the developer tools' element picker gives way.
     combos: [{ key: "c", mod: true, shift: true }],
+    scope: "page",
+  },
+  {
+    id: "details",
+    group: "Chat",
+    label: "Show the details of the last answer",
+    // Firefox's page info and Safari's mail-this-page give way. Not Ctrl+Shift+I, the developer
+    // tools on Linux and Windows.
+    combos: [{ key: "i", mod: true }],
     scope: "page",
   },
   {

@@ -48,7 +48,7 @@ pub(crate) async fn stream(
     if let Some(value) = bearer(provider)? {
         http = http.header(AUTHORIZATION, value);
     }
-    let response = match served::send(provider, served::tag(target, http)?).await? {
+    let response = match served::send(provider, served::prepare(target, http)?).await? {
         Ok(response) => response,
         Err(refused) => return Ok(refused),
     };
