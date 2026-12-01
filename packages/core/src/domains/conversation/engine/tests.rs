@@ -23,7 +23,8 @@ use crate::domains::conversation::engine::calls::FAILED;
 use crate::domains::file::{FileLimits, FileOwner, FileRepository};
 use crate::domains::project::{NewProject, ProjectService};
 use crate::domains::provider::{
-    ModelQuery, ModelRepository, NewProvider, Preset, ProviderKind, ProviderService,
+    DeploymentService, ModelQuery, ModelRepository, NewProvider, Preset, ProviderKind,
+    ProviderService,
 };
 use crate::domains::schedule::{CreatedBy, NewSchedule, OnAsk, ScheduleQuery};
 use crate::domains::tool::{
@@ -31,7 +32,7 @@ use crate::domains::tool::{
     ToolServerRepository, ToolServerUpdate,
 };
 use crate::ports::llm_gateway::{
-    AudioOut, LlmMessage, LlmPart, PartKind, RemoteModel, ReportedCapabilities,
+    AudioOut, Deployment, LlmMessage, LlmPart, PartKind, RemoteModel, ReportedCapabilities,
 };
 use crate::ports::tool_host::{TOOL_UNKNOWN, ToolContent, ToolListing, ToolOutput};
 use crate::shared::actor::Actor;
@@ -140,16 +141,26 @@ impl Fixture {
     /// An enabled OpenAI model `gpt-test` on Chat Completions (tool use on unless `reported`
     /// says otherwise; audio can be turned on).
     async fn model(&self, reported: ReportedCapabilities) -> ModelId {
+        self.model_on(Preset::OpenAi, None, reported).await
+    }
+
+    /// The same model on a connection of `preset`, at `base_url` (an own server needs one).
+    async fn model_on(
+        &self,
+        preset: Preset,
+        base_url: Option<&str>,
+        reported: ReportedCapabilities,
+    ) -> ModelId {
         let provider = self
             .providers
             .create(
                 &self.caller,
                 NewProvider {
                     kind: ProviderKind::OpenAi,
-                    preset: Preset::OpenAi,
+                    preset,
                     api: Some(crate::domains::provider::OpenAiApi::ChatCompletions),
                     name: "OpenAI".to_owned(),
-                    base_url: None,
+                    base_url: base_url.map(str::to_owned),
                     api_key: Some("sk-1".to_owned()),
                     headers: Default::default(),
                     tags: Vec::new(),
@@ -2625,6 +2636,78 @@ async fn saves_the_details_of_each_answer() {
         Some(Some(Box::new(details.clone()))),
         "message.finished carries them"
     );
+}
+
+#[tokio::test]
+async fn names_the_model_litellm_routed_an_answer_to() {
+    let mut f = fixture();
+    f.engine = f.engine.with_deployments(DeploymentService::new(
+        f.store.clone(),
+        f.gateway.clone(),
+        f.clock.clone(),
+    ));
+    let model = f
+        .model_on(
+            Preset::Custom,
+            Some("https://litellm.example.com/v1"),
+            ReportedCapabilities::default(),
+        )
+        .await;
+    let chat = f
+        .chats
+        .create(
+            &f.caller,
+            NewChat {
+                model_id: Some(model),
+                ..NewChat::default()
+            },
+        )
+        .await
+        .unwrap();
+    let served = |id: &str| {
+        LlmEvent::Served(Box::new(crate::domains::chat::Served {
+            routing: crate::domains::chat::Routing {
+                model_id: Some(id.to_owned()),
+                model_group: Some("Auto".to_owned()),
+                ..Default::default()
+            },
+            ..Default::default()
+        }))
+    };
+    f.gateway.push_deployments(Some(vec![Deployment {
+        id: "dd3b".to_owned(),
+        name: "GPT OSS 120B (AWS)".to_owned(),
+    }]));
+    let mut events = vec![served("dd3b")];
+    events.extend(text_reply("Hi"));
+    f.gateway.push_events(events);
+    let (outcome, _) = f.send(&chat, "Hello").await;
+    assert_eq!(outcome.status, MessageStatus::Complete);
+    let answer = f.history(&chat).await.pop().unwrap();
+    let routing = answer.details().expect("details").routing.clone();
+    assert_eq!(routing.routed_to.as_deref(), Some("GPT OSS 120B (AWS)"));
+    assert_eq!(routing.model_group.as_deref(), Some("Auto"));
+
+    // The next answer names it from the stored list: the proxy is not asked again.
+    let mut events = vec![served("dd3b")];
+    events.extend(text_reply("Again"));
+    f.gateway.push_events(events);
+    f.send(&chat, "More").await;
+    let answer = f.history(&chat).await.pop().unwrap();
+    let again = answer.details().expect("details").routing.routed_to.clone();
+    assert_eq!(again.as_deref(), Some("GPT OSS 120B (AWS)"));
+    assert_eq!(f.gateway.deployment_calls(), 1);
+}
+
+#[tokio::test]
+async fn an_answer_without_a_deployment_list_still_saves() {
+    let f = fixture();
+    let chat = f.chat(NewChat::default()).await;
+    f.gateway.push_events(text_reply("Hi"));
+    f.send(&chat, "Hello").await;
+    let answer = f.history(&chat).await.pop().unwrap();
+    assert_eq!(answer.details().expect("details").routing.routed_to, None);
+    assert_eq!(f.gateway.deployment_calls(), 0);
 }
 
 #[tokio::test]

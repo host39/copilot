@@ -24,7 +24,7 @@ const NotFoundPage: FC = () => {
       </p>
       <div className="mt-6 flex justify-center">
         <Button onClick={() => navigate(path.home)} variant="primary">
-          Back to home
+          Back to Home
         </Button>
       </div>
     </CenteredPage>

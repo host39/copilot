@@ -74,7 +74,7 @@ mod tests {
     use crate::helpers::testing::{live_app, other_user, register, request, send};
 
     #[sqlx::test(migrations = false)]
-    #[ignore = "requires Postgres: run make check with Postgres up"]
+    #[ignore = "runs in the Postgres step of make check"]
     async fn each_user_reads_and_saves_their_own_instructions(pool: DbPool) {
         let app = live_app(pool).await;
         let alice = register(&app, "alice").await;
@@ -138,7 +138,7 @@ mod tests {
     }
 
     #[sqlx::test(migrations = false)]
-    #[ignore = "requires Postgres: run make check with Postgres up"]
+    #[ignore = "runs in the Postgres step of make check"]
     async fn a_body_that_is_not_settings_is_a_validation_error(pool: DbPool) {
         let app = live_app(pool).await;
         let alice = register(&app, "alice").await;

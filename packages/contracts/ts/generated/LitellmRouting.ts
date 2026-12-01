@@ -22,6 +22,12 @@ modelApiBase: string | null,
  */
 modelGroup: string | null, 
 /**
+ * The model name of the deployment in `modelId`, from the proxy's model list (no header
+ * carries it): with a router, the model the request was sent to. Missing when the proxy
+ * did not list the deployment.
+ */
+routedTo: string | null, 
+/**
  * `x-litellm-attempted-fallbacks`.
  */
 attemptedFallbacks: number | null, 

@@ -261,7 +261,7 @@ fn sent_call(request: &Value) -> String {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run `make check` with Postgres up"]
+#[ignore = "runs in the Postgres step of make check"]
 async fn an_auto_tool_runs_on_the_tool_server_and_the_answer_goes_on(pool: DbPool) {
     let (app, token, model, provider) = start(pool).await;
     let (mcp, server) = docs(&app, &token, "auto").await;
@@ -311,7 +311,7 @@ async fn an_auto_tool_runs_on_the_tool_server_and_the_answer_goes_on(pool: DbPoo
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run `make check` with Postgres up"]
+#[ignore = "runs in the Postgres step of make check"]
 async fn a_tool_server_of_the_older_era_runs_tools_in_turns_too(pool: DbPool) {
     let (app, token, model, provider) = start(pool).await;
     let (mcp, server) = docs_on(&app, &token, "auto", true).await;
@@ -337,7 +337,7 @@ async fn a_tool_server_of_the_older_era_runs_tools_in_turns_too(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run `make check` with Postgres up"]
+#[ignore = "runs in the Postgres step of make check"]
 async fn an_ask_tool_pauses_and_an_approval_continues_the_turn(pool: DbPool) {
     let (app, token, model, provider) = start(pool).await;
     let (mcp, server) = docs(&app, &token, "ask").await;
@@ -429,7 +429,7 @@ async fn an_ask_tool_pauses_and_an_approval_continues_the_turn(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run `make check` with Postgres up"]
+#[ignore = "runs in the Postgres step of make check"]
 async fn a_denied_call_never_runs_and_the_model_reads_the_reason(pool: DbPool) {
     let (app, token, model, provider) = start(pool).await;
     let (mcp, server) = docs(&app, &token, "ask").await;
@@ -471,7 +471,7 @@ async fn a_denied_call_never_runs_and_the_model_reads_the_reason(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run `make check` with Postgres up"]
+#[ignore = "runs in the Postgres step of make check"]
 async fn approving_for_the_chat_runs_later_calls_of_that_tool_without_asking(pool: DbPool) {
     let (app, token, model, provider) = start(pool).await;
     let (mcp, server) = docs(&app, &token, "ask").await;
@@ -517,7 +517,7 @@ async fn approving_for_the_chat_runs_later_calls_of_that_tool_without_asking(poo
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run `make check` with Postgres up"]
+#[ignore = "runs in the Postgres step of make check"]
 async fn a_new_message_while_a_call_waits_skips_the_call(pool: DbPool) {
     let (app, token, model, provider) = start(pool).await;
     let (mcp, server) = docs(&app, &token, "ask").await;
@@ -585,7 +585,7 @@ pub(crate) async fn events(app: &Router, token: &str) -> Events {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run `make check` with Postgres up"]
+#[ignore = "runs in the Postgres step of make check"]
 async fn the_event_stream_reports_runs_approvals_and_chat_changes_to_their_owner(pool: DbPool) {
     let (app, token, model, provider) = start(pool).await;
     let (_mcp, server) = docs(&app, &token, "ask").await;
@@ -690,7 +690,7 @@ async fn the_event_stream_reports_runs_approvals_and_chat_changes_to_their_owner
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run `make check` with Postgres up"]
+#[ignore = "runs in the Postgres step of make check"]
 async fn a_server_turned_off_is_never_listed_or_offered(pool: DbPool) {
     // A chat whose tool server is turned off sends no tools and never reaches the server.
     let (app, token, model, provider) = start(pool).await;

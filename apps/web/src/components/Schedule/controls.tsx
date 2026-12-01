@@ -105,7 +105,7 @@ export function RunNowButton({ schedule }: { schedule: ScheduleResponse }) {
     <div>
       <Button variant="secondary" busy={run.isPending} onClick={() => run.mutate()}>
         <LuPlay aria-hidden />
-        Run now
+        Run Now
       </Button>
       {run.isError ? (
         <p role="alert" className="field-error">
@@ -146,7 +146,7 @@ export function RunList({ scheduleId }: { scheduleId: string }) {
           disabled={pages.isFetchingNextPage}
           className="nav-item w-full text-muted"
         >
-          {pages.isFetchingNextPage ? "Loading..." : "Show more"}
+          {pages.isFetchingNextPage ? "Loading..." : "Show More"}
         </button>
       ) : null}
     </div>

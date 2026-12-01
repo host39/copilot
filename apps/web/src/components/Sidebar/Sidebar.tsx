@@ -238,7 +238,7 @@ function Recent() {
           disabled={pages.isFetchingNextPage}
           className="nav-item w-full text-muted"
         >
-          {pages.isFetchingNextPage ? "Loading..." : "Show more"}
+          {pages.isFetchingNextPage ? "Loading..." : "Show More"}
         </button>
       ) : null}
     </Section>

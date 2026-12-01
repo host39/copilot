@@ -125,7 +125,7 @@ async fn bytes(app: &Router, uri: &str, token: &str) -> (StatusCode, HeaderMap, 
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run `make check` with Postgres up"]
+#[ignore = "runs in the Postgres step of make check"]
 async fn audio_clips_reach_audio_in_models_as_input_audio(pool: DbPool) {
     let provider = testing::provider().await;
     let (app, token, model) = setup(pool, &format!("{}/v1", provider.uri())).await;
@@ -198,7 +198,7 @@ async fn audio_clips_reach_audio_in_models_as_input_audio(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run `make check` with Postgres up"]
+#[ignore = "runs in the Postgres step of make check"]
 async fn gemini_takes_audio_clips_through_its_openai_compatible_endpoint(pool: DbPool) {
     let provider = MockServer::start().await;
     Mock::given(method("GET"))
@@ -287,7 +287,7 @@ async fn gemini_takes_audio_clips_through_its_openai_compatible_endpoint(pool: D
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run `make check` with Postgres up"]
+#[ignore = "runs in the Postgres step of make check"]
 async fn spoken_replies_stream_audio_and_keep_a_wav_file(pool: DbPool) {
     let provider = testing::provider().await;
     let (app, token, model) = setup(pool, &format!("{}/v1", provider.uri())).await;
@@ -420,7 +420,7 @@ async fn spoken_replies_stream_audio_and_keep_a_wav_file(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run `make check` with Postgres up"]
+#[ignore = "runs in the Postgres step of make check"]
 async fn audio_in_a_chat_is_at_most_five_minutes(pool: DbPool) {
     let provider = testing::provider().await;
     let (app, token, model) = setup(pool, &format!("{}/v1", provider.uri())).await;
@@ -557,7 +557,7 @@ fn claude_answer(text: &str) -> String {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run `make check` with Postgres up"]
+#[ignore = "runs in the Postgres step of make check"]
 async fn claude_models_never_get_audio(pool: DbPool) {
     let provider = MockServer::start().await;
     Mock::given(method("POST"))

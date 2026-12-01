@@ -193,7 +193,7 @@ export function ToolsPanel({ project }: { project: ProjectResponse }) {
           <p className="text-sm text-muted">
             No tool servers yet.{" "}
             <Link to={path.toolServerNew} className="text-link">
-              Add tool server
+              Add Tool Server
             </Link>
           </p>
         ) : null}
@@ -267,7 +267,7 @@ export function SchedulesPanel({ project }: { project: ProjectResponse }) {
       ) : null}
       <Link to={newScheduleLink({ projectId: project.id })} className="button-link">
         <LuPlus aria-hidden />
-        New schedule
+        New Schedule
       </Link>
     </div>
   );

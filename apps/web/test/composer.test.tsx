@@ -4,7 +4,7 @@
 import type { Capabilities } from "@copilot/contracts";
 import { describe, expect, test } from "@rstest/core";
 import { clearToken, setToken } from "@web/auth/token";
-import { Composer, DISCLAIMER } from "@web/components/Chat/Composer";
+import { Composer } from "@web/components/Chat/Composer";
 import {
   type Attachment,
   attachments,
@@ -197,7 +197,6 @@ describe("the composer", () => {
     expect(model).toBeGreaterThan(attach);
     expect(sendButton).toBeGreaterThan(model);
     expect(html.indexOf("Context: 26 of 128K (0%)")).toBeGreaterThan(sendButton);
-    expect(html).toContain(DISCLAIMER);
   });
 
   test("Send becomes Stop while an answer is written", () => {

@@ -188,6 +188,7 @@ impl ToDto for core::AnswerDetails {
             model_id: routing.model_id,
             model_api_base: routing.api_base,
             model_group: routing.model_group,
+            routed_to: routing.routed_to,
             attempted_fallbacks: routing.attempted_fallbacks,
             attempted_retries: routing.attempted_retries,
             fallback_reason: routing.fallback_reason,

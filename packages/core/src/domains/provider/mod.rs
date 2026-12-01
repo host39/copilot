@@ -2,6 +2,7 @@
 //! dialects, and model sync rules).
 
 mod capabilities;
+mod deployments;
 mod entities;
 mod headers;
 mod model_service;
@@ -12,13 +13,15 @@ mod values;
 pub use crate::domains::provider::capabilities::{
     Capabilities, Capability, CapabilityOverrides, Lock, Locks, reasoning_off_with_tools,
 };
+pub use crate::domains::provider::deployments::DeploymentService;
 pub use crate::domains::provider::entities::{
     KeyState, Model, ModelParts, Provider, ProviderParts,
 };
 pub use crate::domains::provider::headers::ProviderHeaders;
 pub use crate::domains::provider::model_service::{ModelService, ModelUpdate, ModelView};
 pub use crate::domains::provider::ports::{
-    DetectedModel, ModelQuery, ModelRepository, ProviderRepository, ProviderUsage, SyncReport,
+    DeploymentRepository, DetectedModel, ModelQuery, ModelRepository, ProviderRepository,
+    ProviderUsage, SyncReport,
 };
 pub use crate::domains::provider::service::{
     Detection, KeyChange, NewProvider, ProviderDetails, ProviderService, ProviderUpdate,

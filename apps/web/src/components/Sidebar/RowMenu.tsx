@@ -40,7 +40,9 @@ export function RowMenu({ chat }: { chat: ChatSummaryResponse }) {
   const title = chatTitle(chat);
   return (
     <>
-      <div className="absolute top-1/2 right-1 -translate-y-1/2">
+      {/* Centered without a transform, which would make a stacking context: the open list then
+          stays above the rows below it. */}
+      <div className="absolute inset-y-0 right-1 my-auto h-7 pointer-coarse:h-9">
         <Menu
           label={`Actions for ${title}`}
           buttonClass="row-action pointer-events-none bg-raised opacity-0 focus-visible:pointer-events-auto focus-visible:opacity-100 aria-expanded:pointer-events-auto aria-expanded:opacity-100 group-has-[[aria-current=page]]/row:pointer-events-auto group-has-[[aria-current=page]]/row:opacity-100 pointer-fine:group-hover/row:pointer-events-auto pointer-fine:group-hover/row:opacity-100"
@@ -75,7 +77,7 @@ export function RowMenu({ chat }: { chat: ChatSummaryResponse }) {
         <ConfirmDialog
           open
           title="Delete Chat?"
-          confirm="Delete chat"
+          confirm="Delete Chat"
           busy={remove.isPending}
           error={remove.error ? describeError(remove.error).message : undefined}
           onConfirm={() => remove.mutate()}

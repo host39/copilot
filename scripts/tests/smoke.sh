@@ -398,6 +398,7 @@ check "litellm: the connection's tags reach the proxy and the answer keeps how i
     and .details.litellm.modelId == "mockllm-deployment-1"
     and .details.litellm.modelApiBase == "https://upstream.mockllm.invalid"
     and .details.litellm.modelGroup == "fake-chat"
+    and .details.litellm.routedTo == "Mock Routed Model"
     and .details.litellm.attemptedFallbacks == 1
     and .details.litellm.attemptedRetries == 0
     and (.details.litellm.callId | startswith("litellm-"))

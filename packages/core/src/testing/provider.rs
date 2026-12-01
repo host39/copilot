@@ -6,9 +6,10 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 
 use crate::domains::provider::{
-    CapabilityOverrides, DetectedModel, Model, ModelParts, ModelQuery, ModelRepository, Provider,
-    ProviderRepository, ProviderUsage, SyncReport,
+    CapabilityOverrides, DeploymentRepository, DetectedModel, Model, ModelParts, ModelQuery,
+    ModelRepository, Provider, ProviderRepository, ProviderUsage, SyncReport,
 };
+use crate::ports::llm_gateway::Deployment;
 use crate::shared::errors::{DomainError, DomainResult};
 use crate::shared::ids::{ModelId, ProviderId, UserId};
 use crate::testing::store::{MemoryStore, Tables, duplicate};
@@ -63,6 +64,9 @@ impl ProviderRepository for MemoryStore {
             return Ok(false);
         }
         tables.providers.remove(&id);
+        tables
+            .deployments
+            .retain(|(_, provider, _), _| *provider != id);
         let removed: Vec<ModelId> = tables
             .models
             .values()
@@ -79,6 +83,40 @@ impl ProviderRepository for MemoryStore {
     async fn usage(&self, user: UserId, id: ProviderId) -> DomainResult<ProviderUsage> {
         let tables = self.tables();
         Ok(tables.provider_usage(user, id))
+    }
+}
+
+#[async_trait]
+impl DeploymentRepository for MemoryStore {
+    async fn name(
+        &self,
+        user: UserId,
+        provider: ProviderId,
+        id: &str,
+    ) -> DomainResult<Option<String>> {
+        Ok(self
+            .tables()
+            .deployments
+            .get(&(user, provider, id.to_owned()))
+            .cloned())
+    }
+
+    async fn replace(
+        &self,
+        user: UserId,
+        provider: ProviderId,
+        list: Vec<Deployment>,
+    ) -> DomainResult<()> {
+        let mut tables = self.tables();
+        tables
+            .deployments
+            .retain(|(owner, connection, _), _| (*owner, *connection) != (user, provider));
+        for deployment in list {
+            tables
+                .deployments
+                .insert((user, provider, deployment.id), deployment.name);
+        }
+        Ok(())
     }
 }
 

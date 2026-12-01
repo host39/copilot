@@ -1,6 +1,7 @@
 use copilot_core::{
-    CapabilityOverrides, Chat, ChatRepository, ModelId, ModelQuery, ModelRepository, OpenAiApi,
-    ProviderId, ProviderRepository, ProviderUsage, SyncReport, Tags, UserId,
+    CapabilityOverrides, Chat, ChatRepository, Deployment, DeploymentRepository, ModelId,
+    ModelQuery, ModelRepository, OpenAiApi, ProviderId, ProviderRepository, ProviderUsage,
+    SyncReport, Tags, UserId,
 };
 use copilot_database::operations::migrate::MIGRATOR;
 use copilot_database::{DbPool, PgStore};
@@ -43,7 +44,7 @@ async fn project_and_schedule_on(store: &PgStore, owner: UserId, model: ModelId)
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run make check with Postgres up"]
+#[ignore = "runs in the Postgres step of make check"]
 async fn connections_round_trip_and_stay_with_their_owner(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -122,8 +123,102 @@ async fn connections_round_trip_and_stay_with_their_owner(pool: DbPool) {
     );
 }
 
+async fn name_of(
+    store: &PgStore,
+    owner: UserId,
+    connection: ProviderId,
+    id: &str,
+) -> Option<String> {
+    DeploymentRepository::name(store, owner, connection, id)
+        .await
+        .unwrap()
+}
+
+fn deployment(id: &str, name: &str) -> Deployment {
+    Deployment {
+        id: id.to_owned(),
+        name: name.to_owned(),
+    }
+}
+
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run make check with Postgres up"]
+#[ignore = "runs in the Postgres step of make check"]
+async fn deployment_names_are_replaced_as_a_list_and_stay_with_their_owner(pool: DbPool) {
+    let store = store(pool).await;
+    let owner = user(&store).await;
+    let other = user(&store).await;
+    let connection = provider(&store, owner).await.id();
+
+    assert_eq!(name_of(&store, owner, connection, "a").await, None);
+    DeploymentRepository::replace(
+        &store,
+        owner,
+        connection,
+        vec![
+            deployment("a", "GPT OSS 120B (AWS)"),
+            deployment("b", "Gemma 3"),
+        ],
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        name_of(&store, owner, connection, "a").await.as_deref(),
+        Some("GPT OSS 120B (AWS)")
+    );
+    assert_eq!(
+        name_of(&store, owner, connection, "b").await.as_deref(),
+        Some("Gemma 3")
+    );
+
+    // A later list renames what it keeps and drops what it no longer lists.
+    DeploymentRepository::replace(
+        &store,
+        owner,
+        connection,
+        vec![deployment("a", "Renamed"), deployment("c", "New")],
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        name_of(&store, owner, connection, "a").await.as_deref(),
+        Some("Renamed")
+    );
+    assert_eq!(name_of(&store, owner, connection, "b").await, None);
+    assert_eq!(
+        name_of(&store, owner, connection, "c").await.as_deref(),
+        Some("New")
+    );
+
+    // Another user reads nothing, and cannot write rows under this connection.
+    let stranger = DeploymentRepository::name(&store, other, connection, "a").await;
+    assert_eq!(stranger.unwrap(), None);
+    let foreign =
+        DeploymentRepository::replace(&store, other, connection, vec![deployment("x", "X")]);
+    assert!(
+        foreign.await.is_err(),
+        "the owner's connection is not theirs"
+    );
+
+    // An empty list clears the connection's names; deleting the connection removes them too.
+    DeploymentRepository::replace(&store, owner, connection, Vec::new())
+        .await
+        .unwrap();
+    assert_eq!(name_of(&store, owner, connection, "a").await, None);
+    DeploymentRepository::replace(&store, owner, connection, vec![deployment("a", "Back")])
+        .await
+        .unwrap();
+    ProviderRepository::delete(&store, owner, connection)
+        .await
+        .unwrap();
+    let gone: i64 = sqlx::query_scalar("SELECT count(*) FROM provider_deployments")
+        .fetch_one(store.pool())
+        .await
+        .unwrap();
+    assert_eq!(gone, 0);
+}
+
+#[sqlx::test(migrations = false)]
+#[ignore = "runs in the Postgres step of make check"]
 async fn sealed_headers_are_inserted_replaced_and_cleared(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -172,7 +267,7 @@ async fn sealed_headers_are_inserted_replaced_and_cleared(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run make check with Postgres up"]
+#[ignore = "runs in the Postgres step of make check"]
 async fn a_refresh_adds_updates_and_retires_models(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -278,7 +373,7 @@ async fn a_refresh_adds_updates_and_retires_models(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run make check with Postgres up"]
+#[ignore = "runs in the Postgres step of make check"]
 async fn the_picker_needs_an_enabled_connection_and_the_owner(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -332,7 +427,7 @@ async fn the_picker_needs_an_enabled_connection_and_the_owner(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run make check with Postgres up"]
+#[ignore = "runs in the Postgres step of make check"]
 async fn a_refresh_writes_a_long_list_in_a_few_statements(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -377,7 +472,7 @@ async fn a_refresh_writes_a_long_list_in_a_few_statements(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run make check with Postgres up"]
+#[ignore = "runs in the Postgres step of make check"]
 async fn a_refresh_past_what_a_connection_keeps_drops_only_spare_models(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -427,7 +522,7 @@ async fn a_refresh_past_what_a_connection_keeps_drops_only_spare_models(pool: Db
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run make check with Postgres up"]
+#[ignore = "runs in the Postgres step of make check"]
 async fn usage_counts_the_owner_rows_that_name_one_of_the_connection_models(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -524,7 +619,7 @@ async fn old_connection(
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run make check with Postgres up"]
+#[ignore = "runs in the Postgres step of make check"]
 async fn the_api_migration_moves_openai_preset_connections_to_responses(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;

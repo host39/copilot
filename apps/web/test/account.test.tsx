@@ -188,7 +188,7 @@ describe("the account screen", () => {
     expect(html).toContain("This device");
     expect(html).toContain("Chrome on Android");
     expect(html).toContain("192.0.2.10");
-    expect(html).toContain("Sign out other devices");
+    expect(html).toContain("Sign Out Other Devices");
   });
 
   test("password fields use the password manager's autocomplete", () => {

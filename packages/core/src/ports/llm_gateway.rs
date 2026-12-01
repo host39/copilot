@@ -48,6 +48,20 @@ pub trait LlmGateway: Send + Sync {
     /// answer does not tell (refused, unreachable, too slow, rejected credentials, a server
     /// error). It never fails.
     async fn has_responses(&self, target: &ProviderTarget) -> Option<bool>;
+
+    /// The deployments of an own LiteLLM proxy (`GET {base}/model/info`): the id each answer's
+    /// `x-litellm-model-id` header names, and the model name the proxy gives it, which tells
+    /// which model a router such as an auto-router sent a request to. `None` when the server
+    /// has no such list, refused it, or did not answer within `API_PROBE_TIMEOUT_SECS`; it
+    /// never fails an answer.
+    async fn deployments(&self, target: &ProviderTarget) -> Option<Vec<Deployment>>;
+}
+
+/// One deployment a LiteLLM proxy serves: its id (`model_info.id`) and model name.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Deployment {
+    pub id: String,
+    pub name: String,
 }
 
 /// Everything an adapter needs to reach a provider connection. `network` picks the outbound

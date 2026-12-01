@@ -68,7 +68,7 @@ export function AddProvider() {
         />
         <div className="flex justify-end">
           <Button type="submit" busy={form.busy} disabled={form.wait > 0}>
-            {form.busy ? "Connecting" : "Add and test"}
+            {form.busy ? "Connecting" : "Add and Test"}
           </Button>
         </div>
       </form>

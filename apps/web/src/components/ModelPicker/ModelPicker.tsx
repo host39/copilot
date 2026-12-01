@@ -1,62 +1,24 @@
-import type { Capability, ModelResponse, ReasoningLevel } from "@copilot/contracts";
+import type { ModelResponse, ReasoningLevel } from "@copilot/contracts";
 import { describeError } from "@web/api/errors";
 import Button from "@web/components/Button/Button";
 import { Modal, useModalBusy } from "@web/components/Dialog/Modal";
 import { FormAlert } from "@web/components/Form/FormAlert";
 import {
-  CAPABILITY_LABELS,
-  capabilityNames,
   fitLevel,
   groupModels,
   levelLabel,
   modelSummary,
-  reasoningLevels,
+  recentIds,
+  recentModels,
+  remember,
 } from "@web/components/ModelPicker/models";
 import { ariaKeys } from "@web/components/Shortcuts/Keys";
 import { useShortcuts } from "@web/hooks/useShortcuts";
 import path from "@web/routes/path";
 import { withHint } from "@web/shortcuts";
 import { type ReactNode, useId, useRef, useState } from "react";
-import type { IconType } from "react-icons";
-import {
-  LuBrain,
-  LuChevronDown,
-  LuFileText,
-  LuImage,
-  LuMic,
-  LuVolume2,
-  LuWrench,
-} from "react-icons/lu";
+import { LuChevronDown } from "react-icons/lu";
 import { Link } from "react-router-dom";
-
-const CAPABILITY_ICON_MAP: Record<Capability, IconType> = {
-  vision: LuImage,
-  pdf: LuFileText,
-  tools: LuWrench,
-  audioIn: LuMic,
-  audioOut: LuVolume2,
-  reasoning: LuBrain,
-};
-
-/** A model's capability icons, each named for screen readers and on hover. */
-export function CapabilityIcons({ model }: { model: ModelResponse }) {
-  const names = capabilityNames(model);
-  if (names.length === 0) return null;
-  return (
-    <span className="inline-flex items-center gap-1 text-muted">
-      {names.map((name) => {
-        const Icon = CAPABILITY_ICON_MAP[name];
-        const label = CAPABILITY_LABELS.find((item) => item.name === name)?.label ?? name;
-        return (
-          <span key={name} title={label} className="inline-flex">
-            <Icon aria-hidden className="size-3.5" />
-            <span className="sr-only">{label}</span>
-          </span>
-        );
-      })}
-    </span>
-  );
-}
 
 type Choice = { modelId: string; reasoning: ReasoningLevel | null };
 
@@ -68,8 +30,6 @@ type ModelPickerProps = {
   reasoning: ReasoningLevel | null;
   /** Saves a choice; a rejected promise keeps the sheet open with the error. */
   onChange: (choice: Choice) => unknown;
-  /** Tools are on for the chat, which turns reasoning off on some connections. */
-  toolsOn?: boolean;
   disabled?: boolean;
   /**
    * In the composer's bottom row, beside Send: quiet text without the capability icons, with the
@@ -81,15 +41,15 @@ type ModelPickerProps = {
 };
 
 /**
- * The model picker: a button with the chosen model and its capability icons, which opens a sheet
- * with the models grouped by connection and, for reasoning models, the reasoning level.
+ * The model picker: a button with the chosen model and its reasoning level, which opens a sheet
+ * with the recent models and the models grouped by connection. The reasoning level is chosen in
+ * the request settings; a model without that level keeps the default.
  */
 export function ModelPicker({
   models,
   modelId,
   reasoning,
   onChange,
-  toolsOn = false,
   disabled = false,
   compact = false,
   shortcut = false,
@@ -111,7 +71,7 @@ export function ModelPicker({
     ? current.displayName
     : models.length === 0
       ? "No models"
-      : "Choose a model";
+      : "Choose a Model";
 
   return (
     <>
@@ -138,17 +98,17 @@ export function ModelPicker({
             {levelLabel(fitLevel(current, reasoning), current)}
           </span>
         ) : null}
-        {current && !compact ? <CapabilityIcons model={current} /> : null}
         <LuChevronDown aria-hidden className="size-3.5 shrink-0 text-muted" />
       </button>
       <Modal open={open} title="Choose a Model" onClose={() => setOpen(false)}>
         <Sheet
           models={models}
           initial={{ modelId: current?.id ?? "", reasoning: fitLevel(current, reasoning) }}
-          toolsOn={toolsOn}
           onCancel={() => setOpen(false)}
+          recent={recentIds()}
           onPick={async (choice) => {
             await onChange(choice);
+            remember(choice.modelId);
             setOpen(false);
           }}
         />
@@ -184,28 +144,29 @@ type OptionProps = {
 type SheetProps = {
   models: ModelResponse[];
   initial: Choice;
-  toolsOn: boolean;
+  /** Ids of the models picked last, newest first. */
+  recent?: string[];
   onCancel: () => void;
   onPick: (choice: Choice) => Promise<void>;
 };
 
-/** The sheet's form: one radio group per connection, then the reasoning levels. */
-export function Sheet({ models, initial, toolsOn, onCancel, onPick }: SheetProps) {
+/** The sheet's form: the recent models, then one radio group per connection. */
+export function Sheet({ models, initial, recent = [], onCancel, onPick }: SheetProps) {
   const [choice, setChoice] = useState<Choice>(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const id = useId();
   const groups = groupModels(models);
+  const latest = recentModels(models, recent);
   useModalBusy(busy);
   const model = models.find((item) => item.id === choice.modelId);
-  const levels = model ? reasoningLevels(model) : [];
 
   if (groups.length === 0) {
     return (
       <p className="text-sm text-muted">
         No models yet.{" "}
         <Link to={path.welcome} className="text-link">
-          Add a provider
+          Add a Provider
         </Link>{" "}
         or turn on models in{" "}
         <Link to={path.providers} className="text-link">
@@ -233,6 +194,26 @@ export function Sheet({ models, initial, toolsOn, onCancel, onPick }: SheetProps
         }
       }}
     >
+      {latest.length > 0 ? (
+        <fieldset className="space-y-2">
+          <legend className="mb-2 text-xs font-medium uppercase tracking-wider text-muted">
+            Recent
+          </legend>
+          {latest.map((item) => (
+            <Option
+              key={item.id}
+              name={`${id}-recent`}
+              value={item.id}
+              checked={item.id === choice.modelId}
+              onChange={() => setChoice({ modelId: item.id, reasoning: choice.reasoning })}
+            >
+              <span className="font-medium">{item.displayName}</span>
+              <span className="block text-xs text-muted">{item.providerName}</span>
+            </Option>
+          ))}
+        </fieldset>
+      ) : null}
+
       {groups.map((group) => (
         <fieldset key={group.providerId} className="space-y-2">
           <legend className="mb-2 text-xs font-medium uppercase tracking-wider text-muted">
@@ -246,41 +227,12 @@ export function Sheet({ models, initial, toolsOn, onCancel, onPick }: SheetProps
               checked={item.id === choice.modelId}
               onChange={() => setChoice({ modelId: item.id, reasoning: choice.reasoning })}
             >
-              <span className="flex flex-wrap items-center gap-2">
-                <span className="font-medium">{item.displayName}</span>
-                <CapabilityIcons model={item} />
-              </span>
+              <span className="font-medium">{item.displayName}</span>
               <span className="block text-xs text-muted">{modelSummary(item)}</span>
             </Option>
           ))}
         </fieldset>
       ))}
-
-      {model && levels.length > 0 ? (
-        <fieldset className="space-y-2">
-          <legend className="mb-2 text-xs font-medium uppercase tracking-wider text-muted">
-            Reasoning
-          </legend>
-          {toolsOn && model.reasoningOffWithTools ? (
-            <p className="form-warning">
-              This connection turns reasoning off while tools are on in the chat.
-            </p>
-          ) : null}
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {[null, ...levels].map((level) => (
-              <Option
-                key={level ?? "default"}
-                name={`${id}-reasoning`}
-                value={level ?? ""}
-                checked={fitLevel(model, choice.reasoning) === level}
-                onChange={() => setChoice({ modelId: choice.modelId, reasoning: level })}
-              >
-                {levelLabel(level, model)}
-              </Option>
-            ))}
-          </div>
-        </fieldset>
-      ) : null}
 
       <FormAlert>{error}</FormAlert>
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
@@ -288,7 +240,7 @@ export function Sheet({ models, initial, toolsOn, onCancel, onPick }: SheetProps
           Cancel
         </Button>
         <Button type="submit" busy={busy} disabled={!model}>
-          Use model
+          Use Model
         </Button>
       </div>
     </form>

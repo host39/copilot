@@ -17,7 +17,7 @@ const APPENDED: &[(&str, &str)] = &[
 ];
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run `make check` with Postgres up"]
+#[ignore = "runs in the Postgres step of make check"]
 async fn reverts_to_zero_and_back_without_touching_the_auth_schema(pool: DbPool) {
     fixtures::migrated(&pool).await;
     let mut expected: Vec<&str> = TABLES.to_vec();
@@ -53,7 +53,7 @@ async fn reverts_to_zero_and_back_without_touching_the_auth_schema(pool: DbPool)
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run `make check` with Postgres up"]
+#[ignore = "runs in the Postgres step of make check"]
 async fn columns_follow_the_alignment_order(pool: DbPool) {
     fixtures::migrated(&pool).await;
     let columns: Vec<(String, String, i32)> = sqlx::query_as(

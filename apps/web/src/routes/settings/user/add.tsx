@@ -36,10 +36,10 @@ function Created({
       </p>
       <div className="flex flex-wrap gap-2">
         <Link to={link.user(user.id)} className="button-link">
-          Open account
+          Open Account
         </Link>
         <Button variant="secondary" onClick={onAnother}>
-          Add another user
+          Add Another User
         </Button>
       </div>
     </div>
@@ -111,7 +111,7 @@ export function AddUser() {
           <RolePicker value={role} onChange={setRole} />
           <div className="flex justify-end">
             <Button type="submit" busy={form.busy} disabled={form.wait > 0}>
-              Create account
+              Create Account
             </Button>
           </div>
         </form>

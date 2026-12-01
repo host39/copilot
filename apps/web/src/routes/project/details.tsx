@@ -118,7 +118,7 @@ function Chats({ project }: { project: ProjectDetailsResponse }) {
           busy={pages.isFetchingNextPage}
           onClick={() => void pages.fetchNextPage()}
         >
-          Show more
+          Show More
         </Button>
       ) : null}
     </section>
@@ -191,7 +191,7 @@ function Header({ project }: { project: ProjectDetailsResponse }) {
       <ConfirmDialog
         open={deleting}
         title="Delete Project?"
-        confirm="Delete project"
+        confirm="Delete Project"
         busy={remove.isPending}
         error={remove.error ? describeError(remove.error).message : undefined}
         onConfirm={() => remove.mutate()}

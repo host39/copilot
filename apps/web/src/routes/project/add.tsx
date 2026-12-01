@@ -79,7 +79,7 @@ export default function AddProject() {
           Cancel
         </Button>
         <Button type="submit" busy={form.busy} disabled={form.wait > 0}>
-          Create project
+          Create Project
         </Button>
       </div>
     </form>

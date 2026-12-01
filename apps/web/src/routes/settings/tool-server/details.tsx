@@ -181,7 +181,7 @@ function Review({
         until you accept the changes.
       </p>
       <Button variant="secondary" busy={busy} onClick={onAccept}>
-        Accept changes
+        Accept Changes
       </Button>
       {server.stdio ? (
         <div className="w-full text-fg">
@@ -247,7 +247,7 @@ function Tools({ server, state }: { server: ToolServerResponse; state: AddedStat
       actions={
         <Button variant="secondary" busy={test.isPending} onClick={() => test.mutate()}>
           {test.isPending ? null : <LuPlugZap aria-hidden />}
-          Test connection
+          Test Connection
         </Button>
       }
     >
@@ -283,7 +283,7 @@ function Tools({ server, state }: { server: ToolServerResponse; state: AddedStat
               Discard
             </Button>
             <Button busy={save.isPending} onClick={() => save.mutate()}>
-              Save tool modes
+              Save Tool Modes
             </Button>
           </div>
         ) : null}
@@ -363,7 +363,7 @@ function Settings({ server }: { server: ToolServerResponse }) {
           <ApprovalPicker value={approval} onChange={setApproval} />
           <div className="flex justify-end">
             <Button type="submit" busy={form.busy} disabled={form.wait > 0}>
-              Save server
+              Save Server
             </Button>
           </div>
         </form>
@@ -490,13 +490,13 @@ function ProgramForm({ server, program }: { server: ToolServerResponse; program:
       ) : null}
       <div className="flex justify-end">
         <Button type="submit" busy={form.busy} disabled={form.wait > 0}>
-          Save program
+          Save Program
         </Button>
       </div>
       <ConfirmDialog
         open={pending !== undefined}
         title="Save this program?"
-        confirm="Save program"
+        confirm="Save Program"
         tone="primary"
         busy={form.busy}
         error={form.alert}
@@ -593,20 +593,20 @@ function HeaderCredentials({ server }: { server: ToolServerResponse }) {
         <div className="flex flex-wrap justify-end gap-2">
           {current && server.credentials !== "missing" ? (
             <Button variant="secondary" onClick={() => setRemoving(true)}>
-              Remove credentials
+              Remove Credentials
             </Button>
           ) : null}
           <Button type="submit" busy={form.busy} disabled={form.wait > 0}>
             {current && server.credentials !== "missing"
-              ? "Replace credentials"
-              : "Save credentials"}
+              ? "Replace Credentials"
+              : "Save Credentials"}
           </Button>
         </div>
       </form>
       <ConfirmDialog
         open={removing}
         title="Remove the credentials?"
-        confirm="Remove credentials"
+        confirm="Remove Credentials"
         busy={remove.isPending}
         error={remove.error ? describeError(remove.error).message : undefined}
         onConfirm={() => remove.mutate()}
@@ -632,7 +632,7 @@ function SwitchMode({ server, to }: { server: ToolServerResponse; to: AuthMode }
       setOpen(false);
     },
   });
-  const label = to === "oauth" ? "Use sign-in" : "Use no credentials";
+  const label = to === "oauth" ? "Use Sign-In" : "Use No Credentials";
   const dropped =
     server.authMode === "headers"
       ? "The stored bearer token and headers are deleted."
@@ -808,12 +808,12 @@ function SignIn({ server }: { server: ToolServerResponse }) {
       <div className="flex flex-wrap justify-end gap-2">
         {state === "needs_sign_in" ? null : (
           <Button variant="secondary" busy={out.isPending} onClick={() => out.mutate()}>
-            Sign out
+            Sign Out
           </Button>
         )}
         <Button busy={start.isPending} onClick={() => start.mutate()}>
           {start.isPending ? null : <LuLogIn aria-hidden />}
-          {state === "signed_in" ? "Sign in again" : "Sign in"}
+          {state === "signed_in" ? "Sign In Again" : "Sign In"}
         </Button>
       </div>
       {waiting || pending !== undefined || params.has("code") ? (
@@ -840,7 +840,7 @@ function SignIn({ server }: { server: ToolServerResponse }) {
           />
           <div className="flex justify-end">
             <Button type="submit" busy={confirm.busy} disabled={confirm.wait > 0}>
-              Finish sign-in
+              Finish Sign-In
             </Button>
           </div>
         </form>
@@ -873,7 +873,7 @@ function SignIn({ server }: { server: ToolServerResponse }) {
         ) : null}
         <div className="flex justify-end">
           <Button variant="secondary" type="submit" busy={client.busy} disabled={client.wait > 0}>
-            Save client
+            Save Client
           </Button>
         </div>
       </form>
@@ -927,12 +927,12 @@ function Remove({ server }: { server: ToolServerResponse }) {
       description="Removes the server from every project and chat."
     >
       <Button variant="danger" onClick={() => setOpen(true)}>
-        Delete tool server
+        Delete Tool Server
       </Button>
       <ConfirmDialog
         open={open}
         title={`Delete ${server.name}?`}
-        confirm="Delete tool server"
+        confirm="Delete Tool Server"
         busy={remove.isPending}
         error={remove.error ? describeError(remove.error).message : undefined}
         onConfirm={() => remove.mutate()}

@@ -239,7 +239,7 @@ function Connection({ provider }: { provider: ProviderResponse }) {
                       busy={detect.isPending}
                       onClick={() => detect.mutate()}
                     >
-                      Detect again
+                      Detect Again
                     </Button>
                   </div>
                 ) : null}
@@ -250,11 +250,11 @@ function Connection({ provider }: { provider: ProviderResponse }) {
           <div className="flex flex-wrap justify-end gap-2">
             {provider.key === "missing" ? null : (
               <Button variant="secondary" onClick={() => setRemoving(true)}>
-                Remove key
+                Remove Key
               </Button>
             )}
             <Button type="submit" busy={form.busy} disabled={form.wait > 0}>
-              Save connection
+              Save Connection
             </Button>
           </div>
         </form>
@@ -262,7 +262,7 @@ function Connection({ provider }: { provider: ProviderResponse }) {
       <ConfirmDialog
         open={removing}
         title="Remove the API key?"
-        confirm="Remove key"
+        confirm="Remove Key"
         busy={removeKey.isPending}
         error={removeKey.error ? describeError(removeKey.error).message : undefined}
         onConfirm={() => removeKey.mutate()}
@@ -348,18 +348,18 @@ function CustomHeaders({ provider }: { provider: ProviderResponse }) {
         <div className="flex flex-wrap justify-end gap-2">
           {stored ? (
             <Button variant="secondary" onClick={() => setRemoving(true)}>
-              Remove headers
+              Remove Headers
             </Button>
           ) : null}
           <Button type="submit" busy={form.busy} disabled={form.wait > 0}>
-            {stored ? "Replace headers" : "Save headers"}
+            {stored ? "Replace Headers" : "Save Headers"}
           </Button>
         </div>
       </form>
       <ConfirmDialog
         open={removing}
         title="Remove the custom headers?"
-        confirm="Remove headers"
+        confirm="Remove Headers"
         busy={remove.isPending}
         error={remove.error ? describeError(remove.error).message : undefined}
         onConfirm={() => remove.mutate()}
@@ -418,7 +418,7 @@ function LitellmTags({ provider }: { provider: ProviderResponse }) {
         />
         <div className="flex justify-end">
           <Button type="submit" busy={save.isPending} disabled={!changed}>
-            Save tags
+            Save Tags
           </Button>
         </div>
       </form>
@@ -460,7 +460,7 @@ function Models({ provider, state }: { provider: ProviderResponse; state: Connec
       actions={
         <Button variant="secondary" busy={refresh.isPending} onClick={() => refresh.mutate()}>
           {refresh.isPending ? null : <LuRefreshCw aria-hidden />}
-          Test and refresh
+          Test and Refresh
         </Button>
       }
     >
@@ -529,7 +529,7 @@ function Models({ provider, state }: { provider: ProviderResponse; state: Connec
               {shown.length > limit ? (
                 <div className="flex justify-center">
                   <Button variant="secondary" onClick={() => setLimit(limit + MODELS_PAGE)}>
-                    Show more ({shown.length - limit} left)
+                    Show More ({shown.length - limit} left)
                   </Button>
                 </div>
               ) : null}
@@ -564,12 +564,12 @@ function Remove({ provider, reload }: { provider: ProviderDetailsResponse; reloa
           setOpen(true);
         }}
       >
-        Delete provider
+        Delete Provider
       </Button>
       <ConfirmDialog
         open={open}
         title={`Delete ${provider.name}?`}
-        confirm="Delete provider"
+        confirm="Delete Provider"
         busy={remove.isPending}
         error={remove.error ? describeError(remove.error).message : undefined}
         onConfirm={() => remove.mutate()}

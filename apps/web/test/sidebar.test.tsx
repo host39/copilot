@@ -223,16 +223,20 @@ describe("the sidebar", () => {
     expect(html).toContain("Unread");
     expect(html).toContain("New chat</span>");
     expect(html).toContain("2025");
-    expect(html).toContain("Show more");
+    expect(html).toContain("Show More");
     expect(html).toMatch(/>1<span class="sr-only"> unread<\/span>/);
     // Every chat row has its `...` menu; the account row holds Settings and Sign out.
     expect(html).toContain("Actions for Fresh");
     expect(html).toContain("Actions for Favorite");
+    // A row's menu is not centered with a transform: that makes a stacking context, and the
+    // rows below would paint over the open list (hiding Pin under the next chat).
+    expect(html).toMatch(/class="absolute inset-y-0 right-1 my-auto[^"]*"><div class="relative/);
+    expect(html).not.toMatch(/-translate-y-1\/2[^>]*><div class="relative/);
     expect(html).toContain(">A</span>");
     expect(html).toContain('truncate text-sm font-medium">Ada</span>');
     expect(html).toContain('aria-label="Account" aria-haspopup="menu"');
     // Settings and Sign out live in the account menu, not in the list.
-    expect(html).not.toContain("Sign out");
+    expect(html).not.toContain("Sign Out");
     // The `+` of the Projects heading and of each project share the rows' action column.
     expect(html).toMatch(
       /absolute top-1\/2 right-1 -translate-y-1\/2"><a[^>]*aria-label="New project"/

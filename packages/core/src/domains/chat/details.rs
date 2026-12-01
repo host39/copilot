@@ -28,6 +28,10 @@ pub struct Routing {
     pub api_base: Option<String>,
     /// `x-litellm-model-group`: the model name the proxy routed (what Copilot asked for).
     pub model_group: Option<String>,
+    /// The model name of the deployment in `model_id`, which Copilot looks up in the proxy's
+    /// model list (`DeploymentService`); no header carries it. With a router such as an
+    /// auto-router it is the model the request was sent to, where `model_group` is the router's.
+    pub routed_to: Option<String>,
     /// `x-litellm-attempted-fallbacks`.
     pub attempted_fallbacks: Option<u32>,
     /// `x-litellm-attempted-retries`.
@@ -56,6 +60,7 @@ impl Routing {
             later.api_base.as_deref().and_then(origin),
         );
         keep_text(&mut self.model_group, later.model_group);
+        keep_text(&mut self.routed_to, later.routed_to);
         keep(&mut self.attempted_fallbacks, later.attempted_fallbacks);
         keep(&mut self.attempted_retries, later.attempted_retries);
         keep_text(&mut self.fallback_reason, later.fallback_reason);
@@ -117,6 +122,11 @@ impl AnswerDetails {
             Some(requested_model.to_owned()),
         );
         details
+    }
+
+    /// Records the model name the deployment in `routing.model_id` has.
+    pub fn route(&mut self, name: Option<String>) {
+        keep_text(&mut self.routing.routed_to, name);
     }
 
     /// Takes every value `served` reports (a later report replaces an earlier one, so a cost in

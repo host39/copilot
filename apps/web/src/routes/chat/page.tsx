@@ -336,24 +336,14 @@ function ChatTools({
   );
 }
 
-/** The chat's model and reasoning level, in the composer; a choice applies from the next message. */
-function ChatModel({
-  chat,
-  models,
-  tools,
-}: {
-  chat: ChatResponse;
-  models: ModelResponse[] | undefined;
-  /** Tools are on for the next turn (some connections then turn reasoning off). */
-  tools: boolean;
-}) {
+/** The chat's model, in the composer; a choice applies from the next message. */
+function ChatModel({ chat, models }: { chat: ChatResponse; models: ModelResponse[] | undefined }) {
   const saved = useChatSaved();
   return (
     <ModelPicker
       models={models ?? []}
       modelId={chat.modelId}
       reasoning={chat.reasoning}
-      toolsOn={tools}
       disabled={models === undefined}
       onChange={async ({ modelId, reasoning }) => {
         saved(await updateChat(chat.id, { modelId, reasoning }));
@@ -554,9 +544,7 @@ function ChatView({ chatId }: { chatId: string }) {
             );
           }}
           stop={() => void turn.stop()}
-          picker={
-            <ChatModel chat={data} models={models.data} tools={toolsOn(data, project.data)} />
-          }
+          picker={<ChatModel chat={data} models={models.data} />}
           tools={
             <ChatTools
               chat={data}
@@ -570,6 +558,10 @@ function ChatView({ chatId }: { chatId: string }) {
             <RequestSettings
               tags={data.tags}
               providerId={model?.providerId}
+              model={model}
+              reasoning={data.reasoning}
+              onReasoning={(reasoning) => change(data, { reasoning })}
+              toolsOn={toolsOn(data, project.data)}
               onChange={(tags) => change(data, { tags })}
             />
           }

@@ -55,7 +55,7 @@ export default function ProjectsPage() {
         </div>
         <Link to={path.projectNew} className="button-link">
           <LuPlus aria-hidden />
-          New project
+          New Project
         </Link>
       </div>
       <div className="mt-6">

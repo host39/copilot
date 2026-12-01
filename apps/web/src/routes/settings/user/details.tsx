@@ -79,7 +79,7 @@ function Profile({ user }: { user: UserResponse }) {
         <RolePicker value={role} onChange={setRole} />
         <div className="flex justify-end">
           <Button type="submit" busy={form.busy} disabled={form.wait > 0}>
-            Save profile
+            Save Profile
           </Button>
         </div>
       </form>
@@ -134,7 +134,7 @@ function Access({ user }: { user: UserResponse }) {
                 disable.mutate(false);
               }}
             >
-              Enable account
+              Enable Account
             </Button>
           ) : (
             <Button
@@ -144,7 +144,7 @@ function Access({ user }: { user: UserResponse }) {
                 setConfirming(true);
               }}
             >
-              Disable account
+              Disable Account
             </Button>
           )}
           {locked ? (
@@ -164,7 +164,7 @@ function Access({ user }: { user: UserResponse }) {
       <ConfirmDialog
         open={confirming}
         title={`Disable @${user.username}?`}
-        confirm="Disable account"
+        confirm="Disable Account"
         busy={disable.isPending}
         error={disable.error ? describeError(disable.error).message : undefined}
         onConfirm={() => disable.mutate(true)}
@@ -219,7 +219,7 @@ function Reset({ user }: { user: UserResponse }) {
         <TemporaryPassword label="New temporary password" error={form.errors.password} />
         <div className="flex justify-end">
           <Button type="submit" busy={form.busy} disabled={form.wait > 0}>
-            Reset password
+            Reset Password
           </Button>
         </div>
       </form>
@@ -243,12 +243,12 @@ function Remove({ user }: { user: UserResponse }) {
   return (
     <Section title="Delete User" description="Deletes the account and everything it owns.">
       <Button variant="danger" onClick={() => setOpen(true)}>
-        Delete user
+        Delete User
       </Button>
       <ConfirmDialog
         open={open}
         title={`Delete @${user.username}?`}
-        confirm="Delete user"
+        confirm="Delete User"
         busy={remove.isPending}
         error={remove.error ? describeError(remove.error).message : undefined}
         onConfirm={() => remove.mutate()}

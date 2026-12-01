@@ -41,7 +41,7 @@ export default function LoginPage() {
           <>
             New here?{" "}
             <Link to={path.register} className="text-link">
-              Create an account
+              Create an Account
             </Link>
           </>
         ) : null
@@ -82,7 +82,7 @@ export default function LoginPage() {
           error={form.errors.password}
         />
         <SubmitButton busy={form.busy} wait={form.wait}>
-          Sign in
+          Sign In
         </SubmitButton>
       </form>
     </AuthCard>

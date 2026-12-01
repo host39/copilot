@@ -35,11 +35,12 @@ pub use crate::domains::project::{
     ProjectUpdate,
 };
 pub use crate::domains::provider::{
-    ANTHROPIC_VERSION, Capabilities, Capability, CapabilityOverrides, DetectedModel, Detection,
-    Dialect, KeyChange, KeyState, Lock, Locks, Model, ModelParts, ModelQuery, ModelRepository,
-    ModelService, ModelUpdate, ModelView, NewProvider, OpenAiApi, Preset, Provider,
-    ProviderDetails, ProviderHeaders, ProviderKind, ProviderParts, ProviderRepository,
-    ProviderService, ProviderUpdate, ProviderUsage, SyncReport, reasoning_off_with_tools,
+    ANTHROPIC_VERSION, Capabilities, Capability, CapabilityOverrides, DeploymentRepository,
+    DeploymentService, DetectedModel, Detection, Dialect, KeyChange, KeyState, Lock, Locks, Model,
+    ModelParts, ModelQuery, ModelRepository, ModelService, ModelUpdate, ModelView, NewProvider,
+    OpenAiApi, Preset, Provider, ProviderDetails, ProviderHeaders, ProviderKind, ProviderParts,
+    ProviderRepository, ProviderService, ProviderUpdate, ProviderUsage, SyncReport,
+    reasoning_off_with_tools,
 };
 pub use crate::domains::schedule::{
     CreatedBy, CronRule, Firing, MODEL_REMOVED, MODEL_TURNED_OFF, NewSchedule, OnAsk, RUN_DELETED,
@@ -63,8 +64,8 @@ pub use crate::domains::tool::{
 pub use crate::ports::accounts::Accounts;
 pub use crate::ports::clock::{Clock, SystemClock};
 pub use crate::ports::llm_gateway::{
-    AudioOut, LlmEvent, LlmGateway, LlmMessage, LlmPart, LlmRequest, ModelTarget, PartKind,
-    ProviderTarget, Refusal, RemoteModel, ReportedCapabilities,
+    AudioOut, Deployment, LlmEvent, LlmGateway, LlmMessage, LlmPart, LlmRequest, ModelTarget,
+    PartKind, ProviderTarget, Refusal, RemoteModel, ReportedCapabilities,
 };
 pub use crate::ports::logger::LogLevel;
 pub use crate::ports::secret_cipher::{SECRET_UNREADABLE, SealContext, SecretCipher, unreadable};

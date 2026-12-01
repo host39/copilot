@@ -206,7 +206,7 @@ function MoveDialog({
             Cancel
           </Button>
           <Button type="submit" busy={move.isPending} disabled={!target}>
-            Move file
+            Move File
           </Button>
         </div>
       </form>
@@ -400,7 +400,7 @@ export function FilePanel({ project }: { project: ProjectDetailsResponse }) {
         />
         <Button variant="secondary" onClick={() => input.current?.click()}>
           <LuUpload aria-hidden />
-          Upload files
+          Upload Files
         </Button>
         <p className="text-muted">
           Or drop them here. Text, Markdown, code, PDF, images, and audio.
@@ -452,7 +452,7 @@ export function FilePanel({ project }: { project: ProjectDetailsResponse }) {
       <ConfirmDialog
         open={removing !== null}
         title="Delete File?"
-        confirm="Delete file"
+        confirm="Delete File"
         busy={remove.isPending}
         error={remove.error ? describeError(remove.error).message : undefined}
         onConfirm={() => {

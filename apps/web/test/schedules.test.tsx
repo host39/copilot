@@ -659,8 +659,8 @@ describe("the schedule_prompt approval card", () => {
     expect(html).toContain("📚 Research");
     expect(html).toContain("Weather: Forecast");
     expect(html).not.toContain("Arguments");
-    // Built-in tools always ask, so there is no "Approve for this chat".
-    expect(html).not.toContain("Approve for this chat");
+    // Built-in tools always ask, so there is no "Approve for This Chat".
+    expect(html).not.toContain("Approve for This Chat");
   });
 
   test("the preview lists the rule in words and the next runs", () => {
@@ -742,7 +742,7 @@ describe("the schedule screens", () => {
     expect(html).toContain("Paused");
     expect(html).toContain("Failed 3 times in a row");
     expect(html).toContain("No next run");
-    expect(html).toContain("Run now");
+    expect(html).toContain("Run Now");
     expect(html).toContain('role="switch"');
     expect(html).toContain(`href="/scheduled/${SCHEDULE}"`);
     expect(html).toContain('1<span class="sr-only"> unread</span>');
@@ -765,7 +765,7 @@ describe("the schedule screens", () => {
     expect(html).toContain(`value="${MODEL}" selected=""`);
     expect(html).toContain("Standalone");
     expect(html).toContain("Instructions");
-    expect(html).toContain("Create schedule");
+    expect(html).toContain("Create Schedule");
   });
 
   test("a project's new schedule asks what a run does when a tool asks", () => {

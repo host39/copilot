@@ -184,7 +184,7 @@ describe("the user screens", () => {
       ],
     ]);
     expect(html).toContain('value="Grace"');
-    expect(html).toContain("Enable account");
+    expect(html).toContain("Enable Account");
     expect(html).toContain("Unlock");
     expect(html).toContain("Reset Password");
     expect(html).toContain("Delete User");
@@ -194,7 +194,7 @@ describe("the user screens", () => {
   test("warns administrators that changing their own account signs them out", () => {
     const html = render(`/settings/users/${ADMIN}`, [[keys.user(ADMIN), account(ADMIN)]]);
     expect(html).toContain("This is your account");
-    expect(html).toContain("Disable account");
+    expect(html).toContain("Disable Account");
     expect(html).not.toContain(">Unlock<");
   });
 });

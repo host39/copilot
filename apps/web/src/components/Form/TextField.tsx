@@ -1,3 +1,4 @@
+import { FieldLabel } from "@web/components/Form/FieldLabel";
 import { type InputHTMLAttributes, type ReactNode, useId, useState } from "react";
 import { LuEye, LuEyeOff } from "react-icons/lu";
 
@@ -17,9 +18,9 @@ export function TextField({ label, error, hint, type = "text", ...rest }: TextFi
 
   return (
     <div>
-      <label htmlFor={id} className="field-label">
+      <FieldLabel htmlFor={id} hint={hint} hintId={`${id}-hint`}>
         {label}
-      </label>
+      </FieldLabel>
       <div className="relative">
         <input
           id={id}
@@ -41,11 +42,6 @@ export function TextField({ label, error, hint, type = "text", ...rest }: TextFi
           </button>
         ) : null}
       </div>
-      {hint ? (
-        <p id={`${id}-hint`} className="field-hint">
-          {hint}
-        </p>
-      ) : null}
       {error ? (
         <p id={`${id}-error`} className="field-error">
           {error}

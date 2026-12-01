@@ -785,6 +785,7 @@ export const litellmRoutingSchema = z.object({
   modelId: z.string().nullable(),
   modelApiBase: z.string().nullable(),
   modelGroup: z.string().nullable(),
+  routedTo: z.string().nullable(),
   attemptedFallbacks: count.nullable(),
   attemptedRetries: count.nullable(),
   fallbackReason: z.string().nullable(),

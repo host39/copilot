@@ -9,9 +9,10 @@ use std::time::Duration;
 
 use copilot_core::shared::constants::{SHUTDOWN_DRAIN_SECS, SHUTDOWN_GRACE_SECS};
 use copilot_core::{
-    Accounts, BoxError, ChatEngine, ChatRepositories, ChatService, Clock, FileService, LlmGateway,
-    ModelService, ProjectService, ProviderService, ScheduleService, SecretCipher, SettingsService,
-    SignInConfig, StdioPolicy, SystemClock, ToolAuth, ToolHost, ToolService,
+    Accounts, BoxError, ChatEngine, ChatRepositories, ChatService, Clock, DeploymentService,
+    FileService, LlmGateway, ModelService, ProjectService, ProviderService, ScheduleService,
+    SecretCipher, SettingsService, SignInConfig, StdioPolicy, SystemClock, ToolAuth, ToolHost,
+    ToolService,
 };
 use copilot_database::{DbPool, Env, PgStore};
 use copilot_logger::LoggerOptions;
@@ -199,6 +200,8 @@ pub fn wire(
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
     let store = Arc::new(PgStore::new(db.clone(), clock.clone()));
     let stores = ChatRepositories::shared(store.clone());
+    let deployments =
+        DeploymentService::new(store.clone(), adapters.gateway.clone(), clock.clone());
     let cipher: Arc<dyn SecretCipher> = Arc::new(AesCipher::new(config.secret_key.clone()));
     let network = config.private_network;
 
@@ -263,7 +266,8 @@ pub fn wire(
         schedules.clone(),
         files.clone(),
         clock.clone(),
-    );
+    )
+    .with_deployments(deployments);
     let chats = ChatService::new(stores, tools.clone(), cipher, clock, network);
     let runs = RunRegistry::new(shutdown.clone());
 

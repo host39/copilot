@@ -59,7 +59,7 @@ export default function RegisterPage() {
         </FormAlert>
         <AccountFields errors={form.errors} />
         <SubmitButton busy={form.busy} wait={form.wait}>
-          Create account
+          Create Account
         </SubmitButton>
       </form>
     </AuthCard>

@@ -35,7 +35,7 @@ export function SettingsPage({
   return (
     <section aria-labelledby="settings-heading" className="flex min-h-0 flex-1 flex-col">
       <PageTitle page={title} />
-      <div className="flex min-h-12 shrink-0 items-center gap-1 border-b border-line px-2 md:pl-4">
+      <div className="flex min-h-14 shrink-0 items-center gap-1 border-b border-line px-2 md:px-8">
         <Link
           to={to.to}
           aria-label={`Back to ${to.label}`}
@@ -50,7 +50,7 @@ export function SettingsPage({
         >
           {heading ?? title}
         </h2>
-        {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
+        {actions ? <div className="flex shrink-0 items-center gap-2 pr-1">{actions}</div> : null}
         <DialogClose />
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-5 md:px-8">

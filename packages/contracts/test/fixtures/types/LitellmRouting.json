@@ -8,7 +8,8 @@
     "modelApiBase": "https://api.openai.com",
     "modelGroup": "gpt-5",
     "modelId": "deployment-openai-eu",
-    "overheadMs": 12.5
+    "overheadMs": 12.5,
+    "routedTo": "GPT-5 (EU)"
   },
   {
     "attemptedFallbacks": null,
@@ -19,6 +20,7 @@
     "modelApiBase": null,
     "modelGroup": "gpt-5",
     "modelId": null,
-    "overheadMs": null
+    "overheadMs": null,
+    "routedTo": null
   }
 ]

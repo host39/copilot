@@ -194,7 +194,7 @@ pub(crate) async fn attach(
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run `make check` with Postgres up"]
+#[ignore = "runs in the Postgres step of make check"]
 async fn a_reattached_stream_resumes_after_its_last_seq_without_repeating_text(pool: DbPool) {
     let llm = LlmServer::start().await;
     let (app, token, model) = setup(pool, &llm.url).await;
@@ -262,7 +262,7 @@ async fn a_reattached_stream_resumes_after_its_last_seq_without_repeating_text(p
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run `make check` with Postgres up"]
+#[ignore = "runs in the Postgres step of make check"]
 async fn a_run_goes_on_when_its_client_disconnects(pool: DbPool) {
     let llm = LlmServer::start().await;
     let (app, token, model) = setup(pool, &llm.url).await;
@@ -291,7 +291,7 @@ async fn a_run_goes_on_when_its_client_disconnects(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run `make check` with Postgres up"]
+#[ignore = "runs in the Postgres step of make check"]
 async fn a_turn_starts_when_its_client_leaves_while_it_is_prepared(pool: DbPool) {
     let server: MockServer = testing::provider().await;
     mock_answer(&server, "Mocked").await;
@@ -346,7 +346,7 @@ async fn a_turn_starts_when_its_client_leaves_while_it_is_prepared(pool: DbPool)
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run `make check` with Postgres up"]
+#[ignore = "runs in the Postgres step of make check"]
 async fn stop_saves_the_partial_answer_and_frees_the_chat(pool: DbPool) {
     let llm = LlmServer::start().await;
     let (app, token, model) = setup(pool, &llm.url).await;
@@ -407,7 +407,7 @@ async fn stop_saves_the_partial_answer_and_frees_the_chat(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run `make check` with Postgres up"]
+#[ignore = "runs in the Postgres step of make check"]
 async fn a_chat_answers_once_and_a_user_runs_at_most_three_chats(pool: DbPool) {
     let llm = LlmServer::start().await;
     let (app, token, model) = setup(pool, &llm.url).await;
@@ -491,7 +491,7 @@ async fn a_chat_answers_once_and_a_user_runs_at_most_three_chats(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run `make check` with Postgres up"]
+#[ignore = "runs in the Postgres step of make check"]
 async fn regenerate_replaces_every_message_after_the_last_question(pool: DbPool) {
     let llm = LlmServer::start().await;
     let (app, token, model) = setup(pool, &llm.url).await;
@@ -533,7 +533,7 @@ async fn regenerate_replaces_every_message_after_the_last_question(pool: DbPool)
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run `make check` with Postgres up"]
+#[ignore = "runs in the Postgres step of make check"]
 async fn retry_answers_a_failed_answer_again(pool: DbPool) {
     let llm = LlmServer::start().await;
     let (app, token, model) = setup(pool, &llm.url).await;
@@ -574,7 +574,7 @@ async fn retry_answers_a_failed_answer_again(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run `make check` with Postgres up"]
+#[ignore = "runs in the Postgres step of make check"]
 async fn an_edit_resends_from_the_edited_message(pool: DbPool) {
     let llm = LlmServer::start().await;
     let (app, token, model) = setup(pool, &llm.url).await;
@@ -611,7 +611,7 @@ async fn an_edit_resends_from_the_edited_message(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run `make check` with Postgres up"]
+#[ignore = "runs in the Postgres step of make check"]
 async fn a_restart_marks_live_answers_interrupted_and_retry_answers_again(pool: DbPool) {
     let llm = LlmServer::start().await;
     let (before, token, model) = setup(pool.clone(), &llm.url).await;
@@ -654,7 +654,7 @@ async fn a_restart_marks_live_answers_interrupted_and_retry_answers_again(pool: 
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run `make check` with Postgres up"]
+#[ignore = "runs in the Postgres step of make check"]
 async fn shutdown_lets_runs_finish_then_cancels_the_rest(pool: DbPool) {
     let llm = LlmServer::start().await;
     let (App { router: app, state }, token, model) = setup(pool, &llm.url).await;
@@ -720,7 +720,7 @@ async fn shutdown_lets_runs_finish_then_cancels_the_rest(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run `make check` with Postgres up"]
+#[ignore = "runs in the Postgres step of make check"]
 async fn continue_after_the_tool_round_limit_starts_a_new_turn(pool: DbPool) {
     let llm = LlmServer::start().await;
     let (app, token, model) = setup(pool, &llm.url).await;
@@ -775,7 +775,7 @@ async fn continue_after_the_tool_round_limit_starts_a_new_turn(pool: DbPool) {
 
 /// A provider that answers every completion at once: the turn routes need no live provider.
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run `make check` with Postgres up"]
+#[ignore = "runs in the Postgres step of make check"]
 async fn turn_routes_answer_through_wiremock(pool: DbPool) {
     let server: MockServer = testing::provider().await;
     mock_answer(&server, "Mocked").await;

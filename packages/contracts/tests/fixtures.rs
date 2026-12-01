@@ -1143,6 +1143,7 @@ fn details() -> AnswerDetails {
             model_id: Some("deployment-openai-eu".to_owned()),
             model_api_base: Some("https://api.openai.com".to_owned()),
             model_group: Some("gpt-5".to_owned()),
+            routed_to: Some("GPT-5 (EU)".to_owned()),
             attempted_fallbacks: Some(1),
             attempted_retries: Some(2),
             fallback_reason: Some("rate limited".to_owned()),

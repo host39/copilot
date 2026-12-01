@@ -30,7 +30,7 @@ export function QueryState({ query, back, children }: QueryStateProps) {
         <div className="flex flex-wrap gap-2">
           {missing ? null : (
             <Button variant="secondary" onClick={() => void query.refetch()}>
-              Try again
+              Try Again
             </Button>
           )}
           {back ? (

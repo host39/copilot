@@ -185,15 +185,14 @@ test("a phone signs in, chats, approves a tool call, and closes dialogs with bac
   await expect(approvals).not.toBeVisible();
   await fitsTheScreen(page);
 
-  // A written answer has a stats line, and a tap on its details button opens how it was served
-  // as a sheet along the bottom; a close request (back) closes it.
-  await expect(page.getByText(/total · \d[\d,]* in · \d[\d,]* out/).last()).toBeVisible();
+  // A written answer has a details button, and a tap on it opens how it was served as a sheet
+  // along the bottom; a close request (back) closes it.
   const info = page.getByRole("button", { name: "Answer details" }).last();
   await info.tap();
   const details = page.getByRole("dialog", { name: "Answer details" });
   await expect(details).toBeVisible();
   await expect(details.getByText("Routing")).toBeVisible();
-  await expect(details.getByText("Speed and cost")).toBeVisible();
+  await expect(details.getByText("Speed and Cost")).toBeVisible();
   // The fake is no LiteLLM proxy: no cost, and the hint says where one comes from.
   await expect(details.getByText("Not reported")).toBeVisible();
   await alongTheBottom(page, details);

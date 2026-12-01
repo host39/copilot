@@ -135,15 +135,11 @@ function NoteLine({ note }: { note: MicNote | null }) {
   );
 }
 
-/** What the line under the box says on wider screens. */
-export const DISCLAIMER = "Copilot can make mistakes. Check important answers.";
-
-/** The line under the box: the disclaimer (wider screens) and the context meter. */
+/** The line under the box: the context meter. */
 function Fineprint({ meter }: { meter?: string | null }) {
   return (
-    <div className="relative flex min-h-5 items-center justify-center gap-3 px-2 text-xs text-muted">
-      <p className="hidden sm:block">{DISCLAIMER}</p>
-      {meter ? <p className="tabular-nums sm:absolute sm:right-2">{meter}</p> : null}
+    <div className="flex min-h-5 items-center justify-center px-2 text-xs text-muted sm:justify-end">
+      {meter ? <p className="tabular-nums">{meter}</p> : null}
     </div>
   );
 }
@@ -243,6 +239,9 @@ export function Composer({
   const recorder = useRecorder((clip) => pick([clip]));
   const idle = recorder.state.kind === "idle";
   const ready = canSend(text, list) && idle;
+  // What the box holds now, for `submit`, which waits for the answer.
+  const latest = useRef({ text, items: list.length });
+  latest.current = { text, items: list.length };
   const blocked = busy || disabled || running;
   // Whether the recording bar is showing, and how it closed (Cancel, or else Stop).
   const recording = useRef(false);
@@ -339,11 +338,22 @@ export function Composer({
       const file = files.current.get(item.key);
       return item.status === "ready" && file ? [{ ...item, file }] : [];
     });
-    if (await onSend(text.trim(), sent)) {
-      setText("");
-      files.current.clear();
-      dispatch({ type: "clear" });
-      recorder.dismiss();
+    // The box empties as the message goes: it shows in the conversation, and `onSend` only
+    // resolves when the answer ends.
+    const unsent = { text, items: list, files: new Map(files.current) };
+    setText("");
+    files.current.clear();
+    dispatch({ type: "clear" });
+    recorder.dismiss();
+    if (await onSend(text.trim(), sent)) return;
+    // Refused or never arrived: the text comes back for another try, unless the user already
+    // started a new message.
+    if (!live.current || latest.current.text !== "" || latest.current.items > 0) return;
+    setText(unsent.text);
+    for (const item of unsent.items) {
+      const file = unsent.files.get(item.key);
+      if (file) files.current.set(item.key, file);
+      dispatch({ type: "add", item });
     }
   }
 

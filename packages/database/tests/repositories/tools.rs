@@ -14,7 +14,7 @@ use uuid::Uuid;
 use crate::{at, server, store, user};
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run make check with Postgres up"]
+#[ignore = "runs in the Postgres step of make check"]
 async fn tool_servers_round_trip_with_their_cache_and_modes(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -89,7 +89,7 @@ fn listing(name: &str, version: &str) -> ToolListing {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run make check with Postgres up"]
+#[ignore = "runs in the Postgres step of make check"]
 async fn updates_write_settings_and_listings_write_the_cache(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -209,7 +209,7 @@ async fn updates_write_settings_and_listings_write_the_cache(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run make check with Postgres up"]
+#[ignore = "runs in the Postgres step of make check"]
 async fn a_stale_list_expires_and_keeps_its_tools_and_fetch_time(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -255,7 +255,7 @@ async fn a_stale_list_expires_and_keeps_its_tools_and_fetch_time(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run make check with Postgres up"]
+#[ignore = "runs in the Postgres step of make check"]
 async fn a_listing_of_a_url_changed_meanwhile_is_not_stored(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -312,7 +312,7 @@ async fn a_listing_of_a_url_changed_meanwhile_is_not_stored(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run make check with Postgres up"]
+#[ignore = "runs in the Postgres step of make check"]
 async fn only_a_review_of_the_latest_listing_clears_the_review_flag(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -399,7 +399,7 @@ async fn only_a_review_of_the_latest_listing_clears_the_review_flag(pool: DbPool
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run make check with Postgres up"]
+#[ignore = "runs in the Postgres step of make check"]
 async fn deleting_a_server_removes_it_from_projects_and_chats(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -494,7 +494,7 @@ async fn stored(store: &copilot_database::PgStore, server: &ToolServer) -> ToolS
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run make check with Postgres up"]
+#[ignore = "runs in the Postgres step of make check"]
 async fn sign_ins_round_trip_and_replace_only_what_was_read(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -600,7 +600,7 @@ async fn sign_ins_round_trip_and_replace_only_what_was_read(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run make check with Postgres up"]
+#[ignore = "runs in the Postgres step of make check"]
 async fn settings_writes_keep_a_sign_in_until_the_mode_or_url_changes(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -655,7 +655,7 @@ async fn settings_writes_keep_a_sign_in_until_the_mode_or_url_changes(pool: DbPo
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run make check with Postgres up"]
+#[ignore = "runs in the Postgres step of make check"]
 async fn the_database_refuses_credentials_of_another_mode(pool: DbPool) {
     let store = store(pool.clone()).await;
     let owner = user(&store).await;
@@ -698,7 +698,7 @@ fn held(server: &ToolServer, byte: u8, expires: i64) -> SignInFlow {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run make check with Postgres up"]
+#[ignore = "runs in the Postgres step of make check"]
 async fn a_held_flow_waits_for_its_owner_and_counts_tries(pool: DbPool) {
     let store = store(pool.clone()).await;
     let owner = user(&store).await;
@@ -767,7 +767,7 @@ async fn a_held_flow_waits_for_its_owner_and_counts_tries(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run make check with Postgres up"]
+#[ignore = "runs in the Postgres step of make check"]
 async fn a_client_is_bound_once_to_its_authorization_server(pool: DbPool) {
     let store = store(pool.clone()).await;
     let owner = user(&store).await;
@@ -819,7 +819,7 @@ async fn a_client_is_bound_once_to_its_authorization_server(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run make check with Postgres up"]
+#[ignore = "runs in the Postgres step of make check"]
 async fn a_flow_is_taken_once_and_replaced_by_the_next_of_its_server(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -890,7 +890,7 @@ async fn a_flow_is_taken_once_and_replaced_by_the_next_of_its_server(pool: DbPoo
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run make check with Postgres up"]
+#[ignore = "runs in the Postgres step of make check"]
 async fn a_flow_needs_a_server_of_its_user(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -913,7 +913,7 @@ fn program(args: &[&str], env: Option<Vec<u8>>) -> StdioCommand {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run make check with Postgres up"]
+#[ignore = "runs in the Postgres step of make check"]
 async fn stdio_servers_store_their_program_and_list_only_where_they_run(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;

@@ -123,6 +123,8 @@ pub(crate) fn headers(headers: &HeaderMap) -> Option<Served> {
             model_id: text(MODEL_ID),
             api_base: text(MODEL_API_BASE).and_then(|base| api_base(&base)),
             model_group: text(MODEL_GROUP),
+            // Looked up afterwards, from the model id (`DeploymentService`).
+            routed_to: None,
             attempted_fallbacks: count(ATTEMPTED_FALLBACKS),
             attempted_retries: count(ATTEMPTED_RETRIES),
             fallback_reason: text(FALLBACK_REASON),
@@ -226,6 +228,7 @@ mod tests {
                 model_id: Some("deploy-1".to_owned()),
                 api_base: Some("https://api.openai.com".to_owned()),
                 model_group: Some("gpt-5".to_owned()),
+                routed_to: None,
                 attempted_fallbacks: Some(1),
                 attempted_retries: Some(2),
                 fallback_reason: Some("rate limited".to_owned()),

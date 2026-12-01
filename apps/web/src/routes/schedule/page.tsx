@@ -167,7 +167,7 @@ function EditSchedule({ schedule }: { schedule: ScheduleResponse }) {
       <ConfirmDialog
         open={confirming}
         title="Delete Schedule?"
-        confirm="Delete schedule"
+        confirm="Delete Schedule"
         busy={remove.isPending}
         error={remove.error ? describeError(remove.error).message : undefined}
         onConfirm={() => remove.mutate()}

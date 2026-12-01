@@ -135,7 +135,7 @@ function Editor({ model, onDone }: { model: ModelResponse; onDone: () => void })
           Cancel
         </Button>
         <Button type="submit" busy={form.busy}>
-          Save model
+          Save Model
         </Button>
       </div>
     </form>

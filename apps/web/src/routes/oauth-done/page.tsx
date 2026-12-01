@@ -42,7 +42,7 @@ function Code({ code }: { code: string }) {
         }}
       >
         {copied ? <LuCheck aria-hidden /> : <LuCopy aria-hidden />}
-        {copied ? "Copied" : "Copy code"}
+        {copied ? "Copied" : "Copy Code"}
       </Button>
       <p className="min-h-5 text-sm text-muted" aria-live="polite">
         {copied === false ? "Copying did not work here: select the code and copy it." : null}
@@ -159,7 +159,7 @@ export default function SignInDonePage() {
       {view.code ? <Code code={view.code} /> : null}
       {id && view.server ? (
         <div className="mt-6 flex justify-center">
-          <Button onClick={() => navigate(serverPage(id, result))}>Open the tool server</Button>
+          <Button onClick={() => navigate(serverPage(id, result))}>Open the Tool Server</Button>
         </div>
       ) : null}
     </CenteredPage>

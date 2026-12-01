@@ -102,7 +102,7 @@ export function AnswerInfo({ message, shortcut }: { message: Served; shortcut: b
         aria-labelledby={titleId}
         onPointerEnter={enter}
         onPointerLeave={leave}
-        className={`pop-panel sm:w-80 ${frame}`}
+        className={`pop-panel sm:w-[30rem] ${frame}`}
       >
         {open ? (
           <Suspense fallback={<p className="p-3 text-sm text-muted">Loading...</p>}>

@@ -37,6 +37,8 @@ pub(crate) struct Tables {
     pub(crate) settings: HashMap<UserId, UserSettings>,
     pub(crate) providers: BTreeMap<ProviderId, Provider>,
     pub(crate) models: BTreeMap<ModelId, Model>,
+    /// Keyed by owner, connection, and deployment id.
+    pub(crate) deployments: BTreeMap<(UserId, ProviderId, String), String>,
     pub(crate) projects: BTreeMap<ProjectId, Project>,
     pub(crate) files: BTreeMap<FileId, (StoredFile, Bytes)>,
     pub(crate) tool_servers: BTreeMap<ToolServerId, ToolServer>,

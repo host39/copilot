@@ -150,7 +150,7 @@ export function InstructionsForm({
             disabled={text.trim() === "" || save.isPending}
             onClick={() => toProject.mutate()}
           >
-            Save to project
+            Save to Project
           </Button>
         ) : null}
       </div>
@@ -217,7 +217,7 @@ export function MoveForm({ chat, onDone }: { chat: ChatResponse; onDone: () => v
           Cancel
         </Button>
         <Button type="submit" busy={move.isPending}>
-          Move chat
+          Move Chat
         </Button>
       </div>
     </form>

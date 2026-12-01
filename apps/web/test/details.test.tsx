@@ -1,4 +1,4 @@
-// Answer details and LiteLLM tags: the formats (durations, costs, token counts), the stats line,
+// Answer details and LiteLLM tags: the formats (durations, costs, token counts),
 // which rows the details show, the tag rule mirror and the three-way choice, where a pop-over
 // goes, and how the info button, the details, the request settings, and the tag field render.
 
@@ -7,7 +7,7 @@ import { describe, expect, test } from "@rstest/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AnswerInfo } from "@web/components/Chat/AnswerInfo";
 import DetailsPanel from "@web/components/Chat/DetailsPanel";
-import { cost, duration, segments, stats, tokens } from "@web/components/Chat/details";
+import { cost, duration, tokens } from "@web/components/Chat/details";
 import { MessageList } from "@web/components/Chat/MessageList";
 import RequestPanel from "@web/components/Chat/RequestPanel";
 import { RequestSettings, settingsLabel } from "@web/components/Chat/RequestSettings";
@@ -52,7 +52,8 @@ const details: AnswerDetails = {
     callId: "litellm-req_1",
     modelId: "deployment-1",
     modelApiBase: "https://upstream.example",
-    modelGroup: "gpt-requested",
+    modelGroup: "Auto",
+    routedTo: "GPT OSS 120B (AWS)",
     attemptedFallbacks: 1,
     attemptedRetries: 0,
     fallbackReason: null,
@@ -121,94 +122,33 @@ describe("formats", () => {
   });
 });
 
-describe("the stats line", () => {
-  test("has only the parts the answer has, phones keeping the total and the tokens", () => {
-    const parts = stats({ usage, details });
-    expect(parts.map((part) => part.text)).toEqual([
-      "1.23s to first token",
-      "11.10s total",
-      "1,198 in",
-      "872 out",
-      "1,148 cached",
-      "$0.0012",
-    ]);
-    expect(parts.filter((part) => part.main).map((part) => part.text)).toEqual([
-      "11.10s total",
-      "1,198 in",
-      "872 out",
-    ]);
-  });
-
-  test("pieces join on every screen: a part phones leave out carries its separator", () => {
-    const pieces = segments(stats({ usage, details }));
-    const text = (wide: boolean) =>
-      pieces
-        .filter((piece) => wide || !piece.wide)
-        .map((piece) => piece.text)
-        .join("");
-    expect(text(true)).toBe(
-      "1.23s to first token · 11.10s total · 1,198 in · 872 out · 1,148 cached · $0.0012"
-    );
-    expect(text(false)).toBe("11.10s total · 1,198 in · 872 out");
-    expect(pieces[0]).toEqual({ text: "1.23s to first token · ", wide: true });
-    // Only parts phones leave out: the line is empty there.
-    const wideOnly = segments([
-      { text: "a", main: false },
-      { text: "b", main: false },
-    ]);
-    expect(wideOnly).toEqual([
-      { text: "a · ", wide: true },
-      { text: "b", wide: true },
-    ]);
-    expect(segments([])).toEqual([]);
-  });
-
-  test("leaves out what is missing: no cost, no cached tokens, an older answer", () => {
-    const texts = (served: Parameters<typeof stats>[0]) => stats(served).map((part) => part.text);
-    expect(texts({ usage: { ...usage, cacheReadTokens: 0 }, details: plain })).toEqual([
-      "420ms to first token",
-      "2.00s total",
-      "1,198 in",
-      "872 out",
-    ]);
-    expect(texts({ usage, details: null })).toEqual(["1,198 in", "872 out", "1,148 cached"]);
-    expect(texts({ usage: null, details: null })).toEqual([]);
-  });
-});
-
 describe("the details rows", () => {
-  test("a LiteLLM answer shows routing, tags, and speed and cost", () => {
+  test("a LiteLLM answer shows routing, tags, speed and cost, and the call id last", () => {
     const view = detailsView({ usage, details });
-    expect(labels(view.routing)).toEqual([
-      "Requested",
-      "Served by",
-      "Model group",
-      "API base",
-      "Call ID",
-      "Fallbacks",
-      "Retries",
-      "Overhead",
-    ]);
-    const served = view.routing.find((row) => row.label === "Served by");
-    expect(served).toMatchObject({ value: "upstream/gpt-requested", mono: true, differs: true });
-    expect(view.routing.find((row) => row.label === "Call ID")).toMatchObject({
-      value: "litellm-req_1",
-      copy: true,
-    });
-    expect(view.routing.find((row) => row.label === "Retries")?.value).toBe("0");
-    expect(view.routing.find((row) => row.label === "Overhead")?.value).toBe("1.5ms");
+    expect(labels(view.routing)).toEqual(["Requested", "Routed To"]);
+    // The model group is what was asked for ("Auto"); the row names the model it went to.
+    expect(view.routing.find((row) => row.label === "Routed To")?.value).toBe("GPT OSS 120B (AWS)");
+    expect(view.callId).toMatchObject({ label: "Call ID", value: "litellm-req_1", copy: true });
     expect(view.tags).toEqual(["restricted", "team:a"]);
     expect(labels(view.speed)).toEqual([
-      "First token",
+      "First Token",
       "Total",
-      "Tokens in",
-      "Tokens out",
+      "Tokens In",
+      "Tokens Out",
       "Cached",
-      "Gateway time",
+      "Gateway Time",
       "Cost",
     ]);
-    expect(view.speed.find((row) => row.label === "Gateway time")?.value).toBe("830ms");
+    expect(view.speed.find((row) => row.label === "Gateway Time")?.value).toBe("830ms");
     expect(view.speed.find((row) => row.label === "Cost")?.value).toBe("$0.0012");
+  });
+
+  test("a deployment the proxy did not list has no Routed To row, never the model group", () => {
+    const view = detailsView({
+      usage,
+      details: { ...details, litellm: details.litellm && { ...details.litellm, routedTo: null } },
+    });
+    expect(labels(view.routing)).toEqual(["Requested"]);
   });
 
   test("without LiteLLM its rows go, the cost says why it is missing, and tags say none", () => {
@@ -216,17 +156,10 @@ describe("the details rows", () => {
       usage: { ...usage, reasoningTokens: 300, cacheReadTokens: null, cacheWriteTokens: 40 },
       details: plain,
     });
-    expect(labels(view.routing)).toEqual(["Requested", "Served by", "API base"]);
-    expect(view.routing.find((row) => row.label === "Served by")?.differs).toBe(false);
+    expect(labels(view.routing)).toEqual(["Requested"]);
+    expect(view.callId).toBeNull();
     expect(view.tags).toEqual([]);
-    expect(labels(view.speed)).toEqual([
-      "First token",
-      "Total",
-      "Tokens in",
-      "Tokens out",
-      "Reasoning tokens",
-      "Cost",
-    ]);
+    expect(labels(view.speed)).toEqual(["First Token", "Total", "Tokens In", "Tokens Out", "Cost"]);
     expect(view.speed.at(-1)).toEqual({ label: "Cost", value: "Not reported", hint: COST_HINT });
   });
 
@@ -234,7 +167,7 @@ describe("the details rows", () => {
     const older = detailsView({ usage, details: null });
     expect(older.routing).toEqual([]);
     expect(older.tags).toBeNull();
-    expect(labels(older.speed)).toEqual(["Tokens in", "Tokens out", "Cached"]);
+    expect(labels(older.speed)).toEqual(["Tokens In", "Tokens Out", "Cached"]);
     expect(isEmpty(older)).toBe(false);
     expect(isEmpty(detailsView({ usage: null, details: null }))).toBe(true);
   });
@@ -244,10 +177,9 @@ describe("the details rows", () => {
       <DetailsPanel message={{ usage, details }} titleId="t" onClose={() => undefined} />
     );
     expect(html).toContain('id="t"');
-    expect(html).toContain("Answer details");
-    for (const title of ["Routing", "Tags", "Speed and cost"]) expect(html).toContain(title);
-    expect(html).toContain("upstream/gpt-requested");
-    expect(html).toContain("differs");
+    expect(html).toContain("Answer Details");
+    for (const title of ["Routing", "Tags", "Speed and Cost"]) expect(html).toContain(title);
+    expect(html).toContain("gpt-requested");
     expect(html).toContain('aria-label="Copy the Call ID"');
     expect(html).toContain('<li class="tag-chip">restricted</li>');
     expect(html).toContain("$0.0012");
@@ -296,14 +228,13 @@ describe("the conversation", () => {
     error: null,
   };
 
-  test("a written answer has its details button and stats line, a writing one has neither", () => {
+  test("a written answer has its details button and no stats line, a writing one has neither", () => {
     const html = render(<MessageList messages={[question, answer()]} />);
     expect(html).toContain('aria-label="Answer details"');
     expect(html).toContain('aria-expanded="false"');
-    // Phones leave out the first token, the cached tokens, and the cost.
-    expect(html).toContain('<span class="hidden sm:inline">1.23s to first token · </span>');
-    expect(html).toContain("11.10s total");
-    expect(html).toContain('<span class="hidden sm:inline"> · $0.0012</span>');
+    // The numbers are in the details, not under the answer.
+    expect(html).not.toContain("11.10s");
+    expect(html).not.toContain("$0.0012");
     const writing = render(
       <MessageList
         messages={[question, answer({ status: "streaming", details: null })]}
@@ -391,12 +322,28 @@ describe("LiteLLM tags", () => {
     expect(settingsLabel(["a"])).toBe("Request settings (1 chat tag)");
     expect(settingsLabel(["a", "b"])).toBe("Request settings (2 chat tags)");
     const own = render(
-      <RequestSettings tags={["a", "b"]} providerId={null} onChange={() => undefined} />
+      <RequestSettings
+        tags={["a", "b"]}
+        providerId={null}
+        model={undefined}
+        reasoning={null}
+        onReasoning={() => undefined}
+        toolsOn={false}
+        onChange={() => undefined}
+      />
     );
     expect(own).toContain('aria-label="Request settings (2 chat tags)"');
     expect(own).toMatch(/<span aria-hidden="true"[^>]*>2<\/span>/);
     const plainButton = render(
-      <RequestSettings tags={null} providerId={null} onChange={() => undefined} />
+      <RequestSettings
+        tags={null}
+        providerId={null}
+        model={undefined}
+        reasoning={null}
+        onReasoning={() => undefined}
+        toolsOn={false}
+        onChange={() => undefined}
+      />
     );
     expect(plainButton).toContain('aria-label="Request settings"');
     expect(plainButton).not.toContain("rounded-full");
@@ -407,6 +354,10 @@ describe("LiteLLM tags", () => {
       <RequestPanel
         tags={["restricted"]}
         providerId={null}
+        model={undefined}
+        reasoning={null}
+        onReasoning={() => undefined}
+        toolsOn={false}
         onChange={() => undefined}
         onClose={() => undefined}
       />

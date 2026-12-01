@@ -7,6 +7,7 @@ import type {
   ModelResponse,
   ProjectDetailsResponse,
   ProjectResponse,
+  ReasoningLevel,
   UserResponse,
 } from "@copilot/contracts";
 import { afterEach, describe, expect, test } from "@rstest/core";
@@ -23,6 +24,7 @@ import { keys } from "@web/api/routes/keys";
 import { clearToken, setToken } from "@web/auth/token";
 import { Markdown, nodeText } from "@web/components/Chat/Markdown";
 import { groupParts, MessageList } from "@web/components/Chat/MessageList";
+import RequestPanel from "@web/components/Chat/RequestPanel";
 import { activityLabel, callPhrase, callStatus, resultText } from "@web/components/Chat/ToolCard";
 import { inlineImage, safeLink, transformUrl } from "@web/components/Chat/urls";
 import { ATTENTION_MARK, pageTitle } from "@web/components/Layout/PageTitle";
@@ -548,7 +550,6 @@ describe("the chat view", () => {
       <Sheet
         models={[thinking, other]}
         initial={{ modelId: MODEL, reasoning: "high" }}
-        toolsOn
         onCancel={() => undefined}
         onPick={async () => undefined}
       />
@@ -556,8 +557,23 @@ describe("the chat view", () => {
     expect(sheet).toContain("<legend");
     expect(sheet).toContain(">Mock</legend>");
     expect(sheet).toContain(">Second</legend>");
-    expect(sheet).toContain("Model default");
-    expect(sheet).toContain("turns reasoning off while tools are on");
+    // The reasoning level is chosen in the request settings, not here.
+    expect(sheet).not.toContain("Reasoning</legend>");
+    expect(sheet).not.toContain("Default");
+    expect(sheet).not.toContain(">Recent</legend>");
+    const many = ["a", "b", "c", "d"].map((n, at) =>
+      model(`${MODEL.slice(0, -1)}${at}`, `Pick ${n}`)
+    );
+    const recent = render(
+      <Sheet
+        models={many}
+        initial={{ modelId: many[0].id, reasoning: null }}
+        recent={[many[2].id]}
+        onCancel={() => undefined}
+        onPick={async () => undefined}
+      />
+    );
+    expect(recent.indexOf(">Recent</legend>")).toBeLessThan(recent.indexOf(">Mock</legend>"));
     expect(
       render(<ModelPicker models={[]} modelId={null} reasoning={null} onChange={() => undefined} />)
     ).toContain("No models");
@@ -566,12 +582,53 @@ describe("the chat view", () => {
         <Sheet
           models={[]}
           initial={{ modelId: "", reasoning: null }}
-          toolsOn={false}
           onCancel={() => undefined}
           onPick={async () => undefined}
         />
       )
-    ).toContain("Add a provider");
+    ).toContain("Add a Provider");
+  });
+
+  test("the request settings offer the reasoning levels of a model that reasons", () => {
+    const panel = (
+      chosen: ModelResponse | undefined,
+      level: ReasoningLevel | null,
+      tools: boolean
+    ) =>
+      render(
+        <RequestPanel
+          tags={null}
+          providerId={null}
+          model={chosen}
+          reasoning={level}
+          onReasoning={() => undefined}
+          toolsOn={tools}
+          onChange={() => undefined}
+          onClose={() => undefined}
+        />
+      );
+    const thinking = model(MODEL, "Thinker", {
+      capabilities: {
+        ...capabilities,
+        reasoning: true,
+        reasoningLevels: ["low", "high"],
+        defaultReasoning: "high",
+      },
+    });
+    const other = model(OTHER, "Other");
+    const html = panel(thinking, "high", false);
+    expect(html).toContain(">Reasoning</legend>");
+    expect(html).toContain("Default (high)");
+    expect(html).toContain(">Low<");
+    expect(html).not.toContain(">Medium<");
+    expect(html).toMatch(/checked="" value="high"/);
+    expect(html).not.toContain("turns reasoning off");
+    expect(panel({ ...thinking, reasoningOffWithTools: true }, null, true)).toContain(
+      "turns reasoning off while tools are on"
+    );
+    // Without reasoning, or without a model, there is nothing to choose.
+    expect(panel(other, null, false)).not.toContain("Reasoning</legend>");
+    expect(panel(undefined, null, false)).not.toContain("Reasoning</legend>");
   });
 
   test("the instructions drawer shows the project's, offers others, and saves to the project", () => {
@@ -594,7 +651,7 @@ describe("the chat view", () => {
     expect(html).toContain("Insert from project...");
     expect(html).toContain(`<option value="${OTHER}">Style</option>`);
     expect(html).not.toContain(`<option value="${PROJECT}">`);
-    expect(html).toContain("Save to project");
+    expect(html).toContain("Save to Project");
   });
 
   test("moving offers no project and every project, with the current one chosen", () => {
@@ -674,7 +731,7 @@ describe("the chat view", () => {
       `/chats/${CHAT}`
     );
     expect(html).toContain("Choose a model to continue.");
-    expect(html).toContain("Choose a model</span>");
+    expect(html).toContain("Choose a Model</span>");
     expect(html).toMatch(/<textarea[^>]*disabled=""/);
     // The field is off, but the picker beside Send stays usable to choose one.
     expect(html).toMatch(

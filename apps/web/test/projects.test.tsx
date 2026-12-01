@@ -36,6 +36,7 @@ import {
   levelLabel,
   modelSummary,
   reasoningLevels,
+  recentModels,
   startModel,
 } from "@web/components/ModelPicker/models";
 import { fieldErrors } from "@web/forms";
@@ -685,6 +686,16 @@ describe("the model picker's rules", () => {
     );
   });
 
+  test("recent models keep the order of the picks, skip unusable ones, and need a long list", () => {
+    const ids = ["1", "2", "3", "4", "5"].map((n) => `0196f6a4-7c1e-7d2a-9b3c-4d5e6f70810${n}`);
+    const all = ids.map((id, at) => model(id, `M${at}`));
+    const gone = all.map((item) => (item.id === ids[1] ? { ...item, available: false } : item));
+    const names = (list: ReturnType<typeof recentModels>) => list.map((item) => item.displayName);
+    expect(names(recentModels(gone, [ids[2], ids[1], ids[0], ids[3]]))).toEqual(["M2", "M0", "M3"]);
+    expect(names(recentModels(gone, ["unknown"]))).toEqual([]);
+    expect(recentModels(all.slice(0, 3), [ids[0]])).toEqual([]);
+  });
+
   test("offers the reported reasoning levels, all four when none are reported", () => {
     expect(reasoningLevels(model(MODEL, "GPT"))).toEqual([]);
     expect(reasoningLevels(thinking)).toEqual(["low", "high"]);
@@ -695,8 +706,8 @@ describe("the model picker's rules", () => {
       "medium",
       "high",
     ]);
-    expect(levelLabel(null, thinking)).toBe("Model default (high)");
-    expect(levelLabel(null)).toBe("Model default");
+    expect(levelLabel(null, thinking)).toBe("Default (high)");
+    expect(levelLabel(null)).toBe("Default");
     expect(levelLabel("low")).toBe("Low");
     expect(fitLevel(thinking, "medium")).toBeNull();
     expect(fitLevel(thinking, "low")).toBe("low");
@@ -834,7 +845,7 @@ describe("the project screens", () => {
     expect(html).toContain("big.pdf (100K)");
     expect(html).toContain("PDF · 33 pages");
     expect(html).toContain("Include notes.md in context");
-    expect(html).toContain("Upload files");
+    expect(html).toContain("Upload Files");
     expect(html).toContain("Default model");
     expect(html).toContain('<optgroup label="Mock">');
     expect(html).toContain("Search");

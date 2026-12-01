@@ -101,6 +101,7 @@ describe("stream events", () => {
             modelId: "deployment-openai-eu",
             modelApiBase: "https://api.openai.com",
             modelGroup: "gpt-5",
+            routedTo: "GPT-5 (EU)",
             attemptedFallbacks: 1,
             attemptedRetries: 0,
             fallbackReason: null,

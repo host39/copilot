@@ -19,7 +19,10 @@
 //! `thinking`, `audio`) and context length, for lists of up to [`SHOW_MAX_MODELS`] models, four
 //! at a time; a model whose details fail keeps the defaults.
 
-use copilot_core::{DomainResult, Outbound, Preset, ProviderTarget, RemoteModel};
+use std::time::Duration;
+
+use copilot_core::shared::constants::API_PROBE_TIMEOUT_SECS;
+use copilot_core::{Deployment, DomainResult, Outbound, Preset, ProviderTarget, RemoteModel};
 use futures_util::stream::{self, StreamExt};
 use reqwest::Client;
 use reqwest::header::AUTHORIZATION;
@@ -55,6 +58,49 @@ pub(crate) async fn list(
         Preset::Gemini => add_native(client, target, models).await,
         _ => models,
     })
+}
+
+/// A LiteLLM proxy's deployments (`GET {base}/model/info`): `None` unless the server lists them
+/// within `API_PROBE_TIMEOUT_SECS`. Failures are logged like any provider request; an answer is
+/// never held up by one.
+pub(crate) async fn deployments(
+    clients: &Outbound<Client>,
+    target: &ProviderTarget,
+) -> Option<Vec<Deployment>> {
+    let client = client(clients, target).ok()?;
+    let mut request = client
+        .get(format!("{}/model/info", target.base_url.as_str()))
+        .timeout(Duration::from_secs(API_PROBE_TIMEOUT_SECS));
+    if let Some(value) = bearer(target).ok()? {
+        request = request.header(AUTHORIZATION, value);
+    }
+    let response = send(target, request).await.ok()?;
+    let bytes = body(target, response).await.ok()?;
+    let list = parse_deployments(&bytes);
+    if list.is_none() {
+        tracing::warn!(provider_id = %target.provider_id, "provider.deployments.invalid");
+    }
+    list
+}
+
+/// The deployments of a `model/info` body (`{data: [{model_name, model_info: {id}}]}`): entries
+/// without a model name or an id are skipped; `None` when the body has no `data` list.
+fn parse_deployments(bytes: &[u8]) -> Option<Vec<Deployment>> {
+    let body: Value = serde_json::from_slice(bytes).ok()?;
+    let items = body.get("data")?.as_array()?;
+    Some(
+        items
+            .iter()
+            .filter_map(|item| {
+                let id = item.get("model_info")?.get("id")?.as_str()?;
+                let name = item.get("model_name")?.as_str()?;
+                (!id.is_empty() && !name.trim().is_empty()).then(|| Deployment {
+                    id: id.to_owned(),
+                    name: name.to_owned(),
+                })
+            })
+            .collect(),
+    )
 }
 
 /// The listed models, or `None` when the body is not a model list.
@@ -229,6 +275,27 @@ mod tests {
 
     fn parsed(preset: Preset, list: &Value) -> Vec<RemoteModel> {
         parse(preset, list.to_string().as_bytes()).expect("a model list")
+    }
+
+    #[test]
+    fn deployments_pair_each_id_with_its_model_name() {
+        let body = json!({"data": [
+            {"model_name": "GPT OSS 120B (AWS)", "model_info": {"id": "dd3b"}, "litellm_params": {}},
+            {"model_name": "Auto", "model_info": {"id": ""}},
+            {"model_name": " ", "model_info": {"id": "x"}},
+            {"model_info": {"id": "y"}},
+            {"model_name": "No id"},
+        ]});
+        let list = parse_deployments(body.to_string().as_bytes()).expect("a list");
+        assert_eq!(
+            list,
+            [Deployment {
+                id: "dd3b".to_owned(),
+                name: "GPT OSS 120B (AWS)".to_owned()
+            }]
+        );
+        assert_eq!(parse_deployments(b"{}"), None);
+        assert_eq!(parse_deployments(b"not json"), None);
     }
 
     #[test]

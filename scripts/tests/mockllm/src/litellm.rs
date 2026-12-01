@@ -7,6 +7,8 @@
 //!   `x-litellm-attempted-fallbacks: 1`, `x-litellm-attempted-retries: 0`,
 //!   `x-litellm-overhead-duration-ms`, `x-litellm-response-duration-ms`, `x-litellm-response-cost`
 //!   ([`HEADER_COST`]), `x-litellm-version`, and the request's `x-litellm-tags` echoed back.
+//! - **Model list.** `GET /v1/model/info` names each deployment (`model_info.id`), so
+//!   [`MODEL_ID`] is [`ROUTED_NAME`].
 //! - **Body.** The model it names is the upstream's ([`served`]: `upstream/<requested>`), and
 //!   its usage reports cached tokens (half the prompt, rounded up) and, on the OpenAI-compatible
 //!   formats, a `cost` ([`cost`]) that differs from the header's. A whole answer always carries
@@ -34,8 +36,18 @@ pub const HEADER_COST: &str = "0.0001";
 pub const STREAM_COST: &str = "x-litellm-include-cost-in-streaming-usage";
 /// The deployment every answer names.
 pub const MODEL_ID: &str = "mockllm-deployment-1";
+/// The model name `GET /v1/model/info` gives [`MODEL_ID`]: what a router sent the request to.
+pub const ROUTED_NAME: &str = "Mock Routed Model";
 /// The upstream API base every answer names.
 pub const API_BASE: &str = "https://upstream.mockllm.invalid/v1";
+
+/// `GET /v1/model/info`: the proxy's deployments, each with its model name and `model_info.id`.
+pub async fn model_info() -> axum::Json<Value> {
+    axum::Json(json!({"data": [
+        {"model_name": ROUTED_NAME, "litellm_params": {}, "model_info": {"id": MODEL_ID}},
+        {"model_name": "Unrelated Model", "litellm_params": {}, "model_info": {"id": "other"}},
+    ]}))
+}
 
 /// The model the upstream reports for `requested`.
 pub fn served(requested: &str) -> String {

@@ -179,14 +179,14 @@ export function AddToolServer() {
         />
         <div className="flex justify-end">
           <Button type="submit" busy={form.busy} disabled={form.wait > 0}>
-            {form.busy ? "Connecting" : "Add and test"}
+            {form.busy ? "Connecting" : "Add and Test"}
           </Button>
         </div>
       </form>
       <ConfirmDialog
         open={pending !== undefined}
         title="Run this program on the server?"
-        confirm="Add and test"
+        confirm="Add and Test"
         tone="primary"
         busy={form.busy}
         error={form.alert}

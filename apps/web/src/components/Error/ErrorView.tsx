@@ -39,11 +39,11 @@ export const ErrorView: FC<ErrorViewProps> = ({
       <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:justify-center">
         {onRetry ? (
           <Button onClick={onRetry} variant="primary">
-            Try again
+            Try Again
           </Button>
         ) : null}
         <Button onClick={() => navigate(path.home)} variant="secondary">
-          Go home
+          Go Home
         </Button>
       </div>
     </CenteredPage>

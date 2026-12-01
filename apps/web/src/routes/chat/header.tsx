@@ -306,7 +306,7 @@ export function ChatHeader({ chat, project }: ChatHeaderProps) {
       <ConfirmDialog
         open={sheet === "delete"}
         title="Delete Chat?"
-        confirm="Delete chat"
+        confirm="Delete Chat"
         busy={remove.isPending}
         error={remove.error ? describeError(remove.error).message : undefined}
         onConfirm={() => remove.mutate()}
@@ -317,7 +317,7 @@ export function ChatHeader({ chat, project }: ChatHeaderProps) {
       <ConfirmDialog
         open={sheet === "save-as-project"}
         title="Save as Project?"
-        confirm="Save as project"
+        confirm="Save as Project"
         tone="primary"
         busy={promote.isPending}
         error={promote.error ? describeError(promote.error).message : undefined}
@@ -332,7 +332,7 @@ export function ChatHeader({ chat, project }: ChatHeaderProps) {
       <ConfirmDialog
         open={sheet === "save-instructions"}
         title="Save Instructions to Project?"
-        confirm="Save to project"
+        confirm="Save to Project"
         tone="primary"
         busy={append.isPending}
         error={append.error ? describeError(append.error).message : undefined}

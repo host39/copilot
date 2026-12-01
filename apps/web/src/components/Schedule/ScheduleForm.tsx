@@ -303,7 +303,7 @@ export function ScheduleForm({ initial, schedule, onSaved }: ScheduleFormProps) 
       )}
       <FormAlert>{problem && !problem.field ? problem.message : null}</FormAlert>
       <Button type="submit" busy={save.isPending}>
-        {schedule ? "Save" : "Create schedule"}
+        {schedule ? "Save" : "Create Schedule"}
       </Button>
     </form>
   );

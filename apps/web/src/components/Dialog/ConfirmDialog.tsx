@@ -7,7 +7,7 @@ type ConfirmDialogProps = {
   open: boolean;
   title: string;
   children: ReactNode;
-  /** The confirm button's label ("Delete provider"). */
+  /** The confirm button's label ("Delete Provider"). */
   confirm: string;
   /** `danger` for destructive actions. */
   tone?: "danger" | "primary";

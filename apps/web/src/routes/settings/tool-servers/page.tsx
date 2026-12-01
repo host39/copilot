@@ -51,7 +51,7 @@ export default function ToolServersPage() {
       actions={
         <Link to={path.toolServerNew} className="button-link">
           <LuPlus aria-hidden />
-          Add tool server
+          Add Tool Server
         </Link>
       }
     >

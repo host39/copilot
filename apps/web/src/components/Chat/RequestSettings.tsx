@@ -1,3 +1,4 @@
+import type { ModelResponse, ReasoningLevel } from "@copilot/contracts";
 import { useAnchored } from "@web/components/Popover/anchored";
 import { tagMode } from "@web/components/Tags/tags";
 import { lazy, Suspense, useId } from "react";
@@ -12,6 +13,13 @@ type RequestSettingsProps = {
   onChange: (tags: string[] | null) => void;
   /** The connection of the chat's model, whose tags `null` sends. */
   providerId: string | null | undefined;
+  /** The chat's model, whose reasoning levels the panel offers; none without reasoning. */
+  model: ModelResponse | undefined;
+  /** The chat's reasoning level (`null`: the default). */
+  reasoning: ReasoningLevel | null;
+  onReasoning: (level: ReasoningLevel | null) => void;
+  /** Tools are on for the next turn (some connections then turn reasoning off). */
+  toolsOn: boolean;
   disabled?: boolean;
 };
 
@@ -28,10 +36,19 @@ export function settingsLabel(tags: readonly string[] | null): string {
 
 /**
  * The composer's request settings button (sliders) and its pop-over, like the Settings of
- * LiteLLM's playground: the chat's LiteLLM tags (`RequestPanel`, loaded when first opened). A
- * count on the button shows the chat's own tags, a dot that it sends none.
+ * LiteLLM's playground: the chat's reasoning level and LiteLLM tags (`RequestPanel`, loaded when
+ * first opened). A count on the button shows the chat's own tags, a dot that it sends none.
  */
-export function RequestSettings({ tags, onChange, providerId, disabled }: RequestSettingsProps) {
+export function RequestSettings({
+  tags,
+  onChange,
+  providerId,
+  model,
+  reasoning,
+  onReasoning,
+  toolsOn,
+  disabled,
+}: RequestSettingsProps) {
   const { button, panel, open, show, hide, popover, attributes, frame } = useAnchored("start");
   const id = useId();
   const mode = tagMode(tags);
@@ -69,7 +86,16 @@ export function RequestSettings({ tags, onChange, providerId, disabled }: Reques
       >
         {open ? (
           <Suspense fallback={<p className="p-3 text-sm text-muted">Loading...</p>}>
-            <RequestPanel tags={tags} onChange={onChange} providerId={providerId} onClose={hide} />
+            <RequestPanel
+              tags={tags}
+              onChange={onChange}
+              providerId={providerId}
+              model={model}
+              reasoning={reasoning}
+              onReasoning={onReasoning}
+              toolsOn={toolsOn}
+              onClose={hide}
+            />
           </Suspense>
         ) : null}
       </div>

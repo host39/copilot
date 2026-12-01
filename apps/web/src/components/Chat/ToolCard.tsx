@@ -281,7 +281,7 @@ function ApprovalCard({
             {call.serverId !== null ? (
               <Button variant="secondary" disabled={busy} onClick={() => onChoose("chat", "")}>
                 <LuCheckCheck aria-hidden />
-                Approve for this chat
+                Approve for This Chat
               </Button>
             ) : null}
             <Button variant="secondary" disabled={busy} onClick={() => onChoose("deny", reason)}>

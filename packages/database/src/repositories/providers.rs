@@ -5,9 +5,9 @@ use std::collections::{HashMap, HashSet};
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use copilot_core::{
-    BaseUrl, Capabilities, CapabilityOverrides, DetectedModel, DomainError, DomainResult, Model,
-    ModelId, ModelParts, ModelQuery, ModelRepository, Provider, ProviderId, ProviderParts,
-    ProviderRepository, ProviderUsage, SyncReport, Tags, UserId,
+    BaseUrl, Capabilities, CapabilityOverrides, Deployment, DeploymentRepository, DetectedModel,
+    DomainError, DomainResult, Model, ModelId, ModelParts, ModelQuery, ModelRepository, Provider,
+    ProviderId, ProviderParts, ProviderRepository, ProviderUsage, SyncReport, Tags, UserId,
 };
 use serde_json::Value;
 use sqlx::types::Json;
@@ -470,5 +470,72 @@ impl ModelRepository for PgStore {
         .await
         .map_err(failed("database.models.update.failed"))?;
         Ok(())
+    }
+}
+
+#[async_trait]
+impl DeploymentRepository for PgStore {
+    async fn name(
+        &self,
+        user: UserId,
+        provider: ProviderId,
+        id: &str,
+    ) -> DomainResult<Option<String>> {
+        sqlx::query_scalar(
+            "SELECT name FROM provider_deployments \
+             WHERE provider_id = $1 AND user_id = $2 AND id = $3",
+        )
+        .bind(provider.uuid())
+        .bind(user.uuid())
+        .bind(id)
+        .fetch_optional(self.pool())
+        .await
+        .map_err(failed("database.provider-deployments.get.failed"))
+    }
+
+    async fn replace(
+        &self,
+        user: UserId,
+        provider: ProviderId,
+        list: Vec<Deployment>,
+    ) -> DomainResult<()> {
+        let now = self.now();
+        let (ids, names): (Vec<String>, Vec<String>) = list
+            .into_iter()
+            .map(|deployment| (deployment.id, deployment.name))
+            .unzip();
+        let mut tx = self
+            .pool()
+            .begin()
+            .await
+            .map_err(failed("database.provider-deployments.replace.failed"))?;
+        // Rows of ids the proxy no longer lists go; the connection's own row is the owner check.
+        sqlx::query(
+            "DELETE FROM provider_deployments \
+             WHERE provider_id = $1 AND user_id = $2 AND id <> ALL($3)",
+        )
+        .bind(provider.uuid())
+        .bind(user.uuid())
+        .bind(&ids)
+        .execute(&mut *tx)
+        .await
+        .map_err(failed("database.provider-deployments.replace.failed"))?;
+        sqlx::query(
+            "INSERT INTO provider_deployments (updated_at, provider_id, user_id, id, name) \
+             SELECT $1, $2, $3, id, name FROM UNNEST($4::text[], $5::text[]) AS listed(id, name) \
+             ON CONFLICT (provider_id, id) DO UPDATE SET name = EXCLUDED.name, \
+             updated_at = EXCLUDED.updated_at",
+        )
+        .bind(now)
+        .bind(provider.uuid())
+        .bind(user.uuid())
+        .bind(&ids)
+        .bind(&names)
+        .execute(&mut *tx)
+        .await
+        .map_err(failed("database.provider-deployments.replace.failed"))?;
+        tx.commit()
+            .await
+            .map_err(failed("database.provider-deployments.replace.failed"))
     }
 }

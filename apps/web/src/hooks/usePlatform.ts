@@ -3,7 +3,7 @@ import { isAndroid } from "@web/config";
 import { log } from "@web/logging";
 import path from "@web/routes/path";
 import { useEffect, useRef } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { type NavigateFunction, useLocation, useNavigate } from "react-router-dom";
 
 /** Where the router stands in this tab's history of the app (0 on the page it opened on). */
 export function historyIndex(): number {
@@ -26,6 +26,21 @@ function openPopovers(): HTMLElement[] {
   }
 }
 
+/** What one press of Android back does: `exit` leaves the app, the rest stay in it. */
+function goBack(navigate: NavigateFunction, atHome: boolean, exit: () => void): void {
+  const popover = openPopovers().at(-1);
+  const action = backAction({
+    overlay: popover !== undefined || openDialogs().length > 0,
+    canGoBack: historyIndex() > 0,
+    atHome,
+  });
+  if (action === "close" && popover) popover.hidePopover();
+  else if (action === "close") closeTop(openDialogs());
+  else if (action === "back") navigate(-1);
+  else if (action === "home") navigate(path.home, { replace: true });
+  else exit();
+}
+
 /**
  * Android back in the native app: closes an open popover or the topmost dialog, then goes back
  * in the app's history, then to the chat list, and leaves the app only from there. Browsers
@@ -44,19 +59,9 @@ export function useBackButton(): void {
     let unregister: (() => Promise<void>) | undefined;
     import("@tauri-apps/api/app")
       .then(async (app) => {
-        const listener = await app.onBackButtonPress(() => {
-          const action = backAction({
-            overlay: openPopovers().length > 0 || openDialogs().length > 0,
-            canGoBack: historyIndex() > 0,
-            atHome: at.current === path.home,
-          });
-          const popover = openPopovers().at(-1);
-          if (action === "close" && popover) popover.hidePopover();
-          else if (action === "close") closeTop(openDialogs());
-          else if (action === "back") navigate(-1);
-          else if (action === "home") navigate(path.home, { replace: true });
-          else void app.exit(0);
-        });
+        const listener = await app.onBackButtonPress(() =>
+          goBack(navigate, at.current === path.home, () => void app.exit(0))
+        );
         if (stopped) void listener.unregister();
         else unregister = () => listener.unregister();
       })

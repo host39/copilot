@@ -36,7 +36,8 @@
             "modelApiBase": "https://api.openai.com",
             "modelGroup": "gpt-5",
             "modelId": "deployment-openai-eu",
-            "overheadMs": 12.5
+            "overheadMs": 12.5,
+            "routedTo": "GPT-5 (EU)"
           },
           "requestedModel": "gpt-5",
           "servedModel": "gpt-5-2026-08-07",

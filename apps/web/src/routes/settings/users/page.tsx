@@ -54,7 +54,7 @@ export default function UsersPage() {
       actions={
         <Link to={path.userNew} className="button-link">
           <LuPlus aria-hidden />
-          Add user
+          Add User
         </Link>
       }
     >

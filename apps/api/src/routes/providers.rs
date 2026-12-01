@@ -376,7 +376,7 @@ mod tests {
     }
 
     #[sqlx::test(migrations = false)]
-    #[ignore = "requires Postgres: run make check with Postgres up"]
+    #[ignore = "runs in the Postgres step of make check"]
     async fn a_connection_is_read_changed_and_deleted_by_its_owner(pool: DbPool) {
         let app = live_app(pool).await;
         let alice = register(&app, "alice").await;
@@ -462,7 +462,7 @@ mod tests {
     }
 
     #[sqlx::test(migrations = false)]
-    #[ignore = "requires Postgres: run make check with Postgres up"]
+    #[ignore = "runs in the Postgres step of make check"]
     async fn custom_headers_reach_the_server_and_only_their_names_come_back(pool: DbPool) {
         let server = wiremock::MockServer::start().await;
         // A gateway behind Cloudflare Access: nothing answers without the Access pair.
@@ -558,7 +558,7 @@ mod tests {
     }
 
     #[sqlx::test(migrations = false)]
-    #[ignore = "requires Postgres: run make check with Postgres up"]
+    #[ignore = "runs in the Postgres step of make check"]
     async fn another_user_gets_404_for_every_connection_route(pool: DbPool) {
         let app = live_app(pool).await;
         let alice = register(&app, "alice").await;
@@ -587,7 +587,7 @@ mod tests {
     }
 
     #[sqlx::test(migrations = false)]
-    #[ignore = "requires Postgres: run make check with Postgres up"]
+    #[ignore = "runs in the Postgres step of make check"]
     async fn deleting_a_connection_counts_then_releases_what_used_its_models(pool: DbPool) {
         let server = provider().await;
         let app = live_app(pool.clone()).await;
@@ -688,7 +688,7 @@ mod tests {
     }
 
     #[sqlx::test(migrations = false)]
-    #[ignore = "requires Postgres: run make check with Postgres up"]
+    #[ignore = "runs in the Postgres step of make check"]
     async fn deleting_a_connection_stops_its_live_answers_first(pool: DbPool) {
         let server = provider().await;
         // A provider that takes long to answer keeps the run live.

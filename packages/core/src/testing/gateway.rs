@@ -8,7 +8,8 @@ use futures_util::stream::{self, BoxStream, StreamExt};
 
 use crate::domains::chat::{FinishReason, Usage};
 use crate::ports::llm_gateway::{
-    LlmEvent, LlmGateway, LlmRequest, ModelTarget, PartKind, ProviderTarget, RemoteModel,
+    Deployment, LlmEvent, LlmGateway, LlmRequest, ModelTarget, PartKind, ProviderTarget,
+    RemoteModel,
 };
 use crate::shared::errors::{DomainError, DomainResult};
 
@@ -30,6 +31,8 @@ pub struct ScriptedGateway {
     requests: Mutex<Vec<(ModelTarget, LlmRequest)>>,
     probes: Mutex<VecDeque<Option<bool>>>,
     probe_targets: Mutex<Vec<ProviderTarget>>,
+    deployments: Mutex<VecDeque<Option<Vec<Deployment>>>>,
+    deployment_calls: Mutex<u32>,
 }
 
 impl ScriptedGateway {
@@ -82,6 +85,19 @@ impl ScriptedGateway {
     /// The next `has_responses` call answers this (an unscripted one answers `None`).
     pub fn push_probe(&self, answer: Option<bool>) {
         self.probes.lock().expect("gateway lock").push_back(answer);
+    }
+
+    /// The next `deployments` call lists these (`None`: the server has no list).
+    pub fn push_deployments(&self, list: Option<Vec<Deployment>>) {
+        self.deployments
+            .lock()
+            .expect("gateway lock")
+            .push_back(list);
+    }
+
+    /// How many `deployments` calls there were so far.
+    pub fn deployment_calls(&self) -> u32 {
+        *self.deployment_calls.lock().expect("gateway lock")
     }
 
     /// The targets of every `has_responses` call so far, oldest first.
@@ -169,6 +185,15 @@ impl LlmGateway for ScriptedGateway {
             .expect("gateway lock")
             .push(target.clone());
         self.probes
+            .lock()
+            .expect("gateway lock")
+            .pop_front()
+            .flatten()
+    }
+
+    async fn deployments(&self, _target: &ProviderTarget) -> Option<Vec<Deployment>> {
+        *self.deployment_calls.lock().expect("gateway lock") += 1;
+        self.deployments
             .lock()
             .expect("gateway lock")
             .pop_front()

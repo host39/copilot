@@ -349,14 +349,14 @@ describe("tool cards", () => {
     expect(running).toContain("Running");
   });
 
-  test("approval cards offer Approve, Approve for this chat, and Deny with a reason", () => {
+  test("approval cards offer Approve, Approve for This Chat, and Deny with a reason", () => {
     const html = render(
       <ApprovalPanel calls={[call, builtin]} onDecide={async () => true} titles={{}} />
     );
     expect(html).toContain('aria-label="Tool approvals"');
     expect(html.match(/>Approve</g)).toHaveLength(2);
     // Built-in tools always ask, so only the server's call offers the chat-wide approval.
-    expect(html.match(/Approve for this chat/g)).toHaveLength(1);
+    expect(html.match(/Approve for This Chat/g)).toHaveLength(1);
     expect(html.match(/>Deny</g)).toHaveLength(2);
     expect(html).toContain("Reason for denying (optional)");
     expect(html).toContain("0 of 2 decided");

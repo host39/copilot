@@ -53,7 +53,7 @@ export default function ConnectPage() {
       footer={
         current === undefined ? null : (
           <Link to={path.home} className="text-link">
-            Keep the current server
+            Keep the Current Server
           </Link>
         )
       }

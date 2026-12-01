@@ -1,3 +1,4 @@
+import { FieldLabel } from "@web/components/Form/FieldLabel";
 import { type ReactNode, type TextareaHTMLAttributes, useId } from "react";
 
 type TextAreaProps = {
@@ -14,9 +15,9 @@ export function TextArea({ label, error, hint, className, ...rest }: TextAreaPro
 
   return (
     <div>
-      <label htmlFor={id} className="field-label">
+      <FieldLabel htmlFor={id} hint={hint} hintId={`${id}-hint`}>
         {label}
-      </label>
+      </FieldLabel>
       <textarea
         id={id}
         aria-invalid={error ? true : undefined}
@@ -24,11 +25,6 @@ export function TextArea({ label, error, hint, className, ...rest }: TextAreaPro
         className={`field-input min-h-28 resize-y ${className ?? ""}`}
         {...rest}
       />
-      {hint ? (
-        <p id={`${id}-hint`} className="field-hint">
-          {hint}
-        </p>
-      ) : null}
       {error ? (
         <p id={`${id}-error`} className="field-error">
           {error}

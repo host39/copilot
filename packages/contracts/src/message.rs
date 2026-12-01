@@ -139,6 +139,10 @@ pub struct LitellmRouting {
     pub model_api_base: Option<String>,
     /// `x-litellm-model-group`: the model name the proxy routed.
     pub model_group: Option<String>,
+    /// The model name of the deployment in `modelId`, from the proxy's model list (no header
+    /// carries it): with a router, the model the request was sent to. Missing when the proxy
+    /// did not list the deployment.
+    pub routed_to: Option<String>,
     /// `x-litellm-attempted-fallbacks`.
     pub attempted_fallbacks: Option<u32>,
     /// `x-litellm-attempted-retries`.
@@ -358,6 +362,7 @@ mod tests {
                     "modelId": null,
                     "modelApiBase": null,
                     "modelGroup": null,
+                    "routedTo": null,
                     "attemptedFallbacks": 1,
                     "attemptedRetries": null,
                     "fallbackReason": null,

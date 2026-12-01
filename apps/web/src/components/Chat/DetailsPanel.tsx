@@ -39,15 +39,10 @@ function Item({ row }: { row: Row }) {
       <dd className="flex min-w-0 items-center gap-1">
         <span className="min-w-0">
           <span
-            className={`${row.mono ? "font-mono text-xs" : ""} ${row.differs ? "text-warn" : ""} ${row.hint ? "text-muted" : ""} break-all`}
+            className={`${row.mono ? "font-mono text-xs" : ""} ${row.hint ? "text-muted" : ""} break-all`}
           >
             {row.value}
           </span>
-          {row.differs ? (
-            <span className="ml-1 text-xs text-warn">
-              (differs<span className="sr-only"> from the requested model</span>)
-            </span>
-          ) : null}
           {row.hint ? <span className="block text-xs text-muted">{row.hint}</span> : null}
         </span>
         {row.copy ? <CopyValue label={row.label} value={row.value} /> : null}
@@ -76,9 +71,8 @@ function Rows({ rows }: { rows: Row[] }) {
 }
 
 /**
- * How one answer was served, as a trace: Routing (the model asked for and the one that answered,
- * LiteLLM's model group, the API base, the call id, fallbacks, retries, and overhead), Tags (the
- * ones sent), and Speed and cost (timings, token counts, the gateway's time, and the cost).
+ * How one answer was served, as a trace: Routing (the model asked for and the one LiteLLM routed to), Tags (the ones sent), Speed and Cost (timings, token counts, the
+ * gateway's time, and the cost), and last the call id.
  */
 export default function DetailsPanel({
   message,
@@ -95,7 +89,7 @@ export default function DetailsPanel({
     <div className="space-y-3 p-3">
       <div className="flex items-center justify-between gap-2">
         <h2 id={titleId} className="text-sm font-semibold">
-          Answer details
+          Answer Details
         </h2>
         <button
           type="button"
@@ -129,9 +123,14 @@ export default function DetailsPanel({
         </Group>
       ) : null}
       {view.speed.length > 0 ? (
-        <Group title="Speed and cost">
+        <Group title="Speed and Cost">
           <Rows rows={view.speed} />
         </Group>
+      ) : null}
+      {view.callId ? (
+        <div className="border-t border-line pt-3">
+          <Rows rows={[view.callId]} />
+        </div>
       ) : null}
     </div>
   );

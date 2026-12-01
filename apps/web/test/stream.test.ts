@@ -241,6 +241,7 @@ describe("every event", () => {
         modelId: "deployment-1",
         modelApiBase: "https://upstream.example",
         modelGroup: "gpt-requested",
+        routedTo: null,
         attemptedFallbacks: 1,
         attemptedRetries: 0,
         fallbackReason: null,

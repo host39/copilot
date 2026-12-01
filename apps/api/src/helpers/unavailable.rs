@@ -5,8 +5,8 @@
 
 use async_trait::async_trait;
 use copilot_core::{
-    AuthServer, BaseUrl, Discovery, DomainError, DomainResult, LlmEvent, LlmGateway, LlmRequest,
-    ModelTarget, NetworkScope, OAuthClient, ProviderTarget, Registration, RemoteModel,
+    AuthServer, BaseUrl, Deployment, Discovery, DomainError, DomainResult, LlmEvent, LlmGateway,
+    LlmRequest, ModelTarget, NetworkScope, OAuthClient, ProviderTarget, Registration, RemoteModel,
     TokenRequest, TokenSet, ToolAuth, ToolEndpoint, ToolHost, ToolListing, ToolSession,
 };
 use futures_util::stream::BoxStream;
@@ -47,6 +47,10 @@ impl LlmGateway for Unavailable {
     }
 
     async fn has_responses(&self, _target: &ProviderTarget) -> Option<bool> {
+        None
+    }
+
+    async fn deployments(&self, _target: &ProviderTarget) -> Option<Vec<Deployment>> {
         None
     }
 }

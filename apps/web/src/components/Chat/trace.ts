@@ -12,20 +12,20 @@ export type Row = {
   mono?: boolean;
   /** Offers a copy button (the call id). */
   copy?: boolean;
-  /** Marked: the served model differs from the requested one. */
-  differs?: boolean;
   /** A short line under the value ("Not reported" says why). */
   hint?: string;
 };
 
 /** The details pop-over's content: each section's rows, empty sections left out. */
 export type DetailsView = {
-  /** The model asked for and the one that answered, and LiteLLM's routing. */
+  /** The model asked for, the one that answered, and the one LiteLLM routed to. */
   routing: Row[];
   /** The tags the request sent (`[]` for none); `null` without details (older answers). */
   tags: string[] | null;
   /** Timings, token counts, and the cost. */
   speed: Row[];
+  /** LiteLLM's id of the call, last, with a copy button. */
+  callId: Row | null;
 };
 
 /** Says where a reported cost comes from when there is none. */
@@ -35,9 +35,10 @@ export const COST_HINT = "LiteLLM reports cost when pricing is set for the model
 export const NO_DETAILS = "No details were recorded for this answer.";
 
 /**
- * The rows of an answer's details, rows without a value left out: LiteLLM's rows only when the
- * answer went through a LiteLLM proxy (`litellm`), and only the usage of an answer saved before
- * details were recorded. The cost row says "Not reported" rather than disappear.
+ * The rows of an answer's details, rows without a value left out: LiteLLM's rows (routed to, gateway
+ * time, call id) only when the answer went through a LiteLLM proxy (`litellm`), and only the usage
+ * of an answer saved before details were recorded. The cost row says "Not reported" rather than
+ * disappear.
  */
 export function detailsView({ usage, details }: Served): DetailsView {
   const routing: Row[] = [];
@@ -50,28 +51,16 @@ export function detailsView({ usage, details }: Served): DetailsView {
   const litellm = details?.litellm ?? null;
 
   const requested = details?.requestedModel ?? null;
-  const served = details?.servedModel ?? null;
   row(routing, requested, { label: "Requested", mono: true });
-  row(routing, served, {
-    label: "Served by",
-    mono: true,
-    differs: requested !== null && served !== null && served !== requested,
-  });
-  row(routing, litellm?.modelGroup, { label: "Model group", mono: true });
-  row(routing, details?.apiBase, { label: "API base", mono: true });
-  row(routing, litellm?.callId, { label: "Call ID", mono: true, copy: true });
-  row(routing, number(litellm?.attemptedFallbacks, tokens), { label: "Fallbacks" });
-  row(routing, number(litellm?.attemptedRetries, tokens), { label: "Retries" });
-  row(routing, litellm?.fallbackReason, { label: "Fallback reason" });
-  row(routing, number(litellm?.overheadMs, duration), { label: "Overhead" });
+  row(routing, litellm?.routedTo, { label: "Routed To", mono: true });
+  const callId = litellm?.callId;
 
-  row(speed, number(details?.firstTokenMs, duration), { label: "First token" });
+  row(speed, number(details?.firstTokenMs, duration), { label: "First Token" });
   row(speed, number(details?.totalMs, duration), { label: "Total" });
-  row(speed, number(usage?.inputTokens, tokens), { label: "Tokens in" });
-  row(speed, number(usage?.outputTokens, tokens), { label: "Tokens out" });
+  row(speed, number(usage?.inputTokens, tokens), { label: "Tokens In" });
+  row(speed, number(usage?.outputTokens, tokens), { label: "Tokens Out" });
   row(speed, number(usage?.cacheReadTokens, tokens), { label: "Cached" });
-  row(speed, number(usage?.reasoningTokens, tokens), { label: "Reasoning tokens" });
-  row(speed, number(litellm?.durationMs, duration), { label: "Gateway time" });
+  row(speed, number(litellm?.durationMs, duration), { label: "Gateway Time" });
   if (details) {
     speed.push(
       details.cost === null
@@ -80,10 +69,20 @@ export function detailsView({ usage, details }: Served): DetailsView {
     );
   }
 
-  return { routing, tags: details ? (details.tags ?? []) : null, speed };
+  return {
+    routing,
+    tags: details ? (details.tags ?? []) : null,
+    speed,
+    callId: callId ? { label: "Call ID", value: callId, mono: true, copy: true } : null,
+  };
 }
 
 /** Whether the details have nothing to show ([`NO_DETAILS`]). */
 export function isEmpty(view: DetailsView): boolean {
-  return view.routing.length === 0 && view.tags === null && view.speed.length === 0;
+  return (
+    view.routing.length === 0 &&
+    view.tags === null &&
+    view.speed.length === 0 &&
+    view.callId === null
+  );
 }

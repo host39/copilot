@@ -302,7 +302,7 @@ describe("the chat screens", () => {
     const html = render(path.home, [[["models"], []]]);
     expect(html).toContain("No models yet");
     expect(html).toContain(`href="${path.welcome}"`);
-    expect(html).toContain("Add a provider");
+    expect(html).toContain("Add a Provider");
     expect(html).toContain(`href="${path.providers}"`);
   });
 

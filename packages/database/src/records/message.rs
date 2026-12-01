@@ -55,6 +55,8 @@ pub struct RoutingRecord {
     #[serde(default)]
     pub model_group: Option<String>,
     #[serde(default)]
+    pub routed_to: Option<String>,
+    #[serde(default)]
     pub attempted_fallbacks: Option<u32>,
     #[serde(default)]
     pub attempted_retries: Option<u32>,
@@ -123,6 +125,7 @@ impl From<&AnswerDetails> for DetailsRecord {
                 model_id: routing.model_id.clone(),
                 api_base: routing.api_base.clone(),
                 model_group: routing.model_group.clone(),
+                routed_to: routing.routed_to.clone(),
                 attempted_fallbacks: routing.attempted_fallbacks,
                 attempted_retries: routing.attempted_retries,
                 fallback_reason: routing.fallback_reason.clone(),
@@ -152,6 +155,7 @@ impl TryFrom<DetailsRecord> for AnswerDetails {
                 model_id: routing.model_id,
                 api_base: routing.api_base,
                 model_group: routing.model_group,
+                routed_to: routing.routed_to,
                 attempted_fallbacks: routing.attempted_fallbacks,
                 attempted_retries: routing.attempted_retries,
                 fallback_reason: routing.fallback_reason,

@@ -35,6 +35,7 @@ use crate::domains::conversation::engine::answer::{Answer, Ceiling};
 use crate::domains::conversation::engine::calls::{builtin, convert, failed, human};
 use crate::domains::conversation::events::TurnEvent;
 use crate::domains::file::{FileOwner, FileService, MediaType, StoredFile, duration_ms, wav};
+use crate::domains::provider::DeploymentService;
 use crate::domains::schedule::{RunOutcome, ScheduleService};
 use crate::domains::tool::{ToolServer, ToolService};
 use crate::ports::clock::Clock;
@@ -80,6 +81,8 @@ pub struct ChatEngine {
     schedules: ScheduleService,
     files: FileService,
     clock: Arc<dyn Clock>,
+    /// Names the deployment LiteLLM routed an answer to; without it answers go unnamed.
+    deployments: Option<DeploymentService>,
 }
 
 /// How a run ended.
@@ -126,7 +129,14 @@ impl ChatEngine {
             schedules,
             files,
             clock,
+            deployments: None,
         }
+    }
+
+    /// Names the model LiteLLM routed each answer to (`Routing::routed_to`).
+    pub fn with_deployments(mut self, deployments: DeploymentService) -> Self {
+        self.deployments = Some(deployments);
+        self
     }
 
     /// Runs `turn` until it completes, pauses for an approval, fails, or `cancel` fires. Events
@@ -788,7 +798,10 @@ impl Run<'_> {
         error: Option<String>,
     ) -> DomainResult<Message> {
         // Before the spoken reply is saved, so the total time is the provider's.
-        let details = answer.details();
+        let mut details = answer.details();
+        if let Some(details) = &mut details {
+            self.route(details).await;
+        }
         let mut parts = answer.parts.clone();
         if let Some(audio) = self.speech(started, answer).await {
             parts.push(audio);
@@ -824,6 +837,18 @@ impl Run<'_> {
         }
         self.history.push(saved.clone());
         Ok(saved)
+    }
+
+    /// Names the deployment the proxy served the answer from, when it reported one.
+    async fn route(&self, details: &mut AnswerDetails) {
+        let (Some(deployments), Some(id)) = (&self.engine.deployments, &details.routing.model_id)
+        else {
+            return;
+        };
+        let name = deployments
+            .routed(self.turn.actor.user_id, &self.turn.target.provider, id)
+            .await;
+        details.route(name);
     }
 
     /// Saves what the answer spoke, on every exit, as a 24 kHz mono WAV chat file (the upload

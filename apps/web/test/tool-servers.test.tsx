@@ -470,8 +470,8 @@ describe("the tool server screens", () => {
     const html = render(`/settings/tools/${ID}`, [[keys.toolServer(ID), oauthServer]]);
     expect(checked(html, "authMode", "oauth")).toBe(true);
     expect(html).toContain("Needs sign-in");
-    expect(html).toContain(">Sign in<");
-    expect(html).not.toContain("Sign out");
+    expect(html).toContain(">Sign In<");
+    expect(html).not.toContain("Sign Out");
     expect(html).toContain('name="clientId"');
     expect(html).not.toContain('name="bearer"');
 
@@ -491,8 +491,8 @@ describe("the tool server screens", () => {
       ],
     ]);
     expect(signedIn).toContain(">Signed in<");
-    expect(signedIn).toContain("Sign in again");
-    expect(signedIn).toContain("Sign out");
+    expect(signedIn).toContain("Sign In Again");
+    expect(signedIn).toContain("Sign Out");
     expect(signedIn).toContain('value="copilot-client"');
     expect(signedIn).toContain("A secret is stored.");
     expect(signedIn).toContain("Redirect URI to register for this client");
@@ -507,7 +507,7 @@ describe("the tool server screens", () => {
     const html = render(`/settings/tools/${ID}?code`, [[keys.toolServer(ID), oauthServer]]);
     expect(html).toContain("Code from the browser");
     expect(html).toContain('name="code"');
-    expect(html).toContain("Finish sign-in");
+    expect(html).toContain("Finish Sign-In");
   });
 
   test("the list names servers that need a sign-in", () => {
@@ -523,7 +523,7 @@ describe("the tool server screens", () => {
     expect(checked(html, "mode-delete_page", "ask")).toBe(true);
     expect(html).toContain("docs_&lt;tool&gt;");
     expect(html).toContain(">Stored<");
-    expect(html).toContain("Replace credentials");
+    expect(html).toContain("Replace Credentials");
     expect(html).toContain("Delete Tool Server");
   });
 
@@ -535,7 +535,7 @@ describe("the tool server screens", () => {
       },
       [[keys.toolServer(ID), { ...server, reviewRequired: true, tools: null }]]
     );
-    expect(html).toContain("Accept changes");
+    expect(html).toContain("Accept Changes");
     expect(html).toContain("The connection test failed: The tool server cannot be reached.");
     expect(html).toContain("No tools listed yet.");
   });
@@ -590,9 +590,9 @@ describe("sign-in", () => {
       );
     const done = page(`result=signed-in&server=${ID}`);
     expect(done).toContain("Signed in");
-    expect(done).toContain("Open the tool server");
+    expect(done).toContain("Open the Tool Server");
     const forged = page("result=signed-in&server=javascript:alert(1)");
-    expect(forged).not.toContain("Open the tool server");
+    expect(forged).not.toContain("Open the Tool Server");
   });
 
   test("a sign-in that came back shows its code only to a browser without a session", () => {
@@ -622,7 +622,7 @@ describe("sign-in", () => {
     const system = page(entry);
     expect(system).toContain("Finish signing in");
     expect(system).toContain("BCDF-GHJK");
-    expect(system).toContain("Open the tool server");
+    expect(system).toContain("Open the Tool Server");
     // Signed in to Copilot in this browser: the page sends the code itself.
     setToken("token");
     const web = page(entry);
@@ -846,7 +846,7 @@ describe("the stdio screens", () => {
     expect(html).toContain(long);
     expect(html).toContain("program-line");
     expect(html).toContain("Environment: only API_KEY.");
-    expect(html).toContain("Save program");
+    expect(html).toContain("Save Program");
     expect(html).toContain("Remove the stored variables");
     expect(html).not.toContain('name="authMode"');
     expect(html).not.toContain('name="url"');
@@ -856,7 +856,7 @@ describe("the stdio screens", () => {
       [keys.capabilities, { stdioServers: false }],
     ]);
     expect(viewer).toContain(long);
-    expect(viewer).not.toContain("Save program");
+    expect(viewer).not.toContain("Save Program");
     expect(viewer).toContain("Only an administrator can change the program");
   });
 
@@ -865,7 +865,7 @@ describe("the stdio screens", () => {
       [keys.toolServer(program.id), { ...program, reviewRequired: true }],
       [keys.capabilities, { stdioServers: false }],
     ]);
-    expect(html).toContain("Accept changes");
+    expect(html).toContain("Accept Changes");
     expect(html).toContain("You accept the tools of this program:");
     expect(html).toContain("--root &#x27;/srv/data dir&#x27;");
   });

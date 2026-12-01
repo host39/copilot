@@ -183,7 +183,7 @@ function Test({ state, dispatch }: StepProps) {
               void test(state.provider.id);
             }}
           >
-            {status === "idle" ? "Test connection" : "Test again"}
+            {status === "idle" ? "Test Connection" : "Test Again"}
           </Button>
         ) : (
           <Button disabled={status !== "passed"} onClick={() => dispatch({ type: "next" })}>
@@ -247,7 +247,7 @@ function Models({ state, dispatch }: StepProps) {
         )}
         {shown.length > limit ? (
           <Button variant="secondary" onClick={() => setLimit(limit + MODELS_PAGE)}>
-            Show more ({shown.length - limit} left)
+            Show More ({shown.length - limit} left)
           </Button>
         ) : null}
       </QueryState>
@@ -268,7 +268,7 @@ function Models({ state, dispatch }: StepProps) {
             navigate(path.home, { replace: true, state: start });
           }}
         >
-          Start chatting
+          Start Chatting
         </Button>
       </div>
     </div>
@@ -294,7 +294,7 @@ export default function WelcomePage() {
             <span className="font-semibold tracking-tight">Copilot</span>
           </div>
           <Link to={path.home} className="text-link inline-flex min-h-10 items-center text-sm">
-            Skip for now
+            Skip for Now
           </Link>
         </div>
 

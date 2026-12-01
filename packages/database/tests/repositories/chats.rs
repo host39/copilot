@@ -20,7 +20,7 @@ async fn chat(store: &PgStore, owner: UserId) -> Chat {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run make check with Postgres up"]
+#[ignore = "runs in the Postgres step of make check"]
 async fn chats_round_trip_with_their_overrides_and_approvals(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -146,7 +146,7 @@ async fn chats_round_trip_with_their_overrides_and_approvals(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run make check with Postgres up"]
+#[ignore = "runs in the Postgres step of make check"]
 async fn a_stale_chat_update_keeps_later_approvals_and_skips_deleted_servers(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -208,7 +208,7 @@ async fn a_stale_chat_update_keeps_later_approvals_and_skips_deleted_servers(poo
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run make check with Postgres up"]
+#[ignore = "runs in the Postgres step of make check"]
 async fn approve_adds_approval_rows_only(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -273,7 +273,7 @@ async fn approve_adds_approval_rows_only(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run make check with Postgres up"]
+#[ignore = "runs in the Postgres step of make check"]
 async fn decide_applies_each_decision_once(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -361,7 +361,7 @@ async fn decide_applies_each_decision_once(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run make check with Postgres up"]
+#[ignore = "runs in the Postgres step of make check"]
 async fn recover_marks_streaming_messages_interrupted(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -448,7 +448,7 @@ async fn recover_marks_streaming_messages_interrupted(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run make check with Postgres up"]
+#[ignore = "runs in the Postgres step of make check"]
 async fn messages_keep_every_part_and_move_the_chat(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -515,6 +515,7 @@ async fn messages_keep_every_part_and_move_the_chat(pool: DbPool) {
                 model_id: Some("deployment-2".to_owned()),
                 api_base: Some("https://api.openai.com".to_owned()),
                 model_group: Some("gpt-5".to_owned()),
+                routed_to: Some("GPT-5 (EU)".to_owned()),
                 attempted_fallbacks: Some(1),
                 attempted_retries: Some(0),
                 fallback_reason: None,
@@ -585,7 +586,7 @@ async fn messages_keep_every_part_and_move_the_chat(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run make check with Postgres up"]
+#[ignore = "runs in the Postgres step of make check"]
 async fn messages_are_written_only_for_their_owner(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -634,7 +635,7 @@ async fn messages_are_written_only_for_their_owner(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run make check with Postgres up"]
+#[ignore = "runs in the Postgres step of make check"]
 async fn snapshots_are_saved_once_per_hash(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -717,7 +718,7 @@ fn ids(page: &copilot_core::Page<copilot_core::ChatSummary>) -> Vec<ChatId> {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run make check with Postgres up"]
+#[ignore = "runs in the Postgres step of make check"]
 async fn the_chat_list_pages_by_update_time_and_filters(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -864,7 +865,7 @@ async fn the_chat_list_pages_by_update_time_and_filters(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run make check with Postgres up"]
+#[ignore = "runs in the Postgres step of make check"]
 async fn list_rows_flag_unread_chats_and_pending_approvals(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -925,7 +926,7 @@ async fn list_rows_flag_unread_chats_and_pending_approvals(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run make check with Postgres up"]
+#[ignore = "runs in the Postgres step of make check"]
 async fn tail_changes_delete_later_messages_in_one_chat(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -1016,7 +1017,7 @@ async fn tail_changes_delete_later_messages_in_one_chat(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run make check with Postgres up"]
+#[ignore = "runs in the Postgres step of make check"]
 async fn search_finds_title_and_message_words_by_prefix(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -1095,7 +1096,7 @@ async fn search_finds_title_and_message_words_by_prefix(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run make check with Postgres up"]
+#[ignore = "runs in the Postgres step of make check"]
 async fn titles_and_saved_instructions_change_alone(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;

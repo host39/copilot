@@ -4,8 +4,8 @@
 
 use async_trait::async_trait;
 use copilot_core::{
-    DomainResult, LlmEvent, LlmGateway, LlmRequest, ModelTarget, OpenAiApi, Outbound, ProviderKind,
-    ProviderTarget, RemoteModel,
+    Deployment, DomainResult, LlmEvent, LlmGateway, LlmRequest, ModelTarget, OpenAiApi, Outbound,
+    ProviderKind, ProviderTarget, RemoteModel,
 };
 use futures_util::stream::BoxStream;
 use reqwest::Client;
@@ -56,6 +56,13 @@ impl LlmGateway for Gateway {
         match target.kind {
             ProviderKind::OpenAi => responses::probe(&self.clients, target).await,
             ProviderKind::Anthropic => Some(false),
+        }
+    }
+
+    async fn deployments(&self, target: &ProviderTarget) -> Option<Vec<Deployment>> {
+        match target.kind {
+            ProviderKind::OpenAi => openai::deployments(&self.clients, target).await,
+            ProviderKind::Anthropic => None,
         }
     }
 }

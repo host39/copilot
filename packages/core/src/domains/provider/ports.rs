@@ -4,7 +4,7 @@ use async_trait::async_trait;
 
 use crate::domains::provider::capabilities::Capabilities;
 use crate::domains::provider::entities::{Model, Provider};
-use crate::ports::llm_gateway::RemoteModel;
+use crate::ports::llm_gateway::{Deployment, RemoteModel};
 use crate::shared::errors::DomainResult;
 use crate::shared::ids::{ModelId, ProviderId, UserId};
 
@@ -49,6 +49,27 @@ pub trait ModelRepository: Send + Sync {
         keep: usize,
     ) -> DomainResult<SyncReport>;
     async fn update(&self, model: &Model) -> DomainResult<()>;
+}
+
+/// The deployments of a LiteLLM connection, as its proxy last listed them, so an answer's
+/// `x-litellm-model-id` becomes a model name without asking the proxy each time.
+#[async_trait]
+pub trait DeploymentRepository: Send + Sync {
+    /// The name of one deployment of the user's connection.
+    async fn name(
+        &self,
+        user: UserId,
+        provider: ProviderId,
+        id: &str,
+    ) -> DomainResult<Option<String>>;
+    /// Makes `list` the connection's deployments, in one transaction: deployments the proxy no
+    /// longer lists are deleted. Rows it writes get `updated_at` from the repository's clock.
+    async fn replace(
+        &self,
+        user: UserId,
+        provider: ProviderId,
+        list: Vec<Deployment>,
+    ) -> DomainResult<()>;
 }
 
 /// Counts for the delete confirmation of a provider.

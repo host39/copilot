@@ -326,9 +326,9 @@ describe("the done page", () => {
     expect(html).toContain("Open Copilot");
     expect(html).toContain(`href="copilot://oauth/done?server=${ID}&amp;state=${STATE}#${CODE}"`);
     expect(html).toContain(CODE);
-    expect(html).toContain("Copy code");
+    expect(html).toContain("Copy Code");
     // Not the web app in the system browser.
-    expect(html).not.toContain("Open the tool server");
+    expect(html).not.toContain("Open the Tool Server");
   });
 
   test("a signed-in browser shows no code and no link until its account owns the server", () => {
@@ -424,8 +424,8 @@ describe("the done page", () => {
       expect(html).not.toContain("Open Copilot");
       expect(html).not.toContain("copilot://");
       expect(html).toContain("Finish signing in");
-      expect(html).toContain("Copy code");
-      expect(html).toContain("Open the tool server");
+      expect(html).toContain("Copy Code");
+      expect(html).toContain("Open the Tool Server");
     }
   });
 
@@ -433,7 +433,7 @@ describe("the done page", () => {
     for (const result of ["denied", "expired", "failed"]) {
       const html = page(`${path.oauthDone}?result=${result}&server=${ID}&link=${STATE}`);
       expect(html).not.toContain("Open Copilot");
-      expect(html).not.toContain("Copy code");
+      expect(html).not.toContain("Copy Code");
     }
   });
 
@@ -518,7 +518,7 @@ describe("the sign-in panel in the apps", () => {
     const html = panel();
     expect(html).toContain("Code from the browser");
     expect(html).toContain('name="code"');
-    expect(html).toContain("Finish sign-in");
+    expect(html).toContain("Finish Sign-In");
   });
 
   test("the field lasts as long as the stored sign-in, for this server and Copilot server", () => {

@@ -51,7 +51,7 @@ export default function SettingsLayout() {
           title="Settings"
           closable={false}
           actions={<DialogClose className="md:hidden" />}
-          className="md:border-b-0"
+          className="md:min-h-14 md:border-b-0"
         />
         <ul className="min-h-0 flex-1 overflow-y-auto p-2 md:pt-0">
           {sections.map((section) => {

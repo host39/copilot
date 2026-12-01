@@ -19,14 +19,14 @@ const TEXT = {
     legend: "Custom headers (optional)",
     hint: "Sent with every request to this server, for example an API key header.",
     noun: "Header",
-    add: "Add header",
+    add: "Add Header",
     placeholder: "X-Api-Key",
   },
   variables: {
     legend: "Environment variables (optional)",
     hint: "The program's whole environment: it gets these and nothing else, so set what it needs, such as an API key. Stored encrypted; values are never shown again.",
     noun: "Variable",
-    add: "Add variable",
+    add: "Add Variable",
     placeholder: "API_KEY",
   },
 } as const;
@@ -114,7 +114,7 @@ export function HeaderRows({ rows, onChange, error, kind = "headers", hint }: He
             onClick={() => setRevealed((value) => !value)}
           >
             {revealed ? <LuEyeOff aria-hidden /> : <LuEye aria-hidden />}
-            {revealed ? "Hide values" : "Show values"}
+            {revealed ? "Hide Values" : "Show Values"}
           </Button>
         ) : null}
       </div>

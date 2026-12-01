@@ -215,7 +215,7 @@ export function StartChat({ project, preferred, placeholder, extra, draft }: Sta
       <p className="text-sm text-muted">
         No models yet.{" "}
         <Link to={path.welcome} className="text-link">
-          Add a provider
+          Add a Provider
         </Link>{" "}
         or turn on models in{" "}
         <Link to={path.providers} className="text-link">
@@ -245,7 +245,6 @@ export function StartChat({ project, preferred, placeholder, extra, draft }: Sta
             models={list}
             modelId={model?.id ?? null}
             reasoning={reasoning}
-            toolsOn={toolsOn(tools, project)}
             disabled={!models.isSuccess}
             onChange={(next) => setChoice(next)}
             compact
@@ -261,7 +260,17 @@ export function StartChat({ project, preferred, placeholder, extra, draft }: Sta
             warning={toolsOff}
           />
         }
-        settings={<RequestSettings tags={tags} providerId={model?.providerId} onChange={setTags} />}
+        settings={
+          <RequestSettings
+            tags={tags}
+            providerId={model?.providerId}
+            model={model}
+            reasoning={reasoning}
+            onReasoning={(next) => setChoice({ modelId: model?.id ?? "", reasoning: next })}
+            toolsOn={toolsOn(tools, project)}
+            onChange={setTags}
+          />
+        }
         context={extra}
       />
     </div>

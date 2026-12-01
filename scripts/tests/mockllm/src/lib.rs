@@ -124,7 +124,9 @@ pub fn app(config: Config) -> Router {
         .nest("/access", model_routes().layer(middleware::from_fn(access)))
         .nest(
             "/litellm",
-            model_routes().layer(middleware::from_fn(litellm::proxy)),
+            model_routes()
+                .layer(middleware::from_fn(litellm::proxy))
+                .route("/v1/model/info", get(litellm::model_info)),
         )
         .with_state(state)
         .merge(mcp)

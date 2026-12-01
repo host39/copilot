@@ -332,7 +332,7 @@ describe("the setup screens", () => {
     expect(html).toContain('name="apiKey"');
     expect(html).toContain("Custom headers (optional)");
     expect(html).not.toContain('name="name"');
-    expect(html).toContain("Skip for now");
+    expect(html).toContain("Skip for Now");
   });
 
   test("the new chat screen picks the model the setup turned on", () => {

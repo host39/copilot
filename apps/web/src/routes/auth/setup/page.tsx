@@ -70,7 +70,7 @@ export default function SetupPage() {
         />
         <AccountFields errors={form.errors} />
         <SubmitButton busy={form.busy} wait={form.wait}>
-          Create administrator
+          Create Administrator
         </SubmitButton>
       </form>
     </AuthCard>

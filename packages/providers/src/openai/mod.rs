@@ -12,7 +12,8 @@ mod request;
 use std::collections::VecDeque;
 
 use copilot_core::{
-    DomainResult, LlmEvent, LlmRequest, ModelTarget, Outbound, ProviderTarget, RemoteModel,
+    Deployment, DomainResult, LlmEvent, LlmRequest, ModelTarget, Outbound, ProviderTarget,
+    RemoteModel,
 };
 use futures_util::stream::{self, BoxStream, StreamExt};
 use reqwest::Client;
@@ -29,6 +30,14 @@ pub(crate) async fn models(
     target: &ProviderTarget,
 ) -> DomainResult<Vec<RemoteModel>> {
     models::list(clients, target).await
+}
+
+/// The deployments of a LiteLLM proxy, with their model names.
+pub(crate) async fn deployments(
+    clients: &Outbound<Client>,
+    target: &ProviderTarget,
+) -> Option<Vec<Deployment>> {
+    models::deployments(clients, target).await
 }
 
 /// Streams one answer. The request body is built before connecting, so a request the adapter

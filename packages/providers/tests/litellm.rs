@@ -110,6 +110,7 @@ fn routing() -> Served {
             model_id: Some("deployment-2".to_owned()),
             api_base: Some("https://api.upstream.example".to_owned()),
             model_group: Some("gpt-requested".to_owned()),
+            routed_to: None,
             attempted_fallbacks: Some(1),
             attempted_retries: Some(0),
             fallback_reason: None,

@@ -3,6 +3,7 @@
 
 import type { Capability, ModelResponse, ReasoningLevel } from "@copilot/contracts";
 import { shortTokens } from "@web/routes/settings/provider/models";
+import { readItem, writeItem } from "@web/storage";
 
 export type ModelGroup = { providerId: string; provider: string; models: ModelResponse[] };
 
@@ -36,11 +37,6 @@ export const CAPABILITY_LABELS: readonly { name: Capability; label: string }[] =
   { name: "reasoning", label: "Reasoning" },
 ];
 
-/** The flags `model` has, in display order. */
-export function capabilityNames(model: ModelResponse): Capability[] {
-  return CAPABILITY_LABELS.filter(({ name }) => model.capabilities[name]).map(({ name }) => name);
-}
-
 /** One line under a model's name: its flags and context window ("Images, Tools · 128K context"). */
 export function modelSummary(model: ModelResponse): string {
   const labels = CAPABILITY_LABELS.filter(({ name }) => model.capabilities[name]).map(
@@ -71,11 +67,11 @@ export function reasoningLevels(model: ModelResponse): ReasoningLevel[] {
   return LEVELS.filter((level) => listed.length === 0 || listed.includes(level));
 }
 
-/** A level's name; `null` is the default ("Model default", or "Model default (medium)"). */
+/** A level's name; `null` is the default ("Default", or "Default (medium)"). */
 export function levelLabel(level: ReasoningLevel | null, model?: ModelResponse): string {
   if (level !== null) return LEVEL_NAMES[level];
   const own = model?.capabilities.defaultReasoning;
-  return own ? `Model default (${LEVEL_NAMES[own].toLowerCase()})` : "Model default";
+  return own ? `Default (${LEVEL_NAMES[own].toLowerCase()})` : "Default";
 }
 
 /** `level` when `model` offers it, otherwise the default (`null`). */
@@ -97,4 +93,35 @@ export function startModel(
     if (found) return found;
   }
   return list[0];
+}
+
+const RECENT_KEY = "copilot.recentModels";
+const RECENT_LIMIT = 3;
+/** Below this many usable models a "Recent" list saves no scrolling. */
+const RECENT_MIN = 4;
+
+/** The ids of the models this browser picked last, newest first. */
+export function recentIds(): string[] {
+  try {
+    const value: unknown = JSON.parse(readItem(RECENT_KEY) ?? "[]");
+    return Array.isArray(value) ? value.filter((id) => typeof id === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Puts `id` first in the recent picks, which keep the last few. */
+export function remember(id: string): void {
+  const next = [id, ...recentIds().filter((item) => item !== id)].slice(0, RECENT_LIMIT * 2);
+  writeItem(RECENT_KEY, JSON.stringify(next));
+}
+
+/** The usable models among `ids`, in order, at most a few; none when there are few models. */
+export function recentModels(models: ModelResponse[], ids: string[]): ModelResponse[] {
+  const list = models.filter(usable);
+  if (list.length < RECENT_MIN) return [];
+  return ids
+    .map((id) => list.find((model) => model.id === id))
+    .filter((model): model is ModelResponse => model !== undefined)
+    .slice(0, RECENT_LIMIT);
 }

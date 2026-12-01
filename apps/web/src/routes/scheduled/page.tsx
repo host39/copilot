@@ -117,7 +117,7 @@ export default function ScheduledPage() {
         actions={
           <Link to={newScheduleLink()} className="button-link">
             <LuPlus aria-hidden />
-            New schedule
+            New Schedule
           </Link>
         }
       />

@@ -1,3 +1,4 @@
+import { FieldLabel } from "@web/components/Form/FieldLabel";
 import { addTags } from "@web/components/Tags/tags";
 import { type ReactNode, useId, useRef, useState } from "react";
 import { LuX } from "react-icons/lu";
@@ -65,9 +66,9 @@ export function TagEditor({
 
   return (
     <div>
-      <label htmlFor={id} className={hideLabel ? "sr-only" : "field-label"}>
+      <FieldLabel htmlFor={id} hint={hint} hintId={`${id}-hint`} hidden={hideLabel}>
         {label}
-      </label>
+      </FieldLabel>
       {value.length > 0 ? (
         <ul aria-label={label} className={`flex flex-wrap gap-1 ${hideLabel ? "" : "mt-1.5"}`}>
           {value.map((tag, index) => (
@@ -121,11 +122,6 @@ export function TagEditor({
         }}
         className={`field-input ${hideLabel && value.length === 0 ? "mt-0" : ""}`}
       />
-      {hint ? (
-        <p id={`${id}-hint`} className="field-hint">
-          {hint}
-        </p>
-      ) : null}
       {message ? (
         <p id={`${id}-problem`} role="alert" className="field-error">
           {message}

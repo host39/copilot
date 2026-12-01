@@ -30,6 +30,7 @@ pub const TABLES: &[&str] = &[
     "oauth_flows",
     "project_tool_servers",
     "projects",
+    "provider_deployments",
     "providers",
     "schedules",
     "tool_servers",
@@ -90,7 +91,7 @@ pub struct Graph {
 }
 
 impl Graph {
-    /// Inserts a provider with a model, a tool server signed in with OAuth (with a sign-in in
+    /// Inserts a provider with a model and a deployment name, a tool server signed in with OAuth (with a sign-in in
     /// progress), a project that uses both, a schedule in
     /// the project, two chats (one started by the schedule, one standalone that created it) with
     /// tool overrides, an approval, messages, and a turn snapshot, a project file and a chat
@@ -131,6 +132,12 @@ impl Graph {
             .bind(graph.model)
             .bind(user)
             .bind(graph.provider),
+            sqlx::query(
+                "INSERT INTO provider_deployments (updated_at, provider_id, user_id, id, name) \
+                 VALUES (now(), $1, $2, 'deployment-1', 'GPT-5 (EU)')",
+            )
+            .bind(graph.provider)
+            .bind(user),
             sqlx::query(
                 "INSERT INTO tool_servers \
                  (created_at, updated_at, oauth_expires_at, id, user_id, oauth_refreshable, \

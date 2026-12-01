@@ -54,7 +54,7 @@ export default function ProvidersPage() {
       actions={
         <Link to={path.providerNew} className="button-link">
           <LuPlus aria-hidden />
-          Add provider
+          Add Provider
         </Link>
       }
     >

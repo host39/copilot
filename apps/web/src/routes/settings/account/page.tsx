@@ -65,7 +65,7 @@ function Profile({ user }: { user: UserResponse }) {
         />
         <div className="flex justify-end">
           <Button type="submit" busy={form.busy} disabled={form.wait > 0}>
-            Save name
+            Save Name
           </Button>
         </div>
       </form>
@@ -134,7 +134,7 @@ function Password({ username }: { username: string }) {
         />
         <div className="flex justify-end">
           <Button type="submit" busy={form.busy} disabled={form.wait > 0}>
-            {form.wait > 0 ? `Try again in ${form.wait} s` : "Change password"}
+            {form.wait > 0 ? `Try Again in ${form.wait} s` : "Change Password"}
           </Button>
         </div>
       </form>
@@ -182,7 +182,7 @@ function Instructions() {
           />
           <div className="flex justify-end">
             <Button type="submit" busy={form.busy} disabled={form.wait > 0}>
-              Save instructions
+              Save Instructions
             </Button>
           </div>
         </form>
@@ -222,7 +222,7 @@ function Device({
         onClick={onSignOut}
         aria-label={`Sign out ${session.current ? "this device" : name}`}
       >
-        Sign out
+        Sign Out
       </Button>
     </li>
   );
@@ -267,7 +267,7 @@ function Devices() {
               others.mutate();
             }}
           >
-            Sign out other devices
+            Sign Out Other Devices
           </Button>
         ) : null
       }

@@ -663,10 +663,10 @@ describe("the provider screens", () => {
     expect(html).toMatch(/<details[^>]*><summary[^>]*>(<svg.*?<\/svg>)?Advanced<\/summary>/);
     expect(html).not.toMatch(/<details[^>]* open/);
     expect(html).toMatch(/name="api" checked="" value="chat_completions"/);
-    expect(html).toContain("Detect again");
+    expect(html).toContain("Detect Again");
     expect(html).toContain("Custom Headers");
     expect(html).toContain("Stored: CF-Access-Client-Id, CF-Access-Client-Secret.");
-    expect(html).toContain("Replace headers");
+    expect(html).toContain("Replace Headers");
     expect(html).not.toContain("secret-value");
   });
 
@@ -683,9 +683,9 @@ describe("the provider screens", () => {
     expect(html).toContain("Responses API");
     expect(html).toMatch(/name="api" checked="" value="responses"/);
     expect(html).toContain("Advanced");
-    expect(html).not.toContain("Detect again");
-    expect(html).toContain("Save headers");
-    expect(html).not.toContain("Replace headers");
+    expect(html).not.toContain("Detect Again");
+    expect(html).toContain("Save Headers");
+    expect(html).not.toContain("Replace Headers");
     expect(html).toContain("Leave empty to keep the stored key");
     expect(html).toContain("2 of 2 turned on");
     expect(html).toContain("Tool use · 128K context");

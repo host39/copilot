@@ -193,7 +193,7 @@ export function Modal({
     >
       <p className="min-w-0 flex-1 text-sm">Discard your unsaved changes?</p>
       <Button variant="secondary" onClick={() => setAsking(false)}>
-        Keep editing
+        Keep Editing
       </Button>
       <Button
         variant="danger"

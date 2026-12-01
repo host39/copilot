@@ -1,3 +1,4 @@
+import { FieldLabel } from "@web/components/Form/FieldLabel";
 import { type ReactNode, type SelectHTMLAttributes, useId } from "react";
 
 type SelectProps = {
@@ -14,9 +15,9 @@ export function Select({ label, hint, error, children, ...rest }: SelectProps) {
   const described = [error ? `${id}-error` : "", hint ? `${id}-hint` : ""].join(" ").trim();
   return (
     <div>
-      <label htmlFor={id} className="field-label">
+      <FieldLabel htmlFor={id} hint={hint} hintId={`${id}-hint`}>
         {label}
-      </label>
+      </FieldLabel>
       <select
         id={id}
         aria-invalid={error ? true : undefined}
@@ -26,11 +27,6 @@ export function Select({ label, hint, error, children, ...rest }: SelectProps) {
       >
         {children}
       </select>
-      {hint ? (
-        <p id={`${id}-hint`} className="field-hint">
-          {hint}
-        </p>
-      ) : null}
       {error ? (
         <p id={`${id}-error`} className="field-error">
           {error}

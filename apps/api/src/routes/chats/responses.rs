@@ -171,7 +171,7 @@ fn items<'a>(body: &'a Value, kind: &str) -> Vec<&'a Value> {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "requires Postgres: run `make check` with Postgres up"]
+#[ignore = "runs in the Postgres step of make check"]
 async fn a_tool_round_on_the_responses_api_replays_encrypted_reasoning(pool: DbPool) {
     let provider = testing::provider().await;
     let app = live(pool, config()).await;
