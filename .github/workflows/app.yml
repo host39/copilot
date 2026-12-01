@@ -112,7 +112,7 @@ jobs:
 
       # beforeBuildCommand builds apps/web first.
       - name: Build the .deb and the AppImage
-        run: pnpm --filter @copilot/deb tauri build --bundles deb,appimage
+        run: pnpm --filter @copilot/deb tauri build --bundles deb,appimage --verbose
 
       - name: Check the bundles
         id: bundles

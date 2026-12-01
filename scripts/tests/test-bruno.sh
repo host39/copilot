@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Runs the Bruno collection against the API.
 #
-# Without BASE_URL, it builds and starts the API from this checkout with `apps/api/.env.local`
-# (base URL http://localhost:$PORT, so a worktree with its own PORT tests its own server), runs
-# the collection, and stops the API afterwards. If something already answers on that port it
-# refuses to run, because that server may be another worktree's or an older build.
+# Without BASE_URL, it builds this checkout's API and runs it on its own throwaway database
+# (created on the Postgres of `apps/api/.env.local`, migrated, and dropped afterwards) and its own
+# port (BRUNO_PORT, default 3092), so it works next to a running `make dev` and never touches the
+# development data. If something already answers on that port it refuses to run.
 #
 # With BASE_URL set explicitly, it tests the server already running there and starts nothing.
 #
@@ -34,10 +34,14 @@ up() {
 }
 
 api_pid=""
+db_created=""
 cleanup() {
   if [[ -n "$api_pid" ]]; then
     kill "$api_pid" 2>/dev/null || true
     wait "$api_pid" 2>/dev/null || true
+  fi
+  if [[ -n "$db_created" ]]; then
+    sql "DROP DATABASE IF EXISTS $DB_NAME WITH (FORCE)" || true
   fi
 }
 trap cleanup EXIT
@@ -48,8 +52,7 @@ if [[ -n "${BASE_URL:-}" ]]; then
     exit 1
   fi
 else
-  # The port the API will listen on: PORT from the shell or the env file, else the API default.
-  port="$(bash scripts/with-env.sh "$ENV_FILE" bash -c 'printf "%s" "${PORT:-3000}"')"
+  port="${BRUNO_PORT:-3092}"
   BASE_URL="http://localhost:$port"
 
   if up "$BASE_URL"; then
@@ -71,7 +74,25 @@ else
   export MCP_STDIO_ENABLED=true
   export MCP_STDIO_DIR="$ROOT/$RUN_DIR/mcp-stdio"
 
-  cargo build -q -p copilot-api --bin server
+  # A database of its own: the collection's first account must be the administrator.
+  # shellcheck disable=SC2016
+  read -r DB_HOST DB_PORT DB_USER DB_PASSWORD < <(bash scripts/with-env.sh "$ENV_FILE" \
+    bash -c 'printf "%s %s %s %s\n" "${DB_HOST:-localhost}" "${DB_PORT:-5432}" "${DB_USER:-postgres}" "${DB_PASSWORD:-}"')
+  export DB_HOST DB_PORT DB_USER DB_PASSWORD
+  DB_NAME="copilot_bruno_$(date +%s)_$$"
+  export DB_NAME PORT="$port" HOST=127.0.0.1
+  sql() {
+    PGPASSWORD="$DB_PASSWORD" bash "$ROOT/scripts/tests/psql.sh" -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" \
+      -d postgres -v ON_ERROR_STOP=1 -qAtc "$1" >/dev/null
+  }
+  sql "CREATE DATABASE $DB_NAME"
+  db_created=yes
+
+  cargo build -q -p copilot-api --bin server -p copilot-database --bin migrate
+  bash scripts/with-env.sh "$ENV_FILE" "${CARGO_TARGET_DIR:-target}/debug/migrate" >"$RUN_DIR/migrate.log" 2>&1 || {
+    echo "scripts.test-bruno.migrate-failed (see $RUN_DIR/migrate.log)" >&2
+    exit 1
+  }
   bash scripts/with-env.sh "$ENV_FILE" "${CARGO_TARGET_DIR:-target}/debug/server" >"$RUN_DIR/api.log" 2>&1 &
   api_pid=$!
 

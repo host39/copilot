@@ -57,7 +57,7 @@ pass() {
   echo "scripts.e2e.passed $*"
 }
 
-for tool in curl jq psql; do
+for tool in curl jq; do
   command -v "$tool" >/dev/null || fail "missing $tool"
 done
 for url in "$API" "$FAKE"; do
@@ -67,7 +67,7 @@ for url in "$API" "$FAKE"; do
 done
 
 sql() {
-  PGPASSWORD="$DB_PASSWORD" psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d postgres \
+  PGPASSWORD="$DB_PASSWORD" bash "$ROOT/scripts/tests/psql.sh" -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d postgres \
     -v ON_ERROR_STOP=1 -qAtc "$1"
 }
 

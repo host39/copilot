@@ -74,14 +74,14 @@ notice() {
   fi
 }
 
-for tool in curl jq psql git; do
+for tool in curl jq git; do
   command -v "$tool" >/dev/null || fail "missing $tool"
 done
 [[ "$(git rev-parse --is-shallow-repository)" == false ]] ||
   fail "needs the full history and tags (actions/checkout with fetch-depth: 0)"
 
 sql() {
-  PGPASSWORD="$DB_PASSWORD" psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "${2:-postgres}" \
+  PGPASSWORD="$DB_PASSWORD" bash "$ROOT/scripts/tests/psql.sh" -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "${2:-postgres}" \
     -v ON_ERROR_STOP=1 -qAtc "$1"
 }
 

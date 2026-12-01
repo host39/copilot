@@ -12,7 +12,8 @@ How to try Copilot on your own computer, from this checkout. These steps assume 
 | pnpm | 12 | `npm install -g pnpm@12` (pnpm then switches to the exact version in `package.json`) |
 | Docker | with Compose | Runs the local Postgres |
 | Make | any | |
-| `jq`, `psql` | optional | Only for `scripts/tests/smoke.sh`, `scripts/tests/e2e.sh`, and the other test scripts |
+| `jq` | any | `make check` uses it in the API tests (`sudo apt-get install jq` or `brew install jq`) |
+| Google Chrome | optional | The phone-size browser test in `make check` runs only where it is installed |
 
 ## 2. Get the Code
 

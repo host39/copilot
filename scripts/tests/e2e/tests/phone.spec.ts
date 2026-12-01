@@ -206,7 +206,9 @@ test("a phone signs in, chats, approves a tool call, and closes dialogs with bac
   const request = page.getByRole("dialog", { name: "Request settings" });
   await expect(request).toBeVisible();
   await alongTheBottom(page, request);
-  await request.getByRole("radio", { name: "Use these tags" }).tap();
+  // The radio itself is visually hidden inside its card: a person taps the card's label.
+  await request.getByText("Use these tags", { exact: true }).tap();
+  await expect(request.getByRole("radio", { name: "Use these tags" })).toBeChecked();
   const tagField = request.getByRole("textbox", { name: "Chat tags" });
   await tagField.tap();
   await tagField.pressSequentially("no spaces");
