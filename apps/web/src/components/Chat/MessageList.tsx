@@ -1,4 +1,5 @@
 import type { CallDecision } from "@copilot/contracts";
+import { copyText } from "@web/clipboard";
 import Button from "@web/components/Button/Button";
 import { AnswerInfo } from "@web/components/Chat/AnswerInfo";
 import { FileChip } from "@web/components/Chat/FileChip";
@@ -77,19 +78,22 @@ function Bubble({ children }: { children: ReactNode }) {
 function Action({
   label,
   onClick,
+  disabled,
   children,
 }: {
   label: string;
   onClick: () => void;
+  disabled?: boolean;
   children: ReactNode;
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
+      disabled={disabled}
       aria-label={label}
       title={label}
-      className="quiet-button"
+      className="quiet-button disabled:opacity-40"
     >
       {children}
     </button>
@@ -102,7 +106,8 @@ function CopyAction({ text }: { text: string }) {
     <Action
       label={copied ? "Copied" : "Copy"}
       onClick={() => {
-        void navigator.clipboard?.writeText(text).then(() => {
+        void copyText(text).then((done) => {
+          if (!done) return;
           setCopied(true);
           setTimeout(() => setCopied(false), 1_500);
         });
@@ -425,8 +430,10 @@ type RowProps = {
   messages: ViewMessage[];
   results: Map<string, ToolResult>;
   names: ToolNames;
-  /** The message is the last answer: Retry, Continue, decisions, Copy, and Regenerate are its. */
+  /** The message is the last answer: Retry, Continue, and decisions are its. */
   last: boolean;
+  /** The message ends its turn (the next message is the user's, or none): Copy and Regenerate are its. */
+  final: boolean;
   /** The message is the last finished answer, whose details Ctrl/Cmd+I opens. */
   latest: boolean;
   writing: boolean;
@@ -437,8 +444,9 @@ type RowProps = {
 };
 
 /**
- * An answer with its approvals, its ending, and under it a row: (the last one) Copy and
- * Regenerate, then once it is written its details button.
+ * An answer with its approvals, its ending, and under it a row: (the one that ends a turn) Copy
+ * and Regenerate, then once it is written its details button. Regenerating the last answer asks
+ * for another one; an earlier one sends its question again, which replaces everything after it.
  */
 function Answer({
   message,
@@ -447,15 +455,24 @@ function Answer({
   writing,
   running,
   latest,
+  final,
+  question,
+  actions,
   own,
-}: Omit<RowProps, "messages" | "last" | "divider" | "actions"> & {
+}: Omit<RowProps, "messages" | "last" | "divider"> & {
+  /** The user message this answer's turn began with. */
+  question?: ViewMessage;
   /** The actions, when this is the last answer and no turn runs. */
   own?: ListActions;
 }) {
   const pending = own ? pendingCalls(message) : [];
   const text = messageText(message.parts);
   const written = message.status !== "streaming" && !writing;
-  const actions = own !== undefined && pending.length === 0;
+  const redo = final && written && pending.length === 0 && question !== undefined;
+  const regenerate = () => {
+    if (own) own.regenerate();
+    else if (actions && question) void actions.edit(question, messageText(question.parts));
+  };
   return (
     <>
       <Assistant
@@ -473,12 +490,12 @@ function Answer({
         />
       ) : null}
       <Ending message={message} actions={own} />
-      {actions || written ? (
+      {redo || written ? (
         <div className="-ml-1.5 flex min-w-0 items-center gap-0.5">
-          {own && actions ? (
+          {redo ? (
             <>
               {text ? <CopyAction text={text} /> : null}
-              <Action label="Regenerate" onClick={own.regenerate}>
+              <Action label="Regenerate" onClick={regenerate} disabled={actions === undefined}>
                 <LuRefreshCw aria-hidden />
               </Action>
             </>
@@ -492,6 +509,10 @@ function Answer({
 
 function Row({ message, messages, last, divider, actions, ...rest }: RowProps) {
   const draft = message.id === DRAFT_ID;
+  const question = messages
+    .slice(0, messages.indexOf(message))
+    .reverse()
+    .find((earlier) => earlier.role === "user");
   return (
     <li id={draft ? undefined : messageAnchor(message.id)} className="scroll-mt-4 space-y-2">
       {divider ? (
@@ -508,7 +529,13 @@ function Row({ message, messages, last, divider, actions, ...rest }: RowProps) {
           onEdit={actions && !draft ? (value) => actions.edit(message, value) : undefined}
         />
       ) : (
-        <Answer message={message} own={last ? actions : undefined} {...rest} />
+        <Answer
+          message={message}
+          question={question}
+          actions={actions}
+          own={last ? actions : undefined}
+          {...rest}
+        />
       )}
     </li>
   );
@@ -519,7 +546,7 @@ function Row({ message, messages, last, divider, actions, ...rest }: RowProps) {
  * text shows as typed; answers render as Markdown without raw HTML (model output is untrusted),
  * with reasoning folded into a line, consecutive tool calls folded into one line that opens
  * their cards with the results (tool messages show inside the calls they answer), approval cards, error banners with Retry, and Continue after a limit.
- * Each user message offers Edit and the last answer Copy and Regenerate while no turn runs;
+ * Each user message offers Edit, and the answer that ends each turn Copy and Regenerate (Regenerate waits while a turn runs);
  * every written answer has its details button (how it was served).
  */
 export function MessageList({
@@ -552,6 +579,7 @@ export function MessageList({
           results={results}
           names={names}
           last={message.id === last?.id}
+          final={shown[index + 1]?.role !== "assistant"}
           latest={message.id === latest?.id}
           writing={writing?.has(message.id) ?? false}
           running={running}

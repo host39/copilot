@@ -14,6 +14,7 @@ import { keys } from "@web/api/routes/keys";
 import { fetchModels } from "@web/api/routes/models";
 import { fetchProject } from "@web/api/routes/projects";
 import { fetchToolServers } from "@web/api/routes/tool-servers";
+import { copyText } from "@web/clipboard";
 import { Composer, type Picked, type Upload } from "@web/components/Chat/Composer";
 import { draftKey } from "@web/components/Chat/drafts";
 import { type ListActions, MessageList } from "@web/components/Chat/MessageList";
@@ -222,8 +223,8 @@ function useChatKeys(running: boolean, stop: () => void, shown: ViewMessage[]) {
     copy: () => {
       const answer = lastAnswer(shown);
       const text = answer ? messageText(answer.parts).trim() : "";
-      if (!text || !navigator.clipboard) return false;
-      void navigator.clipboard.writeText(text).then(() => setCopied(true));
+      if (!text) return false;
+      void copyText(text).then((done) => setCopied(done));
     },
   });
   return copied;

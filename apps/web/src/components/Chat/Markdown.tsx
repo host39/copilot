@@ -1,3 +1,4 @@
+import { copyText } from "@web/clipboard";
 import { inlineImage, safeLink, transformUrl } from "@web/components/Chat/urls";
 import { type ReactNode, useState } from "react";
 import { LuCheck, LuCopy } from "react-icons/lu";
@@ -19,7 +20,8 @@ function CopyButton({ text }: { text: string }) {
     <button
       type="button"
       onClick={() => {
-        void navigator.clipboard?.writeText(text).then(() => {
+        void copyText(text).then((done) => {
+          if (!done) return;
           setCopied(true);
           setTimeout(() => setCopied(false), 1_500);
         });

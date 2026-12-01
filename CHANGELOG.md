@@ -32,6 +32,8 @@ The first release, planned as `v0.1.0`. It has no predecessor, so there is nothi
 - **Apps:** the installable web app, a Linux app (`.deb` and AppImage, glibc 2.39 or newer), and an Android app (arm64 APK), attached to each GitHub Release with `SHA256SUMS`.
 - **Deployment:** `deploy/compose.yml` (Postgres, `migrate`, the server on `127.0.0.1:3000`), the image `ghcr.io/host39/copilot:<version>` published on each release tag, `deploy/backup.sh` for nightly dumps with retention (with a crontab line and a systemd timer), and the self-hosting guide (reverse proxy, private network policy, Ollama, a stdio MCP server behind a bridge, upgrades, backups).
 - **Development commands:** the Makefile keeps what developers run (`setup`, `update`, `dev`, `dev-api`, `dev-web`, `dev-deb`, `dev-apk`, `mockllm`, `check`, `migrate`, `migrations`, `seed`, `build`, `clean`). `make check` now runs everything: it also regenerates the contract bindings, checks the Tauri crates where WebKitGTK is installed, and runs every test that needs Postgres when Postgres is up; the app bundles build with `pnpm --filter @copilot/deb tauri:build` and `pnpm --filter @copilot/apk tauri:build`.
+- **Copy buttons:** Copy (an answer, a code block, a call id, the copy shortcut) also works when the app is served over plain HTTP, where browsers hide the clipboard API, by copying through a hidden field instead.
+- **Answer buttons:** every answer that ends a turn keeps Copy, Regenerate, and its details button, not only the last one. Regenerating an earlier answer sends its question again (like Edit without changes) and replaces everything after it; Regenerate waits while a turn runs.
 
 ### Upgrade Notes
 

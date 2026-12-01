@@ -1,6 +1,7 @@
 // The content of an answer's details pop-over, loaded the first time one opens (or the pointer
 // rests on its button), so the conversation's code stays small.
 
+import { copyText } from "@web/clipboard";
 import type { Served } from "@web/components/Chat/details";
 import { detailsView, isEmpty, NO_DETAILS, type Row } from "@web/components/Chat/trace";
 import { type ReactNode, useState } from "react";
@@ -13,7 +14,8 @@ function CopyValue({ label, value }: { label: string; value: string }) {
     <button
       type="button"
       onClick={() => {
-        void navigator.clipboard?.writeText(value).then(() => {
+        void copyText(value).then((done) => {
+          if (!done) return;
           setCopied(true);
           setTimeout(() => setCopied(false), 1_500);
         });
