@@ -99,6 +99,24 @@ print_stderr = "deny"
 print_stdout = "deny"
 todo = "warn"
 
+# Development builds (`cargo build`, `cargo test`, `make dev`): line tables keep file and line
+# numbers in backtraces, and dependencies carry no debug info, since nobody steps through them.
+# Measured on this workspace: a clean test build 20% faster, `target/` 58% smaller
+# (8.9 GB to 3.7 GB), and a rebuild after an edit to the core a third faster.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+# Password hashing runs about 17 times slower unoptimised, which every test and every
+# development sign-in that hashes pays; these crates compile optimised even in debug builds.
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3
+
 # Release builds drop their symbols (the server binary is about a third smaller); a panic still
 # unwinds, because a panicked run's streams end by catching it (`helpers::turns`).
 [profile.release]

@@ -122,4 +122,4 @@ Use skills when adding domains, API routes, Bruno tests, or reviewing layer boun
 | `document-titles` | `Copilot \| <Action>` via `PageTitle` |
 | `shared-css-styles` | Shared Tailwind classes in `main.css`, not TS exports |
 | `parallel-db-reads` | Parallel SELECTs outside transactions, bounded by the pool |
-| `model-routing` | Free fixes first, then the Rust compile and lint loop goes to a small model |
+| `model-routing` | Free fixes first, the Rust compile and lint loop on a small model, Cargo habits that avoid rebuilds |
