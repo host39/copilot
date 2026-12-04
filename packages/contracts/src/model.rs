@@ -60,7 +60,7 @@ pub struct CapabilityLock {
     pub reason: String,
 }
 
-/// A model of one of the caller's connections.
+/// A model of one of the caller's connections, or of a connection shared with them.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "camelCase")]
@@ -88,6 +88,8 @@ pub struct ModelResponse {
     /// The `openai` preset turns reasoning off whenever tools are in the request, and the
     /// picker says so.
     pub reasoning_off_with_tools: bool,
+    /// A model of a connection another user shared with the caller (the picker's Shared group).
+    pub shared: bool,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }

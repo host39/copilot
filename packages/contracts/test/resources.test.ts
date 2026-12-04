@@ -53,6 +53,8 @@ describe("responses", () => {
         headerNames: ["CF-Access-Client-Id"],
         headers: "set",
         tags: ["restricted"],
+        shared: { audience: "selected" },
+        access: "admin",
         createdAt: AT,
         updatedAt: AT_NANOS,
         usage: { chats: 3, projects: 1, schedules: 0 },
@@ -63,6 +65,8 @@ describe("responses", () => {
     expect(data.usage.chats).toBe(3);
     expect(data.headerNames).toEqual(["CF-Access-Client-Id"]);
     expect(data.tags).toEqual(["restricted"]);
+    expect(data.shared?.audience).toBe("selected");
+    expect(data.access).toBe("admin");
   });
 
   test("provider headers are optional in requests and named in responses", () => {
@@ -130,6 +134,7 @@ describe("responses", () => {
           },
           locks: [{ capability: "audioIn", reason: "Claude models do not take or return audio." }],
           reasoningOffWithTools: false,
+          shared: true,
           createdAt: AT,
           updatedAt: AT,
         },
@@ -202,6 +207,8 @@ describe("responses", () => {
         tools: null,
         toolsFetchedAt: null,
         reviewRequired: false,
+        shared: null,
+        access: "owner",
         createdAt: AT,
         updatedAt: AT,
       },
@@ -235,6 +242,8 @@ describe("responses", () => {
         tools: null,
         toolsFetchedAt: null,
         reviewRequired: false,
+        shared: null,
+        access: "owner",
         createdAt: AT,
         updatedAt: AT,
       },

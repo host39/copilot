@@ -14,10 +14,12 @@
 
 export * from "@rsauth/contracts";
 
+import type { Access } from "@contracts/generated/Access";
 import type { AnswerDetails } from "@contracts/generated/AnswerDetails";
 import type { Approval } from "@contracts/generated/Approval";
 import type { ApprovalMode } from "@contracts/generated/ApprovalMode";
 import type { ApprovedTool } from "@contracts/generated/ApprovedTool";
+import type { Audience } from "@contracts/generated/Audience";
 import type { AuthMode } from "@contracts/generated/AuthMode";
 import type { BuiltinTool } from "@contracts/generated/BuiltinTool";
 import type { CallDecision } from "@contracts/generated/CallDecision";
@@ -38,6 +40,7 @@ import type { CreateProjectRequest } from "@contracts/generated/CreateProjectReq
 import type { CreateProviderRequest } from "@contracts/generated/CreateProviderRequest";
 import type { CreateScheduleRequest } from "@contracts/generated/CreateScheduleRequest";
 import type { CreateToolServerRequest } from "@contracts/generated/CreateToolServerRequest";
+import type { CredentialMode } from "@contracts/generated/CredentialMode";
 import type { Credentials } from "@contracts/generated/Credentials";
 import type { Decision } from "@contracts/generated/Decision";
 import type { DecisionScope } from "@contracts/generated/DecisionScope";
@@ -52,6 +55,7 @@ import type { LitellmRouting } from "@contracts/generated/LitellmRouting";
 import type { MessagePartDto } from "@contracts/generated/MessagePartDto";
 import type { MessageResponse } from "@contracts/generated/MessageResponse";
 import type { MessageStatus } from "@contracts/generated/MessageStatus";
+import type { ModelGrant } from "@contracts/generated/ModelGrant";
 import type { ModelResponse } from "@contracts/generated/ModelResponse";
 import type { MoveFileRequest } from "@contracts/generated/MoveFileRequest";
 import type { OAuthClientInput } from "@contracts/generated/OAuthClientInput";
@@ -65,10 +69,13 @@ import type { Preset } from "@contracts/generated/Preset";
 import type { ProjectDetailsResponse } from "@contracts/generated/ProjectDetailsResponse";
 import type { ProjectListQuery } from "@contracts/generated/ProjectListQuery";
 import type { ProjectResponse } from "@contracts/generated/ProjectResponse";
+import type { ProviderAccessRequest } from "@contracts/generated/ProviderAccessRequest";
+import type { ProviderAccessResponse } from "@contracts/generated/ProviderAccessResponse";
 import type { ProviderApi } from "@contracts/generated/ProviderApi";
 import type { ProviderDetailsResponse } from "@contracts/generated/ProviderDetailsResponse";
 import type { ProviderKind } from "@contracts/generated/ProviderKind";
 import type { ProviderResponse } from "@contracts/generated/ProviderResponse";
+import type { ProviderSharing } from "@contracts/generated/ProviderSharing";
 import type { ProviderUsage } from "@contracts/generated/ProviderUsage";
 import type { ReadyResponse } from "@contracts/generated/ReadyResponse";
 import type { ReasoningLevel } from "@contracts/generated/ReasoningLevel";
@@ -87,6 +94,10 @@ import type { SearchQuery } from "@contracts/generated/SearchQuery";
 import type { SendMessageRequest } from "@contracts/generated/SendMessageRequest";
 import type { ServerTool } from "@contracts/generated/ServerTool";
 import type { SettingsResponse } from "@contracts/generated/SettingsResponse";
+import type { SharedModel } from "@contracts/generated/SharedModel";
+import type { SharedProviderResponse } from "@contracts/generated/SharedProviderResponse";
+import type { SharedTool } from "@contracts/generated/SharedTool";
+import type { SharedToolServerResponse } from "@contracts/generated/SharedToolServerResponse";
 import type { SignInState } from "@contracts/generated/SignInState";
 import type { StdioInput } from "@contracts/generated/StdioInput";
 import type { StdioPatch } from "@contracts/generated/StdioPatch";
@@ -95,7 +106,10 @@ import type { StreamQuery } from "@contracts/generated/StreamQuery";
 import type { ToolChanges } from "@contracts/generated/ToolChanges";
 import type { ToolMode } from "@contracts/generated/ToolMode";
 import type { ToolOverride } from "@contracts/generated/ToolOverride";
+import type { ToolServerAccessRequest } from "@contracts/generated/ToolServerAccessRequest";
+import type { ToolServerAccessResponse } from "@contracts/generated/ToolServerAccessResponse";
 import type { ToolServerResponse } from "@contracts/generated/ToolServerResponse";
+import type { ToolServerSharing } from "@contracts/generated/ToolServerSharing";
 import type { ToolStatus } from "@contracts/generated/ToolStatus";
 import type { ToolTestResponse } from "@contracts/generated/ToolTestResponse";
 import type { Transport } from "@contracts/generated/Transport";
@@ -108,13 +122,17 @@ import type { UpdateScheduleRequest } from "@contracts/generated/UpdateScheduleR
 import type { UpdateSettingsRequest } from "@contracts/generated/UpdateSettingsRequest";
 import type { UpdateToolServerRequest } from "@contracts/generated/UpdateToolServerRequest";
 import type { Usage } from "@contracts/generated/Usage";
+import type { UserAccessRequest } from "@contracts/generated/UserAccessRequest";
+import type { UserAccessResponse } from "@contracts/generated/UserAccessResponse";
 import type { UserEvent } from "@contracts/generated/UserEvent";
 import { z } from "zod";
 
+export type { Access } from "@contracts/generated/Access";
 export type { AnswerDetails } from "@contracts/generated/AnswerDetails";
 export type { Approval } from "@contracts/generated/Approval";
 export type { ApprovalMode } from "@contracts/generated/ApprovalMode";
 export type { ApprovedTool } from "@contracts/generated/ApprovedTool";
+export type { Audience } from "@contracts/generated/Audience";
 export type { AuthMode } from "@contracts/generated/AuthMode";
 export type { BuiltinTool } from "@contracts/generated/BuiltinTool";
 export type { CallDecision } from "@contracts/generated/CallDecision";
@@ -135,6 +153,7 @@ export type { CreateProjectRequest } from "@contracts/generated/CreateProjectReq
 export type { CreateProviderRequest } from "@contracts/generated/CreateProviderRequest";
 export type { CreateScheduleRequest } from "@contracts/generated/CreateScheduleRequest";
 export type { CreateToolServerRequest } from "@contracts/generated/CreateToolServerRequest";
+export type { CredentialMode } from "@contracts/generated/CredentialMode";
 export type { Credentials } from "@contracts/generated/Credentials";
 export type { Decision } from "@contracts/generated/Decision";
 export type { DecisionScope } from "@contracts/generated/DecisionScope";
@@ -151,6 +170,7 @@ export type { LitellmRouting } from "@contracts/generated/LitellmRouting";
 export type { MessagePartDto } from "@contracts/generated/MessagePartDto";
 export type { MessageResponse } from "@contracts/generated/MessageResponse";
 export type { MessageStatus } from "@contracts/generated/MessageStatus";
+export type { ModelGrant } from "@contracts/generated/ModelGrant";
 export type { ModelResponse } from "@contracts/generated/ModelResponse";
 export type { MoveFileRequest } from "@contracts/generated/MoveFileRequest";
 export type { OAuthClientInput } from "@contracts/generated/OAuthClientInput";
@@ -165,10 +185,13 @@ export type { Preset } from "@contracts/generated/Preset";
 export type { ProjectDetailsResponse } from "@contracts/generated/ProjectDetailsResponse";
 export type { ProjectListQuery } from "@contracts/generated/ProjectListQuery";
 export type { ProjectResponse } from "@contracts/generated/ProjectResponse";
+export type { ProviderAccessRequest } from "@contracts/generated/ProviderAccessRequest";
+export type { ProviderAccessResponse } from "@contracts/generated/ProviderAccessResponse";
 export type { ProviderApi } from "@contracts/generated/ProviderApi";
 export type { ProviderDetailsResponse } from "@contracts/generated/ProviderDetailsResponse";
 export type { ProviderKind } from "@contracts/generated/ProviderKind";
 export type { ProviderResponse } from "@contracts/generated/ProviderResponse";
+export type { ProviderSharing } from "@contracts/generated/ProviderSharing";
 export type { ProviderUsage } from "@contracts/generated/ProviderUsage";
 export type { ReadyResponse } from "@contracts/generated/ReadyResponse";
 export type { ReasoningLevel } from "@contracts/generated/ReasoningLevel";
@@ -187,6 +210,10 @@ export type { SearchQuery } from "@contracts/generated/SearchQuery";
 export type { SendMessageRequest } from "@contracts/generated/SendMessageRequest";
 export type { ServerTool } from "@contracts/generated/ServerTool";
 export type { SettingsResponse } from "@contracts/generated/SettingsResponse";
+export type { SharedModel } from "@contracts/generated/SharedModel";
+export type { SharedProviderResponse } from "@contracts/generated/SharedProviderResponse";
+export type { SharedTool } from "@contracts/generated/SharedTool";
+export type { SharedToolServerResponse } from "@contracts/generated/SharedToolServerResponse";
 export type { SignInState } from "@contracts/generated/SignInState";
 export type { StdioInput } from "@contracts/generated/StdioInput";
 export type { StdioPatch } from "@contracts/generated/StdioPatch";
@@ -195,7 +222,10 @@ export type { StreamQuery } from "@contracts/generated/StreamQuery";
 export type { ToolChanges } from "@contracts/generated/ToolChanges";
 export type { ToolMode } from "@contracts/generated/ToolMode";
 export type { ToolOverride } from "@contracts/generated/ToolOverride";
+export type { ToolServerAccessRequest } from "@contracts/generated/ToolServerAccessRequest";
+export type { ToolServerAccessResponse } from "@contracts/generated/ToolServerAccessResponse";
 export type { ToolServerResponse } from "@contracts/generated/ToolServerResponse";
+export type { ToolServerSharing } from "@contracts/generated/ToolServerSharing";
 export type { ToolStatus } from "@contracts/generated/ToolStatus";
 export type { ToolTestResponse } from "@contracts/generated/ToolTestResponse";
 export type { Transport } from "@contracts/generated/Transport";
@@ -208,6 +238,8 @@ export type { UpdateScheduleRequest } from "@contracts/generated/UpdateScheduleR
 export type { UpdateSettingsRequest } from "@contracts/generated/UpdateSettingsRequest";
 export type { UpdateToolServerRequest } from "@contracts/generated/UpdateToolServerRequest";
 export type { Usage } from "@contracts/generated/Usage";
+export type { UserAccessRequest } from "@contracts/generated/UserAccessRequest";
+export type { UserAccessResponse } from "@contracts/generated/UserAccessResponse";
 export type { UserEvent } from "@contracts/generated/UserEvent";
 
 export const REQUEST_ID_HEADER = "X-Request-Id";
@@ -291,6 +323,26 @@ export const updateSettingsRequestSchema = z.object({
   instructions: z.string().optional(),
 }) satisfies z.ZodType<UpdateSettingsRequest>;
 
+// Sharing
+
+export const audienceSchema = z.enum(["everyone", "selected"]) satisfies z.ZodType<Audience>;
+
+export const accessSchema = z.enum(["owner", "admin"]) satisfies z.ZodType<Access>;
+
+export const credentialModeSchema = z.enum([
+  "per_user",
+  "shared",
+]) satisfies z.ZodType<CredentialMode>;
+
+export const providerSharingSchema = z.object({
+  audience: audienceSchema,
+}) satisfies z.ZodType<ProviderSharing>;
+
+export const toolServerSharingSchema = z.object({
+  audience: audienceSchema,
+  credentials: credentialModeSchema,
+}) satisfies z.ZodType<ToolServerSharing>;
+
 // Providers
 
 export const providerKindSchema = z.enum(["openai", "anthropic"]) satisfies z.ZodType<ProviderKind>;
@@ -321,6 +373,8 @@ export const providerResponseSchema = z.object({
   headerNames: z.array(z.string()),
   headers: keyStateSchema,
   tags,
+  shared: providerSharingSchema.nullable(),
+  access: accessSchema,
   createdAt: timestamp,
   updatedAt: timestamp,
 }) satisfies z.ZodType<ProviderResponse>;
@@ -420,6 +474,7 @@ export const modelResponseSchema = z.object({
   overrides: capabilityOverridesSchema,
   locks: z.array(capabilityLockSchema),
   reasoningOffWithTools: z.boolean(),
+  shared: z.boolean(),
   createdAt: timestamp,
   updatedAt: timestamp,
 }) satisfies z.ZodType<ModelResponse>;
@@ -609,6 +664,8 @@ export const toolServerResponseSchema = z.object({
   tools: z.array(serverToolSchema).nullable(),
   toolsFetchedAt: timestamp.nullable(),
   reviewRequired: z.boolean(),
+  shared: toolServerSharingSchema.nullable(),
+  access: accessSchema,
   createdAt: timestamp,
   updatedAt: timestamp,
 }) satisfies z.ZodType<ToolServerResponse>;
@@ -653,6 +710,79 @@ export const toolTestResponseSchema = z.object({
   server: toolServerResponseSchema,
   changes: toolChangesSchema,
 }) satisfies z.ZodType<ToolTestResponse>;
+
+// Shared with the caller, and who may use what
+
+export const sharedModelSchema = z.object({
+  id,
+  displayName: z.string(),
+}) satisfies z.ZodType<SharedModel>;
+
+export const sharedProviderResponseSchema = z.object({
+  id,
+  name: z.string(),
+  kind: providerKindSchema,
+  preset: presetSchema,
+  models: z.array(sharedModelSchema),
+}) satisfies z.ZodType<SharedProviderResponse>;
+
+export const sharedToolSchema = z.object({
+  name: z.string(),
+  title: z.string().nullable(),
+  description: z.string(),
+  mode: toolModeSchema,
+}) satisfies z.ZodType<SharedTool>;
+
+export const sharedToolServerResponseSchema = z.object({
+  id,
+  name: z.string(),
+  slug: z.string(),
+  transport: transportSchema,
+  authMode: authModeSchema,
+  credentials: credentialModeSchema,
+  enabled: z.boolean(),
+  tools: z.array(sharedToolSchema),
+  ownCredentials: keyStateSchema.nullable(),
+  signIn: signInStateSchema.nullable(),
+  signInExpiresAt: timestamp.nullable(),
+}) satisfies z.ZodType<SharedToolServerResponse>;
+
+export const modelGrantSchema = z.object({
+  userId: id,
+  modelIds: z.array(id),
+}) satisfies z.ZodType<ModelGrant>;
+
+export const providerAccessResponseSchema = z.object({
+  audience: audienceSchema.nullable(),
+  grants: z.array(modelGrantSchema),
+}) satisfies z.ZodType<ProviderAccessResponse>;
+
+export const providerAccessRequestSchema = z.object({
+  audience: audienceSchema.nullable(),
+  grants: z.array(modelGrantSchema).default([]),
+}) satisfies z.ZodType<ProviderAccessRequest>;
+
+export const toolServerAccessResponseSchema = z.object({
+  audience: audienceSchema.nullable(),
+  credentials: credentialModeSchema,
+  userIds: z.array(id),
+}) satisfies z.ZodType<ToolServerAccessResponse>;
+
+export const toolServerAccessRequestSchema = z.object({
+  audience: audienceSchema.nullable(),
+  credentials: credentialModeSchema,
+  userIds: z.array(id).default([]),
+}) satisfies z.ZodType<ToolServerAccessRequest>;
+
+export const userAccessResponseSchema = z.object({
+  modelIds: z.array(id),
+  toolServerIds: z.array(id),
+}) satisfies z.ZodType<UserAccessResponse>;
+
+export const userAccessRequestSchema = z.object({
+  modelIds: z.array(id).default([]),
+  toolServerIds: z.array(id).default([]),
+}) satisfies z.ZodType<UserAccessRequest>;
 
 // Schedules
 
@@ -1113,6 +1243,18 @@ export const oauthStartBodySchema = detailsResponseSchema(oauthStartResponseSche
 /** `GET /capabilities` */
 export const capabilitiesBodySchema = detailsResponseSchema(capabilitiesResponseSchema);
 /** `GET /schedules` */
+export const sharedProviderListBodySchema = listResponseSchema(sharedProviderResponseSchema);
+
+export const sharedToolServerListBodySchema = listResponseSchema(sharedToolServerResponseSchema);
+
+export const sharedToolServerBodySchema = detailsResponseSchema(sharedToolServerResponseSchema);
+
+export const providerAccessBodySchema = detailsResponseSchema(providerAccessResponseSchema);
+
+export const toolServerAccessBodySchema = detailsResponseSchema(toolServerAccessResponseSchema);
+
+export const userAccessBodySchema = detailsResponseSchema(userAccessResponseSchema);
+
 export const scheduleListBodySchema = listResponseSchema(scheduleResponseSchema);
 /** `GET`, `PATCH /schedules/{id}`, `POST /schedules` */
 export const scheduleBodySchema = detailsResponseSchema(scheduleResponseSchema);

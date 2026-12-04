@@ -68,6 +68,8 @@ const provider: ProviderResponse = {
   headerNames: [],
   headers: "missing",
   tags: [],
+  shared: null,
+  access: "owner",
   createdAt: AT,
   updatedAt: AT,
 };
@@ -110,6 +112,7 @@ function model(remoteId: string, extra: Partial<ModelResponse> = {}): ModelRespo
     overrides: none,
     locks: [],
     reasoningOffWithTools: false,
+    shared: false,
     createdAt: AT,
     updatedAt: AT,
     ...extra,

@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use crate::access::{Access, ProviderSharing};
 use crate::shared::{KeyState, redacted};
 
 /// The wire protocol of a connection.
@@ -73,6 +74,10 @@ pub struct ProviderResponse {
     /// Default LiteLLM tags, sent as `x-litellm-tags` with every answer of a chat whose `tags`
     /// are `null`. Empty when there are none.
     pub tags: Vec<String>,
+    /// How it is shared; `null` while it is the owner's personal connection.
+    pub shared: Option<ProviderSharing>,
+    /// The caller's own connection, or (for administrators) another administrator's shared one.
+    pub access: Access,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -253,6 +258,8 @@ mod tests {
             header_names: vec!["CF-Access-Client-Id".to_owned()],
             headers: KeyState::Set,
             tags: vec!["team".to_owned()],
+            shared: None,
+            access: Access::Owner,
             created_at: at,
             updated_at: at,
         }
@@ -282,6 +289,8 @@ mod tests {
                 "headerNames": ["CF-Access-Client-Id"],
                 "headers": "set",
                 "tags": ["team"],
+                "shared": null,
+                "access": "owner",
                 "createdAt": "2026-11-26T12:00:00Z",
                 "updatedAt": "2026-11-26T12:00:00Z",
                 "usage": { "chats": 3, "projects": 1, "schedules": 0 },

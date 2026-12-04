@@ -480,6 +480,8 @@ describe("the sign-in panel in the apps", () => {
     tools: null,
     toolsFetchedAt: null,
     reviewRequired: false,
+    shared: null,
+    access: "owner",
     createdAt: "2026-11-26T10:00:00Z",
     updatedAt: "2026-11-26T10:00:00Z",
   } as unknown as ToolServerResponse;

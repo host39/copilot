@@ -1,5 +1,6 @@
 [
   {
+    "access": "owner",
     "approval": "ask",
     "authMode": "headers",
     "createdAt": "2026-11-26T12:07:00.123456Z",
@@ -10,6 +11,7 @@
     "oauth": null,
     "protocolVersion": "2025-11-25",
     "reviewRequired": false,
+    "shared": null,
     "slug": "weather",
     "stdio": null,
     "toolModes": {
@@ -41,6 +43,7 @@
     "url": "https://mcp.example.com/weather"
   },
   {
+    "access": "owner",
     "approval": "ask",
     "authMode": "oauth",
     "createdAt": "2026-11-26T12:07:00.123456Z",
@@ -57,6 +60,7 @@
     },
     "protocolVersion": null,
     "reviewRequired": true,
+    "shared": null,
     "slug": "weather",
     "stdio": null,
     "toolModes": {},
@@ -67,6 +71,7 @@
     "url": "https://mcp.example.com/weather"
   },
   {
+    "access": "admin",
     "approval": "ask",
     "authMode": "oauth",
     "createdAt": "2026-11-26T12:07:00.123456Z",
@@ -83,6 +88,10 @@
     },
     "protocolVersion": "2025-11-25",
     "reviewRequired": false,
+    "shared": {
+      "audience": "everyone",
+      "credentials": "per_user"
+    },
     "slug": "weather",
     "stdio": null,
     "toolModes": {
@@ -114,6 +123,7 @@
     "url": "https://mcp.example.com/weather"
   },
   {
+    "access": "owner",
     "approval": "ask",
     "authMode": "none",
     "createdAt": "2026-11-26T12:07:00.123456Z",
@@ -124,6 +134,7 @@
     "oauth": null,
     "protocolVersion": "2025-11-25",
     "reviewRequired": false,
+    "shared": null,
     "slug": "files",
     "stdio": {
       "args": [

@@ -4,7 +4,7 @@ use axum::extract::State;
 use copilot_contracts::{
     CapabilityLock, DetailsResponse, ErrorResponse, ListResponse, ModelResponse, UpdateModelRequest,
 };
-use copilot_core::{ModelId, ModelQuery, ModelUpdate, ModelView};
+use copilot_core::{Actor, ModelId, ModelQuery, ModelUpdate, ModelView};
 use copilot_middleware::{HttpError, JsonBody};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
@@ -20,8 +20,9 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(update))
 }
 
-/// A model with its connection, effective and detected capabilities, overrides, and locks.
-pub fn response(view: &ModelView) -> ModelResponse {
+/// A model with its connection, effective and detected capabilities, overrides, and locks, as
+/// `caller` sees it.
+pub fn response(caller: &Actor, view: &ModelView) -> ModelResponse {
     let model = &view.model;
     ModelResponse {
         id: model.id().uuid(),
@@ -47,15 +48,16 @@ pub fn response(view: &ModelView) -> ModelResponse {
             })
             .collect(),
         reasoning_off_with_tools: view.reasoning_off_with_tools,
+        shared: model.user_id() != caller.user_id,
         created_at: model.created_at(),
         updated_at: model.updated_at(),
     }
 }
 
-pub fn list_response(views: &[ModelView]) -> ListResponse<ModelResponse> {
+pub fn list_response(caller: &Actor, views: &[ModelView]) -> ListResponse<ModelResponse> {
     ListResponse {
         total: views.len() as u64,
-        items: views.iter().map(response).collect(),
+        items: views.iter().map(|view| response(caller, view)).collect(),
     }
 }
 
@@ -74,7 +76,7 @@ pub async fn list(
     Caller(caller): Caller,
 ) -> Result<axum::Json<ListResponse<ModelResponse>>, HttpError> {
     let views = state.models.list(&caller, ModelQuery::picker()).await?;
-    Ok(axum::Json(list_response(&views)))
+    Ok(axum::Json(list_response(&caller, &views)))
 }
 
 #[utoipa::path(
@@ -112,6 +114,6 @@ pub async fn update(
         )
         .await?;
     Ok(axum::Json(DetailsResponse {
-        data: response(&view),
+        data: response(&caller, &view),
     }))
 }

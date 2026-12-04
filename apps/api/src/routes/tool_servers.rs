@@ -15,12 +15,12 @@ use axum::http::StatusCode;
 use copilot_contracts::{
     CreateToolServerRequest, Credentials, DetailsResponse, ErrorResponse, ListResponse,
     OAuthClientInput, OAuthConfirmRequest, OAuthStartRequest, OAuthStartResponse, OAuthStatus,
-    ServerTool, StdioPatch, StdioProgram, ToolChanges, ToolServerResponse, ToolTestResponse,
-    UpdateToolServerRequest,
+    ServerTool, StdioPatch, StdioProgram, ToolChanges, ToolServerResponse, ToolServerSharing,
+    ToolTestResponse, UpdateToolServerRequest,
 };
 use copilot_core::{
-    ClientChange, ClientInput, CredentialChange, KeyState, LinkState, NewToolServer, SignInState,
-    StdioInput, StdioUpdate, ToolServer, ToolServerId, ToolServerUpdate,
+    Actor, ClientChange, ClientInput, CredentialChange, KeyState, LinkState, NewToolServer,
+    SignInState, StdioInput, StdioUpdate, ToolServer, ToolServerId, ToolServerUpdate,
 };
 use copilot_middleware::{HttpError, JsonBody};
 use utoipa_axum::router::OpenApiRouter;
@@ -29,7 +29,7 @@ use utoipa_axum::routes;
 use crate::config::AppState;
 use crate::helpers::auth::Caller;
 use crate::routes::path::Id;
-use crate::wire::convert::{ToCore, ToDto};
+use crate::wire::convert::{ToCore, ToDto, access};
 
 pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
@@ -55,7 +55,7 @@ struct Secrets {
 }
 
 /// A server as the API shows it.
-fn response(server: &ToolServer, secrets: Secrets) -> ToolServerResponse {
+fn response(caller: &Actor, server: &ToolServer, secrets: Secrets) -> ToolServerResponse {
     let cache = server.cache();
     ToolServerResponse {
         id: server.id().uuid(),
@@ -102,6 +102,11 @@ fn response(server: &ToolServer, secrets: Secrets) -> ToolServerResponse {
         }),
         tools_fetched_at: cache.map(|cache| cache.fetched_at),
         review_required: server.review_required(),
+        shared: server.audience().map(|audience| ToolServerSharing {
+            audience: audience.to_dto(),
+            credentials: server.credentials().to_dto(),
+        }),
+        access: access(caller, server.user_id()),
         created_at: server.created_at(),
         updated_at: server.updated_at(),
     }
@@ -109,7 +114,7 @@ fn response(server: &ToolServer, secrets: Secrets) -> ToolServerResponse {
 
 /// A server with whether its secrets are stored, without opening them (lists and writes); a
 /// stdio server's environment opens for its variable names.
-fn shown(state: &AppState, server: &ToolServer) -> ToolServerResponse {
+fn shown(state: &AppState, caller: &Actor, server: &ToolServer) -> ToolServerResponse {
     let secrets = Secrets {
         credentials: KeyState::stored(server.headers_sealed()),
         client_secret: KeyState::stored(
@@ -122,7 +127,7 @@ fn shown(state: &AppState, server: &ToolServer) -> ToolServerResponse {
         env_names: state.tools.env_names(server),
         redirect: state.tools.client_redirect(server).map(String::from),
     };
-    response(server, secrets)
+    response(caller, server, secrets)
 }
 
 fn program(patch: StdioPatch) -> StdioUpdate {
@@ -156,8 +161,10 @@ pub async fn list(
     Caller(caller): Caller,
 ) -> Result<axum::Json<ListResponse<ToolServerResponse>>, HttpError> {
     let servers = state.tools.list(&caller).await?;
-    let items: Vec<ToolServerResponse> =
-        servers.iter().map(|server| shown(&state, server)).collect();
+    let items: Vec<ToolServerResponse> = servers
+        .iter()
+        .map(|server| shown(&state, &caller, server))
+        .collect();
     Ok(axum::Json(ListResponse {
         total: items.len() as u64,
         items,
@@ -201,7 +208,7 @@ pub async fn create(
         approval: body.approval.unwrap_or_default().to_core(),
     };
     let server = state.tools.create(&caller, input).await?;
-    let data = shown(&state, &server);
+    let data = shown(&state, &caller, &server);
     Ok((StatusCode::CREATED, axum::Json(DetailsResponse { data })))
 }
 
@@ -235,7 +242,7 @@ pub async fn get(
             .map(String::from),
     };
     Ok(axum::Json(DetailsResponse {
-        data: response(&details.server, secrets),
+        data: response(&caller, &details.server, secrets),
     }))
 }
 
@@ -288,7 +295,7 @@ pub async fn update(
         .update(&caller, ToolServerId::new(id), changes)
         .await?;
     Ok(axum::Json(DetailsResponse {
-        data: shown(&state, &server),
+        data: shown(&state, &caller, &server),
     }))
 }
 
@@ -336,7 +343,7 @@ pub async fn test(
     let tested = state.tools.test(&caller, ToolServerId::new(id)).await?;
     Ok(axum::Json(DetailsResponse {
         data: ToolTestResponse {
-            server: shown(&state, &tested.server),
+            server: shown(&state, &caller, &tested.server),
             changes: ToolChanges {
                 added: tested.changes.added,
                 removed: tested.changes.removed,
@@ -365,7 +372,7 @@ pub async fn review(
 ) -> Result<axum::Json<DetailsResponse<ToolServerResponse>>, HttpError> {
     let server = state.tools.review(&caller, ToolServerId::new(id)).await?;
     Ok(axum::Json(DetailsResponse {
-        data: shown(&state, &server),
+        data: shown(&state, &caller, &server),
     }))
 }
 
@@ -395,10 +402,10 @@ pub async fn sign_in(
         .and_then(|JsonBody(body)| body.link_state)
         .map(|value| LinkState::parse(&value))
         .transpose()?;
-    let started = state
-        .tools
-        .sign_in(&caller, ToolServerId::new(id), link)
-        .await?;
+    let id = ToolServerId::new(id);
+    // Managers sign in here; the users a server is shared with, under `/shared/tool-servers`.
+    state.tools.get(&caller, id).await?;
+    let started = state.tools.sign_in(&caller, id, link).await?;
     Ok(axum::Json(DetailsResponse {
         data: OAuthStartResponse {
             authorization_url: started.url.to_string(),
@@ -428,12 +435,11 @@ pub async fn confirm(
     Id(id): Id,
     JsonBody(body): JsonBody<OAuthConfirmRequest>,
 ) -> Result<axum::Json<DetailsResponse<ToolServerResponse>>, HttpError> {
-    let server = state
-        .tools
-        .confirm(&caller, ToolServerId::new(id), &body.code)
-        .await?;
+    let id = ToolServerId::new(id);
+    state.tools.get(&caller, id).await?;
+    let server = state.tools.confirm(&caller, id, &body.code).await?;
     Ok(axum::Json(DetailsResponse {
-        data: shown(&state, &server),
+        data: shown(&state, &caller, &server),
     }))
 }
 
@@ -454,9 +460,11 @@ pub async fn sign_out(
     Caller(caller): Caller,
     Id(id): Id,
 ) -> Result<axum::Json<DetailsResponse<ToolServerResponse>>, HttpError> {
-    let server = state.tools.sign_out(&caller, ToolServerId::new(id)).await?;
+    let id = ToolServerId::new(id);
+    state.tools.get(&caller, id).await?;
+    let server = state.tools.sign_out(&caller, id).await?;
     Ok(axum::Json(DetailsResponse {
-        data: shown(&state, &server),
+        data: shown(&state, &caller, &server),
     }))
 }
 

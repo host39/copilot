@@ -9,10 +9,10 @@ use std::time::Duration;
 
 use copilot_core::shared::constants::{SHUTDOWN_DRAIN_SECS, SHUTDOWN_GRACE_SECS};
 use copilot_core::{
-    Accounts, BoxError, ChatEngine, ChatRepositories, ChatService, Clock, DeploymentService,
-    FileService, LlmGateway, ModelService, ProjectService, ProviderService, ScheduleService,
-    SecretCipher, SettingsService, SignInConfig, StdioPolicy, SystemClock, ToolAuth, ToolHost,
-    ToolService,
+    AccessService, Accounts, BoxError, ChatEngine, ChatRepositories, ChatService, Clock,
+    DeploymentService, FileService, LlmGateway, ModelService, Owners, ProjectService,
+    ProviderService, ScheduleService, SecretCipher, SettingsService, SignInConfig, StdioPolicy,
+    SystemClock, ToolAuth, ToolHost, ToolService,
 };
 use copilot_database::{DbPool, Env, PgStore};
 use copilot_logger::LoggerOptions;
@@ -197,6 +197,8 @@ pub fn wire(
     shutdown: CancellationToken,
 ) -> AppState {
     let accounts: Arc<dyn Accounts> = Arc::new(identity.clone());
+    // Shared items serve other users while their owner is an active administrator.
+    let owners = Owners::new(accounts.clone());
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
     let store = Arc::new(PgStore::new(db.clone(), clock.clone()));
     let stores = ChatRepositories::shared(store.clone());
@@ -214,12 +216,21 @@ pub fn wire(
         cipher.clone(),
         clock.clone(),
         network,
-    );
+    )
+    .with_owners(owners.clone());
     let models = ModelService::new(
         stores.models.clone(),
         stores.providers.clone(),
         stores.schedules.clone(),
         clock.clone(),
+    )
+    .with_owners(owners.clone());
+    let access = AccessService::new(
+        stores.providers.clone(),
+        stores.models.clone(),
+        stores.servers.clone(),
+        store.clone(),
+        owners.clone(),
     );
     let projects = ProjectService::new(
         stores.projects.clone(),
@@ -242,7 +253,8 @@ pub fn wire(
         cipher.clone(),
         clock.clone(),
         network,
-    );
+    )
+    .with_owners(owners.clone());
     if let Some(sign_in) = sign_in(&config) {
         tools = tools.with_sign_in(adapters.auth.clone(), store, sign_in);
     }
@@ -268,7 +280,7 @@ pub fn wire(
         clock.clone(),
     )
     .with_deployments(deployments);
-    let chats = ChatService::new(stores, tools.clone(), cipher, clock, network);
+    let chats = ChatService::new(stores, tools.clone(), cipher, clock, network).with_owners(owners);
     let runs = RunRegistry::new(shutdown.clone());
 
     AppState {
@@ -283,6 +295,7 @@ pub fn wire(
         chats: Arc::new(chats),
         tools: Arc::new(tools),
         schedules: Arc::new(schedules),
+        access: Arc::new(access),
         engine: Arc::new(engine),
         runs: Arc::new(runs),
         uploads: Arc::new(Slots::uploads()),

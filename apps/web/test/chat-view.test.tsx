@@ -124,6 +124,7 @@ function model(id: string, displayName: string, extra: Partial<ModelResponse> = 
     },
     locks: [],
     reasoningOffWithTools: false,
+    shared: false,
     createdAt: AT,
     updatedAt: AT,
     ...extra,

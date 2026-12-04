@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use copilot_core::{
-    ChatEngine, ChatService, FileService, ModelService, ProjectService, ProviderService,
-    ScheduleService, SettingsService, ToolService,
+    AccessService, ChatEngine, ChatService, FileService, ModelService, ProjectService,
+    ProviderService, ScheduleService, SettingsService, ToolService,
 };
 use copilot_database::DbPool;
 use tokio_util::sync::CancellationToken;
@@ -30,6 +30,8 @@ pub struct AppState {
     pub chats: Arc<ChatService>,
     pub tools: Arc<ToolService>,
     pub schedules: Arc<ScheduleService>,
+    /// Sharing and grants (administrators).
+    pub access: Arc<AccessService>,
     /// Runs turns: the model, tool calls, and approvals.
     pub engine: Arc<ChatEngine>,
     /// The chats that are answering now: one run per chat, a few per user.

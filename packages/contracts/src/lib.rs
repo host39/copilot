@@ -20,6 +20,7 @@
 //!
 //! This crate must not depend on core, database, adapter, rsauth, or HTTP framework crates.
 
+pub mod access;
 pub mod chat;
 pub mod envelopes;
 pub mod error;
@@ -36,6 +37,12 @@ pub mod settings;
 pub mod shared;
 pub mod tool;
 
+pub use crate::access::{
+    Access, Audience, CredentialMode, ModelGrant, ProviderAccessRequest, ProviderAccessResponse,
+    ProviderSharing, SharedModel, SharedProviderResponse, SharedTool, SharedToolServerResponse,
+    ToolServerAccessRequest, ToolServerAccessResponse, ToolServerSharing, UserAccessRequest,
+    UserAccessResponse,
+};
 pub use crate::chat::{
     ApprovedTool, CallDecision, ChatListQuery, ChatResponse, ChatSummaryResponse,
     CreateChatRequest, Decision, DecisionScope, DecisionsRequest, SearchHitResponse, SearchQuery,
