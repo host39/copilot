@@ -1,7 +1,7 @@
 meta {
-  name: 12-15 Viewer Read Answer
+  name: 12-16 Viewer Read Answer
   type: http
-  seq: 16
+  seq: 17
 }
 
 get {
@@ -20,18 +20,18 @@ assert {
 }
 
 tests {
-  test("the answer, without the connection's address", function () {
+  test("the answer, without the connection's address or default tags", function () {
     const answer = res.body.items[1];
     expect(answer.role).to.eql("assistant");
     expect(answer.status).to.eql("complete");
     expect(JSON.stringify(answer.parts)).to.contain("You said: hello");
     expect(answer.details.apiBase).to.eql(null);
-    expect(answer.details.tags).to.eql(["team:shared"]);
+    expect(JSON.stringify(answer.details)).to.not.contain("team:shared");
   });
 }
 
 docs {
   **Endpoint:** `GET /api/chats/{id}/messages` as the viewer
 
-  **This test verifies:** the answer is saved with the connection's default tags and without its API base.
+  **This test verifies:** the answer is saved without the connection's API base and without its default tags (the chat names none of its own), which only administrators see.
 }

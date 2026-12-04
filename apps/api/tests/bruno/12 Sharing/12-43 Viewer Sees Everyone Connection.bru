@@ -1,0 +1,31 @@
+meta {
+  name: 12-43 Viewer Sees Everyone Connection
+  type: http
+  seq: 44
+}
+
+get {
+  url: {{baseUrl}}/api/shared/providers
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{viewerToken}}
+}
+
+assert {
+  res.status: eq 200
+}
+
+tests {
+  test("the connection shared with everyone is listed", function () {
+    expect(res.body.items.map((item) => item.id)).to.include(bru.getVar("secondProviderId"));
+  });
+}
+
+docs {
+  **Endpoint:** `GET /api/shared/providers` as the viewer
+
+  **This test verifies:** everyone gets a connection shared with everyone, without a grant.
+}

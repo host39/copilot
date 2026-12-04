@@ -1,0 +1,26 @@
+meta {
+  name: 12-22 Viewer Regenerate After Revoke
+  type: http
+  seq: 23
+}
+
+post {
+  url: {{baseUrl}}/api/chats/{{sharedChatId}}/regenerate
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{viewerToken}}
+}
+
+assert {
+  res.status: eq 400
+  res.body.field: eq modelId
+}
+
+docs {
+  **Endpoint:** `POST /api/chats/{id}/regenerate` as the viewer
+
+  **This test verifies:** regenerating in the chat of a revoked model is refused like one whose model was deleted.
+}

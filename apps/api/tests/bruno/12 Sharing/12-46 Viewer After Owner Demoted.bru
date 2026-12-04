@@ -1,0 +1,31 @@
+meta {
+  name: 12-46 Viewer After Owner Demoted
+  type: http
+  seq: 47
+}
+
+get {
+  url: {{baseUrl}}/api/shared/providers
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{viewerToken}}
+}
+
+assert {
+  res.status: eq 200
+}
+
+tests {
+  test("a demoted owner's connection serves nobody else", function () {
+    expect(res.body.items.map((item) => item.id)).to.not.include(bru.getVar("secondProviderId"));
+  });
+}
+
+docs {
+  **Endpoint:** `GET /api/shared/providers` as the viewer
+
+  **This test verifies:** the shared connection stops serving other users once its owner is no longer an administrator.
+}

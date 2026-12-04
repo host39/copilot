@@ -135,9 +135,13 @@ impl ScheduleRepository for MemoryStore {
         reason: &str,
     ) -> DomainResult<u64> {
         let mut tables = self.tables();
+        let shared = tables
+            .models
+            .get(&model)
+            .is_some_and(|stored| stored.user_id() == user && stored.audience().is_some());
         let mut count = 0;
         for schedule in tables.schedules.values_mut() {
-            if schedule.user_id() == user
+            if (schedule.user_id() == user || shared)
                 && schedule.enabled()
                 && schedule.model_id() == Some(model)
             {

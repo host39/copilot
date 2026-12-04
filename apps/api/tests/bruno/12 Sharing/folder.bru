@@ -10,5 +10,6 @@ docs {
   chats with exactly that model and sees nothing secret, gets `403` on every management route,
   and user B without a grant gets `404`. A revoke takes the model away like a deleted one. A
   shared tool server with per-user credentials keeps the viewer's own bearer token from the
-  administrator.
+  administrator. Last, a second administrator shares a connection with everyone; demoted, the
+  connection stops serving others until the run's administrator saves it and takes it over.
 }

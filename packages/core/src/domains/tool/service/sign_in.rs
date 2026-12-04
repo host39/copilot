@@ -335,7 +335,13 @@ impl ToolService {
             return Err(failed(server_id, "redirect-mismatch"));
         }
         let code = accepted(callback, &pending, flow.server_id)?;
-        let server = match self.servers.get(flow.user_id, flow.server_id).await {
+        // The flow started for a server the user could use or manage (`sign_in`): any shared
+        // server, else one of their own.
+        let found = match self.servers.get(flow.user_id, flow.server_id).await {
+            Ok(None) => self.servers.get_shared(flow.user_id, flow.server_id).await,
+            other => other,
+        };
+        let server = match found {
             Ok(Some(server))
                 if server.auth() == AuthMode::OAuth
                     && server.url().is_some_and(|url| url.as_str() == pending.url) =>
@@ -809,8 +815,7 @@ impl ServerTokens {
         let _guard = lock.lock().await;
         let required = || sign_in_required(&self.server);
         let server = service
-            .servers
-            .get(self.actor.user_id, self.server.id())
+            .find(&self.actor, self.server.id())
             .await?
             .filter(|server| server.auth() == AuthMode::OAuth && server.url() == self.server.url())
             .ok_or_else(required)?;

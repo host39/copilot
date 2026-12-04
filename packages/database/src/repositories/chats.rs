@@ -137,6 +137,12 @@ fn builtin(chat: &Chat) -> Option<Vec<&'static str>> {
         .map(|tools| tools.iter().map(|tool| tool.as_str()).collect())
 }
 
+/// Tool servers `t` that user `$2` may use: their own, and the shared ones granted to them (or
+/// shared with everyone).
+const USABLE_SERVER: &str = "(t.user_id = $2 OR (t.shared AND (t.audience = 'everyone' \
+     OR EXISTS (SELECT 1 FROM tool_server_grants g \
+       WHERE g.tool_server_id = t.id AND g.user_id = $2))))";
+
 /// Writes the chat's `chat_tool_servers` and `chat_tool_approvals` rows, skipping servers the
 /// user no longer has (deleted since the chat was read; their rows went with them).
 async fn join_rows(tx: &mut Transaction<'_, Postgres>, chat: &Chat) -> DomainResult<()> {
@@ -144,20 +150,21 @@ async fn join_rows(tx: &mut Transaction<'_, Postgres>, chat: &Chat) -> DomainRes
     if !overrides.is_empty() {
         let servers: Vec<Uuid> = overrides.iter().map(|row| row.server_id.uuid()).collect();
         let enabled: Vec<bool> = overrides.iter().map(|row| row.enabled).collect();
-        sqlx::query(
+        let sql = format!(
             "INSERT INTO chat_tool_servers (chat_id, tool_server_id, user_id, enabled) \
              SELECT $1, rows.server, $2, rows.enabled \
              FROM UNNEST($3::uuid[], $4::boolean[]) AS rows (server, enabled) \
              WHERE EXISTS (SELECT 1 FROM tool_servers t \
-               WHERE t.id = rows.server AND (t.user_id = $2 OR t.shared))",
-        )
-        .bind(chat.id().uuid())
-        .bind(chat.user_id().uuid())
-        .bind(&servers)
-        .bind(&enabled)
-        .execute(&mut **tx)
-        .await
-        .map_err(failed("database.chats.tool-servers.failed"))?;
+               WHERE t.id = rows.server AND {USABLE_SERVER})"
+        );
+        sqlx::query(sqlx::AssertSqlSafe(sql))
+            .bind(chat.id().uuid())
+            .bind(chat.user_id().uuid())
+            .bind(&servers)
+            .bind(&enabled)
+            .execute(&mut **tx)
+            .await
+            .map_err(failed("database.chats.tool-servers.failed"))?;
     }
     approvals(&mut **tx, chat.user_id(), chat.id(), chat.approved_tools()).await
 }
@@ -178,22 +185,23 @@ where
     }
     let servers: Vec<Uuid> = tools.iter().map(|tool| tool.server_id.uuid()).collect();
     let names: Vec<&str> = tools.iter().map(|tool| tool.name.as_str()).collect();
-    sqlx::query(
+    let sql = format!(
         "INSERT INTO chat_tool_approvals (chat_id, tool_server_id, user_id, tool_name) \
          SELECT $1, rows.server, $2, rows.name \
          FROM UNNEST($3::uuid[], $4::text[]) AS rows (server, name) \
          WHERE EXISTS (SELECT 1 FROM tool_servers t \
-           WHERE t.id = rows.server AND (t.user_id = $2 OR t.shared)) \
+           WHERE t.id = rows.server AND {USABLE_SERVER}) \
          AND EXISTS (SELECT 1 FROM chats c WHERE c.id = $1 AND c.user_id = $2) \
-         ON CONFLICT DO NOTHING",
-    )
-    .bind(chat.uuid())
-    .bind(user.uuid())
-    .bind(&servers)
-    .bind(&names)
-    .execute(executor)
-    .await
-    .map_err(failed("database.chats.tool-approvals.failed"))?;
+         ON CONFLICT DO NOTHING"
+    );
+    sqlx::query(sqlx::AssertSqlSafe(sql))
+        .bind(chat.uuid())
+        .bind(user.uuid())
+        .bind(&servers)
+        .bind(&names)
+        .execute(executor)
+        .await
+        .map_err(failed("database.chats.tool-approvals.failed"))?;
     Ok(())
 }
 

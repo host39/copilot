@@ -124,11 +124,16 @@ impl AnswerDetails {
         details
     }
 
-    /// Leaves out where the answer came from: the connection's API base and the upstream's
-    /// (`routing.api_base`). Answers of another user's shared connection are saved so.
-    pub fn hide_addresses(&mut self) {
+    /// Leaves out what belongs to the connection: its API base, the upstream's
+    /// (`routing.api_base`), and the tags sent unless they are the chat's own (`own_tags`; a
+    /// chat that names none sends the connection's default tags). Answers of another user's
+    /// shared connection are saved so.
+    pub fn hide_connection(&mut self, own_tags: bool) {
         self.api_base = None;
         self.routing.api_base = None;
+        if !own_tags {
+            self.tags.clear();
+        }
     }
 
     /// Records the model name the deployment in `routing.model_id` has.
@@ -194,12 +199,19 @@ mod tests {
     fn answers_of_a_shared_connection_hide_where_they_came_from() {
         let mut details =
             AnswerDetails::request("gpt-5", "http://10.0.0.5:4000/v1", &Tags::default());
+        details.tags = vec!["team-a".to_owned()];
         details.routing.api_base = Some("https://upstream.example.com".to_owned());
         details.routing.model_group = Some("gpt-5".to_owned());
         assert_eq!(details.api_base.as_deref(), Some("http://10.0.0.5:4000"));
-        details.hide_addresses();
+        let mut own = details.clone();
+        details.hide_connection(false);
         assert_eq!(details.api_base, None);
         assert_eq!(details.routing.api_base, None);
+        assert!(details.tags.is_empty(), "the connection's default tags");
+        own.tags = vec!["mine".to_owned()];
+        own.hide_connection(true);
+        assert_eq!(own.tags, ["mine"], "the chat's own tags stay");
+        assert_eq!(own.api_base, None);
         assert_eq!(
             details.routing.model_group.as_deref(),
             Some("gpt-5"),

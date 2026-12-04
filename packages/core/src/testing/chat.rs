@@ -103,7 +103,7 @@ impl ChatRepository for MemoryStore {
                 tables
                     .tool_servers
                     .get(&tool.server_id)
-                    .is_some_and(|server| server.user_id() == user || server.shared())
+                    .is_some_and(|server| tables.usable_server(user, server))
             })
             .cloned()
             .collect();
@@ -161,7 +161,7 @@ impl ChatRepository for MemoryStore {
             tables
                 .tool_servers
                 .get(&id)
-                .is_some_and(|server| server.user_id() == user || server.shared())
+                .is_some_and(|server| tables.usable_server(user, server))
         };
         let mut parts = chat.to_parts();
         if let Some(stored) = tables.chats.get(&chat.id()) {

@@ -111,6 +111,14 @@ impl ModelService {
                 let (provider, access) = self.connection(actor, id).await?;
                 let models = if access.manages() {
                     self.models.list(provider.user_id(), query).await?
+                } else if self
+                    .owners
+                    .rights(actor, provider.user_id())
+                    .await?
+                    .is_none()
+                {
+                    // A shared connection serves its users while its owner is an administrator.
+                    Vec::new()
                 } else {
                     let mut models = self.models.list(actor.user_id, query).await?;
                     models.retain(Model::is_usable);

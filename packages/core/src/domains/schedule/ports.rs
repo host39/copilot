@@ -30,8 +30,9 @@ pub trait ScheduleRepository: Send + Sync {
     /// (`schedule_id` becomes null).
     async fn delete(&self, user: UserId, id: ScheduleId) -> DomainResult<bool>;
     async fn count_enabled(&self, user: UserId) -> DomainResult<u32>;
-    /// Pauses the user's enabled schedules that run `model`: `enabled = false`,
-    /// `next_run_at = NULL`, `disabled_reason = reason`. Returns how many.
+    /// Pauses the user's enabled schedules that run `model`, and every user's when `model` is
+    /// shared (its owner names it as `user`): `enabled = false`, `next_run_at = NULL`,
+    /// `disabled_reason = reason`. Returns how many.
     async fn disable_for_model(
         &self,
         user: UserId,

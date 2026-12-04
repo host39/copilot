@@ -625,7 +625,10 @@ async fn per_user_credentials_never_cross_users() {
             &f.owner,
             id,
             ToolServerUpdate {
-                credentials: Some(CredentialChange::Clear),
+                credentials: Some(CredentialChange::Set {
+                    bearer: Some("for-everyone".to_owned()),
+                    headers: BTreeMap::new(),
+                }),
                 ..ToolServerUpdate::default()
             },
         )
@@ -809,5 +812,94 @@ async fn viewers_use_shared_tool_servers_and_never_change_them() {
     assert!(
         bearer(&f, &endpoint).is_some_and(|headers| headers.contains("owner-token")),
         "its token, sealed again for the new owner, still opens"
+    );
+}
+
+#[tokio::test]
+async fn every_administrator_keeps_credentials_of_their_own() {
+    let f = fixture();
+    // Shared with the viewer only: the other administrator manages it without a grant.
+    let id = server(&f, CredentialMode::PerUser, AuthMode::Headers).await;
+    let theirs = f
+        .tools
+        .set_own_credentials(
+            &f.other,
+            id,
+            CredentialChange::Set {
+                bearer: Some("other-admin-token".to_owned()),
+                headers: BTreeMap::new(),
+            },
+        )
+        .await
+        .unwrap();
+    assert!(theirs.own_headers().is_some());
+    let endpoint = f.tools.endpoint(&f.other, &theirs).unwrap();
+    assert!(bearer(&f, &endpoint).is_some_and(|headers| headers.contains("other-admin-token")));
+    let viewer = f.tools.shared_one(&f.viewer, id).await.unwrap();
+    assert_eq!(viewer.own_headers(), None, "never the administrator's");
+
+    // Settings never take a bearer token for every user while users enter their own, also when
+    // the same update picks the headers mode.
+    let error = f
+        .tools
+        .update(
+            &f.other,
+            id,
+            ToolServerUpdate {
+                auth: Some(AuthMode::Headers),
+                credentials: Some(CredentialChange::Set {
+                    bearer: Some("for-everyone".to_owned()),
+                    headers: BTreeMap::new(),
+                }),
+                ..ToolServerUpdate::default()
+            },
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(field(&error), Some("credentials"));
+    let kept = f
+        .tools
+        .update(
+            &f.other,
+            id,
+            ToolServerUpdate {
+                auth: Some(AuthMode::Headers),
+                ..ToolServerUpdate::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        kept.auth(),
+        AuthMode::Headers,
+        "no headers of its own needed"
+    );
+}
+
+#[tokio::test]
+async fn deleting_a_shared_connection_counts_and_pauses_every_users_rows() {
+    let f = fixture();
+    let (provider, models) = shared(&f).await;
+    let viewer_chat = f
+        .chats
+        .create(
+            &f.viewer,
+            NewChat {
+                model_id: Some(models[0]),
+                ..NewChat::default()
+            },
+        )
+        .await
+        .unwrap();
+    let details = f.providers.get(&f.owner, provider).await.unwrap();
+    assert_eq!(details.usage.chats, 1, "the viewer's chat counts");
+    f.providers.delete(&f.other, provider).await.unwrap();
+    assert_eq!(
+        f.chats
+            .get(&f.viewer, viewer_chat.id())
+            .await
+            .unwrap()
+            .model_id(),
+        None
     );
 }

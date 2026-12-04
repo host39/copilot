@@ -1,0 +1,25 @@
+meta {
+  name: 12-41 Second Admin Refresh
+  type: http
+  seq: 42
+}
+
+post {
+  url: {{baseUrl}}/api/providers/{{secondProviderId}}/refresh
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{secondToken}}
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  **Endpoint:** `POST /api/providers/{id}/refresh`
+
+  **This test verifies:** its models are listed and enabled.
+}

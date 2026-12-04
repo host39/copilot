@@ -36,7 +36,8 @@ pub trait ProviderRepository: Send + Sync {
     /// Deletes the connection and its models; references to those models become null, in every
     /// user's rows. `false` when `user` owns no such connection.
     async fn delete(&self, user: UserId, id: ProviderId) -> DomainResult<bool>;
-    /// Chats, projects, and schedules that would lose their model, for the delete confirmation.
+    /// Chats, projects, and schedules that would lose their model, for the delete confirmation:
+    /// every user's for a shared connection of `user`.
     async fn usage(&self, user: UserId, id: ProviderId) -> DomainResult<ProviderUsage>;
 }
 
