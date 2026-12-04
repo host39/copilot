@@ -72,6 +72,18 @@ async fn the_server_role_writes_rows_and_nothing_else(pool: DbPool) {
     for sql in [
         "UPDATE auth.users SET display_name = 'Renamed'",
         "UPDATE chats SET title = 'Renamed'",
+        // Sharing: the owner-key triggers read the referenced rows and the keys cascade.
+        "UPDATE providers SET shared = true, audience = 'everyone'",
+        "INSERT INTO model_grants (created_at, model_id, user_id) \
+         SELECT now(), id, user_id FROM models",
+        "UPDATE chats SET model_id = model_id",
+        "UPDATE tool_servers SET shared = true, audience = 'everyone', \
+         oauth_tokens_sealed = NULL, oauth_expires_at = NULL, oauth_refreshable = false",
+        "INSERT INTO tool_server_credentials (created_at, updated_at, tool_server_id, user_id) \
+         SELECT now(), now(), id, user_id FROM tool_servers",
+        "DELETE FROM tool_server_credentials",
+        "DELETE FROM model_grants",
+        "UPDATE providers SET shared = false, audience = NULL",
         "DELETE FROM file_contents",
         "SELECT version FROM auth._sqlx_migrations",
     ] {

@@ -5,12 +5,13 @@
 //! Sharing one store lets the fakes follow the database's cross-table rules (cascades, `SET
 //! NULL`, usage counts). Reads are scoped by `UserId` exactly like the SQL repositories.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use bytes::Bytes;
 use chrono::{DateTime, Utc};
 
+use crate::domains::access::Audience;
 use crate::domains::chat::{Chat, Message, MessageParts, TurnContext};
 use crate::domains::file::{FileOwner, StoredFile};
 use crate::domains::project::Project;
@@ -51,6 +52,19 @@ pub(crate) struct Tables {
     pub(crate) turn_contexts: BTreeMap<(ChatId, [u8; 32]), (UserId, TurnContext)>,
     /// The two `auth.users` columns Copilot reads (`ScheduleRepository::due`).
     pub(crate) users: HashMap<UserId, Owner>,
+    /// `model_grants`.
+    pub(crate) model_grants: BTreeSet<(ModelId, UserId)>,
+    /// `tool_server_grants`.
+    pub(crate) server_grants: BTreeSet<(ToolServerId, UserId)>,
+    /// `tool_server_credentials`: own headers and sign-in, by server and user.
+    pub(crate) credentials: BTreeMap<(ToolServerId, UserId), Credentials>,
+}
+
+/// A user's own credentials for a shared tool server.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Credentials {
+    pub(crate) headers: Option<Vec<u8>>,
+    pub(crate) sign_in: Option<crate::domains::tool::SignIn>,
 }
 
 /// A rsauth user as `ScheduleRepository::due` sees it.
@@ -96,6 +110,54 @@ impl MemoryStore {
 }
 
 impl Tables {
+    /// Whether `user` may use `model`: their own, or a shared one granted to them (every model
+    /// of a connection shared with everyone).
+    pub(crate) fn usable_model(&self, user: UserId, model: &Model) -> bool {
+        model.user_id() == user
+            || match model.audience() {
+                Some(Audience::Everyone) => true,
+                Some(Audience::Selected) => self.model_grants.contains(&(model.id(), user)),
+                None => false,
+            }
+    }
+
+    /// Whether `user` may see `provider`: their own, or a shared one with a model they may use.
+    pub(crate) fn visible_provider(&self, user: UserId, provider: &Provider) -> bool {
+        provider.user_id() == user
+            || match provider.audience() {
+                Some(Audience::Everyone) => true,
+                Some(Audience::Selected) => self.models.values().any(|model| {
+                    model.provider_id() == provider.id()
+                        && self.model_grants.contains(&(model.id(), user))
+                }),
+                None => false,
+            }
+    }
+
+    /// Whether `user` may use `server`: their own, or a shared one granted to them.
+    pub(crate) fn usable_server(&self, user: UserId, server: &ToolServer) -> bool {
+        server.user_id() == user
+            || match server.audience() {
+                Some(Audience::Everyone) => true,
+                Some(Audience::Selected) => self.server_grants.contains(&(server.id(), user)),
+                None => false,
+            }
+    }
+
+    /// The composite keys of a reference: a model of `user`'s own or a shared one.
+    pub(crate) fn referable_model(&self, user: UserId, id: ModelId) -> bool {
+        self.models
+            .get(&id)
+            .is_some_and(|model| model.user_id() == user || model.audience().is_some())
+    }
+
+    /// The composite keys of a reference: a server of `user`'s own or a shared one.
+    pub(crate) fn referable_server(&self, user: UserId, id: ToolServerId) -> bool {
+        self.tool_servers
+            .get(&id)
+            .is_some_and(|server| server.user_id() == user || server.shared())
+    }
+
     /// Nulls every reference to a deleted model (`ON DELETE SET NULL (model_id)`).
     pub(crate) fn clear_model_references(&mut self, model: ModelId) {
         for project in self.projects.values_mut() {

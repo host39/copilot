@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 
+use crate::domains::access::{Audience, CredentialMode};
 use crate::domains::tool::auth::{AuthMode, ClientConfig, SignIn, SignInState};
 use crate::domains::tool::stdio::{StdioCommand, Transport};
 use crate::domains::tool::values::{ApprovalMode, Slug, ToolMode};
@@ -29,6 +30,11 @@ use crate::shared::text;
 /// The auth mode says which credentials requests carry. `Headers` holds exactly when headers are
 /// stored; the OAuth client and sign-in exist only in `OAuth` mode. A stdio server has no
 /// credentials (its program gets them from its environment) and stays in `None`.
+///
+/// A shared server is read for one user (`viewer`): its sign-in is that user's own
+/// (`tool_server_credentials`, bound to them), and so are its bearer token and headers while
+/// `credentials` is `PerUser` (`own_headers`). Its own `headers_sealed` serve every user only
+/// with `Shared` credentials, and it never holds a sign-in of its own.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ToolServer {
     id: ToolServerId,
@@ -46,6 +52,14 @@ pub struct ToolServer {
     protocol_version: Option<String>,
     cache: Option<ToolCache>,
     review_required: bool,
+    /// Who may use it besides its owner: `None` while it is personal.
+    audience: Option<Audience>,
+    /// Where a shared server's bearer token and headers come from.
+    credentials: CredentialMode,
+    /// The user whose own credentials this shared server was read with.
+    viewer: Option<UserId>,
+    /// That user's sealed bearer token and headers.
+    own_headers: Option<Vec<u8>>,
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
 }
@@ -74,6 +88,12 @@ pub struct ToolServerParts {
     pub cache: Option<ToolCache>,
     /// `tools_review_required`.
     pub review_required: bool,
+    pub audience: Option<Audience>,
+    pub credentials: CredentialMode,
+    /// For a shared server: the user it was read for, whose own sign-in is `sign_in` and whose
+    /// own bearer token and headers are `own_headers` (`tool_server_credentials`).
+    pub viewer: Option<UserId>,
+    pub own_headers: Option<Vec<u8>>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -178,6 +198,10 @@ impl ToolServer {
             protocol_version: None,
             cache: None,
             review_required: false,
+            audience: None,
+            credentials: CredentialMode::default(),
+            viewer: None,
+            own_headers: None,
             created_at: now,
             updated_at: now,
         })
@@ -201,8 +225,39 @@ impl ToolServer {
             protocol_version: parts.protocol_version,
             cache: parts.cache,
             review_required: parts.review_required,
+            audience: parts.audience,
+            credentials: parts.credentials,
+            viewer: parts.viewer.filter(|_| parts.audience.is_some()),
+            own_headers: parts.own_headers.filter(|_| parts.audience.is_some()),
             created_at: parts.created_at,
             updated_at: parts.updated_at,
+        }
+    }
+
+    /// Every field, for [`ToolServer::restore`].
+    pub fn to_parts(&self) -> ToolServerParts {
+        ToolServerParts {
+            id: self.id,
+            user_id: self.user_id,
+            name: self.name.clone(),
+            slug: self.slug.clone(),
+            location: self.location.clone(),
+            headers_sealed: self.headers_sealed.clone(),
+            auth: self.auth,
+            client: self.client.clone(),
+            sign_in: self.sign_in.clone(),
+            approval: self.approval,
+            tool_modes: self.tool_modes.clone(),
+            enabled: self.enabled,
+            protocol_version: self.protocol_version.clone(),
+            cache: self.cache.clone(),
+            review_required: self.review_required,
+            audience: self.audience,
+            credentials: self.credentials,
+            viewer: self.viewer,
+            own_headers: self.own_headers.clone(),
+            created_at: self.created_at,
+            updated_at: self.updated_at,
         }
     }
 
@@ -269,7 +324,7 @@ impl ToolServer {
         self.headers_sealed = sealed;
         if stored {
             self.with_auth(AuthMode::Headers)
-        } else if self.auth == AuthMode::Headers {
+        } else if self.auth == AuthMode::Headers && !self.headers_per_user() {
             self.with_auth(AuthMode::None)
         } else {
             self
@@ -288,7 +343,9 @@ impl ToolServer {
             self.client = None;
             self.sign_in = None;
         }
-        self.auth = if mode == AuthMode::Headers && self.headers_sealed.is_none() {
+        // A shared server whose users enter their own bearer token and headers needs none itself.
+        let per_user = self.audience.is_some() && self.credentials == CredentialMode::PerUser;
+        self.auth = if mode == AuthMode::Headers && self.headers_sealed.is_none() && !per_user {
             AuthMode::None
         } else {
             mode
@@ -394,12 +451,90 @@ impl ToolServer {
         }
     }
 
-    /// The associated data of the sealed sign-in.
+    /// The associated data of the sealed sign-in: the server's own, or for a shared server the
+    /// viewer's own, bound to them.
     pub fn sign_in_context(&self) -> SealContext {
-        SealContext {
-            column: "oauth_tokens_sealed",
-            ..self.headers_context()
+        match self.viewer {
+            Some(viewer) => SealContext {
+                table: "tool_server_credentials",
+                column: "oauth_tokens_sealed",
+                row_id: self.id.uuid(),
+                user_id: viewer,
+            },
+            None => SealContext {
+                column: "oauth_tokens_sealed",
+                ..self.headers_context()
+            },
         }
+    }
+
+    /// The associated data of the viewer's own bearer token and headers of a shared server,
+    /// bound to them; `None` for a personal server.
+    pub fn own_headers_context(&self) -> Option<SealContext> {
+        self.viewer.map(|viewer| SealContext {
+            table: "tool_server_credentials",
+            column: "headers_sealed",
+            row_id: self.id.uuid(),
+            user_id: viewer,
+        })
+    }
+
+    /// The bearer token and headers requests carry, with the data that binds them: the
+    /// viewer's own on a shared server whose users enter their own, else the server's.
+    pub fn request_headers(&self) -> Option<(&[u8], SealContext)> {
+        if self.headers_per_user() {
+            let context = self.own_headers_context()?;
+            return self.own_headers.as_deref().map(|sealed| (sealed, context));
+        }
+        self.headers_sealed
+            .as_deref()
+            .map(|sealed| (sealed, self.headers_context()))
+    }
+
+    /// A shared server in `Headers` mode whose users each enter their own bearer token and
+    /// headers.
+    pub fn headers_per_user(&self) -> bool {
+        self.audience.is_some()
+            && self.credentials == CredentialMode::PerUser
+            && self.auth == AuthMode::Headers
+    }
+
+    /// Whether the viewer of a shared server enters credentials of their own: their own bearer
+    /// token and headers ([`ToolServer::headers_per_user`]) or their own OAuth sign-in.
+    pub fn per_user(&self) -> bool {
+        self.audience.is_some() && (self.headers_per_user() || self.auth == AuthMode::OAuth)
+    }
+
+    /// The viewer's own sealed bearer token and headers (seal them with
+    /// [`ToolServer::own_headers_context`]).
+    #[must_use]
+    pub fn with_own_headers(mut self, sealed: Option<Vec<u8>>) -> Self {
+        if self.viewer.is_some() {
+            self.own_headers = sealed;
+        }
+        self
+    }
+
+    /// Hands a shared server to another administrator, with its own secrets sealed again for
+    /// the new owner (`headers`, the client's secret, the stdio environment: the old seals are
+    /// bound to the old owner and no longer open).
+    #[must_use]
+    pub fn with_owner(
+        mut self,
+        owner: UserId,
+        headers: Option<Vec<u8>>,
+        client_secret: Option<Vec<u8>>,
+        env: Option<Vec<u8>>,
+    ) -> Self {
+        self.user_id = owner;
+        self.headers_sealed = headers;
+        if let Some(client) = &mut self.client {
+            client.secret_sealed = client_secret;
+        }
+        if let Location::Stdio(command) = &mut self.location {
+            command.env_sealed = env;
+        }
+        self
     }
 
     /// The associated data of a stdio server's sealed environment.
@@ -547,6 +682,30 @@ impl ToolServer {
     /// A refresh changed the tool list and the user has not reviewed it: every tool asks.
     pub fn review_required(&self) -> bool {
         self.review_required
+    }
+
+    /// Who may use it besides its owner; `None` while it is personal.
+    pub fn audience(&self) -> Option<Audience> {
+        self.audience
+    }
+
+    pub fn shared(&self) -> bool {
+        self.audience.is_some()
+    }
+
+    /// Where a shared server's bearer token and headers come from.
+    pub fn credentials(&self) -> CredentialMode {
+        self.credentials
+    }
+
+    /// The user a shared server was read for.
+    pub fn viewer(&self) -> Option<UserId> {
+        self.viewer
+    }
+
+    /// The viewer's own sealed bearer token and headers of a shared server.
+    pub fn own_headers(&self) -> Option<&[u8]> {
+        self.own_headers.as_deref()
     }
 
     pub fn created_at(&self) -> DateTime<Utc> {

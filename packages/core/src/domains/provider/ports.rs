@@ -2,31 +2,53 @@
 
 use async_trait::async_trait;
 
+use crate::domains::access::Audience;
 use crate::domains::provider::capabilities::Capabilities;
 use crate::domains::provider::entities::{Model, Provider};
 use crate::ports::llm_gateway::{Deployment, RemoteModel};
 use crate::shared::errors::DomainResult;
 use crate::shared::ids::{ModelId, ProviderId, UserId};
 
+/// Connections. `list` and `get` return what a user may see: their own connections and the
+/// shared ones they may use (shared with everyone, or with one of their models granted to
+/// them). Writes name the owner (`Provider::user_id`), so a shared connection is changed through
+/// its owner, after the service checked the caller's [`crate::Access`].
 #[async_trait]
 pub trait ProviderRepository: Send + Sync {
-    /// The user's connections, oldest first.
+    /// The user's connections and the shared ones they may use, oldest first.
     async fn list(&self, user: UserId) -> DomainResult<Vec<Provider>>;
+    /// One of [`ProviderRepository::list`].
     async fn get(&self, user: UserId, id: ProviderId) -> DomainResult<Option<Provider>>;
+    /// Every shared connection, oldest first (administrators manage them all).
+    async fn shared(&self) -> DomainResult<Vec<Provider>>;
+    /// A shared connection, whoever may use it.
+    async fn get_shared(&self, id: ProviderId) -> DomainResult<Option<Provider>>;
     async fn insert(&self, provider: &Provider) -> DomainResult<()>;
     async fn update(&self, provider: &Provider) -> DomainResult<()>;
-    /// Deletes the connection and its models; references to those models become null. `false`
-    /// when the user has no such connection.
+    /// Writes a shared connection that `previous` owned with its new owner and secrets
+    /// (`Provider::with_owner`); its models, deployments, and every reference follow. `false`,
+    /// with nothing stored, when it is no longer shared or `previous`'s.
+    async fn take(&self, provider: &Provider, previous: UserId) -> DomainResult<bool>;
+    /// Shares the connection with `audience`, or stops sharing it (`None`): its grants are
+    /// deleted, and every other user's chats, projects, schedules, and answers lose its models
+    /// and the connection, as a delete would clear them, in one transaction.
+    async fn share(&self, id: ProviderId, audience: Option<Audience>) -> DomainResult<()>;
+    /// Deletes the connection and its models; references to those models become null, in every
+    /// user's rows. `false` when `user` owns no such connection.
     async fn delete(&self, user: UserId, id: ProviderId) -> DomainResult<bool>;
     /// Chats, projects, and schedules that would lose their model, for the delete confirmation.
     async fn usage(&self, user: UserId, id: ProviderId) -> DomainResult<ProviderUsage>;
 }
 
+/// Models. `list` and `get` return what a user may use: the models of their own connections and
+/// the shared models granted to them (every model of a connection shared with everyone).
 #[async_trait]
 pub trait ModelRepository: Send + Sync {
     /// Ordered by provider, then display name.
     async fn list(&self, user: UserId, query: ModelQuery) -> DomainResult<Vec<Model>>;
     async fn get(&self, user: UserId, id: ModelId) -> DomainResult<Option<Model>>;
+    /// A model of a shared connection, whoever may use it.
+    async fn get_shared(&self, id: ModelId) -> DomainResult<Option<Model>>;
     /// Applies a refresh of `provider`, in one transaction, keyed by `(provider_id, remote_id)`:
     ///
     /// - A listed model that is new is inserted with a v7 id, the remote display name and

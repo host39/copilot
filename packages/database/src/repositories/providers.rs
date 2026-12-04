@@ -5,9 +5,10 @@ use std::collections::{HashMap, HashSet};
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use copilot_core::{
-    BaseUrl, Capabilities, CapabilityOverrides, Deployment, DeploymentRepository, DetectedModel,
-    DomainError, DomainResult, Model, ModelId, ModelParts, ModelQuery, ModelRepository, Provider,
-    ProviderId, ProviderParts, ProviderRepository, ProviderUsage, SyncReport, Tags, UserId,
+    Audience, BaseUrl, Capabilities, CapabilityOverrides, Deployment, DeploymentRepository,
+    DetectedModel, DomainError, DomainResult, Model, ModelId, ModelParts, ModelQuery,
+    ModelRepository, Provider, ProviderId, ProviderParts, ProviderRepository, ProviderUsage,
+    SyncReport, Tags, UserId,
 };
 use serde_json::Value;
 use sqlx::types::Json;
@@ -17,7 +18,25 @@ use crate::records::{CapabilitiesRecord, OverridesRecord};
 use crate::repositories::store::{PgStore, failed, int, invalid, json, record, text, uint};
 
 const PROVIDER_COLUMNS: &str = "created_at, updated_at, id, user_id, enabled, kind, preset, \
-     name, base_url, api_key_sealed, api, headers_sealed, tags";
+     name, base_url, api_key_sealed, api, headers_sealed, tags, audience";
+
+/// The connections user `$1` may see: their own, and the shared ones they may use (shared with
+/// everyone, or one of their models granted to them).
+const VISIBLE: &str = "(p.user_id = $1 OR (p.shared AND (p.audience = 'everyone' OR EXISTS ( \
+     SELECT 1 FROM model_grants g JOIN models gm ON gm.id = g.model_id \
+     WHERE gm.provider_id = p.id AND g.user_id = $1))))";
+
+/// The models user `$1` may use: those of their own connections, and the shared ones granted to
+/// them (every model of a connection shared with everyone).
+const USABLE: &str = "(m.user_id = $1 OR (m.shared AND (p.audience = 'everyone' OR EXISTS ( \
+     SELECT 1 FROM model_grants g WHERE g.model_id = m.id AND g.user_id = $1))))";
+
+/// An audience column.
+fn audience(value: Option<&str>) -> DomainResult<Option<Audience>> {
+    value
+        .map(|value| text(value, "database.sharing.audience.invalid"))
+        .transpose()
+}
 
 #[derive(sqlx::FromRow)]
 struct ProviderRow {
@@ -34,6 +53,7 @@ struct ProviderRow {
     api: Option<String>,
     headers_sealed: Option<Vec<u8>>,
     tags: Vec<String>,
+    audience: Option<String>,
 }
 
 impl TryFrom<ProviderRow> for Provider {
@@ -56,6 +76,7 @@ impl TryFrom<ProviderRow> for Provider {
             headers_sealed: row.headers_sealed,
             tags: Tags::restore(row.tags),
             enabled: row.enabled,
+            audience: audience(row.audience.as_deref())?,
             created_at: row.created_at,
             updated_at: row.updated_at,
         }))
@@ -77,6 +98,7 @@ struct ModelRow {
     display_name: String,
     capabilities: Value,
     capability_overrides: Value,
+    audience: Option<String>,
 }
 
 impl TryFrom<ModelRow> for Model {
@@ -103,6 +125,7 @@ impl TryFrom<ModelRow> for Model {
                 .map_err(invalid("database.models.capabilities.invalid"))?,
             overrides: CapabilityOverrides::try_from(overrides)
                 .map_err(invalid("database.models.capability-overrides.invalid"))?,
+            audience: audience(row.audience.as_deref())?,
             created_at: row.created_at,
             updated_at: row.updated_at,
         }))
@@ -113,7 +136,7 @@ impl TryFrom<ModelRow> for Model {
 impl ProviderRepository for PgStore {
     async fn list(&self, user: UserId) -> DomainResult<Vec<Provider>> {
         let sql = format!(
-            "SELECT {PROVIDER_COLUMNS} FROM providers WHERE user_id = $1 ORDER BY created_at, id"
+            "SELECT {PROVIDER_COLUMNS} FROM providers p WHERE {VISIBLE} ORDER BY created_at, id"
         );
         let rows: Vec<ProviderRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
             .bind(user.uuid())
@@ -125,14 +148,95 @@ impl ProviderRepository for PgStore {
 
     async fn get(&self, user: UserId, id: ProviderId) -> DomainResult<Option<Provider>> {
         let sql =
-            format!("SELECT {PROVIDER_COLUMNS} FROM providers WHERE id = $1 AND user_id = $2");
+            format!("SELECT {PROVIDER_COLUMNS} FROM providers p WHERE p.id = $2 AND {VISIBLE}");
         let row: Option<ProviderRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
-            .bind(id.uuid())
             .bind(user.uuid())
+            .bind(id.uuid())
             .fetch_optional(self.pool())
             .await
             .map_err(failed("database.providers.get.failed"))?;
         row.map(Provider::try_from).transpose()
+    }
+
+    async fn shared(&self) -> DomainResult<Vec<Provider>> {
+        let sql = format!(
+            "SELECT {PROVIDER_COLUMNS} FROM providers WHERE shared ORDER BY created_at, id"
+        );
+        let rows: Vec<ProviderRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+            .fetch_all(self.pool())
+            .await
+            .map_err(failed("database.providers.shared.failed"))?;
+        rows.into_iter().map(Provider::try_from).collect()
+    }
+
+    async fn get_shared(&self, id: ProviderId) -> DomainResult<Option<Provider>> {
+        let sql = format!("SELECT {PROVIDER_COLUMNS} FROM providers WHERE id = $1 AND shared");
+        let row: Option<ProviderRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+            .bind(id.uuid())
+            .fetch_optional(self.pool())
+            .await
+            .map_err(failed("database.providers.get.failed"))?;
+        row.map(Provider::try_from).transpose()
+    }
+
+    async fn take(&self, provider: &Provider, previous: UserId) -> DomainResult<bool> {
+        // `ON UPDATE CASCADE` moves its models, deployments, grants, and every reference.
+        let taken = sqlx::query(
+            "UPDATE providers SET user_id = $3, updated_at = $4, enabled = $5, name = $6, \
+             base_url = $7, api_key_sealed = $8, api = $9, headers_sealed = $10, tags = $11 \
+             WHERE id = $1 AND user_id = $2 AND shared",
+        )
+        .bind(provider.id().uuid())
+        .bind(previous.uuid())
+        .bind(provider.user_id().uuid())
+        .bind(provider.updated_at())
+        .bind(provider.enabled())
+        .bind(provider.name())
+        .bind(provider.base_url().as_str())
+        .bind(provider.api_key_sealed())
+        .bind(provider.api().map(|api| api.as_str()))
+        .bind(provider.headers_sealed())
+        .bind(provider.tags().as_slice())
+        .execute(self.pool())
+        .await
+        .map_err(failed("database.providers.take.failed"))?
+        .rows_affected();
+        Ok(taken > 0)
+    }
+
+    async fn share(&self, id: ProviderId, audience: Option<Audience>) -> DomainResult<()> {
+        let fail = || failed("database.providers.share.failed");
+        let mut tx = self.pool().begin().await.map_err(fail())?;
+        if audience.is_none() {
+            // Other users' references would name a personal model, which the keys refuse:
+            // they go first, as a delete would clear them.
+            let owner: Option<Uuid> =
+                sqlx::query_scalar("SELECT user_id FROM providers WHERE id = $1 FOR UPDATE")
+                    .bind(id.uuid())
+                    .fetch_optional(&mut *tx)
+                    .await
+                    .map_err(fail())?;
+            let Some(owner) = owner else {
+                return Ok(());
+            };
+            for statement in UNSHARE {
+                sqlx::query(*statement)
+                    .bind(id.uuid())
+                    .bind(owner)
+                    .execute(&mut *tx)
+                    .await
+                    .map_err(fail())?;
+            }
+        }
+        sqlx::query("UPDATE providers SET shared = $2, audience = $3 WHERE id = $1")
+            .bind(id.uuid())
+            .bind(audience.is_some())
+            .bind(audience.map(Audience::as_str))
+            .execute(&mut *tx)
+            .await
+            .map_err(fail())?;
+        tx.commit().await.map_err(fail())?;
+        Ok(())
     }
 
     async fn insert(&self, provider: &Provider) -> DomainResult<()> {
@@ -218,6 +322,22 @@ impl ProviderRepository for PgStore {
     }
 }
 
+/// What unsharing connection `$1` of owner `$2` clears first: its grants, and other users'
+/// references to it and its models.
+const UNSHARE: &[&str] = &[
+    "DELETE FROM model_grants g USING models m \
+     WHERE m.id = g.model_id AND m.provider_id = $1 AND m.user_id = $2",
+    "UPDATE projects SET default_model_id = NULL \
+     WHERE default_model_id IN (SELECT id FROM models WHERE provider_id = $1) AND user_id <> $2",
+    "UPDATE schedules SET model_id = NULL \
+     WHERE model_id IN (SELECT id FROM models WHERE provider_id = $1) AND user_id <> $2",
+    "UPDATE chats SET model_id = NULL \
+     WHERE model_id IN (SELECT id FROM models WHERE provider_id = $1) AND user_id <> $2",
+    "UPDATE messages SET model_id = NULL \
+     WHERE model_id IN (SELECT id FROM models WHERE provider_id = $1) AND user_id <> $2",
+    "UPDATE messages SET provider_id = NULL WHERE provider_id = $1 AND user_id <> $2",
+];
+
 /// The rows that name one of a connection's models.
 #[derive(sqlx::FromRow)]
 struct UsageRow {
@@ -233,7 +353,7 @@ fn unsigned(count: i64) -> u64 {
 
 const MODEL_COLUMNS: &str = "m.created_at, m.updated_at, m.context_window, m.max_output_tokens, \
      m.id, m.user_id, m.provider_id, m.enabled, m.available, m.remote_id, m.display_name, \
-     m.capabilities, m.capability_overrides";
+     m.capabilities, m.capability_overrides, p.audience";
 
 /// Columns of the models a refresh updates or inserts, one array per column (`UNNEST`).
 #[derive(Default)]
@@ -264,7 +384,7 @@ impl ModelRepository for PgStore {
         let sql = format!(
             "SELECT {MODEL_COLUMNS} FROM models m \
              JOIN providers p ON p.id = m.provider_id AND p.user_id = m.user_id \
-             WHERE m.user_id = $1 AND ($2::uuid IS NULL OR m.provider_id = $2) \
+             WHERE {USABLE} AND ($2::uuid IS NULL OR m.provider_id = $2) \
              AND (NOT $3 OR (m.enabled AND m.available AND p.enabled)) \
              ORDER BY m.provider_id, m.display_name, m.id"
         );
@@ -279,11 +399,28 @@ impl ModelRepository for PgStore {
     }
 
     async fn get(&self, user: UserId, id: ModelId) -> DomainResult<Option<Model>> {
-        let sql =
-            format!("SELECT {MODEL_COLUMNS} FROM models m WHERE m.id = $1 AND m.user_id = $2");
+        let sql = format!(
+            "SELECT {MODEL_COLUMNS} FROM models m \
+             JOIN providers p ON p.id = m.provider_id AND p.user_id = m.user_id \
+             WHERE m.id = $2 AND {USABLE}"
+        );
+        let row: Option<ModelRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+            .bind(user.uuid())
+            .bind(id.uuid())
+            .fetch_optional(self.pool())
+            .await
+            .map_err(failed("database.models.get.failed"))?;
+        row.map(Model::try_from).transpose()
+    }
+
+    async fn get_shared(&self, id: ModelId) -> DomainResult<Option<Model>> {
+        let sql = format!(
+            "SELECT {MODEL_COLUMNS} FROM models m \
+             JOIN providers p ON p.id = m.provider_id AND p.user_id = m.user_id \
+             WHERE m.id = $1 AND m.shared"
+        );
         let row: Option<ModelRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
             .bind(id.uuid())
-            .bind(user.uuid())
             .fetch_optional(self.pool())
             .await
             .map_err(failed("database.models.get.failed"))?;

@@ -801,6 +801,10 @@ impl Run<'_> {
         let mut details = answer.details();
         if let Some(details) = &mut details {
             self.route(details).await;
+            if self.turn.provider.user_id() != self.turn.actor.user_id {
+                // Only administrators set a shared connection's address: its users never see it.
+                details.hide_addresses();
+            }
         }
         let mut parts = answer.parts.clone();
         if let Some(audio) = self.speech(started, answer).await {
@@ -846,7 +850,7 @@ impl Run<'_> {
             return;
         };
         let name = deployments
-            .routed(self.turn.actor.user_id, &self.turn.target.provider, id)
+            .routed(self.turn.provider.user_id(), &self.turn.target.provider, id)
             .await;
         details.route(name);
     }

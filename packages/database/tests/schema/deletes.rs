@@ -54,8 +54,10 @@ async fn deleting_an_account_removes_every_row_of_the_user(pool: DbPool) {
     fixtures::migrated(&pool).await;
     let first = fixtures::user(&pool).await;
     let second = fixtures::user(&pool).await;
-    Graph::insert(&pool, first).await;
-    Graph::insert(&pool, second).await;
+    let a = Graph::insert(&pool, first).await;
+    let b = Graph::insert(&pool, second).await;
+    // The second user shares with the first, so the first has grants and own credentials too.
+    fixtures::share(&pool, &b, &a).await;
     let kept = rows(&pool, second).await;
     assert!(
         rows(&pool, first).await.iter().all(|(_, count)| *count > 0),
@@ -284,5 +286,149 @@ async fn deleting_a_file_removes_its_bytes(pool: DbPool) {
     assert_eq!(
         fixtures::count(&pool, "file_contents", "file_id = $1", g.chat_file).await,
         1
+    );
+}
+
+#[sqlx::test(migrations = false)]
+#[ignore = "runs in the Postgres step of make check"]
+async fn deleting_shared_items_clears_every_users_references(pool: DbPool) {
+    fixtures::migrated(&pool).await;
+    let first = fixtures::user(&pool).await;
+    let second = fixtures::user(&pool).await;
+    let a = Graph::insert(&pool, first).await;
+    let b = Graph::insert(&pool, second).await;
+    fixtures::share(&pool, &a, &b).await;
+
+    delete(&pool, "models", a.model).await;
+    assert_eq!(
+        reference(&pool, "chats", "model_id", b.standalone).await,
+        None
+    );
+    assert_eq!(
+        reference(&pool, "chats", "model_owner_id", b.standalone).await,
+        None,
+        "the owner key goes with the reference"
+    );
+    assert_eq!(
+        reference(&pool, "projects", "default_model_id", b.project).await,
+        None
+    );
+    assert_eq!(
+        reference(&pool, "schedules", "model_id", b.schedule).await,
+        None
+    );
+    assert_eq!(
+        reference(&pool, "messages", "model_id", b.reply).await,
+        None
+    );
+    assert_eq!(
+        fixtures::count(&pool, "model_grants", "user_id = $1", second).await,
+        0,
+        "the grant goes with the model"
+    );
+
+    delete(&pool, "providers", a.provider).await;
+    assert_eq!(
+        reference(&pool, "messages", "provider_id", b.reply).await,
+        None
+    );
+    assert!(exists(&pool, "messages", b.reply).await);
+
+    delete(&pool, "tool_servers", a.tool_server).await;
+    for table in [
+        "tool_server_grants",
+        "tool_server_credentials",
+        "chat_tool_servers",
+        "chat_tool_approvals",
+        "oauth_flows",
+        "project_tool_servers",
+    ] {
+        let filter = format!("user_id = $1 AND tool_server_id = '{}'", a.tool_server);
+        assert_eq!(
+            fixtures::count(&pool, table, &filter, second).await,
+            0,
+            "{table}"
+        );
+    }
+    assert!(exists(&pool, "chats", b.chat).await);
+    assert!(exists(&pool, "projects", b.project).await);
+}
+
+#[sqlx::test(migrations = false)]
+#[ignore = "runs in the Postgres step of make check"]
+async fn deleting_the_owner_of_shared_items_deletes_them_and_keeps_other_users_rows(pool: DbPool) {
+    fixtures::migrated(&pool).await;
+    let first = fixtures::user(&pool).await;
+    let second = fixtures::user(&pool).await;
+    let a = Graph::insert(&pool, first).await;
+    let b = Graph::insert(&pool, second).await;
+    fixtures::share(&pool, &a, &b).await;
+
+    // Shared items belong to the administrator who owns them: deleting that account deletes
+    // them (docs/adr/005-copilot-architecture.md), and other users' rows lose them as after a
+    // delete.
+    sqlx::query("DELETE FROM auth.users WHERE id = $1")
+        .bind(first)
+        .execute(&pool)
+        .await
+        .expect("owner deleted without a blocking reference");
+    assert!(!exists(&pool, "providers", a.provider).await);
+    assert!(!exists(&pool, "tool_servers", a.tool_server).await);
+    assert_eq!(
+        reference(&pool, "chats", "model_id", b.standalone).await,
+        None
+    );
+    assert_eq!(
+        reference(&pool, "messages", "provider_id", b.reply).await,
+        None
+    );
+    for table in [
+        "model_grants",
+        "tool_server_grants",
+        "tool_server_credentials",
+    ] {
+        assert_eq!(
+            fixtures::count(&pool, table, "user_id = $1", second).await,
+            0,
+            "{table}"
+        );
+    }
+    assert!(exists(&pool, "chats", b.standalone).await);
+    assert!(exists(&pool, "providers", b.provider).await);
+}
+
+#[sqlx::test(migrations = false)]
+#[ignore = "runs in the Postgres step of make check"]
+async fn deleting_a_grantee_removes_their_grants_and_credentials_only(pool: DbPool) {
+    fixtures::migrated(&pool).await;
+    let first = fixtures::user(&pool).await;
+    let second = fixtures::user(&pool).await;
+    let a = Graph::insert(&pool, first).await;
+    let b = Graph::insert(&pool, second).await;
+    fixtures::share(&pool, &a, &b).await;
+
+    sqlx::query("DELETE FROM auth.users WHERE id = $1")
+        .bind(second)
+        .execute(&pool)
+        .await
+        .expect("grantee deleted");
+    for table in [
+        "model_grants",
+        "tool_server_grants",
+        "tool_server_credentials",
+    ] {
+        assert_eq!(
+            fixtures::count(&pool, table, "user_id = $1", second).await,
+            0,
+            "{table}"
+        );
+    }
+    assert!(exists(&pool, "providers", a.provider).await);
+    assert!(exists(&pool, "models", a.model).await);
+    assert!(exists(&pool, "tool_servers", a.tool_server).await);
+    assert_eq!(
+        reference(&pool, "chats", "model_id", a.chat).await,
+        Some(a.model),
+        "the owner's own rows keep the shared items"
     );
 }

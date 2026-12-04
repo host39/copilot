@@ -12,6 +12,7 @@ mod projects;
 mod providers;
 mod schedules;
 mod settings;
+mod sharing;
 mod tools;
 
 use std::sync::Arc;

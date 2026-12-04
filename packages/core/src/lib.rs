@@ -16,6 +16,10 @@ pub mod shared;
 pub mod testing;
 
 // Domains
+pub use crate::domains::access::{
+    Access, AccessService, Audience, CredentialMode, GrantRepository, Owners, ProviderAccess,
+    ServerAccess, UserGrants, admin_only,
+};
 pub use crate::domains::chat::{
     AnswerDetails, Approval, ApprovedTool, CallDecision, Chat, ChatCursor, ChatParts, ChatQuery,
     ChatRepositories, ChatRepository, ChatService, ChatSummary, ChatUpdate, ContextHash,

@@ -4,8 +4,9 @@ use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 use std::sync::Arc;
 
+use crate::domains::access::{Access, Owners, admin_only};
 use crate::domains::provider::capabilities::Capabilities;
-use crate::domains::provider::entities::{KeyState, Provider};
+use crate::domains::provider::entities::{KeyState, Model, Provider};
 use crate::domains::provider::headers::ProviderHeaders;
 use crate::domains::provider::ports::{
     DetectedModel, ModelQuery, ModelRepository, ProviderRepository, ProviderUsage, SyncReport,
@@ -14,7 +15,7 @@ use crate::domains::provider::values::{OpenAiApi, Preset, ProviderKind};
 use crate::domains::schedule::{MODEL_REMOVED, ScheduleRepository};
 use crate::ports::clock::Clock;
 use crate::ports::llm_gateway::{LlmGateway, ProviderTarget};
-use crate::ports::secret_cipher::SecretCipher;
+use crate::ports::secret_cipher::{SealContext, SecretCipher};
 use crate::shared::actor::Actor;
 use crate::shared::base_url::BaseUrl;
 use crate::shared::constants::{
@@ -116,6 +117,8 @@ impl fmt::Debug for KeyChange {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ProviderDetails {
     pub provider: Provider,
+    /// The caller's access: `Owner` or `Admin` (viewers never get the settings).
+    pub access: Access,
     pub usage: ProviderUsage,
     pub key: KeyState,
     /// Whether the custom headers are stored and still open.
@@ -140,6 +143,7 @@ pub struct ProviderService {
     cipher: Arc<dyn SecretCipher>,
     clock: Arc<dyn Clock>,
     network: PrivateNetwork,
+    owners: Owners,
 }
 
 impl ProviderService {
@@ -161,17 +165,76 @@ impl ProviderService {
             cipher,
             clock,
             network,
+            owners: Owners::default(),
         }
     }
 
+    /// Lets administrators take over shared connections whose owner is no longer an active
+    /// administrator, and granted users see shared connections only while their owner is one.
+    #[must_use]
+    pub fn with_owners(mut self, owners: Owners) -> Self {
+        self.owners = owners;
+        self
+    }
+
+    /// The connections whose settings the caller manages, oldest first: their own, and for an
+    /// administrator every shared one.
     pub async fn list(&self, actor: &Actor) -> DomainResult<Vec<Provider>> {
-        self.providers.list(actor.user_id).await
+        let mut providers: Vec<Provider> = self
+            .providers
+            .list(actor.user_id)
+            .await?
+            .into_iter()
+            .filter(|provider| provider.user_id() == actor.user_id)
+            .collect();
+        if actor.is_admin {
+            let shared = self.providers.shared().await?;
+            providers.extend(
+                shared
+                    .into_iter()
+                    .filter(|provider| provider.user_id() != actor.user_id),
+            );
+            providers.sort_by_key(|provider| (provider.created_at(), provider.id()));
+        }
+        Ok(providers)
+    }
+
+    /// Other users' connections shared with the caller, oldest first, each with the enabled and
+    /// available models granted to them. A connection that is off, whose owner is no longer an
+    /// active administrator, or with no such model is left out.
+    pub async fn shared_with(&self, actor: &Actor) -> DomainResult<Vec<(Provider, Vec<Model>)>> {
+        let providers = self.providers.list(actor.user_id).await?;
+        let mut shared = Vec::new();
+        for provider in providers {
+            if provider.user_id() == actor.user_id || !provider.enabled() {
+                continue;
+            }
+            if self
+                .owners
+                .rights(actor, provider.user_id())
+                .await?
+                .is_none()
+            {
+                continue;
+            }
+            let models: Vec<Model> = self
+                .models
+                .list(actor.user_id, ModelQuery::provider(provider.id()))
+                .await?
+                .into_iter()
+                .filter(Model::is_usable)
+                .collect();
+            if !models.is_empty() {
+                shared.push((provider, models));
+            }
+        }
+        Ok(shared)
     }
 
     /// The connection, its usage counts, and whether its key still opens.
     pub async fn get(&self, actor: &Actor, id: ProviderId) -> DomainResult<ProviderDetails> {
-        let provider = self.load(actor, id).await?;
-        let usage = self.providers.usage(actor.user_id, id).await?;
+        let (provider, access) = self.managed(actor, id).await?;
+        let usage = self.providers.usage(provider.user_id(), id).await?;
         let key = KeyState::check(
             &*self.cipher,
             provider.api_key_sealed(),
@@ -184,6 +247,7 @@ impl ProviderService {
         )?;
         Ok(ProviderDetails {
             provider,
+            access,
             usage,
             key,
             headers,
@@ -265,7 +329,8 @@ impl ProviderService {
         id: ProviderId,
         changes: ProviderUpdate,
     ) -> DomainResult<Provider> {
-        let mut provider = self.load(actor, id).await?;
+        let provider = self.load(actor, id).await?;
+        let mut provider = self.take_over(actor, provider).await?;
         if let Some(name) = &changes.name {
             provider = provider.with_name(name)?;
         }
@@ -318,17 +383,14 @@ impl ProviderService {
     /// first ("Model removed"); chats, projects, and schedules that used one keep existing with
     /// no model (`ProviderDetails::usage` counts them first).
     pub async fn delete(&self, actor: &Actor, id: ProviderId) -> DomainResult<()> {
-        self.load(actor, id).await?;
-        let models = self
-            .models
-            .list(actor.user_id, ModelQuery::provider(id))
-            .await?;
+        let owner = self.load(actor, id).await?.user_id();
+        let models = self.models.list(owner, ModelQuery::provider(id)).await?;
         for model in &models {
             self.schedules
-                .disable_for_model(actor.user_id, model.id(), MODEL_REMOVED)
+                .disable_for_model(owner, model.id(), MODEL_REMOVED)
                 .await?;
         }
-        if self.providers.delete(actor.user_id, id).await? {
+        if self.providers.delete(owner, id).await? {
             Ok(())
         } else {
             Err(not_found(id))
@@ -391,7 +453,7 @@ impl ProviderService {
         let auto_enable = detected.len() <= MODEL_AUTO_ENABLE_MAX;
         self.models
             .sync(
-                actor.user_id,
+                provider.user_id(),
                 id,
                 detected,
                 auto_enable,
@@ -420,11 +482,64 @@ impl ProviderService {
         Ok((provider.with_api(api)?, answer.is_some()))
     }
 
+    /// A connection whose settings the caller manages: their own, or any shared one for an
+    /// administrator. A shared connection granted to a plain user is `FORBIDDEN`; anything else
+    /// is `NOT_FOUND`.
     async fn load(&self, actor: &Actor, id: ProviderId) -> DomainResult<Provider> {
-        self.providers
-            .get(actor.user_id, id)
-            .await?
-            .ok_or_else(|| not_found(id))
+        Ok(self.managed(actor, id).await?.0)
+    }
+
+    /// [`ProviderService::load`] with the caller's access.
+    async fn managed(&self, actor: &Actor, id: ProviderId) -> DomainResult<(Provider, Access)> {
+        let found = match self.providers.get(actor.user_id, id).await? {
+            Some(provider) => Some(provider),
+            None if actor.is_admin => self.providers.get_shared(id).await?,
+            None => None,
+        };
+        let provider = found.ok_or_else(|| not_found(id))?;
+        match Access::of(actor, provider.user_id(), provider.audience()) {
+            // Only administrators manage shared items, a demoted owner's own included.
+            Some(_) if provider.shared() && !actor.is_admin => Err(admin_only(SHARED)),
+            Some(access) if access.manages() => Ok((provider, access)),
+            Some(_) => Err(admin_only(SHARED)),
+            None => Err(not_found(id)),
+        }
+    }
+
+    /// A shared connection whose owner is no longer an active administrator passes to the
+    /// administrator who saves it, with its key and headers sealed again for them.
+    async fn take_over(&self, actor: &Actor, provider: Provider) -> DomainResult<Provider> {
+        let previous = provider.user_id();
+        if previous == actor.user_id
+            || !provider.shared()
+            || !actor.is_admin
+            || self.owners.admin(previous).await?
+        {
+            return Ok(provider);
+        }
+        let reseal = |sealed: Option<&[u8]>, from: SealContext| -> DomainResult<Option<Vec<u8>>> {
+            sealed
+                .map(|sealed| {
+                    let secret = self.cipher.open(sealed, &from)?;
+                    let to = SealContext {
+                        user_id: actor.user_id,
+                        ..from
+                    };
+                    self.cipher.seal(secret.expose(), &to)
+                })
+                .transpose()
+        };
+        let key = reseal(provider.api_key_sealed(), provider.key_context())?;
+        let headers = reseal(provider.headers_sealed(), provider.headers_context())?;
+        let taken = provider.with_owner(actor.user_id, key, headers);
+        if !self.providers.take(&taken, previous).await? {
+            return Err(DomainError::business_rule(
+                "The connection changed meanwhile. Open it again.",
+                "PROVIDER_CHANGED",
+            ));
+        }
+        tracing::info!(provider_id = %taken.id(), from = %previous, to = %actor.user_id, "core.providers.shared.taken-over");
+        Ok(taken)
     }
 
     fn base_url(&self, actor: &Actor, text: &str) -> DomainResult<BaseUrl> {
@@ -460,6 +575,9 @@ impl ProviderService {
 fn detects(provider: &Provider) -> bool {
     provider.kind() == ProviderKind::OpenAi && provider.preset() == Preset::Custom
 }
+
+/// What only administrators change.
+const SHARED: &str = "a shared connection";
 
 /// The code of a model list Copilot does not accept.
 const BAD_LIST: &str = "PROVIDER_BAD_RESPONSE";

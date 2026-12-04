@@ -13,6 +13,7 @@
 
 mod chats;
 mod files;
+mod grants;
 mod projects;
 mod providers;
 mod schedules;

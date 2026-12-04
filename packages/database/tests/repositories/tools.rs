@@ -179,6 +179,10 @@ async fn updates_write_settings_and_listings_write_the_cache(pool: DbPool) {
         protocol_version: None,
         cache: None,
         review_required: false,
+        audience: None,
+        credentials: copilot_core::CredentialMode::default(),
+        viewer: None,
+        own_headers: None,
         created_at: at(0),
         updated_at: at(11),
     });

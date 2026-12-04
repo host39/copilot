@@ -189,6 +189,18 @@ impl ChatService {
         if let Some(paused) = model_pause(&model, &provider) {
             return Ok(paused);
         }
+        if self
+            .owners
+            .rights(&actor, provider.user_id())
+            .await?
+            .is_none()
+        {
+            return Ok(ScheduledTurn::Paused {
+                reason: MODEL_TURNED_OFF,
+                message: "This schedule's shared model is not available now. Choose another \
+                          model, then turn the schedule on again.",
+            });
+        }
         // The run's chat is new, so its answers send the connection's tags.
         let (capabilities, target) = self.target(&actor, &model, &provider, None)?;
         let files = self.project_files(&actor, project.as_ref()).await?;
@@ -566,6 +578,7 @@ impl ChatService {
         }
         // One after the other: `file_index` alone may use all 4 reads.
         let servers = self.stores.servers.list(actor.user_id).await?;
+        let servers = self.tools.usable(actor, servers).await?;
         let files = self.file_index(actor, &loaded.files, named).await?;
         let context = match snapshot {
             Some(snapshot) => snapshot,
@@ -742,6 +755,17 @@ impl ChatService {
                 MODEL_UNAVAILABLE,
             ));
         }
+        if self
+            .owners
+            .rights(actor, provider.user_id())
+            .await?
+            .is_none()
+        {
+            return Err(DomainError::business_rule(
+                "This shared model is not available now. Choose another model.",
+                MODEL_UNAVAILABLE,
+            ));
+        }
         Ok(provider)
     }
 
@@ -755,10 +779,17 @@ impl ChatService {
         provider: &Provider,
         chat: Option<&Chat>,
     ) -> DomainResult<(Capabilities, ModelTarget)> {
+        // Another user's shared connection runs on its owner's rights, an administrator's
+        // (checked in `provider`), whatever the caller's.
+        let rights = if provider.user_id() == actor.user_id {
+            *actor
+        } else {
+            Actor::admin(provider.user_id())
+        };
         let target = ModelTarget {
             tags: Tags::effective(chat.and_then(Chat::tags), provider.tags()),
             ..model.target(
-                provider.open(&*self.cipher, self.network.scope(actor))?,
+                provider.open(&*self.cipher, self.network.scope(&rights))?,
                 provider.dialect(),
             )
         };

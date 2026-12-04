@@ -4,6 +4,7 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
+use crate::domains::access::{Audience, CredentialMode};
 use crate::domains::tool::auth::{SignIn, SignInFlow};
 use crate::domains::tool::entities::{Location, ToolServer};
 use crate::ports::tool_host::ToolListing;
@@ -11,18 +12,56 @@ use crate::shared::base_url::BaseUrl;
 use crate::shared::errors::DomainResult;
 use crate::shared::ids::{ToolServerId, UserId};
 
+/// Tool servers. `list` and `get` return what a user may use: their own servers and the shared
+/// ones granted to them (or shared with everyone), each shared one read for that user
+/// (`ToolServer::viewer`) with the user's own sign-in and credentials. Writes that name a user
+/// write that user's view: a shared server's own settings through its owner, a sign-in or own
+/// headers as the user's own.
 #[async_trait]
 pub trait ToolServerRepository: Send + Sync {
-    /// The user's servers, oldest first.
+    /// The user's servers and the shared ones they may use, oldest first.
     async fn list(&self, user: UserId) -> DomainResult<Vec<ToolServer>>;
+    /// One of [`ToolServerRepository::list`].
     async fn get(&self, user: UserId, id: ToolServerId) -> DomainResult<Option<ToolServer>>;
+    /// Every shared server, oldest first, read for `viewer` (administrators manage them all).
+    async fn shared(&self, viewer: UserId) -> DomainResult<Vec<ToolServer>>;
+    /// A shared server, whoever may use it, read for `viewer`.
+    async fn get_shared(
+        &self,
+        viewer: UserId,
+        id: ToolServerId,
+    ) -> DomainResult<Option<ToolServer>>;
+    /// Writes a shared server that `previous` owned with its new owner and secrets
+    /// (`ToolServer::with_owner`); every reference follows. `false`, with nothing stored, when
+    /// it is no longer shared or `previous`'s.
+    async fn take(&self, server: &ToolServer, previous: UserId) -> DomainResult<bool>;
+    /// Shares the server with `audience` and `credentials`, or stops sharing it (`None`). Shared,
+    /// it keeps no sign-in of its own, nor its own headers with `PerUser` credentials. Unshared,
+    /// its grants and every user's own credentials and sign-ins are deleted, and it leaves every
+    /// other user's projects, chats, and approvals, in one transaction.
+    async fn share(
+        &self,
+        id: ToolServerId,
+        audience: Option<Audience>,
+        credentials: CredentialMode,
+    ) -> DomainResult<()>;
+    /// Stores or clears `user`'s own bearer token and headers of a shared server. `false`, with
+    /// nothing stored, when `user` may not use such a server.
+    async fn save_headers(
+        &self,
+        user: UserId,
+        id: ToolServerId,
+        sealed: Option<&[u8]>,
+    ) -> DomainResult<bool>;
     /// `UNIQUE (user_id, slug)`: the service picks a free slug first.
     async fn insert(&self, server: &ToolServer) -> DomainResult<()>;
-    /// Writes the user's settings: name, URL or stdio program (the transport never changes),
+    /// Writes the owner's settings: name, URL or stdio program (the transport never changes),
     /// credentials (headers, auth mode, the OAuth client), approval, tool modes, enabled,
     /// protocol version, and the review flag. The slug never changes. It never stores a sign-in ([`ToolServerRepository::save_sign_in`] does): it
     /// clears the stored one when the new auth mode is not `oauth` or the URL changes, and keeps
     /// it otherwise, so a settings save never undoes a sign-in or a refresh that ran meanwhile.
+    /// On a shared server the same changes clear every user's own sign-in, and a new URL or a
+    /// mode other than `headers` clears every user's own headers too.
     async fn update(&self, server: &ToolServer) -> DomainResult<()>;
     /// Cascades to the `project_tool_servers` and `chat_tool_servers` rows. `false` when the
     /// user has no such server.
@@ -43,7 +82,8 @@ pub trait ToolServerRepository: Send + Sync {
     ) -> DomainResult<bool>;
     /// Stores `sign_in`, or clears it with `None`, when the server still has `url` and the auth
     /// mode `oauth`, and, with `previous`, still holds exactly that sealed sign-in (so two
-    /// refreshes never both write). `false`, with nothing stored, otherwise.
+    /// refreshes never both write). `false`, with nothing stored, otherwise. On a shared server
+    /// the sign-in is `user`'s own.
     async fn save_sign_in(
         &self,
         user: UserId,
