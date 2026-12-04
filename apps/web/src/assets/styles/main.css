@@ -108,7 +108,7 @@ body {
 
   /* A choice card whose label and hint stack (the pickers of Settings). */
   .choice-option {
-    @apply choice-card flex-col gap-0.5;
+    @apply flex-col gap-0.5;
   }
 
   /* One line of a row that gives the rest of the row its room and cuts long names short. */
