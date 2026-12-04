@@ -19,6 +19,7 @@ import { TOOLS_OFF_NOTE, toolsWarning } from "@web/components/Chat/tools";
 import { FormAlert } from "@web/components/Form/FormAlert";
 import { ModelPicker } from "@web/components/ModelPicker/ModelPicker";
 import { fitLevel, startModel } from "@web/components/ModelPicker/models";
+import { useSharedToolServers } from "@web/hooks/useSharedToolServers";
 import type { ChatState } from "@web/routes/chat/page";
 import { toolsOn } from "@web/routes/chat/settings";
 import type { Attached } from "@web/routes/chat/turn";
@@ -128,6 +129,7 @@ export function StartChat({ project, preferred, placeholder, extra, draft }: Sta
     queryKey: keys.toolServers,
     queryFn: ({ signal }) => fetchToolServers(signal),
   });
+  const shared = useSharedToolServers();
   const choices = draftKey({ projectId: project?.id ?? null });
   const [kept] = useState(() => readStart(choices));
   const [choice, setChoice] = useState(kept?.choice);
@@ -254,6 +256,7 @@ export function StartChat({ project, preferred, placeholder, extra, draft }: Sta
         tools={
           <ToolsMenu
             servers={servers.data}
+            shared={shared.data}
             project={project}
             choice={tools}
             onChange={setTools}

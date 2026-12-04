@@ -2,11 +2,13 @@ import type { ProviderResponse } from "@copilot/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { keys } from "@web/api/routes/keys";
 import { fetchProviders } from "@web/api/routes/providers";
+import { isAdmin, useUser } from "@web/auth/session";
 import { Badge } from "@web/components/Badge/Badge";
 import { QueryState } from "@web/components/Settings/QueryState";
 import { SettingsPage } from "@web/components/Settings/SettingsPage";
 import path, { link } from "@web/routes/path";
 import { presetLabel } from "@web/routes/settings/providers/presets";
+import { SharedProviders } from "@web/routes/settings/providers/shared";
 import { LuChevronRight, LuPlug, LuPlus } from "react-icons/lu";
 import { Link } from "react-router-dom";
 
@@ -23,6 +25,7 @@ function Row({ provider }: { provider: ProviderResponse }) {
         <div className="min-w-0 flex-1">
           <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
             <span className="break-words">{provider.name}</span>
+            {provider.shared ? <Badge tone="accent">Shared</Badge> : null}
             {provider.enabled ? null : <Badge>Off</Badge>}
             {provider.key === "unreadable" ? <Badge tone="danger">Key unreadable</Badge> : null}
             {provider.headers === "unreadable" ? (
@@ -41,6 +44,7 @@ function Row({ provider }: { provider: ProviderResponse }) {
 
 /** Settings, Providers: the caller's connections to model providers. */
 export default function ProvidersPage() {
+  const admin = isAdmin(useUser());
   const providers = useQuery({
     queryKey: keys.providers,
     queryFn: ({ signal }) => fetchProviders(signal),
@@ -75,6 +79,7 @@ export default function ProvidersPage() {
           </ul>
         )}
       </QueryState>
+      {admin ? null : <SharedProviders />}
     </SettingsPage>
   );
 }

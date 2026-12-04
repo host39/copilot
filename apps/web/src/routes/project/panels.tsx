@@ -22,9 +22,11 @@ import { Select } from "@web/components/Form/Select";
 import { TextArea } from "@web/components/Form/TextArea";
 import { groupModels, levelLabel, reasoningLevels } from "@web/components/ModelPicker/models";
 import { AssistantBadge, ScheduleState } from "@web/components/Schedule/controls";
+import { useSharedToolServers } from "@web/hooks/useSharedToolServers";
 import path, { link } from "@web/routes/path";
 import { instructionsBody, modelBody, toolsBody } from "@web/routes/project/forms";
 import { newScheduleLink } from "@web/routes/schedule/draft";
+import { needsSetup } from "@web/routes/settings/tool-server/sign-in";
 import { useState } from "react";
 import { LuPlus } from "react-icons/lu";
 import { Link } from "react-router-dom";
@@ -172,6 +174,7 @@ export function ToolsPanel({ project }: { project: ProjectResponse }) {
     queryKey: keys.toolServers,
     queryFn: ({ signal }) => fetchToolServers(signal),
   });
+  const shared = useSharedToolServers();
   const save = useSave(project);
   const [chosen, setChosen] = useState<string[]>(project.toolServerIds);
   const [builtin, setBuiltin] = useState<BuiltinTool[]>(project.builtinTools);
@@ -189,7 +192,7 @@ export function ToolsPanel({ project }: { project: ProjectResponse }) {
     >
       <fieldset className="space-y-2">
         <legend className="field-label mb-2">Tool servers</legend>
-        {servers.isSuccess && servers.data.length === 0 ? (
+        {servers.isSuccess && servers.data.length === 0 && (shared.data ?? []).length === 0 ? (
           <p className="text-sm text-muted">
             No tool servers yet.{" "}
             <Link to={path.toolServerNew} className="text-link">
@@ -205,8 +208,22 @@ export function ToolsPanel({ project }: { project: ProjectResponse }) {
               onChange={(event) => setChosen(toggle(chosen, server.id, event.target.checked))}
             />
             <span className="min-w-0 flex-1 truncate">{server.name}</span>
+            {server.shared ? <Badge tone="accent">Shared</Badge> : null}
             {server.enabled ? null : <Badge>Off</Badge>}
             {server.reviewRequired ? <Badge tone="warn">Review</Badge> : null}
+          </label>
+        ))}
+        {(shared.data ?? []).map((server) => (
+          <label key={server.id} className="choice-card items-center gap-3">
+            <input
+              type="checkbox"
+              checked={chosen.includes(server.id)}
+              onChange={(event) => setChosen(toggle(chosen, server.id, event.target.checked))}
+            />
+            <span className="min-w-0 flex-1 truncate">{server.name}</span>
+            <Badge tone="accent">Shared</Badge>
+            {server.enabled ? null : <Badge>Off</Badge>}
+            {needsSetup(server) ? <Badge tone="warn">Needs your credentials</Badge> : null}
           </label>
         ))}
         <FormAlert>{servers.isError ? describeError(servers.error).message : null}</FormAlert>

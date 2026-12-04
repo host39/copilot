@@ -5,17 +5,30 @@ import type { Capability, ModelResponse, ReasoningLevel } from "@copilot/contrac
 import { shortTokens } from "@web/routes/settings/provider/models";
 import { readItem, writeItem } from "@web/storage";
 
-export type ModelGroup = { providerId: string; provider: string; models: ModelResponse[] };
+export type ModelGroup = {
+  providerId: string;
+  provider: string;
+  models: ModelResponse[];
+  /** The one group of models other users' connections share with the caller. */
+  shared?: true;
+};
+
+/** The name of the group of shared models. */
+export const SHARED_GROUP = "Shared";
 
 /** Whether a chat can use `model` now: turned on, and still listed by its provider. */
 export function usable(model: ModelResponse): boolean {
   return model.enabled && model.available;
 }
 
-/** Usable models grouped by connection, in the order the server sent them (by name). */
+/**
+ * Usable models grouped by connection, in the order the server sent them (by name). Models of
+ * connections shared with the caller come last, together in one "Shared" group.
+ */
 export function groupModels(models: ModelResponse[]): ModelGroup[] {
   const groups = new Map<string, ModelGroup>();
-  for (const model of models.filter(usable)) {
+  const usableModels = models.filter(usable);
+  for (const model of usableModels.filter((item) => !item.shared)) {
     const group = groups.get(model.providerId) ?? {
       providerId: model.providerId,
       provider: model.providerName,
@@ -24,7 +37,12 @@ export function groupModels(models: ModelResponse[]): ModelGroup[] {
     group.models.push(model);
     groups.set(model.providerId, group);
   }
-  return [...groups.values()];
+  const shared = usableModels.filter((model) => model.shared);
+  const last: ModelGroup[] =
+    shared.length > 0
+      ? [{ providerId: "shared", provider: SHARED_GROUP, models: shared, shared: true }]
+      : [];
+  return [...groups.values(), ...last];
 }
 
 /** The capability flags the picker shows, in display order, with short labels. */

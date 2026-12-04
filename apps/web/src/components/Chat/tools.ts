@@ -6,9 +6,11 @@ import type {
   BuiltinTool,
   Capabilities,
   ProjectResponse,
+  SharedToolServerResponse,
   ToolOverride,
   ToolServerResponse,
 } from "@copilot/contracts";
+import { needsSetup } from "@web/routes/settings/tool-server/sign-in";
 
 /** A tool server row of the menu. */
 export type ServerRow = {
@@ -19,6 +21,10 @@ export type ServerRow = {
   fromProject: boolean;
   /** Its tool list changed: every call asks until it is reviewed in Settings. */
   review: boolean;
+  /** Another user's server shared with the caller. */
+  shared?: true;
+  /** A shared server that needs the caller's own credentials or sign-in first. */
+  setup?: true;
 };
 
 type ProjectTools = Pick<ProjectResponse, "toolServerIds" | "builtinTools">;
@@ -30,19 +36,34 @@ type ProjectTools = Pick<ProjectResponse, "toolServerIds" | "builtinTools">;
 export function serverRows(
   servers: ToolServerResponse[] | undefined,
   project: ProjectTools | null | undefined,
-  overrides: ToolOverride[]
+  overrides: ToolOverride[],
+  shared: SharedToolServerResponse[] = []
 ): ServerRow[] {
   const fromProject = new Set(project?.toolServerIds ?? []);
   const chosen = new Map(overrides.map((item) => [item.serverId, item.enabled]));
-  return (servers ?? [])
+  const base = (item: { id: string; name: string }) => ({
+    id: item.id,
+    name: item.name,
+    on: chosen.get(item.id) ?? fromProject.has(item.id),
+    fromProject: fromProject.has(item.id),
+  });
+  const own = (servers ?? [])
     .filter((server) => server.enabled)
     .map((server) => ({
-      id: server.id,
-      name: server.name,
-      on: chosen.get(server.id) ?? fromProject.has(server.id),
-      fromProject: fromProject.has(server.id),
+      ...base(server),
       review: server.reviewRequired,
+      ...(server.shared ? { shared: true as const } : {}),
     }));
+  // What a regular user is given has no tool list review of its own: the administrator's counts.
+  const given = shared
+    .filter((server) => server.enabled)
+    .map((server) => ({
+      ...base(server),
+      review: false,
+      shared: true as const,
+      ...(needsSetup(server) ? { setup: true as const } : {}),
+    }));
+  return [...own, ...given];
 }
 
 /**

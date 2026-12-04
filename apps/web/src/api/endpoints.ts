@@ -20,6 +20,7 @@ const API = {
   providerRefresh: (providerId: string) => `/providers/${id(providerId)}/refresh`,
   providerDetectApi: (providerId: string) => `/providers/${id(providerId)}/detect-api`,
   providerModels: (providerId: string) => `/providers/${id(providerId)}/models`,
+  providerAccess: (providerId: string) => `/providers/${id(providerId)}/access`,
 
   models: "/models",
   model: (modelId: string) => `/models/${id(modelId)}`,
@@ -55,6 +56,17 @@ const API = {
   toolServerSignIn: (serverId: string) => `/tool-servers/${id(serverId)}/oauth/start`,
   toolServerConfirm: (serverId: string) => `/tool-servers/${id(serverId)}/oauth/confirm`,
   toolServerSignOut: (serverId: string) => `/tool-servers/${id(serverId)}/oauth`,
+  toolServerAccess: (serverId: string) => `/tool-servers/${id(serverId)}/access`,
+
+  sharedProviders: "/shared/providers",
+  sharedToolServers: "/shared/tool-servers",
+  sharedToolServer: (serverId: string) => `/shared/tool-servers/${id(serverId)}`,
+  sharedCredentials: (serverId: string) => `/shared/tool-servers/${id(serverId)}/credentials`,
+  sharedSignIn: (serverId: string) => `/shared/tool-servers/${id(serverId)}/oauth/start`,
+  sharedConfirm: (serverId: string) => `/shared/tool-servers/${id(serverId)}/oauth/confirm`,
+  sharedSignOut: (serverId: string) => `/shared/tool-servers/${id(serverId)}/oauth`,
+
+  userAccess: (userId: string) => `/users/${id(userId)}/access`,
 
   schedules: "/schedules",
   schedule: (scheduleId: string) => `/schedules/${id(scheduleId)}`,

@@ -2,7 +2,7 @@
 // that finishes a sign-in that came back, and what the page a sign-in returns to
 // (`/oauth/done`) says.
 
-import type { SignInState, ToolServerResponse } from "@copilot/contracts";
+import type { SharedToolServerResponse, SignInState, ToolServerResponse } from "@copilot/contracts";
 import type { BadgeTone } from "@web/components/Badge/Badge";
 
 /** How often a native app checks whether the sign-in in the system browser finished. */
@@ -54,6 +54,26 @@ export function confirmationCode(hash: string): string | null {
  */
 export function signInMark(server: ToolServerResponse): string {
   return `${server.oauth?.state ?? "none"} ${server.oauth?.expiresAt ?? ""}`;
+}
+
+/** `signInMark` for a server shared with the caller: their own sign-in. */
+export function sharedMark(server: SharedToolServerResponse): string {
+  return `${server.signIn ?? "none"} ${server.signInExpiresAt ?? ""}`;
+}
+
+/**
+ * Whether a server shared with the caller still needs something from them before its tools work:
+ * their own token or headers, or their own sign-in.
+ */
+export function needsSetup(
+  server: Pick<SharedToolServerResponse, "authMode" | "credentials" | "ownCredentials" | "signIn">
+): boolean {
+  if (server.authMode === "oauth") return server.signIn !== "signed_in";
+  return (
+    server.authMode === "headers" &&
+    server.credentials === "per_user" &&
+    server.ownCredentials !== "set"
+  );
 }
 
 /** The badge of a sign-in state. */

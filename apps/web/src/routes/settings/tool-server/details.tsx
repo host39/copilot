@@ -7,9 +7,11 @@ import type {
   ToolServerResponse,
 } from "@copilot/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ApiError } from "@web/api/client";
 import { describeError } from "@web/api/errors";
 import { keys } from "@web/api/routes/keys";
 import {
+  confirmSignIn,
   deleteToolServer,
   fetchCapabilities,
   fetchToolServer,
@@ -19,6 +21,7 @@ import {
   testToolServer,
   updateToolServer,
 } from "@web/api/routes/tool-servers";
+import { isAdmin, useUser } from "@web/auth/session";
 import { Badge } from "@web/components/Badge/Badge";
 import Button from "@web/components/Button/Button";
 import { ConfirmDialog } from "@web/components/Dialog/ConfirmDialog";
@@ -35,24 +38,15 @@ import { ProgramPreview } from "@web/components/Settings/ProgramPreview";
 import { QueryState } from "@web/components/Settings/QueryState";
 import { Section } from "@web/components/Settings/Section";
 import { SettingsPage } from "@web/components/Settings/SettingsPage";
-import { isNative, serverUrl } from "@web/config";
 import { text } from "@web/forms";
 import { useSubmit } from "@web/hooks/useSubmit";
 import path from "@web/routes/path";
 import { ago } from "@web/routes/settings/format";
 import type { HeaderRow } from "@web/routes/settings/headers";
-import {
-  confirmOnce,
-  type LinkedState,
-  newLinkState,
-  PENDING_MS,
-  pendingUntil,
-  rememberSignIn,
-} from "@web/routes/settings/tool-server/app-link";
+import { ToolServerAccess } from "@web/routes/settings/tool-server/access";
 import {
   type AddedState,
   clientSchema,
-  confirmSchema,
   credentialsSchema,
   settingsSchema,
 } from "@web/routes/settings/tool-server/forms";
@@ -63,12 +57,9 @@ import {
   sortTools,
   testSummary,
 } from "@web/routes/settings/tool-server/modes";
-import {
-  openSignIn,
-  SIGN_IN_POLL_MS,
-  signInBadge,
-  signInMark,
-} from "@web/routes/settings/tool-server/sign-in";
+import { SharedToolServerDetails } from "@web/routes/settings/tool-server/shared";
+import { signInMark } from "@web/routes/settings/tool-server/sign-in";
+import { SignInPanel } from "@web/routes/settings/tool-server/sign-in-panel";
 import {
   envNamesAfter,
   location,
@@ -76,9 +67,9 @@ import {
   programErrors,
   programSchema,
 } from "@web/routes/settings/tool-server/stdio";
-import { useEffect, useState } from "react";
-import { LuLogIn, LuPlugZap } from "react-icons/lu";
-import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { useState } from "react";
+import { LuPlugZap } from "react-icons/lu";
+import { useLocation, useNavigate } from "react-router-dom";
 
 const BACK = { to: path.toolServers, label: "Tool servers" };
 
@@ -666,125 +657,13 @@ function SwitchMode({ server, to }: { server: ToolServerResponse; to: AuthMode }
   );
 }
 
-/** A sign-in started from this page: until when it may take, and how the server looked then. */
-type Wait = { until: number; mark: string };
-
 /**
- * An OAuth server's sign-in: its state, Sign in (the authorization page opens in the browser;
- * a native app then waits for the sign-in in the system browser, which hands the code back in a
- * `copilot://` link, and asks for the code that page shows meanwhile: whichever comes first
- * finishes it), Sign out, and an optional pre-registered client with the redirect URI to register
- * for it. Sign in stays available while a sign-in is pending, so a refused or abandoned one can
- * be started again at once.
- *
- * The code field shows while the app waits for a sign-in it stored (`pendingUntil`, 20 minutes,
- * across an ended app or a page left and opened again), while this page waits for one, and when
- * the URL asks for it (`?code`).
+ * An OAuth server's sign-in (`SignInPanel`) and, for a server of the caller's own, an optional
+ * pre-registered client with the redirect URI to register for it.
  */
 function SignIn({ server }: { server: ToolServerResponse }) {
   const store = useStore();
-  const [params] = useSearchParams();
-  const route = useLocation();
-  const navigate = useNavigate();
   const [notice, setNotice] = useState<string>();
-  const [problem, setProblem] = useState<string>();
-  const state = server.oauth?.state ?? "needs_sign_in";
-  const mark = signInMark(server);
-  // A sign-in this app stored, read again whenever it may have changed.
-  const [pending, setPending] = useState(() => pendingUntil(server.id, serverUrl()));
-  const recheck = () => setPending(pendingUntil(server.id, serverUrl()));
-  // A stored sign-in picks the wait up again: the page left, or the app ended, while it ran.
-  const [wait, setWait] = useState<Wait | undefined>(() =>
-    pending === undefined ? undefined : { until: pending, mark }
-  );
-  const waiting = wait !== undefined;
-  useQuery({
-    queryKey: keys.toolServer(server.id),
-    queryFn: ({ signal }) => fetchToolServer(server.id, signal),
-    enabled: waiting,
-    refetchInterval: waiting ? SIGN_IN_POLL_MS : false,
-  });
-  useEffect(() => {
-    if (wait === undefined) return;
-    // Finished elsewhere (a browser signed in to Copilot sends the code itself).
-    if (mark !== wait.mark) {
-      setWait(undefined);
-      if (state === "signed_in") setNotice("Signed in.");
-      return;
-    }
-    const timer = window.setTimeout(() => setWait(undefined), wait.until - Date.now());
-    return () => window.clearTimeout(timer);
-  }, [wait, mark, state]);
-  // The stored sign-in ends at its expiry; the field goes with it.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: recheck reads the same server
-  useEffect(() => {
-    if (pending === undefined) return;
-    const timer = window.setTimeout(recheck, pending - Date.now());
-    return () => window.clearTimeout(timer);
-  }, [pending]);
-  // A sign-in link the app received ended here (`useAppLinks`). The result is read once: the
-  // history entry drops it, so a reload or Back does not show it again.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: runs once per navigation
-  useEffect(() => {
-    const linked = route.state as LinkedState | null;
-    // The link used the stored sign-in up.
-    if (linked) recheck();
-    if (linked?.linked === "signed-in") {
-      setWait(undefined);
-      setProblem(undefined);
-      setNotice("Signed in.");
-    } else if (linked?.linked === "problem") {
-      setProblem(linked.message);
-    } else {
-      return;
-    }
-    navigate(`${route.pathname}${route.search}`, { replace: true });
-  }, [route.key]);
-  const start = useMutation({
-    mutationFn: async () => {
-      // The app's own value for this sign-in: the browser hands the code back with it.
-      const linkState = isNative() ? newLinkState() : undefined;
-      return { started: await startSignIn(server.id, linkState), linkState };
-    },
-    onMutate: () => {
-      setNotice(undefined);
-      setProblem(undefined);
-    },
-    onSuccess: ({ started, linkState }) => {
-      const origin = serverUrl();
-      if (linkState && origin !== undefined) {
-        rememberSignIn({ server: server.id, state: linkState, origin });
-        recheck();
-      }
-      if (isNative()) {
-        setWait({ until: Date.now() + PENDING_MS, mark });
-        setNotice(
-          "Finish signing in in your browser. When you are done there, Copilot opens again and finishes by itself; if it does not, enter the code the browser shows."
-        );
-      }
-      openSignIn(started.authorizationUrl);
-    },
-  });
-  const confirm = useSubmit(
-    confirmSchema,
-    ({ code }) => confirmOnce(server.id, code),
-    (saved) => {
-      store(saved);
-      setWait(undefined);
-      // `confirmOnce` forgot the stored sign-in.
-      recheck();
-      setProblem(undefined);
-      setNotice("Signed in.");
-    }
-  );
-  const out = useMutation({
-    mutationFn: () => signOut(server.id),
-    onMutate: () => setNotice(undefined),
-    onSuccess: (saved) => {
-      store(saved);
-      setNotice("Signed out.");
-    },
-  });
   const client = useSubmit(
     clientSchema,
     (oauthClient) => updateToolServer(server.id, { oauthClient }),
@@ -793,58 +672,23 @@ function SignIn({ server }: { server: ToolServerResponse }) {
       setNotice(saved.oauth?.clientId ? "Client saved." : "Client removed.");
     }
   );
-  const badge = signInBadge(state);
-  const failure = start.error ?? out.error;
   const redirectUri = server.oauth?.redirectUri;
 
   return (
-    <div className="space-y-4">
-      <p className="flex flex-wrap items-center gap-2 text-sm text-muted">
-        Requests carry the access token of your sign-in, renewed when it expires.
-        <Badge tone={badge.tone}>{badge.label}</Badge>
-      </p>
-      <FormAlert>{failure ? describeError(failure).message : null}</FormAlert>
-      <FormNotice>{notice}</FormNotice>
-      <div className="flex flex-wrap justify-end gap-2">
-        {state === "needs_sign_in" ? null : (
-          <Button variant="secondary" busy={out.isPending} onClick={() => out.mutate()}>
-            Sign Out
-          </Button>
-        )}
-        <Button busy={start.isPending} onClick={() => start.mutate()}>
-          {start.isPending ? null : <LuLogIn aria-hidden />}
-          {state === "signed_in" ? "Sign In Again" : "Sign In"}
-        </Button>
-      </div>
-      {waiting || pending !== undefined || params.has("code") ? (
-        <form
-          noValidate
-          className="space-y-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            setNotice(undefined);
-            setProblem(undefined);
-            const data = new FormData(event.currentTarget);
-            void confirm.submit({ code: text(data, "code") });
-          }}
-        >
-          <FormAlert>{confirm.alert ?? problem}</FormAlert>
-          <TextField
-            label="Code from the browser"
-            name="code"
-            autoComplete="one-time-code"
-            autoCapitalize="characters"
-            spellCheck={false}
-            hint="The sign-in page in your browser shows it when you are done there, like ABCD-EFGH."
-            error={confirm.errors.code}
-          />
-          <div className="flex justify-end">
-            <Button type="submit" busy={confirm.busy} disabled={confirm.wait > 0}>
-              Finish Sign-In
-            </Button>
-          </div>
-        </form>
-      ) : null}
+    <SignInPanel
+      id={server.id}
+      state={server.oauth?.state ?? "needs_sign_in"}
+      mark={signInMark(server)}
+      poll={{
+        queryKey: keys.toolServer(server.id),
+        queryFn: (signal) => fetchToolServer(server.id, signal),
+      }}
+      start={(linkState) => startSignIn(server.id, linkState)}
+      confirm={confirmSignIn}
+      signOut={() => signOut(server.id)}
+      store={store}
+      intro="Requests carry the access token of your sign-in, renewed when it expires."
+    >
       <form
         key={server.updatedAt}
         noValidate
@@ -860,6 +704,7 @@ function SignIn({ server }: { server: ToolServerResponse }) {
         }}
       >
         <FormAlert>{client.alert}</FormAlert>
+        <FormNotice>{notice}</FormNotice>
         <ClientFields
           error={client.errors.clientId}
           defaultId={server.oauth?.clientId ?? undefined}
@@ -877,7 +722,7 @@ function SignIn({ server }: { server: ToolServerResponse }) {
           </Button>
         </div>
       </form>
-    </div>
+    </SignInPanel>
   );
 }
 
@@ -956,11 +801,16 @@ function Remove({ server }: { server: ToolServerResponse }) {
  */
 export function ToolServerDetails({ id }: { id: string }) {
   const state = useLocation().state as AddedState | null;
+  const admin = isAdmin(useUser());
   const server = useQuery({
     queryKey: keys.toolServer(id),
     queryFn: ({ signal }) => fetchToolServer(id, signal),
   });
   const data = server.data;
+  // A server only shared with the caller: its own route answers `403`, so they see the shared one.
+  if (server.error instanceof ApiError && server.error.status === 403) {
+    return <SharedToolServerDetails id={id} />;
+  }
 
   return (
     <SettingsPage
@@ -979,6 +829,7 @@ export function ToolServerDetails({ id }: { id: string }) {
             ) : (
               <Authentication key={data.authMode} server={data} />
             )}
+            {admin ? <ToolServerAccess server={data} /> : null}
             <Remove server={data} />
           </>
         ) : null}

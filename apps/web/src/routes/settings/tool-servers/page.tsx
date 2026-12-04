@@ -2,11 +2,13 @@ import type { ToolServerResponse } from "@copilot/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { keys } from "@web/api/routes/keys";
 import { fetchToolServers } from "@web/api/routes/tool-servers";
+import { isAdmin, useUser } from "@web/auth/session";
 import { Badge } from "@web/components/Badge/Badge";
 import { QueryState } from "@web/components/Settings/QueryState";
 import { SettingsPage } from "@web/components/Settings/SettingsPage";
 import path, { link } from "@web/routes/path";
 import { plural } from "@web/routes/settings/format";
+import { SharedToolServers } from "@web/routes/settings/tool-server/shared";
 import { needsSignIn, signInBadge } from "@web/routes/settings/tool-server/sign-in";
 import { location } from "@web/routes/settings/tool-server/stdio";
 import { LuChevronRight, LuPlus, LuServer } from "react-icons/lu";
@@ -20,6 +22,7 @@ function Row({ server }: { server: ToolServerResponse }) {
         <div className="min-w-0 flex-1">
           <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
             <span className="break-words">{server.name}</span>
+            {server.shared ? <Badge tone="accent">Shared</Badge> : null}
             {server.enabled ? null : <Badge>Off</Badge>}
             {server.reviewRequired ? <Badge tone="warn">Review changes</Badge> : null}
             {needsSignIn(server) ? (
@@ -38,6 +41,7 @@ function Row({ server }: { server: ToolServerResponse }) {
 
 /** Settings, Tool servers: the caller's MCP servers. */
 export default function ToolServersPage() {
+  const admin = isAdmin(useUser());
   const servers = useQuery({
     queryKey: keys.toolServers,
     queryFn: ({ signal }) => fetchToolServers(signal),
@@ -73,6 +77,7 @@ export default function ToolServersPage() {
           </ul>
         )}
       </QueryState>
+      {admin ? null : <SharedToolServers />}
     </SettingsPage>
   );
 }

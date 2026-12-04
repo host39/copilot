@@ -3,7 +3,7 @@
 // native branch's ownership check.
 
 import { ApiError } from "@web/api/client";
-import { fetchToolServer } from "@web/api/routes/tool-servers";
+import { fetchAnyToolServer } from "@web/api/routes/sharing";
 import type { SignInResult } from "@web/routes/settings/tool-server/sign-in";
 
 /**
@@ -19,7 +19,7 @@ export type Owner = "owner" | "other" | "unknown";
  */
 export async function checkOwner(
   id: string,
-  fetch: (id: string) => Promise<unknown> = fetchToolServer
+  fetch: (id: string) => Promise<unknown> = fetchAnyToolServer
 ): Promise<Owner> {
   try {
     await fetch(id);
