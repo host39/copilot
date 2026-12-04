@@ -16,7 +16,7 @@ import { FormNotice } from "@web/components/Form/FormNotice";
 import { QueryState } from "@web/components/Settings/QueryState";
 import { Section } from "@web/components/Settings/Section";
 import { SharePicker } from "@web/components/Settings/SharePicker";
-import { type Share, shareOf, toolServerAccessBody } from "@web/routes/settings/sharing";
+import { type Share, toolServerAccessBody, toShare } from "@web/routes/settings/sharing";
 import { useId, useState } from "react";
 
 const CREDENTIALS: { value: CredentialMode; label: string; hint: string }[] = [
@@ -40,15 +40,16 @@ function CredentialChoice({
   value: CredentialMode;
   onChange: (value: CredentialMode) => void;
 }) {
+  const name = useId();
   return (
     <fieldset>
       <legend className="field-label">Credentials</legend>
       <div className="mt-2 grid gap-2 sm:grid-cols-2">
         {CREDENTIALS.map((option) => (
-          <label key={option.value} className="choice-card flex-col gap-0.5">
+          <label key={option.value} className="choice-option">
             <input
               type="radio"
-              name="credentials"
+              name={name}
               value={option.value}
               checked={value === option.value}
               onChange={() => onChange(option.value)}
@@ -63,6 +64,44 @@ function CredentialChoice({
   );
 }
 
+const UNSHARE =
+  "Other users' projects and chats lose the server, and every user's own credentials and sign-ins for it are deleted.";
+const NARROW =
+  "Users you do not select lose the server in their projects and chats, and their own credentials and sign-ins for it are deleted.";
+
+/** The question before a save that takes access away: stopping to share, or fewer users. */
+function Narrow({
+  open,
+  unsharing,
+  name,
+  busy,
+  error,
+  onConfirm,
+  onCancel,
+}: {
+  open: boolean;
+  unsharing: boolean;
+  name: string;
+  busy: boolean;
+  error: unknown;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  return (
+    <ConfirmDialog
+      open={open}
+      title={unsharing ? `Stop sharing ${name}?` : `Limit ${name} to selected users?`}
+      confirm={unsharing ? "Stop Sharing" : "Limit Access"}
+      busy={busy}
+      error={error ? describeError(error).message : undefined}
+      onConfirm={onConfirm}
+      onCancel={onCancel}
+    >
+      <p>{unsharing ? UNSHARE : NARROW}</p>
+    </ConfirmDialog>
+  );
+}
+
 function AccessForm({
   server,
   access,
@@ -72,7 +111,7 @@ function AccessForm({
 }) {
   const client = useQueryClient();
   const id = useId();
-  const [share, setShare] = useState<Share>(shareOf(access.audience));
+  const [share, setShare] = useState<Share>(toShare(access.audience));
   const [credentials, setCredentials] = useState<CredentialMode>(access.credentials);
   const [userIds, setUserIds] = useState<string[]>(access.userIds);
   const [notice, setNotice] = useState<string>();
@@ -89,11 +128,19 @@ function AccessForm({
       client.setQueryData(keys.toolServerAccess(server.id), saved);
       void client.invalidateQueries({ queryKey: keys.toolServers });
       void client.invalidateQueries({ queryKey: keys.sharedToolServers });
+      // What each user is granted changed with it.
+      void client.invalidateQueries({ queryKey: keys.users });
+      // The form keeps its place, so it takes over what the server stored.
+      setShare(toShare(saved.audience));
+      setCredentials(saved.credentials);
+      setUserIds(saved.userIds);
       setConfirming(false);
       setNotice(saved.audience === null ? "The tool server is private again." : "Access saved.");
     },
   });
   const unsharing = share === "private" && access.audience !== null;
+  const narrowing = share === "selected" && access.audience === "everyone";
+  const asking = unsharing || narrowing;
   const candidates = (users.data ?? []).filter((user) => !user.disabled);
 
   return (
@@ -167,33 +214,28 @@ function AccessForm({
       ) : null}
       <div className="flex justify-end">
         <Button
-          busy={save.isPending && !unsharing}
+          busy={save.isPending && !asking}
           onClick={() => {
             setNotice(undefined);
-            if (unsharing) setConfirming(true);
+            if (asking) setConfirming(true);
             else save.mutate();
           }}
         >
           Save Access
         </Button>
       </div>
-      <ConfirmDialog
+      <Narrow
         open={confirming}
-        title={`Stop sharing ${server.name}?`}
-        confirm="Stop Sharing"
+        unsharing={unsharing}
+        name={server.name}
         busy={save.isPending}
-        error={save.error ? describeError(save.error).message : undefined}
+        error={save.error}
         onConfirm={() => save.mutate()}
         onCancel={() => {
           setConfirming(false);
           save.reset();
         }}
-      >
-        <p>
-          Other users' projects and chats lose the server, and every user's own credentials and
-          sign-ins for it are deleted.
-        </p>
-      </ConfirmDialog>
+      />
     </div>
   );
 }
@@ -217,9 +259,7 @@ export function ToolServerAccess({ server }: { server: ToolServerResponse }) {
       }
     >
       <QueryState query={access}>
-        {access.data ? (
-          <AccessForm key={JSON.stringify(access.data)} server={server} access={access.data} />
-        ) : null}
+        {access.data ? <AccessForm key={server.id} server={server} access={access.data} /> : null}
       </QueryState>
     </Section>
   );

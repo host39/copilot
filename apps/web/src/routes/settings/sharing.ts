@@ -20,12 +20,12 @@ export const SHARES: { value: Share; label: string; hint: string }[] = [
 ];
 
 /** The choice an answer's audience shows (`null`: not shared). */
-export function shareOf(audience: Audience | null): Share {
+export function toShare(audience: Audience | null): Share {
   return audience ?? "private";
 }
 
 /** The audience a choice sends (`null` stops sharing). */
-export function audienceOf(share: Share): Audience | null {
+export function toAudience(share: Share): Audience | null {
   return share === "private" ? null : share;
 }
 
@@ -62,7 +62,7 @@ export function providerAccessBody(
   grants: Grants,
   known: readonly string[]
 ): ProviderAccessRequest {
-  if (share !== "selected") return { audience: audienceOf(share), grants: [] };
+  if (share !== "selected") return { audience: toAudience(share), grants: [] };
   const list: ModelGrant[] = [];
   for (const userId of Object.keys(grants).sort()) {
     const modelIds = grants[userId].filter((id) => known.includes(id)).sort();
@@ -78,7 +78,7 @@ export function toolServerAccessBody(
   userIds: readonly string[]
 ): ToolServerAccessRequest {
   return {
-    audience: audienceOf(share),
+    audience: toAudience(share),
     credentials,
     userIds: share === "selected" ? [...userIds].sort() : [],
   };

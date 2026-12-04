@@ -32,14 +32,14 @@ import { ProviderAccess } from "@web/routes/settings/provider/access";
 import ProvidersPage from "@web/routes/settings/providers/page";
 import {
   accessChanged,
-  audienceOf,
   providerAccessBody,
   setGrants,
-  shareOf,
   switchState,
+  toAudience,
   toGrants,
   toggleGrant,
   toolServerAccessBody,
+  toShare,
   userAccessBody,
 } from "@web/routes/settings/sharing";
 import { ToolServerAccess } from "@web/routes/settings/tool-server/access";
@@ -216,10 +216,10 @@ function checkbox(html: string, label: string): string {
 }
 
 /** Whether the radio named `name` with `value` renders checked. */
-function radio(html: string, name: string, value: string): boolean {
+function radio(html: string, value: string): boolean {
   return (html.match(/<input[^>]*>/g) ?? []).some(
     (input) =>
-      input.includes(`name="${name}"`) &&
+      input.includes('type="radio"') &&
       input.includes(`value="${value}"`) &&
       input.includes('checked=""')
   );
@@ -276,12 +276,12 @@ afterEach(() => {
 
 describe("the access section's state", () => {
   test("a choice reads and writes as an audience", () => {
-    expect(shareOf(null)).toBe("private");
-    expect(shareOf("everyone")).toBe("everyone");
-    expect(shareOf("selected")).toBe("selected");
-    expect(audienceOf("private")).toBeNull();
-    expect(audienceOf("everyone")).toBe("everyone");
-    expect(audienceOf("selected")).toBe("selected");
+    expect(toShare(null)).toBe("private");
+    expect(toShare("everyone")).toBe("everyone");
+    expect(toShare("selected")).toBe("selected");
+    expect(toAudience("private")).toBeNull();
+    expect(toAudience("everyone")).toBe("everyone");
+    expect(toAudience("selected")).toBe("selected");
   });
 
   test("a connection sends no grants unless it is shared with selected users", () => {
@@ -381,13 +381,13 @@ describe("the Access sections", () => {
     expect(html).toContain(">Private<");
     expect(html).toContain(">Everyone<");
     expect(html).toContain(">Selected users<");
-    expect(radio(html, "share", "private")).toBe(true);
+    expect(radio(html, "private")).toBe(true);
     expect(html).not.toContain("models</span>");
   });
 
   test("selected users list the enabled models per user, with the granted ones checked", () => {
     const html = connection({ audience: "selected", grants: [{ userId: GRACE, modelIds: [M1] }] });
-    expect(radio(html, "share", "selected")).toBe(true);
+    expect(radio(html, "selected")).toBe(true);
     expect(html).toContain("1 of 2 models");
     expect(html).toContain("0 of 2 models");
     expect(html).toContain("@grace");
@@ -402,7 +402,7 @@ describe("the Access sections", () => {
 
   test("everyone shows no user list", () => {
     const html = connection({ audience: "everyone", grants: [] });
-    expect(radio(html, "share", "everyone")).toBe(true);
+    expect(radio(html, "everyone")).toBe(true);
     expect(html).not.toContain("@grace");
     expect(html).toContain("Shared</span>");
   });
@@ -422,10 +422,10 @@ describe("the Access sections", () => {
 
   test("a token server offers each user's own credentials or the shared ones", () => {
     const html = tools("per_user", "everyone");
-    expect(radio(html, "credentials", "per_user")).toBe(true);
+    expect(radio(html, "per_user")).toBe(true);
     expect(html).toContain("Each user enters their own");
     expect(html).toContain("Use these credentials for everyone");
-    expect(radio(tools("shared", "everyone"), "credentials", "shared")).toBe(true);
+    expect(radio(tools("shared", "everyone"), "shared")).toBe(true);
   });
 
   test("a private server shows no credentials choice", () => {
@@ -775,8 +775,8 @@ describe("the model picker's Shared group", () => {
     expect(html.indexOf(">Team</legend>")).toBeLessThan(html.indexOf(">Shared</legend>"));
     expect(html).toContain("Company Chat");
     expect(html).toContain("Company · ");
-    // The badge sits on the shared model only.
-    expect(html.match(/>Shared<\/span>/g)).toHaveLength(1);
+    // The group names it, so the model carries no badge of its own.
+    expect(html.match(/>Shared<\/span>/g)).toBeNull();
   });
 });
 
