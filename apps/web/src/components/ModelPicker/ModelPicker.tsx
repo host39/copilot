@@ -1,5 +1,6 @@
 import type { ModelResponse, ReasoningLevel } from "@copilot/contracts";
 import { describeError } from "@web/api/errors";
+import { Badge } from "@web/components/Badge/Badge";
 import Button from "@web/components/Button/Button";
 import { Modal, useModalBusy } from "@web/components/Dialog/Modal";
 import { FormAlert } from "@web/components/Form/FormAlert";
@@ -207,7 +208,10 @@ export function Sheet({ models, initial, recent = [], onCancel, onPick }: SheetP
               checked={item.id === choice.modelId}
               onChange={() => setChoice({ modelId: item.id, reasoning: choice.reasoning })}
             >
-              <span className="font-medium">{item.displayName}</span>
+              <span className="flex flex-wrap items-center gap-2 font-medium">
+                {item.displayName}
+                {item.shared ? <Badge tone="accent">Shared</Badge> : null}
+              </span>
               <span className="block text-xs text-muted">{item.providerName}</span>
             </Option>
           ))}
@@ -227,8 +231,13 @@ export function Sheet({ models, initial, recent = [], onCancel, onPick }: SheetP
               checked={item.id === choice.modelId}
               onChange={() => setChoice({ modelId: item.id, reasoning: choice.reasoning })}
             >
-              <span className="font-medium">{item.displayName}</span>
-              <span className="block text-xs text-muted">{modelSummary(item)}</span>
+              <span className="flex flex-wrap items-center gap-2 font-medium">
+                {item.displayName}
+                {item.shared ? <Badge tone="accent">Shared</Badge> : null}
+              </span>
+              <span className="block text-xs text-muted">
+                {group.shared ? `${item.providerName} · ${modelSummary(item)}` : modelSummary(item)}
+              </span>
             </Option>
           ))}
         </fieldset>

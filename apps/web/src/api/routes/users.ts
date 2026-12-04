@@ -51,3 +51,13 @@ export async function unlockUser(userId: string): Promise<void> {
 export async function deleteUser(userId: string): Promise<void> {
   await apiRequest(API.auth.user(userId), { method: "DELETE" });
 }
+
+/** Every account, page after page (the Access sections list them to pick from). */
+export async function fetchEveryUser(signal?: AbortSignal): Promise<UserResponse[]> {
+  const all: UserResponse[] = [];
+  for (;;) {
+    const page = await fetchUsers(all.length, signal);
+    all.push(...page.items);
+    if (page.items.length === 0 || all.length >= page.total) return all;
+  }
+}

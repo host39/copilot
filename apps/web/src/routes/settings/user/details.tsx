@@ -25,6 +25,7 @@ import {
   profileSchema,
   resetSchema,
 } from "@web/routes/settings/user/accounts";
+import { UserGrants } from "@web/routes/settings/user/grants";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 
@@ -306,6 +307,7 @@ export function UserDetails({ id }: { id: string }) {
             ) : null}
             <Profile user={user} />
             <Access user={user} />
+            <UserGrants user={user} />
             <Reset user={user} />
             <Remove user={user} />
           </>

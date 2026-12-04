@@ -1,5 +1,5 @@
 import { ApiError } from "@web/api/client";
-import { confirmSignIn } from "@web/api/routes/tool-servers";
+import { confirmAnySignIn } from "@web/api/routes/sharing";
 import { useToken } from "@web/auth/session";
 import Button from "@web/components/Button/Button";
 import { CenteredPage } from "@web/components/Layout/CenteredPage";
@@ -71,7 +71,7 @@ function useWebConfirm(id: string | null, code: string | null, send: boolean) {
   useEffect(() => {
     if (!code || !id || !send || sent.current) return;
     sent.current = true;
-    confirmSignIn(id, code).then(
+    confirmAnySignIn(id, code).then(
       () => setEnded("signed-in"),
       (error: unknown) =>
         setEnded(error instanceof ApiError && error.status === 404 ? "other-account" : "failed")

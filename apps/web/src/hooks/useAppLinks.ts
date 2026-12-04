@@ -29,8 +29,10 @@ export function useAppLinks(): void {
       switch (outcome.kind) {
         case "signed-in": {
           const saved = outcome.server;
-          client.setQueryData(keys.toolServer(saved.id), saved);
+          // A user a server is shared with gets the shared shape, which has its own cache.
+          if ("oauth" in saved) client.setQueryData(keys.toolServer(saved.id), saved);
           void client.invalidateQueries({ queryKey: keys.toolServers });
+          void client.invalidateQueries({ queryKey: keys.sharedToolServers });
           const state: LinkedState = { linked: "signed-in" };
           navigate(link.toolServer(saved.id), { state });
           return;

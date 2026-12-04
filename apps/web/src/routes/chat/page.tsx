@@ -3,6 +3,7 @@ import type {
   MessageResponse,
   ModelResponse,
   ProjectResponse,
+  SharedToolServerResponse,
   ToolServerResponse,
   UpdateChatRequest,
 } from "@copilot/contracts";
@@ -29,6 +30,7 @@ import { MenuButton, useOwnHeader } from "@web/components/Layout/Shell";
 import { ModelPicker } from "@web/components/ModelPicker/ModelPicker";
 import { popoverOpen } from "@web/components/Popover/anchored";
 import { QueryState } from "@web/components/Settings/QueryState";
+import { useSharedToolServers } from "@web/hooks/useSharedToolServers";
 import { useShortcuts } from "@web/hooks/useShortcuts";
 import { useSpeaker } from "@web/hooks/useSpeaker";
 import { useChatSaved } from "@web/routes/chat/dialogs";
@@ -315,12 +317,14 @@ function ChatTools({
   chat,
   project,
   servers,
+  shared,
   model,
   onError,
 }: {
   chat: ChatResponse;
   project: ProjectResponse | undefined;
   servers: ToolServerResponse[] | undefined;
+  shared: SharedToolServerResponse[] | undefined;
   model: ModelResponse | undefined;
   /** The server's message when it refused a change, `null` when one starts. */
   onError: (message: string | null) => void;
@@ -329,6 +333,7 @@ function ChatTools({
   return (
     <ToolsMenu
       servers={servers}
+      shared={shared}
       project={project}
       choice={{ toolOverrides: chat.toolOverrides, builtinTools: chat.builtinTools }}
       warning={toolsWarning(toolsOn(chat, project), model?.capabilities)}
@@ -461,6 +466,7 @@ function ChatView({ chatId }: { chatId: string }) {
     queryKey: keys.toolServers,
     queryFn: ({ signal }) => fetchToolServers(signal),
   });
+  const shared = useSharedToolServers();
   const projectId = chat.data?.projectId ?? null;
   const project = useQuery({
     queryKey: keys.project(projectId ?? ""),
@@ -483,8 +489,11 @@ function ChatView({ chatId }: { chatId: string }) {
   const scroll = useScroll(scroller, shown.length, turn.run?.seq ?? 0, location.hash.slice(1));
 
   const names = useMemo(
-    () => new Map((servers.data ?? []).map((server) => [server.id, server.name])),
-    [servers.data]
+    () =>
+      new Map(
+        [...(servers.data ?? []), ...(shared.data ?? [])].map((server) => [server.id, server.name])
+      ),
+    [servers.data, shared.data]
   );
   const actions = running ? undefined : listActions(turn, scroll.latest);
 
@@ -551,6 +560,7 @@ function ChatView({ chatId }: { chatId: string }) {
               chat={data}
               project={project.data}
               servers={servers.data}
+              shared={shared.data}
               model={model}
               onError={setChangeError}
             />

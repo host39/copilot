@@ -10,6 +10,7 @@ import {
   refreshProvider,
   updateProvider,
 } from "@web/api/routes/providers";
+import { isAdmin, useUser } from "@web/auth/session";
 import { Badge } from "@web/components/Badge/Badge";
 import Button from "@web/components/Button/Button";
 import { ConfirmDialog } from "@web/components/Dialog/ConfirmDialog";
@@ -28,6 +29,7 @@ import { text } from "@web/forms";
 import { useSubmit } from "@web/hooks/useSubmit";
 import path from "@web/routes/path";
 import type { HeaderRow } from "@web/routes/settings/headers";
+import { ProviderAccess } from "@web/routes/settings/provider/access";
 import {
   choosesApi,
   connectionSchema,
@@ -588,6 +590,7 @@ function Remove({ provider, reload }: { provider: ProviderDetailsResponse; reloa
 /** Settings, Providers, one connection: its settings, its models, and delete. */
 export function ProviderDetails({ id }: { id: string }) {
   const state = useLocation().state as ConnectState | null;
+  const admin = isAdmin(useUser());
   const details = useQuery({
     queryKey: keys.provider(id),
     queryFn: ({ signal }) => fetchProvider(id, signal),
@@ -603,6 +606,7 @@ export function ProviderDetails({ id }: { id: string }) {
             <CustomHeaders provider={provider} />
             <LitellmTags provider={provider} />
             <Models provider={provider} state={state} />
+            {admin ? <ProviderAccess provider={provider} /> : null}
             <Remove provider={provider} reload={() => void details.refetch()} />
           </>
         ) : null}

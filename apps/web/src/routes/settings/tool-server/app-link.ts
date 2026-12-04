@@ -5,8 +5,7 @@
 // link that matches a sign-in it is waiting for, once, with its owner's own session. The typed
 // code works next to it, and whichever arrives first finishes the sign-in.
 
-import type { ToolServerResponse } from "@copilot/contracts";
-import { confirmSignIn } from "@web/api/routes/tool-servers";
+import { type Confirmed, confirmAnySignIn } from "@web/api/routes/sharing";
 import {
   confirmationCode,
   isLinkState,
@@ -191,7 +190,7 @@ export function claimSignIn(value: string, origin: string | undefined, now = Dat
 }
 
 /** Codes being sent, by server: one request per server at a time. */
-const confirming = new Map<string, Promise<ToolServerResponse>>();
+const confirming = new Map<string, Promise<Confirmed>>();
 
 /**
  * Sends a sign-in's code, whether it came from the link or was typed. A code that arrives while
@@ -200,16 +199,17 @@ const confirming = new Map<string, Promise<ToolServerResponse>>();
  * its sign-in being used up); when it failed, this code is sent. A finished sign-in is forgotten,
  * so a link that arrives later is ignored.
  */
-export async function confirmOnce(
+export async function confirmOnce<T extends Confirmed>(
   server: string,
   code: string,
-  send: (server: string, code: string) => Promise<ToolServerResponse> = confirmSignIn
-): Promise<ToolServerResponse> {
+  send: (server: string, code: string) => Promise<T>
+): Promise<T> {
   const id = server.toLowerCase();
   const running = confirming.get(id);
   if (running) {
     try {
-      return await running;
+      // Sign-ins of one server all go through the same route, so the answer has the same shape.
+      return (await running) as T;
     } catch {
       // That code failed; this one may still be right.
     }
@@ -227,7 +227,7 @@ export async function confirmOnce(
 
 /** What became of a link the app received. */
 export type LinkOutcome =
-  | { kind: "signed-in"; server: ToolServerResponse }
+  | { kind: "signed-in"; server: Confirmed }
   | { kind: "failed"; server: string; error: unknown }
   | { kind: "expired"; server: string }
   | { kind: "ignored"; reason: Refusal };
@@ -241,7 +241,7 @@ export type LinkOutcome =
 export async function finishLink(
   url: string,
   origin: string | undefined,
-  send?: (server: string, code: string) => Promise<ToolServerResponse>,
+  send: (server: string, code: string) => Promise<Confirmed> = confirmAnySignIn,
   now = Date.now()
 ): Promise<LinkOutcome> {
   const claim = claimSignIn(url, origin, now);
