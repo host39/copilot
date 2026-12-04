@@ -15,7 +15,7 @@ export function SharePicker({ value, onChange, disabled = false }: SharePickerPr
       <legend className="field-label">Who can use it</legend>
       <div className="mt-2 grid gap-2 sm:grid-cols-3">
         {SHARES.map((option) => (
-          <label key={option.value} className="choice-option">
+          <label key={option.value} className="choice-card choice-option">
             <input
               type="radio"
               name={name}

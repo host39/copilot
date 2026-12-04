@@ -46,7 +46,7 @@ function CredentialChoice({
       <legend className="field-label">Credentials</legend>
       <div className="mt-2 grid gap-2 sm:grid-cols-2">
         {CREDENTIALS.map((option) => (
-          <label key={option.value} className="choice-option">
+          <label key={option.value} className="choice-card choice-option">
             <input
               type="radio"
               name={name}
