@@ -1,0 +1,25 @@
+meta {
+  name: 12-32 Delete Shared Tool Server
+  type: http
+  seq: 33
+}
+
+delete {
+  url: {{baseUrl}}/api/tool-servers/{{sharedServerId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+assert {
+  res.status: eq 204
+}
+
+docs {
+  **Endpoint:** `DELETE /api/tool-servers/{id}`
+
+  **This test verifies:** the administrator deletes the shared server, with the viewer's credentials.
+}

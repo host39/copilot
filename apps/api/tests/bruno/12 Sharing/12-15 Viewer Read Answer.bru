@@ -1,0 +1,37 @@
+meta {
+  name: 12-15 Viewer Read Answer
+  type: http
+  seq: 16
+}
+
+get {
+  url: {{baseUrl}}/api/chats/{{sharedChatId}}/messages
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{viewerToken}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.total: eq 2
+}
+
+tests {
+  test("the answer, without the connection's address", function () {
+    const answer = res.body.items[1];
+    expect(answer.role).to.eql("assistant");
+    expect(answer.status).to.eql("complete");
+    expect(JSON.stringify(answer.parts)).to.contain("You said: hello");
+    expect(answer.details.apiBase).to.eql(null);
+    expect(answer.details.tags).to.eql(["team:shared"]);
+  });
+}
+
+docs {
+  **Endpoint:** `GET /api/chats/{id}/messages` as the viewer
+
+  **This test verifies:** the answer is saved with the connection's default tags and without its API base.
+}

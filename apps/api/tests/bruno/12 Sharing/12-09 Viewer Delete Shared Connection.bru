@@ -1,0 +1,25 @@
+meta {
+  name: 12-09 Viewer Delete Shared Connection
+  type: http
+  seq: 10
+}
+
+delete {
+  url: {{baseUrl}}/api/providers/{{sharedProviderId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{viewerToken}}
+}
+
+assert {
+  res.status: eq 403
+}
+
+docs {
+  **Endpoint:** `DELETE /api/providers/{id}` as the viewer
+
+  **This test verifies:** the viewer may use the shared connection but gets `403` for its settings (delete).
+}

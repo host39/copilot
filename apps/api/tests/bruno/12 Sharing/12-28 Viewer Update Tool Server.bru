@@ -1,0 +1,31 @@
+meta {
+  name: 12-28 Viewer Update Tool Server
+  type: http
+  seq: 29
+}
+
+patch {
+  url: {{baseUrl}}/api/tool-servers/{{sharedServerId}}
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{viewerToken}}
+}
+
+body:json {
+  {
+    "approval": "auto"
+  }
+}
+
+assert {
+  res.status: eq 403
+}
+
+docs {
+  **Endpoint:** `PATCH /api/tool-servers/{id}` as the viewer
+
+  **This test verifies:** the viewer cannot change the server's tool modes.
+}

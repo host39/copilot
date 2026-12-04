@@ -1,0 +1,32 @@
+meta {
+  name: 12-20 Viewer Send After Revoke
+  type: http
+  seq: 21
+}
+
+post {
+  url: {{baseUrl}}/api/chats/{{sharedChatId}}/messages
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{viewerToken}}
+}
+
+body:json {
+  {
+    "text": "again"
+  }
+}
+
+assert {
+  res.status: eq 400
+  res.body.field: eq modelId
+}
+
+docs {
+  **Endpoint:** `POST /api/chats/{id}/messages` as the viewer
+
+  **This test verifies:** the chat of a revoked model behaves like one whose model was deleted.
+}

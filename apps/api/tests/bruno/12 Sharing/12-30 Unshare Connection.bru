@@ -1,0 +1,33 @@
+meta {
+  name: 12-30 Unshare Connection
+  type: http
+  seq: 31
+}
+
+put {
+  url: {{baseUrl}}/api/providers/{{sharedProviderId}}/access
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "audience": null,
+    "grants": []
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.data.audience: isNull
+}
+
+docs {
+  **Endpoint:** `PUT /api/providers/{id}/access`
+
+  **This test verifies:** the administrator stops sharing the connection.
+}

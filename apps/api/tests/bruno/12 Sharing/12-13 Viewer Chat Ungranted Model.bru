@@ -1,0 +1,31 @@
+meta {
+  name: 12-13 Viewer Chat Ungranted Model
+  type: http
+  seq: 14
+}
+
+post {
+  url: {{baseUrl}}/api/chats
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{viewerToken}}
+}
+
+body:json {
+  {
+    "modelId": "{{ungrantedModelId}}"
+  }
+}
+
+assert {
+  res.status: eq 404
+}
+
+docs {
+  **Endpoint:** `POST /api/chats` as the viewer
+
+  **This test verifies:** a model of the shared connection that is not granted cannot be chosen.
+}

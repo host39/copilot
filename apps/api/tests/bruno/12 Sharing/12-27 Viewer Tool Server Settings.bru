@@ -1,0 +1,25 @@
+meta {
+  name: 12-27 Viewer Tool Server Settings
+  type: http
+  seq: 28
+}
+
+get {
+  url: {{baseUrl}}/api/tool-servers/{{sharedServerId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{viewerToken}}
+}
+
+assert {
+  res.status: eq 403
+}
+
+docs {
+  **Endpoint:** `GET /api/tool-servers/{id}` as the viewer
+
+  **This test verifies:** the viewer cannot read the server's settings.
+}

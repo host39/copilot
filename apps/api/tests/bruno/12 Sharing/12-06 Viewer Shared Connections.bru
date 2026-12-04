@@ -1,0 +1,38 @@
+meta {
+  name: 12-06 Viewer Shared Connections
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{baseUrl}}/api/shared/providers
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{viewerToken}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.total: eq 1
+  res.body.items[0].id: eq {{sharedProviderId}}
+  res.body.items[0].models: length 1
+}
+
+tests {
+  test("nothing secret comes back", function () {
+    const item = res.body.items[0];
+    for (const field of ["baseUrl", "key", "headers", "headerNames", "tags"]) {
+      expect(item).to.not.have.property(field);
+    }
+    expect(JSON.stringify(res.body)).to.not.contain("127.0.0.1");
+  });
+}
+
+docs {
+  **Endpoint:** `GET /api/shared/providers` as the viewer
+
+  **This test verifies:** the viewer sees the connection's name, type, and the granted model only, never its address, key, headers, or tags.
+}

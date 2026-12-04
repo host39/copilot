@@ -1,0 +1,38 @@
+meta {
+  name: 12-12 Viewer Create Chat
+  type: http
+  seq: 13
+}
+
+post {
+  url: {{baseUrl}}/api/chats
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{viewerToken}}
+}
+
+body:json {
+  {
+    "modelId": "{{sharedModelId}}"
+  }
+}
+
+script:post-response {
+  if (res.status === 201) {
+    bru.setVar("sharedChatId", res.body.data.id);
+  }
+}
+
+assert {
+  res.status: eq 201
+  res.body.data.modelId: eq {{sharedModelId}}
+}
+
+docs {
+  **Endpoint:** `POST /api/chats` as the viewer
+
+  **This test verifies:** the viewer starts a chat on the granted model.
+}

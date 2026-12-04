@@ -1,0 +1,45 @@
+meta {
+  name: 12-01 Create Shared Connection
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/api/providers
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "kind": "openai",
+    "preset": "custom",
+    "api": "chat_completions",
+    "name": "Bruno Shared Gateway",
+    "baseUrl": "{{mockUrl}}/v1",
+    "apiKey": "{{mockKey}}",
+    "tags": ["team:shared"]
+  }
+}
+
+script:post-response {
+  if (res.status === 201) {
+    bru.setVar("sharedProviderId", res.body.data.id);
+  }
+}
+
+assert {
+  res.status: eq 201
+  res.body.data.shared: isNull
+  res.body.data.access: eq owner
+}
+
+docs {
+  **Endpoint:** `POST /api/providers`
+
+  **This test verifies:** the administrator (the run's first account) connects to the fake model server on loopback, which only an administrator's connection may reach.
+}

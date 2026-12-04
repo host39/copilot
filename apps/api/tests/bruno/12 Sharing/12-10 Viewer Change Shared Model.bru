@@ -1,0 +1,31 @@
+meta {
+  name: 12-10 Viewer Change Shared Model
+  type: http
+  seq: 11
+}
+
+patch {
+  url: {{baseUrl}}/api/models/{{sharedModelId}}
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{viewerToken}}
+}
+
+body:json {
+  {
+    "enabled": false
+  }
+}
+
+assert {
+  res.status: eq 403
+}
+
+docs {
+  **Endpoint:** `PATCH /api/models/{id}` as the viewer
+
+  **This test verifies:** the viewer cannot turn a shared model off.
+}
