@@ -1,0 +1,25 @@
+meta {
+  name: 12-29 Other User Shared Tool Server
+  type: http
+  seq: 30
+}
+
+get {
+  url: {{baseUrl}}/api/shared/tool-servers/{{sharedServerId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{otherToken}}
+}
+
+assert {
+  res.status: eq 404
+}
+
+docs {
+  **Endpoint:** `GET /api/shared/tool-servers/{id}` as user B
+
+  **This test verifies:** a server without a grant does not exist for user B.
+}

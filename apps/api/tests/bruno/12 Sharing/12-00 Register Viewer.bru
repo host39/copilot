@@ -1,0 +1,43 @@
+meta {
+  name: 12-00 Register Viewer
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/api/auth/register
+  body: json
+  auth: none
+}
+
+script:pre-request {
+  const suffix = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+  bru.setVar("viewerUsername", `bruno_v_${suffix}`);
+  bru.setVar("viewerPassword", `bruno-password-v-${suffix}`);
+}
+
+body:json {
+  {
+    "username": "{{viewerUsername}}",
+    "password": "{{viewerPassword}}",
+    "displayName": "Bruno Viewer"
+  }
+}
+
+script:post-response {
+  if (res.status === 201) {
+    bru.setVar("viewerToken", res.body.data.token);
+    bru.setVar("viewerId", res.body.data.user.id);
+  }
+}
+
+assert {
+  res.status: eq 201
+  res.body.data.user.role: eq user
+}
+
+docs {
+  **Endpoint:** `POST /api/auth/register` (public, open registration)
+
+  **This test verifies:** a run-unique plain user (the viewer) registers; its token and id are stored as `viewerToken` and `viewerId`.
+}

@@ -1,0 +1,26 @@
+meta {
+  name: 12-11 Other User Get Shared Connection
+  type: http
+  seq: 12
+}
+
+get {
+  url: {{baseUrl}}/api/providers/{{sharedProviderId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{otherToken}}
+}
+
+assert {
+  res.status: eq 404
+  res.body.code: eq ENTITY_NOT_FOUND
+}
+
+docs {
+  **Endpoint:** `GET /api/providers/{id}` as user B, without a grant
+
+  **This test verifies:** a shared connection without a grant looks like no connection at all.
+}

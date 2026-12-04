@@ -1,0 +1,30 @@
+meta {
+  name: 12-18 Revoke Viewer
+  type: http
+  seq: 19
+}
+
+put {
+  url: {{baseUrl}}/api/users/{{viewerId}}/access
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {}
+}
+
+assert {
+  res.status: eq 200
+  res.body.data.modelIds: length 0
+}
+
+docs {
+  **Endpoint:** `PUT /api/users/{id}/access`
+
+  **This test verifies:** the administrator revokes the viewer's grant.
+}

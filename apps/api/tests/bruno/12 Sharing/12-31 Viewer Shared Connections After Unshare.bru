@@ -1,0 +1,26 @@
+meta {
+  name: 12-31 Viewer Shared Connections After Unshare
+  type: http
+  seq: 32
+}
+
+get {
+  url: {{baseUrl}}/api/shared/providers
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{viewerToken}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.total: eq 0
+}
+
+docs {
+  **Endpoint:** `GET /api/shared/providers` as the viewer
+
+  **This test verifies:** an unshared connection is gone for the viewer.
+}

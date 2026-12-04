@@ -1,0 +1,34 @@
+meta {
+  name: 12-04 Share With Viewer
+  type: http
+  seq: 5
+}
+
+put {
+  url: {{baseUrl}}/api/providers/{{sharedProviderId}}/access
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "audience": "selected",
+    "grants": [{ "userId": "{{viewerId}}", "modelIds": ["{{sharedModelId}}"] }]
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.data.audience: eq selected
+  res.body.data.grants[0].userId: eq {{viewerId}}
+}
+
+docs {
+  **Endpoint:** `PUT /api/providers/{id}/access`
+
+  **This test verifies:** the administrator shares the connection with selected users and grants the viewer one model.
+}

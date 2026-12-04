@@ -1,0 +1,35 @@
+meta {
+  name: 12-23 Share Tool Server Per User
+  type: http
+  seq: 24
+}
+
+put {
+  url: {{baseUrl}}/api/tool-servers/{{sharedServerId}}/access
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "audience": "selected",
+    "credentials": "per_user",
+    "userIds": ["{{viewerId}}"]
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.data.credentials: eq per_user
+  res.body.data.userIds[0]: eq {{viewerId}}
+}
+
+docs {
+  **Endpoint:** `PUT /api/tool-servers/{id}/access`
+
+  **This test verifies:** the administrator shares the server with the viewer, each user entering their own bearer token.
+}

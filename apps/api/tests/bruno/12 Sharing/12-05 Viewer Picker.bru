@@ -1,0 +1,28 @@
+meta {
+  name: 12-05 Viewer Picker
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{baseUrl}}/api/models
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{viewerToken}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.total: eq 1
+  res.body.items[0].id: eq {{sharedModelId}}
+  res.body.items[0].shared: eq true
+}
+
+docs {
+  **Endpoint:** `GET /api/models` as the viewer
+
+  **This test verifies:** the viewer's picker holds exactly the granted model, marked shared.
+}

@@ -1,0 +1,40 @@
+meta {
+  name: 12-21 Create Shared Tool Server
+  type: http
+  seq: 22
+}
+
+post {
+  url: {{baseUrl}}/api/tool-servers
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "name": "Bruno Shared Tools",
+    "url": "{{mockUrl}}/mcp",
+    "bearer": "bruno-admin-token"
+  }
+}
+
+script:post-response {
+  if (res.status === 201) {
+    bru.setVar("sharedServerId", res.body.data.id);
+  }
+}
+
+assert {
+  res.status: eq 201
+  res.body.data.credentials: eq set
+}
+
+docs {
+  **Endpoint:** `POST /api/tool-servers`
+
+  **This test verifies:** the administrator adds the fake model server's MCP server with a bearer token.
+}

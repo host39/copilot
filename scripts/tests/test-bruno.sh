@@ -18,6 +18,11 @@
 # the server's AUTH_SETUP_TOKEN in the shell or the env file when its database has no account
 # yet.
 #
+# The sharing tests (folder "12 Sharing") chat with the fake model server (scripts/tests/mockllm),
+# which this script starts on BRUNO_MOCK_PORT (default 4092) unless something answers there
+# already, and passes to the collection as `mockUrl` and `mockKey`. The connection to it is on
+# loopback, so the run's account must be the administrator (ALLOW_PRIVATE_NETWORK=admins).
+#
 # Usage: bash scripts/tests/test-bruno.sh                                  (part of `make check`, with Postgres up)
 #        BASE_URL=http://localhost:3001 bash scripts/tests/test-bruno.sh
 set -euo pipefail
@@ -34,12 +39,15 @@ up() {
 }
 
 api_pid=""
+mock_pid=""
 db_created=""
 cleanup() {
-  if [[ -n "$api_pid" ]]; then
-    kill "$api_pid" 2>/dev/null || true
-    wait "$api_pid" 2>/dev/null || true
-  fi
+  for pid in "$api_pid" "$mock_pid"; do
+    if [[ -n "$pid" ]]; then
+      kill "$pid" 2>/dev/null || true
+      wait "$pid" 2>/dev/null || true
+    fi
+  done
   if [[ -n "$db_created" ]]; then
     sql "DROP DATABASE IF EXISTS $DB_NAME WITH (FORCE)" || true
   fi
@@ -111,6 +119,25 @@ else
   fi
 fi
 
+# The fake model server for the sharing tests.
+mock_url="http://127.0.0.1:${BRUNO_MOCK_PORT:-4092}"
+mock_key="${BRUNO_MOCK_KEY:-bruno-fake-key}"
+if ! curl -sf "$mock_url/health" >/dev/null; then
+  cargo build -q -p mockllm
+  MOCKLLM_PORT="${BRUNO_MOCK_PORT:-4092}" MOCKLLM_KEY="$mock_key" MOCKLLM_CHUNK_MS=5 \
+    "${CARGO_TARGET_DIR:-target}/debug/mockllm" >"$RUN_DIR/mockllm.log" 2>&1 &
+  mock_pid=$!
+  for _ in $(seq 1 50); do
+    curl -sf "$mock_url/health" >/dev/null && break
+    sleep 0.2
+  done
+  if ! curl -sf "$mock_url/health" >/dev/null; then
+    echo "scripts.test-bruno.mockllm-not-ready $mock_url" >&2
+    tail -n 20 "$RUN_DIR/mockllm.log" >&2 || true
+    exit 1
+  fi
+fi
+
 setup_token="${AUTH_SETUP_TOKEN:-}"
 if [[ -z "$setup_token" && -f "$ENV_FILE" ]]; then
   setup_token="$(bash scripts/with-env.sh "$ENV_FILE" bash -c 'printf "%s" "${AUTH_SETUP_TOKEN:-}"')"
@@ -126,4 +153,6 @@ fi
 cd apps/api/tests/bruno
 "$BRU" run --env development \
   --env-var "baseUrl=$BASE_URL" \
-  --env-var "setupToken=$setup_token"
+  --env-var "setupToken=$setup_token" \
+  --env-var "mockUrl=$mock_url" \
+  --env-var "mockKey=$mock_key"

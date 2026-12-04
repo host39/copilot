@@ -1,0 +1,37 @@
+meta {
+  name: 12-14 Viewer Send Message
+  type: http
+  seq: 15
+}
+
+post {
+  url: {{baseUrl}}/api/chats/{{sharedChatId}}/messages
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{viewerToken}}
+}
+
+body:json {
+  {
+    "text": "hello"
+  }
+}
+
+assert {
+  res.status: eq 200
+}
+
+tests {
+  test("the answer streams to its end", function () {
+    expect(String(res.body)).to.contain("done");
+  });
+}
+
+docs {
+  **Endpoint:** `POST /api/chats/{id}/messages` as the viewer
+
+  **This test verifies:** the shared model answers the viewer's message (the fake model server echoes it).
+}

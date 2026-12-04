@@ -1,0 +1,26 @@
+meta {
+  name: 12-19 Viewer Picker After Revoke
+  type: http
+  seq: 20
+}
+
+get {
+  url: {{baseUrl}}/api/models
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{viewerToken}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.total: eq 0
+}
+
+docs {
+  **Endpoint:** `GET /api/models` as the viewer
+
+  **This test verifies:** a revoked model leaves the picker.
+}

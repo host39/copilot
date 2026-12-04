@@ -1,0 +1,26 @@
+meta {
+  name: 12-02 Refresh Shared Connection
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/api/providers/{{sharedProviderId}}/refresh
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.data.added: gte 2
+}
+
+docs {
+  **Endpoint:** `POST /api/providers/{id}/refresh`
+
+  **This test verifies:** the fake model server lists its models, enabled automatically.
+}

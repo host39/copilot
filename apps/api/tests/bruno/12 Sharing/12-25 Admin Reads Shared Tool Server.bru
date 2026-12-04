@@ -1,0 +1,34 @@
+meta {
+  name: 12-25 Admin Reads Shared Tool Server
+  type: http
+  seq: 26
+}
+
+get {
+  url: {{baseUrl}}/api/tool-servers/{{sharedServerId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.data.credentials: eq missing
+  res.body.data.shared.credentials: eq per_user
+  res.body.data.access: eq owner
+}
+
+tests {
+  test("the viewer's token is not the administrator's to read", function () {
+    expect(JSON.stringify(res.body)).to.not.contain("bruno-viewer-secret");
+  });
+}
+
+docs {
+  **Endpoint:** `GET /api/tool-servers/{id}`
+
+  **This test verifies:** the server keeps no token of its own while users enter theirs, and the viewer's never shows.
+}

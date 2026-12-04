@@ -1,0 +1,14 @@
+meta {
+  name: 12 Sharing
+  seq: 13
+}
+
+docs {
+  Shared connections and tool servers (issue #12). The administrator (the run's first account)
+  connects to the fake model server (`mockUrl`, which `scripts/tests/test-bruno.sh` starts),
+  shares the connection with a new plain user (the viewer) and grants one model. The viewer
+  chats with exactly that model and sees nothing secret, gets `403` on every management route,
+  and user B without a grant gets `404`. A revoke takes the model away like a deleted one. A
+  shared tool server with per-user credentials keeps the viewer's own bearer token from the
+  administrator.
+}

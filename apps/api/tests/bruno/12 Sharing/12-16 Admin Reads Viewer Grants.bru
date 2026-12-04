@@ -1,0 +1,26 @@
+meta {
+  name: 12-16 Admin Reads Viewer Grants
+  type: http
+  seq: 17
+}
+
+get {
+  url: {{baseUrl}}/api/users/{{viewerId}}/access
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.data.modelIds[0]: eq {{sharedModelId}}
+}
+
+docs {
+  **Endpoint:** `GET /api/users/{id}/access`
+
+  **This test verifies:** the administrator reads what the viewer is granted.
+}

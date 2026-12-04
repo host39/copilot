@@ -1,0 +1,31 @@
+meta {
+  name: 12-08 Viewer Update Shared Connection
+  type: http
+  seq: 9
+}
+
+patch {
+  url: {{baseUrl}}/api/providers/{{sharedProviderId}}
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{viewerToken}}
+}
+
+body:json {
+  {
+    "name": "Mine now"
+  }
+}
+
+assert {
+  res.status: eq 403
+}
+
+docs {
+  **Endpoint:** `PATCH /api/providers/{id}` as the viewer
+
+  **This test verifies:** the viewer may use the shared connection but gets `403` for its settings (update).
+}

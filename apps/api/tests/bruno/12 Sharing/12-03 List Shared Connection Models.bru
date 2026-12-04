@@ -1,0 +1,41 @@
+meta {
+  name: 12-03 List Shared Connection Models
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{baseUrl}}/api/providers/{{sharedProviderId}}/models
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+script:post-response {
+  if (res.status === 200) {
+    const chat = res.body.items.find((model) => model.remoteId === "fake-chat");
+    const other = res.body.items.find((model) => model.remoteId !== "fake-chat");
+    bru.setVar("sharedModelId", chat.id);
+    bru.setVar("ungrantedModelId", other.id);
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.items: isArray
+}
+
+tests {
+  test("the owner sees its models as its own", function () {
+    expect(res.body.items.every((model) => model.shared === false)).to.eql(true);
+  });
+}
+
+docs {
+  **Endpoint:** `GET /api/providers/{id}/models`
+
+  **This test verifies:** the connection's models; `fake-chat` is stored as `sharedModelId`, another as `ungrantedModelId`.
+}

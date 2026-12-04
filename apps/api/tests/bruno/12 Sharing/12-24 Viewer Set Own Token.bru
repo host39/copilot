@@ -1,0 +1,41 @@
+meta {
+  name: 12-24 Viewer Set Own Token
+  type: http
+  seq: 25
+}
+
+put {
+  url: {{baseUrl}}/api/shared/tool-servers/{{sharedServerId}}/credentials
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{viewerToken}}
+}
+
+body:json {
+  {
+    "bearer": "bruno-viewer-secret"
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.data.ownCredentials: eq set
+  res.body.data.credentials: eq per_user
+}
+
+tests {
+  test("the token and the address never come back", function () {
+    expect(JSON.stringify(res.body)).to.not.contain("bruno-viewer-secret");
+    expect(res.body.data).to.not.have.property("url");
+    expect(res.body.data.tools.length).to.be.above(0);
+  });
+}
+
+docs {
+  **Endpoint:** `PUT /api/shared/tool-servers/{id}/credentials` as the viewer
+
+  **This test verifies:** the viewer stores their own bearer token, sealed for them alone.
+}
