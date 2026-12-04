@@ -117,7 +117,7 @@ export function ToolsMenu({
                     })
                   }
                 />
-                <span className="min-w-0 flex-1 truncate">{row.name}</span>
+                <span className="row-label">{row.name}</span>
                 {row.review ? <span className="text-xs text-warn">Review</span> : null}
                 {row.shared ? <Badge tone="accent">Shared</Badge> : null}
                 {row.fromProject ? <span className="text-xs text-muted">from project</span> : null}
@@ -125,7 +125,11 @@ export function ToolsMenu({
               {row.setup ? (
                 <p className="px-3 pb-1.5 pl-9 text-xs text-warn">
                   Needs your own credentials or sign-in.{" "}
-                  <Link to={link.toolServer(row.id)} className="text-link">
+                  <Link
+                    to={link.toolServer(row.id)}
+                    className="text-link"
+                    onClick={() => setOpen(false)}
+                  >
                     Set up
                   </Link>
                 </p>

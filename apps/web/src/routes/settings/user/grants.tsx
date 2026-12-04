@@ -46,7 +46,7 @@ function ConnectionSwitches({
       {enabled.length === 0 ? (
         <p className="text-sm text-muted">No model is turned on.</p>
       ) : (
-        <ul className="divide-y divide-line rounded-md border border-line px-3.5">
+        <ul className="switch-list">
           {enabled.map((model) => {
             const state = switchState(audience, on.has(model.id));
             return (
@@ -105,6 +105,11 @@ function GrantsForm({
     mutationFn: () => saveUserAccess(user.id, userAccessBody(on, knownModels, knownServers)),
     onSuccess: (saved) => {
       client.setQueryData(keys.userAccess(user.id), saved);
+      // The connections' and tool servers' own Access sections list who may use them.
+      void client.invalidateQueries({ queryKey: keys.providers });
+      void client.invalidateQueries({ queryKey: keys.toolServers });
+      // The form keeps its place, so it takes over what the server stored.
+      setOn(new Set([...saved.modelIds, ...saved.toolServerIds]));
       void client.invalidateQueries({ queryKey: keys.models });
       void client.invalidateQueries({ queryKey: keys.sharedProviders });
       void client.invalidateQueries({ queryKey: keys.sharedToolServers });
@@ -141,7 +146,7 @@ function GrantsForm({
         {servers.length === 0 ? (
           <p className="text-sm text-muted">No tool server is shared yet. Share one on its page.</p>
         ) : (
-          <ul className="divide-y divide-line rounded-md border border-line px-3.5">
+          <ul className="switch-list">
             {servers.map((server) => {
               const state = switchState(server.shared?.audience ?? "selected", on.has(server.id));
               return (
@@ -222,7 +227,7 @@ export function UserGrants({ user }: { user: UserResponse }) {
     <QueryState query={query}>
       {access.data ? (
         <GrantsForm
-          key={`${JSON.stringify(access.data)}${shared.length}${sharedServers.length}`}
+          key={user.id}
           user={user}
           access={access.data}
           providers={shared}

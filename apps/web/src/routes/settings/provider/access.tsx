@@ -23,8 +23,8 @@ import {
   providerAccessBody,
   type Share,
   setGrants,
-  shareOf,
   toGrants,
+  toShare,
 } from "@web/routes/settings/sharing";
 import { useId, useState } from "react";
 
@@ -92,6 +92,44 @@ function UserGrant({
   );
 }
 
+const UNSHARE =
+  "Its models leave other users' chats, projects, and schedules, as if the connection were deleted for them. Your own use is not affected.";
+const NARROW =
+  "Users you do not grant models lose them in their chats, projects, and schedules, as if the models were turned off for them.";
+
+/** The question before a save that takes access away: stopping to share, or fewer users. */
+function Narrow({
+  open,
+  unsharing,
+  name,
+  busy,
+  error,
+  onConfirm,
+  onCancel,
+}: {
+  open: boolean;
+  unsharing: boolean;
+  name: string;
+  busy: boolean;
+  error: unknown;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  return (
+    <ConfirmDialog
+      open={open}
+      title={unsharing ? `Stop sharing ${name}?` : `Limit ${name} to selected users?`}
+      confirm={unsharing ? "Stop Sharing" : "Limit Access"}
+      busy={busy}
+      error={error ? describeError(error).message : undefined}
+      onConfirm={onConfirm}
+      onCancel={onCancel}
+    >
+      <p>{unsharing ? UNSHARE : NARROW}</p>
+    </ConfirmDialog>
+  );
+}
+
 function AccessForm({
   provider,
   access,
@@ -102,7 +140,7 @@ function AccessForm({
   models: ModelResponse[];
 }) {
   const client = useQueryClient();
-  const [share, setShare] = useState<Share>(shareOf(access.audience));
+  const [share, setShare] = useState<Share>(toShare(access.audience));
   const [grants, setGrantsState] = useState<Grants>(toGrants(access.grants));
   const [notice, setNotice] = useState<string>();
   const [confirming, setConfirming] = useState(false);
@@ -127,6 +165,11 @@ function AccessForm({
       void client.invalidateQueries({ queryKey: keys.providers });
       void client.invalidateQueries({ queryKey: keys.models });
       void client.invalidateQueries({ queryKey: keys.sharedProviders });
+      // What each user is granted changed with it.
+      void client.invalidateQueries({ queryKey: keys.users });
+      // The form keeps its place, so it takes over what the server stored.
+      setShare(toShare(saved.audience));
+      setGrantsState(toGrants(saved.grants));
       setConfirming(false);
       setNotice(
         saved.audience === null
@@ -136,6 +179,8 @@ function AccessForm({
     },
   });
   const unsharing = share === "private" && access.audience !== null;
+  const narrowing = share === "selected" && access.audience === "everyone";
+  const asking = unsharing || narrowing;
   const candidates = (users.data ?? []).filter((user) => !user.disabled);
 
   return (
@@ -193,33 +238,28 @@ function AccessForm({
       ) : null}
       <div className="flex justify-end">
         <Button
-          busy={save.isPending && !unsharing}
+          busy={save.isPending && !asking}
           onClick={() => {
             setNotice(undefined);
-            if (unsharing) setConfirming(true);
+            if (asking) setConfirming(true);
             else save.mutate();
           }}
         >
           Save Access
         </Button>
       </div>
-      <ConfirmDialog
+      <Narrow
         open={confirming}
-        title={`Stop sharing ${provider.name}?`}
-        confirm="Stop Sharing"
+        unsharing={unsharing}
+        name={provider.name}
         busy={save.isPending}
-        error={save.error ? describeError(save.error).message : undefined}
+        error={save.error}
         onConfirm={() => save.mutate()}
         onCancel={() => {
           setConfirming(false);
           save.reset();
         }}
-      >
-        <p>
-          Its models leave other users' chats, projects, and schedules, as if the connection were
-          deleted for them. Your own use is not affected.
-        </p>
-      </ConfirmDialog>
+      />
     </div>
   );
 }
@@ -253,7 +293,7 @@ export function ProviderAccess({ provider }: { provider: ProviderResponse }) {
         {access.data ? (
           <QueryState query={models}>
             <AccessForm
-              key={JSON.stringify(access.data)}
+              key={provider.id}
               provider={provider}
               access={access.data}
               models={models.data ?? []}

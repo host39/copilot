@@ -207,7 +207,7 @@ export function ToolsPanel({ project }: { project: ProjectResponse }) {
               checked={chosen.includes(server.id)}
               onChange={(event) => setChosen(toggle(chosen, server.id, event.target.checked))}
             />
-            <span className="min-w-0 flex-1 truncate">{server.name}</span>
+            <span className="row-label">{server.name}</span>
             {server.shared ? <Badge tone="accent">Shared</Badge> : null}
             {server.enabled ? null : <Badge>Off</Badge>}
             {server.reviewRequired ? <Badge tone="warn">Review</Badge> : null}
@@ -220,7 +220,7 @@ export function ToolsPanel({ project }: { project: ProjectResponse }) {
               checked={chosen.includes(server.id)}
               onChange={(event) => setChosen(toggle(chosen, server.id, event.target.checked))}
             />
-            <span className="min-w-0 flex-1 truncate">{server.name}</span>
+            <span className="row-label">{server.name}</span>
             <Badge tone="accent">Shared</Badge>
             {server.enabled ? null : <Badge>Off</Badge>}
             {needsSetup(server) ? <Badge tone="warn">Needs your credentials</Badge> : null}

@@ -106,6 +106,21 @@ body {
     @apply flex cursor-pointer rounded-md border border-line px-3 py-2 text-sm hover:bg-raised/60 has-checked:border-accent has-checked:bg-accent/8 has-focus-visible:outline-2 has-focus-visible:outline-accent;
   }
 
+  /* A choice card whose label and hint stack (the pickers of Settings). */
+  .choice-option {
+    @apply choice-card flex-col gap-0.5;
+  }
+
+  /* One line of a row that gives the rest of the row its room and cuts long names short. */
+  .row-label {
+    @apply min-w-0 flex-1 truncate;
+  }
+
+  /* A bordered box of switch rows inside a section. */
+  .switch-list {
+    @apply divide-y divide-line rounded-md border border-line px-3.5;
+  }
+
   /* A link that looks like the primary button ("Add provider"). */
   .button-link {
     @apply inline-flex min-h-8 shrink-0 items-center justify-center gap-1.5 rounded-md bg-accent px-3 text-sm font-medium whitespace-nowrap text-on-accent hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent pointer-coarse:min-h-10;
