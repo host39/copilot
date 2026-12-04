@@ -1,0 +1,14 @@
+[
+  {
+    "description": "The forecast for a city.",
+    "mode": "auto",
+    "name": "forecast",
+    "title": "Forecast"
+  },
+  {
+    "description": "The forecast for a city.",
+    "mode": "ask",
+    "name": "forecast",
+    "title": null
+  }
+]

@@ -111,6 +111,8 @@ const provider = {
   headerNames: [],
   headers: "missing",
   tags: [],
+  shared: null,
+  access: "owner",
   createdAt: AT,
   updatedAt: AT,
 };
@@ -150,6 +152,7 @@ const model = {
   },
   locks: [],
   reasoningOffWithTools: false,
+  shared: false,
   createdAt: AT,
   updatedAt: AT,
 };
@@ -171,6 +174,8 @@ const server = {
   tools: null,
   toolsFetchedAt: null,
   reviewRequired: false,
+  shared: null,
+  access: "owner",
   createdAt: AT,
   updatedAt: AT,
 };

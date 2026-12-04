@@ -6,7 +6,7 @@ import type { Preset } from "./Preset";
 import type { ProviderKind } from "./ProviderKind";
 
 /**
- * A model of one of the caller's connections.
+ * A model of one of the caller's connections, or of a connection shared with them.
  */
 export type ModelResponse = { id: string, providerId: string, providerName: string, kind: ProviderKind, preset: Preset, 
 /**
@@ -33,4 +33,8 @@ detected: Capabilities, overrides: CapabilityOverrides, locks: Array<CapabilityL
  * The `openai` preset turns reasoning off whenever tools are in the request, and the
  * picker says so.
  */
-reasoningOffWithTools: boolean, createdAt: string, updatedAt: string, };
+reasoningOffWithTools: boolean, 
+/**
+ * A model of a connection another user shared with the caller (the picker's Shared group).
+ */
+shared: boolean, createdAt: string, updatedAt: string, };

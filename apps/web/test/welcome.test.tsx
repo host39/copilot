@@ -46,6 +46,8 @@ const provider: ProviderResponse = {
   headerNames: [],
   headers: "missing",
   tags: [],
+  shared: null,
+  access: "owner",
   createdAt: AT,
   updatedAt: AT,
 };
@@ -86,6 +88,7 @@ function model(id: string, displayName: string, enabled: boolean): ModelResponse
     },
     locks: [],
     reasoningOffWithTools: false,
+    shared: false,
     createdAt: AT,
     updatedAt: AT,
   };

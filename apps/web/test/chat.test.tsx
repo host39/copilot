@@ -135,6 +135,7 @@ function model(id: string, displayName: string): ModelResponse {
     },
     locks: [],
     reasoningOffWithTools: false,
+    shared: false,
     createdAt: AT,
     updatedAt: AT,
   };

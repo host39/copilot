@@ -5,6 +5,7 @@
 //! core values to their wire forms, [`path::Id`] reads `{id}`, and [`path::MessageIds`] reads
 //! `{id}` and `{messageId}`.
 
+pub mod access;
 pub mod capabilities;
 pub mod chats;
 pub mod docs;
@@ -19,6 +20,7 @@ pub mod providers;
 pub mod schedules;
 pub mod search;
 pub mod settings;
+pub mod shared;
 pub mod sse;
 pub mod tool_servers;
 pub mod web;
@@ -51,6 +53,8 @@ pub fn api() -> OpenApiRouter<AppState> {
         .merge(chats::router())
         .merge(search::router())
         .merge(tool_servers::router())
+        .merge(shared::router())
+        .merge(access::router())
         .merge(schedules::router())
         .merge(events::router())
 }
@@ -185,6 +189,20 @@ mod tests {
         ("POST", "/api/tool-servers/{id}/oauth/start"),
         ("POST", "/api/tool-servers/{id}/oauth/confirm"),
         ("DELETE", "/api/tool-servers/{id}/oauth"),
+        ("GET", "/api/shared/providers"),
+        ("GET", "/api/shared/tool-servers"),
+        ("GET", "/api/shared/tool-servers/{id}"),
+        ("PUT", "/api/shared/tool-servers/{id}/credentials"),
+        ("DELETE", "/api/shared/tool-servers/{id}/credentials"),
+        ("POST", "/api/shared/tool-servers/{id}/oauth/start"),
+        ("POST", "/api/shared/tool-servers/{id}/oauth/confirm"),
+        ("DELETE", "/api/shared/tool-servers/{id}/oauth"),
+        ("GET", "/api/providers/{id}/access"),
+        ("PUT", "/api/providers/{id}/access"),
+        ("GET", "/api/tool-servers/{id}/access"),
+        ("PUT", "/api/tool-servers/{id}/access"),
+        ("GET", "/api/users/{id}/access"),
+        ("PUT", "/api/users/{id}/access"),
         ("GET", "/api/schedules"),
         ("POST", "/api/schedules"),
         ("GET", "/api/schedules/{id}"),

@@ -17,6 +17,16 @@ pub trait ToCore {
     fn to_core(self) -> Self::Core;
 }
 
+/// How `caller` relates to an item of `owner` whose settings they see: their own, or another
+/// administrator's shared item (services hand settings to nobody else).
+pub fn access(caller: &core::Actor, owner: core::UserId) -> dto::Access {
+    if owner == caller.user_id {
+        dto::Access::Owner
+    } else {
+        dto::Access::Admin
+    }
+}
+
 /// Implements both directions for an enum whose variants have the same names on both sides.
 macro_rules! both_ways {
     ($core:ty, $dto:ty, [$($variant:ident),+ $(,)?]) => {
@@ -75,6 +85,8 @@ both_ways!(core::ApprovalMode, dto::ApprovalMode, [Ask, Auto]);
 both_ways!(core::ToolMode, dto::ToolMode, [Off, Ask, Auto]);
 both_ways!(core::Transport, dto::Transport, [Http, Stdio]);
 both_ways!(core::OnAsk, dto::OnAsk, [Deny, Pause]);
+both_ways!(core::Audience, dto::Audience, [Everyone, Selected]);
+both_ways!(core::CredentialMode, dto::CredentialMode, [PerUser, Shared]);
 both_ways!(core::Decision, dto::Decision, [Approve, Deny]);
 both_ways!(core::DecisionScope, dto::DecisionScope, [Once, Chat]);
 out!(core::CreatedBy, dto::CreatedBy, [User, Assistant]);

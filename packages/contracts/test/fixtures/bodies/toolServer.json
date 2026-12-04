@@ -1,6 +1,7 @@
 [
   {
     "data": {
+      "access": "owner",
       "approval": "ask",
       "authMode": "headers",
       "createdAt": "2026-11-26T12:07:00.123456Z",
@@ -11,6 +12,7 @@
       "oauth": null,
       "protocolVersion": "2025-11-25",
       "reviewRequired": false,
+      "shared": null,
       "slug": "weather",
       "stdio": null,
       "toolModes": {

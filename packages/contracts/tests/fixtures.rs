@@ -19,24 +19,28 @@ use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, Utc};
 use copilot_contracts::{
-    AnswerDetails, Approval, ApprovalMode, ApprovedTool, AuthMode, BuiltinTool, CallDecision,
-    Capabilities, CapabilitiesResponse, Capability, CapabilityLock, CapabilityOverrides, Capacity,
-    CapacityLevel, ChatListQuery, ChatResponse, ChatStreamEvent, ChatSummaryResponse,
-    CreateChatRequest, CreateProjectRequest, CreateProviderRequest, CreateScheduleRequest,
-    CreateToolServerRequest, CreatedBy, Credentials, Decision, DecisionScope, DecisionsRequest,
-    DetailsResponse, DetectApiResponse, ErrorResponse, FileResponse, FinishReason, HealthResponse,
-    KeyState, ListResponse, LitellmRouting, MessagePartDto, MessageResponse, MessageStatus,
-    ModelResponse, MoveFileRequest, OAuthClientInput, OAuthConfirmRequest, OAuthStartRequest,
-    OAuthStartResponse, OAuthStatus, OnAsk, PageResponse, PartKind, Preset, ProjectDetailsResponse,
-    ProjectListQuery, ProjectResponse, ProviderApi, ProviderDetailsResponse, ProviderKind,
-    ProviderResponse, ProviderUsage, ReadyResponse, ReasoningLevel, RefreshResponse, Refusal,
-    ResultContent, Role, RunStatus, ScheduleListQuery, SchedulePreviewRequest,
-    SchedulePreviewResponse, ScheduleResponse, ScheduleRunResponse, SearchHitResponse, SearchQuery,
-    SendMessageRequest, ServerTool, SettingsResponse, SignInState, StdioInput, StdioPatch,
-    StdioProgram, StreamQuery, ToolChanges, ToolMode, ToolOverride, ToolServerResponse, ToolStatus,
-    ToolTestResponse, Transport, UpdateChatRequest, UpdateFileRequest, UpdateModelRequest,
-    UpdateProjectRequest, UpdateProviderRequest, UpdateScheduleRequest, UpdateSettingsRequest,
-    UpdateToolServerRequest, Usage, UserEvent,
+    Access, AnswerDetails, Approval, ApprovalMode, ApprovedTool, Audience, AuthMode, BuiltinTool,
+    CallDecision, Capabilities, CapabilitiesResponse, Capability, CapabilityLock,
+    CapabilityOverrides, Capacity, CapacityLevel, ChatListQuery, ChatResponse, ChatStreamEvent,
+    ChatSummaryResponse, CreateChatRequest, CreateProjectRequest, CreateProviderRequest,
+    CreateScheduleRequest, CreateToolServerRequest, CreatedBy, CredentialMode, Credentials,
+    Decision, DecisionScope, DecisionsRequest, DetailsResponse, DetectApiResponse, ErrorResponse,
+    FileResponse, FinishReason, HealthResponse, KeyState, ListResponse, LitellmRouting,
+    MessagePartDto, MessageResponse, MessageStatus, ModelGrant, ModelResponse, MoveFileRequest,
+    OAuthClientInput, OAuthConfirmRequest, OAuthStartRequest, OAuthStartResponse, OAuthStatus,
+    OnAsk, PageResponse, PartKind, Preset, ProjectDetailsResponse, ProjectListQuery,
+    ProjectResponse, ProviderAccessRequest, ProviderAccessResponse, ProviderApi,
+    ProviderDetailsResponse, ProviderKind, ProviderResponse, ProviderSharing, ProviderUsage,
+    ReadyResponse, ReasoningLevel, RefreshResponse, Refusal, ResultContent, Role, RunStatus,
+    ScheduleListQuery, SchedulePreviewRequest, SchedulePreviewResponse, ScheduleResponse,
+    ScheduleRunResponse, SearchHitResponse, SearchQuery, SendMessageRequest, ServerTool,
+    SettingsResponse, SharedModel, SharedProviderResponse, SharedTool, SharedToolServerResponse,
+    SignInState, StdioInput, StdioPatch, StdioProgram, StreamQuery, ToolChanges, ToolMode,
+    ToolOverride, ToolServerAccessRequest, ToolServerAccessResponse, ToolServerResponse,
+    ToolServerSharing, ToolStatus, ToolTestResponse, Transport, UpdateChatRequest,
+    UpdateFileRequest, UpdateModelRequest, UpdateProjectRequest, UpdateProviderRequest,
+    UpdateScheduleRequest, UpdateSettingsRequest, UpdateToolServerRequest, Usage,
+    UserAccessRequest, UserAccessResponse, UserEvent,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -145,6 +149,7 @@ fn export_fixtures() {
     messages(&mut fixtures);
     chats(&mut fixtures);
     events(&mut fixtures);
+    access(&mut fixtures);
     fixtures.prune();
 }
 
@@ -219,6 +224,8 @@ fn provider() -> ProviderResponse {
         header_names: Vec::new(),
         headers: KeyState::Missing,
         tags: Vec::new(),
+        shared: None,
+        access: Access::Owner,
         created_at: at(0),
         updated_at: at(1),
     }
@@ -278,6 +285,10 @@ fn providers(fixtures: &mut Fixtures) {
         ],
         headers: KeyState::Set,
         tags: vec!["team:core".to_owned(), "restricted".to_owned()],
+        shared: Some(ProviderSharing {
+            audience: Audience::Selected,
+        }),
+        access: Access::Admin,
         ..provider()
     };
     let detected = DetectApiResponse {
@@ -415,6 +426,7 @@ fn model() -> ModelResponse {
             reason: "This provider cannot stream audio.".to_owned(),
         }],
         reasoning_off_with_tools: false,
+        shared: false,
         created_at: at(2),
         updated_at: at(3),
     }
@@ -457,6 +469,7 @@ fn models(fixtures: &mut Fixtures) {
         max_output_tokens: None,
         locks: Vec::new(),
         reasoning_off_with_tools: true,
+        shared: true,
         ..model()
     };
     fixtures.types("ModelResponse", &[model(), bare]);
@@ -688,6 +701,8 @@ fn tool_server() -> ToolServerResponse {
         }]),
         tools_fetched_at: Some(at(7)),
         review_required: false,
+        shared: None,
+        access: Access::Owner,
         created_at: at(7),
         updated_at: at(8),
     }
@@ -747,6 +762,11 @@ fn tool_servers(fixtures: &mut Fixtures) {
         credentials: KeyState::Missing,
         auth_mode: AuthMode::Oauth,
         oauth: Some(signed_in.clone()),
+        shared: Some(ToolServerSharing {
+            audience: Audience::Everyone,
+            credentials: CredentialMode::PerUser,
+        }),
+        access: Access::Admin,
         ..tool_server()
     };
     let program = StdioProgram {
@@ -1735,4 +1755,185 @@ fn stream(refusal: Refusal) -> Vec<ChatStreamEvent> {
         },
         ChatStreamEvent::Done { seq: 13 },
     ]
+}
+
+fn access(fixtures: &mut Fixtures) {
+    fixtures.types("Audience", &[Audience::Everyone, Audience::Selected]);
+    fixtures.types("Access", &[Access::Owner, Access::Admin]);
+    fixtures.types(
+        "CredentialMode",
+        &[CredentialMode::PerUser, CredentialMode::Shared],
+    );
+    fixtures.types(
+        "ProviderSharing",
+        &[ProviderSharing {
+            audience: Audience::Everyone,
+        }],
+    );
+    fixtures.types(
+        "ToolServerSharing",
+        &[ToolServerSharing {
+            audience: Audience::Selected,
+            credentials: CredentialMode::Shared,
+        }],
+    );
+    let model = SharedModel {
+        id: id(2),
+        display_name: "Model Large".to_owned(),
+    };
+    fixtures.types("SharedModel", std::slice::from_ref(&model));
+    let provider = SharedProviderResponse {
+        id: id(1),
+        name: "Team gateway".to_owned(),
+        kind: ProviderKind::OpenAi,
+        preset: Preset::Custom,
+        models: vec![model],
+    };
+    fixtures.types("SharedProviderResponse", std::slice::from_ref(&provider));
+    let tool = SharedTool {
+        name: "forecast".to_owned(),
+        title: Some("Forecast".to_owned()),
+        description: "The forecast for a city.".to_owned(),
+        mode: ToolMode::Auto,
+    };
+    fixtures.types(
+        "SharedTool",
+        &[
+            tool.clone(),
+            SharedTool {
+                title: None,
+                mode: ToolMode::Ask,
+                ..tool.clone()
+            },
+        ],
+    );
+    let server = SharedToolServerResponse {
+        id: id(6),
+        name: "Weather".to_owned(),
+        slug: "weather".to_owned(),
+        transport: Transport::Http,
+        auth_mode: AuthMode::Headers,
+        credentials: CredentialMode::PerUser,
+        enabled: true,
+        tools: vec![tool],
+        own_credentials: Some(KeyState::Set),
+        sign_in: None,
+        sign_in_expires_at: None,
+    };
+    let signed_in = SharedToolServerResponse {
+        id: id(9),
+        auth_mode: AuthMode::Oauth,
+        own_credentials: None,
+        sign_in: Some(SignInState::SignedIn),
+        sign_in_expires_at: Some(at(9)),
+        tools: Vec::new(),
+        ..server.clone()
+    };
+    fixtures.types(
+        "SharedToolServerResponse",
+        &[server.clone(), signed_in.clone()],
+    );
+    let grant = ModelGrant {
+        user_id: id(20),
+        model_ids: vec![id(2), id(3)],
+    };
+    fixtures.types("ModelGrant", std::slice::from_ref(&grant));
+    let provider_access = ProviderAccessResponse {
+        audience: Some(Audience::Selected),
+        grants: vec![grant.clone()],
+    };
+    fixtures.types(
+        "ProviderAccessResponse",
+        &[
+            provider_access.clone(),
+            ProviderAccessResponse {
+                audience: None,
+                grants: Vec::new(),
+            },
+        ],
+    );
+    fixtures.types(
+        "ProviderAccessRequest",
+        &[
+            ProviderAccessRequest {
+                audience: Some(Audience::Selected),
+                grants: vec![grant],
+            },
+            ProviderAccessRequest::default(),
+        ],
+    );
+    let server_access = ToolServerAccessResponse {
+        audience: Some(Audience::Selected),
+        credentials: CredentialMode::PerUser,
+        user_ids: vec![id(20)],
+    };
+    fixtures.types(
+        "ToolServerAccessResponse",
+        &[
+            server_access.clone(),
+            ToolServerAccessResponse {
+                audience: None,
+                credentials: CredentialMode::Shared,
+                user_ids: Vec::new(),
+            },
+        ],
+    );
+    fixtures.types(
+        "ToolServerAccessRequest",
+        &[
+            ToolServerAccessRequest {
+                audience: Some(Audience::Everyone),
+                credentials: CredentialMode::Shared,
+                user_ids: Vec::new(),
+            },
+            ToolServerAccessRequest {
+                audience: Some(Audience::Selected),
+                credentials: CredentialMode::PerUser,
+                user_ids: vec![id(20)],
+            },
+        ],
+    );
+    let user_access = UserAccessResponse {
+        model_ids: vec![id(2)],
+        tool_server_ids: vec![id(6)],
+    };
+    fixtures.types("UserAccessResponse", std::slice::from_ref(&user_access));
+    fixtures.types(
+        "UserAccessRequest",
+        &[
+            UserAccessRequest {
+                model_ids: vec![id(2)],
+                tool_server_ids: vec![id(6)],
+            },
+            UserAccessRequest::default(),
+        ],
+    );
+    fixtures.bodies(
+        "sharedProviderList",
+        &[ListResponse {
+            items: vec![provider],
+            total: 1,
+        }],
+    );
+    fixtures.bodies(
+        "sharedToolServerList",
+        &[ListResponse {
+            items: vec![server.clone(), signed_in],
+            total: 2,
+        }],
+    );
+    fixtures.bodies("sharedToolServer", &[DetailsResponse { data: server }]);
+    fixtures.bodies(
+        "providerAccess",
+        &[DetailsResponse {
+            data: provider_access,
+        }],
+    );
+    fixtures.bodies(
+        "toolServerAccess",
+        &[DetailsResponse {
+            data: server_access,
+        }],
+    );
+    fixtures.bodies("userAccess", &[DetailsResponse { data: user_access }]);
 }

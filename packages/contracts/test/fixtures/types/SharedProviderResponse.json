@@ -1,0 +1,14 @@
+[
+  {
+    "id": "019abf6c-2f6e-7a51-8c3e-000000000001",
+    "kind": "openai",
+    "models": [
+      {
+        "displayName": "Model Large",
+        "id": "019abf6c-2f6e-7a51-8c3e-000000000002"
+      }
+    ],
+    "name": "Team gateway",
+    "preset": "custom"
+  }
+]

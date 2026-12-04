@@ -7,12 +7,12 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use copilot_contracts::{
     CreateProviderRequest, DetailsResponse, DetectApiResponse, ErrorResponse, ListResponse,
-    ModelResponse, ProviderDetailsResponse, ProviderResponse, ProviderUsage, RefreshResponse,
-    UpdateProviderRequest,
+    ModelResponse, ProviderDetailsResponse, ProviderResponse, ProviderSharing, ProviderUsage,
+    RefreshResponse, UpdateProviderRequest,
 };
 use copilot_core::shared::constants::SHUTDOWN_DRAIN_SECS;
 use copilot_core::{
-    KeyChange, KeyState, ModelQuery, NewProvider, Provider, ProviderId, ProviderUpdate,
+    Actor, KeyChange, KeyState, ModelQuery, NewProvider, Provider, ProviderId, ProviderUpdate,
 };
 use copilot_middleware::{HttpError, JsonBody};
 use utoipa_axum::router::OpenApiRouter;
@@ -22,7 +22,7 @@ use crate::config::AppState;
 use crate::helpers::auth::Caller;
 use crate::routes::models;
 use crate::routes::path::Id;
-use crate::wire::convert::{ToCore, ToDto};
+use crate::wire::convert::{ToCore, ToDto, access};
 
 pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
@@ -43,7 +43,7 @@ struct Secrets {
 
 /// A connection as the API shows it. `secrets` come from the caller: lists and writes report
 /// `set` for any stored key or headers without checking that they open.
-fn response(provider: &Provider, secrets: Secrets) -> ProviderResponse {
+fn response(caller: &Actor, provider: &Provider, secrets: Secrets) -> ProviderResponse {
     ProviderResponse {
         id: provider.id().uuid(),
         kind: provider.kind().to_dto(),
@@ -56,6 +56,10 @@ fn response(provider: &Provider, secrets: Secrets) -> ProviderResponse {
         header_names: secrets.header_names,
         headers: secrets.headers.to_dto(),
         tags: provider.tags().to_vec(),
+        shared: provider.audience().map(|audience| ProviderSharing {
+            audience: audience.to_dto(),
+        }),
+        access: access(caller, provider.user_id()),
         created_at: provider.created_at(),
         updated_at: provider.updated_at(),
     }
@@ -63,8 +67,9 @@ fn response(provider: &Provider, secrets: Secrets) -> ProviderResponse {
 
 /// A connection with whether its key and headers are stored, without checking that they open;
 /// the headers open for their names.
-fn shown(state: &AppState, provider: &Provider) -> ProviderResponse {
+fn shown(state: &AppState, caller: &Actor, provider: &Provider) -> ProviderResponse {
     response(
+        caller,
         provider,
         Secrets {
             key: KeyState::stored(provider.api_key_sealed()),
@@ -91,7 +96,7 @@ pub async fn list(
     let providers = state.providers.list(&caller).await?;
     let items: Vec<ProviderResponse> = providers
         .iter()
-        .map(|provider| shown(&state, provider))
+        .map(|provider| shown(&state, &caller, provider))
         .collect();
     Ok(axum::Json(ListResponse {
         total: items.len() as u64,
@@ -132,7 +137,7 @@ pub async fn create(
             },
         )
         .await?;
-    let data = shown(&state, &provider);
+    let data = shown(&state, &caller, &provider);
     Ok((StatusCode::CREATED, axum::Json(DetailsResponse { data })))
 }
 
@@ -162,7 +167,7 @@ pub async fn get(
     };
     Ok(axum::Json(DetailsResponse {
         data: ProviderDetailsResponse {
-            provider: response(&details.provider, secrets),
+            provider: response(&caller, &details.provider, secrets),
             usage: ProviderUsage {
                 chats: usage.chats,
                 projects: usage.projects,
@@ -207,7 +212,7 @@ pub async fn update(
         .update(&caller, ProviderId::new(id), changes)
         .await?;
     Ok(axum::Json(DetailsResponse {
-        data: shown(&state, &provider),
+        data: shown(&state, &caller, &provider),
     }))
 }
 
@@ -231,7 +236,7 @@ pub async fn delete(
     let id = ProviderId::new(id);
     state.providers.get(&caller, id).await?;
     // Answers stop before their model goes, so each saves as `cancelled`, never half-written.
-    for chat in state.runs.chats_on(caller.user_id, id) {
+    for chat in state.runs.chats_on(id) {
         if !state
             .runs
             .stop(chat, Duration::from_secs(SHUTDOWN_DRAIN_SECS))
@@ -297,7 +302,7 @@ pub async fn detect(
     let found = state.providers.detect(&caller, ProviderId::new(id)).await?;
     Ok(axum::Json(DetailsResponse {
         data: DetectApiResponse {
-            provider: shown(&state, &found.provider),
+            provider: shown(&state, &caller, &found.provider),
             detected: found.detected,
         },
     }))
@@ -324,7 +329,7 @@ pub async fn models(
         .models
         .list(&caller, ModelQuery::provider(ProviderId::new(id)))
         .await?;
-    Ok(axum::Json(models::list_response(&views)))
+    Ok(axum::Json(models::list_response(&caller, &views)))
 }
 
 #[cfg(test)]

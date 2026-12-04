@@ -302,12 +302,13 @@ impl RunRegistry {
             .collect()
     }
 
-    /// The chats of `owner` whose runs answer with a model of `provider`.
-    pub fn chats_on(&self, owner: UserId, provider: ProviderId) -> Vec<ChatId> {
+    /// The chats, of every user, whose runs answer with a model of `provider` (a shared
+    /// connection answers other users' chats too).
+    pub fn chats_on(&self, provider: ProviderId) -> Vec<ChatId> {
         self.lock()
             .entries
             .iter()
-            .filter(|(_, entry)| entry.owner == owner && entry.provider == Some(provider))
+            .filter(|(_, entry)| entry.provider == Some(provider))
             .map(|(chat, _)| *chat)
             .collect()
     }

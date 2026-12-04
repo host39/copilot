@@ -1,0 +1,18 @@
+[
+  {
+    "audience": "selected",
+    "grants": [
+      {
+        "modelIds": [
+          "019abf6c-2f6e-7a51-8c3e-000000000002",
+          "019abf6c-2f6e-7a51-8c3e-000000000003"
+        ],
+        "userId": "019abf6c-2f6e-7a51-8c3e-000000000014"
+      }
+    ]
+  },
+  {
+    "audience": null,
+    "grants": []
+  }
+]

@@ -1,6 +1,7 @@
 [
   {
     "data": {
+      "access": "admin",
       "api": "responses",
       "baseUrl": "https://llm.example.com/v1",
       "createdAt": "2026-11-26T12:00:00.123456Z",
@@ -16,6 +17,9 @@
       "kind": "openai",
       "name": "LiteLLM",
       "preset": "custom",
+      "shared": {
+        "audience": "selected"
+      },
       "tags": [
         "team:core",
         "restricted"

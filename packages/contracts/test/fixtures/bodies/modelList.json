@@ -53,6 +53,7 @@
         "providerName": "OpenRouter",
         "reasoningOffWithTools": false,
         "remoteId": "example/model-large",
+        "shared": false,
         "updatedAt": "2026-11-26T12:03:00.123456Z"
       }
     ],

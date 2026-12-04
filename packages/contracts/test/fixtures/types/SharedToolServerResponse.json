@@ -1,0 +1,35 @@
+[
+  {
+    "authMode": "headers",
+    "credentials": "per_user",
+    "enabled": true,
+    "id": "019abf6c-2f6e-7a51-8c3e-000000000006",
+    "name": "Weather",
+    "ownCredentials": "set",
+    "signIn": null,
+    "signInExpiresAt": null,
+    "slug": "weather",
+    "tools": [
+      {
+        "description": "The forecast for a city.",
+        "mode": "auto",
+        "name": "forecast",
+        "title": "Forecast"
+      }
+    ],
+    "transport": "http"
+  },
+  {
+    "authMode": "oauth",
+    "credentials": "per_user",
+    "enabled": true,
+    "id": "019abf6c-2f6e-7a51-8c3e-000000000009",
+    "name": "Weather",
+    "ownCredentials": null,
+    "signIn": "signed_in",
+    "signInExpiresAt": "2026-11-26T12:09:00.123456Z",
+    "slug": "weather",
+    "tools": [],
+    "transport": "http"
+  }
+]

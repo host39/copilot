@@ -354,6 +354,20 @@ impl ToolService {
             .unwrap_or_default()
     }
 
+    /// Whether the caller's own bearer token and headers of a shared server are stored and
+    /// open; `None` when the server takes none of theirs ([`ToolServer::headers_per_user`]).
+    pub fn own_credentials(&self, server: &ToolServer) -> DomainResult<Option<KeyState>> {
+        if !server.headers_per_user() {
+            return Ok(None);
+        }
+        match server.own_headers_context() {
+            Some(context) => {
+                KeyState::check(&*self.cipher, server.own_headers(), &context).map(Some)
+            }
+            None => Ok(None),
+        }
+    }
+
     /// What the settings show for an `OAuth` server now; `None` in the other modes.
     pub fn sign_in_state(&self, server: &ToolServer) -> Option<SignInState> {
         server.sign_in_state(self.clock.now())

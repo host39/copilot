@@ -12,6 +12,7 @@ use serde_json::Value;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use crate::access::{Access, ToolServerSharing};
 use crate::shared::{KeyState, redacted};
 
 /// A server's default for its tools.
@@ -298,6 +299,11 @@ pub struct ToolServerResponse {
     /// The tool list changed (or the URL did) since the last review: every call asks until
     /// `POST /tool-servers/{id}/review`.
     pub review_required: bool,
+    /// How it is shared; `null` while it is the owner's personal server. On a shared server,
+    /// `credentials` and `oauth` are the server's own and the caller's own sign-in.
+    pub shared: Option<ToolServerSharing>,
+    /// The caller's own server, or (for administrators) another administrator's shared one.
+    pub access: Access,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
