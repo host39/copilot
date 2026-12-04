@@ -240,7 +240,9 @@ impl ScheduleRepository for PgStore {
     ) -> DomainResult<u64> {
         let disabled = sqlx::query(
             "UPDATE schedules SET enabled = false, next_run_at = NULL, disabled_reason = $3, \
-             updated_at = $4 WHERE user_id = $1 AND model_id = $2 AND enabled",
+             updated_at = $4 \
+             WHERE (user_id = $1 OR model_owner_id = $1 AND model_shared) AND model_id = $2 \
+               AND enabled",
         )
         .bind(user.uuid())
         .bind(model.uuid())

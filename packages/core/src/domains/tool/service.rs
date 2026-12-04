@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use chrono::{DateTime, Duration, Utc};
 use futures_util::stream::{self, StreamExt, TryStreamExt};
 
-use crate::domains::access::{Access, Owners, admin_only};
+use crate::domains::access::{Access, CredentialMode, Owners, admin_only};
 use crate::domains::provider::KeyState;
 use crate::domains::tool::auth::{AuthMode, ClientConfig, SignInState};
 use crate::domains::tool::entities::{Location, ToolServer};
@@ -288,14 +288,16 @@ impl ToolService {
 
     /// Other users' servers shared with the caller, oldest first, each with the caller's own
     /// sign-in and credentials.
+    /// A server whose owner is no longer an active administrator is left out.
     pub async fn shared_with(&self, actor: &Actor) -> DomainResult<Vec<ToolServer>> {
-        Ok(self
+        let servers = self
             .servers
             .list(actor.user_id)
             .await?
             .into_iter()
             .filter(|server| server.user_id() != actor.user_id)
-            .collect())
+            .collect();
+        self.usable(actor, servers).await
     }
 
     /// A server shared with the caller (or their own), read with their own credentials.
@@ -489,7 +491,10 @@ impl ToolService {
     ) -> DomainResult<ToolServer> {
         let (server, _) = self.managed(actor, id).await?;
         let mut server = self.take_over(actor, server).await?;
-        if server.headers_per_user() && changes.credentials.is_some() {
+        // A shared server whose users enter their own bearer token and headers keeps none of its
+        // own, whatever mode this update sets.
+        let per_user = server.shared() && server.credentials() == CredentialMode::PerUser;
+        if per_user && matches!(changes.credentials, Some(CredentialChange::Set { .. })) {
             return Err(DomainError::validation(
                 "Every user enters their own bearer token and headers for this shared server.",
             )
@@ -543,7 +548,10 @@ impl ToolService {
         if let Some(mode) = changes.auth {
             match &headers {
                 Some(headers) => check_mode(mode, headers)?,
-                None if mode == AuthMode::Headers && server.headers_sealed().is_none() => {
+                None if mode == AuthMode::Headers
+                    && server.headers_sealed().is_none()
+                    && !per_user =>
+                {
                     return Err(missing_headers());
                 }
                 None => {}
@@ -1026,12 +1034,21 @@ impl ToolService {
 
     /// A server the caller may use or manage, read with their own sign-in and credentials.
     async fn view(&self, actor: &Actor, id: ToolServerId) -> DomainResult<ToolServer> {
-        let found = match self.servers.get(actor.user_id, id).await? {
-            Some(server) => Some(server),
-            None if actor.is_admin => self.servers.get_shared(actor.user_id, id).await?,
-            None => None,
-        };
-        found.ok_or_else(|| not_found(id))
+        self.find(actor, id).await?.ok_or_else(|| not_found(id))
+    }
+
+    /// [`ToolService::view`], `None` when there is no such server.
+    pub(crate) async fn find(
+        &self,
+        actor: &Actor,
+        id: ToolServerId,
+    ) -> DomainResult<Option<ToolServer>> {
+        match self.servers.get(actor.user_id, id).await? {
+            Some(server) => Ok(Some(server)),
+            // Administrators manage every shared server, granted to them or not.
+            None if actor.is_admin => self.servers.get_shared(actor.user_id, id).await,
+            None => Ok(None),
+        }
     }
 
     /// The rights the caller uses `server` with ([`Owners::rights`]); fails while a shared

@@ -1,0 +1,31 @@
+meta {
+  name: 12-49 Viewer After Takeover
+  type: http
+  seq: 50
+}
+
+get {
+  url: {{baseUrl}}/api/shared/providers
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{viewerToken}}
+}
+
+assert {
+  res.status: eq 200
+}
+
+tests {
+  test("the connection serves its users again", function () {
+    expect(res.body.items.map((item) => item.id)).to.include(bru.getVar("secondProviderId"));
+  });
+}
+
+docs {
+  **Endpoint:** `GET /api/shared/providers` as the viewer
+
+  **This test verifies:** after the takeover the connection serves other users again.
+}

@@ -1,0 +1,33 @@
+meta {
+  name: 12-14 Viewer Project Ungranted Model
+  type: http
+  seq: 15
+}
+
+post {
+  url: {{baseUrl}}/api/projects
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{viewerToken}}
+}
+
+body:json {
+  {
+    "name": "Bruno Shared Project",
+    "defaultModelId": "{{ungrantedModelId}}"
+  }
+}
+
+assert {
+  res.status: eq 404
+  res.body.code: eq ENTITY_NOT_FOUND
+}
+
+docs {
+  **Endpoint:** `POST /api/projects` as the viewer
+
+  **This test verifies:** a project cannot default to a model of the shared connection that is not granted.
+}

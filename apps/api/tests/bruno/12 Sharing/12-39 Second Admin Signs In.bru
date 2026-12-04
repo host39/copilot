@@ -1,0 +1,34 @@
+meta {
+  name: 12-39 Second Admin Signs In
+  type: http
+  seq: 40
+}
+
+post {
+  url: {{baseUrl}}/api/auth/login
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "username": "{{secondUsername}}",
+    "password": "{{secondPassword}}"
+  }
+}
+
+script:post-response {
+  if (res.status === 200) {
+    bru.setVar("secondToken", res.body.data.token);
+  }
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  **Endpoint:** `POST /api/auth/login`
+
+  **This test verifies:** a new role ends the account's sessions, so the second administrator signs in again.
+}

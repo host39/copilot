@@ -198,9 +198,13 @@ async fn shared_tool_servers_keep_each_users_own_credentials(pool: DbPool) {
             .unwrap()
             .is_none()
     );
+    let personal = server(&store, owner, "web").await;
     assert!(
-        !store.save_headers(viewer, id, Some(&[7])).await.unwrap(),
-        "not granted"
+        !store
+            .save_headers(viewer, personal.id(), Some(&[7]))
+            .await
+            .unwrap(),
+        "a personal server takes nobody's own credentials"
     );
     store.set_server(id, &[viewer]).await.unwrap();
     assert_eq!(GrantRepository::server(&store, id).await.unwrap(), [viewer]);

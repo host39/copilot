@@ -346,15 +346,13 @@ impl ToolServerRepository for PgStore {
         id: ToolServerId,
         sealed: Option<&[u8]>,
     ) -> DomainResult<bool> {
-        let sql = format!(
-            "INSERT INTO tool_server_credentials (created_at, updated_at, tool_server_id, \
+        let sql = "INSERT INTO tool_server_credentials (created_at, updated_at, tool_server_id, \
              user_id, headers_sealed) \
              SELECT $3, $3, s.id, $1, $4 FROM tool_servers s \
-             WHERE s.id = $2 AND s.shared AND {USABLE} \
+             WHERE s.id = $2 AND s.shared \
              ON CONFLICT (tool_server_id, user_id) DO UPDATE \
-             SET headers_sealed = EXCLUDED.headers_sealed, updated_at = EXCLUDED.updated_at"
-        );
-        let saved = sqlx::query(sqlx::AssertSqlSafe(sql))
+             SET headers_sealed = EXCLUDED.headers_sealed, updated_at = EXCLUDED.updated_at";
+        let saved = sqlx::query(sql)
             .bind(user.uuid())
             .bind(id.uuid())
             .bind(self.now())
@@ -414,6 +412,9 @@ impl ToolServerRepository for PgStore {
     }
 
     async fn update(&self, server: &ToolServer) -> DomainResult<()> {
+        let fail = || failed("database.tool-servers.update.failed");
+        // The settings and what they end of every user's own credentials, together.
+        let mut tx = self.pool().begin().await.map_err(fail())?;
         if server.shared() {
             // Every user's own sign-in stays while the mode stays `oauth` at the same URL, and
             // their own headers while it stays `headers` at the same URL.
@@ -432,9 +433,9 @@ impl ToolServerRepository for PgStore {
             .bind(server.id().uuid())
             .bind(server.url().map(BaseUrl::as_str))
             .bind(server.auth().as_str())
-            .execute(self.pool())
+            .execute(&mut *tx)
             .await
-            .map_err(failed("database.tool-servers.update.failed"))?;
+            .map_err(fail())?;
         }
         // A listing saved since `server` was read (its `tools_fetched_at` moved) wins: it keeps
         // its review flag, and its protocol version while the server stays where it was (the
@@ -484,9 +485,10 @@ impl ToolServerRepository for PgStore {
             .bind(stdio.map(|stdio| stdio.cwd.as_str()))
             .bind(server.transport().as_str())
             .bind(client.and_then(|client| client.issuer.as_deref()))
-            .execute(self.pool())
+            .execute(&mut *tx)
             .await
-            .map_err(failed("database.tool-servers.update.failed"))?;
+            .map_err(fail())?;
+        tx.commit().await.map_err(fail())?;
         Ok(())
     }
 
@@ -556,11 +558,10 @@ impl ToolServerRepository for PgStore {
         previous: Option<&[u8]>,
     ) -> DomainResult<bool> {
         // A shared server's sign-in is the user's own, in `tool_server_credentials`.
-        let sql = format!(
-            "INSERT INTO tool_server_credentials (created_at, updated_at, tool_server_id, \
+        let sql = "INSERT INTO tool_server_credentials (created_at, updated_at, tool_server_id, \
              user_id, oauth_tokens_sealed, oauth_expires_at, oauth_refreshable) \
              SELECT $8, $8, s.id, $1, $4, $5, $6 FROM tool_servers s \
-             WHERE s.id = $2 AND s.shared AND s.url = $3 AND s.auth_mode = 'oauth' AND {USABLE} \
+             WHERE s.id = $2 AND s.shared AND s.url = $3 AND s.auth_mode = 'oauth' \
                AND ($7::bytea IS NULL OR EXISTS (SELECT 1 FROM tool_server_credentials o \
                  WHERE o.tool_server_id = s.id AND o.user_id = $1 \
                    AND o.oauth_tokens_sealed = $7)) \
@@ -569,9 +570,8 @@ impl ToolServerRepository for PgStore {
                oauth_expires_at = EXCLUDED.oauth_expires_at, \
                oauth_refreshable = EXCLUDED.oauth_refreshable, \
                updated_at = EXCLUDED.updated_at \
-             WHERE $7::bytea IS NULL OR tool_server_credentials.oauth_tokens_sealed = $7"
-        );
-        let own = sqlx::query(sqlx::AssertSqlSafe(sql))
+             WHERE $7::bytea IS NULL OR tool_server_credentials.oauth_tokens_sealed = $7";
+        let own = sqlx::query(sql)
             .bind(user.uuid())
             .bind(id.uuid())
             .bind(url.as_str())

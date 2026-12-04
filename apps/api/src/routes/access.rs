@@ -4,14 +4,17 @@
 //! an item the caller may not see is `404`.
 
 use std::collections::BTreeMap;
+use std::time::Duration;
 
 use axum::extract::State;
 use copilot_contracts::{
     DetailsResponse, ErrorResponse, ModelGrant, ProviderAccessRequest, ProviderAccessResponse,
     ToolServerAccessRequest, ToolServerAccessResponse, UserAccessRequest, UserAccessResponse,
 };
+use copilot_core::shared::constants::SHUTDOWN_DRAIN_SECS;
 use copilot_core::{
-    ModelId, ProviderAccess, ProviderId, ServerAccess, ToolServerId, UserGrants, UserId,
+    Actor, ChatId, ModelId, ProviderAccess, ProviderId, ServerAccess, ToolServerId, UserGrants,
+    UserId,
 };
 use copilot_middleware::{HttpError, JsonBody};
 use utoipa_axum::router::OpenApiRouter;
@@ -28,6 +31,57 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(provider, set_provider))
         .routes(routes!(server, set_server))
         .routes(routes!(user, set_user))
+}
+
+/// Stops `chat`'s run, waiting for it to save its answer as `cancelled`.
+async fn stop(state: &AppState, chat: ChatId) {
+    if !state
+        .runs
+        .stop(chat, Duration::from_secs(SHUTDOWN_DRAIN_SECS))
+        .await
+    {
+        tracing::warn!(chat_id = %chat, "api.access.stop.run-live");
+    }
+}
+
+/// Stops the runs of other users than `owner` on `provider`, before it stops being shared: their
+/// answers could not be saved on it afterwards.
+async fn stop_others(state: &AppState, provider: ProviderId, owner: UserId) {
+    for (chat, user, on) in state.runs.on_shared() {
+        if on == provider && user != owner {
+            stop(state, chat).await;
+        }
+    }
+}
+
+/// Stops the runs on another user's connection whose chat's model the running user may no
+/// longer use (`users`: only theirs; `None`: everyone's), after grants changed.
+async fn stop_revoked(state: &AppState, users: Option<UserId>) {
+    for (chat, user, provider) in state.runs.on_shared() {
+        if users.is_some_and(|only| only != user) {
+            continue;
+        }
+        let actor = Actor::user(user);
+        if state
+            .providers
+            .list(&actor)
+            .await
+            .is_ok_and(|own| own.iter().any(|item| item.id() == provider))
+        {
+            continue;
+        }
+        let model = match state.chats.get(&actor, chat).await {
+            Ok(found) => found.model_id(),
+            Err(_) => continue,
+        };
+        let usable = match model {
+            Some(model) => state.models.get(&actor, model).await.is_ok(),
+            None => false,
+        };
+        if !usable {
+            stop(state, chat).await;
+        }
+    }
 }
 
 fn provider_response(access: ProviderAccess) -> ProviderAccessResponse {
@@ -115,17 +169,25 @@ pub async fn set_provider(
                 .map(move |model| (user, ModelId::new(model)))
         })
         .collect();
+    let id = ProviderId::new(id);
+    if body.audience.is_none() {
+        // Checks the caller may change it, then ends other users' answers on it first.
+        let owner = state.providers.get(&caller, id).await?.provider.user_id();
+        state.access.provider(&caller, id).await?;
+        stop_others(&state, id, owner).await;
+    }
     let access = state
         .access
         .set_provider(
             &caller,
-            ProviderId::new(id),
+            id,
             ProviderAccess {
                 audience: body.audience.map(ToCore::to_core),
                 grants,
             },
         )
         .await?;
+    stop_revoked(&state, None).await;
     Ok(axum::Json(DetailsResponse {
         data: provider_response(access),
     }))
@@ -246,10 +308,9 @@ pub async fn set_user(
             .map(ToolServerId::new)
             .collect(),
     };
-    let grants = state
-        .access
-        .set_user(&caller, UserId::new(id), grants)
-        .await?;
+    let user = UserId::new(id);
+    let grants = state.access.set_user(&caller, user, grants).await?;
+    stop_revoked(&state, Some(user)).await;
     Ok(axum::Json(DetailsResponse {
         data: user_response(grants),
     }))
@@ -490,5 +551,96 @@ mod tests {
         assert_eq!(listed.body["total"], 1);
         let cleared = call(&app, &bob, Method::DELETE, &own, None).await;
         assert_eq!(cleared.status, StatusCode::NO_CONTENT);
+    }
+
+    #[sqlx::test(migrations = false)]
+    #[ignore = "runs in the Postgres step of make check"]
+    async fn every_administrator_enters_their_own_credentials(pool: DbPool) {
+        let app = live_app(pool).await;
+        let admin = register(&app, "admin").await;
+        let other = other_user(&app, &admin, "other").await;
+        let bob = other_user(&app, &admin, "bob").await;
+        let other_id = id(&app, &other).await;
+        let bob_id = id(&app, &bob).await;
+        let promoted = call(
+            &app,
+            &admin,
+            Method::PATCH,
+            &format!("/api/admin/users/{other_id}"),
+            Some(json!({ "role": "administrator" })),
+        )
+        .await;
+        assert_eq!(promoted.status, StatusCode::OK, "{}", promoted.body);
+        // A new role ends the account's sessions: sign in again.
+        let login = send(
+            app.clone(),
+            request(
+                Method::POST,
+                "/api/auth/login",
+                None,
+                Some(json!({ "username": "other", "password": "another horse battery staple" })),
+            ),
+        )
+        .await;
+        assert_eq!(login.status, StatusCode::OK, "{}", login.body);
+        let other = login.body["data"]["token"]
+            .as_str()
+            .expect("a token")
+            .to_owned();
+        let created = call(
+            &app,
+            &admin,
+            Method::POST,
+            "/api/tool-servers",
+            Some(json!({ "name": "Docs", "url": "https://mcp.example.com/mcp", "bearer": "t" })),
+        )
+        .await;
+        let server = created.body["data"]["id"]
+            .as_str()
+            .expect("an id")
+            .to_owned();
+        let shared = call(
+            &app,
+            &admin,
+            Method::PUT,
+            &format!("/api/tool-servers/{server}/access"),
+            Some(json!({ "audience": "selected", "credentials": "per_user", "userIds": [bob_id] })),
+        )
+        .await;
+        assert_eq!(shared.status, StatusCode::OK, "{}", shared.body);
+
+        // The other administrator is not granted it, and manages it all the same.
+        let saved = call(
+            &app,
+            &other,
+            Method::PUT,
+            &format!("/api/shared/tool-servers/{server}/credentials"),
+            Some(json!({ "bearer": "other-token" })),
+        )
+        .await;
+        assert_eq!(saved.status, StatusCode::OK, "{}", saved.body);
+        assert_eq!(saved.body["data"]["ownCredentials"], "set");
+        let bobs = call(
+            &app,
+            &bob,
+            Method::GET,
+            &format!("/api/shared/tool-servers/{server}"),
+            None,
+        )
+        .await;
+        assert_eq!(bobs.body["data"]["ownCredentials"], "missing");
+
+        // A bearer token for everyone is refused while users enter their own, also with the
+        // headers mode in the same request.
+        let refused = call(
+            &app,
+            &other,
+            Method::PATCH,
+            &format!("/api/tool-servers/{server}"),
+            Some(json!({ "authMode": "headers", "credentials": { "bearer": "everyone" } })),
+        )
+        .await;
+        assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{}", refused.body);
+        assert_eq!(refused.body["field"], "credentials");
     }
 }

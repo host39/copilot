@@ -1,0 +1,42 @@
+meta {
+  name: 12-37 Register Second Admin
+  type: http
+  seq: 38
+}
+
+post {
+  url: {{baseUrl}}/api/auth/register
+  body: json
+  auth: none
+}
+
+script:pre-request {
+  const suffix = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+  bru.setVar("secondUsername", `bruno_s_${suffix}`);
+  bru.setVar("secondPassword", `bruno-password-s-${suffix}`);
+}
+
+body:json {
+  {
+    "username": "{{secondUsername}}",
+    "password": "{{secondPassword}}",
+    "displayName": "Bruno Second Admin"
+  }
+}
+
+script:post-response {
+  if (res.status === 201) {
+    bru.setVar("secondToken", res.body.data.token);
+    bru.setVar("secondId", res.body.data.user.id);
+  }
+}
+
+assert {
+  res.status: eq 201
+}
+
+docs {
+  **Endpoint:** `POST /api/auth/register` (public, open registration)
+
+  **This test verifies:** a run-unique account registers; it becomes a second administrator next.
+}

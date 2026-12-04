@@ -432,7 +432,7 @@ impl Tables {
             .filter(|model| model.user_id() == user && model.provider_id() == id)
             .map(Model::id)
             .collect();
-        self.model_usage(user, &models)
+        self.model_usage(&models)
     }
 }
 

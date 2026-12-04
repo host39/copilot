@@ -1,0 +1,42 @@
+meta {
+  name: 12-40 Second Admin Shared Connection
+  type: http
+  seq: 41
+}
+
+post {
+  url: {{baseUrl}}/api/providers
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{secondToken}}
+}
+
+body:json {
+  {
+    "kind": "openai",
+    "preset": "custom",
+    "api": "chat_completions",
+    "name": "Bruno Second Gateway",
+    "baseUrl": "{{mockUrl}}/v1",
+    "apiKey": "{{mockKey}}"
+  }
+}
+
+script:post-response {
+  if (res.status === 201) {
+    bru.setVar("secondProviderId", res.body.data.id);
+  }
+}
+
+assert {
+  res.status: eq 201
+}
+
+docs {
+  **Endpoint:** `POST /api/providers` as the second administrator
+
+  **This test verifies:** the second administrator connects to the fake model server.
+}

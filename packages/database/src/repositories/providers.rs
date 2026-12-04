@@ -298,16 +298,17 @@ impl ProviderRepository for PgStore {
     }
 
     async fn usage(&self, user: UserId, id: ProviderId) -> DomainResult<ProviderUsage> {
-        // The composite foreign keys keep a row's model the row owner's, so joining on the model
-        // id alone stays within `user`.
+        // The keys keep a row's model the row owner's or a shared one, so a personal
+        // connection's models are named by its owner's rows only, and a shared one's by every
+        // user's: all of them count.
         let row: UsageRow = sqlx::query_as(
             "SELECT \
              (SELECT count(*) FROM chats c JOIN models m ON m.id = c.model_id \
-               WHERE c.user_id = $1 AND m.provider_id = $2) AS chats, \
+               WHERE m.user_id = $1 AND m.provider_id = $2) AS chats, \
              (SELECT count(*) FROM projects p JOIN models m ON m.id = p.default_model_id \
-               WHERE p.user_id = $1 AND m.provider_id = $2) AS projects, \
+               WHERE m.user_id = $1 AND m.provider_id = $2) AS projects, \
              (SELECT count(*) FROM schedules s JOIN models m ON m.id = s.model_id \
-               WHERE s.user_id = $1 AND m.provider_id = $2) AS schedules",
+               WHERE m.user_id = $1 AND m.provider_id = $2) AS schedules",
         )
         .bind(user.uuid())
         .bind(id.uuid())

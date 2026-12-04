@@ -197,24 +197,24 @@ impl Tables {
         }
     }
 
-    /// Rows of `user` that reference one of `models`.
-    pub(crate) fn model_usage(&self, user: UserId, models: &[ModelId]) -> ProviderUsage {
+    /// Rows that reference one of `models`: their owner's, or any user's of shared ones.
+    pub(crate) fn model_usage(&self, models: &[ModelId]) -> ProviderUsage {
         let uses = |model: Option<ModelId>| model.is_some_and(|model| models.contains(&model));
         ProviderUsage {
             chats: self
                 .chats
                 .values()
-                .filter(|chat| chat.user_id() == user && uses(chat.model_id()))
+                .filter(|chat| uses(chat.model_id()))
                 .count() as u64,
             projects: self
                 .projects
                 .values()
-                .filter(|project| project.user_id() == user && uses(project.default_model_id()))
+                .filter(|project| uses(project.default_model_id()))
                 .count() as u64,
             schedules: self
                 .schedules
                 .values()
-                .filter(|schedule| schedule.user_id() == user && uses(schedule.model_id()))
+                .filter(|schedule| uses(schedule.model_id()))
                 .count() as u64,
         }
     }

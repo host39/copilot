@@ -1,0 +1,31 @@
+meta {
+  name: 12-44 Demote Second Admin
+  type: http
+  seq: 45
+}
+
+patch {
+  url: {{baseUrl}}/api/admin/users/{{secondId}}
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "role": "user"
+  }
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  **Endpoint:** `PATCH /api/admin/users/{id}` (rsauth)
+
+  **This test verifies:** the run's administrator takes the second account's administrator role away.
+}

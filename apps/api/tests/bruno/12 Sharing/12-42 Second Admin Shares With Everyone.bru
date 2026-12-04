@@ -1,0 +1,33 @@
+meta {
+  name: 12-42 Second Admin Shares With Everyone
+  type: http
+  seq: 43
+}
+
+put {
+  url: {{baseUrl}}/api/providers/{{secondProviderId}}/access
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{secondToken}}
+}
+
+body:json {
+  {
+    "audience": "everyone",
+    "grants": []
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.data.audience: eq everyone
+}
+
+docs {
+  **Endpoint:** `PUT /api/providers/{id}/access`
+
+  **This test verifies:** the second administrator shares it with everyone.
+}

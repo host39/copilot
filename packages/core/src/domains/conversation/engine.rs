@@ -802,8 +802,9 @@ impl Run<'_> {
         if let Some(details) = &mut details {
             self.route(details).await;
             if self.turn.provider.user_id() != self.turn.actor.user_id {
-                // Only administrators set a shared connection's address: its users never see it.
-                details.hide_addresses();
+                // Only administrators set a shared connection's address and default tags: its
+                // users never see them.
+                details.hide_connection(self.turn.chat.tags().is_some());
             }
         }
         let mut parts = answer.parts.clone();

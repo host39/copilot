@@ -302,6 +302,20 @@ impl RunRegistry {
             .collect()
     }
 
+    /// The live runs on another user's connection: each chat with its owner and connection (a
+    /// shared connection's users, whose access may end while they run).
+    pub fn on_shared(&self) -> Vec<(ChatId, UserId, ProviderId)> {
+        self.lock()
+            .entries
+            .iter()
+            .filter_map(|(chat, entry)| {
+                entry
+                    .provider
+                    .map(|provider| (*chat, entry.owner, provider))
+            })
+            .collect()
+    }
+
     /// The chats, of every user, whose runs answer with a model of `provider` (a shared
     /// connection answers other users' chats too).
     pub fn chats_on(&self, provider: ProviderId) -> Vec<ChatId> {

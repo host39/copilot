@@ -1,0 +1,33 @@
+meta {
+  name: 12-48 Admin Takes Over
+  type: http
+  seq: 49
+}
+
+patch {
+  url: {{baseUrl}}/api/providers/{{secondProviderId}}
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "name": "Bruno Taken Over"
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.data.access: eq owner
+  res.body.data.key: eq set
+}
+
+docs {
+  **Endpoint:** `PATCH /api/providers/{id}`
+
+  **This test verifies:** another administrator's save takes the connection over, with its key sealed for them.
+}

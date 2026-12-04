@@ -45,8 +45,9 @@ pub trait ToolServerRepository: Send + Sync {
         audience: Option<Audience>,
         credentials: CredentialMode,
     ) -> DomainResult<()>;
-    /// Stores or clears `user`'s own bearer token and headers of a shared server. `false`, with
-    /// nothing stored, when `user` may not use such a server.
+    /// Stores or clears `user`'s own bearer token and headers of a shared server (the service
+    /// checks that `user` may use or manage it). `false`, with nothing stored, when no such
+    /// server is shared.
     async fn save_headers(
         &self,
         user: UserId,
@@ -83,7 +84,7 @@ pub trait ToolServerRepository: Send + Sync {
     /// Stores `sign_in`, or clears it with `None`, when the server still has `url` and the auth
     /// mode `oauth`, and, with `previous`, still holds exactly that sealed sign-in (so two
     /// refreshes never both write). `false`, with nothing stored, otherwise. On a shared server
-    /// the sign-in is `user`'s own.
+    /// the sign-in is `user`'s own (the service checks that `user` may use or manage it).
     async fn save_sign_in(
         &self,
         user: UserId,

@@ -121,10 +121,7 @@ impl ToolServerRepository for MemoryStore {
         sealed: Option<&[u8]>,
     ) -> DomainResult<bool> {
         let mut tables = self.tables();
-        let usable = tables
-            .tool_servers
-            .get(&id)
-            .is_some_and(|server| server.shared() && tables.usable_server(user, server));
+        let usable = tables.tool_servers.get(&id).is_some_and(ToolServer::shared);
         if usable {
             tables.credentials.entry((id, user)).or_default().headers = sealed.map(<[u8]>::to_vec);
         }
@@ -233,10 +230,7 @@ impl ToolServerRepository for MemoryStore {
     ) -> DomainResult<bool> {
         let mut tables = self.tables();
         let shared = tables.tool_servers.get(&id).is_some_and(|stored| {
-            stored.shared()
-                && stored.url() == Some(url)
-                && stored.auth() == AuthMode::OAuth
-                && tables.usable_server(user, stored)
+            stored.shared() && stored.url() == Some(url) && stored.auth() == AuthMode::OAuth
         });
         if shared {
             let own = tables.credentials.entry((id, user)).or_default();
