@@ -70,6 +70,7 @@ impl Setup {
             max_output_tokens: None,
             capabilities: capabilities.clone(),
             overrides: CapabilityOverrides::default(),
+            audience: None,
             created_at: now(),
             updated_at: now(),
         });
@@ -234,6 +235,7 @@ fn parts(model: &Model) -> ModelParts {
         max_output_tokens: model.max_output_tokens(),
         capabilities: model.capabilities().clone(),
         overrides: model.overrides().clone(),
+        audience: model.audience(),
         created_at: model.created_at(),
         updated_at: model.updated_at(),
     }

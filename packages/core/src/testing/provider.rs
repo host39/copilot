@@ -5,9 +5,11 @@ use std::collections::HashMap;
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 
+use crate::domains::access::Audience;
+use crate::domains::chat::{Message, MessageParts};
 use crate::domains::provider::{
     CapabilityOverrides, DeploymentRepository, DetectedModel, Model, ModelParts, ModelQuery,
-    ModelRepository, Provider, ProviderRepository, ProviderUsage, SyncReport,
+    ModelRepository, Provider, ProviderParts, ProviderRepository, ProviderUsage, SyncReport,
 };
 use crate::ports::llm_gateway::Deployment;
 use crate::shared::errors::{DomainError, DomainResult};
@@ -21,7 +23,7 @@ impl ProviderRepository for MemoryStore {
         Ok(tables
             .providers
             .values()
-            .filter(|provider| provider.user_id() == user)
+            .filter(|provider| tables.visible_provider(user, provider))
             .cloned()
             .collect())
     }
@@ -31,8 +33,90 @@ impl ProviderRepository for MemoryStore {
         Ok(tables
             .providers
             .get(&id)
-            .filter(|provider| provider.user_id() == user)
+            .filter(|provider| tables.visible_provider(user, provider))
             .cloned())
+    }
+
+    async fn shared(&self) -> DomainResult<Vec<Provider>> {
+        let tables = self.tables();
+        Ok(tables
+            .providers
+            .values()
+            .filter(|provider| provider.shared())
+            .cloned()
+            .collect())
+    }
+
+    async fn get_shared(&self, id: ProviderId) -> DomainResult<Option<Provider>> {
+        let tables = self.tables();
+        Ok(tables
+            .providers
+            .get(&id)
+            .filter(|provider| provider.shared())
+            .cloned())
+    }
+
+    async fn take(&self, provider: &Provider, previous: UserId) -> DomainResult<bool> {
+        let mut tables = self.tables();
+        let Some(stored) = tables.providers.get(&provider.id()) else {
+            return Ok(false);
+        };
+        if !stored.shared() || stored.user_id() != previous {
+            return Ok(false);
+        }
+        let owner = provider.user_id();
+        let audience = stored.audience();
+        tables.providers.insert(provider.id(), provider.clone());
+        for model in tables.models.values_mut() {
+            if model.provider_id() == provider.id() {
+                *model = model.clone().with_share(owner, audience);
+            }
+        }
+        let moved: Vec<((UserId, ProviderId, String), String)> = tables
+            .deployments
+            .iter()
+            .filter(|((_, connection, _), _)| *connection == provider.id())
+            .map(|((_, connection, id), name)| ((owner, *connection, id.clone()), name.clone()))
+            .collect();
+        tables
+            .deployments
+            .retain(|(_, connection, _), _| *connection != provider.id());
+        tables.deployments.extend(moved);
+        Ok(true)
+    }
+
+    async fn share(&self, id: ProviderId, audience: Option<Audience>) -> DomainResult<()> {
+        let mut tables = self.tables();
+        let Some(stored) = tables.providers.get(&id).cloned() else {
+            return Ok(());
+        };
+        let owner = stored.user_id();
+        let models: Vec<ModelId> = tables
+            .models
+            .values()
+            .filter(|model| model.provider_id() == id)
+            .map(Model::id)
+            .collect();
+        if audience.is_none() {
+            tables
+                .model_grants
+                .retain(|(model, _)| !models.contains(model));
+            for model in &models {
+                tables.clear_shared_model(*model, owner);
+            }
+            tables.clear_shared_provider(id, owner);
+        }
+        let parts = ProviderParts {
+            audience,
+            ..provider_parts(&stored)
+        };
+        tables.providers.insert(id, Provider::restore(parts));
+        for model in tables.models.values_mut() {
+            if model.provider_id() == id {
+                *model = model.clone().with_share(owner, audience);
+            }
+        }
+        Ok(())
     }
 
     async fn insert(&self, provider: &Provider) -> DomainResult<()> {
@@ -127,7 +211,7 @@ impl ModelRepository for MemoryStore {
         let mut models: Vec<Model> = tables
             .models
             .values()
-            .filter(|model| model.user_id() == user)
+            .filter(|model| tables.usable_model(user, model))
             .filter(|model| query.provider.is_none_or(|id| model.provider_id() == id))
             .filter(|model| {
                 !query.usable
@@ -151,7 +235,16 @@ impl ModelRepository for MemoryStore {
         Ok(tables
             .models
             .get(&id)
-            .filter(|model| model.user_id() == user)
+            .filter(|model| tables.usable_model(user, model))
+            .cloned())
+    }
+
+    async fn get_shared(&self, id: ModelId) -> DomainResult<Option<Model>> {
+        let tables = self.tables();
+        Ok(tables
+            .models
+            .get(&id)
+            .filter(|model| model.audience().is_some())
             .cloned())
     }
 
@@ -211,6 +304,7 @@ impl ModelRepository for MemoryStore {
                     max_output_tokens: remote.max_output_tokens,
                     capabilities: detected.capabilities,
                     overrides: CapabilityOverrides::default(),
+                    audience: tables.providers.get(&provider).and_then(Provider::audience),
                     created_at: now,
                     updated_at: now,
                 });
@@ -284,9 +378,50 @@ impl ModelRepository for MemoryStore {
 }
 
 impl Tables {
+    /// Nulls every reference to `model` but its owner's, as unsharing does.
+    fn clear_shared_model(&mut self, model: ModelId, owner: UserId) {
+        let other = |user: UserId| user != owner;
+        for project in self.projects.values_mut() {
+            if project.default_model_id() == Some(model) && other(project.user_id()) {
+                *project = project.clone().with_default_model(None);
+            }
+        }
+        for schedule in self.schedules.values_mut() {
+            if schedule.model_id() == Some(model) && other(schedule.user_id()) {
+                *schedule = schedule.clone().with_model(None);
+            }
+        }
+        for chat in self.chats.values_mut() {
+            if chat.model_id() == Some(model) && other(chat.user_id()) {
+                *chat = chat.clone().with_model(None);
+            }
+        }
+        for message in self.messages.values_mut() {
+            if message.model_id() == Some(model) && other(message.user_id()) {
+                *message = Message::restore(MessageParts {
+                    model_id: None,
+                    ..message.to_parts()
+                });
+            }
+        }
+    }
+
+    /// Nulls every message reference to `provider` but its owner's, as unsharing does.
+    fn clear_shared_provider(&mut self, provider: ProviderId, owner: UserId) {
+        for message in self.messages.values_mut() {
+            if message.provider_id() == Some(provider) && message.user_id() != owner {
+                *message = Message::restore(MessageParts {
+                    provider_id: None,
+                    ..message.to_parts()
+                });
+            }
+        }
+    }
+
     /// Deletes a model and nulls every reference to it (`ON DELETE SET NULL`).
     pub(crate) fn delete_model(&mut self, id: ModelId) {
         self.models.remove(&id);
+        self.model_grants.retain(|(model, _)| *model != id);
         self.clear_model_references(id);
     }
 
@@ -314,8 +449,28 @@ fn parts(model: &Model) -> ModelParts {
         max_output_tokens: model.max_output_tokens(),
         capabilities: model.capabilities().clone(),
         overrides: model.overrides().clone(),
+        audience: model.audience(),
         created_at: model.created_at(),
         updated_at: model.updated_at(),
+    }
+}
+
+fn provider_parts(provider: &Provider) -> ProviderParts {
+    ProviderParts {
+        id: provider.id(),
+        user_id: provider.user_id(),
+        kind: provider.kind(),
+        preset: provider.preset(),
+        api: provider.api(),
+        name: provider.name().to_owned(),
+        base_url: provider.base_url().clone(),
+        api_key_sealed: provider.api_key_sealed().map(<[u8]>::to_vec),
+        headers_sealed: provider.headers_sealed().map(<[u8]>::to_vec),
+        tags: provider.tags().clone(),
+        enabled: provider.enabled(),
+        audience: provider.audience(),
+        created_at: provider.created_at(),
+        updated_at: provider.updated_at(),
     }
 }
 

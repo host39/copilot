@@ -235,14 +235,16 @@ impl ToolService {
         link: Option<LinkState>,
     ) -> DomainResult<SignInStart> {
         let oauth = self.oauth()?;
-        let server = self.load(actor, id).await?;
+        let server = self.view(actor, id).await?;
         if server.auth() != AuthMode::OAuth {
             return Err(DomainError::validation(
                 "Choose OAuth sign-in as this server's authentication first.",
             )
             .with_field("authMode"));
         }
-        let network = self.network.scope(actor);
+        // A shared server's own rights: its owner's, an administrator's.
+        let rights = self.rights(actor, &server).await?;
+        let network = self.network.scope(&rights);
         let discovery = oauth.auth.discover(http_url(&server)?, network).await?;
         let scope = scope(&discovery);
         let (client, redirect_uri) = self
@@ -421,7 +423,7 @@ impl ToolService {
         code: &str,
     ) -> DomainResult<ToolServer> {
         let oauth = self.oauth()?;
-        let server = self.load(actor, id).await?;
+        let server = self.view(actor, id).await?;
         let waiting = || {
             DomainError::validation(
                 "No sign-in of this server is waiting for a code. Start it again with Sign in.",
@@ -484,7 +486,7 @@ impl ToolService {
         // A new sign-in may fix what failed: the next turn lists the server again.
         self.failures().remove(&id);
         tracing::info!(server_id = %id, user_id = %actor.user_id, "core.tools.sign-in.completed");
-        self.load(actor, id).await
+        self.view(actor, id).await
     }
 
     /// Takes the flow the callback's `state` names, which uses it up; it must still be live.
@@ -513,25 +515,33 @@ impl ToolService {
     /// Forgets the server's sign-in (the authorization server keeps its grant until it
     /// expires; revoke it there to end it everywhere).
     pub async fn sign_out(&self, actor: &Actor, id: ToolServerId) -> DomainResult<ToolServer> {
-        let server = self.load(actor, id).await?;
+        let server = self.view(actor, id).await?;
         if let Some(url) = server.url() {
             self.servers
                 .save_sign_in(actor.user_id, id, url, None, None)
                 .await?;
         }
         tracing::info!(server_id = %id, "core.tools.sign-in.signed-out");
-        self.load(actor, id).await
+        self.view(actor, id).await
     }
 
     /// The access tokens of an `OAuth` server for its endpoint. Fails with `SIGN_IN_REQUIRED`
     /// when it has no sign-in or the sign-in expired without a refresh token.
-    pub(crate) fn tokens(&self, actor: &Actor, server: &ToolServer) -> DomainResult<TokenSource> {
+    /// A shared server's sign-in is the caller's own; `network` is the scope of the server's
+    /// rights.
+    pub(crate) fn tokens(
+        &self,
+        actor: &Actor,
+        server: &ToolServer,
+        network: NetworkScope,
+    ) -> DomainResult<TokenSource> {
         self.oauth()?;
         match server.sign_in_state(self.clock.now()) {
             Some(SignInState::SignedIn) => Ok(TokenSource(Arc::new(ServerTokens {
                 service: self.clone(),
                 actor: *actor,
                 server: server.clone(),
+                network,
             }))),
             _ => Err(sign_in_required(server)),
         }
@@ -763,6 +773,7 @@ struct ServerTokens {
     service: ToolService,
     actor: Actor,
     server: ToolServer,
+    network: NetworkScope,
 }
 
 #[async_trait]
@@ -839,8 +850,7 @@ impl ServerTokens {
                 token: session.refresh.clone().unwrap_or_else(|| Secret::new("")),
             },
         };
-        let network = service.network.scope(&self.actor);
-        let tokens = match oauth.auth.token(&request, network).await {
+        let tokens = match oauth.auth.token(&request, self.network).await {
             Ok(tokens) => tokens,
             Err(error) if error.code() == OAUTH_REJECTED => {
                 tracing::warn!(server_id = %id, "core.tools.sign-in.refresh-rejected");

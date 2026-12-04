@@ -11,6 +11,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use chrono::{DateTime, Duration, Utc};
 use futures_util::stream::{self, StreamExt, TryStreamExt};
 
+use crate::domains::access::{Access, Owners, admin_only};
 use crate::domains::provider::KeyState;
 use crate::domains::tool::auth::{AuthMode, ClientConfig, SignInState};
 use crate::domains::tool::entities::{Location, ToolServer};
@@ -24,7 +25,7 @@ use crate::domains::tool::stdio::{
 };
 use crate::domains::tool::values::{ApprovalMode, Slug, ToolMode};
 use crate::ports::clock::Clock;
-use crate::ports::secret_cipher::SecretCipher;
+use crate::ports::secret_cipher::{SealContext, SecretCipher};
 use crate::ports::tool_host::{
     SpawnGate, StdioLaunch, Target, ToolEndpoint, ToolHost, ToolListing,
 };
@@ -161,6 +162,8 @@ impl fmt::Debug for CredentialChange {
 #[derive(Clone, Debug, PartialEq)]
 pub struct ToolServerDetails {
     pub server: ToolServer,
+    /// The caller's access: `Owner` or `Admin` (viewers never get the settings).
+    pub access: Access,
     /// The bearer token and headers.
     pub credentials: KeyState,
     /// The pre-registered client's secret.
@@ -193,6 +196,8 @@ pub struct ToolService {
     oauth: Option<Arc<OAuth>>,
     /// stdio servers ([`ToolService::with_stdio`]); `None` is `MCP_STDIO_ENABLED` off.
     stdio: Option<StdioPolicy>,
+    /// The owners of shared servers ([`ToolService::with_owners`]).
+    owners: Owners,
 }
 
 /// What a turn's refresh of one server came to.
@@ -223,7 +228,16 @@ impl ToolService {
             failures: Arc::default(),
             oauth: None,
             stdio: None,
+            owners: Owners::default(),
         }
+    }
+
+    /// Lets granted users use shared servers while their owners are active administrators.
+    /// Without it, no other user's server is ever usable.
+    #[must_use]
+    pub fn with_owners(mut self, owners: Owners) -> Self {
+        self.owners = owners;
+        self
     }
 
     /// Lets administrators add and run stdio servers when `policy.enabled`
@@ -250,12 +264,47 @@ impl ToolService {
         Ok(policy)
     }
 
+    /// The servers whose settings the caller manages, oldest first: their own, and for an
+    /// administrator every shared one.
     pub async fn list(&self, actor: &Actor) -> DomainResult<Vec<ToolServer>> {
-        self.servers.list(actor.user_id).await
+        let mut servers: Vec<ToolServer> = self
+            .servers
+            .list(actor.user_id)
+            .await?
+            .into_iter()
+            .filter(|server| server.user_id() == actor.user_id)
+            .collect();
+        if actor.is_admin {
+            let shared = self.servers.shared(actor.user_id).await?;
+            servers.extend(
+                shared
+                    .into_iter()
+                    .filter(|server| server.user_id() != actor.user_id),
+            );
+            servers.sort_by_key(|server| (server.created_at(), server.id()));
+        }
+        Ok(servers)
+    }
+
+    /// Other users' servers shared with the caller, oldest first, each with the caller's own
+    /// sign-in and credentials.
+    pub async fn shared_with(&self, actor: &Actor) -> DomainResult<Vec<ToolServer>> {
+        Ok(self
+            .servers
+            .list(actor.user_id)
+            .await?
+            .into_iter()
+            .filter(|server| server.user_id() != actor.user_id)
+            .collect())
+    }
+
+    /// A server shared with the caller (or their own), read with their own credentials.
+    pub async fn shared_one(&self, actor: &Actor, id: ToolServerId) -> DomainResult<ToolServer> {
+        self.view(actor, id).await
     }
 
     pub async fn get(&self, actor: &Actor, id: ToolServerId) -> DomainResult<ToolServerDetails> {
-        let server = self.load(actor, id).await?;
+        let (server, access) = self.managed(actor, id).await?;
         let credentials = KeyState::check(
             &*self.cipher,
             server.headers_sealed(),
@@ -286,6 +335,7 @@ impl ToolService {
         )?;
         Ok(ToolServerDetails {
             server,
+            access,
             credentials,
             client_secret,
             sign_in,
@@ -423,7 +473,14 @@ impl ToolService {
         id: ToolServerId,
         changes: ToolServerUpdate,
     ) -> DomainResult<ToolServer> {
-        let mut server = self.load(actor, id).await?;
+        let (server, _) = self.managed(actor, id).await?;
+        let mut server = self.take_over(actor, server).await?;
+        if server.headers_per_user() && changes.credentials.is_some() {
+            return Err(DomainError::validation(
+                "Every user enters their own bearer token and headers for this shared server.",
+            )
+            .with_field("credentials"));
+        }
         if let Some(name) = &changes.name {
             server = server.with_name(name)?;
         }
@@ -579,9 +636,10 @@ impl ToolService {
         }))
     }
 
-    /// Deletes the server; projects and chats lose it.
+    /// Deletes the server; projects and chats lose it, every user's of a shared one.
     pub async fn delete(&self, actor: &Actor, id: ToolServerId) -> DomainResult<()> {
-        if self.servers.delete(actor.user_id, id).await? {
+        let (server, _) = self.managed(actor, id).await?;
+        if self.servers.delete(server.user_id(), id).await? {
             Ok(())
         } else {
             Err(not_found(id))
@@ -594,10 +652,11 @@ impl ToolService {
     /// with `TOOL_SERVER_CHANGED`.
     pub async fn test(&self, actor: &Actor, id: ToolServerId) -> DomainResult<ToolTest> {
         let server = self.load(actor, id).await?;
+        let rights = self.rights(actor, &server).await?;
         let transport = server.transport();
-        let listing = self.fetch(actor, &server).await?;
+        let listing = self.fetch(actor, &rights, &server).await?;
         self.failures().remove(&id);
-        let Some((server, changes)) = self.store(actor, server, listing).await? else {
+        let Some((server, changes)) = self.store(server, listing).await? else {
             // Deleted meanwhile (`404`), or its URL changed.
             self.load(actor, id).await?;
             let changed = match transport {
@@ -612,7 +671,10 @@ impl ToolService {
     /// A call named a tool the server no longer lists (`TOOL_UNKNOWN`): the stored list expires
     /// now, so the next turn lists the server again.
     pub async fn stale(&self, actor: &Actor, id: ToolServerId) -> DomainResult<()> {
-        self.servers.stale(actor.user_id, id).await
+        match self.servers.get(actor.user_id, id).await? {
+            Some(server) => self.servers.stale(server.user_id(), id).await,
+            None => Ok(()),
+        }
     }
 
     /// Accepts a changed tool list: the tools follow their modes again.
@@ -644,14 +706,30 @@ impl ToolService {
         }
         let servers = self.servers.list(actor.user_id).await?;
         let now = self.clock.now();
-        let (chosen, blocked): (Vec<ToolServer>, Vec<ToolServer>) = ids
+        let mut selected: Vec<ToolServer> = ids
             .iter()
             .filter_map(|id| servers.iter().find(|server| server.id() == *id))
             .filter(|server| server.enabled())
             .cloned()
-            .partition(|server| {
-                server.transport() == Transport::Http || self.stdio_available(actor)
-            });
+            .collect();
+        // The caller's own servers first, so their aliases win over a shared server's.
+        selected.sort_by_key(|server| server.user_id() != actor.user_id);
+        let mut chosen = Vec::new();
+        let mut blocked = Vec::new();
+        for server in selected {
+            // A shared server runs on its owner's rights, while they are an administrator.
+            let usable = match self.owners.rights(actor, server.user_id()).await? {
+                Some(rights) => {
+                    server.transport() == Transport::Http || self.stdio_available(&rights)
+                }
+                None => false,
+            };
+            if usable {
+                chosen.push(server);
+            } else {
+                blocked.push(server);
+            }
+        }
         // A stdio server runs only for an administrator while stdio is on: never listed or
         // offered otherwise.
         effective
@@ -679,7 +757,19 @@ impl ToolService {
                 continue;
             }
             if let Some(cache) = server.cache() {
-                effective.tools.extend(offered(&server, &cache.tools));
+                for tool in offered(&server, &cache.tools) {
+                    // A shared server's slug may be one of the caller's own: its tools that
+                    // would take an alias already offered are left out.
+                    if effective
+                        .tools
+                        .iter()
+                        .any(|known| known.alias == tool.alias)
+                    {
+                        tracing::warn!(server_id = %server.id(), "core.tools.alias.taken");
+                        continue;
+                    }
+                    effective.tools.push(tool);
+                }
             }
         }
         effective
@@ -698,15 +788,23 @@ impl ToolService {
         if !server.needs_refresh(now) {
             return Ok((server, Refresh::Current));
         }
+        if server.user_id() != actor.user_id && server.per_user() {
+            // Lists with each user's own credentials may differ: only the server's managers
+            // list it (a test); its users use the stored list.
+            return Ok((server, Refresh::Failed));
+        }
+        let Some(rights) = self.owners.rights(actor, server.user_id()).await? else {
+            return Ok((server, Refresh::Failed));
+        };
         let backoff = Duration::seconds(TOOL_REFRESH_BACKOFF_SECS);
         let failed = self.failures().get(&server.id()).copied();
         if failed.is_some_and(|at| now < at + backoff) {
             return Ok((server, Refresh::Failed));
         }
-        match self.fetch(actor, &server).await {
+        match self.fetch(actor, &rights, &server).await {
             Ok(listing) => {
                 self.failures().remove(&server.id());
-                Ok(match self.store(actor, server.clone(), listing).await? {
+                Ok(match self.store(server.clone(), listing).await? {
                     Some((stored, _)) => (stored, Refresh::Current),
                     None => (server, Refresh::Moved),
                 })
@@ -733,12 +831,33 @@ impl ToolService {
     /// A stdio server needs an administrator and `MCP_STDIO_ENABLED` now, and its launch carries
     /// a gate that checks both again, with the owner's account as stored, right before every
     /// start of its process.
+    ///
+    /// Another user's shared server runs on its owner's rights (an administrator's network scope
+    /// and stdio rule); [`ToolService::effective_tools`] and [`ToolService::usable`] leave it out
+    /// while the owner is not an active administrator, and the stdio gate checks the owner again
+    /// before every start.
     pub fn endpoint(&self, actor: &Actor, server: &ToolServer) -> DomainResult<ToolEndpoint> {
-        let network = self.network.scope(actor);
+        let rights = if server.user_id() == actor.user_id {
+            *actor
+        } else {
+            Actor::admin(server.user_id())
+        };
+        self.endpoint_with(actor, &rights, server)
+    }
+
+    /// [`ToolService::endpoint`] on `rights`: the caller's own, or the owner's of a shared
+    /// server.
+    fn endpoint_with(
+        &self,
+        actor: &Actor,
+        rights: &Actor,
+        server: &ToolServer,
+    ) -> DomainResult<ToolEndpoint> {
+        let network = self.network.scope(rights);
         let url = match server.location() {
             Location::Http(url) => url.clone(),
             Location::Stdio(command) => {
-                let policy = self.stdio_check(actor)?;
+                let policy = self.stdio_check(rights)?;
                 let env = command
                     .env_sealed
                     .as_deref()
@@ -760,20 +879,79 @@ impl ToolService {
             }
         };
         if server.auth() == AuthMode::OAuth {
-            let tokens = self.tokens(actor, server)?;
+            let tokens = self.tokens(actor, server, network)?;
             return Ok(server.endpoint(Target::Http(url), None, Some(tokens), network));
         }
         let headers = server
-            .headers_sealed()
-            .map(|sealed| self.cipher.open(sealed, &server.headers_context()))
+            .request_headers()
+            .map(|(sealed, context)| self.cipher.open(sealed, &context))
             .transpose()?;
         Ok(server.endpoint(Target::Http(url), headers, None, network))
     }
 
+    /// `servers` without the shared ones whose owner is no longer an active administrator.
+    pub async fn usable(
+        &self,
+        actor: &Actor,
+        servers: Vec<ToolServer>,
+    ) -> DomainResult<Vec<ToolServer>> {
+        let mut kept = Vec::with_capacity(servers.len());
+        for server in servers {
+            if self.owners.rights(actor, server.user_id()).await?.is_some() {
+                kept.push(server);
+            }
+        }
+        Ok(kept)
+    }
+
+    /// Stores or clears the caller's own bearer token and headers of a shared server whose users
+    /// each enter their own. Nobody else, its administrators included, can read them.
+    pub async fn set_own_credentials(
+        &self,
+        actor: &Actor,
+        id: ToolServerId,
+        change: CredentialChange,
+    ) -> DomainResult<ToolServer> {
+        let server = self.view(actor, id).await?;
+        if !server.headers_per_user() {
+            return Err(DomainError::validation(
+                "This server does not take a bearer token or headers of your own.",
+            )
+            .with_field("credentials"));
+        }
+        let headers = match &change {
+            CredentialChange::Set { bearer, headers } => {
+                ToolHeaders::new(bearer.as_deref(), headers)?
+            }
+            CredentialChange::Clear => ToolHeaders::default(),
+        };
+        let sealed = match server.own_headers_context() {
+            Some(context) if !headers.is_empty() => {
+                Some(self.cipher.seal(&headers.to_json(), &context)?)
+            }
+            _ => None,
+        };
+        if !self
+            .servers
+            .save_headers(actor.user_id, id, sealed.as_deref())
+            .await?
+        {
+            return Err(not_found(id));
+        }
+        self.failures().remove(&id);
+        tracing::info!(server_id = %id, user_id = %actor.user_id, "core.tools.own-credentials.saved");
+        self.view(actor, id).await
+    }
+
     /// Lists the server's tools: names trimmed, unnamed tools dropped, the first of each name
     /// kept.
-    async fn fetch(&self, actor: &Actor, server: &ToolServer) -> DomainResult<ToolListing> {
-        let endpoint = self.endpoint(actor, server)?;
+    async fn fetch(
+        &self,
+        actor: &Actor,
+        rights: &Actor,
+        server: &ToolServer,
+    ) -> DomainResult<ToolListing> {
+        let endpoint = self.endpoint_with(actor, rights, server)?;
         let mut listing = self.host.list(&endpoint).await?;
         let mut seen = HashSet::new();
         listing.tools.retain_mut(|tool| {
@@ -787,7 +965,6 @@ impl ToolService {
     /// stored, when the server's URL changed (or the server went away) since it was read.
     async fn store(
         &self,
-        actor: &Actor,
         server: ToolServer,
         listing: ToolListing,
     ) -> DomainResult<Option<(ToolServer, ToolChanges)>> {
@@ -798,7 +975,7 @@ impl ToolService {
         let saved = self
             .servers
             .save_listing(
-                actor.user_id,
+                server.user_id(),
                 server.id(),
                 server.location(),
                 &listing,
@@ -809,11 +986,103 @@ impl ToolService {
         Ok(saved.then(|| (server.with_listing(&listing, review_required, now), changes)))
     }
 
+    /// A server whose settings the caller manages: their own, or any shared one for an
+    /// administrator. A shared server granted to a plain user is `FORBIDDEN`; anything else is
+    /// `NOT_FOUND`.
     async fn load(&self, actor: &Actor, id: ToolServerId) -> DomainResult<ToolServer> {
-        self.servers
-            .get(actor.user_id, id)
+        Ok(self.managed(actor, id).await?.0)
+    }
+
+    /// [`ToolService::load`] with the caller's access.
+    async fn managed(&self, actor: &Actor, id: ToolServerId) -> DomainResult<(ToolServer, Access)> {
+        let found = match self.servers.get(actor.user_id, id).await? {
+            Some(server) => Some(server),
+            None if actor.is_admin => self.servers.get_shared(actor.user_id, id).await?,
+            None => None,
+        };
+        let server = found.ok_or_else(|| not_found(id))?;
+        match Access::of(actor, server.user_id(), server.audience()) {
+            // Only administrators manage shared items, a demoted owner's own included.
+            Some(_) if server.shared() && !actor.is_admin => Err(admin_only(SHARED)),
+            Some(access) if access.manages() => Ok((server, access)),
+            Some(_) => Err(admin_only(SHARED)),
+            None => Err(not_found(id)),
+        }
+    }
+
+    /// A server the caller may use or manage, read with their own sign-in and credentials.
+    async fn view(&self, actor: &Actor, id: ToolServerId) -> DomainResult<ToolServer> {
+        let found = match self.servers.get(actor.user_id, id).await? {
+            Some(server) => Some(server),
+            None if actor.is_admin => self.servers.get_shared(actor.user_id, id).await?,
+            None => None,
+        };
+        found.ok_or_else(|| not_found(id))
+    }
+
+    /// The rights the caller uses `server` with ([`Owners::rights`]); fails while a shared
+    /// server's owner is not an active administrator.
+    async fn rights(&self, actor: &Actor, server: &ToolServer) -> DomainResult<Actor> {
+        self.owners
+            .rights(actor, server.user_id())
             .await?
-            .ok_or_else(|| not_found(id))
+            .ok_or_else(|| unavailable(server))
+    }
+
+    /// A shared server whose owner is no longer an active administrator passes to the
+    /// administrator who saves it, with its own secrets sealed again for them.
+    async fn take_over(&self, actor: &Actor, server: ToolServer) -> DomainResult<ToolServer> {
+        let previous = server.user_id();
+        if previous == actor.user_id
+            || !server.shared()
+            || !actor.is_admin
+            || self.owners.admin(previous).await?
+        {
+            return Ok(server);
+        }
+        let reseal = |sealed: Option<&[u8]>,
+                      from: SealContext,
+                      to: SealContext|
+         -> DomainResult<Option<Vec<u8>>> {
+            sealed
+                .map(|sealed| {
+                    let secret = self.cipher.open(sealed, &from)?;
+                    self.cipher.seal(secret.expose(), &to)
+                })
+                .transpose()
+        };
+        let owned = |context: SealContext| SealContext {
+            user_id: actor.user_id,
+            ..context
+        };
+        let headers = reseal(
+            server.headers_sealed(),
+            server.headers_context(),
+            owned(server.headers_context()),
+        )?;
+        let client = reseal(
+            server
+                .client()
+                .and_then(|client| client.secret_sealed.as_deref()),
+            server.client_context(),
+            owned(server.client_context()),
+        )?;
+        let env = reseal(
+            server
+                .stdio()
+                .and_then(|command| command.env_sealed.as_deref()),
+            server.env_context(),
+            owned(server.env_context()),
+        )?;
+        let taken = server.with_owner(actor.user_id, headers, client, env);
+        if !self.servers.take(&taken, previous).await? {
+            return Err(DomainError::business_rule(
+                "The tool server changed meanwhile. Open it again.",
+                "TOOL_SERVER_CHANGED",
+            ));
+        }
+        tracing::info!(server_id = %taken.id(), from = %previous, to = %actor.user_id, "core.tools.shared.taken-over");
+        Ok(taken)
     }
 
     fn url(&self, actor: &Actor, text: &str) -> DomainResult<BaseUrl> {
@@ -907,6 +1176,22 @@ fn no_credentials() -> DomainError {
 
 fn not_found(id: ToolServerId) -> DomainError {
     DomainError::not_found("Tool server", id.to_string())
+}
+
+/// What only administrators change.
+const SHARED: &str = "a shared tool server";
+
+/// The code of a shared server whose owner is no longer an active administrator.
+pub const SHARED_UNAVAILABLE: &str = "SHARED_UNAVAILABLE";
+
+fn unavailable(server: &ToolServer) -> DomainError {
+    DomainError::business_rule(
+        format!(
+            "The shared tool server {} is not available until an administrator saves it again.",
+            server.name()
+        ),
+        SHARED_UNAVAILABLE,
+    )
 }
 
 /// Headers go with `Headers` only, and `Headers` needs some.

@@ -1746,6 +1746,46 @@ impl ToolServerRepository for Gauge {
     async fn stale(&self, user: UserId, id: ToolServerId) -> DomainResult<()> {
         ToolServerRepository::stale(self.store.as_ref(), user, id).await
     }
+
+    async fn shared(&self, viewer: UserId) -> DomainResult<Vec<ToolServer>> {
+        self.read(ToolServerRepository::shared(self.store.as_ref(), viewer))
+            .await
+    }
+
+    async fn get_shared(
+        &self,
+        viewer: UserId,
+        id: ToolServerId,
+    ) -> DomainResult<Option<ToolServer>> {
+        self.read(ToolServerRepository::get_shared(
+            self.store.as_ref(),
+            viewer,
+            id,
+        ))
+        .await
+    }
+
+    async fn take(&self, server: &ToolServer, previous: UserId) -> DomainResult<bool> {
+        ToolServerRepository::take(self.store.as_ref(), server, previous).await
+    }
+
+    async fn share(
+        &self,
+        id: ToolServerId,
+        audience: Option<crate::domains::access::Audience>,
+        credentials: crate::domains::access::CredentialMode,
+    ) -> DomainResult<()> {
+        ToolServerRepository::share(self.store.as_ref(), id, audience, credentials).await
+    }
+
+    async fn save_headers(
+        &self,
+        user: UserId,
+        id: ToolServerId,
+        sealed: Option<&[u8]>,
+    ) -> DomainResult<bool> {
+        ToolServerRepository::save_headers(self.store.as_ref(), user, id, sealed).await
+    }
 }
 
 #[tokio::test]

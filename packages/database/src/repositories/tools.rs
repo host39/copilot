@@ -13,9 +13,9 @@ use std::collections::BTreeMap;
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use copilot_core::{
-    AuthMode, BaseUrl, ClientConfig, DomainError, DomainResult, Location, SignIn, SignInFlow,
-    SignInRepository, Slug, StdioCommand, ToolCache, ToolListing, ToolServer, ToolServerId,
-    ToolServerParts, ToolServerRepository, Transport, UserId,
+    Audience, AuthMode, BaseUrl, ClientConfig, CredentialMode, DomainError, DomainResult, Location,
+    SignIn, SignInFlow, SignInRepository, Slug, StdioCommand, ToolCache, ToolListing, ToolServer,
+    ToolServerId, ToolServerParts, ToolServerRepository, Transport, UserId,
 };
 use serde_json::Value;
 use sqlx::types::Json;
@@ -29,6 +29,41 @@ const COLUMNS: &str = "created_at, updated_at, tools_fetched_at, oauth_expires_a
      protocol_version, tool_modes, tools_cached, auth_mode, oauth_client_id, \
      oauth_client_secret_sealed, oauth_tokens_sealed, transport, command, env_sealed, cwd, args, \
      oauth_client_issuer";
+
+/// [`COLUMNS`] of `tool_servers s`, with the sharing columns and the viewer's (`$1`) own
+/// credentials from `tool_server_credentials c`.
+fn view_columns() -> String {
+    let own: Vec<String> = COLUMNS
+        .split(", ")
+        .map(|column| format!("s.{}", column.trim()))
+        .collect();
+    format!(
+        "{}, s.audience, s.credentials, $1::uuid AS viewer, c.headers_sealed AS own_headers, \
+         c.oauth_tokens_sealed AS own_tokens, c.oauth_expires_at AS own_expires_at, \
+         coalesce(c.oauth_refreshable, false) AS own_refreshable",
+        own.join(", ")
+    )
+}
+
+/// `tool_servers s` with the viewer's (`$1`) own credentials.
+const VIEW_FROM: &str = "tool_servers s LEFT JOIN tool_server_credentials c \
+     ON c.tool_server_id = s.id AND c.user_id = $1";
+
+/// The servers user `$1` may use: their own, and the shared ones granted to them (or shared with
+/// everyone).
+const USABLE: &str = "(s.user_id = $1 OR (s.shared AND (s.audience = 'everyone' OR EXISTS ( \
+     SELECT 1 FROM tool_server_grants g WHERE g.tool_server_id = s.id AND g.user_id = $1))))";
+
+/// What unsharing server `$1` of owner `$2` clears first: its grants, every user's own
+/// credentials, and other users' references to it.
+const UNSHARE: &[&str] = &[
+    "DELETE FROM tool_server_grants WHERE tool_server_id = $1 AND tool_server_owner_id = $2",
+    "DELETE FROM tool_server_credentials WHERE tool_server_id = $1 AND tool_server_owner_id = $2",
+    "DELETE FROM project_tool_servers WHERE tool_server_id = $1 AND user_id <> $2",
+    "DELETE FROM chat_tool_servers WHERE tool_server_id = $1 AND user_id <> $2",
+    "DELETE FROM chat_tool_approvals WHERE tool_server_id = $1 AND user_id <> $2",
+    "DELETE FROM oauth_flows WHERE tool_server_id = $1 AND user_id <> $2",
+];
 
 /// The SQL condition that the row's server is where the parameters say: the URL at `$url`, the
 /// program's `command`, `args`, `env_sealed`, and `cwd` at `$program` to `$program + 3` (null for
@@ -73,6 +108,50 @@ struct ServerRow {
     cwd: Option<String>,
     args: Option<Vec<String>>,
     oauth_client_issuer: Option<String>,
+}
+
+/// A server as one user sees it: [`ServerRow`] with its sharing and that user's own credentials.
+#[derive(sqlx::FromRow)]
+struct ViewRow {
+    #[sqlx(flatten)]
+    server: ServerRow,
+    audience: Option<String>,
+    credentials: String,
+    viewer: Uuid,
+    own_headers: Option<Vec<u8>>,
+    own_tokens: Option<Vec<u8>>,
+    own_expires_at: Option<DateTime<Utc>>,
+    own_refreshable: bool,
+}
+
+impl TryFrom<ViewRow> for ToolServer {
+    type Error = DomainError;
+
+    fn try_from(row: ViewRow) -> DomainResult<Self> {
+        let audience = row
+            .audience
+            .as_deref()
+            .map(|value| text::<Audience>(value, "database.tool-servers.audience.invalid"))
+            .transpose()?;
+        let credentials = text::<CredentialMode>(
+            &row.credentials,
+            "database.tool-servers.credentials.invalid",
+        )?;
+        let mut parts = ToolServer::try_from(row.server)?.to_parts();
+        parts.audience = audience;
+        parts.credentials = credentials;
+        if audience.is_some() {
+            // A shared server keeps no sign-in of its own: the viewer's is theirs.
+            parts.viewer = Some(UserId::new(row.viewer));
+            parts.own_headers = row.own_headers;
+            parts.sign_in = row.own_tokens.map(|sealed| SignIn {
+                sealed,
+                expires_at: row.own_expires_at,
+                refreshable: row.own_refreshable,
+            });
+        }
+        Ok(ToolServer::restore(parts))
+    }
 }
 
 impl ServerRow {
@@ -142,6 +221,10 @@ impl TryFrom<ServerRow> for ToolServer {
             protocol_version: row.protocol_version,
             cache,
             review_required: row.tools_review_required,
+            audience: None,
+            credentials: CredentialMode::default(),
+            viewer: None,
+            own_headers: None,
             created_at: row.created_at,
             updated_at: row.updated_at,
         }))
@@ -151,26 +234,136 @@ impl TryFrom<ServerRow> for ToolServer {
 #[async_trait]
 impl ToolServerRepository for PgStore {
     async fn list(&self, user: UserId) -> DomainResult<Vec<ToolServer>> {
-        let sql = format!(
-            "SELECT {COLUMNS} FROM tool_servers WHERE user_id = $1 ORDER BY created_at, id"
-        );
-        let rows: Vec<ServerRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
-            .bind(user.uuid())
-            .fetch_all(self.pool())
+        self.views(user, &format!("{USABLE} ORDER BY s.created_at, s.id"))
             .await
-            .map_err(failed("database.tool-servers.list.failed"))?;
-        rows.into_iter().map(ToolServer::try_from).collect()
     }
 
     async fn get(&self, user: UserId, id: ToolServerId) -> DomainResult<Option<ToolServer>> {
-        let sql = format!("SELECT {COLUMNS} FROM tool_servers WHERE id = $1 AND user_id = $2");
-        let row: Option<ServerRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
-            .bind(id.uuid())
-            .bind(user.uuid())
-            .fetch_optional(self.pool())
+        self.view(user, id, USABLE).await
+    }
+
+    async fn shared(&self, viewer: UserId) -> DomainResult<Vec<ToolServer>> {
+        self.views(viewer, "s.shared ORDER BY s.created_at, s.id")
             .await
-            .map_err(failed("database.tool-servers.get.failed"))?;
-        row.map(ToolServer::try_from).transpose()
+    }
+
+    async fn get_shared(
+        &self,
+        viewer: UserId,
+        id: ToolServerId,
+    ) -> DomainResult<Option<ToolServer>> {
+        self.view(viewer, id, "s.shared").await
+    }
+
+    async fn take(&self, server: &ToolServer, previous: UserId) -> DomainResult<bool> {
+        // `ON UPDATE CASCADE` moves its grants, credentials, and every reference.
+        let taken = sqlx::query(
+            "UPDATE tool_servers SET user_id = $3, headers_sealed = $4, \
+             oauth_client_secret_sealed = $5, env_sealed = $6 \
+             WHERE id = $1 AND user_id = $2 AND shared",
+        )
+        .bind(server.id().uuid())
+        .bind(previous.uuid())
+        .bind(server.user_id().uuid())
+        .bind(server.headers_sealed())
+        .bind(
+            server
+                .client()
+                .and_then(|client| client.secret_sealed.as_deref()),
+        )
+        .bind(server.stdio().and_then(|stdio| stdio.env_sealed.as_deref()))
+        .execute(self.pool())
+        .await;
+        match taken {
+            Ok(done) => Ok(done.rows_affected() > 0),
+            Err(sqlx::Error::Database(error)) if error.is_unique_violation() => {
+                Err(DomainError::business_rule(
+                    format!(
+                        "You already have a tool server with the short name {}: remove it \
+                         before you take over this shared server.",
+                        server.slug().as_str()
+                    ),
+                    "TOOL_SERVER_SLUG_TAKEN",
+                ))
+            }
+            Err(error) => Err(failed("database.tool-servers.take.failed")(error)),
+        }
+    }
+
+    async fn share(
+        &self,
+        id: ToolServerId,
+        audience: Option<Audience>,
+        credentials: CredentialMode,
+    ) -> DomainResult<()> {
+        let fail = || failed("database.tool-servers.share.failed");
+        let mut tx = self.pool().begin().await.map_err(fail())?;
+        let owner: Option<Uuid> =
+            sqlx::query_scalar("SELECT user_id FROM tool_servers WHERE id = $1 FOR UPDATE")
+                .bind(id.uuid())
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(fail())?;
+        let Some(owner) = owner else {
+            return Ok(());
+        };
+        let sql = if audience.is_some() {
+            // Shared, it keeps no sign-in of its own, nor headers its users enter themselves.
+            "UPDATE tool_servers SET shared = true, audience = $2, credentials = $3, \
+             oauth_tokens_sealed = NULL, oauth_expires_at = NULL, oauth_refreshable = false, \
+             headers_sealed = CASE WHEN $3 = 'per_user' THEN NULL ELSE headers_sealed END \
+             WHERE id = $1"
+        } else {
+            // Other users' references would name a personal server, which the keys refuse:
+            // they go first, as a delete would remove them.
+            for statement in UNSHARE {
+                sqlx::query(*statement)
+                    .bind(id.uuid())
+                    .bind(owner)
+                    .execute(&mut *tx)
+                    .await
+                    .map_err(fail())?;
+            }
+            "UPDATE tool_servers SET shared = false, audience = $2, credentials = $3, \
+             auth_mode = CASE WHEN auth_mode = 'headers' AND headers_sealed IS NULL \
+               THEN 'none' ELSE auth_mode END \
+             WHERE id = $1"
+        };
+        sqlx::query(sql)
+            .bind(id.uuid())
+            .bind(audience.map(Audience::as_str))
+            .bind(credentials.as_str())
+            .execute(&mut *tx)
+            .await
+            .map_err(fail())?;
+        tx.commit().await.map_err(fail())?;
+        Ok(())
+    }
+
+    async fn save_headers(
+        &self,
+        user: UserId,
+        id: ToolServerId,
+        sealed: Option<&[u8]>,
+    ) -> DomainResult<bool> {
+        let sql = format!(
+            "INSERT INTO tool_server_credentials (created_at, updated_at, tool_server_id, \
+             user_id, headers_sealed) \
+             SELECT $3, $3, s.id, $1, $4 FROM tool_servers s \
+             WHERE s.id = $2 AND s.shared AND {USABLE} \
+             ON CONFLICT (tool_server_id, user_id) DO UPDATE \
+             SET headers_sealed = EXCLUDED.headers_sealed, updated_at = EXCLUDED.updated_at"
+        );
+        let saved = sqlx::query(sqlx::AssertSqlSafe(sql))
+            .bind(user.uuid())
+            .bind(id.uuid())
+            .bind(self.now())
+            .bind(sealed)
+            .execute(self.pool())
+            .await
+            .map_err(failed("database.tool-servers.save-headers.failed"))?
+            .rows_affected();
+        Ok(saved > 0)
     }
 
     async fn insert(&self, server: &ToolServer) -> DomainResult<()> {
@@ -221,6 +414,28 @@ impl ToolServerRepository for PgStore {
     }
 
     async fn update(&self, server: &ToolServer) -> DomainResult<()> {
+        if server.shared() {
+            // Every user's own sign-in stays while the mode stays `oauth` at the same URL, and
+            // their own headers while it stays `headers` at the same URL.
+            sqlx::query(
+                "UPDATE tool_server_credentials c SET \
+                 oauth_tokens_sealed = CASE WHEN $3 = 'oauth' AND s.url IS NOT DISTINCT FROM $2 \
+                   THEN c.oauth_tokens_sealed END, \
+                 oauth_expires_at = CASE WHEN $3 = 'oauth' AND s.url IS NOT DISTINCT FROM $2 \
+                   THEN c.oauth_expires_at END, \
+                 oauth_refreshable = $3 = 'oauth' AND s.url IS NOT DISTINCT FROM $2 \
+                   AND c.oauth_refreshable, \
+                 headers_sealed = CASE WHEN $3 = 'headers' AND s.url IS NOT DISTINCT FROM $2 \
+                   THEN c.headers_sealed END \
+                 FROM tool_servers s WHERE s.id = c.tool_server_id AND s.id = $1",
+            )
+            .bind(server.id().uuid())
+            .bind(server.url().map(BaseUrl::as_str))
+            .bind(server.auth().as_str())
+            .execute(self.pool())
+            .await
+            .map_err(failed("database.tool-servers.update.failed"))?;
+        }
         // A listing saved since `server` was read (its `tools_fetched_at` moved) wins: it keeps
         // its review flag, and its protocol version while the server stays where it was (the
         // same URL, or the same program). The stored sign-in stays while the mode stays `oauth`
@@ -340,10 +555,42 @@ impl ToolServerRepository for PgStore {
         sign_in: Option<&SignIn>,
         previous: Option<&[u8]>,
     ) -> DomainResult<bool> {
+        // A shared server's sign-in is the user's own, in `tool_server_credentials`.
+        let sql = format!(
+            "INSERT INTO tool_server_credentials (created_at, updated_at, tool_server_id, \
+             user_id, oauth_tokens_sealed, oauth_expires_at, oauth_refreshable) \
+             SELECT $8, $8, s.id, $1, $4, $5, $6 FROM tool_servers s \
+             WHERE s.id = $2 AND s.shared AND s.url = $3 AND s.auth_mode = 'oauth' AND {USABLE} \
+               AND ($7::bytea IS NULL OR EXISTS (SELECT 1 FROM tool_server_credentials o \
+                 WHERE o.tool_server_id = s.id AND o.user_id = $1 \
+                   AND o.oauth_tokens_sealed = $7)) \
+             ON CONFLICT (tool_server_id, user_id) DO UPDATE \
+             SET oauth_tokens_sealed = EXCLUDED.oauth_tokens_sealed, \
+               oauth_expires_at = EXCLUDED.oauth_expires_at, \
+               oauth_refreshable = EXCLUDED.oauth_refreshable, \
+               updated_at = EXCLUDED.updated_at \
+             WHERE $7::bytea IS NULL OR tool_server_credentials.oauth_tokens_sealed = $7"
+        );
+        let own = sqlx::query(sqlx::AssertSqlSafe(sql))
+            .bind(user.uuid())
+            .bind(id.uuid())
+            .bind(url.as_str())
+            .bind(sign_in.map(|sign_in| sign_in.sealed.as_slice()))
+            .bind(sign_in.and_then(|sign_in| sign_in.expires_at))
+            .bind(sign_in.is_some_and(|sign_in| sign_in.refreshable))
+            .bind(previous)
+            .bind(self.now())
+            .execute(self.pool())
+            .await
+            .map_err(failed("database.tool-servers.save-sign-in.failed"))?
+            .rows_affected();
+        if own > 0 {
+            return Ok(true);
+        }
         let saved = sqlx::query(
             "UPDATE tool_servers SET oauth_tokens_sealed = $4, oauth_expires_at = $5, \
              oauth_refreshable = $6 \
-             WHERE id = $1 AND user_id = $2 AND url = $3 AND auth_mode = 'oauth' \
+             WHERE id = $1 AND user_id = $2 AND url = $3 AND auth_mode = 'oauth' AND NOT shared \
                AND ($7::bytea IS NULL OR oauth_tokens_sealed = $7)",
         )
         .bind(id.uuid())
@@ -443,13 +690,13 @@ impl SignInRepository for PgStore {
             .execute(&mut *transaction)
             .await
             .map_err(failed("database.oauth-flows.purge.failed"))?;
-        // The composite key only accepts a server of `user_id`; a new flow of the server
-        // replaces the one that never came back (or was never confirmed).
+        // The keys only accept a server of `user_id` or a shared one; a new flow of the server
+        // and user replaces the one that never came back (or was never confirmed).
         sqlx::query(
             "INSERT INTO oauth_flows (created_at, expires_at, id, user_id, tool_server_id, \
              state_hash, sealed, confirm_hash, attempts) \
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) \
-             ON CONFLICT (tool_server_id) DO UPDATE SET created_at = EXCLUDED.created_at, \
+             ON CONFLICT (tool_server_id, user_id) DO UPDATE SET created_at = EXCLUDED.created_at, \
              expires_at = EXCLUDED.expires_at, id = EXCLUDED.id, \
              state_hash = EXCLUDED.state_hash, sealed = EXCLUDED.sealed, \
              confirm_hash = EXCLUDED.confirm_hash, attempts = EXCLUDED.attempts \
@@ -521,5 +768,38 @@ impl SignInRepository for PgStore {
             .map_err(failed("database.oauth-flows.remove.failed"))?
             .rows_affected();
         Ok(removed > 0)
+    }
+}
+
+impl PgStore {
+    /// The servers `viewer` (`$1`) sees under `filter` (a condition on `s`, with its order).
+    async fn views(&self, viewer: UserId, filter: &str) -> DomainResult<Vec<ToolServer>> {
+        let sql = format!("SELECT {} FROM {VIEW_FROM} WHERE {filter}", view_columns());
+        let rows: Vec<ViewRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+            .bind(viewer.uuid())
+            .fetch_all(self.pool())
+            .await
+            .map_err(failed("database.tool-servers.list.failed"))?;
+        rows.into_iter().map(ToolServer::try_from).collect()
+    }
+
+    /// Server `id` (`$2`) as `viewer` (`$1`) sees it, under `filter` (a condition on `s`).
+    async fn view(
+        &self,
+        viewer: UserId,
+        id: ToolServerId,
+        filter: &str,
+    ) -> DomainResult<Option<ToolServer>> {
+        let sql = format!(
+            "SELECT {} FROM {VIEW_FROM} WHERE s.id = $2 AND {filter}",
+            view_columns()
+        );
+        let row: Option<ViewRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+            .bind(viewer.uuid())
+            .bind(id.uuid())
+            .fetch_optional(self.pool())
+            .await
+            .map_err(failed("database.tool-servers.get.failed"))?;
+        row.map(ToolServer::try_from).transpose()
     }
 }

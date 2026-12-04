@@ -8,7 +8,15 @@ use copilot_database::operations::readonly::{self, READONLY_ROLE};
 use crate::fixtures::{self, Graph, INSUFFICIENT_PRIVILEGE, TABLES};
 
 /// The only tables the readonly role may read.
-const READABLE: &[&str] = &["files", "models", "providers", "schedules", "tool_servers"];
+const READABLE: &[&str] = &[
+    "files",
+    "model_grants",
+    "models",
+    "providers",
+    "schedules",
+    "tool_server_grants",
+    "tool_servers",
+];
 
 #[sqlx::test(migrations = false)]
 #[ignore = "runs in the Postgres step of make check"]
@@ -89,6 +97,8 @@ async fn reads_registered_columns_only_and_nothing_in_auth(pool: DbPool) {
     denied.extend(
         [
             "SELECT * FROM later",
+            "SELECT headers_sealed FROM tool_server_credentials",
+            "SELECT oauth_tokens_sealed FROM tool_server_credentials",
             "SELECT api_key_sealed FROM providers",
             "SELECT base_url FROM providers",
             "SELECT headers_sealed FROM providers",
@@ -127,6 +137,10 @@ async fn reads_registered_columns_only_and_nothing_in_auth(pool: DbPool) {
     }
     for sql in [
         "SELECT * FROM models",
+        "SELECT * FROM model_grants",
+        "SELECT * FROM tool_server_grants",
+        "SELECT id, user_id, shared, audience FROM providers",
+        "SELECT id, shared, audience, credentials FROM tool_servers",
         "SELECT id, user_id, kind, preset, name, enabled FROM providers",
         "SELECT id, user_id, slug, approval, tool_modes, tools_fetched_at, transport, cwd \
          FROM tool_servers",

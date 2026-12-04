@@ -2,7 +2,8 @@
 //!
 //! `migrate` revokes `SELECT` on every table, then grants it back only for tables listed here, and
 //! never on rsauth's `auth` schema. A table that is not listed stays unreadable, so register
-//! a new table here only when nothing in it is private.
+//! a new table here only when nothing in it is private. `tool_server_credentials` (every
+//! user's own sealed tool server credentials) is never registered.
 
 /// A column the readonly role must not read, with the reason (for example a secret or token).
 #[derive(Clone, Copy, Debug)]
@@ -46,6 +47,16 @@ pub const SCHEMA_TABLES: &[TableDoc] = &[
     TableDoc {
         name: "models",
         summary: "Models a provider refresh found, with detected capabilities and overrides.",
+        omitted_columns: &[],
+    },
+    TableDoc {
+        name: "model_grants",
+        summary: "Which user may use which model of a connection shared with selected users.",
+        omitted_columns: &[],
+    },
+    TableDoc {
+        name: "tool_server_grants",
+        summary: "Which user may use a tool server shared with selected users.",
         omitted_columns: &[],
     },
     TableDoc {

@@ -240,11 +240,9 @@ impl Tables {
                 .get(&project)
                 .is_some_and(|stored| stored.user_id() == user)
         });
-        let model_ok = schedule.model_id().is_none_or(|model| {
-            self.models
-                .get(&model)
-                .is_some_and(|stored| stored.user_id() == user)
-        });
+        let model_ok = schedule
+            .model_id()
+            .is_none_or(|model| self.referable_model(user, model));
         if project_ok && model_ok {
             Ok(())
         } else {

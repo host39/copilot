@@ -103,7 +103,7 @@ impl ChatRepository for MemoryStore {
                 tables
                     .tool_servers
                     .get(&tool.server_id)
-                    .is_some_and(|server| server.user_id() == user)
+                    .is_some_and(|server| server.user_id() == user || server.shared())
             })
             .cloned()
             .collect();
@@ -161,7 +161,7 @@ impl ChatRepository for MemoryStore {
             tables
                 .tool_servers
                 .get(&id)
-                .is_some_and(|server| server.user_id() == user)
+                .is_some_and(|server| server.user_id() == user || server.shared())
         };
         let mut parts = chat.to_parts();
         if let Some(stored) = tables.chats.get(&chat.id()) {
@@ -468,11 +468,9 @@ impl Tables {
                 .get(&id)
                 .is_some_and(|row| row.user_id() == user)
         });
-        let model_ok = chat.model_id().is_none_or(|id| {
-            self.models
-                .get(&id)
-                .is_some_and(|row| row.user_id() == user)
-        });
+        let model_ok = chat
+            .model_id()
+            .is_none_or(|id| self.referable_model(user, id));
         let schedule_ok = chat.schedule_id().is_none_or(|id| {
             self.schedules
                 .get(&id)
@@ -481,7 +479,7 @@ impl Tables {
         let owned = |id| {
             self.tool_servers
                 .get(id)
-                .is_some_and(|server| server.user_id() == user)
+                .is_some_and(|server| server.user_id() == user || server.shared())
         };
         let servers_ok = chat
             .tool_overrides()

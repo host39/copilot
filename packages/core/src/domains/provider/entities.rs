@@ -2,6 +2,7 @@
 
 use chrono::{DateTime, Utc};
 
+use crate::domains::access::Audience;
 use crate::domains::provider::capabilities::{Capabilities, CapabilityOverrides, Locks};
 use crate::domains::provider::headers::ProviderHeaders;
 use crate::domains::provider::values::{Dialect, OpenAiApi, Preset, ProviderKind};
@@ -34,6 +35,8 @@ pub struct Provider {
     /// LiteLLM tags sent with every answer of a chat that names none of its own.
     tags: Tags,
     enabled: bool,
+    /// Who may use it besides its owner: `None` while it is personal. Only administrators share.
+    audience: Option<Audience>,
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
 }
@@ -52,6 +55,7 @@ pub struct ProviderParts {
     pub headers_sealed: Option<Vec<u8>>,
     pub tags: Tags,
     pub enabled: bool,
+    pub audience: Option<Audience>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -124,6 +128,7 @@ impl Provider {
             headers_sealed: None,
             tags: Tags::default(),
             enabled: true,
+            audience: None,
             created_at: now,
             updated_at: now,
         })
@@ -143,6 +148,7 @@ impl Provider {
             headers_sealed: parts.headers_sealed,
             tags: parts.tags,
             enabled: parts.enabled,
+            audience: parts.audience,
             created_at: parts.created_at,
             updated_at: parts.updated_at,
         }
@@ -209,6 +215,21 @@ impl Provider {
     #[must_use]
     pub fn touched(mut self, now: DateTime<Utc>) -> Self {
         self.updated_at = now;
+        self
+    }
+
+    /// Hands a shared connection to another administrator, with `key` and `headers` sealed again
+    /// for the new owner (the old seals are bound to the old one and no longer open).
+    #[must_use]
+    pub fn with_owner(
+        mut self,
+        owner: UserId,
+        key: Option<Vec<u8>>,
+        headers: Option<Vec<u8>>,
+    ) -> Self {
+        self.user_id = owner;
+        self.api_key_sealed = key;
+        self.headers_sealed = headers;
         self
     }
 
@@ -321,6 +342,15 @@ impl Provider {
         self.enabled
     }
 
+    /// Who may use it besides its owner; `None` while it is personal.
+    pub fn audience(&self) -> Option<Audience> {
+        self.audience
+    }
+
+    pub fn shared(&self) -> bool {
+        self.audience.is_some()
+    }
+
     pub fn created_at(&self) -> DateTime<Utc> {
         self.created_at
     }
@@ -350,6 +380,8 @@ pub struct Model {
     max_output_tokens: Option<u32>,
     capabilities: Capabilities,
     overrides: CapabilityOverrides,
+    /// Its connection's audience: `None` while the connection is personal.
+    audience: Option<Audience>,
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
 }
@@ -369,6 +401,8 @@ pub struct ModelParts {
     /// Detected capabilities (defaults and locks applied at refresh).
     pub capabilities: Capabilities,
     pub overrides: CapabilityOverrides,
+    /// The connection's audience.
+    pub audience: Option<Audience>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -388,6 +422,7 @@ impl Model {
             max_output_tokens: parts.max_output_tokens,
             capabilities: parts.capabilities,
             overrides: parts.overrides,
+            audience: parts.audience,
             created_at: parts.created_at,
             updated_at: parts.updated_at,
         }
@@ -501,6 +536,20 @@ impl Model {
 
     pub fn overrides(&self) -> &CapabilityOverrides {
         &self.overrides
+    }
+
+    /// Its connection's audience; `None` while the connection is personal.
+    pub fn audience(&self) -> Option<Audience> {
+        self.audience
+    }
+
+    /// The same model on a connection now owned by `owner` (a shared connection taken over by
+    /// another administrator) or shared with `audience`.
+    #[must_use]
+    pub fn with_share(mut self, owner: UserId, audience: Option<Audience>) -> Self {
+        self.user_id = owner;
+        self.audience = audience;
+        self
     }
 
     pub fn created_at(&self) -> DateTime<Utc> {
@@ -727,6 +776,7 @@ mod tests {
                 ..Capabilities::default()
             },
             overrides: CapabilityOverrides::default(),
+            audience: None,
             created_at: now(),
             updated_at: now(),
         });

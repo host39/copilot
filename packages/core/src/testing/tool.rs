@@ -4,6 +4,7 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
+use crate::domains::access::{Audience, CredentialMode};
 use crate::domains::chat::{Chat, ChatParts};
 use crate::domains::tool::{
     AuthMode, ClientConfig, Location, SignIn, SignInFlow, SignInRepository, ToolServer,
@@ -22,8 +23,8 @@ impl ToolServerRepository for MemoryStore {
         Ok(tables
             .tool_servers
             .values()
-            .filter(|server| server.user_id() == user)
-            .cloned()
+            .filter(|server| tables.usable_server(user, server))
+            .map(|server| tables.view(server, user))
             .collect())
     }
 
@@ -32,8 +33,102 @@ impl ToolServerRepository for MemoryStore {
         Ok(tables
             .tool_servers
             .get(&id)
-            .filter(|server| server.user_id() == user)
-            .cloned())
+            .filter(|server| tables.usable_server(user, server))
+            .map(|server| tables.view(server, user)))
+    }
+
+    async fn shared(&self, viewer: UserId) -> DomainResult<Vec<ToolServer>> {
+        let tables = self.tables();
+        Ok(tables
+            .tool_servers
+            .values()
+            .filter(|server| server.shared())
+            .map(|server| tables.view(server, viewer))
+            .collect())
+    }
+
+    async fn get_shared(
+        &self,
+        viewer: UserId,
+        id: ToolServerId,
+    ) -> DomainResult<Option<ToolServer>> {
+        let tables = self.tables();
+        Ok(tables
+            .tool_servers
+            .get(&id)
+            .filter(|server| server.shared())
+            .map(|server| tables.view(server, viewer)))
+    }
+
+    async fn take(&self, server: &ToolServer, previous: UserId) -> DomainResult<bool> {
+        let mut tables = self.tables();
+        let taken = tables
+            .tool_servers
+            .get(&server.id())
+            .is_some_and(|stored| stored.shared() && stored.user_id() == previous);
+        if taken {
+            let row = ToolServer::restore(ToolServerParts {
+                viewer: None,
+                own_headers: None,
+                sign_in: None,
+                ..parts(server)
+            });
+            tables.tool_servers.insert(server.id(), row);
+        }
+        Ok(taken)
+    }
+
+    async fn share(
+        &self,
+        id: ToolServerId,
+        audience: Option<Audience>,
+        credentials: CredentialMode,
+    ) -> DomainResult<()> {
+        let mut tables = self.tables();
+        let Some(stored) = tables.tool_servers.get(&id).cloned() else {
+            return Ok(());
+        };
+        let owner = stored.user_id();
+        let mut row = ToolServerParts {
+            audience,
+            credentials,
+            ..parts(&stored)
+        };
+        match audience {
+            Some(_) => {
+                row.sign_in = None;
+                if credentials == CredentialMode::PerUser {
+                    row.headers_sealed = None;
+                }
+            }
+            None => {
+                tables.server_grants.retain(|(server, _)| *server != id);
+                tables.credentials.retain(|(server, _), _| *server != id);
+                tables
+                    .sign_in_flows
+                    .retain(|_, flow| flow.server_id != id || flow.user_id == owner);
+                tables.remove_server_references(id, Some(owner));
+            }
+        }
+        tables.tool_servers.insert(id, ToolServer::restore(row));
+        Ok(())
+    }
+
+    async fn save_headers(
+        &self,
+        user: UserId,
+        id: ToolServerId,
+        sealed: Option<&[u8]>,
+    ) -> DomainResult<bool> {
+        let mut tables = self.tables();
+        let usable = tables
+            .tool_servers
+            .get(&id)
+            .is_some_and(|server| server.shared() && tables.usable_server(user, server));
+        if usable {
+            tables.credentials.entry((id, user)).or_default().headers = sealed.map(<[u8]>::to_vec);
+        }
+        Ok(usable)
     }
 
     async fn insert(&self, server: &ToolServer) -> DomainResult<()> {
@@ -62,17 +157,32 @@ impl ToolServerRepository for MemoryStore {
         {
             // The listing columns (`tools_cached`, `tools_fetched_at`) belong to `save_listing`,
             // the sign-in to `save_sign_in`: it survives unless the mode or the URL changed.
-            let sign_in = if server.auth() == AuthMode::OAuth && stored.url() == server.url() {
+            let keeps = server.auth() == AuthMode::OAuth && stored.url() == server.url();
+            let sign_in = if keeps {
                 stored.sign_in().cloned()
             } else {
                 None
             };
+            let keeps_headers = server.auth() == AuthMode::Headers && stored.url() == server.url();
             let updated = ToolServer::restore(ToolServerParts {
                 cache: stored.cache().cloned(),
                 sign_in,
+                viewer: None,
+                own_headers: None,
                 ..parts(server)
             });
             *stored = updated;
+            let id = server.id();
+            for ((server, _), own) in &mut tables.credentials {
+                if *server == id {
+                    if !keeps {
+                        own.sign_in = None;
+                    }
+                    if !keeps_headers {
+                        own.headers = None;
+                    }
+                }
+            }
         }
         Ok(())
     }
@@ -122,8 +232,25 @@ impl ToolServerRepository for MemoryStore {
         previous: Option<&[u8]>,
     ) -> DomainResult<bool> {
         let mut tables = self.tables();
+        let shared = tables.tool_servers.get(&id).is_some_and(|stored| {
+            stored.shared()
+                && stored.url() == Some(url)
+                && stored.auth() == AuthMode::OAuth
+                && tables.usable_server(user, stored)
+        });
+        if shared {
+            let own = tables.credentials.entry((id, user)).or_default();
+            if let Some(previous) = previous
+                && own.sign_in.as_ref().map(|stored| stored.sealed.as_slice()) != Some(previous)
+            {
+                return Ok(false);
+            }
+            own.sign_in = sign_in.cloned();
+            return Ok(true);
+        }
         let Some(stored) = tables.tool_servers.get_mut(&id).filter(|stored| {
             stored.user_id() == user
+                && !stored.shared()
                 && stored.url() == Some(url)
                 && stored.auth() == AuthMode::OAuth
         }) else {
@@ -229,8 +356,35 @@ impl Tables {
     pub(crate) fn delete_tool_server(&mut self, id: ToolServerId) {
         self.tool_servers.remove(&id);
         self.sign_in_flows.retain(|_, flow| flow.server_id != id);
+        self.server_grants.retain(|(server, _)| *server != id);
+        self.credentials.retain(|(server, _), _| *server != id);
+        self.remove_server_references(id, None);
+    }
+
+    /// `user`'s view of a stored server: a shared one with their own sign-in and headers.
+    pub(crate) fn view(&self, server: &ToolServer, user: UserId) -> ToolServer {
+        if !server.shared() {
+            return server.clone();
+        }
+        let own = self
+            .credentials
+            .get(&(server.id(), user))
+            .cloned()
+            .unwrap_or_default();
+        ToolServer::restore(ToolServerParts {
+            viewer: Some(user),
+            own_headers: own.headers,
+            sign_in: own.sign_in,
+            ..parts(server)
+        })
+    }
+
+    /// Removes the server from projects, chat overrides, and approvals: every user's, or every
+    /// user's but `keep`'s.
+    fn remove_server_references(&mut self, id: ToolServerId, keep: Option<UserId>) {
+        let other = |user: UserId| keep != Some(user);
         for project in self.projects.values_mut() {
-            if project.tool_server_ids().contains(&id) {
+            if project.tool_server_ids().contains(&id) && other(project.user_id()) {
                 let kept = project
                     .tool_server_ids()
                     .iter()
@@ -241,6 +395,9 @@ impl Tables {
             }
         }
         for chat in self.chats.values_mut() {
+            if !other(chat.user_id()) {
+                continue;
+            }
             if chat.tool_overrides().iter().any(|row| row.server_id == id) {
                 let kept = chat
                     .tool_overrides()
@@ -271,23 +428,5 @@ impl Tables {
 }
 
 fn parts(server: &ToolServer) -> ToolServerParts {
-    ToolServerParts {
-        id: server.id(),
-        user_id: server.user_id(),
-        name: server.name().to_owned(),
-        slug: server.slug().clone(),
-        location: server.location().clone(),
-        headers_sealed: server.headers_sealed().map(<[u8]>::to_vec),
-        auth: server.auth(),
-        client: server.client().cloned(),
-        sign_in: server.sign_in().cloned(),
-        approval: server.approval(),
-        tool_modes: server.tool_modes().clone(),
-        enabled: server.enabled(),
-        protocol_version: server.protocol_version().map(str::to_owned),
-        cache: server.cache().cloned(),
-        review_required: server.review_required(),
-        created_at: server.created_at(),
-        updated_at: server.updated_at(),
-    }
+    server.to_parts()
 }

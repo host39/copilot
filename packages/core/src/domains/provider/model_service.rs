@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use futures_util::future::try_join;
 
+use crate::domains::access::{Access, Owners, admin_only};
 use crate::domains::provider::capabilities::{
     Capabilities, CapabilityOverrides, Locks, reasoning_off_with_tools,
 };
@@ -16,7 +17,7 @@ use crate::ports::clock::Clock;
 use crate::shared::actor::Actor;
 use crate::shared::constants::NAME_MAX_CHARS;
 use crate::shared::errors::{DomainError, DomainResult};
-use crate::shared::ids::{ModelId, ProviderId};
+use crate::shared::ids::{ModelId, ProviderId, UserId};
 use crate::shared::text;
 
 /// Largest token limit a model may store (the columns are Postgres `integer`).
@@ -74,6 +75,7 @@ pub struct ModelService {
     providers: Arc<dyn ProviderRepository>,
     schedules: Arc<dyn ScheduleRepository>,
     clock: Arc<dyn Clock>,
+    owners: Owners,
 }
 
 impl ModelService {
@@ -88,27 +90,63 @@ impl ModelService {
             providers,
             schedules,
             clock,
+            owners: Owners::default(),
         }
     }
 
-    /// The picker (`ModelQuery::picker()`) or one connection's models, grouped by connection
-    /// name and sorted by display name.
+    /// Offers the shared models granted to a user while their connection's owner is an active
+    /// administrator. Without it, no other user's model is offered.
+    #[must_use]
+    pub fn with_owners(mut self, owners: Owners) -> Self {
+        self.owners = owners;
+        self
+    }
+
+    /// The picker (`ModelQuery::picker()`: the caller's own usable models and the shared ones
+    /// granted to them) or one connection's models (all of them for its managers, the usable
+    /// granted ones for its users), grouped by connection name and sorted by display name.
     pub async fn list(&self, actor: &Actor, query: ModelQuery) -> DomainResult<Vec<ModelView>> {
-        if let Some(id) = query.provider {
-            self.providers
-                .get(actor.user_id, id)
+        let (models, providers) = match query.provider {
+            Some(id) => {
+                let (provider, access) = self.connection(actor, id).await?;
+                let models = if access.manages() {
+                    self.models.list(provider.user_id(), query).await?
+                } else {
+                    let mut models = self.models.list(actor.user_id, query).await?;
+                    models.retain(Model::is_usable);
+                    models
+                };
+                (models, vec![provider])
+            }
+            None => {
+                try_join(
+                    self.models.list(actor.user_id, query),
+                    self.providers.list(actor.user_id),
+                )
                 .await?
-                .ok_or_else(|| DomainError::not_found("Provider", id.to_string()))?;
+            }
+        };
+        let mut usable: HashMap<UserId, bool> = HashMap::new();
+        let mut shown = HashMap::new();
+        for provider in providers {
+            let owner = provider.user_id();
+            if query.provider.is_none() && owner != actor.user_id {
+                // A shared connection serves its users while its owner is an administrator.
+                let serves = match usable.get(&owner) {
+                    Some(serves) => *serves,
+                    None => {
+                        let serves = self.owners.rights(actor, owner).await?.is_some();
+                        usable.insert(owner, serves);
+                        serves
+                    }
+                };
+                if !serves {
+                    continue;
+                }
+            }
+            shown.insert(provider.id(), provider);
         }
-        let (models, providers) = try_join(
-            self.models.list(actor.user_id, query),
-            self.providers.list(actor.user_id),
-        )
-        .await?;
-        let providers: HashMap<ProviderId, Provider> = providers
-            .into_iter()
-            .map(|provider| (provider.id(), provider))
-            .collect();
+        let providers: HashMap<ProviderId, Provider> = shown;
         let mut views: Vec<ModelView> = models
             .into_iter()
             .filter_map(|model| {
@@ -136,7 +174,15 @@ impl ModelService {
         id: ModelId,
         changes: ModelUpdate,
     ) -> DomainResult<ModelView> {
-        let (mut model, provider) = self.load(actor, id).await?;
+        let (model, provider) = self.load(actor, id).await?;
+        let access = Access::of(actor, model.user_id(), model.audience());
+        if model.audience().is_some() && !actor.is_admin {
+            return Err(admin_only("a model of a shared connection"));
+        }
+        if !access.is_some_and(Access::manages) {
+            return Err(DomainError::not_found("Model", id.to_string()));
+        }
+        let mut model = model;
         let turned_off = changes.enabled == Some(false) && model.enabled();
         if let Some(enabled) = changes.enabled {
             model = model.with_enabled(enabled);
@@ -178,25 +224,54 @@ impl ModelService {
         self.models.update(&model).await?;
         if turned_off {
             self.schedules
-                .disable_for_model(actor.user_id, id, MODEL_TURNED_OFF)
+                .disable_for_model(model.user_id(), id, MODEL_TURNED_OFF)
                 .await?;
         }
         Ok(ModelView::new(model, &provider))
     }
 
+    /// A model the caller may use, or any model of a shared connection for an administrator,
+    /// with its connection.
     async fn load(&self, actor: &Actor, id: ModelId) -> DomainResult<(Model, Provider)> {
         let not_found = || DomainError::not_found("Model", id.to_string());
-        let model = self
-            .models
-            .get(actor.user_id, id)
-            .await?
-            .ok_or_else(not_found)?;
-        let provider = self
+        let model = match self.models.get(actor.user_id, id).await? {
+            Some(model) => Some(model),
+            None if actor.is_admin => self.models.get_shared(id).await?,
+            None => None,
+        }
+        .ok_or_else(not_found)?;
+        let provider = match self
             .providers
             .get(actor.user_id, model.provider_id())
             .await?
-            .ok_or_else(not_found)?;
+        {
+            Some(provider) => Some(provider),
+            None if actor.is_admin => self.providers.get_shared(model.provider_id()).await?,
+            None => None,
+        }
+        .ok_or_else(not_found)?;
         Ok((model, provider))
+    }
+
+    /// A connection the caller may see, with their access.
+    async fn connection(&self, actor: &Actor, id: ProviderId) -> DomainResult<(Provider, Access)> {
+        let found = match self.providers.get(actor.user_id, id).await? {
+            Some(provider) => Some(provider),
+            None if actor.is_admin => self.providers.get_shared(id).await?,
+            None => None,
+        };
+        found
+            .and_then(|provider| {
+                let access = Access::of(actor, provider.user_id(), provider.audience())?;
+                // Only administrators manage shared connections.
+                let access = if provider.shared() && !actor.is_admin {
+                    Access::Viewer
+                } else {
+                    access
+                };
+                Some((provider, access))
+            })
+            .ok_or_else(|| DomainError::not_found("Provider", id.to_string()))
     }
 }
 

@@ -124,6 +124,13 @@ impl AnswerDetails {
         details
     }
 
+    /// Leaves out where the answer came from: the connection's API base and the upstream's
+    /// (`routing.api_base`). Answers of another user's shared connection are saved so.
+    pub fn hide_addresses(&mut self) {
+        self.api_base = None;
+        self.routing.api_base = None;
+    }
+
     /// Records the model name the deployment in `routing.model_id` has.
     pub fn route(&mut self, name: Option<String>) {
         keep_text(&mut self.routing.routed_to, name);
@@ -182,6 +189,23 @@ fn finite(value: Option<f64>) -> Option<f64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn answers_of_a_shared_connection_hide_where_they_came_from() {
+        let mut details =
+            AnswerDetails::request("gpt-5", "http://10.0.0.5:4000/v1", &Tags::default());
+        details.routing.api_base = Some("https://upstream.example.com".to_owned());
+        details.routing.model_group = Some("gpt-5".to_owned());
+        assert_eq!(details.api_base.as_deref(), Some("http://10.0.0.5:4000"));
+        details.hide_addresses();
+        assert_eq!(details.api_base, None);
+        assert_eq!(details.routing.api_base, None);
+        assert_eq!(
+            details.routing.model_group.as_deref(),
+            Some("gpt-5"),
+            "everything else stays"
+        );
+    }
 
     #[test]
     fn starts_with_what_copilot_sends() {

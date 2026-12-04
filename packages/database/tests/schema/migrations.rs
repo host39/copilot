@@ -14,6 +14,28 @@ const APPENDED: &[(&str, &str)] = &[
     ("tool_servers", "oauth_refreshable"),
     // confirm_tool_server_sign_in
     ("oauth_flows", "attempts"),
+    // share_items: the owner keys of references to shareable items, and the sharing flags
+    ("providers", "shared"),
+    ("models", "shared"),
+    ("tool_servers", "shared"),
+    ("projects", "default_model_owner_id"),
+    ("projects", "default_model_shared"),
+    ("schedules", "model_owner_id"),
+    ("schedules", "model_shared"),
+    ("chats", "model_owner_id"),
+    ("chats", "model_shared"),
+    ("messages", "model_owner_id"),
+    ("messages", "provider_owner_id"),
+    ("messages", "model_shared"),
+    ("messages", "provider_shared"),
+    ("project_tool_servers", "tool_server_owner_id"),
+    ("project_tool_servers", "tool_server_shared"),
+    ("chat_tool_servers", "tool_server_owner_id"),
+    ("chat_tool_servers", "tool_server_shared"),
+    ("chat_tool_approvals", "tool_server_owner_id"),
+    ("chat_tool_approvals", "tool_server_shared"),
+    ("oauth_flows", "tool_server_owner_id"),
+    ("oauth_flows", "tool_server_shared"),
 ];
 
 #[sqlx::test(migrations = false)]

@@ -26,6 +26,7 @@ pub const TABLES: &[&str] = &[
     "file_contents",
     "files",
     "messages",
+    "model_grants",
     "models",
     "oauth_flows",
     "project_tool_servers",
@@ -33,6 +34,8 @@ pub const TABLES: &[&str] = &[
     "provider_deployments",
     "providers",
     "schedules",
+    "tool_server_credentials",
+    "tool_server_grants",
     "tool_servers",
     "turn_contexts",
     "user_settings",
@@ -246,6 +249,92 @@ impl Graph {
             statement.execute(pool).await.expect("fixture row inserted");
         }
         graph
+    }
+}
+
+/// Shares `owner`'s provider and tool server with selected users, grants both to `grantee`, and
+/// points every kind of `grantee`'s reference at them: the project's default model and tool
+/// server, the schedule's and the standalone chat's model, the chat's tool server and approval,
+/// the reply's model and provider, a sign-in in progress, and `grantee`'s own credentials.
+pub async fn share(pool: &DbPool, owner: &Graph, grantee: &Graph) {
+    let user = grantee.user;
+    let statements = [
+        sqlx::query("UPDATE providers SET shared = true, audience = 'selected' WHERE id = $1")
+            .bind(owner.provider),
+        sqlx::query(
+            "UPDATE tool_servers SET shared = true, audience = 'selected', \
+             oauth_tokens_sealed = NULL, oauth_expires_at = NULL, oauth_refreshable = false \
+             WHERE id = $1",
+        )
+        .bind(owner.tool_server),
+        sqlx::query(
+            "INSERT INTO model_grants (created_at, model_id, user_id) VALUES (now(), $1, $2)",
+        )
+        .bind(owner.model)
+        .bind(user),
+        sqlx::query(
+            "INSERT INTO tool_server_grants (created_at, tool_server_id, user_id) \
+             VALUES (now(), $1, $2)",
+        )
+        .bind(owner.tool_server)
+        .bind(user),
+        sqlx::query(
+            "INSERT INTO tool_server_credentials \
+             (created_at, updated_at, oauth_expires_at, tool_server_id, user_id, \
+             oauth_refreshable, oauth_tokens_sealed) \
+             VALUES (now(), now(), now(), $1, $2, true, '\\x05')",
+        )
+        .bind(owner.tool_server)
+        .bind(user),
+        sqlx::query("UPDATE projects SET default_model_id = $1 WHERE id = $2")
+            .bind(owner.model)
+            .bind(grantee.project),
+        sqlx::query(
+            "INSERT INTO project_tool_servers (project_id, tool_server_id, user_id) \
+             VALUES ($1, $2, $3)",
+        )
+        .bind(grantee.project)
+        .bind(owner.tool_server)
+        .bind(user),
+        sqlx::query("UPDATE schedules SET model_id = $1 WHERE id = $2")
+            .bind(owner.model)
+            .bind(grantee.schedule),
+        sqlx::query("UPDATE chats SET model_id = $1 WHERE id = $2")
+            .bind(owner.model)
+            .bind(grantee.standalone),
+        sqlx::query(
+            "INSERT INTO chat_tool_servers (chat_id, tool_server_id, user_id, enabled) \
+             VALUES ($1, $2, $3, true)",
+        )
+        .bind(grantee.chat)
+        .bind(owner.tool_server)
+        .bind(user),
+        sqlx::query(
+            "INSERT INTO chat_tool_approvals (chat_id, tool_server_id, user_id, tool_name) \
+             VALUES ($1, $2, $3, 'search')",
+        )
+        .bind(grantee.standalone)
+        .bind(owner.tool_server)
+        .bind(user),
+        sqlx::query("UPDATE messages SET model_id = $1, provider_id = $2 WHERE id = $3")
+            .bind(owner.model)
+            .bind(owner.provider)
+            .bind(grantee.reply),
+        sqlx::query(
+            "INSERT INTO oauth_flows \
+             (created_at, expires_at, id, user_id, tool_server_id, state_hash, sealed) \
+             VALUES (now(), now() + interval '10 minutes', $1, $2, $3, \
+             sha256(convert_to($1::text, 'UTF8')), '\\x06')",
+        )
+        .bind(Uuid::now_v7())
+        .bind(user)
+        .bind(owner.tool_server),
+    ];
+    for statement in statements {
+        statement
+            .execute(pool)
+            .await
+            .expect("shared reference written");
     }
 }
 

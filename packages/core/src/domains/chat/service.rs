@@ -7,6 +7,7 @@ mod prepare;
 
 use std::sync::Arc;
 
+use crate::domains::access::Owners;
 use crate::domains::chat::entities::Chat;
 use crate::domains::chat::message::{Message, Role};
 use crate::domains::chat::ports::{
@@ -127,6 +128,7 @@ pub struct ChatService {
     cipher: Arc<dyn SecretCipher>,
     clock: Arc<dyn Clock>,
     network: PrivateNetwork,
+    owners: Owners,
 }
 
 impl ChatService {
@@ -144,7 +146,16 @@ impl ChatService {
             cipher,
             clock,
             network,
+            owners: Owners::default(),
         }
+    }
+
+    /// Lets chats answer with shared models while their connection's owner is an active
+    /// administrator. Without it, another user's model never answers.
+    #[must_use]
+    pub fn with_owners(mut self, owners: Owners) -> Self {
+        self.owners = owners;
+        self
     }
 
     /// The sidebar lists, most recently updated first, with unread and awaiting-approval flags.

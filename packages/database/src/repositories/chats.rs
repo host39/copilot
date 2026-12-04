@@ -149,7 +149,7 @@ async fn join_rows(tx: &mut Transaction<'_, Postgres>, chat: &Chat) -> DomainRes
              SELECT $1, rows.server, $2, rows.enabled \
              FROM UNNEST($3::uuid[], $4::boolean[]) AS rows (server, enabled) \
              WHERE EXISTS (SELECT 1 FROM tool_servers t \
-               WHERE t.id = rows.server AND t.user_id = $2)",
+               WHERE t.id = rows.server AND (t.user_id = $2 OR t.shared))",
         )
         .bind(chat.id().uuid())
         .bind(chat.user_id().uuid())
@@ -183,7 +183,7 @@ where
          SELECT $1, rows.server, $2, rows.name \
          FROM UNNEST($3::uuid[], $4::text[]) AS rows (server, name) \
          WHERE EXISTS (SELECT 1 FROM tool_servers t \
-           WHERE t.id = rows.server AND t.user_id = $2) \
+           WHERE t.id = rows.server AND (t.user_id = $2 OR t.shared)) \
          AND EXISTS (SELECT 1 FROM chats c WHERE c.id = $1 AND c.user_id = $2) \
          ON CONFLICT DO NOTHING",
     )

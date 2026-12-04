@@ -108,23 +108,20 @@ impl ProjectRepository for MemoryStore {
 }
 
 impl Tables {
-    /// The composite foreign keys `(default_model_id, user_id) REFERENCES models (id, user_id)`
-    /// and `(tool_server_id, user_id) REFERENCES tool_servers (id, user_id)`.
+    /// The foreign keys of `default_model_id` and `tool_server_id`: the user's own model and
+    /// servers, or shared ones.
     fn check_references(&self, project: &Project) -> DomainResult<()> {
         let user = project.user_id();
-        let model_ok = project.default_model_id().is_none_or(|model| {
-            self.models
-                .get(&model)
-                .is_some_and(|stored| stored.user_id() == user)
-        });
+        let model_ok = project
+            .default_model_id()
+            .is_none_or(|model| self.referable_model(user, model));
         if !model_ok {
             return Err(foreign_key("default-model"));
         }
-        let servers_ok = project.tool_server_ids().iter().all(|server| {
-            self.tool_servers
-                .get(server)
-                .is_some_and(|stored| stored.user_id() == user)
-        });
+        let servers_ok = project
+            .tool_server_ids()
+            .iter()
+            .all(|server| self.referable_server(user, *server));
         if !servers_ok {
             return Err(foreign_key("tool-server"));
         }
