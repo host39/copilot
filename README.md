@@ -2,9 +2,9 @@
 
 <div align="center">
 
-# Copilot
+<img src="docs/brand/logo/svg/copilot-icon.svg" width="88" height="88" alt="" />
 
-**A lightweight, self-hosted chat app for the models you already pay for or run yourself.**
+# Copilot
 
 [![Rust](https://img.shields.io/badge/Rust-2024-000000?logo=rust&logoColor=white)](https://www.rust-lang.org/)
 [![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](https://react.dev/)
@@ -13,6 +13,8 @@
 [![License](https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-lightgrey)](./LICENSE)
 
 </div>
+
+**A lightweight, self-hosted chat app for the models you already pay for or run yourself.**
 
 Copilot is a ChatGPT-style app you run on your own server. It talks to OpenAI-compatible, Anthropic, Gemini, and Ollama-type models, keeps your chats, projects, and files in your own Postgres database, and works in the browser and as Linux and Android apps.
 
