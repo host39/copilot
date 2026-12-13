@@ -26,7 +26,7 @@ Good:  parallel reads on the pool  ->  transaction with writes only
 Bad:   transaction with parallel reads + writes
 ```
 
-Prefetch independent reads outside the transaction. Read inside the transaction only when the read must share the snapshot of the writes.
+Prefetch independent reads outside the transaction. Read inside the transaction only when the read must share the snapshot of the writes, or when a decision must be made under a lock: a check-then-write that two requests could race (a first-of-its-kind insert, a guard on the last remaining row of a kind) takes the lock (`pg_advisory_xact_lock` or `SELECT ... FOR UPDATE`) and reads inside the same transaction that writes.
 
 ## Pool Size
 
