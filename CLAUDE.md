@@ -81,7 +81,7 @@ Identity comes from rsauth (`host39/rsauth`, a Cargo git dependency): users, ses
 - `apps/web` only imports `@copilot/contracts` and talks to the API over HTTP.
 - Log with `tracing` macros and dotted keys; no `println!` / `eprintln!` / `dbg!` (Clippy denies them) and no `console.*` outside `apps/web/src/logging.ts` (Biome denies it).
 - TypeScript uses alias imports only (no `./` or `../`); Rust uses `crate::` paths (no `super::` outside test modules).
-- Write schema changes as new migrations (`make migrations name=<name>`) and apply them with `make migrate`. Do not edit a migration after it has been applied to a shared or deployed database: sqlx checksums applied migrations and refuses to run when one changes.
+- No backward compatibility before `1.0.0` (`no-backward-compat`). Scaffold migrations with `make migrations name=<name>` and apply them with `make migrate`; until `1.0.0` they may be edited, squashed, or reset (`migrations`).
 - Versions: everything stays at its current version (`0.1.0`) until the owner asks for a new one; then follow `/version-bump`. Until `1.0.0` a breaking change does not bump the version by itself; from `1.0.0` on, versions follow semver.
 - Record every change an operator or user notices under "Unreleased" in `CHANGELOG.md`, with upgrade notes for anything an operator must do (a migration, a new or changed environment variable, a changed default).
 - Dev uses `apps/api/.env.local` (API port **3000**); the web dev server runs on **4000**.
@@ -104,7 +104,7 @@ Identity comes from rsauth (`host39/rsauth`, a Cargo git dependency): users, ses
 | Kind | Location |
 | --- | --- |
 | Rules | `.claude/rules/*.md`, each loaded for the paths in its frontmatter |
-| Skills | `.claude/skills/`: `/add-domain`, `/architecture`, `/api-response-patterns`, `/bruno-tests`, `/dotted-error-messages`, `/undraw-illustrations`, `/agent-workflows`, `/feature-conductor`, `/version-bump` |
+| Skills | `.claude/skills/`: `/add-domain`, `/architecture`, `/api-response-patterns`, `/bruno-tests`, `/dotted-error-messages`, `/undraw-illustrations`, `/code-quality`, `/security-check`, `/agent-workflows`, `/feature-conductor`, `/version-bump` |
 | Permissions | `.claude/settings.json`: checks and `make migrate` pre-allowed; other infrastructure and database commands ask first |
 
 Use skills when adding domains, API routes, Bruno tests, or reviewing layer boundaries. Use `/agent-workflows` whenever you plan or run multiple agents, reviews, or CI jobs: it holds the owner's standing limits (2 agents at a time, risk-based reviews, model tiers, smallest CI runners). Use `/feature-conductor` whenever you plan or build a feature that spans several files or steps: the main session conducts, keeps the plan, interfaces, and high-risk code, and routes every other task to the cheapest model tier that holds the quality bar (Rust compile and lint fix loops go to Haiku). Dotted keys are for logs and infrastructure errors only; client-facing `DomainError` messages stay human-readable.
@@ -115,7 +115,9 @@ Use skills when adding domains, API routes, Bruno tests, or reviewing layer boun
 | --- | --- |
 | `import-paths` | TypeScript alias imports; no `./` or `../` |
 | `rust-imports` | `crate::` paths; no `super::` outside test modules |
-| `naming` | Short names; no `From` / `Of` connectors in function names |
+| `no-backward-compat` | Always loaded: no backward compatibility, shims, or fallbacks before `1.0.0` |
+| `code-quality` | Always loaded: the quality bar and core naming; detail in `.claude/skills/code-quality/` |
+| `migrations` | Edit or reset migrations until `1.0.0`, immutable after |
 | `postgres-column-alignment` | Column order in `CREATE TABLE` for row alignment |
 | `structured-logging` | Dotted keys for tracing logs and infrastructure errors |
 | `markdown-title-case` | Title case for Markdown headings |
