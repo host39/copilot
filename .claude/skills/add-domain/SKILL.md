@@ -45,7 +45,7 @@ pub trait WidgetRepository: Send + Sync {
 }
 ```
 
-Method names follow the `naming` rule: the trait already says `Widget`, so `get`, `list`, `save`, `delete`, not `get_widget`. Add `uuid` / `chrono` to core's `Cargo.toml` as workspace dependencies when the entity needs them.
+Method names follow the `code-quality` rule: the trait already says `Widget`, so `get`, `list`, `save`, `delete`, not `get_widget`. Add `uuid` / `chrono` to core's `Cargo.toml` as workspace dependencies when the entity needs them.
 
 ### 3. Service
 
@@ -62,7 +62,7 @@ Method names follow the `naming` rule: the trait already says `Widget`, so `get`
 
 Run `make migrations name=create_<name>s`, then write the SQL in the new `.up.sql` / `.down.sql` files. Follow the `postgres-column-alignment` rule and keep `.down.sql` an exact revert of `.up.sql`. Reference `auth.users (id) ON DELETE CASCADE` from a top-level table, and other owner-scoped rows with composite `(id, user_id)` keys (the spec's Tenant Isolation). Register the table in `packages/database/src/operations/describe/mod.rs` (`SCHEMA_TABLES`) only when the readonly role may read it, omitting sealed columns; unregistered tables stay unreadable. `packages/database/tests/schema` checks the alignment, keys, and readonly grants of every table, so run `make check` with Postgres up.
 
-Apply it with `make migrate` (Postgres must be running). Do not edit a migration that a shared or deployed database has already applied; add a new one instead.
+Apply it with `make migrate` (Postgres must be running). Before `1.0.0`, edit or squash migrations freely (the `migrations` rule).
 
 ### 6. Repository Implementation
 
@@ -138,4 +138,4 @@ The web app only talks to the API over HTTP and only imports `@copilot/contracts
 - Layer boundaries: `/architecture`, [boundaries.config.mjs](../../../boundaries.config.mjs)
 - Response envelopes: `/api-response-patterns`
 - Error messages and log keys: `/dotted-error-messages`
-- Rules: `import-paths`, `rust-imports`, `naming`, `postgres-column-alignment`, `document-titles`
+- Rules: `import-paths`, `rust-imports`, `code-quality`, `no-backward-compat`, `migrations`, `postgres-column-alignment`, `document-titles`
