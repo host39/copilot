@@ -54,7 +54,7 @@ After bumping `@biomejs/biome` in the catalog, run `pnpm biome migrate --write` 
 
 The three adapter crates use only core ports and the outbound client the composition root injects. The Tauri apps (`apps/deb`, `apps/apk`) and their shell (`packages/shell`) are excluded from the Cargo workspace, so `make check` never needs WebKitGTK; check them with `scripts/tests/native.sh` where WebKitGTK is installed. An app's build script reads plugin permissions only from its own dependencies, so each app also depends on the plugins its capability grants.
 
-Identity comes from rsauth (`host39/rsauth`, a Cargo git dependency): users, sessions, passwords, roles, user administration, and the `auth` schema. `copilot-core` never depends on it.
+Identity comes from rsauth (`atb00ker/rsauth`, a Cargo git dependency): users, sessions, passwords, roles, user administration, and the `auth` schema. `copilot-core` never depends on it.
 
 ## Scripts
 

@@ -19,7 +19,7 @@ A six-lens review (UX, architecture, security, protocols, footprint, delivery) o
 
 ### Identity Comes From rsauth
 
-- Copilot does not build users, passwords, sessions, roles, user administration, login throttling, or the setup token. It uses rsauth (`host39/rsauth`), the owner's shared authentication library, as a Cargo git dependency pinned by commit until an rsauth release tag that includes the rename is on GitHub, when the pin becomes that `tag`.
+- Copilot does not build users, passwords, sessions, roles, user administration, login throttling, or the setup token. It uses rsauth (`atb00ker/rsauth`), the owner's shared authentication library, as a Cargo git dependency pinned by commit until an rsauth release tag that includes the rename is on GitHub, when the pin becomes that `tag`.
 - rsauth's router is mounted under `/api` (`/auth/*`, `/admin/users*`), and its guard protects every other `/api` route. Its migrations create the `auth` schema and run before Copilot's; Copilot tables reference `auth.users (id)` with `ON DELETE CASCADE`.
 - `copilot-core` never depends on a rsauth crate. It has its own `UserId` and an `Actor { user_id, is_admin }` value that `apps/api` builds from rsauth's `AuthUser` (`is_admin` means the role `administrator`). `apps/api` maps `AuthError` into `DomainError`.
 - Personal instructions are Copilot data, in a Copilot table `user_settings`.
@@ -194,7 +194,7 @@ Added on 2026-12-04 for issue #12. Administrators share a provider connection or
 
 ## References
 
-- rsauth's design spec, in the `host39/rsauth` repository
+- rsauth's design spec, in the `atb00ker/rsauth` repository
 - [ADR-001: Domain-Driven Design](./001-domain-driven-design.md)
 - [ADR-002: Database Migrations and Local Seed](./002-database-migrations-and-seed.md)
 - [ADR-003: Rust Backend Stack](./003-rust-backend-stack.md)
