@@ -337,8 +337,8 @@ importers:
   packages/contracts:
     dependencies:
       '@rsauth/contracts':
-        specifier: github:host39/rsauth#b593dde1ebbcb036bc598749e3b8f18a20be43a2&path:packages/contracts
-        version: https://codeload.github.com/host39/rsauth/tar.gz/b593dde1ebbcb036bc598749e3b8f18a20be43a2#path:packages/contracts(zod@4.6.7)
+        specifier: github:atb00ker/rsauth#b593dde1ebbcb036bc598749e3b8f18a20be43a2&path:packages/contracts
+        version: https://codeload.github.com/atb00ker/rsauth/tar.gz/b593dde1ebbcb036bc598749e3b8f18a20be43a2#path:packages/contracts(zod@4.6.7)
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -480,8 +480,8 @@ packages:
     engines: {node: '>=20'}
     hasBin: true
 
-  '@rsauth/contracts@https://codeload.github.com/host39/rsauth/tar.gz/b593dde1ebbcb036bc598749e3b8f18a20be43a2#path:packages/contracts':
-    resolution: {gitHosted: true, path: packages/contracts, tarball: https://codeload.github.com/host39/rsauth/tar.gz/b593dde1ebbcb036bc598749e3b8f18a20be43a2}
+  '@rsauth/contracts@https://codeload.github.com/atb00ker/rsauth/tar.gz/b593dde1ebbcb036bc598749e3b8f18a20be43a2#path:packages/contracts':
+    resolution: {gitHosted: true, path: packages/contracts, tarball: https://codeload.github.com/atb00ker/rsauth/tar.gz/b593dde1ebbcb036bc598749e3b8f18a20be43a2}
     version: 0.1.0
     peerDependencies:
       zod: ^4.0.0
@@ -1728,7 +1728,7 @@ snapshots:
     dependencies:
       playwright: 1.65.1
 
-  '@rsauth/contracts@https://codeload.github.com/host39/rsauth/tar.gz/b593dde1ebbcb036bc598749e3b8f18a20be43a2#path:packages/contracts(zod@4.6.7)':
+  '@rsauth/contracts@https://codeload.github.com/atb00ker/rsauth/tar.gz/b593dde1ebbcb036bc598749e3b8f18a20be43a2#path:packages/contracts(zod@4.6.7)':
     dependencies:
       zod: 4.6.7
 
