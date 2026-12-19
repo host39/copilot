@@ -1,5 +1,7 @@
 # CLAUDE.md
 
+Before starting a substantial task, check the current [DotMCP development working agreement](https://github.com/atb00ker/dotmcp/blob/main/development/CLAUDE.md) and its linked rules and skills on the default branch. Follow the guidance relevant to the task alongside the user’s latest instructions and this repository’s instructions. If DotMCP is unavailable, use the owner’s reviewed brief and local guidance, and report the access limitation.
+
 Start with the [DotMCP development working agreement](https://github.com/atb00ker/dotmcp/blob/main/development/CLAUDE.md) and follow its links for the current task, including planning, quality, security, model choice, review and shipping. This file maps those steps to the workspace. If access is unavailable, use the owner's reviewed brief and the local instructions below. For Copilot-specific security checks, use the [Copilot security review](.claude/skills/copilot-security-review/SKILL.md).
 
 Copilot: a lightweight self-hosted chat app for OpenAI-compatible, Anthropic, Gemini, and Ollama-type models, with projects, MCP tool servers, voice where the provider supports it, and schedules. A Rust (axum) API and a Rsbuild/React web app (also in Tauri shells for Linux and Android) on clean/DDD layering.
