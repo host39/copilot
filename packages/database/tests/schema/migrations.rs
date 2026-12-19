@@ -5,39 +5,6 @@ use copilot_database::operations::migrate::{self, AUTH_SCHEMA, MIGRATOR};
 
 use crate::fixtures::{self, TABLES};
 
-/// Columns added with `ALTER TABLE ... ADD COLUMN`, which always appends at the end and so may
-/// break the alignment order (`postgres-column-alignment`). Add `(table, column)` here when a
-/// migration does that.
-const APPENDED: &[(&str, &str)] = &[
-    // add_tool_server_sign_in
-    ("tool_servers", "oauth_expires_at"),
-    ("tool_servers", "oauth_refreshable"),
-    // confirm_tool_server_sign_in
-    ("oauth_flows", "attempts"),
-    // share_items: the owner keys of references to shareable items, and the sharing flags
-    ("providers", "shared"),
-    ("models", "shared"),
-    ("tool_servers", "shared"),
-    ("projects", "default_model_owner_id"),
-    ("projects", "default_model_shared"),
-    ("schedules", "model_owner_id"),
-    ("schedules", "model_shared"),
-    ("chats", "model_owner_id"),
-    ("chats", "model_shared"),
-    ("messages", "model_owner_id"),
-    ("messages", "provider_owner_id"),
-    ("messages", "model_shared"),
-    ("messages", "provider_shared"),
-    ("project_tool_servers", "tool_server_owner_id"),
-    ("project_tool_servers", "tool_server_shared"),
-    ("chat_tool_servers", "tool_server_owner_id"),
-    ("chat_tool_servers", "tool_server_shared"),
-    ("chat_tool_approvals", "tool_server_owner_id"),
-    ("chat_tool_approvals", "tool_server_shared"),
-    ("oauth_flows", "tool_server_owner_id"),
-    ("oauth_flows", "tool_server_shared"),
-];
-
 #[sqlx::test(migrations = false)]
 #[ignore = "runs in the Postgres step of make check"]
 async fn reverts_to_zero_and_back_without_touching_the_auth_schema(pool: DbPool) {
@@ -95,9 +62,6 @@ async fn columns_follow_the_alignment_order(pool: DbPool) {
 
     let mut previous: Option<(&str, u8)> = None;
     for (table, column, length) in &columns {
-        if APPENDED.contains(&(table.as_str(), column.as_str())) {
-            continue;
-        }
         let rank = rank(*length);
         if let Some((previous_table, previous_rank)) = previous
             && previous_table == table
