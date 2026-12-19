@@ -89,7 +89,7 @@ pub use crate::shared::actor::Actor;
 pub use crate::shared::base_url::BaseUrl;
 pub use crate::shared::builtin_tool::BuiltinTool;
 pub use crate::shared::caps::{CapError, cap_events, read_capped};
-pub use crate::shared::constants::{DEFAULT_PAGE_OFFSET, DEFAULT_PAGE_SIZE};
+pub use crate::shared::constants::DEFAULT_PAGE_SIZE;
 pub use crate::shared::errors::{BoxError, Context, DomainError, DomainResult};
 pub use crate::shared::ids::{
     CallId, ChatId, FileId, MessageId, ModelId, ProjectId, ProviderId, ScheduleId, ToolServerId,
@@ -102,6 +102,4 @@ pub use crate::shared::net::{
 pub use crate::shared::reasoning::ReasoningLevel;
 pub use crate::shared::secret::Secret;
 pub use crate::shared::tags::{TAGS_HEADER, Tags};
-pub use crate::shared::types::{
-    Environment, PaginatedResult, PaginationOptions, SortDirection, SortOptions,
-};
+pub use crate::shared::types::Environment;

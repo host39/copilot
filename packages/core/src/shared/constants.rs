@@ -4,9 +4,8 @@
 /// Database reads a use case runs at once (`parallel-db-reads`: the pool holds 4 connections).
 pub const MAX_PARALLEL_READS: usize = 4;
 
-/// Default pagination. A request may override limit and offset; these apply when it does not.
+/// Default page size. A request may override it.
 pub const DEFAULT_PAGE_SIZE: u32 = 25;
-pub const DEFAULT_PAGE_OFFSET: u32 = 0;
 
 /// Connect timeout of every outbound connection (providers and MCP servers). Outbound clients
 /// have no total timeout, because it would cut long streams; the idle timeouts below end a

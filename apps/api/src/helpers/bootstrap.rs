@@ -96,7 +96,7 @@ impl ApiContext {
         if !settle(&self.state).await {
             tracing::warn!("api.scheduler.settle.incomplete");
         }
-        copilot_database::close(&self.db).await;
+        self.db.close().await;
     }
 }
 

@@ -39,7 +39,7 @@ A struct with private fields, a validating constructor (`Widget::new(input) -> D
 #[async_trait]
 pub trait WidgetRepository: Send + Sync {
     async fn get(&self, id: Uuid) -> DomainResult<Option<Widget>>;
-    async fn list(&self, page: PaginationOptions) -> DomainResult<PaginatedResult<Widget>>;
+    async fn list(&self, user: UserId) -> DomainResult<Vec<Widget>>;
     async fn save(&self, widget: &Widget) -> DomainResult<()>;
     async fn delete(&self, id: Uuid) -> DomainResult<()>;
 }
@@ -111,7 +111,7 @@ Core must **not** depend on contracts; map between entity and DTO in the API.
 
 - Add the path to `apps/web/src/api/endpoints.ts`.
 - `apps/web/src/api/routes/<name>s.ts`: `fetchWidgets()` etc. via `apiFetch` + the contract schema.
-- `apps/web/src/routes/<name>s/page.tsx` (default export) with `<PageTitle page="Widgets" />`; add a path constant in `apps/web/src/routes/path.tsx` and an entry in `apps/web/src/routes/index.tsx`.
+- `apps/web/src/routes/<name>s/page.tsx` (default export) with `<PageTitle page="Widgets" />`; add a path constant in `apps/web/src/routes/path.ts` and an entry in `apps/web/src/routes/index.tsx`.
 - Status, empty, and error states: reuse `ErrorView` / `CenteredPage`; `/undraw-illustrations` for new art.
 
 The web app only talks to the API over HTTP and only imports `@copilot/contracts`.

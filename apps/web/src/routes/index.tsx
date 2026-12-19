@@ -1,4 +1,4 @@
-// The route table: every path in `path.tsx` and its screen. The signed-in shell shows pages
+// The route table: every path in `path.ts` and its screen. The signed-in shell shows pages
 // beside the sidebar and opens Settings, Search, Scheduled, and New project as dialogs over them
 // (`routes/dialogs.ts`). Screens load on demand, so a screen's code (and the Markdown renderer)
 // stays off the sign-in screens.

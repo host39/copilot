@@ -4,14 +4,23 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 3
     groups:
       dev-dependencies:
         dependency-type: development
 
+  # The Tauri crates keep their own lock files outside the workspace.
   - package-ecosystem: cargo
-    directory: /
+    directories:
+      - /
+      - /apps/deb
+      - /apps/apk
+      - /packages/shell
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 3
     groups:
       rust-dependencies:
         patterns:
