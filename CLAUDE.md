@@ -109,6 +109,7 @@ Identity comes from rsauth (`atb00ker/rsauth`, a Cargo git dependency): users, s
 | --- | --- |
 | Rules | `.claude/rules/*.md`, each loaded for the paths in its frontmatter |
 | Skills | `.claude/skills/`: `/add-domain`, `/architecture`, `/api-response-patterns`, `/bruno-tests`, `/dotted-error-messages`, `/undraw-illustrations`, `/brand-kit`, `/copilot-security-review`, `/version-bump` |
+| Hooks | [Migration edit guard](.claude/hooks/deny-migration-edits.py), paused until `1.0.0` |
 | Permissions | `.claude/settings.json`: checks and `make migrate` pre-allowed; other infrastructure and database commands ask first |
 
 Use skills when adding domains, API routes, Bruno tests, or reviewing layer boundaries. Quality, security review, model choice, and agent limits come from DotMCP (linked above). Dotted keys are for logs and infrastructure errors only; client-facing `DomainError` messages stay human-readable.
