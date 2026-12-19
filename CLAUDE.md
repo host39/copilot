@@ -1,5 +1,7 @@
 # CLAUDE.md
 
+Start with the [DotMCP development working agreement](https://github.com/atb00ker/dotmcp/blob/main/development/CLAUDE.md) and follow its links for the current task, including planning, quality, security, model choice, review and shipping. This file maps those steps to the workspace. If access is unavailable, use the owner's reviewed brief and the local instructions below. For Copilot-specific security checks, use the [Copilot security review](.claude/skills/copilot-security-review/SKILL.md).
+
 Copilot: a lightweight self-hosted chat app for OpenAI-compatible, Anthropic, Gemini, and Ollama-type models, with projects, MCP tool servers, voice where the provider supports it, and schedules. A Rust (axum) API and a Rsbuild/React web app (also in Tauri shells for Linux and Android) on clean/DDD layering.
 
 ## Commands
@@ -81,7 +83,7 @@ Identity comes from rsauth (`atb00ker/rsauth`, a Cargo git dependency): users, s
 - `apps/web` only imports `@copilot/contracts` and talks to the API over HTTP.
 - Log with `tracing` macros and dotted keys; no `println!` / `eprintln!` / `dbg!` (Clippy denies them) and no `console.*` outside `apps/web/src/logging.ts` (Biome denies it).
 - TypeScript uses alias imports only (no `./` or `../`); Rust uses `crate::` paths (no `super::` outside test modules).
-- No backward compatibility before `1.0.0` (`no-backward-compat`). Scaffold migrations with `make migrations name=<name>` and apply them with `make migrate`; until `1.0.0` they may be edited, squashed, or reset (`migrations`).
+- No backward compatibility before `1.0.0` ([DotMCP compatibility](https://github.com/atb00ker/dotmcp/blob/main/development/rules/COMPATIBILITY.md)): no shims, fallbacks, or deprecated aliases; delete old code with its tests, docs, and env vars. Scaffold migrations with `make migrations name=<name>` and apply them with `make migrate`; until `1.0.0` they may be edited, squashed, or reset (`migrations`).
 - Versions: everything stays at its current version (`0.1.0`) until the owner asks for a new one; then follow `/version-bump`. Until `1.0.0` a breaking change does not bump the version by itself; from `1.0.0` on, versions follow semver.
 - Record every change an operator or user notices under "Unreleased" in `CHANGELOG.md`, with upgrade notes for anything an operator must do (a migration, a new or changed environment variable, a changed default).
 - Dev uses `apps/api/.env.local` (API port **3000**); the web dev server runs on **4000**.
@@ -104,10 +106,10 @@ Identity comes from rsauth (`atb00ker/rsauth`, a Cargo git dependency): users, s
 | Kind | Location |
 | --- | --- |
 | Rules | `.claude/rules/*.md`, each loaded for the paths in its frontmatter |
-| Skills | `.claude/skills/`: `/add-domain`, `/architecture`, `/api-response-patterns`, `/bruno-tests`, `/dotted-error-messages`, `/undraw-illustrations`, `/code-quality`, `/security-check`, `/agent-workflows`, `/feature-conductor`, `/version-bump` |
+| Skills | `.claude/skills/`: `/add-domain`, `/architecture`, `/api-response-patterns`, `/bruno-tests`, `/dotted-error-messages`, `/undraw-illustrations`, `/brand-kit`, `/copilot-security-review`, `/version-bump` |
 | Permissions | `.claude/settings.json`: checks and `make migrate` pre-allowed; other infrastructure and database commands ask first |
 
-Use skills when adding domains, API routes, Bruno tests, or reviewing layer boundaries. Use `/agent-workflows` whenever you plan or run multiple agents, reviews, or CI jobs: it holds the owner's standing limits (2 agents at a time, risk-based reviews, model tiers, smallest CI runners). Use `/feature-conductor` whenever you plan or build a feature that spans several files or steps: the main session conducts, keeps the plan, interfaces, and high-risk code, and routes every other task to the cheapest model tier that holds the quality bar (Rust compile and lint fix loops go to Haiku). Dotted keys are for logs and infrastructure errors only; client-facing `DomainError` messages stay human-readable.
+Use skills when adding domains, API routes, Bruno tests, or reviewing layer boundaries. Quality, security review, model choice, and agent limits come from DotMCP (linked above). Dotted keys are for logs and infrastructure errors only; client-facing `DomainError` messages stay human-readable.
 
 ## Project Rules
 
@@ -115,8 +117,6 @@ Use skills when adding domains, API routes, Bruno tests, or reviewing layer boun
 | --- | --- |
 | `import-paths` | TypeScript alias imports; no `./` or `../` |
 | `rust-imports` | `crate::` paths; no `super::` outside test modules |
-| `no-backward-compat` | Always loaded: no backward compatibility, shims, or fallbacks before `1.0.0` |
-| `code-quality` | Always loaded: the quality bar and core naming; detail in `.claude/skills/code-quality/` |
 | `migrations` | Edit or reset migrations until `1.0.0`, immutable after |
 | `postgres-column-alignment` | Column order in `CREATE TABLE` for row alignment |
 | `structured-logging` | Dotted keys for tracing logs and infrastructure errors |
@@ -124,4 +124,4 @@ Use skills when adding domains, API routes, Bruno tests, or reviewing layer boun
 | `document-titles` | `Copilot \| <Action>` via `PageTitle` |
 | `shared-css-styles` | Shared Tailwind classes in `main.css`, not TS exports |
 | `parallel-db-reads` | Parallel SELECTs outside transactions, bounded by the pool |
-| `model-routing` | Free fixes first, the Rust compile and lint loop on a small model, Cargo habits that avoid rebuilds |
+| `cargo-habits` | Cargo habits for the Rust compile and lint loop; model choice links DotMCP |

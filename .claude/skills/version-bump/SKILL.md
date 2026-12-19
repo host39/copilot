@@ -25,7 +25,7 @@ One version covers the server image, the Linux and Android apps, and the web app
 
 The other `package.json` files stay at `0.0.0` (private workspace packages). Do not change versions inside released changelog entries, migrations, or the examples in `scripts/release.sh` and the upgrade section of `docs/SELF-HOSTING.md`, which only illustrate the procedure.
 
-When the target is `1.0.0`, drop the "Before 1.0" section of the `migrations` rule and delete the `no-backward-compat` rule with its row in `CLAUDE.md` in the same commit. From then on committed migrations are immutable.
+When the target is `1.0.0`, drop the "Before 1.0" section of the `migrations` rule and the pre-1.0 compatibility line in `CLAUDE.md` in the same commit. From then on committed migrations are immutable.
 
 ## Steps
 
