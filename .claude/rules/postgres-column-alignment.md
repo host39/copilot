@@ -17,7 +17,7 @@ Within each `CREATE TABLE`, list columns in this order:
 4. **1-byte**: `boolean`
 5. **Variable-length last**: `text`, `varchar`, `numeric`, `bytea`, `json`, `jsonb`, arrays
 
-When a migration creates a table, sort the whole column list. `ALTER TABLE ... ADD COLUMN` always appends at the end; that is acceptable for small additions, and a rebuild to restore alignment is a deliberate migration of its own.
+Sort the whole column list of every `CREATE TABLE`; `packages/database/tests/schema` checks it. Before `1.0.0` a new column goes into its table's create migration in its sorted place (see the `migrations` rule). From `1.0.0` on, `ALTER TABLE ... ADD COLUMN` appends at the end, which is acceptable for small additions; list such columns as exceptions in that test.
 
 The Rust row structs (`sqlx::FromRow`) map columns by name, so their field order does not need to match.
 

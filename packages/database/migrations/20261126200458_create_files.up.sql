@@ -1,5 +1,5 @@
--- create_files: the `file` domain, project files and chat attachments with their bytes
--- (docs/design/copilot.md, Data Model). Columns follow .ai/rules/postgres-column-alignment.md.
+-- create_files: the `file` domain, project files and chat attachments with their bytes.
+-- Columns follow .claude/rules/postgres-column-alignment.md.
 
 -- A file's metadata. It belongs to exactly one project or one chat. `name` is for display
 -- only, never a path. `page_count` is set for PDFs only.
