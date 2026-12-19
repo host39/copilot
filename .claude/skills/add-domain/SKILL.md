@@ -45,7 +45,7 @@ pub trait WidgetRepository: Send + Sync {
 }
 ```
 
-Method names follow the `code-quality` rule: the trait already says `Widget`, so `get`, `list`, `save`, `delete`, not `get_widget`. Add `uuid` / `chrono` to core's `Cargo.toml` as workspace dependencies when the entity needs them.
+Method names follow the [DotMCP naming guide](https://github.com/atb00ker/dotmcp/blob/main/development/skills/code-quality/NAMING.md): the trait already says `Widget`, so `get`, `list`, `save`, `delete`, not `get_widget`. Add `uuid` / `chrono` to core's `Cargo.toml` as workspace dependencies when the entity needs them.
 
 ### 3. Service
 
@@ -138,4 +138,4 @@ The web app only talks to the API over HTTP and only imports `@copilot/contracts
 - Layer boundaries: `/architecture`, [boundaries.config.mjs](../../../boundaries.config.mjs)
 - Response envelopes: `/api-response-patterns`
 - Error messages and log keys: `/dotted-error-messages`
-- Rules: `import-paths`, `rust-imports`, `code-quality`, `no-backward-compat`, `migrations`, `postgres-column-alignment`, `document-titles`
+- Rules: `import-paths`, `rust-imports`, `migrations`, `postgres-column-alignment`, `document-titles`

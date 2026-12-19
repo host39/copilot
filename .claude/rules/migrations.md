@@ -10,7 +10,7 @@ Migrations in `packages/database/migrations/` are plain SQL applied by sqlx.
 
 ## Before 1.0
 
-No database exists that must be upgraded (see the `no-backward-compat` rule).
+No database exists that must be upgraded (see [DotMCP compatibility](https://github.com/atb00ker/dotmcp/blob/main/development/rules/COMPATIBILITY.md)).
 
 1. Migrations may be edited, squashed, or deleted until the `1.0.0` release. Prefer one baseline migration and change the schema by editing it (and its `.down.sql`). Never write data migrations, backfills, or upgrade paths for old rows.
 2. Scaffold a first migration with `make migrations name=<snake_case_name>`; keep `.down.sql` an exact revert of `.up.sql`.
