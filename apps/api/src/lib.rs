@@ -19,7 +19,9 @@ use axum::Router;
 use axum::extract::Request;
 use axum::middleware::from_fn;
 use copilot_database::DbPool;
-use copilot_middleware::{CorsOptions, cors, not_found, request_id, request_logger};
+use copilot_middleware::{
+    CorsOptions, cors, not_found, request_id, request_logger, security_headers,
+};
 use tokio_util::sync::CancellationToken;
 
 pub use crate::config::{AppConfig, AppState};
@@ -84,6 +86,7 @@ pub fn assemble(dependencies: AppDependencies) -> App {
     // `layer` wraps everything added before it, so the last layer is the outermost. The request
     // id runs outside rsauth's router and guard, so their error bodies echo it too.
     let router = router
+        .layer(from_fn(security_headers))
         .layer(from_fn(request_logger))
         .layer(from_fn(request_id))
         .layer(cors(cors_options))

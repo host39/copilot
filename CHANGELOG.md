@@ -35,6 +35,7 @@ The first release, planned as `v0.1.0`. It has no predecessor, so there is nothi
 - **Development commands:** the Makefile keeps what developers run (`setup`, `update`, `dev`, `dev-api`, `dev-web`, `dev-deb`, `dev-apk`, `mockllm`, `check`, `migrate`, `migrations`, `seed`, `build`, `clean`). `make check` now runs everything: it also regenerates the contract bindings, checks the Tauri crates where WebKitGTK is installed, and runs every test that needs Postgres when Postgres is up; the app bundles build with `pnpm --filter @copilot/deb tauri:build` and `pnpm --filter @copilot/apk tauri:build`.
 - **Copy buttons:** Copy (an answer, a code block, a call id, the copy shortcut) also works when the app is served over plain HTTP, where browsers hide the clipboard API, by copying through a hidden field instead.
 - **Answer buttons:** every answer that ends a turn keeps Copy, Regenerate, and its details button, not only the last one. Regenerating an earlier answer sends its question again (like Edit without changes) and replaces everything after it; Regenerate waits while a turn runs.
+- **Security headers:** every response carries a deny-all content security policy, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, and `Cache-Control: no-store` unless its route sets its own (the web app, files, Swagger UI, and the OAuth pages keep theirs).
 
 ### Upgrade Notes
 

@@ -1,5 +1,5 @@
-//! Request id: reuse the caller's `X-Request-Id` or generate one, expose it to logs and error
-//! bodies for the rest of the request, and echo it on the response.
+//! Request id: reuse the caller's `X-Request-Id` or generate one, expose it through [`current`]
+//! to logs, error bodies, and handlers for the rest of the request, and echo it on the response.
 //!
 //! A generated id is also written into the request's `X-Request-Id` header, because
 //! rsauth's router and guard read the id from there for their error bodies and logs. Run
@@ -20,10 +20,6 @@ tokio::task_local! {
     static CURRENT: String;
 }
 
-/// The id of the current request, available to handlers as a request extension.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct RequestId(pub String);
-
 pub async fn request_id(mut request: Request, next: Next) -> Response {
     let supplied = request
         .headers()
@@ -41,10 +37,9 @@ pub async fn request_id(mut request: Request, next: Next) -> Response {
         }
     };
 
-    request.extensions_mut().insert(RequestId(id.clone()));
-    let mut response = CURRENT.scope(id.clone(), next.run(request)).await;
-
-    if let Ok(value) = HeaderValue::from_str(&id) {
+    let header = HeaderValue::from_str(&id).ok();
+    let mut response = CURRENT.scope(id, next.run(request)).await;
+    if let Some(value) = header {
         response.headers_mut().insert(REQUEST_ID_HEADER, value);
     }
     response

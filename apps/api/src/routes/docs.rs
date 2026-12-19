@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use axum::http::header::{CONTENT_SECURITY_POLICY, REFERRER_POLICY, X_CONTENT_TYPE_OPTIONS};
+use axum::http::header::CONTENT_SECURITY_POLICY;
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
@@ -67,17 +67,9 @@ style-src https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.17.14/swagger-ui.css 'u
 img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; \
 form-action 'none'; frame-ancestors 'none'";
 
-/// `/api/ui`: the page with its policy, `nosniff`, and no referrer.
+/// `/api/ui`: the page with its policy; `security_headers` adds the rest.
 async fn ui() -> Response {
-    (
-        [
-            (CONTENT_SECURITY_POLICY, UI_CSP),
-            (X_CONTENT_TYPE_OPTIONS, "nosniff"),
-            (REFERRER_POLICY, "no-referrer"),
-        ],
-        Html(SWAGGER_UI),
-    )
-        .into_response()
+    ([(CONTENT_SECURITY_POLICY, UI_CSP)], Html(SWAGGER_UI)).into_response()
 }
 
 /// `/api/doc` and `/api/ui`, outside the guard.
@@ -96,6 +88,7 @@ pub fn router(openapi: OpenApiDocument) -> Router<AppState> {
 
 #[cfg(test)]
 mod tests {
+    use axum::http::header::X_CONTENT_TYPE_OPTIONS;
     use axum::http::{Method, StatusCode};
     use base64::Engine as _;
     use base64::engine::general_purpose::STANDARD;
