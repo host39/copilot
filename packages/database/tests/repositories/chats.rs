@@ -1,11 +1,13 @@
+use bytes::Bytes;
 use chrono::{DateTime, Utc};
 use copilot_core::{
     AnswerDetails, Approval, ApprovedTool, BuiltinTool, CallDecision, CallId, Chat, ChatCursor,
-    ChatId, ChatQuery, ChatRepository, ContextHash, Decision, DecisionScope, FileId, FinishReason,
-    Message, MessageParts, MessageRepository, MessageStatus, Part, Project, ProjectRepository,
-    ReasoningLevel, Rendering, ResultContent, Routing, ScheduleId, ServerOverride, SnapshotFile,
-    SnapshotTool, Tags, ToolAlias, ToolCallPart, ToolResultPart, ToolStatus, TurnContext,
-    TurnContextRepository, Usage, UserId,
+    ChatFork, ChatId, ChatQuery, ChatRepository, ContextHash, Decision, DecisionScope, FileCopy,
+    FileId, FileOwner, FileRepository, FinishReason, Measured, MediaType, Message, MessageParts,
+    MessageRepository, MessageStatus, Part, Project, ProjectRepository, ReasoningLevel, Rendering,
+    ResultContent, Routing, ScheduleId, ServerOverride, SnapshotFile, SnapshotTool, StoredFile,
+    Tags, ToolAlias, ToolCallPart, ToolResultPart, ToolStatus, TurnContext, TurnContextRepository,
+    Usage, UserId,
 };
 use copilot_database::{DbPool, PgStore};
 use serde_json::json;
@@ -1150,4 +1152,100 @@ async fn titles_and_saved_instructions_change_alone(pool: DbPool) {
     assert_eq!(read.instructions(), "");
     assert!(read.pinned());
     assert_eq!(read.title(), "hello race");
+}
+
+#[sqlx::test(migrations = false)]
+#[ignore = "runs in the Postgres step of make check"]
+async fn a_fork_copies_messages_and_files_within_the_quota(pool: DbPool) {
+    let store = store(pool).await;
+    let owner = user(&store).await;
+    let source = chat(&store, owner).await;
+    let measured = Measured {
+        media_type: MediaType::Png,
+        size_bytes: 4,
+        sha256: [1; 32],
+        token_estimate: 1,
+        page_count: None,
+    };
+    let owned = FileOwner::Chat(source.id());
+    let file = StoredFile::create(owner, owned, "shot.png", measured, at(0)).unwrap();
+    assert!(
+        store
+            .create(&file, Bytes::from_static(b"data"), 100)
+            .await
+            .unwrap()
+    );
+    let forked = source.forked(at(1));
+    let copy = FileId::generate();
+    let part = Part::File {
+        file_id: copy,
+        name: "shot.png".to_owned(),
+        media_type: "image/png".to_owned(),
+    };
+    let fork = ChatFork {
+        messages: vec![
+            Message::user(owner, forked.id(), vec![part], at(0)),
+            Message::user(
+                owner,
+                forked.id(),
+                vec![Part::Text {
+                    text: "Next".to_owned(),
+                }],
+                at(0),
+            ),
+        ],
+        context: Some(TurnContext {
+            hash: ContextHash::new([3; 32]),
+            system: "Be brief.".to_owned(),
+            tools: Vec::new(),
+            files: Vec::new(),
+            window_start_id: None,
+            reasoning: None,
+        }),
+        files: vec![FileCopy {
+            from: file.id(),
+            to: copy,
+        }],
+        chat: forked.clone(),
+    };
+    assert!(
+        !store.insert_fork(&fork, 7).await.unwrap(),
+        "over the quota"
+    );
+    assert_eq!(
+        ChatRepository::get(&store, owner, forked.id())
+            .await
+            .unwrap(),
+        None
+    );
+    assert!(store.insert_fork(&fork, 8).await.unwrap());
+    let stored = ChatRepository::get(&store, owner, forked.id())
+        .await
+        .unwrap();
+    assert_eq!(stored, Some(forked.clone()), "`updated_at` is the fork's");
+    assert_eq!(
+        store.history(owner, forked.id()).await.unwrap(),
+        fork.messages
+    );
+    let hash = ContextHash::new([3; 32]);
+    assert_eq!(
+        TurnContextRepository::get(&store, owner, forked.id(), &hash)
+            .await
+            .unwrap(),
+        fork.context
+    );
+    assert!(
+        ChatRepository::delete(&store, owner, source.id())
+            .await
+            .unwrap()
+    );
+    assert_eq!(
+        store.content(owner, copy).await.unwrap(),
+        Some(Bytes::from_static(b"data"))
+    );
+    let stored = ChatRepository::get(&store, owner, forked.id())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(stored.forked_from_id(), None);
 }

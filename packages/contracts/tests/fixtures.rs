@@ -25,10 +25,10 @@ use copilot_contracts::{
     ChatSummaryResponse, CreateChatRequest, CreateProjectRequest, CreateProviderRequest,
     CreateScheduleRequest, CreateToolServerRequest, CreatedBy, CredentialMode, Credentials,
     Decision, DecisionScope, DecisionsRequest, DetailsResponse, DetectApiResponse, ErrorResponse,
-    FileResponse, FinishReason, HealthResponse, KeyState, ListResponse, LitellmRouting,
-    MessagePartDto, MessageResponse, MessageStatus, ModelGrant, ModelResponse, MoveFileRequest,
-    OAuthClientInput, OAuthConfirmRequest, OAuthStartRequest, OAuthStartResponse, OAuthStatus,
-    OnAsk, PageResponse, PartKind, Preset, ProjectDetailsResponse, ProjectListQuery,
+    FileResponse, FinishReason, ForkChatRequest, HealthResponse, KeyState, ListResponse,
+    LitellmRouting, MessagePartDto, MessageResponse, MessageStatus, ModelGrant, ModelResponse,
+    MoveFileRequest, OAuthClientInput, OAuthConfirmRequest, OAuthStartRequest, OAuthStartResponse,
+    OAuthStatus, OnAsk, PageResponse, PartKind, Preset, ProjectDetailsResponse, ProjectListQuery,
     ProjectResponse, ProviderAccessRequest, ProviderAccessResponse, ProviderApi,
     ProviderDetailsResponse, ProviderKind, ProviderResponse, ProviderSharing, ProviderUsage,
     ReadyResponse, ReasoningLevel, RefreshResponse, Refusal, ResultContent, Role, RunStatus,
@@ -1378,6 +1378,7 @@ fn chat() -> ChatResponse {
         project_id: Some(id(4)),
         model_id: Some(id(2)),
         schedule_id: Some(id(8)),
+        forked_from_id: Some(id(7)),
         title: "Weather in Berlin".to_owned(),
         instructions: "Use Celsius.".to_owned(),
         reasoning: Some(ReasoningLevel::Medium),
@@ -1419,6 +1420,7 @@ fn chats(fixtures: &mut Fixtures) {
         project_id: None,
         model_id: None,
         schedule_id: None,
+        forked_from_id: None,
         title: String::new(),
         instructions: String::new(),
         reasoning: None,
@@ -1547,6 +1549,15 @@ fn requests(fixtures: &mut Fixtures) {
                 tags: Some(vec!["restricted".to_owned()]),
             },
             CreateChatRequest::default(),
+        ],
+    );
+    fixtures.types(
+        "ForkChatRequest",
+        &[
+            ForkChatRequest {
+                message_id: Some(id(15)),
+            },
+            ForkChatRequest::default(),
         ],
     );
     fixtures.types(

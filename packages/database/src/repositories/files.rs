@@ -8,6 +8,7 @@ use copilot_core::{
     ChatId, DomainError, DomainResult, FileId, FileOwner, FileRepository, ProjectId, StoredFile,
     StoredFileParts, UserId,
 };
+use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
 use crate::repositories::store::{PgStore, failed, uint};
@@ -76,6 +77,31 @@ fn columns(owner: FileOwner) -> (Option<Uuid>, Option<Uuid>) {
     }
 }
 
+/// The bytes `user` stores, under a lock held until `tx` ends: one write of the user at a time
+/// checks the quota and inserts, so writes at once cannot all fit the same room. The two-key
+/// form keeps clear of the single-key locks that sqlx and rsauth take.
+pub(crate) async fn lock_storage(
+    tx: &mut Transaction<'_, Postgres>,
+    user: UserId,
+    key: &'static str,
+) -> DomainResult<u64> {
+    sqlx::query(
+        "SELECT pg_advisory_xact_lock(hashtext('copilot.files.quota'), hashtext($1::text))",
+    )
+    .bind(user.uuid())
+    .execute(&mut **tx)
+    .await
+    .map_err(failed(key))?;
+    let used: i64 = sqlx::query_scalar(
+        "SELECT COALESCE(SUM(size_bytes), 0)::bigint FROM files WHERE user_id = $1",
+    )
+    .bind(user.uuid())
+    .fetch_one(&mut **tx)
+    .await
+    .map_err(failed(key))?;
+    Ok(u64::try_from(used).unwrap_or_default())
+}
+
 #[async_trait]
 impl FileRepository for PgStore {
     async fn list(&self, user: UserId, owner: FileOwner) -> DomainResult<Vec<StoredFile>> {
@@ -111,24 +137,7 @@ impl FileRepository for PgStore {
         let key = "database.files.create.failed";
         let (project, chat) = columns(file.owner());
         let mut tx = self.pool().begin().await.map_err(failed(key))?;
-        // One upload of the user at a time checks the quota and inserts, so uploads at once
-        // cannot all fit the same room. The two-key form keeps clear of the single-key locks
-        // that sqlx and rsauth take.
-        sqlx::query(
-            "SELECT pg_advisory_xact_lock(hashtext('copilot.files.quota'), hashtext($1::text))",
-        )
-        .bind(file.user_id().uuid())
-        .execute(&mut *tx)
-        .await
-        .map_err(failed(key))?;
-        let used: i64 = sqlx::query_scalar(
-            "SELECT COALESCE(SUM(size_bytes), 0)::bigint FROM files WHERE user_id = $1",
-        )
-        .bind(file.user_id().uuid())
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(failed(key))?;
-        let used = u64::try_from(used).unwrap_or_default();
+        let used = lock_storage(&mut tx, file.user_id(), key).await?;
         if used.saturating_add(file.size_bytes()) > quota {
             return Ok(false);
         }

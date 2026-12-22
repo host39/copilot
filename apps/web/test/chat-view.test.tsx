@@ -60,6 +60,7 @@ const chat: ChatResponse = {
   projectId: null,
   modelId: MODEL,
   scheduleId: null,
+  forkedFromId: null,
   title: "Trip plans",
   instructions: "",
   reasoning: null,

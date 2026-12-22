@@ -12,8 +12,9 @@ use tokio_util::sync::CancellationToken;
 
 use super::*;
 use crate::domains::chat::{
-    ApprovedTool, CallDecision, Chat, ChatQuery, ChatRepositories, ChatRepository, ChatService,
-    ChatSummary, ChatUpdate, Decision, DecisionScope, NewChat, Page, ResultContent, TurnInput,
+    ApprovedTool, CallDecision, Chat, ChatFork, ChatQuery, ChatRepositories, ChatRepository,
+    ChatService, ChatSummary, ChatUpdate, Decision, DecisionScope, NewChat, Page, ResultContent,
+    TurnInput,
 };
 use crate::domains::conversation::approval::{
     CANNOT_ASK, INVALID_ARGUMENTS, SERVER_GONE, UNKNOWN_TOOL,
@@ -2051,6 +2052,10 @@ impl ChatRepository for Renaming {
         saved: &str,
     ) -> DomainResult<bool> {
         ChatRepository::clear_instructions(self.store.as_ref(), user, id, saved).await
+    }
+
+    async fn insert_fork(&self, fork: &ChatFork, quota: u64) -> DomainResult<bool> {
+        self.store.insert_fork(fork, quota).await
     }
 
     async fn approve(

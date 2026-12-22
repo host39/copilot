@@ -5,6 +5,7 @@
 mod context;
 mod details;
 mod entities;
+mod fork;
 mod message;
 mod ports;
 mod service;
@@ -15,6 +16,7 @@ pub use crate::domains::chat::context::{
 };
 pub use crate::domains::chat::details::{AnswerDetails, DETAIL_MAX_CHARS, Routing, Served};
 pub use crate::domains::chat::entities::{ApprovedTool, Chat, ChatParts};
+pub use crate::domains::chat::fork::{ChatFork, FileCopy};
 pub use crate::domains::chat::message::{
     Approval, CallDecision, Decision, DecisionScope, FinishReason, INTERRUPTED, Message,
     MessageParts, MessageStatus, Part, ResultContent, Role, SKIPPED, ToolCallPart, ToolResultPart,

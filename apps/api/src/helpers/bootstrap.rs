@@ -280,7 +280,9 @@ pub fn wire(
         clock.clone(),
     )
     .with_deployments(deployments);
-    let chats = ChatService::new(stores, tools.clone(), cipher, clock, network).with_owners(owners);
+    let chats = ChatService::new(stores, tools.clone(), cipher, clock, network)
+        .with_owners(owners)
+        .with_limits(config.files);
     let runs = RunRegistry::new(shutdown.clone());
 
     AppState {

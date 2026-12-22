@@ -13,6 +13,9 @@ use crate::shared::reasoning::ReasoningLevel;
 use crate::shared::tags::Tags;
 use crate::shared::text;
 
+/// What a fork's title adds to the original's.
+const FORK_SUFFIX: &str = " (fork)";
+
 /// A tool server's tool approved for the rest of a chat ("Approve for this chat"), by server id
 /// and original name (`chat_tool_approvals`). An alias is not enough: after a tool list change it
 /// can name another tool, and a server added again under the same slug reuses it.
@@ -34,6 +37,7 @@ pub struct Chat {
     project_id: Option<ProjectId>,
     model_id: Option<ModelId>,
     schedule_id: Option<ScheduleId>,
+    forked_from_id: Option<ChatId>,
     title: String,
     instructions: String,
     reasoning: Option<ReasoningLevel>,
@@ -57,6 +61,7 @@ pub struct ChatParts {
     pub project_id: Option<ProjectId>,
     pub model_id: Option<ModelId>,
     pub schedule_id: Option<ScheduleId>,
+    pub forked_from_id: Option<ChatId>,
     pub title: String,
     pub instructions: String,
     pub reasoning: Option<ReasoningLevel>,
@@ -81,6 +86,7 @@ impl Chat {
             project_id: None,
             model_id: None,
             schedule_id: None,
+            forked_from_id: None,
             title: String::new(),
             instructions: String::new(),
             reasoning: None,
@@ -114,6 +120,31 @@ impl Chat {
         }
     }
 
+    /// A new chat with this chat's project, model, and settings, titled "<title> (fork)". Not
+    /// kept: the pin, the schedule that created it (a fork is never one of its runs), and the
+    /// tools approved for this chat, which the user approves again.
+    pub fn forked(&self, now: DateTime<Utc>) -> Self {
+        let kept = NAME_MAX_CHARS - FORK_SUFFIX.chars().count();
+        let title = if self.title.is_empty() {
+            String::new()
+        } else {
+            let cut: String = self.title.chars().take(kept).collect();
+            format!("{}{FORK_SUFFIX}", cut.trim_end())
+        };
+        Self {
+            id: ChatId::generate(),
+            schedule_id: None,
+            forked_from_id: Some(self.id),
+            title,
+            approved_tools: Vec::new(),
+            pinned: false,
+            last_read_at: Some(now),
+            created_at: now,
+            updated_at: now,
+            ..self.clone()
+        }
+    }
+
     /// A row read back from storage.
     pub fn restore(parts: ChatParts) -> Self {
         Self {
@@ -122,6 +153,7 @@ impl Chat {
             project_id: parts.project_id,
             model_id: parts.model_id,
             schedule_id: parts.schedule_id,
+            forked_from_id: parts.forked_from_id,
             title: parts.title,
             instructions: parts.instructions,
             reasoning: parts.reasoning,
@@ -145,6 +177,7 @@ impl Chat {
             project_id: self.project_id,
             model_id: self.model_id,
             schedule_id: self.schedule_id,
+            forked_from_id: self.forked_from_id,
             title: self.title.clone(),
             instructions: self.instructions.clone(),
             reasoning: self.reasoning,
@@ -323,6 +356,11 @@ impl Chat {
     /// The schedule whose run created this chat.
     pub fn schedule_id(&self) -> Option<ScheduleId> {
         self.schedule_id
+    }
+
+    /// The chat this one was forked from, while it exists.
+    pub fn forked_from_id(&self) -> Option<ChatId> {
+        self.forked_from_id
     }
 
     /// Empty until the first user message.

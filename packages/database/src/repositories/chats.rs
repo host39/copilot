@@ -7,9 +7,9 @@
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use copilot_core::{
-    AnswerDetails, ApprovedTool, BuiltinTool, CallDecision, Chat, ChatCursor, ChatId, ChatParts,
-    ChatQuery, ChatRepository, ChatSummary, ContextHash, DomainError, DomainResult, FileId,
-    INTERRUPTED, Message, MessageId, MessageParts, MessageRepository, ModelId, Page, Part,
+    AnswerDetails, ApprovedTool, BuiltinTool, CallDecision, Chat, ChatCursor, ChatFork, ChatId,
+    ChatParts, ChatQuery, ChatRepository, ChatSummary, ContextHash, DomainError, DomainResult,
+    FileId, INTERRUPTED, Message, MessageId, MessageParts, MessageRepository, ModelId, Page, Part,
     ProjectId, ProviderId, ReasoningLevel, ScheduleId, SearchHit, ServerOverride, SnapshotFile,
     SnapshotTool, Tags, ToolServerId, TurnContext, TurnContextRepository, Usage, UserId,
 };
@@ -21,10 +21,11 @@ use crate::records::{
     DetailsRecord, PartRecord, ProviderStateRecord, SnapshotFileRecord, SnapshotToolRecord,
     UsageRecord,
 };
+use crate::repositories::files::lock_storage;
 use crate::repositories::store::{PgStore, failed, invalid, json, record, text};
 
 const CHAT_COLUMNS: &str = "c.created_at, c.updated_at, c.last_read_at, c.id, c.user_id, \
-     c.project_id, c.model_id, c.schedule_id, c.pinned, c.voice_replies, c.title, \
+     c.project_id, c.model_id, c.schedule_id, c.forked_from_id, c.pinned, c.voice_replies, c.title, \
      c.instructions, c.reasoning, c.builtin_tools, c.tags, \
      ARRAY(SELECT s.tool_server_id FROM chat_tool_servers s WHERE s.chat_id = c.id \
        ORDER BY s.tool_server_id) AS override_ids, \
@@ -64,6 +65,7 @@ struct ChatRow {
     project_id: Option<Uuid>,
     model_id: Option<Uuid>,
     schedule_id: Option<Uuid>,
+    forked_from_id: Option<Uuid>,
     pinned: bool,
     voice_replies: bool,
     title: String,
@@ -96,6 +98,7 @@ impl TryFrom<ChatRow> for Chat {
             project_id: row.project_id.map(ProjectId::new),
             model_id: row.model_id.map(ModelId::new),
             schedule_id: row.schedule_id.map(ScheduleId::new),
+            forked_from_id: row.forked_from_id.map(ChatId::new),
             title: row.title,
             instructions: row.instructions,
             reasoning: reasoning(row.reasoning.as_deref(), "database.chats.reasoning.invalid")?,
@@ -205,6 +208,40 @@ where
     Ok(())
 }
 
+/// Inserts `chat` with its join rows, inside `tx`.
+async fn insert_chat(
+    tx: &mut Transaction<'_, Postgres>,
+    chat: &Chat,
+    key: &'static str,
+) -> DomainResult<()> {
+    sqlx::query(
+        "INSERT INTO chats (created_at, updated_at, last_read_at, id, user_id, project_id, \
+         model_id, schedule_id, forked_from_id, pinned, voice_replies, title, instructions, \
+         reasoning, builtin_tools, tags) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)",
+    )
+    .bind(chat.created_at())
+    .bind(chat.updated_at())
+    .bind(chat.last_read_at())
+    .bind(chat.id().uuid())
+    .bind(chat.user_id().uuid())
+    .bind(chat.project_id().map(ProjectId::uuid))
+    .bind(chat.model_id().map(ModelId::uuid))
+    .bind(chat.schedule_id().map(ScheduleId::uuid))
+    .bind(chat.forked_from_id().map(ChatId::uuid))
+    .bind(chat.pinned())
+    .bind(chat.voice_replies())
+    .bind(chat.title())
+    .bind(chat.instructions())
+    .bind(chat.reasoning().map(ReasoningLevel::as_str))
+    .bind(builtin(chat))
+    .bind(chat.tags().map(Tags::as_slice))
+    .execute(&mut **tx)
+    .await
+    .map_err(failed(key))?;
+    join_rows(tx, chat).await
+}
+
 #[async_trait]
 impl ChatRepository for PgStore {
     async fn list(&self, user: UserId, query: ChatQuery) -> DomainResult<Page<ChatSummary>> {
@@ -267,39 +304,76 @@ impl ChatRepository for PgStore {
     }
 
     async fn insert(&self, chat: &Chat) -> DomainResult<()> {
-        let mut tx = self
-            .pool()
-            .begin()
+        let key = "database.chats.insert.failed";
+        let mut tx = self.pool().begin().await.map_err(failed(key))?;
+        insert_chat(&mut tx, chat, key).await?;
+        tx.commit().await.map_err(failed(key))
+    }
+
+    async fn insert_fork(&self, fork: &ChatFork, quota: u64) -> DomainResult<bool> {
+        let key = "database.chats.fork.failed";
+        let chat = &fork.chat;
+        let user = chat.user_id();
+        let mut tx = self.pool().begin().await.map_err(failed(key))?;
+        let (sources, copies): (Vec<Uuid>, Vec<Uuid>) = fork
+            .files
+            .iter()
+            .map(|file| (file.from.uuid(), file.to.uuid()))
+            .unzip();
+        if !sources.is_empty() {
+            let used = lock_storage(&mut tx, user, key).await?;
+            let added: i64 = sqlx::query_scalar(
+                "SELECT COALESCE(SUM(size_bytes), 0)::bigint FROM files \
+                 WHERE user_id = $1 AND id = ANY($2)",
+            )
+            .bind(user.uuid())
+            .bind(&sources)
+            .fetch_one(&mut *tx)
             .await
-            .map_err(failed("database.chats.insert.failed"))?;
-        sqlx::query(
-            "INSERT INTO chats (created_at, updated_at, last_read_at, id, user_id, project_id, \
-             model_id, schedule_id, pinned, voice_replies, title, instructions, reasoning, \
-             builtin_tools, tags) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)",
-        )
-        .bind(chat.created_at())
-        .bind(chat.updated_at())
-        .bind(chat.last_read_at())
-        .bind(chat.id().uuid())
-        .bind(chat.user_id().uuid())
-        .bind(chat.project_id().map(ProjectId::uuid))
-        .bind(chat.model_id().map(ModelId::uuid))
-        .bind(chat.schedule_id().map(ScheduleId::uuid))
-        .bind(chat.pinned())
-        .bind(chat.voice_replies())
-        .bind(chat.title())
-        .bind(chat.instructions())
-        .bind(chat.reasoning().map(ReasoningLevel::as_str))
-        .bind(builtin(chat))
-        .bind(chat.tags().map(Tags::as_slice))
-        .execute(&mut *tx)
-        .await
-        .map_err(failed("database.chats.insert.failed"))?;
-        join_rows(&mut tx, chat).await?;
-        tx.commit()
+            .map_err(failed(key))?;
+            if used.saturating_add(u64::try_from(added).unwrap_or_default()) > quota {
+                return Ok(false);
+            }
+        }
+        insert_chat(&mut tx, chat, key).await?;
+        for message in &fork.messages {
+            insert(&mut tx, user, message, key).await?;
+        }
+        if let Some(context) = &fork.context {
+            insert_context(&mut *tx, user, chat.id(), context, self.now(), key).await?;
+        }
+        if !sources.is_empty() {
+            sqlx::query(
+                "INSERT INTO files (created_at, size_bytes, token_estimate, page_count, id, \
+                 user_id, chat_id, included, name, media_type, sha256) \
+                 SELECT f.created_at, f.size_bytes, f.token_estimate, f.page_count, \
+                 pairs.copy, f.user_id, $2, f.included, f.name, f.media_type, f.sha256 \
+                 FROM files f JOIN UNNEST($3::uuid[], $4::uuid[]) AS pairs (source, copy) \
+                 ON pairs.source = f.id WHERE f.user_id = $1",
+            )
+            .bind(user.uuid())
+            .bind(chat.id().uuid())
+            .bind(&sources)
+            .bind(&copies)
+            .execute(&mut *tx)
             .await
-            .map_err(failed("database.chats.insert.failed"))
+            .map_err(failed(key))?;
+            sqlx::query(
+                "INSERT INTO file_contents (file_id, bytes) \
+                 SELECT pairs.copy, c.bytes FROM file_contents c \
+                 JOIN UNNEST($2::uuid[], $3::uuid[]) AS pairs (source, copy) \
+                 ON pairs.source = c.file_id \
+                 JOIN files f ON f.id = pairs.copy AND f.user_id = $1",
+            )
+            .bind(user.uuid())
+            .bind(&sources)
+            .bind(&copies)
+            .execute(&mut *tx)
+            .await
+            .map_err(failed(key))?;
+        }
+        tx.commit().await.map_err(failed(key))?;
+        Ok(true)
     }
 
     async fn set_title(&self, user: UserId, id: ChatId, title: &str) -> DomainResult<bool> {
@@ -911,31 +985,47 @@ impl TryFrom<ContextRow> for TurnContext {
     }
 }
 
+/// Inserts a snapshot unless `chat` already has one with its hash.
+async fn insert_context<'c, E>(
+    executor: E,
+    user: UserId,
+    chat: ChatId,
+    context: &TurnContext,
+    now: DateTime<Utc>,
+    key: &'static str,
+) -> DomainResult<()>
+where
+    E: sqlx::Executor<'c, Database = Postgres>,
+{
+    let tools: Vec<SnapshotToolRecord> =
+        context.tools.iter().map(SnapshotToolRecord::from).collect();
+    let files: Vec<SnapshotFileRecord> =
+        context.files.iter().map(SnapshotFileRecord::from).collect();
+    sqlx::query(
+        "INSERT INTO turn_contexts (created_at, chat_id, user_id, window_start_id, \
+         reasoning, hash, system, tools, files) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) \
+         ON CONFLICT (chat_id, hash) DO NOTHING",
+    )
+    .bind(now)
+    .bind(chat.uuid())
+    .bind(user.uuid())
+    .bind(context.window_start_id.map(MessageId::uuid))
+    .bind(context.reasoning.map(ReasoningLevel::as_str))
+    .bind(context.hash.as_bytes().to_vec())
+    .bind(&context.system)
+    .bind(json(tools))
+    .bind(json(files))
+    .execute(executor)
+    .await
+    .map_err(failed(key))?;
+    Ok(())
+}
+
 #[async_trait]
 impl TurnContextRepository for PgStore {
     async fn save(&self, user: UserId, chat: ChatId, context: &TurnContext) -> DomainResult<()> {
-        let tools: Vec<SnapshotToolRecord> =
-            context.tools.iter().map(SnapshotToolRecord::from).collect();
-        let files: Vec<SnapshotFileRecord> =
-            context.files.iter().map(SnapshotFileRecord::from).collect();
-        sqlx::query(
-            "INSERT INTO turn_contexts (created_at, chat_id, user_id, window_start_id, \
-             reasoning, hash, system, tools, files) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) \
-             ON CONFLICT (chat_id, hash) DO NOTHING",
-        )
-        .bind(self.now())
-        .bind(chat.uuid())
-        .bind(user.uuid())
-        .bind(context.window_start_id.map(MessageId::uuid))
-        .bind(context.reasoning.map(ReasoningLevel::as_str))
-        .bind(context.hash.as_bytes().to_vec())
-        .bind(&context.system)
-        .bind(json(tools))
-        .bind(json(files))
-        .execute(self.pool())
-        .await
-        .map_err(failed("database.turn-contexts.save.failed"))?;
-        Ok(())
+        let key = "database.turn-contexts.save.failed";
+        insert_context(self.pool(), user, chat, context, self.now(), key).await
     }
 
     async fn get(

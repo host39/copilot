@@ -21,13 +21,13 @@ pub use crate::domains::access::{
     ServerAccess, UserGrants, admin_only,
 };
 pub use crate::domains::chat::{
-    AnswerDetails, Approval, ApprovedTool, CallDecision, Chat, ChatCursor, ChatParts, ChatQuery,
-    ChatRepositories, ChatRepository, ChatService, ChatSummary, ChatUpdate, ContextHash,
-    DETAIL_MAX_CHARS, Decision, DecisionScope, FinishReason, INTERRUPTED, MODEL_UNAVAILABLE,
-    Message, MessageParts, MessageRepository, MessageStatus, NewChat, Page, Part, PreparedTurn,
-    Rendering, ResultContent, Role, Routing, RunMode, SKIPPED, ScheduledTurn, SearchHit, Served,
-    SnapshotFile, SnapshotTool, ToolCallPart, ToolResultPart, ToolStatus, TurnContext,
-    TurnContextRepository, TurnInput, Usage, skipped_results,
+    AnswerDetails, Approval, ApprovedTool, CallDecision, Chat, ChatCursor, ChatFork, ChatParts,
+    ChatQuery, ChatRepositories, ChatRepository, ChatService, ChatSummary, ChatUpdate, ContextHash,
+    DETAIL_MAX_CHARS, Decision, DecisionScope, FileCopy, FinishReason, INTERRUPTED,
+    MODEL_UNAVAILABLE, Message, MessageParts, MessageRepository, MessageStatus, NewChat, Page,
+    Part, PreparedTurn, Rendering, ResultContent, Role, Routing, RunMode, SKIPPED, ScheduledTurn,
+    SearchHit, Served, SnapshotFile, SnapshotTool, ToolCallPart, ToolResultPart, ToolStatus,
+    TurnContext, TurnContextRepository, TurnInput, Usage, skipped_results,
 };
 pub use crate::domains::conversation::{ChatEngine, ContextInputs, Draft, TurnEvent, TurnOutcome};
 pub use crate::domains::file::{
