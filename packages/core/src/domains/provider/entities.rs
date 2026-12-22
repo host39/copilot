@@ -1,7 +1,7 @@
 //! Provider connections and their models.
 
 use std::collections::{BTreeMap, HashSet};
-use std::sync::Arc;
+use std::sync::{Arc, PoisonError, RwLock};
 
 use chrono::{DateTime, Utc};
 
@@ -265,10 +265,11 @@ impl Provider {
     }
 }
 
-/// The connections of the providers file and the model new chats start with. Read once at
-/// startup and shared by every service.
+/// The connections to AI providers and the model new chats start with, shared by every service.
+/// The server reads them once from its file. An encrypted account has its own, which the person
+/// changes while the app runs ([`Connections::replace`]).
 #[derive(Clone, Debug, Default)]
-pub struct Connections(Arc<Catalog>);
+pub struct Connections(Arc<RwLock<Arc<Catalog>>>);
 
 #[derive(Debug, Default)]
 struct Catalog {
@@ -306,38 +307,51 @@ impl Connections {
                     })
             })
             .transpose()?;
-        Ok(Self(Arc::new(Catalog {
+        let catalog = Catalog {
             providers,
             default_model,
-        })))
+        };
+        Ok(Self(Arc::new(RwLock::new(Arc::new(catalog)))))
+    }
+
+    /// Gives every service the connections of `other`. Answers under way go on with the old ones.
+    pub fn replace(&self, other: &Self) {
+        let catalog = other.catalog();
+        *self.0.write().unwrap_or_else(PoisonError::into_inner) = catalog;
+    }
+
+    fn catalog(&self) -> Arc<Catalog> {
+        Arc::clone(&self.0.read().unwrap_or_else(PoisonError::into_inner))
     }
 
     /// The connection and the model of `<connection key>/<model id>`.
     #[cfg(feature = "rag")]
-    pub(crate) fn named<'a>(&self, name: &'a str) -> Option<(&Provider, &'a str)> {
+    pub(crate) fn named<'a>(&self, name: &'a str) -> Option<(Provider, &'a str)> {
         let (key, model) = name.split_once('/')?;
-        let mut all = self.0.providers.iter();
+        let mut all = self.all().into_iter();
         let provider = all.find(|provider| provider.key() == key)?;
         (!model.trim().is_empty()).then_some((provider, model))
     }
 
-    pub fn get(&self, id: ProviderId) -> Option<&Provider> {
-        self.0.providers.iter().find(|provider| provider.id() == id)
+    pub fn get(&self, id: ProviderId) -> Option<Provider> {
+        let catalog = self.catalog();
+        let mut all = catalog.providers.iter();
+        all.find(|provider| provider.id() == id).cloned()
     }
 
     /// In the file's order.
-    pub fn all(&self) -> &[Provider] {
-        &self.0.providers
+    pub fn all(&self) -> Vec<Provider> {
+        self.catalog().providers.clone()
     }
 
     /// Whether no connection is configured, so Copilot has no AI to offer.
     pub fn is_empty(&self) -> bool {
-        self.0.providers.is_empty()
+        self.catalog().providers.is_empty()
     }
 
     /// Whether new chats start with `model`.
     pub fn is_default(&self, model: &Model) -> bool {
-        self.0
+        self.catalog()
             .default_model
             .as_ref()
             .is_some_and(|(provider, remote_id)| {

@@ -407,7 +407,8 @@ mod tests {
             "#,
         )
         .expect("valid");
-        let [gateway, claude] = found.all() else {
+        let found = found.all();
+        let [gateway, claude] = found.as_slice() else {
             panic!("two connections");
         };
         assert_eq!(gateway.name(), "Team gateway");

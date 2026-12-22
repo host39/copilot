@@ -75,7 +75,7 @@ impl ProviderService {
     /// Makes the file's connections the ones in use. Call once at startup, before anything
     /// reads models.
     pub async fn register(&self) -> DomainResult<()> {
-        self.providers.register(self.connections.all()).await
+        self.providers.register(&self.connections.all()).await
     }
 
     /// Reads every provider's model list again. A failure is logged and kept for

@@ -61,11 +61,11 @@ pub async fn connect(
 ) -> (ProviderId, Vec<ModelId>) {
     let provider = connections
         .all()
-        .iter()
+        .into_iter()
         .find(|provider| provider.key() == key)
         .expect("a defined connection");
     store
-        .register(connections.all())
+        .register(&connections.all())
         .await
         .expect("registered connections");
     let offered = listed
