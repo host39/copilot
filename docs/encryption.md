@@ -54,13 +54,13 @@ The window of an app sends every request to the app itself (`packages/device`). 
 
 | Request | What it does |
 | --- | --- |
-| `GET`, `PUT /app` | The server that the app is connected to |
+| `GET`, `PUT /app` | The server that the app is connected to. Another server signs out and deletes the account's data from the device |
 | `GET /app/encryption` | Where encryption stands, how many changes wait, and the ways to unlock |
 | `POST /app/encryption/recovery-key` | Makes a recovery key, which the person writes down first |
 | `POST /app/encryption`, `DELETE /app/encryption` | Turns encryption on or off |
 | `PUT /app/encryption/key` | Replaces the key. Other devices have to unlock again |
 | `POST /app/encryption/unlock` | Unlocks with the passphrase, the recovery key or the sign-in password |
-| `/app/connections` | The account's own connections to AI providers |
+| `/app/connections` | The account's own connections to AI providers and the models each one offers. A key is never sent back to the page |
 
 - The key stays in the secret store of the system. The database on the device has a key of its own, sealed with the key of the account.
 - The app works without the server. Changes wait and are sent later. When two devices changed the same record, the later change wins, and a deletion always wins.

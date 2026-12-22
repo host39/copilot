@@ -1,6 +1,6 @@
 # Copilot Shell
 
-The [Tauri](https://v2.tauri.app/) 2.12 shell both Copilot apps share: the Linux app ([`apps/dap`](../../apps/dap/README.md): `.deb`, AppImage, `.rpm`) and the Android app ([`apps/apk`](../../apps/apk/README.md): APK). Each app is one window around the production build of `apps/web`, with no server of its own. On first launch it shows **Connect to Server**, checks `GET <url>/health`, stores the address on the device, and from then on sends every API call to that server through `tauri-plugin-http`.
+The [Tauri](https://v2.tauri.app/) 2.12 shell both Copilot apps share: the Linux app ([`apps/dap`](../../apps/dap/README.md): `.deb`, AppImage, `.rpm`) and the Android app ([`apps/apk`](../../apps/apk/README.md): APK). Each app is one window around the production build of `apps/web`, and answers its requests itself: every API call is a command, and [`packages/device`](../device) (`copilot-device`) sends it to the server or, for an [encrypted account](../../docs/encryption.md#in-the-app), answers it from the database on this device. On first launch the app shows **Connect to Server**, checks `GET <url>/health` and stores the address on the device.
 
 Each app starts its own `tauri::Builder`, passes it through `copilot_native::configure`, and runs it with its own `tauri.conf.json` and capability. The crate is outside the root Cargo workspace (like both apps), so `make check` never needs WebKitGTK; the shell and both apps share one target directory (`target/tauri`).
 
@@ -9,13 +9,16 @@ Each app starts its own `tauri::Builder`, passes it through `copilot_native::con
 | Path | What it is |
 | --- | --- |
 | `Cargo.toml` | The `copilot-native` crate, with its own `Cargo.lock` |
-| `src/lib.rs` | `configure`: registers the `deep-link`, `http`, `opener`, `dialog`, and `fs` plugins, the navigation guard, the `save_file` command, and the permission handler |
+| `src/lib.rs` | `configure`: registers the `deep-link`, `opener`, `dialog`, and `fs` plugins, the navigation guard, the commands, the permission handler, and what the app keeps on the device |
+| `src/api.rs` | `api` and `cancel`: a request of the page, whose answer comes back in pieces so that a chat streams |
+| `src/ipc.rs` | The bytes and headers of a command. Android delivers bytes as a list of numbers, so a command that takes only raw bytes fails there |
+| `src/secrets.rs` | The secret store of the system (Secret Service on Linux, the Keystore on Android), which holds the key of an encrypted account |
 | `src/navigation.rs` | The navigation guard (see [Security](#security)), with unit tests |
 | `src/files.rs` | `save_file`: saves a download through the system's save dialog (see [Security](#security)), with unit tests |
 | `src/microphone.rs` | The permission answer (see [Microphone](#microphone)), with unit tests |
 | `icons/` | The icons of both apps, generated from `apps/web/public/icons/icon.svg` |
 
-An app's build script reads a plugin's permissions only from that app's own dependencies, so each app also depends on the plugins its capability grants (`deep-link`, `http`, `opener`), at the shell's versions.
+An app's build script reads a plugin's permissions only from that app's own dependencies, so each app also depends on the plugins its capability grants (`deep-link`, `opener`), at the shell's versions.
 
 ## Prerequisites
 
@@ -46,9 +49,9 @@ Outside tags, each runner signs with a debug key of its own, so an APK from a la
 
 ## Security
 
-- **CSP**: `app.security.csp` is the web app's policy (`CSP` in `packages/routes/src/routes/web.rs`) with `connect-src ipc: http://ipc.localhost`. The page itself may load nothing from the network; API calls leave from Rust through the HTTP plugin, which neither CORS nor mixed-content rules nor Android's cleartext policy apply to. A test keeps the two policies in step.
+- **CSP**: `app.security.csp` is the web app's policy (`CSP` in `packages/routes/src/routes/web.rs`) with `connect-src ipc: http://ipc.localhost`. The page itself may load nothing from the network; API calls leave from Rust, which neither CORS nor mixed-content rules nor Android's cleartext policy apply to. A test keeps the two policies in step.
 - **Capability** (`apps/dap/capabilities/default.json` and `apps/apk/capabilities/default.json`, the same list, except that only the Linux app has `programs:default`), for the `main` window only:
-  - `http:default` scoped to `http://*:*` and `https://*:*`. The user picks the server at run time, so any host is allowed; the explicit port wildcard is needed, because `http://*` does not match `http://192.168.1.10:3000`. The web client sends the bearer token only to the stored server's origin.
+  - `allow-api` and `allow-cancel`: the page's requests. The page names a method and a path under `/api/`, `/app` or `/health`, never a host, so the session token reaches only the server that the app is connected to.
   - `opener:allow-open-url` scoped to `http://*`, `https://*`, and `mailto:*`. The opener plugin opens links with `target="_blank"` (every link in a chat) in the system browser or mail app.
   - `core:app:default` and `core:app:allow-exit`, for Android's back button (`onBackButtonPress`) and leaving the app from the chat list.
   - `allow-save-file`, the shell's own command for downloads (below); each app's `build.rs` declares it.
@@ -103,7 +106,7 @@ What only a real device shows. Note each result (pass, or what happened, with th
 
 ### Both Platforms
 
-- [ ] **Connect over plain HTTP.** On Connect to Server, enter `http://<the computer's LAN address>:3000`. Expect: no warning (a private address), sign-in works, the chat list loads, and a reply to `hello` streams in. On Linux this also settles the research note's open question about mixed content from `tauri://localhost`: the page itself makes no API calls (the HTTP plugin does).
+- [ ] **Connect over plain HTTP.** On Connect to Server, enter `http://<the computer's LAN address>:3000`. Expect: no warning (a private address), sign-in works, the chat list loads, and a reply to `hello` streams in. On Linux this also settles the research note's open question about mixed content from `tauri://localhost`: the page itself makes no API calls (Rust does).
 - [ ] **Push to talk.** Open a chat with `fake-audio` and tap the microphone. Expect: on Android, the system asks "Allow Copilot to record audio?" the first time; on Linux, no prompt. The bar counts against the cap (`0:03 / 5:00`); Stop attaches the clip with a player that plays your voice back; the reply to it ends in "(with 1 attachment)".
 - [ ] **Spoken replies.** Turn on Speak replies and send `audio`. Expect: a one-second tone plays while the reply streams, and the saved reply plays again from its player.
 - [ ] **Links.** Send `see https://example.com` (the fake repeats it). Expect: tapping the link in the reply opens the system browser, and the app stays on the chat.

@@ -10,7 +10,7 @@ The Android app: the shared shell ([`packages/native`](../../packages/native/REA
 | `Cargo.toml` | The `copilot-apk` crate, a library (`libcopilot_apk_lib.so`) the activity loads, with its own `Cargo.lock`; outside the root Cargo workspace |
 | `tauri.conf.json` | Name (`Copilot`), identifier (`com.host39.copilot`), version (from `package.json`), the web build it bundles, the window, the Content-Security-Policy, and the `copilot://oauth/done` link |
 | `capabilities/default.json` | Everything the page may ask of the shell (the shell's README, "Security") |
-| `build.rs` | The app manifest: the shell's `save_file` gets permissions like a plugin command (`allow-save-file`) |
+| `build.rs` | The app manifest: the shell's commands get permissions like those of a plugin (`allow-api`, `allow-cancel`, `allow-save-file`) |
 | `src/lib.rs` | The Android entry point: starts the shell |
 | `gen/android/` | The Android Studio project from `tauri android init`, committed because it is customized (see [Android Project](#android-project)) |
 | `test/config.test.ts` | Identifier, CSP, capability scopes, Android signing, insets, permissions, backup, and the intent filter |
@@ -52,13 +52,13 @@ Branch, pull request, and manual builds never see the secrets and keep the runne
 
 Signer Fingerprint: none yet (no release has been tagged).
 
-Release builds keep `usesCleartextTraffic="false"` for the WebView. That does not affect `http://` servers on the LAN, because API calls go through the plugin, not the WebView.
+Release builds keep `usesCleartextTraffic="false"` for the WebView. That does not affect `http://` servers on the LAN, because API calls leave from Rust, not from the WebView.
 
 Regenerating:
 
 ```bash
 
-Release builds keep `usesCleartextTraffic="false"` for the WebView. That does not affect `http://` servers on the LAN, because API calls go through the plugin, not the WebView.
+Release builds keep `usesCleartextTraffic="false"` for the WebView. That does not affect `http://` servers on the LAN, because API calls leave from Rust, not from the WebView.
 
 Regenerating:
 
