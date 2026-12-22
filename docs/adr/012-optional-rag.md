@@ -51,7 +51,7 @@ Step 1 is useful alone and sends nothing to a new place. With the feature off, n
   price = 0                        # US dollars per million tokens
   ```
 
-- **It uses the OpenAI-compatible `/embeddings` endpoint.** Ollama, OpenAI, and Gemini document one. `anthropic` connections are refused at start. The prefixes are settings because models differ: EmbeddingGemma and Gemini Embedding 2 expect them, and OpenAI's guide names none. The server checks the length of every vector, because a service may ignore `dimensions`.
+- **It uses the OpenAI-compatible `/embeddings` endpoint.** Ollama, OpenAI, and Gemini document one. `anthropic` connections are refused at start. The prefixes are settings because models differ: EmbeddingGemma and Gemini Embedding 2 expect them, and a model without them leaves both empty. The server checks the length of every vector, because a service may ignore `dimensions`.
 - **The recommended setup is local:** EmbeddingGemma through Ollama, so document text stays home. With a hosted model, the user's switch names the service that receives their text.
 
 ### Storage and Search
