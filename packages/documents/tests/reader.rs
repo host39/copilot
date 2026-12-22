@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 
 use bytes::Bytes;
 use copilot_core::shared::constants::{
-    DOCUMENT_MAX_PAGES, DOCUMENT_TEXT_MAX_BYTES, DOCUMENT_XML_MAX_BYTES,
+    DOCUMENT_MAX_PAGES, DOCUMENT_TEXT_MAX_BYTES, DOCUMENT_XML_MAX_BYTES, SCAN_SIDES_PX,
 };
 use copilot_core::{DocumentReader, DomainResult, ReadFailure};
 use copilot_documents::{ChildReader, READ_DOCUMENT, read_document};
@@ -36,6 +36,7 @@ fn main() -> ExitCode {
 #[tokio::main]
 async fn tests() {
     reads_every_page().await;
+    draws_one_page().await;
     names_what_is_wrong_with_a_file().await;
     reads_a_word_file_by_its_headings().await;
     refuses_a_harmful_word_file().await;
@@ -164,6 +165,42 @@ async fn reads_every_page() {
     assert_eq!(pages[0].trim(), "Filler");
     assert_eq!(pages[1].trim(), "");
     assert_eq!(pages[39].trim(), "The valve closes at 80 degrees.");
+}
+
+/// A page without text gets a picture: always of the same size, whatever the file claims.
+async fn draws_one_page() {
+    let black = b"0 g 0 0 612 792 re f".to_vec();
+    let file = Bytes::from(build(&[Vec::new(), black], ""));
+    let size = |picture: &Bytes| {
+        assert!(picture.starts_with(b"\x89PNG"));
+        let side = |at: usize| u32::from_be_bytes(picture[at..at + 4].try_into().expect("a side"));
+        (side(16), side(20))
+    };
+    let reader = reader();
+    let draw = async |file: &Bytes, page| {
+        let picture = reader.picture(file.clone(), page).await;
+        picture.expect("the process runs")
+    };
+    let white = draw(&file, 1).await.expect("a picture");
+    let black = draw(&file, 2).await.expect("a picture");
+    let longest = u32::from(SCAN_SIDES_PX[0]);
+    assert!((longest - 1..=longest).contains(&size(&white).1));
+    assert_eq!(size(&white), size(&black));
+    assert_ne!(white, black, "the page that was asked for");
+
+    let text = String::from_utf8_lossy(&file);
+    let huge = Bytes::from(text.replace("[0 0 612 792]", "[0 0 9999999 9999]"));
+    if let Some(picture) = draw(&huge, 1).await {
+        assert!(size(&picture).0 <= longest);
+    }
+    for (file, page) in [
+        (file.clone(), 0),
+        (file, 3),
+        (Bytes::from_static(b"%PDF-1.7 nothing"), 1),
+        (Bytes::from_static(ENCRYPTED), 1),
+    ] {
+        assert_eq!(draw(&file, page).await, None);
+    }
 }
 
 async fn names_what_is_wrong_with_a_file() {

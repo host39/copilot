@@ -128,6 +128,7 @@ pub(crate) fn sources(text: &str, history: &[Message], files: &[StoredFile]) -> 
                     .as_u64()
                     .and_then(|page| page.try_into().ok()),
                 heading: passage["heading"].as_str().map(str::to_owned),
+                scanned: passage["scanned"] == true,
             })
         })
         .collect()

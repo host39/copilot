@@ -6,12 +6,14 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::str::FromStr;
 
+#[cfg(feature = "rag")]
+use copilot_core::shared::constants::SCAN_MAX_PAGES;
 use copilot_core::{
     Actor, Audience, CapabilityOverrides, Connections, ModelRule, NewProvider, OpenAiApi, Preset,
     Price, PrivateNetwork, Provider, ProviderKind, UserId,
 };
 #[cfg(feature = "rag")]
-use copilot_core::{EmbeddingModel, NewEmbedding};
+use copilot_core::{EmbeddingModel, NewEmbedding, NewScans, ScanModel};
 use copilot_database::Env;
 use serde::Deserialize;
 
@@ -36,6 +38,11 @@ struct File {
         expect(dead_code, reason = "a light build takes the same file")
     )]
     embedding: Option<EmbeddingEntry>,
+    #[cfg_attr(
+        not(feature = "rag"),
+        expect(dead_code, reason = "a light build takes the same file")
+    )]
+    scans: Option<ScansEntry>,
     #[serde(default, rename = "connection")]
     connections: Vec<Connection>,
 }
@@ -74,6 +81,20 @@ struct EmbeddingEntry {
     document_prefix: String,
     #[serde(default)]
     price: f64,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(
+    not(feature = "rag"),
+    expect(dead_code, reason = "a light build takes the same file")
+)]
+struct ScansEntry {
+    model: String,
+    prompt: Option<String>,
+    max_pages: Option<u32>,
+    #[serde(default)]
+    page_price: f64,
 }
 
 /// A secret: written in the file, or read from an environment variable or another file.
@@ -130,6 +151,8 @@ pub struct Providers {
     pub connections: Connections,
     #[cfg(feature = "rag")]
     pub embedding: Option<EmbeddingModel>,
+    #[cfg(feature = "rag")]
+    pub scans: Option<ScanModel>,
 }
 
 /// Reads the file at `path`. The operator wrote it, so its connections reach
@@ -161,6 +184,11 @@ fn parse(text: &str, env: &Env, network: PrivateNetwork) -> Result<Providers, Pr
             .embedding
             .map(|embedding| embedding.define(&connections))
             .transpose()?,
+        #[cfg(feature = "rag")]
+        scans: file
+            .scans
+            .map(|scans| scans.define(&connections))
+            .transpose()?,
         connections,
     })
 }
@@ -177,6 +205,20 @@ impl EmbeddingEntry {
         };
         EmbeddingModel::define(input, connections)
             .map_err(|error| ProvidersError(format!("[embedding]: {error}")))
+    }
+}
+
+#[cfg(feature = "rag")]
+impl ScansEntry {
+    fn define(self, connections: &Connections) -> Result<ScanModel, ProvidersError> {
+        let input = NewScans {
+            model: self.model,
+            prompt: self.prompt,
+            max_pages: self.max_pages.unwrap_or(SCAN_MAX_PAGES),
+            page_price: self.page_price,
+        };
+        ScanModel::define(input, connections)
+            .map_err(|error| ProvidersError(format!("[scans]: {error}")))
     }
 }
 
@@ -405,6 +447,24 @@ mod tests {
         );
         let error = read("dimensions = 0").expect_err("no numbers");
         assert_eq!(error, "[embedding]: dimensions must be from 1 to 4096.");
+    }
+
+    #[cfg(feature = "rag")]
+    #[test]
+    fn reads_the_model_for_scans() {
+        let read = |setting: &str| {
+            let text = format!(
+                "[scans]\nmodel = \"local/reader\"\n{setting}\n[[connection]]\nid = \"local\"\n\
+                 preset = \"ollama\""
+            );
+            parse(&text, &Env::from([]), PrivateNetwork::Admins).map_err(|error| error.0)
+        };
+        assert!(read("").expect("valid").scans.is_some());
+        let all = "prompt = \"OCR:\"\nmax_pages = 5\npage_price = 0.01";
+        assert!(read(all).expect("valid").scans.is_some());
+        let error = read("page_price = -1").expect_err("no price");
+        assert!(error.starts_with("[scans]: page_price"), "{error}");
+        assert!(connections("").is_ok(), "off without the setting");
     }
 
     #[test]

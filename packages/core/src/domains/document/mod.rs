@@ -5,6 +5,7 @@ mod embedding;
 mod embeddings;
 mod entities;
 mod ports;
+mod scan;
 mod service;
 
 pub use crate::domains::document::embedding::{EmbeddingModel, ModelTag, NewEmbedding};
@@ -12,6 +13,7 @@ pub use crate::domains::document::embeddings::{EmbeddingStatus, Embeddings};
 pub use crate::domains::document::entities::Document;
 pub use crate::domains::document::ports::{
     DocumentReader, DocumentRepository, EmbeddingGateway, EmbeddingTarget, EmbeddingWork,
-    VectorRepository,
+    ScanRepository, VectorRepository,
 };
+pub use crate::domains::document::scan::{NewScans, ScanModel, ScanWork, Scans};
 pub use crate::domains::document::service::DocumentService;

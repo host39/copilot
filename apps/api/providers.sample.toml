@@ -44,3 +44,8 @@
 #dimensions = 768
 #query_prefix = "task: search result | query: "
 #document_prefix = "title: {title} | text: "
+
+# The vision model that writes down scanned pages (FEATURE_RAG=true). It receives a picture of
+# every PDF page without text of the users who turn documents on.
+#[scans]
+#model = "local/qwen3-vl:2b-instruct"

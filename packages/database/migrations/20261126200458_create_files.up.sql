@@ -4,6 +4,8 @@
 -- A file's metadata. It belongs to exactly one project or one chat. `name` is for display
 -- only, never a path. `page_count` is set for PDFs only. A document that was read has the size of
 -- its text and the pages without any, or why it could not be read; both are empty until then.
+-- `unscanned_pages` are those among them that no vision model was given yet, and `scan_requested`
+-- says that the user asked for their text, however many there are.
 CREATE TABLE files (
   created_at     timestamptz NOT NULL,
   size_bytes     bigint      NOT NULL CHECK (size_bytes >= 0),
@@ -11,16 +13,18 @@ CREATE TABLE files (
   token_estimate integer     NOT NULL CHECK (token_estimate >= 0),
   page_count     integer     CHECK (page_count >= 0),
   blank_pages    integer     CHECK (blank_pages >= 0),
+  unscanned_pages integer    CHECK (unscanned_pages BETWEEN 0 AND blank_pages),
   id             uuid        PRIMARY KEY,
   user_id        uuid        NOT NULL,
   project_id     uuid,
   chat_id        uuid,
   included       boolean     NOT NULL DEFAULT true,
+  scan_requested boolean     NOT NULL DEFAULT false,
   name           text        NOT NULL,
   media_type     text        NOT NULL,
   read_failure   text        CHECK (read_failure IN ('damaged', 'encrypted', 'too_large', 'too_complex')),
   sha256         bytea       NOT NULL CHECK (octet_length(sha256) = 32),
-  CHECK (num_nulls(text_bytes, blank_pages) IN (0, 2)),
+  CHECK (num_nulls(text_bytes, blank_pages, unscanned_pages) IN (0, 3)),
   CHECK (num_nonnulls(text_bytes, read_failure) <= 1),
   CHECK (num_nonnulls(project_id, chat_id) = 1),
   FOREIGN KEY (project_id, user_id) REFERENCES projects (id, user_id) ON DELETE CASCADE,
@@ -36,6 +40,9 @@ CREATE INDEX files_unread_idx ON files (user_id, created_at, id)
     'application/pdf',
     'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
   ) AND text_bytes IS NULL AND read_failure IS NULL;
+
+-- The documents with pages a vision model could read.
+CREATE INDEX files_unscanned_idx ON files (user_id, created_at, id) WHERE unscanned_pages > 0;
 
 -- The bytes, read apart from the metadata.
 CREATE TABLE file_contents (

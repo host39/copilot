@@ -57,24 +57,33 @@ export const FEATURES: Feature[] = [
   },
 ];
 
-function hintOf({ setting, hint }: Feature, service: string | null): string {
-  return setting === "documents" && service
-    ? `${hint} Their whole text is sent to ${service}, so search also finds what is said in other words.`
-    : hint;
+function hintOf({ setting, hint }: Feature, services: DocumentServices): string {
+  if (setting !== "documents") return hint;
+  const { text, pictures } = services;
+  return [
+    hint,
+    text &&
+      `Their whole text is sent to ${text}, so search also finds what is said in other words.`,
+    pictures && `Pictures of scanned pages are sent to ${pictures}, which reads them.`,
+  ]
+    .filter(Boolean)
+    .join(" ");
 }
+
+/** Who gets what of the documents; `null` for nobody. */
+export type DocumentServices = { text: string | null; pictures: string | null };
 
 /** The switches, those the server has off locked. */
 export function FeatureList({
   settings,
   features,
-  service,
+  services,
   busy,
   onChange,
 }: {
   settings: SettingsResponse;
   features: Features;
-  /** Who gets the text of documents to search it by meaning. */
-  service: string | null;
+  services: DocumentServices;
   busy: boolean;
   onChange: (body: Partial<SettingsResponse>) => void;
 }) {
@@ -93,7 +102,7 @@ export function FeatureList({
                     Turned Off by the Operator
                   </span>
                 ) : (
-                  hintOf(feature, service)
+                  hintOf(feature, services)
                 )
               }
               checked={!locked && settings[feature.setting]}
@@ -127,7 +136,10 @@ export default function FeaturesPage() {
             <FeatureList
               settings={settings.data}
               features={builtFeatures(capabilities.data?.features)}
-              service={capabilities.data?.embeddingService ?? null}
+              services={{
+                text: capabilities.data?.embeddingService ?? null,
+                pictures: capabilities.data?.scanService ?? null,
+              }}
               busy={save.isPending}
               onChange={(body) => save.mutate(body)}
             />

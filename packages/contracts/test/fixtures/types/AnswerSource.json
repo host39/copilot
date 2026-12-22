@@ -5,7 +5,8 @@
     "name": "report.pdf",
     "page": 3,
     "part": 14,
-    "reference": "1a2b3c4d:14"
+    "reference": "1a2b3c4d:14",
+    "scanned": true
   },
   {
     "fileId": "019abf6c-2f6e-7a51-8c3e-000000000003",
@@ -13,6 +14,7 @@
     "name": "report.pdf",
     "page": null,
     "part": 14,
-    "reference": "1a2b3c4d:14"
+    "reference": "1a2b3c4d:14",
+    "scanned": false
   }
 ]

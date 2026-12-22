@@ -18,4 +18,8 @@ stdioServers: boolean, features: Features,
  * The name of the connection that receives the text of documents for the search by meaning; `null` while
  * their text stays on this server.
  */
-embeddingService: string | null, };
+embeddingService: string | null, 
+/**
+ * The name of the connection that receives pictures of scanned pages; `null` when none does.
+ */
+scanService: string | null, };

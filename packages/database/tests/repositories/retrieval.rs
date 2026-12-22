@@ -211,6 +211,7 @@ async fn files_are_indexed_once_and_forgotten_with_the_file(pool: DbPool) {
         page: None,
         heading: None,
         text: text.to_owned(),
+        scanned: false,
     });
     search.index(other, file.id(), &pieces).await.unwrap();
     assert_eq!(

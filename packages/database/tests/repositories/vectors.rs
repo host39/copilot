@@ -1,10 +1,10 @@
 use bytes::Bytes;
 use copilot_core::{
-    Chat, ChatRepository, Connections, Document, DocumentRepository, EmbeddingModel, EmbeddingWork,
-    FileId, FileOwner, FileRepository, Measured, MediaType, ModelTag, NetworkScope, NewEmbedding,
-    NewProvider, Piece, Preset, Project, ProjectRepository, Provider, ReadFailure,
-    RetrievalRepository, SettingsRepository, StoredFile, Switches, UserId, UserSettings,
-    VectorRepository,
+    Chat, ChatRepository, Connections, Document, DocumentPage, DocumentRepository, EmbeddingModel,
+    EmbeddingWork, FileId, FileOwner, FileRepository, Measured, MediaType, ModelTag, NetworkScope,
+    NewEmbedding, NewProvider, Piece, Preset, Project, ProjectRepository, Provider, ReadFailure,
+    RetrievalRepository, ScanRepository, SettingsRepository, StoredFile, Switches, UserId,
+    UserSettings, VectorRepository,
 };
 use copilot_database::operations::migrate;
 use copilot_database::{DbPool, PgStore};
@@ -78,6 +78,7 @@ async fn index(store: &PgStore, file: &StoredFile, texts: &[&str]) {
             page: None,
             heading: None,
             text: (*text).to_owned(),
+            scanned: false,
         })
         .collect();
     let (user, id) = (file.user_id(), file.id());
@@ -250,6 +251,53 @@ async fn the_same_file_of_the_same_user_gives_its_vectors(pool: DbPool) {
     assert!(!reuse(&files[3]).await, "another user");
     assert_eq!(vectors(&store).await, 4);
     assert!(store.missing(gemma, &files[1], 9).await.unwrap().is_empty());
+}
+
+#[sqlx::test(migrations = false)]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
+async fn a_scanned_page_makes_a_finished_file_wait_for_its_vector(pool: DbPool) {
+    let store = vector_store(pool).await;
+    let owner = user(&store).await;
+    turn(&store, owner, true).await;
+    let gemma = model("gemma");
+    store.confirm(gemma).await.unwrap();
+    let mut files = Vec::new();
+    for _ in 0..2 {
+        let file = upload(&store, owner, MediaType::Pdf, 1, None).await;
+        let pages = ["Typed".to_owned(), String::new()];
+        let document = Document::new(MediaType::Pdf, &pages);
+        store.finish(&file, &Ok(document)).await.unwrap();
+        files.push(file);
+    }
+    let given = [(1, Some(vec![1.0, 0.0, 0.0]))];
+    store.store_vectors(gemma, &files[0], &given).await.unwrap();
+    store.finish_vectors(gemma, &files[0]).await.unwrap();
+    let page = DocumentPage {
+        page: 2,
+        text: "Scanned".to_owned(),
+        scanned: true,
+    };
+    let pieces = [Piece {
+        page: Some(2),
+        heading: None,
+        text: page.text.clone(),
+        scanned: true,
+    }];
+    for file in &files {
+        store.finish_scan(file, &page, &pieces, 9).await.unwrap();
+    }
+    assert_eq!(store.work(gemma).await.unwrap().files, 2);
+    let left = store.missing(gemma, &files[0], 9).await.unwrap();
+    assert_eq!(left.iter().map(|piece| piece.part).collect::<Vec<_>>(), [2]);
+    let given = [(2, Some(vec![0.0, 1.0, 0.0]))];
+    store.store_vectors(gemma, &files[0], &given).await.unwrap();
+    store.finish_vectors(gemma, &files[0]).await.unwrap();
+    assert!(store.reuse_vectors(gemma, &files[1]).await.unwrap());
+
+    // A model can read the same scan in another way.
+    let other = upload(&store, owner, MediaType::Pdf, 1, None).await;
+    index(&store, &other, &["Typed", "Scammed"]).await;
+    assert!(!store.reuse_vectors(gemma, &other).await.unwrap());
 }
 
 #[sqlx::test(migrations = false)]

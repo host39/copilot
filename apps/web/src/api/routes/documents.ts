@@ -22,6 +22,11 @@ export async function readAgain(fileId: string): Promise<FileResponse> {
   return (await apiFetch(API.fileReading(fileId), fileBodySchema, { method: "POST" })).data;
 }
 
+/** `POST /files/{id}/scan`: has a model read the scanned pages, however many there are. */
+export async function readScans(fileId: string): Promise<FileResponse> {
+  return (await apiFetch(API.fileScan(fileId), fileBodySchema, { method: "POST" })).data;
+}
+
 /** `GET /files/{id}/passages/{part}`. */
 export async function fetchPassage(
   fileId: string,

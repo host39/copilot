@@ -112,8 +112,11 @@ impl FileRepository for MemoryStore {
             .document_pages
             .get(&id)
             .filter(|_| owned)
+            .into_iter()
+            .flatten()
+            .filter(|page| !page.text.is_empty())
             .cloned()
-            .unwrap_or_default())
+            .collect())
     }
 
     async fn usage(&self, user: UserId) -> DomainResult<u64> {

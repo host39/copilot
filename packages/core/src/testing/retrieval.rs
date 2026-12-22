@@ -37,6 +37,7 @@ pub(crate) fn passage(file: &StoredFile, part: u32, piece: &Piece) -> FilePassag
         page: piece.page,
         heading: piece.heading.clone(),
         text: piece.text.clone(),
+        scanned: piece.scanned,
     }
 }
 
@@ -133,10 +134,12 @@ impl RetrievalRepository for MemoryStore {
             return Ok(Vec::new());
         };
         let pieces = tables.file_chunks.get(&file).into_iter().flatten();
-        Ok((1..)
-            .zip(pieces)
+        let mut pieces: Vec<(u32, &Piece)> = (1..).zip(pieces).collect();
+        pieces.sort_by_key(|(part, piece)| (piece.page, *part));
+        Ok(pieces
+            .into_iter()
             .skip_while(|(part, piece)| match start {
-                ReadFrom::Part(from) => *part < from,
+                ReadFrom::Part(from) => *part != from,
                 ReadFrom::Page(page) => piece.page != Some(page),
             })
             .take(limit as usize)

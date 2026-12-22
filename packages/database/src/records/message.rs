@@ -46,6 +46,7 @@ pub struct SourceRecord {
     pub part: u32,
     pub page: Option<u32>,
     pub heading: Option<String>,
+    pub scanned: bool,
 }
 
 /// LiteLLM's allow-listed routing headers of one answer.
@@ -123,6 +124,7 @@ impl From<&AnswerDetails> for DetailsRecord {
                     part: source.part,
                     page: source.page,
                     heading: source.heading.clone(),
+                    scanned: source.scanned,
                 })
                 .collect(),
             first_token_ms: details.first_token_ms,
@@ -167,6 +169,7 @@ impl TryFrom<DetailsRecord> for AnswerDetails {
                     part: source.part,
                     page: source.page,
                     heading: source.heading,
+                    scanned: source.scanned,
                 })
                 .collect(),
             first_token_ms: record.first_token_ms,

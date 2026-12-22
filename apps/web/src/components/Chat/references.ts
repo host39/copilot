@@ -31,9 +31,13 @@ export function replaceReferences(
   });
 }
 
-/** Where in its file a source stands: "page 2", or the heading of a Word file. */
-export function sourcePlace(source: Pick<AnswerSource, "page" | "heading">): string | null {
-  return source.page === null ? source.heading : `page ${source.page}`;
+/** Where in its file a source stands: "page 2", with "scan" when a model read it, or the heading
+ * of a Word file. */
+export function sourcePlace(
+  source: Pick<AnswerSource, "page" | "heading" | "scanned">
+): string | null {
+  if (source.page === null) return source.heading;
+  return source.scanned ? `page ${source.page}, scan` : `page ${source.page}`;
 }
 
 /** The text to copy, which names each source: "Closes at 80 (manual.pdf, page 2)." */

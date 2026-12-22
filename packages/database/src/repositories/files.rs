@@ -13,8 +13,9 @@ use uuid::Uuid;
 
 use crate::repositories::store::{PgStore, failed, text, uint};
 
-const FILE_COLUMNS: &str = "created_at, size_bytes, text_bytes, token_estimate, page_count, blank_pages, id, \
-     user_id, project_id, chat_id, included, name, media_type, read_failure, sha256";
+const FILE_COLUMNS: &str = "created_at, size_bytes, text_bytes, token_estimate, page_count, blank_pages, \
+     unscanned_pages, id, user_id, project_id, chat_id, included, scan_requested, name, \
+     media_type, read_failure, sha256";
 
 #[derive(sqlx::FromRow)]
 struct FileRow {
@@ -24,11 +25,13 @@ struct FileRow {
     token_estimate: i32,
     page_count: Option<i32>,
     blank_pages: Option<i32>,
+    unscanned_pages: Option<i32>,
     id: Uuid,
     user_id: Uuid,
     project_id: Option<Uuid>,
     chat_id: Option<Uuid>,
     included: bool,
+    scan_requested: bool,
     name: String,
     media_type: String,
     read_failure: Option<String>,
@@ -59,6 +62,8 @@ impl TryFrom<FileRow> for StoredFile {
                 text_bytes: u64::try_from(bytes)
                     .map_err(|_| corrupt("database.files.text-bytes.invalid"))?,
                 blank_pages: uint(row.blank_pages).unwrap_or_default(),
+                unscanned_pages: uint(row.unscanned_pages).unwrap_or_default(),
+                scan_requested: row.scan_requested,
             }),
             (None, Some(failure)) => Some(Reading::Failed(text(
                 &failure,
@@ -143,20 +148,21 @@ pub(crate) async fn copy_documents(
 /// Each takes the user, the sources, and the copies. The files are locked by the first.
 const COPIED_DOCUMENT: [&str; 4] = [
     "UPDATE files f SET text_bytes = s.text_bytes, blank_pages = s.blank_pages, \
+     unscanned_pages = s.unscanned_pages, scan_requested = s.scan_requested, \
      page_count = s.page_count, token_estimate = s.token_estimate, read_failure = s.read_failure \
      FROM UNNEST($2::uuid[], $3::uuid[]) AS pairs (source, copy), files s \
      WHERE f.id = pairs.copy AND s.id = pairs.source AND f.user_id = $1 AND s.user_id = $1 \
      AND num_nonnulls(s.text_bytes, s.read_failure) = 1",
-    "INSERT INTO document_pages (file_id, page, content) \
-     SELECT f.id, p.page, p.content FROM UNNEST($2::uuid[], $3::uuid[]) AS pairs (source, copy) \
+    "INSERT INTO document_pages (file_id, page, scanned, content) \
+     SELECT f.id, p.page, p.scanned, p.content FROM UNNEST($2::uuid[], $3::uuid[]) AS pairs (source, copy) \
      JOIN document_pages p ON p.file_id = pairs.source \
      JOIN files f ON f.id = pairs.copy AND f.user_id = $1",
     "INSERT INTO file_indexes (file_id, created_at) \
      SELECT f.id, i.created_at FROM UNNEST($2::uuid[], $3::uuid[]) AS pairs (source, copy) \
      JOIN file_indexes i ON i.file_id = pairs.source \
      JOIN files f ON f.id = pairs.copy AND f.user_id = $1",
-    "INSERT INTO file_chunks (file_id, part, page, heading, content) \
-     SELECT f.id, c.part, c.page, c.heading, c.content \
+    "INSERT INTO file_chunks (file_id, part, page, scanned, heading, content) \
+     SELECT f.id, c.part, c.page, c.scanned, c.heading, c.content \
      FROM UNNEST($2::uuid[], $3::uuid[]) AS pairs (source, copy) \
      JOIN file_chunks c ON c.file_id = pairs.source \
      JOIN files f ON f.id = pairs.copy AND f.user_id = $1",
@@ -318,9 +324,9 @@ impl FileRepository for PgStore {
     }
 
     async fn pages(&self, user: UserId, id: FileId) -> DomainResult<Vec<DocumentPage>> {
-        let rows: Vec<(i32, String)> = sqlx::query_as(
-            "SELECT p.page, p.content FROM document_pages p JOIN files f ON f.id = p.file_id \
-             WHERE p.file_id = $1 AND f.user_id = $2 ORDER BY p.page",
+        let rows: Vec<(i32, bool, String)> = sqlx::query_as(
+            "SELECT p.page, p.scanned, p.content FROM document_pages p JOIN files f ON f.id = p.file_id \
+             WHERE p.file_id = $1 AND f.user_id = $2 AND p.content <> '' ORDER BY p.page",
         )
         .bind(id.uuid())
         .bind(user.uuid())
@@ -329,9 +335,10 @@ impl FileRepository for PgStore {
         .map_err(failed("database.document-pages.list.failed"))?;
         Ok(rows
             .into_iter()
-            .map(|(page, text)| DocumentPage {
+            .map(|(page, scanned, text)| DocumentPage {
                 page: u32::try_from(page).unwrap_or_default(),
                 text,
+                scanned,
             })
             .collect())
     }

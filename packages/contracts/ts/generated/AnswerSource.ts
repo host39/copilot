@@ -24,4 +24,8 @@ page: number | null,
 /**
  * The heading of a Word file it stands under.
  */
-heading: string | null, };
+heading: string | null, 
+/**
+ * A model read it from a picture of a scanned page, so it can be wrong.
+ */
+scanned: boolean, };

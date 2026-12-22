@@ -304,6 +304,8 @@ mod tests {
         #[cfg(feature = "rag")]
         ("POST", "/api/files/{id}/reading"),
         #[cfg(feature = "rag")]
+        ("POST", "/api/files/{id}/scan"),
+        #[cfg(feature = "rag")]
         ("GET", "/api/embedding"),
         #[cfg(feature = "rag")]
         ("POST", "/api/embedding/confirm"),

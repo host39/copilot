@@ -147,6 +147,8 @@ pub struct AnswerSource {
     pub page: Option<u32>,
     /// The heading of a Word file it stands under.
     pub heading: Option<String>,
+    /// A model read it from a picture of a scanned page, so it can be wrong.
+    pub scanned: bool,
 }
 
 /// A LiteLLM proxy's routing headers of one answer: a fixed allow-list, never other headers.

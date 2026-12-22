@@ -11,6 +11,8 @@ license.workspace = true
 async-trait = { workspace = true }
 bytes = { workspace = true }
 copilot-core = { workspace = true, features = ["rag"] }
+# Without its fonts: a page that is drawn has no text of its own.
+hayro = { workspace = true }
 # `resource`: the limits of the reading process.
 nix = { workspace = true, features = ["resource"] }
 pdf-extract = { workspace = true }

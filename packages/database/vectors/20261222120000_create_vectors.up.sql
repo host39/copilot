@@ -9,9 +9,9 @@ CREATE TABLE vectors.models (
   id           uuid        PRIMARY KEY
 );
 
--- Files whose pieces all have their vector.
+-- Files whose pieces all have their vector. More pieces make a new index, which ends this.
 CREATE TABLE vectors.files (
-  file_id  uuid PRIMARY KEY REFERENCES public.files (id) ON DELETE CASCADE,
+  file_id  uuid PRIMARY KEY REFERENCES public.file_indexes (file_id) ON DELETE CASCADE,
   model_id uuid NOT NULL REFERENCES vectors.models (id) ON DELETE CASCADE
 );
 

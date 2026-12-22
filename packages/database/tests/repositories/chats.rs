@@ -534,6 +534,7 @@ async fn messages_keep_every_part_and_move_the_chat(pool: DbPool) {
                 part: 14,
                 page: Some(3),
                 heading: None,
+                scanned: true,
             }],
         }),
         updated_at: at(12),
