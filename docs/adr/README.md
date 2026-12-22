@@ -22,3 +22,4 @@ To add a new ADR:
 - [010 - Specialists Are Projects](./010-specialists-are-projects.md)
 - [011 - Tool Servers on the User's Computer](./011-tools-on-your-computer.md)
 - [012 - Optional RAG Over Documents](./012-optional-rag.md)
+- [013 - Encrypted Accounts](./013-encrypted-accounts.md)
