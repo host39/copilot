@@ -17,6 +17,7 @@ license = "PolyForm-Noncommercial-1.0.0"
 copilot-contracts = { path = "packages/contracts" }
 copilot-core = { path = "packages/core", default-features = false }
 copilot-database = { path = "packages/database", default-features = false }
+copilot-device = { path = "packages/device" }
 copilot-documents = { path = "packages/documents" }
 copilot-logger = { path = "packages/logger" }
 copilot-mcp = { path = "packages/mcp" }
@@ -74,12 +75,16 @@ process-wrap = { version = "10.0.2", default-features = false, features = ["toki
 # that runs stdio programs hides its environment and memory from them) and for reaping a stdio
 # server's process group. `process` adds those calls, no crate.
 nix = { version = "0.31.4", default-features = false, features = ["process"] }
+# The database of an encrypted account on its device. 0.43 is the newest that fits sqlx 0.9.1, which
+# names the same native library even where only Postgres is built.
+rusqlite = { version = "0.43.0", default-features = false, features = ["bundled-sqlcipher-vendored-openssl", "cache", "column_decltype"] }
 rustls = { version = "0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 sha2 = "0.11.3"
 sqlx = { version = "0.9.1", default-features = false }
 sse-stream = { version = "0.3.0", default-features = false }
+tempfile = "3.27.0"
 thiserror = "2.0.21"
 tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "net", "signal", "time"] }
 tokio-util = { version = "0.7.20", default-features = false }

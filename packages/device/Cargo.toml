@@ -1,0 +1,30 @@
+[package]
+name = "copilot-device"
+description = "What the Linux and Android apps do for an encrypted account: its database on the device and the exchange of sealed records with the server."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+async-trait = { workspace = true }
+bytes = { workspace = true }
+chrono = { workspace = true }
+copilot-core = { workspace = true, features = ["memory", "plugins", "retrieval", "specialists"] }
+copilot-records = { workspace = true, features = ["memory", "plugins", "specialists"] }
+rusqlite = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["rt", "sync"] }
+uuid = { workspace = true }
+
+[dev-dependencies]
+copilot-core = { workspace = true, features = ["testing"] }
+tempfile = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+
+[lints]
+workspace = true

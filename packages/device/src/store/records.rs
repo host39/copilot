@@ -1,0 +1,61 @@
+//! What is synchronized. `records` has a row for each thing, which triggers keep: a change of any
+//! of its rows counts, whoever made it, also a deletion that went along with another.
+
+use copilot_core::{RecordKind, RecordPart};
+
+pub(super) const ALL: [RecordKind; 12] = [
+    RecordKind::Settings,
+    RecordKind::Connection,
+    RecordKind::ToolServer,
+    RecordKind::PluginSource,
+    RecordKind::Plugin,
+    RecordKind::Project,
+    RecordKind::Schedule,
+    RecordKind::Chat,
+    RecordKind::Memory,
+    RecordKind::Message,
+    RecordKind::TurnContext,
+    RecordKind::File,
+];
+
+const CONNECTION: &[RecordPart] = &[RecordPart {
+    table: "connections",
+    id: "id",
+    columns: &["created_at", "updated_at", "definition"],
+    references: &[],
+}];
+
+pub(super) fn parts(kind: RecordKind) -> &'static [RecordPart] {
+    if kind == RecordKind::Connection {
+        CONNECTION
+    } else {
+        kind.parts()
+    }
+}
+
+/// The statements that make the triggers, from the layout of the records.
+pub(super) fn triggers() -> String {
+    let mut sql = String::new();
+    for kind in ALL {
+        for part in parts(kind) {
+            let (table, id) = (part.table, part.id);
+            let columns = part.columns.join(", ");
+            for (event, name, row) in [
+                ("INSERT".to_owned(), "insert", "new"),
+                (format!("UPDATE OF {columns}"), "update", "new"),
+                ("DELETE".to_owned(), "delete", "old"),
+            ] {
+                sql.push_str(&format!(
+                    "CREATE TRIGGER {table}_record_{name} AFTER {event} ON {table} \
+                     WHEN NOT EXISTS (SELECT 1 FROM quiet) BEGIN \
+                     INSERT INTO records (changed_at, kind, id) \
+                     VALUES (strftime('%Y-%m-%dT%H:%M:%f000Z', 'now'), {number}, {row}.{id}) \
+                     ON CONFLICT (kind, id) DO UPDATE SET changed_at = excluded.changed_at, \
+                     rev = rev + 1, dirty = 1; END;\n",
+                    number = kind.number(),
+                ));
+            }
+        }
+    }
+    sql
+}
