@@ -1,3 +1,5 @@
+mod sync;
+
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -86,6 +88,30 @@ async fn file(store: &Store, user: UserId, owner: FileOwner, bytes: &'static [u8
     let bytes = Bytes::from_static(bytes);
     assert!(store.create(&file, bytes, 1_000).await.unwrap());
     file
+}
+
+fn plugin(user: UserId) -> Plugin {
+    Plugin {
+        id: PluginId::generate(),
+        user_id: user,
+        repository: Repository {
+            url: "https://github.com/acme/tools".to_owned(),
+            revision: None,
+        },
+        listed: Listed {
+            key: "notes".to_owned(),
+            kind: PluginKind::Skill,
+            name: "Notes".to_owned(),
+            description: "Takes notes".to_owned(),
+            version: None,
+            location: "notes.md".to_owned(),
+        },
+        content: "Take notes.".to_owned(),
+        tool_server_id: None,
+        enabled: true,
+        created_at: at(1),
+        updated_at: at(1),
+    }
 }
 
 fn text(value: &str) -> Vec<Part> {
@@ -690,27 +716,7 @@ async fn memories_have_levels_and_plugins_choices() {
         .collect();
     assert_eq!(active, [(own.id(), false), (local.id(), true)]);
 
-    let plugin = Plugin {
-        id: PluginId::generate(),
-        user_id: user,
-        repository: Repository {
-            url: "https://github.com/acme/tools".to_owned(),
-            revision: None,
-        },
-        listed: Listed {
-            key: "notes".to_owned(),
-            kind: PluginKind::Skill,
-            name: "Notes".to_owned(),
-            description: "Takes notes".to_owned(),
-            version: None,
-            location: "notes.md".to_owned(),
-        },
-        content: "Take notes.".to_owned(),
-        tool_server_id: None,
-        enabled: true,
-        created_at: at(1),
-        updated_at: at(1),
-    };
+    let plugin = plugin(user);
     store.save_plugin(&plugin).await.unwrap();
     for choice in [Some(false), Some(true), None] {
         let chosen = store.choose(user, project.id(), plugin.id, choice);

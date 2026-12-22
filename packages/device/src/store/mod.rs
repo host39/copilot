@@ -19,6 +19,7 @@ mod retrieval;
 mod schedules;
 mod settings;
 mod specialists;
+mod sync;
 #[cfg(test)]
 mod tests;
 mod tools;
@@ -34,6 +35,7 @@ use tokio::sync::{Mutex, Notify, Semaphore};
 use crate::store::db::Db;
 pub use crate::store::error::{StoreError, StoreResult};
 pub use crate::store::files::FileSource;
+pub use crate::store::sync::{Content, Incoming, Outgoing, Standing, Tables, Task};
 
 const SCHEMA: &str = include_str!("schema.sql");
 /// Goes up with every change of the schema. A database of another version is made again from the

@@ -1,0 +1,447 @@
+//! Two devices and a server that knows only versions, without the encryption between them.
+
+use std::collections::BTreeMap;
+
+use super::*;
+use crate::store::{Content, Incoming, Outgoing, Task};
+
+const KID: &str = "key-1";
+
+#[derive(Default)]
+struct Server {
+    version: i64,
+    records: BTreeMap<(i16, Uuid), (i64, String, Content)>,
+}
+
+impl Server {
+    fn write(&mut self, kid: &str, records: &[Outgoing]) -> Vec<Option<i64>> {
+        let mut versions = Vec::new();
+        for record in records {
+            let id = (record.kind.number(), record.id);
+            let here = self.records.get(&id).map_or(0, |(version, ..)| *version);
+            versions.push((here == record.base).then(|| {
+                self.version += 1;
+                let sealed = (self.version, kid.to_owned(), record.content.clone());
+                self.records.insert(id, sealed);
+                self.version
+            }));
+        }
+        versions
+    }
+
+    fn after(&self, version: i64) -> Vec<Incoming> {
+        let mut records: Vec<Incoming> = self
+            .records
+            .iter()
+            .filter(|(_, (at, ..))| *at > version)
+            .map(|((kind, id), (at, kid, content))| Incoming {
+                version: *at,
+                kind: records::kind(i64::from(*kind)).unwrap(),
+                id: *id,
+                kid: kid.clone(),
+                content: content.clone(),
+            })
+            .collect();
+        records.sort_by_key(|record| record.version);
+        records
+    }
+}
+
+async fn pull(store: &Store, server: &Server) {
+    loop {
+        let from = store.standing(KID).await.unwrap().version;
+        let page: Vec<_> = server.after(from).into_iter().take(3).collect();
+        let last = page.is_empty().then_some(server.version);
+        store.receive(page, last).await.unwrap();
+        if last.is_some() {
+            break;
+        }
+    }
+}
+
+/// Sends everything, or only `batches` requests.
+async fn push(store: &Store, server: &mut Server, kid: &str, batches: usize) {
+    for _ in 0..batches {
+        let records = store.pending(kid).await.unwrap();
+        if records.is_empty() {
+            break;
+        }
+        let versions = server.write(kid, &records);
+        let sent = records
+            .iter()
+            .map(|item| (item.kind, item.id, item.content.rev))
+            .collect();
+        let refused = versions.iter().any(Option::is_none);
+        store.sent(kid, sent, versions).await.unwrap();
+        if refused {
+            break;
+        }
+    }
+}
+
+async fn sync(store: &Store, server: &mut Server) {
+    for _ in 0..5 {
+        pull(store, server).await;
+        push(store, server, KID, 100).await;
+        if store.standing(KID).await.unwrap().waiting == 0 {
+            pull(store, server).await;
+        }
+    }
+}
+
+/// Everything that is synchronized, by record.
+async fn everything(store: &Store) -> BTreeMap<(i16, Uuid), String> {
+    let mut all = BTreeMap::new();
+    for kind in records::ALL {
+        for record in store.export(kind, None).await.unwrap() {
+            all.insert((kind.number(), record.id), record.rows.to_string());
+        }
+    }
+    all
+}
+
+fn pair() -> ([TempDir; 2], Store, Store, Server, UserId) {
+    let (one, first, user) = store();
+    let two = tempfile::tempdir().unwrap();
+    let second = open(&two, user).unwrap();
+    ([one, two], first, second, Server::default(), user)
+}
+
+async fn title(store: &Store, user: UserId, chat: ChatId, title: &str) {
+    let stored = ChatRepository::get(store, user, chat).await.unwrap();
+    let changed = stored.unwrap().titled_by(title);
+    ChatRepository::update(store, &changed).await.unwrap();
+}
+
+/// Times are stored to the millisecond by the triggers.
+async fn later() {
+    tokio::time::sleep(std::time::Duration::from_millis(3)).await;
+}
+
+#[tokio::test]
+async fn a_chat_with_everything_arrives_as_it_was() {
+    let (_folders, first, second, mut server, user) = pair();
+    let docs = super::server(&first, user, "docs").await;
+    let project = Project::create(user, "Garden", at(0))
+        .unwrap()
+        .with_tool_servers(vec![docs.id()]);
+    ProjectRepository::insert(&first, &project).await.unwrap();
+    let approved = ApprovedTool {
+        server_id: docs.id(),
+        name: "search".to_owned(),
+    };
+    let chat = Chat::create(user, at(0))
+        .with_tool_overrides(vec![ServerOverride {
+            server_id: docs.id(),
+            enabled: true,
+        }])
+        .approving(approved);
+    ChatRepository::insert(&first, &chat).await.unwrap();
+    let question = Message::user(user, chat.id(), text("Hello, my friend"), at(1));
+    first.append(user, &question).await.unwrap();
+    let running = answer(&chat, MessageStatus::Streaming, text("Half"), 2);
+    first.append(user, &running).await.unwrap();
+    file(&first, user, FileOwner::Chat(chat.id()), b"data").await;
+
+    sync(&first, &mut server).await;
+    let messages = server.records.keys().filter(|(kind, _)| *kind == 10);
+    assert_eq!(messages.count(), 1, "the unfinished answer stays here");
+    let mut sent = everything(&first).await;
+    sent.remove(&(10, running.id().uuid()));
+    sync(&second, &mut server).await;
+    assert_eq!(everything(&second).await, sent);
+    let hits = second.search(user, "friend", 5).await.unwrap();
+    assert_eq!(hits.len(), 1, "it can be found");
+    let standing = second.standing(KID).await.unwrap();
+    assert_eq!((standing.waiting, standing.complete), (0, true));
+    let version = server.version;
+    sync(&second, &mut server).await;
+    assert_eq!(server.version, version, "nothing is sent back");
+}
+
+#[tokio::test]
+async fn the_later_change_wins_and_a_deletion_always() {
+    let (_folders, first, second, mut server, user) = pair();
+    let (kept, gone) = (chat(&first, user).await, chat(&first, user).await);
+    sync(&first, &mut server).await;
+    sync(&second, &mut server).await;
+
+    title(&second, user, kept.id(), "Earlier").await;
+    ChatRepository::delete(&first, user, gone.id())
+        .await
+        .unwrap();
+    later().await;
+    title(&first, user, kept.id(), "Later").await;
+    title(&second, user, gone.id(), "Still here").await;
+    let message = Message::user(user, gone.id(), text("Hi"), at(5));
+    second.append(user, &message).await.unwrap();
+    for store in [&first, &second, &first, &second] {
+        sync(store, &mut server).await;
+    }
+    for store in [&first, &second] {
+        let stored = ChatRepository::get(store, user, kept.id()).await.unwrap();
+        assert_eq!(stored.unwrap().title(), "Later");
+        let stored = ChatRepository::get(store, user, gone.id()).await.unwrap();
+        assert_eq!(stored, None);
+    }
+    assert_eq!(everything(&first).await, everything(&second).await);
+}
+
+#[tokio::test]
+async fn a_chat_moved_into_a_deleted_project_goes_and_one_moved_out_stays() {
+    let (_folders, first, second, mut server, user) = pair();
+    let project = Project::create(user, "Garden", at(0)).unwrap();
+    ProjectRepository::insert(&first, &project).await.unwrap();
+    let inside = Chat::create(user, at(0)).with_project(Some(project.id()));
+    let outside = Chat::create(user, at(0));
+    for chat in [&inside, &outside] {
+        ChatRepository::insert(&first, chat).await.unwrap();
+        let message = Message::user(user, chat.id(), text("Hi"), at(1));
+        first.append(user, &message).await.unwrap();
+    }
+    sync(&first, &mut server).await;
+    sync(&second, &mut server).await;
+
+    let moved = outside.clone().with_project(Some(project.id()));
+    ChatRepository::update(&second, &moved).await.unwrap();
+    let moved = inside.clone().with_project(None);
+    ChatRepository::update(&first, &moved).await.unwrap();
+    ProjectRepository::delete(&first, user, project.id())
+        .await
+        .unwrap();
+    for store in [&second, &first, &second, &first] {
+        sync(store, &mut server).await;
+    }
+    for store in [&first, &second] {
+        let gone = ChatRepository::get(store, user, outside.id())
+            .await
+            .unwrap();
+        assert_eq!(gone, None);
+        let history = store.history(user, inside.id()).await.unwrap();
+        assert_eq!(history.len(), 1, "it kept its message");
+    }
+    assert_eq!(everything(&first).await, everything(&second).await);
+}
+
+#[tokio::test]
+async fn half_of_a_push_waits_for_the_rest() {
+    let (_folders, first, second, mut server, user) = pair();
+    let chat = chat(&first, user).await;
+    let message = Message::user(user, chat.id(), text("Hi"), at(1));
+    first.append(user, &message).await.unwrap();
+    // The message gets to the server without its chat.
+    let records = first.pending(KID).await.unwrap();
+    server.write(KID, &records[1..]);
+    pull(&second, &server).await;
+    assert!(everything(&second).await.is_empty());
+    sync(&first, &mut server).await;
+    pull(&second, &server).await;
+    assert_eq!(everything(&second).await, everything(&first).await);
+}
+
+#[tokio::test]
+async fn the_same_server_and_plugin_on_two_devices_become_one_of_each_kind() {
+    let (_folders, first, second, mut server, user) = pair();
+    for store in [&first, &second] {
+        super::server(store, user, "docs").await;
+        store.save_plugin(&plugin(user)).await.unwrap();
+    }
+    for store in [&first, &second, &first, &second] {
+        sync(store, &mut server).await;
+    }
+    let servers = ToolServerRepository::list(&second, user).await.unwrap();
+    let mut slugs: Vec<_> = servers.iter().map(|item| item.slug().as_str()).collect();
+    slugs.sort_unstable();
+    assert_eq!(slugs, ["docs", "docs2"]);
+    assert_eq!(second.plugins(user, None).await.unwrap().len(), 1);
+    assert_eq!(everything(&first).await, everything(&second).await);
+}
+
+#[tokio::test]
+async fn an_old_copy_from_the_server_does_not_replace_a_newer_one() {
+    let (_folders, first, second, mut server, user) = pair();
+    let chat = chat(&first, user).await;
+    sync(&first, &mut server).await;
+    let old = server.records.clone();
+    title(&first, user, chat.id(), "New").await;
+    sync(&first, &mut server).await;
+    sync(&second, &mut server).await;
+    for (id, (_, kid, content)) in old {
+        server.version += 1;
+        server.records.insert(id, (server.version, kid, content));
+    }
+    sync(&second, &mut server).await;
+    let stored = ChatRepository::get(&second, user, chat.id()).await.unwrap();
+    assert_eq!(stored.unwrap().title(), "New");
+    sync(&first, &mut server).await;
+    let stored = ChatRepository::get(&first, user, chat.id()).await.unwrap();
+    assert_eq!(stored.unwrap().title(), "New");
+}
+
+#[tokio::test]
+async fn another_key_sends_everything_again() {
+    let (_folders, first, second, mut server, user) = pair();
+    let chat = chat(&first, user).await;
+    sync(&first, &mut server).await;
+    assert_eq!(first.standing("key-2").await.unwrap().waiting, 1);
+    push(&first, &mut server, "key-2", 1).await;
+    assert_eq!(first.standing("key-2").await.unwrap().waiting, 0);
+    let kids: Vec<_> = server.records.values().map(|record| &record.1).collect();
+    assert_eq!(kids, ["key-2"]);
+    pull(&second, &server).await;
+    let stored = ChatRepository::get(&second, user, chat.id()).await.unwrap();
+    assert_eq!(stored, Some(chat));
+}
+
+#[tokio::test]
+async fn plaintext_of_the_server_is_imported_to_be_sealed() {
+    let (_folders, first, second, mut server, user) = pair();
+    let project = Project::create(user, "Garden", at(0)).unwrap();
+    ProjectRepository::insert(&first, &project).await.unwrap();
+    let chat = Chat::create(user, at(0)).with_project(Some(project.id()));
+    ChatRepository::insert(&first, &chat).await.unwrap();
+    let picture = file(&first, user, FileOwner::Chat(chat.id()), b"data").await;
+
+    super::chat(&second, user).await;
+    second.clear(4).await.unwrap();
+    assert_eq!(second.task().await.unwrap(), Some(Task::Start));
+    // The chat comes before the project it is in.
+    for kind in records::ALL.into_iter().rev() {
+        let page = first.export(kind, None).await.unwrap();
+        second.import(page).await.unwrap();
+    }
+    second.finish_import().await.unwrap();
+    second
+        .keep_file(picture.id().uuid(), b"data".to_vec())
+        .await
+        .unwrap();
+    assert_eq!(second.task().await.unwrap(), Some(Task::TurnOn));
+    assert_eq!(everything(&second).await, everything(&first).await);
+    let unsent = second.unsent(picture.id().uuid()).await.unwrap();
+    assert_eq!(unsent.as_deref(), Some(&b"data"[..]));
+    second.file_sent(picture.id().uuid()).await.unwrap();
+    assert_eq!(second.unsent(picture.id().uuid()).await.unwrap(), None);
+    let standing = second.standing(KID).await.unwrap();
+    assert_eq!(
+        (standing.version, standing.waiting, standing.complete),
+        (4, 3, true)
+    );
+    server.version = 4;
+    push(&second, &mut server, KID, 10).await;
+    assert_eq!(server.records.len(), 3);
+}
+
+/// Numbers that look random and are the same in every run.
+struct Dice(u64);
+
+impl Dice {
+    fn roll(&mut self, sides: usize) -> usize {
+        self.0 = self
+            .0
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        usize::try_from(self.0 >> 33).unwrap() % sides
+    }
+
+    fn pick<T: Copy>(&mut self, items: &[T]) -> Option<T> {
+        (!items.is_empty()).then(|| items[self.roll(items.len())])
+    }
+}
+
+async fn ids(store: &Store, kind: RecordKind) -> Vec<Uuid> {
+    let records = store.export(kind, None).await.unwrap();
+    records.into_iter().map(|record| record.id).collect()
+}
+
+/// Does something that a person could do.
+async fn act(store: &Store, user: UserId, dice: &mut Dice, step: usize) {
+    let chat = dice
+        .pick(&ids(store, RecordKind::Chat).await)
+        .map(ChatId::new);
+    let project = dice
+        .pick(&ids(store, RecordKind::Project).await)
+        .map(copilot_core::ProjectId::new);
+    match (dice.roll(9), chat, project) {
+        (0, ..) => {
+            let project = Project::create(user, &format!("Project {step}"), at(0)).unwrap();
+            ProjectRepository::insert(store, &project).await.unwrap();
+        }
+        (1 | 2, _, project) => {
+            let chat = Chat::create(user, at(0)).with_project(project);
+            ChatRepository::insert(store, &chat).await.unwrap();
+        }
+        (3 | 4, Some(chat), _) => {
+            let message = Message::user(user, chat, text(&format!("Text {step}")), at(1));
+            store.append(user, &message).await.unwrap();
+        }
+        (5, Some(chat), project) => {
+            let stored = ChatRepository::get(store, user, chat).await.unwrap();
+            let moved = stored.unwrap().with_project(project);
+            ChatRepository::update(store, &moved).await.unwrap();
+        }
+        (6, Some(chat), _) => {
+            let source = ChatRepository::get(store, user, chat).await.unwrap();
+            let fork = ChatFork {
+                chat: source.unwrap().forked(at(1)),
+                messages: Vec::new(),
+                context: None,
+                files: Vec::new(),
+            };
+            store.insert_fork(&fork, 1_000).await.unwrap();
+        }
+        (7, Some(chat), _) => {
+            ChatRepository::delete(store, user, chat).await.unwrap();
+        }
+        (8, _, Some(project)) if dice.roll(2) == 0 => {
+            ProjectRepository::delete(store, user, project)
+                .await
+                .unwrap();
+        }
+        _ => {}
+    }
+}
+
+#[tokio::test]
+async fn devices_that_do_anything_in_any_order_end_up_the_same() {
+    for seed in 0..6 {
+        let (_folders, first, second, mut server, user) = pair();
+        let mut dice = Dice(seed);
+        for step in 0..60 {
+            let store = if dice.roll(2) == 0 { &first } else { &second };
+            act(store, user, &mut dice, step).await;
+            match dice.roll(6) {
+                0 => sync(store, &mut server).await,
+                1 => pull(store, &server).await,
+                // Interrupted, or the answer got lost.
+                2 => {
+                    pull(store, &server).await;
+                    let records = store.pending(KID).await.unwrap();
+                    let some = dice.roll(records.len() + 1);
+                    server.write(KID, &records[..some]);
+                }
+                _ => {}
+            }
+        }
+        for store in [&first, &second, &first, &second] {
+            sync(store, &mut server).await;
+        }
+        let version = server.version;
+        let (one, two) = (everything(&first).await, everything(&second).await);
+        assert_eq!(one, two, "seed {seed}");
+        assert_eq!(server.version, version);
+        let live = server
+            .records
+            .values()
+            .filter(|item| item.2.tables.is_some());
+        assert_eq!(live.count(), one.len(), "seed {seed}");
+        for store in [&first, &second] {
+            let staged = store
+                .read("test", |db| {
+                    db.value::<i64>("SELECT count(*) FROM incoming", [])
+                })
+                .await
+                .unwrap();
+            assert_eq!(staged, Some(0), "seed {seed}");
+        }
+    }
+}
