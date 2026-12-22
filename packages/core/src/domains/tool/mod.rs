@@ -1,5 +1,6 @@
-//! `tool`: MCP servers, remote, stdio, or on the user's computer (slugs, aliases, tool modes, cached tool lists,
-//! changed-tool detection, OAuth sign-in, and the stdio rules) and the server tools a turn gets.
+//! `tool`: MCP servers, remote, stdio, or on the user's computer (slugs, aliases, tool modes,
+//! cached tool lists, changed-tool detection, OAuth sign-in, and the stdio rules) and the server
+//! tools a turn gets.
 
 mod auth;
 mod device;

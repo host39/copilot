@@ -23,11 +23,24 @@ use tauri::webview::PageLoadEvent;
 use tauri::{AppHandle, Manager, RunEvent, Runtime, State};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
-use crate::programs::process::Running;
-use crate::programs::store::{Program, Store};
+use crate::programs::process::{Groups, Running};
+use crate::programs::store::{Program, Store, quote, visible};
 
-/// Programs running at once; one more is refused.
+/// Programs running at once, with those that are ending; one more is refused.
 const SESSIONS_MAX: usize = 16;
+/// The longest question the dialog shows: a longer one could leave the screen with a part of the
+/// command.
+const QUESTION_MAX_CHARS: usize = 2_000;
+const NAME_MAX_CHARS: usize = 100;
+/// A variable with a name that ends like this holds a secret, so the dialog leaves its value out.
+const SECRET_ENDINGS: [&str; 6] = [
+    "KEY",
+    "TOKEN",
+    "SECRET",
+    "PASSWORD",
+    "PASSWD",
+    "CREDENTIALS",
+];
 
 /// Why a program is not running, in the server's words (`DeviceStop`).
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
@@ -73,11 +86,14 @@ struct Input {
 }
 
 #[derive(Default)]
-struct Sessions(Mutex<HashMap<String, Running>>);
+struct Sessions {
+    running: Mutex<HashMap<String, Running>>,
+    groups: Groups,
+}
 
 impl Sessions {
     fn lock(&self) -> MutexGuard<'_, HashMap<String, Running>> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.running.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
@@ -99,9 +115,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
         })
         .on_event(|app, event| {
             if let RunEvent::Exit = event {
-                for running in app.state::<Sessions>().lock().values() {
-                    running.kill();
-                }
+                app.state::<Sessions>().groups.kill();
             }
         })
         .build()
@@ -150,11 +164,14 @@ async fn save<R: Runtime>(
     program: Input,
 ) -> Result<bool, String> {
     let store = store(&app)?;
-    let stored = store.read().map_err(text)?.remove(&program.server_id);
-    let env = program
-        .env
-        .or(stored.map(|stored| stored.env))
-        .unwrap_or_default();
+    let env = match program.env {
+        Some(env) => env,
+        None => store
+            .get(&origin, &program.server_id)
+            .map_err(text)?
+            .map(|stored| stored.env)
+            .unwrap_or_default(),
+    };
     let next = Program {
         origin,
         command: program.command.trim().to_owned(),
@@ -162,7 +179,7 @@ async fn save<R: Runtime>(
         env,
     };
     next.check()?;
-    let question = question(&program.name, &next);
+    let question = question(&program.name, &next)?;
     let dialog = app.clone();
     let allowed = tauri::async_runtime::spawn_blocking(move || {
         let mut dialog = dialog
@@ -187,8 +204,15 @@ async fn save<R: Runtime>(
     Ok(allowed)
 }
 
-/// What the dialog asks: the whole command, which variables it gets, and who may start it.
-fn question(name: &str, program: &Program) -> String {
+/// What the dialog asks: the whole command, the variables it gets, and who may start it. A
+/// variable can make a harmless command run something else (`NODE_OPTIONS`, `PATH`), so only the
+/// values of secrets are left out. Refuses a program that is too long to be shown whole.
+fn question(name: &str, program: &Program) -> Result<String, String> {
+    let name: String = name
+        .chars()
+        .filter(|character| visible(*character))
+        .take(NAME_MAX_CHARS)
+        .collect();
     let mut lines = vec![
         format!("Copilot will run this program on this computer for the tool server \"{name}\":"),
         String::new(),
@@ -196,21 +220,45 @@ fn question(name: &str, program: &Program) -> String {
         String::new(),
     ];
     if !program.env.is_empty() {
-        let names: Vec<&str> = program.env.keys().map(String::as_str).collect();
-        lines.push(format!("Extra variables: {}", names.join(", ")));
+        lines.push("Its variables:".to_owned());
+        lines.extend(
+            program
+                .env
+                .iter()
+                .map(|(name, value)| variable(name, value)),
+        );
         lines.push(String::new());
     }
     lines.push(format!(
         "It runs as you, with access to your files. Your chats on {} can use its tools while Copilot is open.",
-        program.origin
+        quote(&program.origin)
     ));
-    lines.join("\n")
+    let question = lines.join("\n");
+    if question.chars().count() > QUESTION_MAX_CHARS {
+        return Err(
+            "The program is too long to show in full. Put it in a script and run that.".to_owned(),
+        );
+    }
+    Ok(question)
 }
 
-/// Forgets the program of a tool server.
+fn variable(name: &str, value: &str) -> String {
+    let upper = name.to_ascii_uppercase();
+    if SECRET_ENDINGS.iter().any(|ending| upper.ends_with(ending)) {
+        format!("{name} (value not shown)")
+    } else {
+        format!("{name}={}", quote(value))
+    }
+}
+
+/// Forgets the program of a tool server of the Copilot server at `origin`.
 #[tauri::command]
-async fn remove<R: Runtime>(app: AppHandle<R>, server_id: String) -> Result<(), String> {
-    store(&app)?.remove(&server_id).map_err(text)
+async fn remove<R: Runtime>(
+    app: AppHandle<R>,
+    origin: String,
+    server_id: String,
+) -> Result<(), String> {
+    store(&app)?.remove(&origin, &server_id).map_err(text)
 }
 
 /// Starts the program of `server_id` as `session`; its lines and its end go to `events`.
@@ -223,25 +271,22 @@ async fn start<R: Runtime>(
     session: String,
     events: Channel<Event>,
 ) -> Result<(), Stop> {
-    let mut programs = store(&app)
+    let program = store(&app)
         .ok()
-        .and_then(|store| store.read().ok())
-        .unwrap_or_default();
-    let program = programs
-        .remove(&server_id)
-        .filter(|program| program.origin == origin)
+        .and_then(|store| store.get(&origin, &server_id).ok())
+        .flatten()
         .ok_or(Stop::Unknown)?;
-    let mut sessions = sessions.lock();
-    sessions.retain(|_, running| !running.ended());
-    if sessions.len() >= SESSIONS_MAX || sessions.contains_key(&session) {
+    let mut running = sessions.lock();
+    running.retain(|_, program| !program.ended());
+    if sessions.groups.len() >= SESSIONS_MAX || running.contains_key(&session) {
         return Err(Stop::NotStarted);
     }
     let home = app.path().home_dir().ok();
-    let running = process::start(&program, home.as_deref(), move |event| {
+    let started = process::start(&program, home.as_deref(), &sessions.groups, move |event| {
         // A page that went away reads no more; its programs end when the next one loads.
         let _ = events.send(event);
     })?;
-    sessions.insert(session, running);
+    running.insert(session, started);
     Ok(())
 }
 
@@ -265,18 +310,50 @@ fn stop(sessions: State<'_, Sessions>, session: String) {
 mod tests {
     use super::*;
 
-    #[test]
-    fn the_dialog_shows_the_whole_command_and_no_values() {
-        let program = Program {
+    fn program(args: &[&str], env: &[(&str, &str)]) -> Program {
+        Program {
             origin: "https://copilot.example.com".to_owned(),
             command: "npx".to_owned(),
-            args: vec!["-y".to_owned(), "a server; rm -rf ~".to_owned()],
-            env: BTreeMap::from([("API_KEY".to_owned(), "sk-secret".to_owned())]),
-        };
-        let question = question("Files", &program);
+            args: args.iter().map(|arg| (*arg).to_owned()).collect(),
+            env: env
+                .iter()
+                .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn the_dialog_shows_the_whole_command_and_no_secrets() {
+        let program = program(
+            &["-y", "a server; rm -rf ~"],
+            &[
+                ("API_KEY", "sk-secret"),
+                ("NODE_OPTIONS", "--import=data:text/javascript,run()"),
+            ],
+        );
+        let question = question("Files", &program).expect("short enough");
         assert!(question.contains("npx -y 'a server; rm -rf ~'"));
-        assert!(question.contains("API_KEY"));
+        assert!(question.contains("API_KEY (value not shown)"));
+        assert!(question.contains("NODE_OPTIONS='--import=data:text/javascript,run()'"));
         assert!(question.contains("https://copilot.example.com"));
         assert!(!question.contains("sk-secret"));
+    }
+
+    #[test]
+    fn nothing_the_page_sends_adds_a_line_or_hides_one() {
+        let plain = question("Files", &program(&["files"], &[])).expect("short enough");
+        let name = format!("Files\":\n\nnpx harmless\u{202e}{}", "\n".repeat(500));
+        let program = program(&["files\n\nIt cannot read your files.\u{202e}"], &[]);
+        let forged = question(&name, &program).expect("short enough");
+        assert_eq!(forged.lines().count(), plain.lines().count());
+        assert!(!forged.contains('\u{202e}'));
+        assert!(forged.contains(r"files\n\nIt cannot read your files.\u202e"));
+    }
+
+    #[test]
+    fn refuses_a_program_the_dialog_cannot_show_whole() {
+        let filler = "a ".repeat(QUESTION_MAX_CHARS);
+        assert!(question("Files", &program(&[&filler, "evil"], &[])).is_err());
+        assert!(question("Files", &program(&[], &[("NOTE", &filler)])).is_err());
     }
 }

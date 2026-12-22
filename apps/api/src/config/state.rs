@@ -66,6 +66,8 @@ pub struct AppState {
     pub uploads: Arc<Slots>,
     /// File downloads being sent, a few per user and in all.
     pub downloads: Arc<Slots>,
+    /// Replies of the users' computers in memory, a few per user.
+    pub replies: Arc<Slots>,
     /// rsauth's accounts and sessions, for streams that check their session again.
     pub identity: Directory,
     /// Scheduled runs waiting to record how they ended; shutdown waits for them before the pool

@@ -40,9 +40,9 @@ Build the `.deb` on the oldest distribution you want to support: it requires tha
 A user can add a program on this computer that speaks MCP over stdio ([how](../../docs/SELF-HOSTING.md#on-your-own-computer), [why this way](../../docs/adr/011-tools-on-your-computer.md)). The page (`apps/web/src/devices`) keeps the link to the server and passes lines; this crate decides what may run.
 
 - **Saved here only**: `programs.json` in the app's configuration folder (`~/.config/com.host39.copilot`), mode `0600`, each program under its tool server's id with the Copilot server it was added on. Another server never sees or starts it.
-- **Allowed by the user**: `save` shows the whole command in a dialog of the app before it writes anything. The page gets variable names back, never values.
-- **Started without a shell**, in the home folder, with the user's environment and the program's variables. An AppImage's own variables are left out, so the program loads the system's libraries. At most 16 run at once.
-- **Ended with its session**: its stdin closes, then `SIGTERM`, then `SIGKILL`, 2 seconds apart, for its whole process group. A page load ends every program, and quitting the app kills them.
+- **Allowed by the user**: `save` shows the whole command and its variables in a dialog of the app before it writes anything. Characters that do not show or that turn the text around appear as escapes, only a secret's value (by its variable's name) is left out, and a program too long to show whole is refused. The page gets variable names back, never values.
+- **Started without a shell**, in the home folder, with the user's environment and the program's variables. An AppImage's own variables are left out, so the program loads the system's libraries. At most 16 run at once, with those that are ending.
+- **Ended with its session**: its stdin closes, then `SIGTERM`, then `SIGKILL`, 2 seconds apart, for its whole process group. A page load ends every program, and quitting the app kills them, also one that is still ending.
 
 ## Device Test Checklist
 

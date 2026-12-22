@@ -2,10 +2,10 @@
 //! (`ToolService`). Credentials go in and never come out: responses say whether they are stored
 //! and, for OAuth, the sign-in's state; tokens never appear. A stdio server (administrators
 //! only, while `MCP_STDIO_ENABLED` is on) shows its whole program, command and arguments,
-//! untruncated, and only the names of its environment variables. A device server runs on its owner's
-//! computer (`routes::devices`): the response names the computer and whether it is linked now. Deleting a server removes it from
-//! every project and chat (and their "Approve for this chat" rows). A test connects through the
-//! MCP adapter (`copilot-mcp`), lists the tools, stores them with the negotiated revision, and
+//! untruncated, and only the names of its environment variables. A device server runs on its
+//! owner's computer (`routes::devices`): the response names the computer and whether it is linked
+//! now. Deleting a server removes it from every project and chat (and their "Approve for this
+//! chat" rows). A test connects through the MCP adapter (`copilot-mcp`), lists the tools, stores them with the negotiated revision, and
 //! reports what changed; a failure is a `502` with the adapter's code. Signing in starts here
 //! (`/oauth/start` answers the URL to open), comes back to the public `/api/oauth/callback`
 //! (`routes::oauth`), which holds the tokens and shows the browser a code, and finishes here

@@ -6,18 +6,20 @@
 //! its file at a time, and takes a slot of its own set (`DOWNLOADS_PER_USER`,
 //! `DOWNLOADS_AT_ONCE`) until its body is sent. A request past either limit waits for a free
 //! slot without reading its body; dropping the request frees its place in line. The per-user
-//! limit comes first, so one user's waiting requests never hold slots others could use.
+//! limit comes first, so one user's waiting requests never hold slots others could use. The
+//! replies of a user's computer (`routes::devices`) have a limit per user only.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use copilot_core::UserId;
 use copilot_core::shared::constants::{
-    DOWNLOADS_AT_ONCE, DOWNLOADS_PER_USER, UPLOADS_AT_ONCE, UPLOADS_PER_USER,
+    DEVICE_REPLIES_PER_USER, DOWNLOADS_AT_ONCE, DOWNLOADS_PER_USER, UPLOADS_AT_ONCE,
+    UPLOADS_PER_USER,
 };
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
-/// One set of slots of the server (uploads or downloads). Cheap to share (`Arc`).
+/// One set of slots of the server (uploads, downloads, or device replies). Cheap to share (`Arc`).
 #[derive(Debug)]
 pub struct Slots {
     total: Arc<Semaphore>,
@@ -42,6 +44,12 @@ impl Slots {
     /// `DOWNLOADS_PER_USER` per user, `DOWNLOADS_AT_ONCE` in all.
     pub fn downloads() -> Self {
         Self::new(DOWNLOADS_PER_USER, DOWNLOADS_AT_ONCE)
+    }
+
+    /// `DEVICE_REPLIES_PER_USER` per user, and no limit in all: a reply may wait for its session,
+    /// which must never hold up another user's.
+    pub fn replies() -> Self {
+        Self::new(DEVICE_REPLIES_PER_USER, Semaphore::MAX_PERMITS)
     }
 
     pub fn new(per_user: usize, total: usize) -> Self {
@@ -115,6 +123,7 @@ impl Drop for Slot {
 mod tests {
     use std::time::Duration;
 
+    use futures_util::FutureExt;
     use uuid::Uuid;
 
     use super::*;
@@ -179,5 +188,19 @@ mod tests {
         assert_eq!(slots.users(), 1, "the waiter took the slot");
         drop(next);
         assert_eq!(slots.users(), 0);
+    }
+
+    #[tokio::test]
+    async fn a_user_whose_replies_wait_holds_up_nobody_else() {
+        let slots = Arc::new(Slots::replies());
+        let (alice, bob) = (user(), user());
+        let mut held = Vec::new();
+        for _ in 0..DEVICE_REPLIES_PER_USER {
+            held.push(slots.acquire(alice).await);
+        }
+        assert!(slots.acquire(alice).now_or_never().is_none());
+        assert!(slots.acquire(bob).now_or_never().is_some());
+        held.pop();
+        assert!(slots.acquire(alice).now_or_never().is_some());
     }
 }

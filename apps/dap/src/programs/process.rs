@@ -1,12 +1,15 @@
 //! One running program: started without a shell, as the leader of its own process group, in the
 //! user's home folder and environment. Lines go to its stdin and come from its stdout; its stderr
 //! is the app's own. It ends when its [`Running`] is dropped: its stdin closes, then `SIGTERM`,
-//! then `SIGKILL`, each after [`GRACE`], and whatever it started ends with it.
+//! then `SIGKILL`, each after [`GRACE`], and whatever it started ends with it. [`Groups`] knows
+//! every program until it is gone, so quitting also ends one that is still within its grace.
 
+use std::collections::HashSet;
 use std::ffi::OsString;
 use std::io::ErrorKind;
 use std::path::Path;
 use std::process::Stdio;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use nix::sys::signal::{Signal, killpg};
@@ -26,10 +29,30 @@ const LINE_MAX_BYTES: usize = 4 * 1024 * 1024;
 /// Lines waiting for the program to read them.
 const QUEUE: usize = 32;
 
+/// The process groups of the programs that run or are ending.
+#[derive(Clone, Default)]
+pub struct Groups(Arc<Mutex<HashSet<Pid>>>);
+
+impl Groups {
+    pub fn len(&self) -> usize {
+        self.lock().len()
+    }
+
+    /// Kills them all at once, with everything they started: the app is quitting.
+    pub fn kill(&self) {
+        for group in self.lock().drain() {
+            let _ = killpg(group, Signal::SIGKILL);
+        }
+    }
+
+    fn lock(&self) -> MutexGuard<'_, HashSet<Pid>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
 /// A started program; dropping it ends the program.
 pub struct Running {
     stdin: mpsc::Sender<String>,
-    group: Pid,
     /// Dropped with this, which tells the program's task to end it.
     _stop: oneshot::Sender<()>,
 }
@@ -43,19 +66,13 @@ impl Running {
     pub fn ended(&self) -> bool {
         self.stdin.is_closed()
     }
-
-    /// Kills it at once, with everything it started: the app is quitting.
-    pub fn kill(&self) {
-        if !self.ended() {
-            let _ = killpg(self.group, Signal::SIGKILL);
-        }
-    }
 }
 
-/// Starts `program` in `folder`. `report` hears its lines and, last, its end.
+/// Starts `program` in `folder`, as one of `groups`. `report` hears its lines and, last, its end.
 pub fn start(
     program: &Program,
     folder: Option<&Path>,
+    groups: &Groups,
     report: impl Fn(Event) + Send + Sync + 'static,
 ) -> Result<Running, Stop> {
     // Tokio's process driver belongs to a runtime.
@@ -88,6 +105,8 @@ pub fn start(
     let (Some(stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
         return Err(Stop::NotStarted);
     };
+    groups.lock().insert(group);
+    let groups = groups.clone();
     let (sender, lines) = mpsc::channel(QUEUE);
     let (stop, stopped) = oneshot::channel();
     tauri::async_runtime::spawn(async move {
@@ -100,13 +119,13 @@ pub fn start(
         writer.abort();
         let _ = writer.await;
         end(child, group).await;
+        groups.lock().remove(&group);
         report(Event::Closed {
             reason: Stop::Exited,
         });
     });
     Ok(Running {
         stdin: sender,
-        group,
         _stop: stop,
     })
 }
@@ -199,8 +218,12 @@ mod tests {
     }
 
     fn started(script: &str) -> (Running, Receiver<Event>) {
+        started_in(&Groups::default(), script)
+    }
+
+    fn started_in(groups: &Groups, script: &str) -> (Running, Receiver<Event>) {
         let (sender, events) = channel();
-        let running = start(&shell(script), None, move |event| {
+        let running = start(&shell(script), None, groups, move |event| {
             let _ = sender.send(event);
         })
         .expect("sh starts");
@@ -242,10 +265,27 @@ mod tests {
         let child: i32 = message(&events).parse().expect("a process id");
         drop(running);
         assert_eq!(events.recv_timeout(WAIT).expect("its end"), CLOSED);
-        // Killed; init may take a moment to collect it.
-        let gone = Instant::now();
-        while alive(child) {
-            assert!(gone.elapsed() < WAIT, "the program's own child lives on");
+        killed(child, WAIT);
+    }
+
+    #[test]
+    fn quitting_kills_a_program_that_is_still_ending() {
+        let groups = Groups::default();
+        let (running, events) = started_in(&groups, "trap '' TERM; echo $$; sleep 60; sleep 60");
+        let program: i32 = message(&events).parse().expect("a process id");
+        drop(running);
+        assert_eq!(groups.len(), 1, "it has its grace");
+        groups.kill();
+        killed(program, GRACE / 2);
+        assert_eq!(events.recv_timeout(WAIT).expect("its end"), CLOSED);
+        assert_eq!(groups.len(), 0);
+    }
+
+    /// Waits until process `id` is gone; init may take a moment to collect it.
+    fn killed(id: i32, limit: Duration) {
+        let started = Instant::now();
+        while alive(id) {
+            assert!(started.elapsed() < limit, "process {id} lives on");
             std::thread::sleep(Duration::from_millis(20));
         }
     }
@@ -265,7 +305,10 @@ mod tests {
             command: "copilot-no-such-program".to_owned(),
             ..shell("")
         };
-        assert_eq!(start(&missing, None, |_| ()).err(), Some(Stop::NotFound));
+        assert_eq!(
+            start(&missing, None, &Groups::default(), |_| ()).err(),
+            Some(Stop::NotFound)
+        );
     }
 
     #[test]

@@ -11,6 +11,8 @@ use serde::{Deserialize, Serialize};
 /// The server's limits for a program on its own host (`STDIO_*` in core's constants).
 const ARGS_MAX: usize = 64;
 const TEXT_MAX_CHARS: usize = 8_192;
+/// Letters to Unicode, but blank on the screen (Hangul fillers).
+const BLANK_LETTERS: [char; 4] = ['\u{115F}', '\u{1160}', '\u{3164}', '\u{FFA0}'];
 
 /// Programs by tool server id.
 pub type Programs = BTreeMap<String, Program>;
@@ -36,10 +38,13 @@ impl Program {
         if self.args.len() > ARGS_MAX {
             return Err(format!("A program takes at most {ARGS_MAX} arguments."));
         }
-        let names = self
-            .env
-            .keys()
-            .all(|name| !name.is_empty() && !name.contains(['=', '\0', '\n']));
+        let names = self.env.keys().all(|name| {
+            !name.is_empty()
+                && !name.starts_with(|character: char| character.is_ascii_digit())
+                && name
+                    .chars()
+                    .all(|character| character.is_ascii_alphanumeric() || character == '_')
+        });
         let texts = self.args.iter().chain(self.env.values());
         if !names || !fits(&self.command) || !texts.into_iter().all(|text| fits(text)) {
             return Err("An argument or variable of the program is not valid.".to_owned());
@@ -57,13 +62,35 @@ impl Program {
     }
 }
 
-fn quote(word: &str) -> String {
+/// Whether a reader sees `character` as it is. Line breaks, invisible marks, and characters that
+/// turn the direction of the text could make a dialog read as something else.
+pub fn visible(character: char) -> bool {
+    character == ' '
+        || character.is_ascii_graphic()
+        || (character.is_alphanumeric() && !BLANK_LETTERS.contains(&character))
+}
+
+/// `word` as a shell would need it written, on one line, with every character that is not
+/// [`visible`] as an escape.
+pub fn quote(word: &str) -> String {
     let plain = |c: char| c.is_ascii_alphanumeric() || "_@%+=:,./-".contains(c);
     if !word.is_empty() && word.chars().all(plain) {
-        word.to_owned()
-    } else {
-        format!("'{}'", word.replace('\'', "'\\''"))
+        return word.to_owned();
     }
+    if word.chars().all(visible) {
+        return format!("'{}'", word.replace('\'', "'\\''"));
+    }
+    let escaped: String = word
+        .chars()
+        .map(|character| match character {
+            '\n' => r"\n".to_owned(),
+            '\'' | '\\' => format!("\\{character}"),
+            _ if visible(character) => character.to_string(),
+            _ if u32::from(character) <= 0xFFFF => format!("\\u{:04x}", u32::from(character)),
+            _ => format!("\\U{:08x}", u32::from(character)),
+        })
+        .collect();
+    format!("$'{escaped}'")
 }
 
 pub struct Store {
@@ -84,18 +111,25 @@ impl Store {
         }
     }
 
+    /// The program saved for a tool server of the Copilot server at `origin`.
+    pub fn get(&self, origin: &str, server_id: &str) -> io::Result<Option<Program>> {
+        let program = self.read()?.remove(server_id);
+        Ok(program.filter(|program| program.origin == origin))
+    }
+
     pub fn save(&self, server_id: String, program: Program) -> io::Result<()> {
         let mut programs = self.read()?;
         programs.insert(server_id, program);
         self.write(&programs)
     }
 
-    pub fn remove(&self, server_id: &str) -> io::Result<()> {
-        let mut programs = self.read()?;
-        if programs.remove(server_id).is_some() {
-            self.write(&programs)?;
+    pub fn remove(&self, origin: &str, server_id: &str) -> io::Result<()> {
+        if self.get(origin, server_id)?.is_none() {
+            return Ok(());
         }
-        Ok(())
+        let mut programs = self.read()?;
+        programs.remove(server_id);
+        self.write(&programs)
     }
 
     /// Replaces the file as a whole, so a crash never leaves half of it.
@@ -149,8 +183,13 @@ mod tests {
         store.save("a".to_owned(), program("node")).unwrap();
         let mode = std::fs::metadata(&file).unwrap().permissions().mode();
         assert_eq!(mode & 0o777, 0o600);
-        store.remove("b").unwrap();
-        store.remove("missing").unwrap();
+        let origin = program("npx").origin;
+        let other = "https://other.example.com";
+        assert_eq!(store.get(&origin, "a").unwrap(), Some(program("node")));
+        assert_eq!(store.get(other, "a").unwrap(), None, "another server's");
+        store.remove(other, "a").unwrap();
+        store.remove(&origin, "b").unwrap();
+        store.remove(&origin, "missing").unwrap();
         let programs = Store::new(file).read().unwrap();
         assert_eq!(
             programs,
@@ -167,9 +206,11 @@ mod tests {
         let mut many = program("npx");
         many.args = vec![String::new(); ARGS_MAX + 1];
         assert!(many.check().is_err());
-        let mut variable = program("npx");
-        variable.env.insert("A=B".to_owned(), String::new());
-        assert!(variable.check().is_err());
+        for name in ["", "A=B", "1A", "A B", "A\u{202e}"] {
+            let mut variable = program("npx");
+            variable.env.insert(name.to_owned(), String::new());
+            assert!(variable.check().is_err(), "{name}");
+        }
         let mut nul = program("npx");
         nul.args = vec!["a\0b".to_owned()];
         assert!(nul.check().is_err());
@@ -180,5 +221,11 @@ mod tests {
         assert_eq!(program("npx").line(), "npx --root '/home/me/My Files'");
         assert_eq!(quote(""), "''");
         assert_eq!(quote("it's"), "'it'\\''s'");
+        assert_eq!(quote("Stra\u{df}e 1"), "'Stra\u{df}e 1'");
+        assert_eq!(quote("it's\na\\b"), r"$'it\'s\na\\b'");
+        assert_eq!(
+            quote("\u{202e}\u{3164}\u{e0041}"),
+            r"$'\u202e\u3164\U000e0041'"
+        );
     }
 }

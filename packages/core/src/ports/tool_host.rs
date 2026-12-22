@@ -1,8 +1,8 @@
 //! MCP tool server port.
 //!
 //! `copilot-mcp` implements [`ToolHost`] with rmcp, over Streamable HTTP, for a stdio server over a
-//! child process's stdin and stdout, and for a device server over the link of the user's app. Core builds every endpoint, so the adapter never reads
-//! the database or the cipher.
+//! child process's stdin and stdout, and for a device server over the link of the user's app. Core
+//! builds every endpoint, so the adapter never reads the database or the cipher.
 //!
 //! The port is frozen.
 
