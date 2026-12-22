@@ -30,10 +30,11 @@ Dependencies point inward: adapters depend on the domain, never the reverse. See
 | `packages/middleware` (`copilot-middleware`) | CORS, error handler, request id, request logger, `JsonBody` | database, adapters, rsauth crates, `sqlx` |
 | `packages/logger` (`copilot-logger`) | tracing subscriber setup | database, `sqlx` |
 | `packages/routes` (`copilot-routes`) | OpenAPI routes, runs, scheduler, composition root; without its feature `accounts` it runs in the app of an encrypted account, with no rsauth or Postgres | apps, rsauth's inner crates, `sqlx` |
+| `packages/device` (`copilot-device`) | An encrypted account on its own device: SQLCipher repositories, the key, the exchange of sealed records, Copilot's routes over them, the `/app` routes | apps, `copilot-database`, Postgres, rsauth's inner crates |
 | `apps/api` (`copilot-api`) | The server's entrypoint | database, rsauth crates, `axum`, `sqlx` |
 | `apps/web` (`@copilot/web`) | API clients, pages, components | anything but `@copilot/contracts`; reaches the API over HTTP only |
 
-Adapters ("providers", "mcp", "documents", "security") implement core ports. The provider and MCP adapters receive an `Outbound<reqwest::Client>` that the composition root builds once per adapter with `copilot_security::clients`, pick a client per request with core's `Outbound::pick`, and cap responses with core's `read_capped` and `cap_events`; they never build their own client or depend on `copilot-security`. Identity comes from rsauth: only `apps/api` and `copilot-database` (with the `migrate` feature, for the `auth` migrations) depend on it, both through the `rsauth` facade.
+Adapters ("providers", "mcp", "documents", "security") implement core ports. The provider and MCP adapters receive an `Outbound<reqwest::Client>` that the composition root builds once per adapter with `copilot_security::clients`, pick a client per request with core's `Outbound::pick`, and cap responses with core's `read_capped` and `cap_events`; they never build their own client or depend on `copilot-security`. Identity comes from rsauth: only `copilot-routes`, `copilot-database` (with the `migrate` feature, for the `auth` migrations) and `copilot-device` (the vault of encrypted accounts) depend on it, all through the `rsauth` facade.
 
 `boundaries.config.mjs` encodes these rules; `pnpm boundaries` checks them against `cargo metadata`. Read each rule's `comment` when unsure.
 
