@@ -16,7 +16,7 @@ fn main() {
         tauri::Builder::default().plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             links::focus(app);
         }));
-    copilot_native::configure(builder)
+    copilot_native::configure(builder, "Copilot for Linux")
         .plugin(programs::init())
         .setup(|app| {
             microphone::enable(app)?;

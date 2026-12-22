@@ -26,7 +26,6 @@ tauri = { version = "2.12.7", features = [] }
 tauri-plugin-deep-link = "2.6.3"
 # Asks before a program is saved; the shell registers it.
 tauri-plugin-dialog = "2.8.4"
-tauri-plugin-http = { version = "2.9.0", default-features = false, features = ["rustls-tls", "http2"] }
 tauri-plugin-opener = "2.7.3"
 # One app per desktop session: a second start (a `copilot://` link opened while the app runs)
 # hands its link to the running app through D-Bus and exits. `zbus` is already in the graph.

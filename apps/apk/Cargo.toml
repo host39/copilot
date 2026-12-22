@@ -25,7 +25,6 @@ tauri = { version = "2.12.7", features = [] }
 # Plugins whose permissions the capability grants: Tauri's build script reads a plugin's
 # permissions only from the app's direct dependencies. The shell registers them (same versions).
 tauri-plugin-deep-link = "2.6.3"
-tauri-plugin-http = { version = "2.9.0", default-features = false, features = ["rustls-tls", "http2"] }
 tauri-plugin-opener = "2.7.3"
 
 # The workspace's Clippy lints; this crate is outside the root workspace and cannot inherit them.
