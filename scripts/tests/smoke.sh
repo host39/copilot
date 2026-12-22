@@ -659,7 +659,7 @@ request PATCH /settings '{"documents":true}'
 expect 200 "turn on documents"
 for _ in $(seq 1 100); do
   request GET "/projects/$machine/files"
-  jq -e 'all(.items[]; .document != null)' <<<"$body" >/dev/null && break
+  jq -e 'all(.items[]; .document.state == "ready" or .document.state == "failed")' <<<"$body" >/dev/null && break
   sleep 0.1
 done
 field '.items | select(map({(.name): .document}) | add == {
