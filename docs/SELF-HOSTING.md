@@ -192,10 +192,11 @@ Ollama needs no API key. Tool servers on your network (for example an MCP server
 
 ## Local (stdio) MCP Servers
 
-Many MCP servers (most of those started with `npx` or `uvx`) speak stdio rather than Streamable HTTP. There are two ways to use them:
+Many MCP servers (most of those started with `npx` or `uvx`) speak stdio rather than Streamable HTTP. There are three ways to use them:
 
 - **Built in** (since P7.3, off by default): an administrator registers the program itself, and Copilot starts it for each chat that uses it and ends it afterwards. The program runs on the Copilot server, as the server's user, so this is for programs you trust as much as Copilot itself.
 - **Behind a bridge**: the program runs in a container of its own behind a bridge that turns stdio into Streamable HTTP, and you register the bridge's URL like any remote server. This keeps the program away from Copilot's process, environment, and files, and needs no setting.
+- **On a person's own computer**: the Linux app starts the program there, for that person's chats only. It needs nothing on the server ([below](#on-your-own-computer)).
 
 ### Built-In stdio Servers
 
@@ -326,6 +327,17 @@ Then, as the administrator, add a tool server in Settings, Tool servers with the
 - **Sessions.** Copilot opens one MCP session per turn and closes it when the turn ends, and `--stateful` keeps the bridge's state per session. Keep anything a server must remember between turns in a volume, as the memory server's file above.
 - **Start-up.** `npx -y` and `uvx` download the server when the bridge starts, so the container needs internet access then. For an offline or pinned setup, build a small image that installs the server and runs the bridge.
 - **Other bridges.** Any stdio to Streamable HTTP bridge works the same way, for example [mcp-proxy](https://github.com/sparfenyuk/mcp-proxy) (`--host 0.0.0.0 --port 8000 --allowed-host mcp-memory:8000`, followed by the server's command; its log lists the Streamable HTTP endpoint to register). The flags above follow each project's README; check them against the version you pin.
+
+### On Your Own Computer
+
+In the Linux app, open Settings, Tool Servers, Add Tool Server, choose **Program on This Computer**, and enter the program (a name such as `npx`, or a path), its arguments, and the variables it needs. The app shows the whole command in a dialog and saves it once you allow it. Any user may do this, with or without `MCP_STDIO_ENABLED`.
+
+- **Where it works.** In all your chats, from any device, while the Linux app is open and signed in on that computer. Otherwise the tool server reads Not Connected and chats go on without its tools. Android cannot run such programs itself, but a phone can use those of your computer.
+- **What the server knows.** The computer's name and the tools. The command and the variables stay on the computer, in `~/.config/com.host39.copilot/programs.json`, which only you can read. Nobody else can use the program, and it cannot be shared.
+- **What the program may do.** Everything you may: it runs as you, in your home folder, with your environment. Add only programs you trust, on a Copilot server you trust, and leave its tools on Ask.
+- **Reverse proxy.** The app keeps one more event stream open (`/api/devices/link`), which needs the same unbuffered, long-lived responses as chats.
+
+The design is in [ADR-011](./adr/011-tools-on-your-computer.md).
 
 ## Tool Server Sign-In (OAuth)
 

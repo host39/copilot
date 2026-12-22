@@ -75,6 +75,7 @@ function server(id: string, name: string, extra: Partial<ToolServerResponse> = {
     transport: "http",
     url: `https://${name.toLowerCase()}.example/mcp`,
     stdio: null,
+    device: null,
     approval: "ask",
     toolModes: {},
     enabled: true,

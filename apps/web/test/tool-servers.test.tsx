@@ -67,6 +67,7 @@ const server: ToolServerResponse = {
   transport: "http",
   url: "https://mcp.example.com/mcp",
   stdio: null,
+  device: null,
   approval: "ask",
   toolModes: { search: "auto" },
   enabled: true,

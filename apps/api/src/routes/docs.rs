@@ -34,6 +34,7 @@ use crate::config::AppState;
         (name = "chats", description = "Chats, messages, turns, and approvals"),
         (name = "search", description = "Search over chat titles and messages"),
         (name = "tool-servers", description = "MCP tool servers"),
+        (name = "devices", description = "The desktop app's link for tool servers on the user's computer"),
         (name = "shared", description = "Tool servers other users shared with the caller"),
         (name = "access", description = "Who may use connections and shared tool servers (administrators)"),
         (name = "schedules", description = "Prompts that run at set times"),
@@ -111,6 +112,7 @@ mod tests {
             "/api/search",
             "/api/tool-servers/{id}/test",
             "/api/schedules/preview",
+            "/api/devices/link",
             "/api/events",
         ] {
             assert!(doc["paths"][path].is_object(), "{path} is documented");
@@ -153,7 +155,7 @@ mod tests {
             + if cfg!(feature = "retrieval") { 6 } else { 0 }
             + if cfg!(feature = "specialists") { 3 } else { 0 }
             + if cfg!(feature = "plugins") { 15 } else { 0 };
-        assert_eq!(checked, 68 + optional, "every Copilot route of the spec");
+        assert_eq!(checked, 70 + optional, "every Copilot route of the spec");
     }
 
     #[tokio::test]

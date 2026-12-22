@@ -14,11 +14,14 @@ import { ProgramFields } from "@web/components/Settings/ProgramFields";
 import { ProgramPreview } from "@web/components/Settings/ProgramPreview";
 import { SettingsPage } from "@web/components/Settings/SettingsPage";
 import { TransportPicker } from "@web/components/Settings/TransportPicker";
+import { canRunPrograms } from "@web/devices/programs";
 import { text } from "@web/forms";
 import { useSubmit } from "@web/hooks/useSubmit";
 import path, { link } from "@web/routes/path";
 import type { HeaderRow } from "@web/routes/settings/headers";
+import { addDeviceServer, deviceServerSchema } from "@web/routes/settings/tool-server/device";
 import {
+  type Added,
   type AddedState,
   addServer,
   SLUG_MAX_CHARS,
@@ -36,11 +39,20 @@ type Values = Record<string, unknown> & {
   cwd: string;
 };
 
+/** The kinds of server the user can add here. */
+function kindsFor(stdioAllowed: boolean): Transport[] {
+  const kinds: Transport[] = ["http"];
+  if (stdioAllowed) kinds.push("stdio");
+  if (canRunPrograms()) kinds.push("device");
+  return kinds;
+}
+
 /**
  * Settings, Tool servers, Add: registers the server, tests it, and opens its page. An
  * administrator on a server that allows it may add a stdio program instead of an address; the
  * whole command shows while it is entered and again, for a confirmation, before it is saved
- * (the test right after starts it).
+ * (the test right after starts it). The Linux app also adds programs on this computer; it asks for
+ * the confirmation in a dialog of its own.
  */
 export function AddToolServer() {
   const client = useQueryClient();
@@ -59,12 +71,18 @@ export function AddToolServer() {
   });
   const stdioAllowed = capabilities.data?.stdioServers === true;
   const stdio = stdioAllowed && transport === "stdio";
-  const form = useSubmit(serverSchema, addServer, (added) => {
+  const device = canRunPrograms() && transport === "device";
+  const place = device ? "computer" : "server";
+  const kinds = kindsFor(stdioAllowed);
+  const done = (added: Added) => {
     setPending(undefined);
     void client.invalidateQueries({ queryKey: keys.toolServers });
     const state: AddedState = { test: added.test, problem: added.problem };
     navigate(link.toolServer(added.server.id), { replace: true, state });
-  });
+  };
+  const serverForm = useSubmit(serverSchema, addServer, done);
+  const deviceForm = useSubmit(deviceServerSchema, addDeviceServer, done);
+  const form = device ? deviceForm : serverForm;
 
   const read = (element: HTMLFormElement): Values => {
     const data = new FormData(element);
@@ -90,7 +108,7 @@ export function AddToolServer() {
     <SettingsPage
       title="Add Tool Server"
       back={{ to: path.toolServers, label: "Tool Servers" }}
-      description="A remote MCP server over Streamable HTTP. Copilot tests it by listing its tools; a server you sign in to is tested after the sign-in."
+      description="An MCP server whose tools your chats can use. Copilot tests it by listing its tools; a server you sign in to is tested after the sign-in."
     >
       <form
         ref={formRef}
@@ -114,10 +132,11 @@ export function AddToolServer() {
           placeholder="GitHub"
           error={form.errors.name}
         />
-        {stdioAllowed ? <TransportPicker value={transport} onChange={setTransport} /> : null}
-        {stdio ? (
+        <TransportPicker value={transport} kinds={kinds} onChange={setTransport} />
+        {stdio || device ? (
           <>
             <ProgramFields
+              place={place}
               rows={envRows}
               onRows={setEnvRows}
               errors={programErrors(form.errors)}
@@ -129,6 +148,7 @@ export function AddToolServer() {
               }}
             />
             <ProgramPreview
+              place={place}
               command={draft.command.trim()}
               args={parseArgs(draft.args)}
               envNames={Object.keys(environment(envRows))}

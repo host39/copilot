@@ -117,6 +117,8 @@ Added in P7.2 (2026-11-27), after v0.1, for remote MCP servers that require OAut
 
 ### Built-In stdio Servers
 
+Programs on a user's own computer came later, in [ADR-011](./011-tools-on-your-computer.md).
+
 Added in P7.3 (2026-11-27), after v0.1, under the hardening rules carried since v1. The decisions follow.
 
 - **Off by default, administrators only, checked at every start.** `MCP_STDIO_ENABLED` (default `false`) and the administrator role gate adding and changing a program, and core hands the adapter a `SpawnGate` with each stdio endpoint that reads both again (the owner's account as stored now) right before every process starts, so a demotion takes effect within a running chat.

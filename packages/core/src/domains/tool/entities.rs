@@ -1,5 +1,5 @@
-//! Tool servers: registered MCP servers (remote over Streamable HTTP, or a program on the API
-//! host over stdio) and their cached tool lists.
+//! Tool servers: registered MCP servers (remote over Streamable HTTP, a program on the API host
+//! over stdio, or a program on the user's own computer) and their cached tool lists.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -8,6 +8,7 @@ use chrono::{DateTime, Utc};
 
 use crate::domains::access::{Audience, CredentialMode};
 use crate::domains::tool::auth::{AuthMode, ClientConfig, SignIn, SignInState};
+use crate::domains::tool::device::device_name;
 use crate::domains::tool::stdio::{StdioCommand, Transport};
 use crate::domains::tool::values::{ApprovalMode, Slug, ToolMode};
 use crate::ports::secret_cipher::SealContext;
@@ -98,12 +99,13 @@ pub struct ToolServerParts {
     pub updated_at: DateTime<Utc>,
 }
 
-/// Where a server is: its URL, or the program that runs it. Set when the server is added; the
+/// Where a server is: its URL, the program that runs it, or the name of the computer that does. Set when the server is added; the
 /// transport never changes after that.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Location {
     Http(BaseUrl),
     Stdio(StdioCommand),
+    Device(String),
 }
 
 impl Location {
@@ -111,6 +113,7 @@ impl Location {
         match self {
             Self::Http(_) => Transport::Http,
             Self::Stdio(_) => Transport::Stdio,
+            Self::Device(_) => Transport::Device,
         }
     }
 }
@@ -173,6 +176,18 @@ impl ToolServer {
             server.location = Location::Stdio(command);
         }
         Ok(server)
+    }
+
+    /// A new, enabled server that runs on the user's computer `device`, without a tool list.
+    pub fn create_device(
+        user_id: UserId,
+        name: &str,
+        slug: Slug,
+        device: &str,
+        now: DateTime<Utc>,
+    ) -> DomainResult<Self> {
+        let location = Location::Device(device_name(device)?);
+        Self::new(user_id, name, slug, location, now)
     }
 
     fn new(
@@ -296,6 +311,17 @@ impl ToolServer {
             self.location = Location::Stdio(command);
         }
         self
+    }
+
+    /// The app saved the program of a device server (again), on computer `device`. The server
+    /// never sees the program, so every save counts as another one: the same rules as
+    /// [`ToolServer::with_url`]. A server of another transport stays as it is.
+    pub fn with_device(mut self, device: &str) -> DomainResult<Self> {
+        if let Location::Device(current) = &mut self.location {
+            *current = device_name(device)?;
+            self.moved();
+        }
+        Ok(self)
     }
 
     /// Sets the sealed environment of a stdio server that is not stored yet (it needs the row's
@@ -627,19 +653,27 @@ impl ToolServer {
         self.location.transport()
     }
 
-    /// The URL of a Streamable HTTP server; `None` for a stdio server.
+    /// The URL of a Streamable HTTP server; `None` for any other.
     pub fn url(&self) -> Option<&BaseUrl> {
         match &self.location {
             Location::Http(url) => Some(url),
-            Location::Stdio(_) => None,
+            Location::Stdio(_) | Location::Device(_) => None,
         }
     }
 
-    /// The program of a stdio server; `None` for a Streamable HTTP server.
+    /// The program of a stdio server; `None` for any other.
     pub fn stdio(&self) -> Option<&StdioCommand> {
         match &self.location {
-            Location::Http(_) => None,
+            Location::Http(_) | Location::Device(_) => None,
             Location::Stdio(command) => Some(command),
+        }
+    }
+
+    /// The computer that runs a device server; `None` for any other.
+    pub fn device(&self) -> Option<&str> {
+        match &self.location {
+            Location::Http(_) | Location::Stdio(_) => None,
+            Location::Device(name) => Some(name),
         }
     }
 

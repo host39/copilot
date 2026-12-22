@@ -58,7 +58,9 @@ $$;
 -- arguments (`args`, passed as they are, never through a shell), the sealed JSON object of the
 -- only environment variables it gets (`env_sealed`, bound to this row), and its working directory
 -- relative to `MCP_STDIO_DIR` (`cwd`). A stdio server takes no credentials (`auth_mode` `none`):
--- its program reads them from its environment.
+-- its program reads them from its environment. A device server is a program on its owner's own
+-- computer: only the computer's name (`device`) is stored, never the program, and it is never
+-- shared.
 --
 -- How an HTTP server's requests authenticate (`auth_mode`): no credentials, the sealed JSON map
 -- of the bearer token and custom headers (`headers_sealed`), or an OAuth sign-in.
@@ -90,12 +92,13 @@ CREATE TABLE tool_servers (
   name                       text        NOT NULL,
   slug                       text        NOT NULL CHECK (slug ~ '^[a-z0-9]{1,12}$'),
   transport                  text        NOT NULL DEFAULT 'http'
-    CHECK (transport IN ('http', 'stdio')),
+    CHECK (transport IN ('http', 'stdio', 'device')),
   url                        text,
   command                    text,
   args                       text[],
   env_sealed                 bytea,
   cwd                        text,
+  device                     text,
   approval                   text        NOT NULL DEFAULT 'ask' CHECK (approval IN ('ask', 'auto')),
   auth_mode                  text        NOT NULL DEFAULT 'none'
     CHECK (auth_mode IN ('none', 'headers', 'oauth')),
@@ -116,9 +119,12 @@ CREATE TABLE tool_servers (
   CHECK ((tools_cached IS NULL) = (tools_fetched_at IS NULL)),
   CONSTRAINT tool_servers_transport_check_columns CHECK (
     (transport = 'http' AND url IS NOT NULL AND command IS NULL AND args IS NULL
-      AND env_sealed IS NULL AND cwd IS NULL)
+      AND env_sealed IS NULL AND cwd IS NULL AND device IS NULL)
     OR (transport = 'stdio' AND url IS NULL AND command IS NOT NULL AND args IS NOT NULL
-      AND cwd IS NOT NULL AND auth_mode = 'none')
+      AND cwd IS NOT NULL AND auth_mode = 'none' AND device IS NULL)
+    OR (transport = 'device' AND device IS NOT NULL AND url IS NULL AND command IS NULL
+      AND args IS NULL AND env_sealed IS NULL AND cwd IS NULL AND auth_mode = 'none'
+      AND NOT shared)
   ),
   CONSTRAINT tool_servers_auth_mode_check_columns CHECK (
     (headers_sealed IS NULL OR auth_mode = 'headers')

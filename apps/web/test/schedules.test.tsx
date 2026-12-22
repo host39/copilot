@@ -184,6 +184,7 @@ function server(extra: Partial<ToolServerResponse> = {}): ToolServerResponse {
     transport: "http",
     url: "https://weather.example/mcp",
     stdio: null,
+    device: null,
     approval: "ask",
     toolModes: { forecast: "auto", alerts: "off" },
     enabled: true,

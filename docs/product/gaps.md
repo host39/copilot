@@ -20,7 +20,7 @@ Where each part of [the requirements](./requirements.md) stands, checked against
 | Compact or delete history | Built | Summaries and whole chats. Deleting single messages is not planned |
 | See specialist activity and history | Open | [#24](https://github.com/host39/copilot/issues/24), [#25](https://github.com/host39/copilot/issues/25) |
 | Optional optimizer, retention, and a storage cap | Open, research first | [#29](https://github.com/host39/copilot/issues/29). A storage limit per user exists for files |
-| Phone and desktop chat | Built | Web app, Linux app, and Android app. Assistant workflows on them are [#30](https://github.com/host39/copilot/issues/30), [#31](https://github.com/host39/copilot/issues/31), [#33](https://github.com/host39/copilot/issues/33) |
+| Phone and desktop chat | Built | Web app, Linux app, and Android app, with the same chats, tools, and approvals. The Linux app can also run tool servers on the user's computer |
 | iOS | Waiting | [#32](https://github.com/host39/copilot/issues/32), held for the owner |
 | Local inference | Partly built | Ollama, llama.cpp, vLLM, and LiteLLM connect. Hardware advice is [#34](https://github.com/host39/copilot/issues/34) |
 | Voice-first home device | Later | [#34](https://github.com/host39/copilot/issues/34) |

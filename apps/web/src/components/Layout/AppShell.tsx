@@ -13,6 +13,7 @@ import { ShortcutsDialog } from "@web/components/Shortcuts/ShortcutsDialog";
 import { Sidebar } from "@web/components/Sidebar/Sidebar";
 import { PageLoading } from "@web/components/Suspense/PageLoading";
 import { useAppLinks } from "@web/hooks/useAppLinks";
+import { useDeviceLink } from "@web/hooks/useDeviceLink";
 import { useEventStream } from "@web/hooks/useEvents";
 import { historyIndex, useBackButton, useHomeBeneath } from "@web/hooks/usePlatform";
 import { useShortcuts } from "@web/hooks/useShortcuts";
@@ -105,13 +106,15 @@ type AppShellProps = {
  * browser). A page with its own top bar (`useOwnHeader`) replaces the phone header's row.
  * Settings, Search, Scheduled, and New project open as dialogs over the page ([`useLayers`]).
  * The shell reads the user's live events (`useEventStream`), so lists and dots stay current,
- * takes the native apps' sign-in links (`useAppLinks`), and owns the platform behavior: the
+ * takes the native apps' sign-in links (`useAppLinks`), runs the tool servers of this computer
+ * (`useDeviceLink`), and owns the platform behavior: the
  * app-wide keyboard shortcuts (`?` lists them all), the Android back button, and the chat list
  * beneath a deep link on phones.
  */
 export function AppShell({ pages, dialogs }: AppShellProps) {
   useEventStream();
   useAppLinks();
+  useDeviceLink();
   useBackButton();
   useHomeBeneath();
   const navigate = useNavigate();

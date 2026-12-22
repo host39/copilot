@@ -16,6 +16,10 @@ import type { ToolMode } from "./ToolMode";
  */
 export type UpdateToolServerRequest = { name?: string, url?: string, stdio?: StdioPatch, 
 /**
+ * The app on this computer saved the program of a `device` server again.
+ */
+device?: string, 
+/**
  * New credentials; `null` removes the stored ones.
  */
 credentials?: Credentials | null, approval?: ApprovalMode, 

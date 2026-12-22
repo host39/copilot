@@ -22,6 +22,7 @@
 
 pub mod access;
 pub mod chat;
+pub mod device;
 pub mod envelopes;
 pub mod error;
 pub mod events;
@@ -51,6 +52,7 @@ pub use crate::chat::{
     ForkChatRequest, HistorySummaryResponse, SearchHitResponse, SearchQuery, SendMessageRequest,
     StreamQuery, ToolOverride, UpdateChatRequest,
 };
+pub use crate::device::{DeviceEvent, DeviceLinkQuery, DeviceReply, DeviceStatus, DeviceStop};
 pub use crate::envelopes::{DetailsResponse, ListResponse, PageResponse};
 pub use crate::error::ErrorResponse;
 pub use crate::events::{ChatStreamEvent, PartKind, Refusal, UserEvent};

@@ -13,6 +13,7 @@ use copilot_core::{
     ProviderService, ScheduleService, SettingsService, ToolService,
 };
 use copilot_database::DbPool;
+use copilot_mcp::Devices;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
@@ -38,6 +39,8 @@ pub struct AppState {
     pub files: Arc<FileService>,
     pub chats: Arc<ChatService>,
     pub tools: Arc<ToolService>,
+    /// The open links of the users' desktop apps.
+    pub devices: Arc<Devices>,
     pub schedules: Arc<ScheduleService>,
     /// Sharing and grants (administrators).
     pub access: Arc<AccessService>,

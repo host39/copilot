@@ -115,6 +115,7 @@ function server(
     transport: "http",
     url: "https://mcp.secret.example.com/mcp",
     stdio: null,
+    device: null,
     approval: "ask",
     toolModes: {},
     enabled: true,

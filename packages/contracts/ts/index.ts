@@ -47,6 +47,11 @@ import type { Credentials } from "@contracts/generated/Credentials";
 import type { Decision } from "@contracts/generated/Decision";
 import type { DecisionScope } from "@contracts/generated/DecisionScope";
 import type { DecisionsRequest } from "@contracts/generated/DecisionsRequest";
+import type { DeviceEvent } from "@contracts/generated/DeviceEvent";
+import type { DeviceLinkQuery } from "@contracts/generated/DeviceLinkQuery";
+import type { DeviceReply } from "@contracts/generated/DeviceReply";
+import type { DeviceStatus } from "@contracts/generated/DeviceStatus";
+import type { DeviceStop } from "@contracts/generated/DeviceStop";
 import type { ErrorResponse } from "@contracts/generated/ErrorResponse";
 import type { Features } from "@contracts/generated/Features";
 import type { FileResponse } from "@contracts/generated/FileResponse";
@@ -183,6 +188,11 @@ export type { Decision } from "@contracts/generated/Decision";
 export type { DecisionScope } from "@contracts/generated/DecisionScope";
 export type { DecisionsRequest } from "@contracts/generated/DecisionsRequest";
 export type { DetailsResponse } from "@contracts/generated/DetailsResponse";
+export type { DeviceEvent } from "@contracts/generated/DeviceEvent";
+export type { DeviceLinkQuery } from "@contracts/generated/DeviceLinkQuery";
+export type { DeviceReply } from "@contracts/generated/DeviceReply";
+export type { DeviceStatus } from "@contracts/generated/DeviceStatus";
+export type { DeviceStop } from "@contracts/generated/DeviceStop";
 export type { ErrorResponse } from "@contracts/generated/ErrorResponse";
 export type { Features } from "@contracts/generated/Features";
 export type { FileResponse } from "@contracts/generated/FileResponse";
@@ -619,7 +629,7 @@ export const serverToolSchema = z.object({
 
 export const authModeSchema = z.enum(["none", "headers", "oauth"]) satisfies z.ZodType<AuthMode>;
 
-export const transportSchema = z.enum(["http", "stdio"]) satisfies z.ZodType<Transport>;
+export const transportSchema = z.enum(["http", "stdio", "device"]) satisfies z.ZodType<Transport>;
 
 export const stdioProgramSchema = z.object({
   command: z.string(),
@@ -815,6 +825,37 @@ export const oauthStartResponseSchema = z.object({
   expiresAt: timestamp,
 }) satisfies z.ZodType<OAuthStartResponse>;
 
+/** Where a `device` tool server runs, and whether the app is open there now. */
+export const deviceStatusSchema = z.object({
+  name: z.string(),
+  online: z.boolean(),
+}) satisfies z.ZodType<DeviceStatus>;
+
+export const deviceLinkQuerySchema = z.object({
+  servers: z.string(),
+}) satisfies z.ZodType<DeviceLinkQuery>;
+
+/** One event of `GET /devices/link`. */
+export const deviceEventSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("linked"), linkId: id }),
+  z.object({ type: z.literal("open"), sessionId: id, serverId: id }),
+  z.object({ type: z.literal("message"), sessionId: id, data: z.string() }),
+  z.object({ type: z.literal("close"), sessionId: id }),
+]) satisfies z.ZodType<DeviceEvent>;
+
+export const deviceStopSchema = z.enum([
+  "unknown",
+  "not_found",
+  "not_started",
+  "exited",
+]) satisfies z.ZodType<DeviceStop>;
+
+/** `POST /devices/links/{id}/replies` */
+export const deviceReplySchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("message"), sessionId: id, data: z.string() }),
+  z.object({ type: z.literal("closed"), sessionId: id, reason: deviceStopSchema }),
+]) satisfies z.ZodType<DeviceReply>;
+
 export const toolServerResponseSchema = z.object({
   id,
   name: z.string(),
@@ -822,6 +863,7 @@ export const toolServerResponseSchema = z.object({
   transport: transportSchema,
   url: z.string().nullable(),
   stdio: stdioProgramSchema.nullable(),
+  device: deviceStatusSchema.nullable(),
   approval: approvalModeSchema,
   toolModes: z.record(z.string(), toolModeSchema),
   enabled: z.boolean(),
@@ -844,6 +886,7 @@ export const createToolServerRequestSchema = z.object({
   transport: transportSchema.optional(),
   url: z.string().optional(),
   stdio: stdioInputSchema.optional(),
+  device: z.string().optional(),
   bearer: z.string().optional(),
   headers: z.record(z.string(), z.string()).default({}),
   approval: approvalModeSchema.optional(),
@@ -860,6 +903,7 @@ export const updateToolServerRequestSchema = z.object({
   name: z.string().optional(),
   url: z.string().optional(),
   stdio: stdioPatchSchema.optional(),
+  device: z.string().optional(),
   credentials: credentialsSchema.nullable().optional(),
   approval: approvalModeSchema.optional(),
   toolModes: z.record(z.string(), toolModeSchema).optional(),

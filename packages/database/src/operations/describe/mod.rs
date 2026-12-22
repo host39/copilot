@@ -87,6 +87,10 @@ pub const SCHEMA_TABLES: &[TableDoc] = &[
                 name: "env_sealed",
                 reason: "Sealed environment variables of a stdio server.",
             },
+            OmittedColumn {
+                name: "device",
+                reason: "The name of a user's own computer.",
+            },
         ],
     },
     TableDoc {

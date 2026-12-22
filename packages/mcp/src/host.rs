@@ -17,6 +17,7 @@ use reqwest::Client;
 use rmcp::model::ProtocolVersion;
 
 use crate::connection::Connection;
+use crate::device::Devices;
 use crate::errors::{Credentials, Failure};
 use crate::session::McpSession;
 
@@ -61,6 +62,8 @@ pub(crate) struct Shared {
     pub(crate) limits: Limits,
     /// `MCP_STDIO_DIR`: where stdio servers' working directories live; `None` refuses them.
     pub(crate) stdio: Option<PathBuf>,
+    /// The links of the users' desktop apps.
+    pub(crate) devices: Arc<Devices>,
 }
 
 /// Implements `ToolHost` over Streamable HTTP with rmcp, on the hardened clients the
@@ -83,6 +86,7 @@ impl McpHost {
                 eras: Eras::default(),
                 limits,
                 stdio: None,
+                devices: Arc::default(),
             }),
         }
     }
@@ -99,8 +103,14 @@ impl McpHost {
                 eras: Eras::default(),
                 limits: shared.limits,
                 stdio: Some(dir),
+                devices: shared.devices.clone(),
             }),
         }
+    }
+
+    /// The links device servers are reached through.
+    pub fn devices(&self) -> Arc<Devices> {
+        Arc::clone(&self.shared.devices)
     }
 
     /// The revision this process last negotiated with the server at `url` (`stdio:<command>`
@@ -116,13 +126,13 @@ impl McpHost {
 #[async_trait]
 impl ToolHost for McpHost {
     /// Connects, reads every page of `tools/list`, and closes, within `Limits::list` (plus
-    /// `Limits::stdio_start` for a stdio server, whose process ends with the listing).
+    /// `Limits::stdio_start` for a stdio or device server, whose process ends with the listing).
     async fn list(&self, endpoint: &ToolEndpoint) -> DomainResult<ToolListing> {
         let started = Instant::now();
         let shared = &self.shared;
         let limit = match endpoint.target {
             Target::Http(_) => shared.limits.list,
-            Target::Stdio(_) => shared.limits.list + shared.limits.stdio_start,
+            Target::Stdio(_) | Target::Device(_) => shared.limits.list + shared.limits.stdio_start,
         };
         let listing = async {
             let connection = Connection::open(shared, endpoint).await?;

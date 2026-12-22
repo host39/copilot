@@ -37,6 +37,8 @@ pub enum Transport {
     Http,
     /// A program on the API host, over its stdin and stdout.
     Stdio,
+    /// A program on the user's own computer, through the desktop app (`device`).
+    Device,
 }
 
 impl Transport {
@@ -44,6 +46,7 @@ impl Transport {
         match self {
             Self::Http => "http",
             Self::Stdio => "stdio",
+            Self::Device => "device",
         }
     }
 }
@@ -55,6 +58,7 @@ impl FromStr for Transport {
         match value {
             "http" => Ok(Self::Http),
             "stdio" => Ok(Self::Stdio),
+            "device" => Ok(Self::Device),
             other => Err(other.to_owned()),
         }
     }
@@ -412,7 +416,7 @@ mod tests {
 
     #[test]
     fn transport_round_trips() {
-        for transport in [Transport::Http, Transport::Stdio] {
+        for transport in [Transport::Http, Transport::Stdio, Transport::Device] {
             assert_eq!(transport.as_str().parse::<Transport>(), Ok(transport));
         }
         assert!("ws".parse::<Transport>().is_err());

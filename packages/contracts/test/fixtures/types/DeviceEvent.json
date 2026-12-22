@@ -1,0 +1,20 @@
+[
+  {
+    "linkId": "019abf6c-2f6e-7a51-8c3e-00000000001e",
+    "type": "linked"
+  },
+  {
+    "serverId": "019abf6c-2f6e-7a51-8c3e-000000000018",
+    "sessionId": "019abf6c-2f6e-7a51-8c3e-00000000001f",
+    "type": "open"
+  },
+  {
+    "data": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}",
+    "sessionId": "019abf6c-2f6e-7a51-8c3e-00000000001f",
+    "type": "message"
+  },
+  {
+    "sessionId": "019abf6c-2f6e-7a51-8c3e-00000000001f",
+    "type": "close"
+  }
+]

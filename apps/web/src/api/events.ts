@@ -57,8 +57,7 @@ const sleep: Wait = (ms, wake) =>
     );
   });
 
-export type WatchOptions = {
-  onEvent: (event: UserEvent) => void;
+type ReadingOptions = {
   /** A stream opened; `again` after an earlier one dropped (events may have been missed). */
   onOpen?: (again: boolean) => void;
   /** Stops the reader. */
@@ -89,14 +88,13 @@ function browserWakes(wake: () => void): () => void {
 /** How one connection ended: closed by the server (`error` undefined), failed, or aborted. */
 type Ending = { aborted: true } | { aborted: false; error: unknown };
 
+/** Reads a stream to its end, calling `onOpen` once it is open. */
+type Read = (onOpen: () => void, signal: AbortSignal) => Promise<unknown>;
+
 /** Reads one stream to its end. */
-async function readOnce(
-  onEvent: (event: UserEvent) => void,
-  onOpen: () => void,
-  signal: AbortSignal
-): Promise<Ending> {
+async function readOnce(read: Read, onOpen: () => void, signal: AbortSignal): Promise<Ending> {
   try {
-    await apiStream(API.events, userEventSchema, onEvent, { signal, onOpen });
+    await read(onOpen, signal);
     return { aborted: false, error: undefined };
   } catch (error) {
     if (signal.aborted || isAbort(error)) return { aborted: true };
@@ -104,14 +102,24 @@ async function readOnce(
   }
 }
 
+export type WatchOptions = ReadingOptions & { onEvent: (event: UserEvent) => void };
+
 /** Reads the caller's event stream until `signal` aborts or the session ends; see the file comment. */
-export async function watchEvents({
-  onEvent,
+export function watchEvents({ onEvent, ...options }: WatchOptions): Promise<void> {
+  return keepReading({
+    ...options,
+    read: (onOpen, signal) => apiStream(API.events, userEventSchema, onEvent, { signal, onOpen }),
+  });
+}
+
+/** Reads a stream again and again until `signal` aborts or the session ends (`nextTry`). */
+export async function keepReading({
+  read,
   onOpen,
   signal,
   wakes = browserWakes,
   wait = sleep,
-}: WatchOptions): Promise<void> {
+}: ReadingOptions & { read: Read }): Promise<void> {
   let failures = 0;
   let opened = false;
   let waking = new AbortController();
@@ -125,7 +133,7 @@ export async function watchEvents({
   };
   try {
     while (!signal.aborted) {
-      const ending = await readOnce(onEvent, opening, signal);
+      const ending = await readOnce(read, opening, signal);
       if (ending.aborted) return;
       const delay = nextTry(ending.error, failures);
       if (delay === null) return;

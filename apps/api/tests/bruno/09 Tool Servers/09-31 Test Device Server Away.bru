@@ -1,0 +1,26 @@
+meta {
+  name: 09-31 Test Device Server Away
+  type: http
+  seq: 32
+}
+
+post {
+  url: {{baseUrl}}/api/tool-servers/{{deviceServerId}}/test
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{otherToken}}
+}
+
+assert {
+  res.status: eq 502
+  res.body.code: eq DEVICE_OFFLINE
+}
+
+docs {
+  **Endpoint:** `POST /api/tool-servers/{id}/test` as user B
+
+  **This test verifies:** a test of a tool server whose computer has no open app says so.
+}

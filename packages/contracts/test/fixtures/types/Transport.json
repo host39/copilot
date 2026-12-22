@@ -1,4 +1,5 @@
 [
   "http",
-  "stdio"
+  "stdio",
+  "device"
 ]

@@ -1,0 +1,10 @@
+[
+  {
+    "name": "laptop",
+    "online": true
+  },
+  {
+    "name": "desk",
+    "online": false
+  }
+]

@@ -29,6 +29,8 @@ tokio = { workspace = true, features = ["sync", "process", "io-util"] }
 tracing = { workspace = true }
 # OAuth metadata, registration, and token URLs (sign-in).
 url = { workspace = true }
+# Session and link ids of device servers.
+uuid = { workspace = true }
 
 [dev-dependencies]
 # The in-process MCP server of the tests: rmcp's own Streamable HTTP server (both eras), served

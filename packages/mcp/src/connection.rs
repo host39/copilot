@@ -1,5 +1,5 @@
-//! One rmcp client connection to one tool server, over Streamable HTTP or a stdio server's
-//! process: the dual-era lifecycle with era memory, the paged tool list with its caps, and tool
+//! One rmcp client connection to one tool server, over Streamable HTTP, a stdio server's process,
+//! or a device link: the dual-era lifecycle with era memory, the paged tool list with its caps, and tool
 //! calls with the unknown-tool refresh.
 
 use std::collections::{HashMap, HashSet};
@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use copilot_core::shared::constants::{MCP_LIST_MAX_PAGES, MCP_TOOLS_MAX};
 use copilot_core::{
     DomainError, DomainResult, RemoteTool, Secret, StdioLaunch, Target, ToolEndpoint, ToolHeaders,
-    ToolOutput, ToolServerId,
+    ToolOutput, ToolServerId, UserId,
 };
 use reqwest::header::{HeaderName, HeaderValue};
 use rmcp::model::{
@@ -23,6 +23,7 @@ use rmcp::{ClientCacheConfig, ClientLifecycleMode, ClientServiceExt, RoleClient,
 use serde_json::{Map, Value};
 
 use crate::convert;
+use crate::device;
 use crate::errors::{self, Credentials, Failure};
 use crate::host::Shared;
 use crate::stdio::{self, Process};
@@ -157,8 +158,10 @@ impl Connection {
     ///
     /// A stdio server's process starts here (after its gate), once per lifecycle attempt.
     pub(crate) async fn open(shared: &Shared, endpoint: &ToolEndpoint) -> DomainResult<Self> {
-        if let Target::Stdio(launch) = &endpoint.target {
-            return Self::stdio(shared, endpoint, launch).await;
+        match &endpoint.target {
+            Target::Stdio(launch) => return Self::stdio(shared, endpoint, launch).await,
+            Target::Device(user) => return Self::device(shared, endpoint, *user).await,
+            Target::Http(_) => {}
         }
         let credentials = Credentials::of(endpoint);
         let report = |failure: Failure| failure.report(endpoint.server_id, credentials);
@@ -275,6 +278,55 @@ impl Connection {
             token: None,
             max_bytes,
             process,
+        })
+    }
+
+    /// Starts a device server's program through the link of `user`'s app and connects over it. As
+    /// for a stdio server, each lifecycle attempt is a new process with `Limits::stdio_start` for
+    /// the handshake; dropping the transport ends it.
+    async fn device(shared: &Shared, endpoint: &ToolEndpoint, user: UserId) -> DomainResult<Self> {
+        let server_id = endpoint.server_id;
+        let max_bytes = shared.limits.response_max_bytes;
+        let attempt = |lifecycle: Lifecycle| async move {
+            let (pipes, stop) = shared
+                .devices
+                .connect(user, server_id, max_bytes)
+                .await
+                .map_err(Attempt::Stopped)?;
+            let client = handshake(lifecycle, pipes, shared.limits.stdio_start)
+                .await
+                .map_err(|failed| match stop.get() {
+                    // A program that never ran speaks no other revision either.
+                    Some(stop) if *stop != device::DeviceStop::Exited => {
+                        Attempt::Stopped(device::handshake_failed(Some(*stop), false, false))
+                    }
+                    _ => failed,
+                })?;
+            Ok((client, stop))
+        };
+        let (client, _, version) = negotiate(shared, endpoint, "device", attempt)
+            .await
+            .map_err(|failed| {
+                let failure = failed.failure();
+                tracing::warn!(server_id = %server_id, failure = %failure.kind(), "mcp.device.handshake-failed");
+                match failed {
+                    Attempt::Stopped(error) => error,
+                    Attempt::Elapsed => device::handshake_failed(None, true, false),
+                    Attempt::Failed(_) => {
+                        let protocol = matches!(failure, Failure::Protocol | Failure::Version);
+                        let ended = (!protocol).then_some(device::DeviceStop::Exited);
+                        device::handshake_failed(ended, false, protocol)
+                    }
+                }
+            })?;
+        Ok(Self {
+            client,
+            server_id,
+            version,
+            credentials: Credentials::None,
+            token: None,
+            max_bytes,
+            process: None,
         })
     }
 

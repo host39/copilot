@@ -24,7 +24,7 @@ use copilot_core::{
 };
 use copilot_database::{DbPool, Env, PgStore};
 use copilot_logger::LoggerOptions;
-use copilot_mcp::{McpAuth, McpHost};
+use copilot_mcp::{Devices, McpAuth, McpHost};
 use copilot_providers::Gateway;
 use copilot_security::{AesCipher, Purpose};
 use tokio::task::JoinHandle;
@@ -142,6 +142,8 @@ pub struct Adapters {
     pub gateway: Arc<dyn LlmGateway>,
     pub host: Arc<dyn ToolHost>,
     pub auth: Arc<dyn ToolAuth>,
+    /// The links the host reaches device servers through.
+    pub devices: Arc<Devices>,
     /// The files of marketplaces and plugin repositories.
     #[cfg(feature = "plugins")]
     pub files: Arc<dyn copilot_core::PluginFetcher>,
@@ -168,6 +170,7 @@ impl Adapters {
         }
         Ok(Self {
             gateway: Arc::new(Gateway::new(providers)),
+            devices: host.devices(),
             host: Arc::new(host),
             #[cfg(feature = "plugins")]
             files: Arc::new(crate::helpers::plugins::PluginFiles(tools.clone())),
@@ -184,6 +187,7 @@ impl Adapters {
             gateway: Arc::new(Unavailable),
             host: Arc::new(Unavailable),
             auth: Arc::new(Unavailable),
+            devices: Arc::default(),
             #[cfg(feature = "plugins")]
             files: Arc::new(Unavailable),
         }
@@ -266,7 +270,8 @@ pub fn wire(
         clock.clone(),
         network,
     )
-    .with_owners(owners.clone());
+    .with_owners(owners.clone())
+    .with_devices(adapters.devices.clone());
     if let Some(sign_in) = sign_in(&config) {
         tools = tools.with_sign_in(adapters.auth.clone(), store.clone(), sign_in);
     }
@@ -377,6 +382,7 @@ pub fn wire(
         files: Arc::new(files),
         chats: Arc::new(chats),
         tools: Arc::new(tools),
+        devices: adapters.devices,
         schedules: Arc::new(schedules),
         access: Arc::new(access),
         #[cfg(feature = "memory")]

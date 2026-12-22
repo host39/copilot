@@ -77,6 +77,12 @@ pub const STDIO_CWD_MAX_CHARS: usize = 255;
 /// dropped, so a chatty process cannot fill the log or block on a full pipe.
 pub const STDIO_STDERR_LINE_MAX_BYTES: usize = 1_024;
 pub const STDIO_STDERR_MAX_LINES: usize = 200;
+/// Longest name of the computer that runs a device tool server.
+pub const DEVICE_NAME_MAX_CHARS: usize = 100;
+/// Tool servers one device link may serve.
+pub const DEVICE_LINK_SERVERS_MAX: usize = 64;
+/// Device links a user may have open; one more ends the oldest.
+pub const DEVICE_LINKS_PER_USER: usize = 8;
 /// Provider rounds per turn before tool calls get `cancelled` results.
 pub const MAX_TOOL_ROUNDS: u32 = 8;
 /// An answer may stream text, reasoning, and tool calls of up to its output token limit times
