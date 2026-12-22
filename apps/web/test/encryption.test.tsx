@@ -15,13 +15,14 @@ import ClosedView from "@web/components/Encryption/ClosedView";
 import { EncryptionGate } from "@web/components/Encryption/EncryptionGate";
 import { knowsKey } from "@web/components/Encryption/ways";
 import { NoModels } from "@web/components/ModelPicker/NoModels";
-import { encryptionQuery, isMoving } from "@web/hooks/useEncryption";
+import { encryptionQuery, isMoving, useManages } from "@web/hooks/useEncryption";
 import path from "@web/routes/path";
 import { type ConnectionForm, toRequest } from "@web/routes/settings/connection/form";
 import ConnectionPage from "@web/routes/settings/connection/page";
 import ConnectionsPage from "@web/routes/settings/connections/page";
 import EncryptionPage from "@web/routes/settings/encryption/page";
 import { settingsSections } from "@web/routes/settings/layout";
+import { SignInPanel } from "@web/routes/settings/tool-server/sign-in-panel";
 import type { ReactNode } from "react";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
@@ -77,12 +78,20 @@ function native(): void {
   Object.defineProperty(globalThis, "isTauri", { value: true, configurable: true });
 }
 
-type Seed = { encryption?: AppEncryption; connections?: ConnectionResponse[]; url?: string };
+type Seed = {
+  encryption?: AppEncryption;
+  connections?: ConnectionResponse[];
+  role?: UserResponse["role"];
+  url?: string;
+};
 
-function render(page: ReactNode, { encryption, connections, url = "/" }: Seed): string {
+function render(
+  page: ReactNode,
+  { encryption, connections, role = "user", url = "/" }: Seed
+): string {
   const client = new QueryClient();
   setToken("token");
-  client.setQueryData(["auth", "me", "token"], ada);
+  client.setQueryData(["auth", "me", "token"], { ...ada, role });
   if (encryption) client.setQueryData(keys.encryption, encryption);
   if (connections) client.setQueryData(keys.connections, connections);
   return renderToString(
@@ -201,6 +210,42 @@ describe("settings", () => {
     expect(labels(false)).not.toContain("AI Connections");
     expect(labels(true)).toContain("AI Connections");
     expect(render(<NoModels />, { encryption: on })).toContain(`href="${path.connectionNew}"`);
+  });
+});
+
+function Manages() {
+  return useManages() ? "manages" : "uses";
+}
+
+describe("tool servers", () => {
+  const panel = (encryption: AppEncryption) =>
+    render(
+      <SignInPanel
+        id="1"
+        state="needs_sign_in"
+        mark=""
+        poll={{ queryKey: ["server"], queryFn: async () => null }}
+        start={() => Promise.reject(new Error("not here"))}
+        confirm={() => Promise.reject(new Error("not here"))}
+        signOut={() => Promise.reject(new Error("not here"))}
+        store={() => {}}
+        intro="Signs in."
+      />,
+      { encryption, url: "/?code" }
+    );
+
+  test("the browser brings an encrypted account no code to type", () => {
+    native();
+    expect(panel(off)).toContain("Code From the Browser");
+    const html = panel(on);
+    expect(html).toContain("Sign In");
+    expect(html).not.toContain("Code From the Browser");
+  });
+
+  test("nothing is shared with an encrypted account", () => {
+    expect(render(<Manages />, { encryption: off, role: "administrator" })).toBe("manages");
+    expect(render(<Manages />, { encryption: on, role: "administrator" })).toBe("uses");
+    expect(render(<Manages />, { encryption: off })).toBe("uses");
   });
 });
 

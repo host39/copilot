@@ -24,7 +24,7 @@ An app's build script reads a plugin's permissions only from that app's own depe
 
 - The repository's own setup (`pnpm install` at the root, Rust stable from `rust-toolchain.toml`).
 - **Linux**: WebKitGTK 4.1 and friends. On Debian and Ubuntu: `sudo apt-get install libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev`. Other distributions: <https://v2.tauri.app/start/prerequisites/>. `scripts/tests/native.sh` need them for every crate, the Android app's included.
-- **Android**: JDK 21, the Android SDK with platform 37 and build tools, NDK 29 (NDK 30 is untested with Tauri 2.12), and the Rust target `rustup target add aarch64-linux-android` (add `x86_64-linux-android` for an emulator). Set `JAVA_HOME`, `ANDROID_HOME`, and `NDK_HOME` (for example `$ANDROID_HOME/ndk/29.0.13846066`).
+- **Android**: JDK 21, the Android SDK with platform 37 and build tools, NDK 29 (NDK 30 is untested with Tauri 2.12), and the Rust target `rustup target add aarch64-linux-android` (add `x86_64-linux-android` for an emulator). Set `JAVA_HOME`, `ANDROID_HOME`, and `NDK_HOME` (for example `$ANDROID_HOME/ndk/29.0.13846066`), and `RANLIB_aarch64_linux_android` to the NDK's `toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ranlib`, which the build of the encrypted database needs.
 
 | Command | What it does |
 | --- | --- |
@@ -70,6 +70,8 @@ A tool server that signs in with OAuth does it in the system browser (the naviga
 1. Sign in on a tool server's page starts the sign-in with a random link state, which the app keeps for 20 minutes (`apps/web/src/routes/settings/tool-server/app-link.ts`), and opens the sign-in page in the browser. The page shows the code field right away.
 2. When the browser comes back, the server's page tries `copilot://oauth/done?server=<id>&state=<link state>#<code>` once by itself, offers it as **Open Copilot**, and always shows the code with **Copy code**.
 3. The app receives the link (`tauri-plugin-deep-link`), checks that it answers a sign-in it waits for (the server, the link state, the Copilot server, not expired, not used), and sends the code with its owner's session. Whatever arrives first, the link or the typed code, finishes the sign-in; the other is not sent.
+
+An encrypted account needs neither link nor code, because the browser comes back to the app itself ([Encrypted Accounts](../../docs/encryption.md#tool-servers)).
 
 | | Linux (`.deb`) | Linux (AppImage) | Android |
 | --- | --- | --- | --- |

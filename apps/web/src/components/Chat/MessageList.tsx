@@ -1,5 +1,4 @@
 import type { AnswerSource, CallDecision, HistorySummaryResponse } from "@copilot/contracts";
-import { isAdmin, useUser } from "@web/auth/session";
 import { copyText } from "@web/clipboard";
 import Button from "@web/components/Button/Button";
 import { AnswerInfo } from "@web/components/Chat/AnswerInfo";
@@ -23,6 +22,7 @@ import { type Used, usedIn, usedNothing } from "@web/components/Chat/used";
 import { AudioPart } from "@web/components/Chat/Voice";
 import { ConfirmDialog } from "@web/components/Dialog/ConfirmDialog";
 import { Menu, type MenuItem } from "@web/components/Menu/Menu";
+import { useEncrypted, useManages } from "@web/hooks/useEncryption";
 import { toolResults } from "@web/routes/chat/settings";
 import {
   DRAFT_ID,
@@ -424,15 +424,17 @@ function User({
   );
 }
 
-/** A failed answer: the error, for administrators a link to the provider settings on a rejected key, and Retry. */
+/** A failed answer: the error, a link to the settings of a rejected key for whoever can change it, and Retry. */
 function ErrorBanner({ error, onRetry }: { error: string; onRetry?: () => void }) {
-  const admin = isAdmin(useUser());
+  const manages = useManages();
+  const encrypted = useEncrypted();
+  const connections = encrypted ? path.connections : manages ? path.providers : undefined;
   return (
     <div role="alert" className="form-alert flex flex-wrap items-center gap-x-3 gap-y-2">
       <span className="min-w-0 flex-1">{error}</span>
-      {admin && keyRejected(error) ? (
-        <Link to={path.providers} className="text-link">
-          Provider Settings
+      {connections && keyRejected(error) ? (
+        <Link to={connections} className="text-link">
+          {encrypted ? "AI Connections" : "Provider Settings"}
         </Link>
       ) : null}
       {onRetry ? (

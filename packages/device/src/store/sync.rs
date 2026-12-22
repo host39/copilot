@@ -26,6 +26,13 @@ const TASK: &str = "task";
 const BATCH: usize = 500;
 const BATCH_BYTES: usize = 4 * 1024 * 1024;
 
+/// The columns of a tool server that hold what signing in gave.
+const SIGN_IN: [&str; 3] = [
+    "oauth_tokens_sealed",
+    "oauth_expires_at",
+    "oauth_refreshable",
+];
+
 /// The rows of a record by table, without the record's id.
 pub type Tables = BTreeMap<String, Vec<Fields>>;
 
@@ -325,6 +332,40 @@ fn keep(db: &Db<'_>, known: &Known, staged: &Staged) -> StoreResult<()> {
     Ok(())
 }
 
+/// Two devices changed the same tool server, and both are signed in to it. A token that was
+/// renewed no longer works, so the sign-in that lasts longer counts, whichever change wins.
+fn later_sign_in(db: &Db<'_>, staged: &Staged) -> StoreResult<Option<Fields>> {
+    if staged.kind != RecordKind::ToolServer || staged.deleted {
+        return Ok(None);
+    }
+    let row = |tables: Option<Tables>| tables?.remove("tool_servers")?.pop();
+    let here = row(tables(db, staged.kind, staged.id)?);
+    let there = row(Some(staged_tables(db, staged)?));
+    let (Some(here), Some(there)) = (here, there) else {
+        return Ok(None);
+    };
+    let is_signed_in = |row: &Fields| row.get("oauth_tokens_sealed").is_some_and(|v| !v.is_null());
+    let is_same = ["url", "auth_mode"]
+        .iter()
+        .all(|name| here.get(*name) == there.get(*name));
+    if !is_same || !is_signed_in(&here) || !is_signed_in(&there) {
+        return Ok(None);
+    }
+    let end = |row: &Fields| -> StoreResult<Option<DateTime<Utc>>> {
+        let end = row.get("oauth_expires_at").cloned().unwrap_or_default();
+        Ok(serde_json::from_value(end)?)
+    };
+    let (here_ends, there_ends) = (end(&here)?, end(&there)?);
+    let mut later = match (here_ends, there_ends) {
+        (Some(one), Some(other)) if one > other => here,
+        (Some(one), Some(other)) if one < other => there,
+        _ => return Ok(None),
+    };
+    later.retain(|name, _| SIGN_IN.contains(&name.as_str()));
+    later.insert("id".to_owned(), staged.id.to_string().into());
+    Ok(Some(later))
+}
+
 /// Notes that the record here is the staged one.
 fn accept(db: &Db<'_>, staged: &Staged) -> StoreResult<()> {
     db.execute(
@@ -436,8 +477,13 @@ fn arrived(db: &Db<'_>, mut staged: Vec<Staged>) -> StoreResult<Vec<Staged>> {
 /// Brings what was staged together with what is here, after everything has arrived.
 fn settle(db: &Db<'_>) -> StoreResult<()> {
     let mut accepted = Vec::new();
+    let mut sign_ins = Vec::new();
     for item in staged(db)? {
-        match known(db, item.kind, item.id)? {
+        let known = known(db, item.kind, item.id)?;
+        if known.as_ref().is_some_and(|known| known.dirty) {
+            sign_ins.extend(later_sign_in(db, &item)?);
+        }
+        match known {
             Some(known) if item.version <= known.version && item.kid.is_some() => {
                 unstage(db, &item)?;
             }
@@ -471,6 +517,14 @@ fn settle(db: &Db<'_>) -> StoreResult<()> {
     }
     for item in &accepted {
         unstage(db, item)?;
+    }
+    for sign_in in sign_ins {
+        db.update(
+            records::main(RecordKind::ToolServer).0,
+            "id",
+            &sign_in,
+            &SIGN_IN,
+        )?;
     }
     if accepted.is_empty() {
         return Ok(());

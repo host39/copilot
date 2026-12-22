@@ -1,6 +1,7 @@
 //! The whole way of an encrypted account: two apps, and the real server between them.
 
 mod server;
+mod tools;
 
 use axum::body::Bytes;
 use axum::http::{Method, StatusCode};
@@ -10,6 +11,7 @@ use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use crate::server::{App, Server, read};
+use crate::tools::Tools;
 
 const PASSPHRASE: &str = "seven blue whales sing";
 /// What a person sees of their data.
@@ -259,6 +261,56 @@ async fn an_account_is_encrypted_used_on_two_devices_and_opened_again(pool: DbPo
     phone = phone.restart();
     let state = phone.state().await;
     assert!(state == "off" || state == "unproven", "{state}");
+}
+
+#[sqlx::test(migrations = false)]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
+async fn a_tool_server_is_signed_in_to_on_one_device_and_used_on_two(pool: DbPool) {
+    let server = Server::start(pool, None).await;
+    let tools = Tools::start().await;
+    let mut laptop = App::new(&server).await.register().await;
+    let export_key = laptop.sign_in().await;
+    let (_, body) = new_key(&laptop, Some(export_key)).await;
+    laptop.done(Method::POST, "/app/encryption", body).await;
+    laptop.wait("on").await;
+
+    let body = json!({
+        "name": "Tickets", "url": format!("{}/mcp", tools.address), "authMode": "oauth",
+    });
+    let created = laptop.done(Method::POST, "/api/tool-servers", body).await;
+    let uri = format!("/api/tool-servers/{}", created["id"].as_str().unwrap());
+    let start = format!("{uri}/oauth/start");
+    let started = laptop.done(Method::POST, &start, json!({})).await;
+    let back = tools.agree(started["authorizationUrl"].as_str().unwrap());
+    let visit = async |url: url::Url| reqwest::get(url).await.expect("a page").text().await;
+    let mut forged = back.clone();
+    forged.set_query(Some("state=other&code=the-code"));
+    assert!(visit(forged).await.unwrap().contains("Sign-In Expired"));
+    let page = visit(back.clone()).await.unwrap();
+    assert!(page.contains("Signed In"), "{page}");
+    let stored = laptop.get(&uri).await;
+    assert_eq!(stored["oauth"]["state"], "signed_in", "{stored}");
+    assert_eq!(stored["oauth"]["redirectUri"], Value::Null);
+    let test = format!("{uri}/test");
+    let tested = laptop.done(Method::POST, &test, Value::Null).await;
+    assert_eq!(tested["server"]["tools"][0]["name"], "search", "{tested}");
+    laptop.wait("on").await;
+    assert_eq!(plaintext(&server.pool).await, 0);
+
+    let mut phone = App::new(&server).await;
+    let export_key = phone.sign_in().await;
+    unlock(&phone, "password", &export_key).await;
+    tools.revoke();
+    laptop.done(Method::POST, &test, Value::Null).await;
+    laptop.wait("on").await;
+    // The phone still has the old token, whose refresh token was used.
+    phone.done(Method::POST, &test, Value::Null).await;
+    assert_eq!(tools.refreshes(), 1);
+    tools.revoke();
+    phone.done(Method::POST, &test, Value::Null).await;
+    phone.wait("on").await;
+    laptop.done(Method::POST, &test, Value::Null).await;
+    assert_eq!(tools.refreshes(), 2);
 }
 
 #[sqlx::test(migrations = false)]

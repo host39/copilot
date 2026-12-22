@@ -337,4 +337,8 @@ impl SignInRepository for Store {
         })
         .await
     }
+
+    async fn catch_up(&self) {
+        self.exchange().await;
+    }
 }

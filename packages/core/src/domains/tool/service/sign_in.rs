@@ -23,7 +23,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use async_trait::async_trait;
 use chrono::{DateTime, Duration, Utc};
 use futures_util::lock::Mutex as AsyncMutex;
-use url::{Host, Url};
+use url::{Host, Url, form_urlencoded};
 use uuid::Uuid;
 
 use crate::domains::tool::auth::{
@@ -113,6 +113,11 @@ pub struct SignInStart {
     pub expires_at: DateTime<Utc>,
 }
 
+/// Longest `state`, `code`, `iss`, or `error` value read from a callback.
+const PARAMETER_MAX_CHARS: usize = 2_048;
+/// Longest issuer tag read from a callback's path (a tag is 22 characters).
+const TAG_MAX_CHARS: usize = 64;
+
 /// The query of a redirect to the callback. `Debug` hides the code and the state.
 #[derive(Clone, Default, Eq, PartialEq)]
 pub struct Callback {
@@ -125,6 +130,40 @@ pub struct Callback {
     pub iss: Option<String>,
     /// The authorization server's `error` (never shown: it is untrusted text).
     pub error: Option<String>,
+}
+
+impl Callback {
+    /// Reads the redirect that came back to `<callback>/<tag>`, or to the callback itself. The
+    /// first parameter of each name counts, and an overlong value is dropped.
+    pub fn parse(tag: Option<&str>, query: &str) -> Self {
+        // A tag is base64url; anything else names no authorization server and fails as a mismatch.
+        let is_tag = |tag: &str| {
+            tag.len() <= TAG_MAX_CHARS
+                && tag
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
+        };
+        let mut callback = Self {
+            tag: tag.map(|tag| if is_tag(tag) { tag } else { "-" }.to_owned()),
+            ..Self::default()
+        };
+        let mut seen = Vec::new();
+        for (name, value) in form_urlencoded::parse(query.as_bytes()) {
+            if seen.contains(&name) || value.chars().count() > PARAMETER_MAX_CHARS {
+                continue;
+            }
+            let value = value.into_owned();
+            match name.as_ref() {
+                "state" => callback.state = value,
+                "code" => callback.code = Some(value),
+                "iss" => callback.iss = Some(value),
+                "error" => callback.error = Some(value),
+                _ => continue,
+            }
+            seen.push(name);
+        }
+        callback
+    }
 }
 
 impl fmt::Debug for Callback {
@@ -782,6 +821,13 @@ struct ServerTokens {
     network: NetworkScope,
 }
 
+/// What is stored of the server now.
+struct Stored {
+    server: ToolServer,
+    sign_in: SignIn,
+    session: Session,
+}
+
 #[async_trait]
 impl AccessTokens for ServerTokens {
     async fn current(&self) -> DomainResult<Secret> {
@@ -807,45 +853,72 @@ impl ServerTokens {
     }
 
     /// The stored sign-in's access token, refreshed when it expired or is the `rejected` one.
-    /// Refreshes of one server run one at a time, and each first reads what the last one stored.
+    /// Refreshes of one server run one at a time, and each first reads what the last one stored,
+    /// here or in another copy of the data.
     async fn renew(&self, rejected: Option<&Secret>) -> DomainResult<Secret> {
-        let service = &self.service;
-        let oauth = service.oauth()?;
+        let oauth = self.service.oauth()?;
         let lock = oauth.lock(self.server.id());
         let _guard = lock.lock().await;
+        let mut stored = self.stored().await?;
+        if self.is_usable(&stored, rejected) {
+            return Ok(stored.session.access);
+        }
+        oauth.flows.catch_up().await;
+        stored = self.stored().await?;
+        if self.is_usable(&stored, rejected) {
+            return Ok(stored.session.access);
+        }
+        if stored.session.refresh.is_none() {
+            if rejected.is_some() {
+                self.clear(&stored).await?;
+            }
+            return Err(sign_in_required(&self.server));
+        }
+        match self.refresh(oauth, &stored).await {
+            Err(error) if error.code() == OAUTH_REJECTED => {
+                // Another copy may have used the refresh token at the same time.
+                oauth.flows.catch_up().await;
+                let latest = self.stored().await?;
+                if self.is_usable(&latest, Some(&stored.session.access)) {
+                    return Ok(latest.session.access);
+                }
+                tracing::warn!(server_id = %self.server.id(), "core.tools.sign-in.refresh-rejected");
+                self.clear(&stored).await?;
+                Err(sign_in_required(&self.server))
+            }
+            result => result,
+        }
+    }
+
+    async fn stored(&self) -> DomainResult<Stored> {
         let required = || sign_in_required(&self.server);
-        let server = service
+        let server = self
+            .service
             .find(&self.actor, self.server.id())
             .await?
             .filter(|server| server.auth() == AuthMode::OAuth && server.url() == self.server.url())
             .ok_or_else(required)?;
         let sign_in = server.sign_in().cloned().ok_or_else(required)?;
         let session = self.open(&server, &sign_in)?;
-        match rejected {
-            // Another request already replaced the token the server rejected.
-            Some(token) if session.access != *token => return Ok(session.access),
-            None if !sign_in.expired(service.clock.now()) => return Ok(session.access),
-            _ => {}
-        }
-        if session.refresh.is_none() {
-            if rejected.is_some() {
-                self.clear(&server, &sign_in).await?;
-            }
-            return Err(required());
-        }
-        self.refresh(oauth, &server, &sign_in, session).await
+        Ok(Stored {
+            server,
+            sign_in,
+            session,
+        })
     }
 
-    /// Refreshes `session` (which has a refresh token) and stores the result in place of
-    /// `sign_in`. A rejected refresh token ends the sign-in; any other failure keeps it.
-    async fn refresh(
-        &self,
-        oauth: &OAuth,
-        server: &ToolServer,
-        sign_in: &SignIn,
-        session: Session,
-    ) -> DomainResult<Secret> {
+    /// Whether the access token is another one than the server `rejected`, or has not expired.
+    fn is_usable(&self, stored: &Stored, rejected: Option<&Secret>) -> bool {
+        match rejected {
+            Some(token) => stored.session.access != *token,
+            None => !stored.sign_in.expired(self.service.clock.now()),
+        }
+    }
+
+    /// Refreshes a session that has a refresh token and stores the result in its place.
+    async fn refresh(&self, oauth: &OAuth, stored: &Stored) -> DomainResult<Secret> {
         let service = &self.service;
+        let (server, session) = (&stored.server, &stored.session);
         let id = server.id();
         let request = TokenRequest {
             endpoint: session.token_endpoint.clone(),
@@ -855,19 +928,11 @@ impl ServerTokens {
                 token: session.refresh.clone().unwrap_or_else(|| Secret::new("")),
             },
         };
-        let tokens = match oauth.auth.token(&request, self.network).await {
-            Ok(tokens) => tokens,
-            Err(error) if error.code() == OAUTH_REJECTED => {
-                tracing::warn!(server_id = %id, "core.tools.sign-in.refresh-rejected");
-                self.clear(server, sign_in).await?;
-                return Err(sign_in_required(server));
-            }
-            Err(error) => {
-                tracing::warn!(server_id = %id, code = error.code(), "core.tools.sign-in.refresh-failed");
-                return Err(error);
-            }
-        };
-        let renewed = session.renewed(tokens.clone());
+        let tokens = oauth.auth.token(&request, self.network).await;
+        let tokens = tokens.inspect_err(|error| {
+            tracing::warn!(server_id = %id, code = error.code(), "core.tools.sign-in.refresh-failed");
+        })?;
+        let renewed = session.clone().renewed(tokens.clone());
         let next = service.seal_sign_in(server, &renewed, service.expiry(&tokens))?;
         let saved = service
             .servers
@@ -876,7 +941,7 @@ impl ServerTokens {
                 id,
                 http_url(server)?,
                 Some(&next),
-                Some(&sign_in.sealed),
+                Some(&stored.sign_in.sealed),
             )
             .await?;
         if !saved {
@@ -888,15 +953,15 @@ impl ServerTokens {
     }
 
     /// The sign-in is no good any more: the server needs a new one.
-    async fn clear(&self, server: &ToolServer, sign_in: &SignIn) -> DomainResult<()> {
+    async fn clear(&self, stored: &Stored) -> DomainResult<()> {
         self.service
             .servers
             .save_sign_in(
                 self.actor.user_id,
-                server.id(),
-                http_url(server)?,
+                stored.server.id(),
+                http_url(&stored.server)?,
                 None,
-                Some(&sign_in.sealed),
+                Some(&stored.sign_in.sealed),
             )
             .await?;
         Ok(())
@@ -914,6 +979,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     use super::*;
+    use crate::domains::tool::ports::ToolServerRepository;
     use crate::domains::tool::service::{
         ClientChange, ClientInput, CredentialChange, NewToolServer, ToolServerUpdate,
     };
@@ -990,6 +1056,24 @@ mod tests {
 
     fn query(url: &Url) -> BTreeMap<String, String> {
         url.query_pairs().into_owned().collect()
+    }
+
+    #[test]
+    fn reads_the_first_of_each_parameter_and_drops_overlong_ones() {
+        let long = "x".repeat(PARAMETER_MAX_CHARS + 1);
+        let query = format!(
+            "state=s1&code=c%201&iss=https%3A%2F%2Fa.example&state=s2&error=access_denied&error_description=text&code={long}"
+        );
+        let callback = Callback::parse(Some("a_Tag-1"), &query);
+        assert_eq!(callback.tag.as_deref(), Some("a_Tag-1"));
+        assert_eq!(callback.state, "s1");
+        assert_eq!(callback.code.as_deref(), Some("c 1"));
+        assert_eq!(callback.iss.as_deref(), Some("https://a.example"));
+        assert_eq!(callback.error.as_deref(), Some("access_denied"));
+        let dropped = Callback::parse(Some("a/b"), &format!("state={long}"));
+        assert_eq!(dropped.state, "");
+        assert_eq!(dropped.tag.as_deref(), Some("-"));
+        assert_eq!(Callback::parse(None, "").tag, None);
     }
 
     /// Starts a sign-in and returns its `state`.
@@ -1655,6 +1739,45 @@ mod tests {
             Some(Secret::new("refresh-1")),
             "kept without rotation"
         );
+    }
+
+    /// A refresh token that works once is known to two devices.
+    #[tokio::test]
+    async fn a_token_that_another_copy_renewed_is_used() {
+        for (is_early, requests) in [(true, 1), (false, 2)] {
+            let f = fixture();
+            let user = actor();
+            let server = signed_in(&f, &user).await;
+            let old = f.service.get(&user, server.id()).await.unwrap().server;
+            let url = old.url().unwrap();
+            let renewed = Session {
+                access: Secret::new("access-2"),
+                ..session(&f, &old)
+            };
+            let later = Some(f.clock.now() + Duration::hours(3));
+            let there = f.service.seal_sign_in(&old, &renewed, later).unwrap();
+            let save = async |sign_in: &SignIn| {
+                let saved = f
+                    .store
+                    .save_sign_in(user.user_id, old.id(), url, Some(sign_in), None);
+                assert!(saved.await.unwrap());
+            };
+            save(&there).await;
+            let there = f.service.get(&user, old.id()).await.unwrap().server;
+            save(old.sign_in().unwrap()).await;
+
+            let mut arriving = vec![Some(there)];
+            if !is_early {
+                arriving.insert(0, None);
+                f.auth
+                    .answer(Err(DomainError::business_rule("Used.", OAUTH_REJECTED)));
+            }
+            f.store.tables().arriving = arriving.into();
+            f.clock.advance(Duration::hours(2));
+            let source = f.service.endpoint(&user, &old).unwrap().tokens.unwrap();
+            assert_eq!(source.0.current().await.unwrap(), Secret::new("access-2"));
+            assert_eq!(f.auth.requests().len(), requests, "early: {is_early}");
+        }
     }
 
     #[tokio::test]

@@ -23,16 +23,10 @@ use copilot_contracts::ErrorResponse;
 use copilot_core::{CLIENT_NAME, Callback, DomainError, Secret, SignInOutcome, SignInResult};
 use copilot_middleware::HttpError;
 use serde_json::{Value, json};
-use url::form_urlencoded;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use crate::config::ServerState;
-
-/// Longest `state`, `code`, `iss`, or `error` value read from a callback.
-const PARAMETER_MAX_CHARS: usize = 2_048;
-/// Longest issuer tag read from a callback's path (a tag is 22 characters).
-const TAG_MAX_CHARS: usize = 64;
 
 pub fn router() -> OpenApiRouter<ServerState> {
     OpenApiRouter::new()
@@ -86,31 +80,20 @@ pub async fn tagged(
     Path(tag): Path<String>,
     RawQuery(query): RawQuery,
 ) -> Result<Response, HttpError> {
-    // A tag is base64url; anything else names no authorization server and fails as a mismatch.
-    let tag = if tag.len() <= TAG_MAX_CHARS
-        && tag
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
-    {
-        tag
-    } else {
-        "-".to_owned()
-    };
-    finish(&state, Some(tag), query.as_deref()).await
+    finish(&state, Some(&tag), query.as_deref()).await
 }
 
 /// Takes a callback that came back to `/oauth/callback` (`tag` `None`) or
 /// `/oauth/callback/{tag}` and sends the browser on to `/oauth/done`.
 async fn finish(
     state: &ServerState,
-    tag: Option<String>,
+    tag: Option<&str>,
     query: Option<&str>,
 ) -> Result<Response, HttpError> {
     let Some(public) = state.public_url.clone() else {
         return Err(off());
     };
-    let mut callback = parse(query.unwrap_or_default());
-    callback.tag = tag;
+    let callback = Callback::parse(tag, query.unwrap_or_default());
     let outcome = if callback.state.is_empty() {
         SignInOutcome {
             server_id: None,
@@ -148,27 +131,6 @@ async fn finish(
         ],
     )
         .into_response())
-}
-
-/// The callback's parameters; the first of each name counts, and an overlong value is dropped.
-fn parse(query: &str) -> Callback {
-    let mut callback = Callback::default();
-    let mut seen = Vec::new();
-    for (name, value) in form_urlencoded::parse(query.as_bytes()) {
-        if seen.contains(&name) || value.chars().count() > PARAMETER_MAX_CHARS {
-            continue;
-        }
-        let value = value.into_owned();
-        match name.as_ref() {
-            "state" => callback.state = value,
-            "code" => callback.code = Some(value),
-            "iss" => callback.iss = Some(value),
-            "error" => callback.error = Some(value),
-            _ => continue,
-        }
-        seen.push(name);
-    }
-    callback
 }
 
 #[utoipa::path(
@@ -212,20 +174,6 @@ mod tests {
 
     use super::*;
     use crate::helpers::testing::{app_with, config, get, request, send};
-
-    #[test]
-    fn reads_the_first_of_each_parameter_and_drops_overlong_ones() {
-        let long = "x".repeat(PARAMETER_MAX_CHARS + 1);
-        let callback = parse(&format!(
-            "state=s1&code=c%201&iss=https%3A%2F%2Fa.example&state=s2&error=access_denied&error_description=text&code={long}"
-        ));
-        assert_eq!(callback.state, "s1");
-        assert_eq!(callback.code.as_deref(), Some("c 1"));
-        assert_eq!(callback.iss.as_deref(), Some("https://a.example"));
-        assert_eq!(callback.error.as_deref(), Some("access_denied"));
-        let dropped = parse(&format!("state={long}"));
-        assert_eq!(dropped.state, "");
-    }
 
     async fn app(public: Option<&str>) -> axum::Router {
         let mut config = config();

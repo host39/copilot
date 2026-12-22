@@ -125,4 +125,7 @@ pub trait SignInRepository: Send + Sync {
     async fn attempt(&self, id: Uuid) -> DomainResult<u32>;
     /// Deletes the flow; `false` when it was gone already (another request used it).
     async fn remove(&self, id: Uuid) -> DomainResult<bool>;
+    /// Brings in what other copies of the data know before a token is renewed: a refresh token
+    /// often works once. Never fails, since a token can be renewed without them.
+    async fn catch_up(&self) {}
 }

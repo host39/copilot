@@ -50,7 +50,7 @@ export function SettingsPage({
         {actions ? <div className="flex shrink-0 items-center gap-2 pr-1">{actions}</div> : null}
         <DialogClose />
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-5 md:px-8">
+      <div className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-5 md:px-8">
         {description ? (
           <div className="mb-5 break-words text-sm text-muted">{description}</div>
         ) : null}

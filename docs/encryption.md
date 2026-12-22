@@ -66,3 +66,16 @@ The window of an app sends every request to the app itself (`packages/device`). 
 - The app works without the server. Changes wait and are sent later. When two devices changed the same record, the later change wins, and a deletion always wins.
 - Turning encryption on or off goes on after a lost connection or a restart, on this device or another one.
 - The models of the account's own connections end when encryption is turned off, because plain accounts use the operator's.
+
+### Tool Servers
+
+The app calls the account's tool servers itself. Those that an administrator shares, and programs on the server, are off. A program on the computer runs where it was added, and other devices of the account cannot use it.
+
+A sign-in with OAuth does not touch the Copilot server, which would see the tokens. The browser comes back to `http://127.0.0.1:47823/oauth/callback/...` on the device, where the app listens only while a sign-in is on its way, for ten minutes at most. No code has to be typed. What follows from this:
+
+- A client that you register by hand needs this address as its redirect URI. The tool server's page shows it after the first attempt.
+- An authorization server that takes nothing but a client document on the web does not work without such a client.
+- Another program on port 47823 stops the sign-in with a message.
+- Android may stop an app in the background. The page in the browser then loads only when Copilot is open again. This was not tried on a phone.
+
+All devices share the tokens of a sign-in, and many refresh tokens work once. A device therefore asks the server for changes before it renews a token, and uses what another device renewed. Two devices that renew at the same moment can still end the sign-in. When two devices changed the same tool server, the tokens that last longer stay, whichever change wins.

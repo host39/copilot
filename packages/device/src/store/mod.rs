@@ -26,12 +26,12 @@ mod tests;
 mod tools;
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, OnceLock, PoisonError};
 use std::time::Duration;
 
 use copilot_core::{ChatRepositories, Clock, DomainError, DomainResult, UserId};
 use rusqlite::{Connection, OpenFlags, TransactionBehavior};
-use tokio::sync::{Mutex, Notify, Semaphore};
+use tokio::sync::{Mutex, Notify, Semaphore, oneshot};
 
 use crate::store::db::Db;
 pub use crate::store::error::{StoreError, StoreResult};
@@ -53,6 +53,9 @@ const CACHE: i64 = if cfg!(target_os = "android") {
 /// The journal goes back to this size after a large write.
 const JOURNAL: i64 = 64 * 1024 * 1024;
 
+/// How long to wait for the changes of other devices. Without the server there are none.
+const EXCHANGE: Duration = Duration::from_secs(10);
+
 /// The key of the database file.
 pub type StoreKey = [u8; 32];
 
@@ -64,9 +67,14 @@ pub struct Store {
     writer: Arc<Mutex<Connection>>,
     readers: Arc<Readers>,
     changed: Arc<Notify>,
+    /// Who waits for the changes of other devices.
+    waiting: Arc<std::sync::Mutex<Vec<Waiting>>>,
     /// Where the content of files comes from that is not here yet.
     source: Arc<OnceLock<Arc<dyn FileSource>>>,
 }
+
+/// Tells whoever waits, by going, that an exchange with the server is over.
+pub type Waiting = oneshot::Sender<()>;
 
 struct Readers {
     idle: std::sync::Mutex<Vec<Connection>>,
@@ -111,6 +119,7 @@ impl Store {
                 free: Semaphore::new(READERS),
             }),
             changed: Arc::default(),
+            waiting: Arc::default(),
             source: Arc::default(),
         })
     }
@@ -133,7 +142,24 @@ impl Store {
         ChatRepositories::shared(Arc::new(self.clone()))
     }
 
-    /// Waits until something changes here that the server has to know.
+    /// Asks for an exchange with the server and waits until it is over, but not for long.
+    pub async fn exchange(&self) {
+        let (waiting, over) = oneshot::channel();
+        self.waiting().push(waiting);
+        self.changed.notify_one();
+        let _ = tokio::time::timeout(EXCHANGE, over).await;
+    }
+
+    /// Those whom the next exchange counts for.
+    pub fn take_waiting(&self) -> Vec<Waiting> {
+        std::mem::take(&mut *self.waiting())
+    }
+
+    fn waiting(&self) -> std::sync::MutexGuard<'_, Vec<Waiting>> {
+        self.waiting.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Waits until something changes here that the server has to know, or somebody asks.
     pub async fn changed(&self) {
         self.changed.notified().await;
     }

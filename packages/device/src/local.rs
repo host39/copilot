@@ -7,13 +7,14 @@ use std::time::Duration;
 use async_trait::async_trait;
 use axum::Router;
 use axum::body::{Body, Bytes};
-use axum::http::{Request, Response};
+use axum::http::{Method, Request, Response};
+use axum::response::IntoResponse;
 use copilot_contracts::{ConnectionResponse, UserEvent};
 use copilot_core::{
     Accounts, Actor, BoxError, Clock, Connections, DomainError, DomainResult, PrivateNetwork,
     SealContext, Secret, SecretCipher, UserId,
 };
-use copilot_middleware::{catch_panics, method_not_allowed, not_found};
+use copilot_middleware::{HttpError, catch_panics, method_not_allowed, not_found};
 use copilot_routes::AppState;
 use copilot_routes::helpers::caller::{Caller, Session, Sessions};
 use copilot_routes::helpers::models;
@@ -25,6 +26,7 @@ use tower::ServiceExt;
 use uuid::Uuid;
 
 use crate::connections::Definition;
+use crate::sign_in::{self, SignIns};
 use crate::store::Store;
 
 /// How long an answer that is being written may take to stop.
@@ -36,6 +38,7 @@ pub struct Local {
     state: AppState,
     router: Router,
     connections: Connections,
+    sign_ins: SignIns,
     /// The definitions behind `connections`.
     known: Mutex<Vec<(Uuid, Definition)>>,
     /// Ends the answers and streams with this value.
@@ -78,6 +81,7 @@ impl Local {
         let connections = Connections::default();
         let setup = Setup {
             connections: connections.clone(),
+            sign_in: Some(sign_in::config()?),
             ..Setup::new(PrivateNetwork::All, Arc::new(Plain))
         };
         let adapters = Adapters::create(&setup)?;
@@ -92,7 +96,8 @@ impl Local {
             specialists: shared.clone(),
             plugins: shared,
         };
-        let owner = Arc::new(Owner(Actor::new(user, false)));
+        let actor = Actor::new(user, false);
+        let owner = Arc::new(Owner(actor));
         let shutdown = CancellationToken::new();
         let state = wire(
             setup,
@@ -110,12 +115,14 @@ impl Local {
             .fallback(not_found)
             .layer(catch_panics())
             .with_state(state.clone());
+        let sign_ins = SignIns::new(Arc::clone(&state.tools), actor);
         let local = Self {
             user,
             store,
             state,
             router,
             connections,
+            sign_ins,
             known: Mutex::default(),
             _shutdown: shutdown.clone().drop_guard(),
         };
@@ -126,6 +133,11 @@ impl Local {
     }
 
     pub async fn handle(&self, request: Request<Bytes>) -> Response<Body> {
+        if starts_sign_in(&request)
+            && let Err(error) = self.sign_ins.expect().await
+        {
+            return HttpError::from(error).into_response();
+        }
         let mut request = request.map(Body::from);
         let extensions = request.extensions_mut();
         extensions.insert(Caller(Actor::new(self.user, false)));
@@ -216,6 +228,14 @@ impl Local {
             }
         }
     }
+}
+
+/// Whether the browser will come back to this device.
+fn starts_sign_in(request: &Request<Bytes>) -> bool {
+    let path = request.uri().path();
+    request.method() == Method::POST
+        && path.starts_with("/api/tool-servers/")
+        && path.ends_with("/oauth/start")
 }
 
 fn missing(id: Uuid) -> DomainError {
