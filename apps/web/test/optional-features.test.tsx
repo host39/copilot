@@ -120,15 +120,16 @@ describe("memories", () => {
     memory("accepted", { source: "model" }),
     memory("proposed", { source: "model", accepted: false }),
   ];
-  const ids = (level: string, source: "any" | "you" | "model" | "proposed") =>
-    filterMemories(list, { level, source }).map((item) => item.id);
+  const ids = (level: string, source: "any" | "you" | "model" | "proposed", text = "") =>
+    filterMemories(list, { text, level, source }).map((item) => item.id);
 
-  test("filters by level and source, proposals first", () => {
+  test("filters by words, level, and source, proposals first", () => {
     expect(ids("any", "any")).toEqual(["proposed", "mine", "project", "accepted"]);
     expect(ids("user", "you")).toEqual(["mine"]);
     expect(ids(PROJECT, "any")).toEqual(["project"]);
     expect(ids("any", "model")).toEqual(["accepted"]);
     expect(ids("any", "proposed")).toEqual(["proposed"]);
+    expect(ids("any", "any", "ACC memory")).toEqual(["accepted"]);
   });
 
   test("the source reads in words", () => {

@@ -122,7 +122,15 @@ function Filters({
   onChange: (filter: MemoryFilter) => void;
 }) {
   return (
-    <div className="grid gap-3 sm:grid-cols-2">
+    <div className="grid grid-cols-2 gap-3">
+      <input
+        type="search"
+        value={filter.text}
+        onChange={(event) => onChange({ ...filter, text: event.target.value })}
+        aria-label="Search Memories"
+        placeholder="Search Memories"
+        className="field-input col-span-2 mt-0"
+      />
       <Select
         label="Used In"
         value={filter.level}
@@ -211,6 +219,7 @@ function Switches(): ReactNode {
 export default function MemoryPage() {
   const [search] = useSearchParams();
   const [filter, setFilter] = useState<MemoryFilter>({
+    text: "",
     level: search.get("project") ?? "any",
     source: "any",
   });
