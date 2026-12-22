@@ -34,16 +34,15 @@ pub struct Draft {
 }
 
 impl Draft {
-    /// The files whose bytes [`Draft::resolve`] reads (inline and native parts), in request order
-    /// and without duplicates.
-    pub fn files(&self) -> Vec<FileId> {
+    /// The files whose contents [`Draft::resolve`] reads (inline and native parts), in request
+    /// order and without duplicates.
+    pub(crate) fn files(&self) -> Vec<&FileRef> {
         let mut seen = HashSet::new();
         self.messages
             .iter()
             .flat_map(DraftMessage::refs)
             .filter(|file| file.reads_bytes())
-            .map(|file| file.file_id)
-            .filter(|id| seen.insert(*id))
+            .filter(|file| seen.insert(file.file_id))
             .collect()
     }
 
@@ -231,6 +230,7 @@ pub(crate) struct FileRef {
     pub(crate) rendering: Rendering,
     /// The preamble and the current turn: never left out for size.
     pub(crate) fixed: bool,
+    /// Of what goes to the model: the file, or the text read from it.
     pub(crate) size_bytes: u64,
     pub(crate) pages: u32,
     pub(crate) tokens: u32,
@@ -243,6 +243,11 @@ impl FileRef {
 
     fn reads_bytes(&self) -> bool {
         matches!(self.rendering, Rendering::Inline | Rendering::Native)
+    }
+
+    /// Whether it goes as the text read from it, not as its bytes.
+    pub(crate) fn reads_document(&self) -> bool {
+        self.rendering == Rendering::Inline && self.kind() != Some(FileKind::Text)
     }
 
     /// A binary part that may be left out when the request is too large.

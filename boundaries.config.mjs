@@ -23,7 +23,7 @@ const RSAUTH = [
   "rsauth-postgres",
 ];
 
-const ADAPTERS = ["copilot-mcp", "copilot-providers", "copilot-security"];
+const ADAPTERS = ["copilot-documents", "copilot-mcp", "copilot-providers", "copilot-security"];
 
 /** Every crate that is part of the product (the image builds from these). */
 const PRODUCT = [

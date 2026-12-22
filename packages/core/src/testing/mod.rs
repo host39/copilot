@@ -8,6 +8,8 @@ mod access;
 mod chat;
 mod cipher;
 mod clock;
+#[cfg(feature = "rag")]
+mod document;
 mod file;
 mod gateway;
 #[cfg(feature = "memory")]
@@ -32,6 +34,8 @@ use uuid::Uuid;
 
 pub use crate::testing::cipher::FakeCipher;
 pub use crate::testing::clock::FixedClock;
+#[cfg(feature = "rag")]
+pub use crate::testing::document::ScriptedReader;
 pub use crate::testing::gateway::{ScriptedGateway, Step, call_reply, remote_model, text_reply};
 #[cfg(feature = "plugins")]
 pub use crate::testing::plugin::FakeFiles;

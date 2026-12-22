@@ -26,9 +26,40 @@ pub struct FileResponse {
     pub token_estimate: u32,
     /// PDFs only.
     pub page_count: Option<u32>,
+    /// What reading a document's text came to. `null` for one nobody read (yet) and for every
+    /// other file.
+    pub document: Option<DocumentReading>,
     /// Project files only: sent to every chat of the project while `true`.
     pub included: bool,
     pub created_at: DateTime<Utc>,
+}
+
+/// The outcome of reading a document.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum DocumentReading {
+    /// Its text can be searched, except that of the pages without any, such as scans.
+    #[serde(rename_all = "camelCase")]
+    Ready {
+        blank_pages: u32,
+    },
+    Failed {
+        reason: DocumentFailure,
+    },
+}
+
+/// Why a document has no text.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "snake_case")]
+pub enum DocumentFailure {
+    Damaged,
+    /// It opens only with a password.
+    Encrypted,
+    TooLarge,
+    /// Reading it took too much time or memory.
+    TooComplex,
 }
 
 /// `POST /projects/{id}/files` and `POST /chats/{id}/files`: a `multipart/form-data` body with
@@ -103,6 +134,7 @@ mod tests {
             size_bytes: 1200,
             token_estimate: 300,
             page_count: None,
+            document: None,
             included: true,
             created_at: Utc.with_ymd_and_hms(2026, 11, 26, 12, 0, 0).unwrap(),
         };

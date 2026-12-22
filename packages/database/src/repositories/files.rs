@@ -5,23 +5,25 @@ use async_trait::async_trait;
 use bytes::Bytes;
 use chrono::{DateTime, Utc};
 use copilot_core::{
-    ChatId, DomainError, DomainResult, FileId, FileOwner, FileRepository, ProjectId, StoredFile,
-    StoredFileParts, UserId,
+    ChatId, DocumentPage, DomainError, DomainResult, FileId, FileOwner, FileRepository, ProjectId,
+    Reading, StoredFile, StoredFileParts, UserId,
 };
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
-use crate::repositories::store::{PgStore, failed, uint};
+use crate::repositories::store::{PgStore, failed, text, uint};
 
-const FILE_COLUMNS: &str = "created_at, size_bytes, token_estimate, page_count, id, user_id, \
-     project_id, chat_id, included, name, media_type, sha256";
+const FILE_COLUMNS: &str = "created_at, size_bytes, text_bytes, token_estimate, page_count, blank_pages, id, \
+     user_id, project_id, chat_id, included, name, media_type, read_failure, sha256";
 
 #[derive(sqlx::FromRow)]
 struct FileRow {
     created_at: DateTime<Utc>,
     size_bytes: i64,
+    text_bytes: Option<i64>,
     token_estimate: i32,
     page_count: Option<i32>,
+    blank_pages: Option<i32>,
     id: Uuid,
     user_id: Uuid,
     project_id: Option<Uuid>,
@@ -29,6 +31,7 @@ struct FileRow {
     included: bool,
     name: String,
     media_type: String,
+    read_failure: Option<String>,
     sha256: Vec<u8>,
 }
 
@@ -51,6 +54,19 @@ impl TryFrom<FileRow> for StoredFile {
         };
         let sha256 = <[u8; 32]>::try_from(row.sha256.as_slice())
             .map_err(|_| corrupt("database.files.sha256.invalid"))?;
+        let reading = match (row.text_bytes, row.read_failure) {
+            (Some(bytes), None) => Some(Reading::Ready {
+                text_bytes: u64::try_from(bytes)
+                    .map_err(|_| corrupt("database.files.text-bytes.invalid"))?,
+                blank_pages: uint(row.blank_pages).unwrap_or_default(),
+            }),
+            (None, Some(failure)) => Some(Reading::Failed(text(
+                &failure,
+                "database.files.read-failure.invalid",
+            )?)),
+            (None, None) => None,
+            (Some(_), Some(_)) => return Err(corrupt("database.files.reading.invalid")),
+        };
         Ok(Self::restore(StoredFileParts {
             id: FileId::new(row.id),
             user_id: UserId::new(row.user_id),
@@ -64,6 +80,7 @@ impl TryFrom<FileRow> for StoredFile {
                 .ok_or_else(|| corrupt("database.files.token-estimate.invalid"))?,
             page_count: uint(row.page_count),
             included: row.included,
+            reading,
             created_at: row.created_at,
         }))
     }
@@ -101,6 +118,49 @@ pub(crate) async fn lock_storage(
     .map_err(failed(key))?;
     Ok(u64::try_from(used).unwrap_or_default())
 }
+
+/// Gives files (`copies`) what was read from other files of the same bytes (`sources`, in the same
+/// order), so nothing is read twice.
+pub(crate) async fn copy_documents(
+    tx: &mut Transaction<'_, Postgres>,
+    user: UserId,
+    sources: &[Uuid],
+    copies: &[Uuid],
+    key: &'static str,
+) -> DomainResult<()> {
+    for statement in COPIED_DOCUMENT {
+        sqlx::query(statement)
+            .bind(user.uuid())
+            .bind(sources)
+            .bind(copies)
+            .execute(&mut **tx)
+            .await
+            .map_err(failed(key))?;
+    }
+    Ok(())
+}
+
+/// Each takes the user, the sources, and the copies. The files are locked by the first.
+const COPIED_DOCUMENT: [&str; 4] = [
+    "UPDATE files f SET text_bytes = s.text_bytes, blank_pages = s.blank_pages, \
+     page_count = s.page_count, read_failure = s.read_failure \
+     FROM UNNEST($2::uuid[], $3::uuid[]) AS pairs (source, copy), files s \
+     WHERE f.id = pairs.copy AND s.id = pairs.source AND f.user_id = $1 AND s.user_id = $1 \
+     AND num_nonnulls(s.text_bytes, s.read_failure) = 1",
+    "INSERT INTO document_pages (file_id, page, content) \
+     SELECT f.id, p.page, p.content FROM UNNEST($2::uuid[], $3::uuid[]) AS pairs (source, copy) \
+     JOIN document_pages p ON p.file_id = pairs.source \
+     JOIN files f ON f.id = pairs.copy AND f.user_id = $1",
+    "INSERT INTO file_indexes (file_id, created_at) \
+     SELECT f.id, i.created_at FROM UNNEST($2::uuid[], $3::uuid[]) AS pairs (source, copy) \
+     JOIN file_indexes i ON i.file_id = pairs.source \
+     JOIN files f ON f.id = pairs.copy AND f.user_id = $1",
+    "INSERT INTO file_chunks (file_id, part, page, content) \
+     SELECT f.id, c.part, c.page, c.content \
+     FROM UNNEST($2::uuid[], $3::uuid[]) AS pairs (source, copy) \
+     JOIN file_chunks c ON c.file_id = pairs.source \
+     JOIN files f ON f.id = pairs.copy AND f.user_id = $1",
+];
 
 #[async_trait]
 impl FileRepository for PgStore {
@@ -255,6 +315,25 @@ impl FileRepository for PgStore {
             .map_err(failed("database.files.delete.failed"))?
             .rows_affected();
         Ok(deleted > 0)
+    }
+
+    async fn pages(&self, user: UserId, id: FileId) -> DomainResult<Vec<DocumentPage>> {
+        let rows: Vec<(i32, String)> = sqlx::query_as(
+            "SELECT p.page, p.content FROM document_pages p JOIN files f ON f.id = p.file_id \
+             WHERE p.file_id = $1 AND f.user_id = $2 ORDER BY p.page",
+        )
+        .bind(id.uuid())
+        .bind(user.uuid())
+        .fetch_all(self.pool())
+        .await
+        .map_err(failed("database.document-pages.list.failed"))?;
+        Ok(rows
+            .into_iter()
+            .map(|(page, text)| DocumentPage {
+                page: u32::try_from(page).unwrap_or_default(),
+                text,
+            })
+            .collect())
     }
 
     async fn usage(&self, user: UserId) -> DomainResult<u64> {

@@ -8,10 +8,11 @@ publish.workspace = true
 license.workspace = true
 
 [features]
-default = ["memory", "retrieval", "specialists", "plugins"]
+default = ["memory", "retrieval", "rag", "specialists", "plugins"]
 # Optional features of the product (docs/ENV.md, Features).
 memory = []
 retrieval = []
+rag = ["retrieval"]
 specialists = []
 plugins = []
 # In-memory fakes of every port (`copilot_core::testing`). Enable it only under

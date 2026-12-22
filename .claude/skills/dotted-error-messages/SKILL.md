@@ -75,6 +75,7 @@ Use `code`, `field`, and `with_context` for machines, not dotted prose in the me
 | `packages/logger/` | `logger` |
 | `packages/providers/` | `providers` |
 | `packages/mcp/` | `mcp` |
+| `packages/documents/` | `documents` |
 | `packages/security/` | `security` |
 | `scripts/` | `scripts` |
 

@@ -1627,6 +1627,14 @@ impl FileRepository for Gauge {
         FileRepository::delete(self.store.as_ref(), user, id).await
     }
 
+    async fn pages(
+        &self,
+        user: UserId,
+        id: FileId,
+    ) -> DomainResult<Vec<crate::domains::file::DocumentPage>> {
+        self.store.pages(user, id).await
+    }
+
     async fn usage(&self, user: UserId) -> DomainResult<u64> {
         FileRepository::usage(self.store.as_ref(), user).await
     }

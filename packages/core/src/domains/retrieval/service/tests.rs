@@ -102,8 +102,18 @@ impl Fixture {
     }
 
     async fn call(&self, chat: &Chat, name: &str, arguments: Value) -> DomainResult<Value> {
-        let settings = self.settings(true);
-        let turn = self.turn(chat, &settings);
+        self.call_with(chat, &self.settings(true), name, arguments)
+            .await
+    }
+
+    async fn call_with(
+        &self,
+        chat: &Chat,
+        settings: &UserSettings,
+        name: &str,
+        arguments: Value,
+    ) -> DomainResult<Value> {
+        let turn = self.turn(chat, settings);
         self.search.call(&turn, name, &arguments).await.unwrap()
     }
 
@@ -302,4 +312,70 @@ async fn project_files_outside_the_prompt_are_searched() {
     files.delete(&f.user, file.id()).await.unwrap();
     let found = f.call(&chat, SEARCH_FILES, query).await.unwrap();
     assert_eq!(found["passages"], json!([]), "a deleted file is not found");
+}
+
+#[cfg(feature = "rag")]
+#[tokio::test]
+async fn documents_are_searched_by_page_while_the_user_has_them_read() {
+    use crate::domains::document::{Document, DocumentRepository};
+
+    let f = fixture();
+    let chat = f.chat(&f.user, "Manual", None, "Hi").await;
+    let files = FileService::new(
+        f.store.clone(),
+        f.store.clone(),
+        f.store.clone(),
+        f.store.clone(),
+        f.clock.clone(),
+        FileLimits::default(),
+    );
+    let owner = FileOwner::Chat(chat.id());
+    let mut uploaded = Vec::new();
+    for name in ["manual.pdf", "waiting.pdf", "locked.pdf", "scan.pdf"] {
+        let bytes = Bytes::from(format!("%PDF-1.7 {name}"));
+        uploaded.push(files.upload(&f.user, owner, name, bytes).await.unwrap());
+    }
+    let mut pages = vec!["Filler".to_owned(); 40];
+    pages[39] = "The valve closes at 80 degrees.".to_owned();
+    let store = &*f.store;
+    store
+        .finish(&uploaded[0], &Ok(Document::new(&pages)))
+        .await
+        .unwrap();
+    store
+        .finish(&uploaded[2], &Err(ReadFailure::Encrypted))
+        .await
+        .unwrap();
+    let scan = Document::new(&[String::new()]);
+    store.finish(&uploaded[3], &Ok(scan)).await.unwrap();
+
+    assert_eq!(
+        f.tools(&chat, true).await,
+        [SEARCH_CHATS],
+        "documents are off"
+    );
+    let on = Switches {
+        search: true,
+        documents: true,
+        ..Switches::default()
+    };
+    let settings = f.settings(true).with_switches(on, f.clock.now());
+    let offer = f.search.offer(&f.turn(&chat, &settings)).await.unwrap();
+    assert!(offer.tools[0].description.contains("documents"));
+
+    let query = json!({"query": "valve"});
+    let found = f
+        .call_with(&chat, &settings, SEARCH_FILES, query)
+        .await
+        .unwrap();
+    assert_eq!(found["passages"].as_array().unwrap().len(), 1);
+    assert_eq!(found["passages"][0]["file"], "manual.pdf");
+    assert_eq!(found["passages"][0]["page"], 40);
+    let missing: Vec<&str> = found["not_searched"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|file| file["file"].as_str().unwrap())
+        .collect();
+    assert_eq!(missing, ["waiting.pdf", "locked.pdf", "scan.pdf"]);
 }

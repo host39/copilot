@@ -4,6 +4,8 @@
 pub mod access;
 pub mod chat;
 pub mod conversation;
+#[cfg(feature = "rag")]
+pub mod document;
 pub mod file;
 #[cfg(feature = "memory")]
 pub mod memory;

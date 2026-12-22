@@ -20,6 +20,8 @@ use tokio_util::task::TaskTracker;
 use crate::config::AppConfig;
 use crate::helpers::auth::Directory;
 use crate::helpers::compactions::Compactions;
+#[cfg(feature = "rag")]
+use crate::helpers::documents::Documents;
 use crate::helpers::runs::RunRegistry;
 use crate::helpers::slots::Slots;
 
@@ -50,6 +52,9 @@ pub struct AppState {
     /// `None` while `FEATURE_RETRIEVAL` is off.
     #[cfg(feature = "retrieval")]
     pub retrieval: Option<Arc<RetrievalService>>,
+    /// `None` while `FEATURE_RAG` is off.
+    #[cfg(feature = "rag")]
+    pub documents: Option<Arc<Documents>>,
     /// `None` while `FEATURE_SPECIALISTS` is off.
     #[cfg(feature = "specialists")]
     pub specialists: Option<Arc<SpecialistService>>,

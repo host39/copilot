@@ -8,9 +8,10 @@ publish.workspace = true
 license.workspace = true
 
 [features]
-default = ["memory", "retrieval", "specialists", "plugins"]
+default = ["memory", "retrieval", "rag", "specialists", "plugins"]
 memory = ["copilot-core/memory"]
 retrieval = ["copilot-core/retrieval"]
+rag = ["retrieval", "copilot-core/rag"]
 specialists = ["copilot-core/specialists"]
 plugins = ["copilot-core/plugins"]
 

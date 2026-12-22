@@ -134,6 +134,8 @@ pub struct ChatService {
     max_storage_mb: u64,
     /// The optional features that are on.
     extensions: Extensions,
+    /// Whether this server reads documents.
+    documents: bool,
 }
 
 impl ChatService {
@@ -151,6 +153,7 @@ impl ChatService {
             connections,
             max_storage_mb: FileLimits::default().max_storage_mb,
             extensions: Extensions::default(),
+            documents: false,
         }
     }
 
@@ -158,6 +161,13 @@ impl ChatService {
     #[must_use]
     pub fn with_extensions(mut self, extensions: Extensions) -> Self {
         self.extensions = extensions;
+        self
+    }
+
+    /// Turns on reading documents, for the users who want it.
+    #[must_use]
+    pub fn with_documents(mut self, on: bool) -> Self {
+        self.documents = on;
         self
     }
 

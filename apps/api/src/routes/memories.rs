@@ -342,6 +342,7 @@ mod tests {
         config.features = Features {
             memory: false,
             retrieval: false,
+            rag: false,
             specialists: false,
             plugins: false,
         };
@@ -351,7 +352,13 @@ mod tests {
         let capabilities = call(&app, Method::GET, "/api/capabilities", &alice, None).await;
         assert_eq!(
             capabilities.body["data"]["features"],
-            json!({ "memory": false, "retrieval": false, "specialists": false, "plugins": false })
+            json!({
+                "memory": false,
+                "retrieval": false,
+                "rag": false,
+                "specialists": false,
+                "plugins": false
+            })
         );
         let list = call(&app, Method::GET, "/api/memories", &alice, None).await;
         assert_eq!(list.status, StatusCode::UNPROCESSABLE_ENTITY);

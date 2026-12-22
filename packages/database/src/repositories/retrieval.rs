@@ -5,11 +5,12 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use copilot_core::{
     ChatAccess, ChatFilter, ChatId, ChatPassage, ChatScope, DomainResult, FileId, FilePassage,
-    MessageId, ProjectId, Reader, RetrievalRepository, UserId,
+    MessageId, Piece, ProjectId, Reader, RetrievalRepository, UserId,
 };
+use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
-use crate::repositories::store::{PgStore, failed, text};
+use crate::repositories::store::{PgStore, failed, int, text, uint};
 
 /// Any word of the question counts: a model's query rarely has every word of the passage.
 macro_rules! any_word {
@@ -27,6 +28,7 @@ struct FileRow {
     file_id: Uuid,
     name: String,
     part: i32,
+    page: Option<i32>,
     content: String,
 }
 
@@ -159,7 +161,7 @@ impl RetrievalRepository for PgStore {
         Ok(ids.into_iter().map(FileId::new).collect())
     }
 
-    async fn index(&self, user: UserId, file: FileId, pieces: &[String]) -> DomainResult<()> {
+    async fn index(&self, user: UserId, file: FileId, pieces: &[Piece]) -> DomainResult<()> {
         let key = "database.file-indexes.insert.failed";
         let mut tx = self.pool().begin().await.map_err(failed(key))?;
         // Two searches at once: the second finds the first one's index and adds nothing.
@@ -176,16 +178,7 @@ impl RetrievalRepository for PgStore {
         .map_err(failed(key))?
         .rows_affected();
         if added > 0 {
-            sqlx::query(
-                "INSERT INTO file_chunks (file_id, part, content) \
-                 SELECT $1, piece.part::integer, piece.content \
-                 FROM UNNEST($2::text[]) WITH ORDINALITY AS piece (content, part)",
-            )
-            .bind(file.uuid())
-            .bind(pieces)
-            .execute(&mut *tx)
-            .await
-            .map_err(failed(key))?;
+            insert_pieces(&mut tx, file, pieces, key).await?;
         }
         tx.commit().await.map_err(failed(key))?;
         Ok(())
@@ -201,7 +194,7 @@ impl RetrievalRepository for PgStore {
         let rows: Vec<FileRow> = sqlx::query_as(concat!(
             "WITH q AS (SELECT ",
             any_word!("$3"),
-            " AS words) SELECT f.id AS file_id, f.name, c.part, c.content \
+            " AS words) SELECT f.id AS file_id, f.name, c.part, c.page, c.content \
              FROM q, file_chunks c JOIN files f ON f.id = c.file_id \
              WHERE f.user_id = $1 AND f.id = ANY($2) \
              AND to_tsvector('simple', c.content) @@ q.words \
@@ -221,6 +214,7 @@ impl RetrievalRepository for PgStore {
                 file_id: FileId::new(row.file_id),
                 name: row.name,
                 part: u32::try_from(row.part).unwrap_or_default(),
+                page: uint(row.page),
                 text: row.content,
             })
             .collect())
@@ -283,6 +277,29 @@ impl RetrievalRepository for PgStore {
             })
             .collect()
     }
+}
+
+/// Stores the pieces of a file, in order.
+pub(crate) async fn insert_pieces(
+    tx: &mut Transaction<'_, Postgres>,
+    file: FileId,
+    pieces: &[Piece],
+    key: &'static str,
+) -> DomainResult<()> {
+    let pages: Vec<Option<i32>> = pieces.iter().map(|piece| int(piece.page)).collect();
+    let texts: Vec<&str> = pieces.iter().map(|piece| piece.text.as_str()).collect();
+    sqlx::query(
+        "INSERT INTO file_chunks (file_id, part, page, content) \
+         SELECT $1, piece.part::integer, piece.page, piece.content \
+         FROM UNNEST($2::integer[], $3::text[]) WITH ORDINALITY AS piece (page, content, part)",
+    )
+    .bind(file.uuid())
+    .bind(pages)
+    .bind(texts)
+    .execute(&mut **tx)
+    .await
+    .map_err(failed(key))?;
+    Ok(())
 }
 
 fn uuids(files: &[FileId]) -> Vec<Uuid> {

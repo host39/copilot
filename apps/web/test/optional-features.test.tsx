@@ -56,10 +56,17 @@ const settings: SettingsResponse = {
   memories: true,
   proposeMemories: false,
   search: true,
+  documents: false,
   specialists: false,
   plugins: true,
 };
-const all: Features = { memory: true, retrieval: true, specialists: true, plugins: true };
+const all: Features = {
+  memory: true,
+  retrieval: true,
+  rag: true,
+  specialists: true,
+  plugins: true,
+};
 
 function memory(id: string, extra: Partial<MemoryResponse> = {}): MemoryResponse {
   return {
@@ -97,6 +104,7 @@ describe("the feature switches", () => {
     expect(builtFeatures(undefined)).toEqual({
       memory: false,
       retrieval: false,
+      rag: false,
       specialists: false,
       plugins: false,
     });
@@ -110,6 +118,7 @@ describe("the feature switches", () => {
     const html = list({ ...all, plugins: false });
     expect(html.match(/Turned Off by the Operator/g)).toHaveLength(1);
     expect(html).toContain("Summarize Long Chats");
+    expect(list({ ...all, rag: false })).toContain("Turned Off by the Operator");
   });
 });
 

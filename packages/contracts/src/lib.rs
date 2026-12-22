@@ -57,8 +57,8 @@ pub use crate::envelopes::{DetailsResponse, ListResponse, PageResponse};
 pub use crate::error::ErrorResponse;
 pub use crate::events::{ChatStreamEvent, PartKind, Refusal, UserEvent};
 pub use crate::file::{
-    Capacity, CapacityLevel, FileResponse, MoveFileRequest, UPLOAD_FIELD, UpdateFileRequest,
-    UploadFileForm,
+    Capacity, CapacityLevel, DocumentFailure, DocumentReading, FileResponse, MoveFileRequest,
+    UPLOAD_FIELD, UpdateFileRequest, UploadFileForm,
 };
 pub use crate::health::{HealthResponse, ReadyResponse};
 pub use crate::memory::{

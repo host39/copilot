@@ -4,6 +4,7 @@
     "features": {
       "memory": true,
       "plugins": true,
+      "rag": true,
       "retrieval": true,
       "specialists": true
     },
@@ -14,6 +15,7 @@
     "features": {
       "memory": false,
       "plugins": false,
+      "rag": false,
       "retrieval": false,
       "specialists": false
     },

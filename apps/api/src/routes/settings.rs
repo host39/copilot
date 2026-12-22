@@ -24,6 +24,7 @@ fn response(settings: &UserSettings) -> DetailsResponse<SettingsResponse> {
             memories: switches.memories,
             propose_memories: switches.propose_memories,
             search: switches.search,
+            documents: switches.documents,
             specialists: switches.specialists,
             plugins: switches.plugins,
         },
@@ -71,10 +72,19 @@ pub async fn update(
         memories: body.memories,
         propose_memories: body.propose_memories,
         search: body.search,
+        documents: body.documents,
         specialists: body.specialists,
         plugins: body.plugins,
     };
     let settings = state.settings.update(&caller, changes).await?;
+    #[cfg(feature = "rag")]
+    if let Some(documents) = state
+        .documents
+        .as_ref()
+        .filter(|_| settings.switches().documents)
+    {
+        documents.wake();
+    }
     Ok(axum::Json(response(&settings)))
 }
 
@@ -107,6 +117,7 @@ mod tests {
                 "memories": true,
                 "proposeMemories": false,
                 "search": false,
+                "documents": false,
                 "specialists": false,
                 "plugins": true,
             })
@@ -124,6 +135,7 @@ mod tests {
                     "memories": false,
                     "proposeMemories": true,
                     "search": true,
+                    "documents": false,
                     "specialists": true,
                     "plugins": true,
                 })),
@@ -163,6 +175,7 @@ mod tests {
                 "memories": false,
                 "proposeMemories": true,
                 "search": true,
+                "documents": false,
                 "specialists": true,
                 "plugins": true,
             })

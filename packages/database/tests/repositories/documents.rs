@@ -1,0 +1,169 @@
+use bytes::Bytes;
+use copilot_core::{
+    Chat, ChatFork, ChatRepository, Document, DocumentPage, DocumentRepository, FileCopy, FileId,
+    FileOwner, FileRepository, Measured, MediaType, ReadFailure, Reading, RetrievalRepository,
+    SettingsRepository, StoredFile, Switches, UserId, UserSettings,
+};
+use copilot_database::{DbPool, PgStore};
+
+use crate::{at, store, user};
+
+async fn turn(store: &PgStore, user: UserId, documents: bool) {
+    let switches = Switches {
+        documents,
+        ..Switches::default()
+    };
+    let settings = UserSettings::empty(user, at(0)).with_switches(switches, at(0));
+    SettingsRepository::save(store, &settings).await.unwrap();
+}
+
+async fn chat(store: &PgStore, user: UserId) -> Chat {
+    let chat = Chat::create(user, at(0));
+    ChatRepository::insert(store, &chat).await.unwrap();
+    chat
+}
+
+/// A PDF in `chat` whose bytes hash to `sha`, uploaded `seconds` after the test's start.
+async fn pdf(store: &PgStore, chat: &Chat, sha: u8, seconds: i64) -> StoredFile {
+    let measured = Measured {
+        media_type: MediaType::Pdf,
+        size_bytes: 4,
+        sha256: [sha; 32],
+        token_estimate: 3_000,
+        page_count: Some(1),
+    };
+    let owner = FileOwner::Chat(chat.id());
+    let file =
+        StoredFile::create(chat.user_id(), owner, "manual.pdf", measured, at(seconds)).unwrap();
+    let bytes = Bytes::from_static(b"%PDF");
+    assert!(store.create(&file, bytes, 1_000).await.unwrap());
+    file
+}
+
+fn manual() -> Document {
+    Document::new(&[
+        "Contents".to_owned(),
+        String::new(),
+        "The valve closes at 80 degrees.".to_owned(),
+    ])
+}
+
+async fn reading(store: &PgStore, file: &StoredFile) -> Option<Reading> {
+    let stored = FileRepository::get(store, file.user_id(), file.id()).await;
+    stored.unwrap().unwrap().reading()
+}
+
+/// The pages where `file` mentions the valve.
+async fn valve(store: &PgStore, user: UserId, file: FileId) -> Vec<Option<u32>> {
+    let found = store.search_files(user, &[file], "valve", 9).await.unwrap();
+    found.iter().map(|passage| passage.page).collect()
+}
+
+#[sqlx::test(migrations = false)]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
+async fn a_document_is_stored_by_page_and_only_its_owner_finds_it(pool: DbPool) {
+    let store = store(pool).await;
+    let owner = user(&store).await;
+    let other = user(&store).await;
+    let file = pdf(&store, &chat(&store, owner).await, 1, 0).await;
+    assert_eq!(reading(&store, &file).await, None);
+
+    let document = manual();
+    store.finish(&file, &Ok(document.clone())).await.unwrap();
+    assert_eq!(reading(&store, &file).await, Some(document.reading()));
+    let stored = FileRepository::get(&store, owner, file.id()).await.unwrap();
+    assert_eq!(stored.unwrap().page_count(), Some(3));
+    assert_eq!(store.pages(owner, file.id()).await.unwrap(), document.pages);
+    assert_eq!(valve(&store, owner, file.id()).await, [Some(3)]);
+    let none: Vec<DocumentPage> = Vec::new();
+    assert_eq!(store.pages(other, file.id()).await.unwrap(), none);
+    assert!(valve(&store, other, file.id()).await.is_empty());
+
+    let again = store.finish(&file, &Err(ReadFailure::Damaged)).await;
+    assert!(again.is_ok(), "a second outcome changes nothing");
+    assert_eq!(reading(&store, &file).await, Some(document.reading()));
+    FileRepository::delete(&store, owner, file.id())
+        .await
+        .unwrap();
+    store.finish(&file, &Ok(document)).await.unwrap();
+    assert!(valve(&store, owner, file.id()).await.is_empty());
+}
+
+#[sqlx::test(migrations = false)]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
+async fn unread_documents_come_user_by_user_while_they_want_it(pool: DbPool) {
+    let store = store(pool).await;
+    let (first, second) = (user(&store).await, user(&store).await);
+    let (first, second) = (first.min(second), first.max(second));
+    let mine = chat(&store, first).await;
+    let newer = pdf(&store, &mine, 2, 20).await;
+    let older = pdf(&store, &mine, 1, 10).await;
+    let theirs = pdf(&store, &chat(&store, second).await, 3, 30).await;
+    let next = async |last| {
+        let file = store.unread(last).await.unwrap();
+        file.map(|file| file.id())
+    };
+    assert_eq!(next(None).await, None, "off");
+    turn(&store, first, true).await;
+    turn(&store, second, true).await;
+    assert_eq!(next(None).await, Some(older.id()));
+    assert_eq!(next(Some(first)).await, Some(theirs.id()));
+    assert_eq!(next(Some(second)).await, Some(older.id()));
+    for file in [&older, &newer] {
+        store
+            .finish(file, &Err(ReadFailure::Encrypted))
+            .await
+            .unwrap();
+    }
+    assert_eq!(
+        reading(&store, &older).await,
+        Some(Reading::Failed(ReadFailure::Encrypted))
+    );
+    assert_eq!(next(Some(second)).await, Some(theirs.id()));
+    turn(&store, second, false).await;
+    assert_eq!(next(None).await, None);
+}
+
+#[sqlx::test(migrations = false)]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
+async fn a_copy_gets_the_text_of_the_same_users_file(pool: DbPool) {
+    let store = store(pool).await;
+    let owner = user(&store).await;
+    let other = user(&store).await;
+    let source = chat(&store, owner).await;
+    let file = pdf(&store, &source, 1, 0).await;
+    let twin = pdf(&store, &source, 1, 1).await;
+    let different = pdf(&store, &source, 2, 2).await;
+    let foreign = pdf(&store, &chat(&store, other).await, 1, 3).await;
+    assert!(!store.reuse(&twin).await.unwrap(), "nothing was read yet");
+    store.finish(&file, &Ok(manual())).await.unwrap();
+
+    assert!(store.reuse(&twin).await.unwrap());
+    assert_eq!(reading(&store, &twin).await, Some(manual().reading()));
+    assert_eq!(valve(&store, owner, twin.id()).await, [Some(3)]);
+    assert!(!store.reuse(&different).await.unwrap());
+    assert!(!store.reuse(&foreign).await.unwrap());
+
+    let copy = FileId::generate();
+    let unread = FileId::generate();
+    let fork = ChatFork {
+        chat: Chat::create(owner, at(5)),
+        messages: Vec::new(),
+        files: vec![
+            FileCopy {
+                from: file.id(),
+                to: copy,
+            },
+            FileCopy {
+                from: different.id(),
+                to: unread,
+            },
+        ],
+        context: None,
+    };
+    assert!(store.insert_fork(&fork, 1_000).await.unwrap());
+    assert_eq!(store.pages(owner, copy).await.unwrap(), manual().pages);
+    assert_eq!(valve(&store, owner, copy).await, [Some(3)]);
+    let unread = FileRepository::get(&store, owner, unread).await.unwrap();
+    assert_eq!(unread.unwrap().reading(), None);
+}

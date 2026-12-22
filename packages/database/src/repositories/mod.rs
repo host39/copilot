@@ -12,6 +12,8 @@
 //! `store::invalid("database.<table>.<column>.invalid")`.
 
 mod chats;
+#[cfg(feature = "rag")]
+mod documents;
 mod files;
 mod grants;
 #[cfg(feature = "memory")]

@@ -196,6 +196,7 @@ describe("account", () => {
           memories: true,
           proposeMemories: false,
           search: false,
+          documents: false,
           specialists: false,
           plugins: true,
         },
@@ -207,6 +208,7 @@ describe("account", () => {
       memories: true,
       proposeMemories: false,
       search: false,
+      documents: false,
       specialists: false,
       plugins: true,
     });

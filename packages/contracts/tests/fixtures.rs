@@ -25,22 +25,23 @@ use copilot_contracts::{
     ChatStreamEvent, ChatSummaryResponse, CreateChatRequest, CreateMemoryRequest,
     CreateProjectRequest, CreateScheduleRequest, CreateToolServerRequest, CreatedBy,
     CredentialMode, Credentials, Decision, DecisionScope, DecisionsRequest, DetailsResponse,
-    DeviceEvent, DeviceLinkQuery, DeviceReply, DeviceStatus, DeviceStop, ErrorResponse, Features,
-    FileResponse, FinishReason, ForkChatRequest, HealthResponse, HistorySummaryResponse,
-    InstallPluginRequest, KeyState, ListResponse, LitellmRouting, MemoryLevel, MemoryListQuery,
-    MemoryResponse, MemorySource, MessagePartDto, MessageResponse, MessageStatus, ModelGrant,
-    ModelResponse, MoveFileRequest, NewPluginSourceRequest, OAuthClientInput, OAuthConfirmRequest,
-    OAuthStartRequest, OAuthStartResponse, OAuthStatus, OnAsk, PageResponse, PartKind,
-    PluginCatalog, PluginListing, PluginRef, PluginResponse, PluginReviewResponse,
-    PluginSourceKind, PluginSourceResponse, PluginSummary, PluginType, Preset,
-    ProjectDetailsResponse, ProjectListQuery, ProjectPluginRequest, ProjectPluginResponse,
-    ProjectResponse, ProviderAccessRequest, ProviderAccessResponse, ProviderApi, ProviderKind,
-    ProviderModel, ProviderResponse, ProviderStatus, ReadyResponse, ReasoningLevel, Refusal,
-    ResultContent, ReviewPluginRequest, Role, RunStatus, ScheduleListQuery, SchedulePreviewRequest,
-    SchedulePreviewResponse, ScheduleResponse, ScheduleRunResponse, SearchHitResponse, SearchQuery,
-    SendMessageRequest, ServerTool, SettingsResponse, SharedTool, SharedToolServerResponse,
-    SignInState, SpecialistRequest, SpecialistResponse, SpecialistTier, StdioInput, StdioPatch,
-    StdioProgram, StreamQuery, ToolChanges, ToolMode, ToolOverride, ToolServerAccessRequest,
+    DeviceEvent, DeviceLinkQuery, DeviceReply, DeviceStatus, DeviceStop, DocumentFailure,
+    DocumentReading, ErrorResponse, Features, FileResponse, FinishReason, ForkChatRequest,
+    HealthResponse, HistorySummaryResponse, InstallPluginRequest, KeyState, ListResponse,
+    LitellmRouting, MemoryLevel, MemoryListQuery, MemoryResponse, MemorySource, MessagePartDto,
+    MessageResponse, MessageStatus, ModelGrant, ModelResponse, MoveFileRequest,
+    NewPluginSourceRequest, OAuthClientInput, OAuthConfirmRequest, OAuthStartRequest,
+    OAuthStartResponse, OAuthStatus, OnAsk, PageResponse, PartKind, PluginCatalog, PluginListing,
+    PluginRef, PluginResponse, PluginReviewResponse, PluginSourceKind, PluginSourceResponse,
+    PluginSummary, PluginType, Preset, ProjectDetailsResponse, ProjectListQuery,
+    ProjectPluginRequest, ProjectPluginResponse, ProjectResponse, ProviderAccessRequest,
+    ProviderAccessResponse, ProviderApi, ProviderKind, ProviderModel, ProviderResponse,
+    ProviderStatus, ReadyResponse, ReasoningLevel, Refusal, ResultContent, ReviewPluginRequest,
+    Role, RunStatus, ScheduleListQuery, SchedulePreviewRequest, SchedulePreviewResponse,
+    ScheduleResponse, ScheduleRunResponse, SearchHitResponse, SearchQuery, SendMessageRequest,
+    ServerTool, SettingsResponse, SharedTool, SharedToolServerResponse, SignInState,
+    SpecialistRequest, SpecialistResponse, SpecialistTier, StdioInput, StdioPatch, StdioProgram,
+    StreamQuery, ToolChanges, ToolMode, ToolOverride, ToolServerAccessRequest,
     ToolServerAccessResponse, ToolServerResponse, ToolServerSharing, ToolStatus, ToolTestResponse,
     Transport, UpdateChatRequest, UpdateFileRequest, UpdateMemoryRequest, UpdatePluginRequest,
     UpdatePluginSourceRequest, UpdateProjectRequest, UpdateScheduleRequest, UpdateSettingsRequest,
@@ -210,6 +211,7 @@ fn shared(fixtures: &mut Fixtures) {
         memories: true,
         propose_memories: false,
         search: false,
+        documents: false,
         specialists: false,
         plugins: false,
     };
@@ -223,6 +225,7 @@ fn shared(fixtures: &mut Fixtures) {
                 memories: Some(true),
                 propose_memories: Some(true),
                 search: Some(true),
+                documents: Some(true),
                 specialists: Some(true),
                 plugins: Some(true),
             },
@@ -733,6 +736,7 @@ fn file() -> FileResponse {
         size_bytes: 524_288,
         token_estimate: 12_000,
         page_count: Some(12),
+        document: Some(DocumentReading::Ready { blank_pages: 2 }),
         included: true,
         created_at: at(4),
     }
@@ -745,10 +749,35 @@ fn files(fixtures: &mut Fixtures) {
         name: "photo.png".to_owned(),
         media_type: "image/png".to_owned(),
         page_count: None,
+        document: None,
         included: false,
         ..file()
     };
-    fixtures.types("FileResponse", &[file(), attachment]);
+    let locked = FileResponse {
+        document: Some(DocumentReading::Failed {
+            reason: DocumentFailure::Encrypted,
+        }),
+        ..file()
+    };
+    fixtures.types("FileResponse", &[file(), attachment, locked]);
+    fixtures.types(
+        "DocumentReading",
+        &[
+            DocumentReading::Ready { blank_pages: 2 },
+            DocumentReading::Failed {
+                reason: DocumentFailure::TooLarge,
+            },
+        ],
+    );
+    fixtures.types(
+        "DocumentFailure",
+        &[
+            DocumentFailure::Damaged,
+            DocumentFailure::Encrypted,
+            DocumentFailure::TooLarge,
+            DocumentFailure::TooComplex,
+        ],
+    );
     fixtures.types(
         "UpdateFileRequest",
         &[
@@ -1084,6 +1113,7 @@ fn tool_servers(fixtures: &mut Fixtures) {
         features: Features {
             memory: true,
             retrieval: true,
+            rag: true,
             specialists: true,
             plugins: true,
         },
@@ -1091,6 +1121,7 @@ fn tool_servers(fixtures: &mut Fixtures) {
     let off = Features {
         memory: false,
         retrieval: false,
+        rag: false,
         specialists: false,
         plugins: false,
     };

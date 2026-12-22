@@ -9,7 +9,7 @@ use sha2::{Digest, Sha256};
 use crate::domains::chat::ChatRepository;
 use crate::domains::file::audio::duration_ms;
 use crate::domains::file::capacity::Capacity;
-use crate::domains::file::entities::{FileOwner, Measured, StoredFile};
+use crate::domains::file::entities::{FileOwner, Measured, StoredFile, document_text};
 use crate::domains::file::media::{FileKind, MediaType, estimate, pdf_pages};
 use crate::domains::file::ports::FileRepository;
 use crate::domains::project::ProjectRepository;
@@ -176,6 +176,15 @@ impl FileService {
             (Some(file), Some(bytes)) => Ok((file, bytes)),
             _ => Err(not_found(id)),
         }
+    }
+
+    /// The text of a document that was read ([`document_text`]).
+    pub async fn text(&self, actor: &Actor, id: FileId) -> DomainResult<Bytes> {
+        let pages = self.files.pages(actor.user_id, id).await?;
+        if pages.is_empty() {
+            return Err(not_found(id));
+        }
+        Ok(Bytes::from(document_text(&pages)))
     }
 
     /// The file's bytes alone, in one read, for a caller that already has its metadata.
@@ -698,6 +707,14 @@ mod tests {
 
         async fn delete(&self, user: UserId, id: FileId) -> DomainResult<bool> {
             FileRepository::delete(self.0.as_ref(), user, id).await
+        }
+
+        async fn pages(
+            &self,
+            user: UserId,
+            id: FileId,
+        ) -> DomainResult<Vec<crate::domains::file::DocumentPage>> {
+            self.0.pages(user, id).await
         }
 
         async fn usage(&self, _user: UserId) -> DomainResult<u64> {

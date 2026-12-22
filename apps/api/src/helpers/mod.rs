@@ -1,6 +1,8 @@
 pub mod auth;
 pub mod bootstrap;
 pub mod compactions;
+#[cfg(feature = "rag")]
+pub mod documents;
 pub mod models;
 #[cfg(feature = "plugins")]
 pub mod plugins;

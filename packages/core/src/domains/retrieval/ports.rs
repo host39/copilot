@@ -3,7 +3,7 @@
 use async_trait::async_trait;
 
 use crate::domains::retrieval::entities::{
-    ChatAccess, ChatFilter, ChatPassage, ChatScope, FilePassage, Reader,
+    ChatAccess, ChatFilter, ChatPassage, ChatScope, FilePassage, Piece, Reader,
 };
 use crate::shared::errors::DomainResult;
 use crate::shared::ids::{ChatId, FileId, UserId};
@@ -23,7 +23,7 @@ pub trait RetrievalRepository: Send + Sync {
     /// Those of `files` that have no index yet.
     async fn unindexed(&self, user: UserId, files: &[FileId]) -> DomainResult<Vec<FileId>>;
     /// Stores a file's pieces. Files never change, and deleting one deletes them.
-    async fn index(&self, user: UserId, file: FileId, pieces: &[String]) -> DomainResult<()>;
+    async fn index(&self, user: UserId, file: FileId, pieces: &[Piece]) -> DomainResult<()>;
     /// The pieces of `files` with any word of `query`, best first.
     async fn search_files(
         &self,

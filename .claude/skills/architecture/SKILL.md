@@ -24,6 +24,7 @@ Dependencies point inward: adapters depend on the domain, never the reverse. See
 | `packages/database` (`copilot-database`) | Postgres pool, env parsing, migrations, seed, sqlx repositories | apps, middleware, adapters, rsauth's inner crates (the `rsauth` facade only with the `migrate` feature), `axum`, `utoipa` |
 | `packages/providers` (`copilot-providers`) | OpenAI-compatible and Anthropic wire protocols (`LlmGateway`) | apps, database, contracts, middleware, other adapters, rsauth crates, `axum`, `sqlx`, `utoipa` |
 | `packages/mcp` (`copilot-mcp`) | MCP client over Streamable HTTP with rmcp (`ToolHost`) | same as providers |
+| `packages/documents` (`copilot-documents`) | Text of untrusted documents, read in a child process (`DocumentReader`) | same as providers |
 | `packages/security` (`copilot-security`) | Secret sealing (`SecretCipher`), hardened outbound reqwest client builder | same as providers |
 | `packages/contracts` (`copilot-contracts` + `@copilot/contracts`) | Request/response DTOs, OpenAPI schemas, TS bindings, Zod schemas | core, database, adapters, rsauth crates, apps, `axum`, `sqlx` |
 | `packages/middleware` (`copilot-middleware`) | CORS, error handler, request id, request logger, `JsonBody` | database, adapters, rsauth crates, `sqlx` |
@@ -31,7 +32,7 @@ Dependencies point inward: adapters depend on the domain, never the reverse. See
 | `apps/api` (`copilot-api`) | Composition root, OpenAPI routes, entrypoints | (may use every crate above) |
 | `apps/web` (`@copilot/web`) | API clients, pages, components | anything but `@copilot/contracts`; reaches the API over HTTP only |
 
-Adapters ("providers", "mcp", "security") implement core ports. The provider and MCP adapters receive an `Outbound<reqwest::Client>` that the composition root builds once per adapter with `copilot_security::clients`, pick a client per request with core's `Outbound::pick`, and cap responses with core's `read_capped` and `cap_events`; they never build their own client or depend on `copilot-security`. Identity comes from rsauth: only `apps/api` and `copilot-database` (with the `migrate` feature, for the `auth` migrations) depend on it, both through the `rsauth` facade.
+Adapters ("providers", "mcp", "documents", "security") implement core ports. The provider and MCP adapters receive an `Outbound<reqwest::Client>` that the composition root builds once per adapter with `copilot_security::clients`, pick a client per request with core's `Outbound::pick`, and cap responses with core's `read_capped` and `cap_events`; they never build their own client or depend on `copilot-security`. Identity comes from rsauth: only `apps/api` and `copilot-database` (with the `migrate` feature, for the `auth` migrations) depend on it, both through the `rsauth` facade.
 
 `boundaries.config.mjs` encodes these rules; `pnpm boundaries` checks them against `cargo metadata`. Read each rule's `comment` when unsure.
 

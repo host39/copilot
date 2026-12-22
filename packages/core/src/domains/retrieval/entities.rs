@@ -3,6 +3,7 @@
 use chrono::{DateTime, Utc};
 
 use crate::domains::chat::{Chat, Role};
+use crate::domains::file::DocumentPage;
 use crate::shared::constants::{CHUNK_CHARS, CHUNK_OVERLAP_CHARS};
 use crate::shared::ids::{ChatId, FileId, MessageId, ProjectId};
 use crate::shared::text::text_enum;
@@ -103,12 +104,40 @@ pub struct FilePassage {
     pub name: String,
     /// The piece's place in the file, from 1.
     pub part: u32,
+    /// The page of a document.
+    pub page: Option<u32>,
     pub text: String,
 }
 
-/// Cuts a text file into the pieces a search finds: at most `CHUNK_CHARS` characters, ending at
+/// A piece of a file as it is stored for search.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Piece {
+    pub page: Option<u32>,
+    pub text: String,
+}
+
+/// The pieces of a text file.
+pub fn text_pieces(text: &str) -> Vec<Piece> {
+    pieces(None, text).collect()
+}
+
+/// The pieces of a document. None crosses a page, so each one has a page to name.
+pub fn page_pieces(pages: &[DocumentPage]) -> Vec<Piece> {
+    pages
+        .iter()
+        .flat_map(|page| pieces(Some(page.page), &page.text))
+        .collect()
+}
+
+fn pieces(page: Option<u32>, text: &str) -> impl Iterator<Item = Piece> {
+    chunks(text)
+        .into_iter()
+        .map(move |text| Piece { page, text })
+}
+
+/// Cuts a text into the pieces a search finds: at most `CHUNK_CHARS` characters, ending at
 /// a line or a word where one is near, each repeating the end of the one before.
-pub fn chunks(text: &str) -> Vec<String> {
+fn chunks(text: &str) -> Vec<String> {
     let chars: Vec<char> = text.chars().filter(|char| *char != '\0').collect();
     let mut pieces = Vec::new();
     let mut start = 0;
@@ -145,6 +174,26 @@ pub fn chunks(text: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_piece_never_crosses_a_page() {
+        let page = |page, text: &str| DocumentPage {
+            page,
+            text: text.to_owned(),
+        };
+        let long = "word ".repeat(CHUNK_CHARS);
+        let pieces = page_pieces(&[page(1, "Short"), page(3, &long), page(4, "End")]);
+        let pages: Vec<Option<u32>> = pieces.iter().map(|piece| piece.page).collect();
+        assert_eq!(pieces[0].text, "Short");
+        assert_eq!(pages.first(), Some(&Some(1)));
+        assert_eq!(pages.last(), Some(&Some(4)));
+        assert!(
+            pages[1..pages.len() - 1]
+                .iter()
+                .all(|page| *page == Some(3))
+        );
+        assert_eq!(text_pieces("Hi")[0].page, None);
+    }
 
     #[test]
     fn cuts_at_lines_and_repeats_the_end() {

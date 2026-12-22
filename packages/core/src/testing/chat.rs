@@ -117,6 +117,7 @@ impl ChatRepository for MemoryStore {
                         token_estimate: file.token_estimate(),
                         page_count: file.page_count(),
                         included: file.included(),
+                        reading: file.reading(),
                         created_at: file.created_at(),
                     };
                     Some((StoredFile::restore(parts), bytes.clone()))

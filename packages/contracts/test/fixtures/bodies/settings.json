@@ -1,6 +1,7 @@
 [
   {
     "data": {
+      "documents": false,
       "instructions": "Answer in English.",
       "memories": true,
       "plugins": false,

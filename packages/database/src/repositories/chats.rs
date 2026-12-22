@@ -22,7 +22,7 @@ use crate::records::{
     DetailsRecord, PartRecord, ProviderStateRecord, SnapshotFileRecord, SnapshotToolRecord,
     UsageRecord,
 };
-use crate::repositories::files::lock_storage;
+use crate::repositories::files::{copy_documents, lock_storage};
 use crate::repositories::store::{PgStore, failed, invalid, json, record, text};
 
 /// Copies a chat's choices for the optional features to its fork: `$1` the fork, `$2` the chat,
@@ -389,6 +389,7 @@ impl ChatRepository for PgStore {
             .execute(&mut *tx)
             .await
             .map_err(failed(key))?;
+            copy_documents(&mut tx, user, &sources, &copies, key).await?;
         }
         // What the user turned off or narrowed for the chat holds for its copy.
         for statement in FORKED_CHOICES {

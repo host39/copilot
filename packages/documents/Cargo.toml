@@ -1,0 +1,28 @@
+[package]
+name = "copilot-documents"
+description = "Reads the text of untrusted documents, each in a process of its own."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+async-trait = { workspace = true }
+bytes = { workspace = true }
+copilot-core = { workspace = true, features = ["rag"] }
+# `resource`: the limits of the reading process.
+nix = { workspace = true, features = ["resource"] }
+pdf-extract = { workspace = true }
+# `process` and `io-util`: the reading process and its pipes.
+tokio = { workspace = true, features = ["process", "io-util"] }
+tracing = { workspace = true }
+
+# The test binary is its own reading process (`tests/reader.rs`).
+[[test]]
+name = "reader"
+harness = false
+
+
+[lints]
+workspace = true

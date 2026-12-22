@@ -41,14 +41,24 @@ CREATE TABLE project_access_chats (
 
 CREATE INDEX project_access_chats_readable_id_idx ON project_access_chats (readable_id);
 
--- Text files a search has read, each cut into the pieces it finds. Files never change.
+-- The text of a document, one row for each page that has any.
+CREATE TABLE document_pages (
+  page    integer NOT NULL CHECK (page > 0),
+  file_id uuid    NOT NULL REFERENCES files (id) ON DELETE CASCADE,
+  content text    NOT NULL,
+  PRIMARY KEY (file_id, page)
+);
+
+-- Files a search can find, each cut into the pieces it finds. Files never change.
 CREATE TABLE file_indexes (
   created_at timestamptz NOT NULL,
   file_id    uuid        PRIMARY KEY REFERENCES files (id) ON DELETE CASCADE
 );
 
+-- `page` is set for a piece of a document, which never crosses a page.
 CREATE TABLE file_chunks (
   part    integer NOT NULL CHECK (part > 0),
+  page    integer CHECK (page > 0),
   file_id uuid    NOT NULL REFERENCES files (id) ON DELETE CASCADE,
   content text    NOT NULL,
   PRIMARY KEY (file_id, part)

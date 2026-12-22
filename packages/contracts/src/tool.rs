@@ -158,6 +158,8 @@ pub struct Features {
     pub memory: bool,
     /// Search over files and chats for models, `/chats/{id}/access`, and `/projects/{id}/access`.
     pub retrieval: bool,
+    /// Reading the text of documents.
+    pub rag: bool,
     /// `/specialists`, `/projects/{id}/specialist`, and the tools that hand work to them.
     pub specialists: bool,
     /// Plugins from marketplaces and repositories.

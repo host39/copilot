@@ -7,6 +7,8 @@
 //! at [`NOW`], so the timestamps a repository sets itself are known.
 
 mod chats;
+#[cfg(feature = "rag")]
+mod documents;
 mod files;
 #[cfg(feature = "memory")]
 mod memories;

@@ -1,5 +1,6 @@
 [
   {
+    "documents": true,
     "instructions": "Be brief.",
     "memories": true,
     "plugins": true,

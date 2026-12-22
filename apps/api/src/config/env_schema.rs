@@ -27,6 +27,8 @@ pub struct Features {
     pub memory: bool,
     /// `FEATURE_RETRIEVAL` (default `true`).
     pub retrieval: bool,
+    /// `FEATURE_RAG` (default `false`), only with `retrieval`.
+    pub rag: bool,
     /// `FEATURE_SPECIALISTS` (default `true`).
     pub specialists: bool,
     /// `FEATURE_PLUGINS` (default `true`).
@@ -34,11 +36,12 @@ pub struct Features {
 }
 
 impl Default for Features {
-    /// Every feature of the build.
+    /// Every feature of the build, except the one an operator turns on.
     fn default() -> Self {
         Self {
             memory: cfg!(feature = "memory"),
             retrieval: cfg!(feature = "retrieval"),
+            rag: false,
             specialists: cfg!(feature = "specialists"),
             plugins: cfg!(feature = "plugins"),
         }
@@ -133,9 +136,11 @@ impl AppConfig {
         let stdio_enabled = parser.parse_or("MCP_STDIO_ENABLED", false);
         let stdio_dir = parser.optional("MCP_STDIO_DIR").map(PathBuf::from);
         let built = Features::default();
+        let retrieval = parser.parse_or("FEATURE_RETRIEVAL", true) && built.retrieval;
         let features = Features {
             memory: parser.parse_or("FEATURE_MEMORY", true) && built.memory,
-            retrieval: parser.parse_or("FEATURE_RETRIEVAL", true) && built.retrieval,
+            retrieval,
+            rag: parser.parse_or("FEATURE_RAG", false) && cfg!(feature = "rag") && retrieval,
             specialists: parser.parse_or("FEATURE_SPECIALISTS", true) && built.specialists,
             plugins: parser.parse_or("FEATURE_PLUGINS", true) && built.plugins,
         };
@@ -374,6 +379,7 @@ mod tests {
             local,
             ("FEATURE_MEMORY", "true"),
             ("FEATURE_RETRIEVAL", "false"),
+            ("FEATURE_RAG", "true"),
         ]);
         let config = AppConfig::parse(&on).expect("valid");
         assert_eq!(
@@ -381,10 +387,13 @@ mod tests {
             Features {
                 memory: cfg!(feature = "memory"),
                 retrieval: false,
+                rag: false,
                 specialists: cfg!(feature = "specialists"),
                 plugins: cfg!(feature = "plugins"),
             }
         );
+        let config = AppConfig::parse(&env(&[local, ("FEATURE_RAG", "true")])).expect("valid");
+        assert_eq!(config.features.rag, cfg!(feature = "rag"));
         assert_eq!(
             invalid(&[local, ("FEATURE_MEMORY", "maybe")]),
             ["FEATURE_MEMORY"]

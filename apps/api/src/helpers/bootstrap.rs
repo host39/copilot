@@ -7,6 +7,8 @@ use std::sync::Arc;
 use axum::Router;
 use std::time::Duration;
 
+#[cfg(feature = "rag")]
+use copilot_core::DocumentService;
 #[cfg(feature = "memory")]
 use copilot_core::MemoryService;
 #[cfg(feature = "plugins")]
@@ -33,6 +35,8 @@ use tokio_util::task::TaskTracker;
 
 use crate::config::{AppConfig, AppState};
 use crate::helpers::auth::{Directory, Identity};
+#[cfg(feature = "rag")]
+use crate::helpers::documents::Documents;
 use crate::helpers::models;
 use crate::helpers::runs::RunRegistry;
 use crate::helpers::scheduler::{Scheduler, settle};
@@ -50,9 +54,8 @@ pub struct ApiContext {
     pub runs: Arc<RunRegistry>,
     /// The shared state, for the scheduled runs' records that shutdown waits on.
     state: AppState,
-    purge: JoinHandle<()>,
-    scheduler: JoinHandle<()>,
-    refresh: JoinHandle<()>,
+    /// The background loops, which end with `shutdown`.
+    tasks: Vec<JoinHandle<()>>,
 }
 
 impl ApiContext {
@@ -82,6 +85,15 @@ impl ApiContext {
         let refresh = models::refresh(Arc::clone(&state.providers), shutdown.clone());
         // After recovery: a run it starts must not be marked interrupted.
         let scheduler = Scheduler::new(state.clone()).start(shutdown.clone());
+        #[cfg_attr(
+            not(feature = "rag"),
+            expect(unused_mut, reason = "a light build reads no documents")
+        )]
+        let mut tasks = vec![scheduler, refresh, purge];
+        #[cfg(feature = "rag")]
+        if let Some(documents) = &state.documents {
+            tasks.push(Arc::clone(documents).start(shutdown.clone()));
+        }
 
         Ok(Self {
             config,
@@ -90,18 +102,16 @@ impl ApiContext {
             shutdown,
             runs: Arc::clone(&state.runs),
             state,
-            purge,
-            scheduler,
-            refresh,
+            tasks,
         })
     }
 
-    /// Stops the runs ([`drain`]) and the scheduler, waits for the scheduled runs to record how
+    /// Stops the runs ([`drain`]) and the background loops, waits for the scheduled runs to record how
     /// they ended, then releases resources. Call once the server has stopped accepting requests.
     pub async fn close(self) {
         drain(&self.runs).await;
         self.shutdown.cancel();
-        for task in [self.scheduler, self.refresh, self.purge] {
+        for task in self.tasks {
             if let Err(error) = task.await {
                 tracing::warn!(error = %error, "api.server.task.failed");
             }
@@ -147,6 +157,9 @@ pub struct Adapters {
     /// The files of marketplaces and plugin repositories.
     #[cfg(feature = "plugins")]
     pub files: Arc<dyn copilot_core::PluginFetcher>,
+    /// Reads the text of documents.
+    #[cfg(feature = "rag")]
+    pub reader: Arc<dyn copilot_core::DocumentReader>,
 }
 
 impl Adapters {
@@ -155,17 +168,20 @@ impl Adapters {
     /// OAuth sign-in through `copilot-mcp` on the hardened tool clients
     /// (`clients(Purpose::Tools)`), with stdio servers' directories under `MCP_STDIO_DIR` when
     /// `MCP_STDIO_ENABLED` is on, which also makes this process non-dumpable
-    /// (`copilot_mcp::harden`).
+    /// (`copilot_mcp::harden`). So does `FEATURE_RAG`, whose reading processes take in untrusted
+    /// files.
     pub fn create(config: &AppConfig) -> Result<Self, BoxError> {
         let providers = copilot_security::clients(Purpose::Providers)?;
         let tools = copilot_security::clients(Purpose::Tools)?;
         let mut host = McpHost::new(tools.clone());
-        if config.stdio_enabled
-            && let Some(dir) = &config.stdio_dir
-        {
+        if config.stdio_enabled || config.features.rag {
             // The programs run as this process's user: without this they could read its
             // environment (`SECRET_KEY`, the database password) from `/proc`.
             copilot_mcp::harden()?;
+        }
+        if config.stdio_enabled
+            && let Some(dir) = &config.stdio_dir
+        {
             host = host.with_stdio(dir.clone());
         }
         Ok(Self {
@@ -174,6 +190,8 @@ impl Adapters {
             host: Arc::new(host),
             #[cfg(feature = "plugins")]
             files: Arc::new(crate::helpers::plugins::PluginFiles(tools.clone())),
+            #[cfg(feature = "rag")]
+            reader: Arc::new(copilot_documents::ChildReader::current()?),
             auth: Arc::new(McpAuth::new(tools)),
         })
     }
@@ -190,6 +208,8 @@ impl Adapters {
             devices: Arc::default(),
             #[cfg(feature = "plugins")]
             files: Arc::new(Unavailable),
+            #[cfg(feature = "rag")]
+            reader: Arc::new(Unavailable),
         }
     }
 }
@@ -325,6 +345,12 @@ pub fn wire(
     if let Some(retrieval) = &retrieval {
         extensions = extensions.with(retrieval.clone());
     }
+    #[cfg(feature = "rag")]
+    let documents = config.features.rag.then(|| {
+        let service =
+            DocumentService::new(store.clone(), stores.files.clone(), adapters.reader.clone());
+        Arc::new(Documents::new(service.with_worker(Arc::new(BlockingPool))))
+    });
     #[cfg(feature = "specialists")]
     let specialists = config.features.specialists.then(|| {
         Arc::new(SpecialistService::new(
@@ -368,6 +394,7 @@ pub fn wire(
     .with_extensions(extensions.clone());
     let chats = ChatService::new(stores, tools.clone(), clock, connections)
         .with_limits(config.files)
+        .with_documents(config.features.rag)
         .with_extensions(extensions);
     let runs = RunRegistry::new(shutdown.clone());
 
@@ -389,6 +416,8 @@ pub fn wire(
         memories,
         #[cfg(feature = "retrieval")]
         retrieval,
+        #[cfg(feature = "rag")]
+        documents,
         #[cfg(feature = "specialists")]
         specialists,
         #[cfg(feature = "plugins")]

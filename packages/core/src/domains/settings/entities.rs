@@ -17,6 +17,8 @@ pub struct Switches {
     pub propose_memories: bool,
     /// Whether models may search the user's files and other chats.
     pub search: bool,
+    /// Whether Copilot reads the text of the user's documents.
+    pub documents: bool,
     /// Whether models may hand work to the user's specialists.
     pub specialists: bool,
     /// Whether installed plugins apply.
@@ -32,6 +34,7 @@ impl Default for Switches {
             memories: true,
             propose_memories: false,
             search: false,
+            documents: false,
             specialists: false,
             plugins: true,
         }

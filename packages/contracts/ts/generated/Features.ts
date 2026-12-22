@@ -13,6 +13,10 @@ memory: boolean,
  */
 retrieval: boolean, 
 /**
+ * Reading the text of documents.
+ */
+rag: boolean, 
+/**
  * `/specialists`, `/projects/{id}/specialist`, and the tools that hand work to them.
  */
 specialists: boolean, 

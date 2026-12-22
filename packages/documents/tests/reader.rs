@@ -1,0 +1,200 @@
+//! Real documents through a real reading process.
+//!
+//! This test binary is its own reading process: with `read-document` it reads its stdin, as the
+//! server's program does. With `tests` it runs the tests one after another; with no argument it
+//! starts that copy with the environment of an API process.
+
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::process::{Command, ExitCode};
+use std::time::{Duration, Instant};
+
+use bytes::Bytes;
+use copilot_core::shared::constants::{DOCUMENT_MAX_PAGES, DOCUMENT_TEXT_MAX_BYTES};
+use copilot_core::{DocumentReader, DomainResult, ReadFailure};
+use copilot_documents::{ChildReader, READ_DOCUMENT, read_document};
+
+const ENCRYPTED: &[u8] = include_bytes!("files/encrypted.pdf");
+
+fn main() -> ExitCode {
+    match std::env::args().nth(1).as_deref() {
+        Some(READ_DOCUMENT) => read_document(),
+        // CI runs the ignored tests on Postgres; there are none here.
+        Some("--ignored" | "--list") => ExitCode::SUCCESS,
+        _ => {
+            tests();
+            ExitCode::SUCCESS
+        }
+    }
+}
+
+#[tokio::main]
+async fn tests() {
+    reads_every_page().await;
+    names_what_is_wrong_with_a_file().await;
+    survives_a_file_that_inflates().await;
+    survives_a_process_that_hangs_or_crashes().await;
+    gives_the_process_no_environment().await;
+}
+
+/// A PDF whose pages show these lines. An empty line gives a page without text.
+fn pdf(lines: &[&str]) -> Vec<u8> {
+    let streams: Vec<Vec<u8>> = lines
+        .iter()
+        .map(|line| match *line {
+            "" => Vec::new(),
+            line => format!("BT /F1 12 Tf 72 720 Td ({line}) Tj ET").into_bytes(),
+        })
+        .collect();
+    build(&streams, "")
+}
+
+/// A PDF of one page for each content stream; `filter` is added to the stream dictionaries.
+fn build(streams: &[Vec<u8>], filter: &str) -> Vec<u8> {
+    let kids: Vec<String> = (0..streams.len())
+        .map(|index| format!("{} 0 R", 4 + index * 2))
+        .collect();
+    let mut objects = vec![
+        b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+        format!(
+            "<< /Type /Pages /Kids [{}] /Count {} /MediaBox [0 0 612 792] \
+             /Resources << /Font << /F1 3 0 R >> >> >>",
+            kids.join(" "),
+            streams.len()
+        )
+        .into_bytes(),
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"
+            .to_vec(),
+    ];
+    for (index, stream) in streams.iter().enumerate() {
+        let content = 5 + index * 2;
+        objects
+            .push(format!("<< /Type /Page /Parent 2 0 R /Contents {content} 0 R >>").into_bytes());
+        let mut object = format!("<< /Length {}{filter} >>\nstream\n", stream.len()).into_bytes();
+        object.extend_from_slice(stream);
+        object.extend_from_slice(b"\nendstream");
+        objects.push(object);
+    }
+    let mut out = b"%PDF-1.7\n".to_vec();
+    let mut offsets = Vec::new();
+    for (index, object) in objects.iter().enumerate() {
+        offsets.push(out.len());
+        out.extend_from_slice(format!("{} 0 obj\n", index + 1).as_bytes());
+        out.extend_from_slice(object);
+        out.extend_from_slice(b"\nendobj\n");
+    }
+    let xref = out.len();
+    out.extend_from_slice(
+        format!("xref\n0 {}\n0000000000 65535 f \n", offsets.len() + 1).as_bytes(),
+    );
+    for offset in &offsets {
+        out.extend_from_slice(format!("{offset:010} 00000 n \n").as_bytes());
+    }
+    let trailer = format!(
+        "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n",
+        offsets.len() + 1
+    );
+    out.extend_from_slice(trailer.as_bytes());
+    out
+}
+
+fn reader() -> ChildReader {
+    ChildReader::current().expect("own path")
+}
+
+async fn read(bytes: Vec<u8>) -> Result<Vec<String>, ReadFailure> {
+    let answer: DomainResult<_> = reader().read(Bytes::from(bytes)).await;
+    answer.expect("the process ran")
+}
+
+async fn reads_every_page() {
+    let mut lines = vec!["Filler"; 40];
+    lines[1] = "";
+    lines[39] = "The valve closes at 80 degrees.";
+    let pages = read(pdf(&lines)).await.expect("readable");
+    assert_eq!(pages.len(), 40);
+    assert_eq!(pages[0].trim(), "Filler");
+    assert_eq!(pages[1].trim(), "");
+    assert_eq!(pages[39].trim(), "The valve closes at 80 degrees.");
+}
+
+async fn names_what_is_wrong_with_a_file() {
+    let whole = pdf(&["One", "Two"]);
+    let cut = whole[..whole.len() / 2].to_vec();
+    for damaged in [Vec::new(), b"%PDF-1.7".to_vec(), b"not a pdf".to_vec(), cut] {
+        assert_eq!(read(damaged).await, Err(ReadFailure::Damaged));
+    }
+    assert_eq!(read(pdf(&[])).await, Err(ReadFailure::Damaged), "no page");
+    assert_eq!(read(ENCRYPTED.to_vec()).await, Err(ReadFailure::Encrypted));
+    let many = vec![""; DOCUMENT_MAX_PAGES + 1];
+    assert_eq!(read(pdf(&many)).await, Err(ReadFailure::TooLarge));
+}
+
+/// 2 GB of spaces behind two filters, in a file of a few kilobytes.
+async fn survives_a_file_that_inflates() {
+    let bomb = include_bytes!("files/inflates.deflate").to_vec();
+    let bytes = build(&[bomb], " /Filter [/FlateDecode /FlateDecode]");
+    assert!(bytes.len() < 100_000);
+    let started = Instant::now();
+    let failure = read(bytes).await.expect_err("not readable");
+    assert!(
+        matches!(failure, ReadFailure::TooComplex | ReadFailure::Damaged),
+        "{failure}"
+    );
+    assert!(started.elapsed() < Duration::from_secs(60));
+}
+
+/// A program that runs `script` in place of the reader.
+fn script(directory: &Path, name: &str, script: &str) -> PathBuf {
+    let path = directory.join(name);
+    std::fs::write(&path, format!("#!/bin/sh\n{script}\n")).expect("script written");
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700)).expect("executable");
+    path
+}
+
+async fn survives_a_process_that_hangs_or_crashes() {
+    let directory = std::env::temp_dir().join(format!("copilot-documents-{}", std::process::id()));
+    std::fs::create_dir_all(&directory).expect("directory made");
+    let pdf = Bytes::from(pdf(&["One"]));
+    let too_complex = Ok(Err(ReadFailure::TooComplex));
+    let run = async |name: &str, text: &str| {
+        ChildReader::new(script(&directory, name, text))
+            .with_timeout(Duration::from_millis(500))
+            .read(pdf.clone())
+            .await
+            .map_err(|error| error.to_string())
+    };
+    assert_eq!(run("hangs", "exec sleep 60").await, too_complex);
+    assert_eq!(run("crashes", "kill -SEGV $$").await, too_complex);
+    assert_eq!(run("panics", "exit 101").await, too_complex);
+    let endless = run("endless", "exec cat /dev/zero").await;
+    assert!(
+        matches!(
+            endless,
+            Ok(Err(ReadFailure::TooLarge | ReadFailure::TooComplex))
+        ),
+        "at most {DOCUMENT_TEXT_MAX_BYTES} bytes are kept"
+    );
+    let failed = "documents.reader.read.failed".to_owned();
+    assert_eq!(run("broken", "exit 1").await, Err(failed));
+    let missing = ChildReader::new(directory.join("missing")).read(pdf).await;
+    assert!(missing.is_err(), "the server's trouble, not the file's");
+    std::fs::remove_dir_all(&directory).expect("directory removed");
+}
+
+async fn gives_the_process_no_environment() {
+    let directory = std::env::temp_dir().join(format!("copilot-env-{}", std::process::id()));
+    std::fs::create_dir_all(&directory).expect("directory made");
+    let program = script(&directory, "env", "cat > /dev/null; /usr/bin/env");
+    let inherited = Command::new("/usr/bin/env").output().expect("env runs");
+    assert!(!inherited.stdout.is_empty(), "this process has one");
+    let answer = ChildReader::new(program).read(Bytes::new()).await;
+    let seen = answer.expect("it ran").expect("it answered").join("\n");
+    let names: Vec<&str> = seen
+        .lines()
+        .filter_map(|line| line.split('=').next())
+        .filter(|name| !["PWD", "SHLVL", "_", "OLDPWD"].contains(name))
+        .collect();
+    assert!(names.is_empty(), "{names:?}");
+    std::fs::remove_dir_all(&directory).expect("directory removed");
+}

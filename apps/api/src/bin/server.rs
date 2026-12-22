@@ -1,5 +1,6 @@
 //! Long-running HTTP server (the default entrypoint). `server opaque-setup` prints a new
-//! `AUTH_OPAQUE_SETUP` instead and exits.
+//! `AUTH_OPAQUE_SETUP` instead and exits. `server read-document` is the process that the server
+//! starts for each document (`copilot_documents`).
 
 use std::io::Write;
 use std::process::ExitCode;
@@ -14,8 +15,17 @@ use copilot_core::shared::constants::HEADER_READ_TIMEOUT_SECS;
 use tokio::net::TcpListener;
 use tokio_util::sync::CancellationToken;
 
+fn main() -> ExitCode {
+    // Before the runtime: this process limits itself and needs no thread.
+    #[cfg(feature = "rag")]
+    if std::env::args().nth(1).as_deref() == Some(copilot_documents::READ_DOCUMENT) {
+        return copilot_documents::read_document();
+    }
+    start()
+}
+
 #[tokio::main]
-async fn main() -> ExitCode {
+async fn start() -> ExitCode {
     if std::env::args().nth(1).as_deref() == Some("opaque-setup") {
         return match writeln!(std::io::stdout(), "{}", opaque_setup()) {
             Ok(()) => ExitCode::SUCCESS,
