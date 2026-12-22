@@ -31,11 +31,6 @@ pub enum RecordError {
     Value(String),
 }
 
-/// The default of a `v` field that older rows may lack (the column defaults).
-fn version() -> u8 {
-    VERSION
-}
-
 /// Accepts the versions this code reads.
 fn check(v: u8) -> Result<(), RecordError> {
     if v == VERSION {

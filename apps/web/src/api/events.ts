@@ -2,8 +2,8 @@
 // answers that wait for approval, and schedules that changed. `EventSource` cannot send the bearer
 // token, so `watchEvents` reads the stream over the client's `fetch` and reconnects the way
 // `EventSource` does: after a dropped stream (1, 2, 4, 8, then every 15 seconds), at once when the
-// device is back online or the page visible, slowly while the server has no event stream (an
-// older server answers `404` or `501`), and never after the session ended (`401`).
+// device is back online or the page visible, slowly while something in between answers for the
+// server (a proxy's `404` or `501`), and never after the session ended (`401`).
 //
 // One reader runs per signed-in shell (`useEventStream`); screens listen with `onUserEvent`.
 

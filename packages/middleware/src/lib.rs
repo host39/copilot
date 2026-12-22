@@ -14,7 +14,7 @@ pub mod headers;
 pub mod request_id;
 pub mod request_logger;
 
-pub use crate::cors::{CorsOptions, cors};
+pub use crate::cors::{CorsOptions, cors, origin};
 pub use crate::error_handler::{HttpError, not_found};
 pub use crate::extract::JsonBody;
 pub use crate::headers::security_headers;

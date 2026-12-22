@@ -20,56 +20,34 @@ pub struct UsageRecord {
 }
 
 /// How an answer was served (`AnswerDetails`); every value may be missing, and `tags` and
-/// `memories` are empty
-/// when none were sent. Missing fields read as missing, so later fields can be added to version 1.
+/// `memories` are empty when none were sent.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
 pub struct DetailsRecord {
-    #[serde(default = "crate::records::version")]
     pub v: u8,
-    #[serde(default)]
     pub requested_model: Option<String>,
-    #[serde(default)]
     pub served_model: Option<String>,
-    #[serde(default)]
     pub api_base: Option<String>,
-    #[serde(default)]
     pub tags: Vec<String>,
-    #[serde(default)]
     pub memories: Vec<Uuid>,
-    #[serde(default)]
     pub first_token_ms: Option<u32>,
-    #[serde(default)]
     pub total_ms: Option<u32>,
-    #[serde(default)]
     pub cost: Option<f64>,
-    #[serde(default)]
     pub cost_estimated: bool,
-    #[serde(default)]
     pub routing: RoutingRecord,
 }
 
 /// LiteLLM's allow-listed routing headers of one answer.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
 pub struct RoutingRecord {
-    #[serde(default)]
     pub call_id: Option<String>,
-    #[serde(default)]
     pub model_id: Option<String>,
-    #[serde(default)]
     pub api_base: Option<String>,
-    #[serde(default)]
     pub model_group: Option<String>,
-    #[serde(default)]
     pub routed_to: Option<String>,
-    #[serde(default)]
     pub attempted_fallbacks: Option<u32>,
-    #[serde(default)]
     pub attempted_retries: Option<u32>,
-    #[serde(default)]
     pub fallback_reason: Option<String>,
-    #[serde(default)]
     pub overhead_ms: Option<f64>,
-    #[serde(default)]
     pub duration_ms: Option<f64>,
 }
 
@@ -223,7 +201,7 @@ mod tests {
     }
 
     #[test]
-    fn details_round_trip_and_read_missing_fields_as_missing() {
+    fn details_round_trip() {
         let details = AnswerDetails {
             requested_model: Some("gpt-5".to_owned()),
             served_model: Some("gpt-5-2026".to_owned()),
@@ -248,13 +226,10 @@ mod tests {
         let record: DetailsRecord = serde_json::from_value(json).unwrap();
         assert_eq!(AnswerDetails::try_from(record).unwrap(), details);
 
-        let sparse: DetailsRecord = serde_json::from_value(json!({ "v": 1 })).unwrap();
-        assert_eq!(
-            AnswerDetails::try_from(sparse).unwrap(),
-            AnswerDetails::default()
-        );
-        let future: DetailsRecord = serde_json::from_value(json!({ "v": 2 })).unwrap();
-        assert!(AnswerDetails::try_from(future).is_err());
+        let mut later = serde_json::to_value(DetailsRecord::from(&details)).unwrap();
+        later["v"] = json!(2);
+        let later: DetailsRecord = serde_json::from_value(later).unwrap();
+        assert!(AnswerDetails::try_from(later).is_err());
     }
 
     #[test]

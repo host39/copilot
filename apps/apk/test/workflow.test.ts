@@ -59,8 +59,9 @@ describe("app-android", () => {
     const java = android.steps.find((step) => step.uses?.startsWith("actions/setup-java@"));
     expect(java?.with).toMatchObject({ distribution: "temurin", "java-version": "21" });
     expect(scripts(android)).toContain("-name '29.*'");
-    const rust = android.steps.find((step) => step.uses?.startsWith("dtolnay/rust-toolchain@"));
-    expect(rust?.with).toMatchObject({ targets: "aarch64-linux-android" });
+    expect(scripts(android)).toMatch(
+      /rustup toolchain install stable .*--target aarch64-linux-android/
+    );
   });
 
   test("builds a release APK for arm64 only, the way its tauri:build script does", () => {

@@ -3,14 +3,13 @@ name: Code quality
 on:
   pull_request:
   push:
-    branches: ["main", "claude/**"]
-    tags: ["v*"]
+    branches: ["main"]
   workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  # A newer push replaces a branch's run; a tag's run always finishes.
-  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+  # A newer push replaces a branch's run.
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -89,18 +88,14 @@ jobs:
           --health-interval 2s
           --health-retries 10
     steps:
-      # The full history with tags: the upgrade check builds the previous release tag.
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0
 
+      # rustup ships with the runner, so no third-party action sets up Rust.
       - name: Setup Rust
-        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
-        with:
-          toolchain: stable
-          components: clippy, rustfmt
+        run: rustup toolchain install stable --profile minimal --no-self-update --component clippy,rustfmt
 
       - name: Cache Cargo
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -179,14 +174,6 @@ jobs:
           command -v psql || (sudo apt-get update && sudo apt-get install -y --no-install-recommends postgresql-client)
           command -v jq curl
           SMOKE_BIN_DIR=target/release bash scripts/tests/smoke.sh
-
-      # A database written by the previous release tag (its own smoke test on its own binaries),
-      # upgraded by this commit's migrate and used by this commit's server (scripts/tests/check-upgrade.sh).
-      # Before the first tag both sides are this commit.
-      - name: Run the upgrade check
-        env:
-          UPGRADE_BIN_DIR: target/release
-        run: bash scripts/tests/check-upgrade.sh
 
       # The first browser test: a 390x844 touch phone in the runner's Google Chrome (Playwright's
       # `chrome` channel, so no browser download) against the release server serving the

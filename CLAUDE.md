@@ -15,9 +15,9 @@ Run these yourself from the repo root to verify work:
 | `make check` | Everything in one go, and it writes: rustfmt and Biome fixes, markdownlint fixes, regenerated contract bindings and fixtures (`packages/contracts/ts/generated/`, `packages/contracts/test/fixtures/`), Clippy (`-D warnings`), Rust import paths, `tsc`, `cargo test --workspace`, the TypeScript tests, `pnpm boundaries`, the Tauri crates (`scripts/tests/native.sh`), and everything that needs Postgres (`scripts/tests/integration.sh`: the tests marked `#[ignore]` through `scripts/tests/test-db.sh`, then the scripts below, the browser test only with Google Chrome). It creates `apps/api/.env.local` when missing and starts the development Postgres with `pnpm db:start` when nothing answers; it fails naming the tool when `curl`, `jq`, or `git` is missing. The Tauri step skips where WebKitGTK is missing, and the browser test where Google Chrome is |
 | `bash scripts/tests/test-bruno.sh` | Bruno API tests: builds this checkout's API and runs it on its own throwaway database and port (`BRUNO_PORT`, default 3092), so it works next to `make dev`; `BASE_URL=<url>` tests a running server instead. Registers a run-unique account, which becomes the administrator of the fresh database |
 | `bash scripts/tests/smoke.sh` | The API against `scripts/tests/mockllm` over HTTP: providers of both kinds, streamed replies, a provider error, an approved MCP tool call. Creates and drops its own throwaway database (needs Postgres and `jq`) |
-| `bash scripts/tests/check-upgrade.sh` | The previous release tag's smoke test writes a database, this checkout's `migrate` upgrades it, and its server must read the data and answer a new turn (before the first tag both sides are this checkout). Needs Postgres, `jq`, and the full git history |
 | `bash scripts/tests/e2e.sh` | The phone-size browser test (`scripts/tests/e2e`, Playwright in the system's Google Chrome at 390x844 with touch) against the server serving the production bundle and `scripts/tests/mockllm`, on a throwaway database (needs Postgres, `jq`, and Chrome) |
 | `make mockllm` | Runs the fake model and MCP server on port 4010 (key `fake-key`) for trying the app by hand; keywords in `scripts/tests/mockllm/README.md` |
+| `make audit` | Dependency advisories, licenses, and sources by [`deny.toml`](./deny.toml), and `pnpm audit --prod` (needs `cargo-deny` and the network) |
 | `make migrations name=<name>` | Scaffolds a migration pair |
 | `make migrate` | Applies migrations + readonly role grants, and the server role's when `DB_SERVER_PASSWORD` is set (needs Postgres) |
 
@@ -73,7 +73,7 @@ Identity comes from rsauth (`atb00ker/rsauth`, a Cargo git dependency): users, s
 | `scripts/boundaries.mjs` | Checks `boundaries.config.mjs` against `cargo metadata` (`pnpm boundaries`) |
 | `scripts/web.compress.mjs` | Writes the gzip and Brotli copies of the web bundle (the image build) |
 | `scripts/release.sh` | Version, tag, image tag, and release note helpers for the release workflows |
-| `scripts/tests/` | Test runners (`integration.sh`, `smoke.sh`, `e2e.sh`, `check-upgrade.sh`, `test-bruno.sh`, `test-db.sh`, `footprint.sh`, `native.sh`), `psql.sh` (the local `psql`, else the one in the Postgres container), the Playwright tests (`e2e/`), the Bruno CLI's own workspace (`bruno/`), and the fake model server (`mockllm/`) |
+| `scripts/tests/` | Test runners (`integration.sh`, `smoke.sh`, `e2e.sh`, `test-bruno.sh`, `test-db.sh`, `footprint.sh`, `native.sh`), `psql.sh` (the local `psql`, else the one in the Postgres container), the Playwright tests (`e2e/`), the Bruno CLI's own workspace (`bruno/`), and the fake model server (`mockllm/`) |
 
 ## Non-Negotiables
 
@@ -107,6 +107,7 @@ Identity comes from rsauth (`atb00ker/rsauth`, a Cargo git dependency): users, s
 - Agents and experts, and who may ask whom: [docs/adr/010-specialists-are-projects.md](./docs/adr/010-specialists-are-projects.md)
 - One assistant and its permission boundaries: [docs/adr/007-one-assistant.md](./docs/adr/007-one-assistant.md)
 - OpenAPI and Swagger UI: the `/add-domain` skill
+- Dependency updates and the seven-day wait: [docs/dependency-updates.md](./docs/dependency-updates.md)
 - Dependency boundaries: [boundaries.config.mjs](./boundaries.config.mjs)
 
 ## AI Assistants

@@ -101,10 +101,9 @@ Core must **not** depend on contracts; map between entity and DTO in the API.
 
 #### OpenAPI Document and Swagger UI
 
-- With the API running, the OpenAPI 3.1 JSON is at `http://localhost:3000/api/doc` and Swagger UI at `http://localhost:3000/api/ui` (assets from the jsDelivr CDN). Both are public. Restart the API and refresh `/api/ui` to see a new operation.
+- With the API running, the OpenAPI 3.1 JSON is at `http://localhost:3000/api/doc` and Swagger UI at `http://localhost:3000/api/ui` (both only in `local`, in a build with the `docs` feature, which `make dev` and `make dev-api` turn on). Restart the API and refresh `/api/ui` to see a new operation.
 - Add a tag for the new route family to `ApiDoc` in `apps/api/src/routes/docs.rs`. The document holds Copilot's routes and rsauth's (`/api/auth/*`, `/api/admin/users*`, schemas named `rsauth.*`, tags `rsauth.auth` and `rsauth.admin`). A test checks that operation ids are unique.
 - Core entities and contract DTOs are both foreign to the API crate, so `From` cannot join them: map in the route module (a private `response(&widget) -> WidgetDto`), or with the local `ToDto` traits of `apps/api/src/wire/convert.rs` for shared enums and values.
-- Swagger UI shares the web app's origin, where the browser keeps the session token, so `/api/ui` pins its two CDN files with Subresource Integrity (`integrity="sha384-..."`) and sends a Content-Security-Policy (`UI_CSP` in `apps/api/src/routes/docs.rs`) that runs only those files and its one inline script, by hash. To move to another `swagger-ui-dist` version, change the version in both URLs and in `UI_CSP`, and take the new hashes from the files in the npm package (`openssl dgst -sha384 -binary swagger-ui-bundle.js | openssl base64 -A`). A test checks that the policy names every file and the inline script's hash.
 - Routes registered with `routes!` share one handler function per path and method; `split_for_parts` turns the collected router into the axum `Router` plus the OpenAPI document.
 
 ### 9. Web

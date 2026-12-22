@@ -16,7 +16,7 @@ name: Apps
 # through the same job up to the release, so the release path is exercised before a tag.
 on:
   push:
-    branches: ["main", "claude/**"]
+    branches: ["main"]
     tags: ["v*"]
     paths:
       - apps/apk/**
@@ -83,25 +83,26 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             libwebkit2gtk-4.1-dev libxdo-dev libssl-dev librsvg2-dev patchelf file xdg-utils
 
+      # rustup ships with the runner, so no third-party action sets up Rust.
       - name: Setup Rust
-        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
-        with:
-          toolchain: stable
-          components: clippy, rustfmt
+        run: rustup toolchain install stable --profile minimal --no-self-update --component clippy,rustfmt
 
       - name: Cache Cargo
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          # A release builds without the cache other runs wrote.
+          lookup-only: ${{ startsWith(github.ref, 'refs/tags/') }}
           workspaces: apps/deb -> ../../target/tauri
 
       - name: Setup pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0 # zizmor: ignore[cache-poisoning]
         with:
           node-version-file: .nvmrc
-          cache: pnpm
+          # Not on tags: a release builds without the cache other runs wrote.
+          cache: ${{ !startsWith(github.ref, 'refs/tags/') && 'pnpm' || '' }}
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -190,11 +191,12 @@ jobs:
           persist-credentials: false
 
       - name: Setup Java
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0 # zizmor: ignore[cache-poisoning]
         with:
           distribution: temurin
           java-version: "21"
-          cache: gradle
+          # Not on tags: a release builds without the cache other runs wrote.
+          cache: ${{ !startsWith(github.ref, 'refs/tags/') && 'gradle' || '' }}
           cache-dependency-path: |
             apps/apk/gen/android/**/*.gradle*
             apps/apk/gen/android/**/gradle-wrapper.properties
@@ -211,25 +213,26 @@ jobs:
           fi
           echo "NDK_HOME=$ndk" | tee -a "$GITHUB_ENV"
 
+      # rustup ships with the runner, so no third-party action sets up Rust.
       - name: Setup Rust
-        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
-        with:
-          toolchain: stable
-          targets: aarch64-linux-android
+        run: rustup toolchain install stable --profile minimal --no-self-update --target aarch64-linux-android
 
       - name: Cache Cargo
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          # A release builds without the cache other runs wrote.
+          lookup-only: ${{ startsWith(github.ref, 'refs/tags/') }}
           workspaces: apps/apk -> ../../target/tauri
 
       - name: Setup pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0 # zizmor: ignore[cache-poisoning]
         with:
           node-version-file: .nvmrc
-          cache: pnpm
+          # Not on tags: a release builds without the cache other runs wrote.
+          cache: ${{ !startsWith(github.ref, 'refs/tags/') && 'pnpm' || '' }}
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile

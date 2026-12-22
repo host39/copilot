@@ -5,7 +5,7 @@ updates:
     schedule:
       interval: weekly
     cooldown:
-      default-days: 3
+      default-days: 7
     groups:
       dev-dependencies:
         dependency-type: development
@@ -20,7 +20,7 @@ updates:
     schedule:
       interval: weekly
     cooldown:
-      default-days: 3
+      default-days: 7
     groups:
       rust-dependencies:
         patterns:
@@ -30,15 +30,23 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    cooldown:
+      default-days: 7
 
-  # Base images are pinned by digest (Dockerfile, deploy/compose.yml); these propose new digests
+  # Images are pinned by digest (Dockerfile and the Compose files); these propose new digests
   # for the same tags in reviewed pull requests.
   - package-ecosystem: docker
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
 
   - package-ecosystem: docker-compose
-    directory: /deploy
+    directories:
+      - /
+      - /deploy
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7

@@ -26,7 +26,7 @@ Values are trimmed, and a blank value counts as unset. Invalid or missing variab
 | `HOST` | No | `127.0.0.1` | Bind address (`0.0.0.0` in the image) |
 | `PORT` | No | `3000` | HTTP port, 1 to 65535 |
 | `LOG_LEVEL` | No | `info` | `debug`, `info`, `warn`, or `error`, for every crate except rmcp, whose own events never reach the log (they can carry tool server URLs and server text; `copilot-mcp` logs `mcp.*` events instead) |
-| `CORS_ALLOWED_ORIGINS` | No | none | Comma-separated hostnames (`app.example.com`) or suffixes (`.example.com`) browsers may call from. Only needed when a web build on another origin calls this server (`PUBLIC_API_URL`); the image serves the web app from its own origin. Localhost is always allowed in `local` |
+| `CORS_ALLOWED_ORIGINS` | No | none | Comma-separated origins browsers may call from, exactly as they send them (`https://app.example.com`, `tauri://localhost`): no path, wildcard, or suffix. A wrong entry stops the server at start. Only needed when a web build on another origin calls this server (`PUBLIC_API_URL`); the image serves the web app from its own origin. Localhost is always allowed in `local` |
 | `SECRET_KEY` | Yes | none | 32 random bytes in standard base64 (`openssl rand -base64 32`; surrounding whitespace ignored). Seals tool server headers and sign-ins with AES-256-GCM. Keep it with your backups: a different key makes every stored secret unreadable, and the app then asks for each key again ("Key must be re-entered") |
 | `PROVIDERS_FILE` | No | none | Path of the TOML file with the connections to model providers ([PROVIDERS.md](./PROVIDERS.md)). Read at the start; a mistake in it stops the server. Unset: Copilot has no AI |
 | `ALLOW_PRIVATE_NETWORK` | No | `admins` | `none`, `admins`, or `all`: whose tool servers may reach private and loopback addresses (RFC 1918, loopback, unique local `fc00::/7`, CGNAT `100.64.0.0/10`). `admins`: those an administrator owns. The connections of `PROVIDERS_FILE` may too, unless it is `none`. Plain `http` URLs are allowed only to such addresses. Link-local and cloud metadata addresses are always blocked. See [Private Network](./SELF-HOSTING.md#private-network-and-ollama) |
@@ -107,7 +107,7 @@ rsauth reads these itself (`AuthConfig::parse`); one startup error names every i
 
 ## Authentication
 
-Authentication comes from rsauth and has no bypass setting. Its routes live under `/api/auth/*` and `/api/admin/users*`, and its guard answers `401` on every other `/api` route without a valid `Authorization: Bearer <token>`. Public: `GET /api/auth/setup`, `POST /api/auth/register`, `POST /api/auth/login`, `/api/doc`, `/api/ui`, `/health`, `/health/ready`, the tool server sign-in's `GET /api/oauth/callback`, `GET /api/oauth/callback/{tag}`, and `GET /api/oauth/client` (with `PUBLIC_URL`), and the web bundle outside `/api`.
+Authentication comes from rsauth and has no bypass setting. Its routes live under `/api/auth/*` and `/api/admin/users*`, and its guard answers `401` on every other `/api` route without a valid `Authorization: Bearer <token>`. Public: `GET /api/auth/setup`, `POST /api/auth/register`, `POST /api/auth/login`, `/health`, `/health/ready`, the tool server sign-in's `GET /api/oauth/callback`, `GET /api/oauth/callback/{tag}`, and `GET /api/oauth/client` (with `PUBLIC_URL`), and the web bundle outside `/api`.
 
 The server starts only when rsauth's `auth` migrations are applied (`migrate` runs them before Copilot's); otherwise it stops with `api.server.start.failed api.auth.start.failed: Auth schema is out of date: run migrations`. While no account exists, the first registration needs the setup token, and that account becomes the administrator.
 
@@ -149,7 +149,5 @@ Native builds ignore both: they call the server URL stored by the Connect screen
 | `DATABASE_URL` | `scripts/tests/test-db.sh` | Set by `scripts/tests/test-db.sh` to the `postgres` maintenance database on the `DB_*` server, where `#[sqlx::test]` creates one throwaway database per test |
 | `BASE_URL` | `scripts/tests/test-bruno.sh` | Test a server that is already running instead of starting this checkout's |
 | `SMOKE_API_PORT`, `SMOKE_FAKE_PORT` | `scripts/tests/smoke.sh` | Ports of the API and the fake model server the smoke test starts (`3091`, `4091`) |
-| `SMOKE_PROVIDERS_FILE` | `scripts/tests/smoke.sh` | Where the smoke test writes its providers file (a temporary folder) |
-| `SMOKE_KEEP` | `scripts/tests/smoke.sh` | Any value keeps the throwaway database and prints its name |
 | `SMOKE_BIN_DIR` | `scripts/tests/smoke.sh` | A folder with prebuilt `server`, `migrate`, and `mockllm` binaries (CI); otherwise the debug builds |
 | `MOCKLLM_HOST`, `MOCKLLM_PORT`, `MOCKLLM_KEY`, `MOCKLLM_CHUNK_MS`, `MOCKLLM_SLOW_MS`, `MOCKLLM_MCP_TOKEN` | `make mockllm` | The fake model server's address, key, pacing, and MCP token ([scripts/tests/mockllm/README.md](../scripts/tests/mockllm/README.md)) |
