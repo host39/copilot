@@ -82,7 +82,7 @@ contracts:
 
 test:
 	cargo test --workspace
-	cargo test -q -p copilot-api --no-default-features
+	cargo test -q -p copilot-routes --no-default-features --features accounts
 	pnpm test
 
 check:
@@ -90,7 +90,8 @@ check:
 	pnpm check:fix:all
 	pnpm check:markdown:fix
 	cargo clippy --workspace --all-targets --all-features -- -D warnings
-	cargo clippy -p copilot-api --all-targets --no-default-features -- -D warnings
+	cargo clippy -p copilot-routes --no-default-features --features accounts --all-targets -- -D warnings
+	cargo clippy -p copilot-routes --no-default-features -- -D warnings
 	bash scripts/lint-rust-imports.sh
 	pnpm type-check
 	$(MAKE) --no-print-directory test

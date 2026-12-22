@@ -22,6 +22,7 @@ copilot-logger = { path = "packages/logger" }
 copilot-mcp = { path = "packages/mcp" }
 copilot-middleware = { path = "packages/middleware" }
 copilot-providers = { path = "packages/providers", default-features = false }
+copilot-routes = { path = "packages/routes", default-features = false }
 copilot-security = { path = "packages/security" }
 
 # rsauth: identity (users, sessions, roles, the `auth` schema). Use the facade only; members
@@ -43,7 +44,7 @@ futures-util = { version = "0.3.34", default-features = false, features = ["std"
 getrandom = "0.4.3"
 http = "1.5.0"
 http-body-util = "0.1.5"
-# The server's HTTP/1 connections, with a header read timeout (`apps/api` `helpers::serve`).
+# The server's HTTP/1 connections, with a header read timeout (`packages/routes` `helpers::serve`).
 hyper = { version = "1.13.0", default-features = false }
 # The outbound clients check the peer address of each new connection (`connect::HttpInfo`).
 hyper-util = { version = "0.1.21", default-features = false, features = ["client-legacy", "tokio"] }

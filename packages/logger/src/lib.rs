@@ -117,10 +117,10 @@ mod tests {
     fn keeps_the_configured_level_for_other_crates() {
         let filter = targets(LogLevel::Info);
         assert!(filter.would_enable("copilot_mcp::errors", &Level::WARN));
-        assert!(filter.would_enable("copilot_api", &Level::INFO));
-        assert!(!filter.would_enable("copilot_api", &Level::DEBUG));
+        assert!(filter.would_enable("copilot_routes", &Level::INFO));
+        assert!(!filter.would_enable("copilot_routes", &Level::DEBUG));
         assert!(targets(LogLevel::Debug).would_enable("copilot_mcp::connection", &Level::DEBUG));
-        assert!(!targets(LogLevel::Error).would_enable("copilot_api", &Level::WARN));
+        assert!(!targets(LogLevel::Error).would_enable("copilot_routes", &Level::WARN));
     }
 
     #[test]

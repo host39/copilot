@@ -46,7 +46,7 @@ Outside tags, each runner signs with a debug key of its own, so an APK from a la
 
 ## Security
 
-- **CSP**: `app.security.csp` is the web app's policy (`CSP` in `apps/api/src/routes/web.rs`) with `connect-src ipc: http://ipc.localhost`. The page itself may load nothing from the network; API calls leave from Rust through the HTTP plugin, which neither CORS nor mixed-content rules nor Android's cleartext policy apply to. A test keeps the two policies in step.
+- **CSP**: `app.security.csp` is the web app's policy (`CSP` in `packages/routes/src/routes/web.rs`) with `connect-src ipc: http://ipc.localhost`. The page itself may load nothing from the network; API calls leave from Rust through the HTTP plugin, which neither CORS nor mixed-content rules nor Android's cleartext policy apply to. A test keeps the two policies in step.
 - **Capability** (`apps/dap/capabilities/default.json` and `apps/apk/capabilities/default.json`, the same list, except that only the Linux app has `programs:default`), for the `main` window only:
   - `http:default` scoped to `http://*:*` and `https://*:*`. The user picks the server at run time, so any host is allowed; the explicit port wildcard is needed, because `http://*` does not match `http://192.168.1.10:3000`. The web client sends the bearer token only to the stored server's origin.
   - `opener:allow-open-url` scoped to `http://*`, `https://*`, and `mailto:*`. The opener plugin opens links with `target="_blank"` (every link in a chat) in the system browser or mail app.

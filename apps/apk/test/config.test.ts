@@ -45,9 +45,9 @@ function directives(policy: string): Map<string, string[]> {
   return parsed;
 }
 
-/** The policy the server sends with the web bundle (`CSP` in `apps/api/src/routes/web.rs`). */
+/** The policy the server sends with the web bundle (`CSP` in `packages/routes/src/routes/web.rs`). */
 function webPolicy(): string {
-  const source = read("../api/src/routes/web.rs");
+  const source = read("../../packages/routes/src/routes/web.rs");
   const literal = /pub const CSP: &str = "((?:[^"\\]|\\\n|\\.)*)";/.exec(source)?.[1];
   if (literal === undefined) throw new Error("CSP not found in web.rs");
   return literal.replace(/\\\n\s*/g, "");

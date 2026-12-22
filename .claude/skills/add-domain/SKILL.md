@@ -91,19 +91,19 @@ Core must **not** depend on contracts; map between entity and DTO in the API.
 
 ### 8. API Route
 
-`apps/api/src/routes/<name>s.rs` (or a folder with `mod.rs` and `serializer.rs` once it grows)
+`packages/routes/src/routes/<name>s.rs` (or a folder with `mod.rs` and `serializer.rs` once it grows)
 
-- Annotate each handler with `#[utoipa::path(...)]` using contract types for `body`, register with `OpenApiRouter::new().routes(routes!(list, create))`, and merge it into `api()` in `apps/api/src/routes/mod.rs` (mounted under `/api` behind rsauth's guard; annotation paths are relative to `/api`). Give each operation `operation_id = "<module>_<handler>"` and `security(("bearerAuth" = []))`. Phase 1 declared every route of the spec as a stub answering `501` (`routes::pending`); replace the stub's body and signature instead of adding a second route.
+- Annotate each handler with `#[utoipa::path(...)]` using contract types for `body`, register with `OpenApiRouter::new().routes(routes!(list, create))`, and merge it into `api()` in `packages/routes/src/routes/mod.rs` (mounted under `/api` behind rsauth's guard; annotation paths are relative to `/api`). Give each operation `operation_id = "<module>_<handler>"` and `security(("bearerAuth" = []))`. Phase 1 declared every route of the spec as a stub answering `501` (`routes::pending`); replace the stub's body and signature instead of adding a second route.
 - Read bodies with `copilot_middleware::JsonBody<T>` (not `axum::Json`) so malformed JSON gets the shared `400` body.
 - Return `Result<Json<DetailsResponse<WidgetDto>>, HttpError>`; `?` converts `DomainError`. Deletes return `StatusCode::NO_CONTENT`.
-- Authenticated callers: authentication comes from rsauth. Its guard wraps every Copilot `/api` route, and handlers take the caller as the `Caller(Actor)` extractor (`crate::helpers::auth::Caller`) and pass the `Actor` to core services. Core never sees rsauth types, and no module but `apps/api/src/helpers/auth.rs` names `rsauth`.
-- Wire the service in the composition root: add a field to `AppState` (`apps/api/src/config/state.rs`) built in `helpers::bootstrap::wire`. Copilot's repositories are one store, `copilot_database::PgStore`, with one module per port under `packages/database/src/repositories/`; implement the port there. Handlers never construct repositories.
+- Authenticated callers: authentication comes from rsauth. Its guard wraps every Copilot `/api` route, and handlers take the caller as the `Caller(Actor)` extractor (`crate::helpers::caller::Caller`) and pass the `Actor` to core services. Core never sees rsauth types, and no module but `packages/routes/src/helpers/auth.rs` names `rsauth`.
+- Wire the service in the composition root: add a field to `AppState` (`packages/routes/src/config/state.rs`) built in `helpers::services::wire`. Copilot's repositories are one store, `copilot_database::PgStore`, with one module per port under `packages/database/src/repositories/`; implement the port there. Handlers never construct repositories.
 
 #### OpenAPI Document and Swagger UI
 
 - With the API running, the OpenAPI 3.1 JSON is at `http://localhost:3000/api/doc` and Swagger UI at `http://localhost:3000/api/ui` (both only in `local`, in a build with the `docs` feature, which `make dev` and `make dev-api` turn on). Restart the API and refresh `/api/ui` to see a new operation.
-- Add a tag for the new route family to `ApiDoc` in `apps/api/src/routes/docs.rs`. The document holds Copilot's routes and rsauth's (`/api/auth/*`, `/api/admin/users*`, schemas named `rsauth.*`, tags `rsauth.auth` and `rsauth.admin`). A test checks that operation ids are unique.
-- Core entities and contract DTOs are both foreign to the API crate, so `From` cannot join them: map in the route module (a private `response(&widget) -> WidgetDto`), or with the local `ToDto` traits of `apps/api/src/wire/convert.rs` for shared enums and values.
+- Add a tag for the new route family to `ApiDoc` in `packages/routes/src/routes/docs.rs`. The document holds Copilot's routes and rsauth's (`/api/auth/*`, `/api/admin/users*`, schemas named `rsauth.*`, tags `rsauth.auth` and `rsauth.admin`). A test checks that operation ids are unique.
+- Core entities and contract DTOs are both foreign to the API crate, so `From` cannot join them: map in the route module (a private `response(&widget) -> WidgetDto`), or with the local `ToDto` traits of `packages/routes/src/wire/convert.rs` for shared enums and values.
 - Routes registered with `routes!` share one handler function per path and method; `split_for_parts` turns the collected router into the axum `Router` plus the OpenAPI document.
 
 ### 9. Web
@@ -128,7 +128,7 @@ The web app only talks to the API over HTTP and only imports `@copilot/contracts
 | Layer | File |
 | --- | --- |
 | Contract | `packages/contracts/src/health.rs`, `packages/contracts/ts/index.ts` (`healthResponseSchema`) |
-| API route | `apps/api/src/routes/health.rs` (OpenAPI, colocated tests) |
+| API route | `packages/routes/src/routes/health.rs` (OpenAPI, colocated tests) |
 | Web client | `apps/web/src/api/routes/health.ts` (`apiFetch` + schema parse) |
 | Bruno | `apps/api/tests/bruno/00 Health/` |
 

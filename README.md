@@ -188,17 +188,18 @@ Run `make check` before pushing; CI runs the same checks plus contract drift, th
  Postgres: accounts (auth schema), chats, projects, files, schedules
 ```
 
-One process per install holds the runs in flight, the approvals, the scheduler, and the live event streams; everything durable is in Postgres, including file bytes. The Rust code follows a clean, domain-driven layering ([ADR-001](./docs/adr/001-domain-driven-design.md)): the domain (`copilot-core`) defines entities, services, and ports and depends on no framework; adapters implement the ports; the API crate wires them together. `pnpm boundaries` enforces the dependency rules.
+One process per install holds the runs in flight, the approvals, the scheduler, and the live event streams; everything durable is in Postgres, including file bytes. The Rust code follows a clean, domain-driven layering ([ADR-001](./docs/adr/001-domain-driven-design.md)): the domain (`copilot-core`) defines entities, services, and ports and depends on no framework; adapters implement the ports; `copilot-routes` wires them together. `pnpm boundaries` enforces the dependency rules.
 
 | Path | Package | Responsibility |
 | --- | --- | --- |
-| `apps/api` | `copilot-api` | axum HTTP adapter: composition root, routes under `/api`, run registry, scheduler loop, the web bundle, the `server` binary |
+| `apps/api` | `copilot-api` | The `server` binary |
 | `apps/web` | `@copilot/web` | Rsbuild + React Router SPA: chats, projects, schedules, settings |
 | `scripts/tests/e2e` | `@copilot/e2e` | Playwright browser tests at phone size (`scripts/tests/e2e.sh`) |
 | `apps/dap` | `@copilot/dap` + `copilot-dap` | The Linux app (`.deb`, AppImage) around the shared shell (outside the Cargo workspace) |
 | `apps/apk` | `@copilot/apk` + `copilot-apk` | The Android app (APK) around the shared shell (outside the Cargo workspace) |
 | `packages/native` | `copilot-native` | The Tauri 2 shell both apps share: plugins, downloads, the navigation guard, the microphone answer (outside the Cargo workspace) |
 | `packages/core` | `copilot-core` | Domain entities, services, ports, the conversation engine, `DomainError` |
+| `packages/routes` | `copilot-routes` | axum HTTP adapter: routes under `/api`, run registry, scheduler loop, and for the server the composition root, accounts and the web bundle |
 | `packages/database` | `copilot-database` | Postgres pool, migrations, repositories, the `migrate` and `seed` binaries |
 | `packages/providers` | `copilot-providers` | OpenAI-compatible and Anthropic wire protocols (implements `LlmGateway`) |
 | `packages/mcp` | `copilot-mcp` | MCP client over Streamable HTTP, stdio (child processes), and the links of the Linux app with rmcp (implements `ToolHost`) and the OAuth requests of a tool server sign-in (implements `ToolAuth`) |
@@ -213,7 +214,7 @@ The decisions behind the design are in [ADR-005](./docs/adr/005-copilot-architec
 
 ### Identity (rsauth)
 
-Accounts, sessions, passwords, roles, and user administration come from [rsauth](https://github.com/atb00ker/rsauth) (MIT), a reusable authentication library for Rust applications on Postgres (Copilot uses its optional axum adapter), pinned by commit as a Cargo git dependency. It owns the `auth` schema and its own migrations, which `migrate` applies before Copilot's; Copilot's tables reference `auth.users`. Only `apps/api/src/helpers/auth.rs` names it, and the domain crate never depends on it. Changes Copilot needs go into rsauth as generic features, never as Copilot-specific code.
+Accounts, sessions, passwords, roles, and user administration come from [rsauth](https://github.com/atb00ker/rsauth) (MIT), a reusable authentication library for Rust applications on Postgres (Copilot uses its optional axum adapter), pinned by commit as a Cargo git dependency. It owns the `auth` schema and its own migrations, which `migrate` applies before Copilot's; Copilot's tables reference `auth.users`. Only `packages/routes/src/helpers/auth.rs` names it, and the domain crate never depends on it. Changes Copilot needs go into rsauth as generic features, never as Copilot-specific code.
 
 ## Documentation
 

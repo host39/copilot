@@ -89,13 +89,14 @@ When it asks for the server, enter `http://localhost:3000`. To build an installa
 
 | Path | Role |
 | --- | --- |
-| `apps/api` | axum HTTP adapter: composition root (`helpers/bootstrap.rs`), the rsauth adapter (`helpers/auth.rs`, the only module that names `rsauth`), the run registry (`helpers/runs.rs`), the scheduler loop (`helpers/scheduler.rs`), turn launches shared by the routes and the scheduler (`helpers/turns.rs`), per-user stream limits (`helpers/streams.rs`), core to wire mapping (`wire/convert.rs`, `wire/serializer.rs`), OpenAPI routes under `/api` (server-sent events through `routes/sse.rs`), the web bundle (`WEB_DIR`), the `server` binary |
+| `apps/api` | The `server` binary, its Dockerfile, settings sample and Bruno tests; everything it serves is `packages/routes` |
 | `apps/web` | Rsbuild + React Router SPA |
 | `scripts/tests/e2e` | Playwright browser tests at phone size (`tests/`), run by `scripts/tests/e2e.sh`; no Copilot code imports it |
 | `apps/dap` | The Linux app (`.deb`, AppImage): the `copilot-dap` crate around `packages/native`, its `tauri.conf.json`, capability, the programs it runs as tool servers, desktop entry, and configuration tests; see `apps/dap/README.md` |
 | `apps/apk` | The Android app (APK): the `copilot-apk` library around `packages/native`, its `tauri.conf.json`, capability, the committed Android project (`gen/android`), and configuration tests; see `apps/apk/README.md` |
 | `packages/native` | `copilot-native`: the Tauri 2 shell both apps share (plugins, `save_file`, the navigation guard, the microphone answer) and their icons; see `packages/native/README.md` |
 | `packages/core` | Domain entities, services, repository traits (ports), `DomainError` |
+| `packages/routes` | axum HTTP adapter of the server and of an encrypted account's app: the services on any storage (`helpers/services.rs`), the run registry (`helpers/runs.rs`), the scheduler loop (`helpers/scheduler.rs`), turn launches shared by the routes and the scheduler (`helpers/turns.rs`), per-user stream limits (`helpers/streams.rs`), core to wire mapping (`wire/convert.rs`, `wire/serializer.rs`), OpenAPI routes under `/api` (server-sent events through `routes/sse.rs`). Its feature `accounts` has what only the server needs: the composition root (`helpers/bootstrap.rs`), the rsauth adapter (`helpers/auth.rs`, the only module that names `rsauth`), Postgres, sharing, encrypted accounts, the web bundle (`WEB_DIR`) |
 | `packages/database` | Postgres pool, env parsing, sqlx migrations, seed, repository implementations, `migrate` and `seed` binaries |
 | `packages/contracts` | Shared DTOs: Rust structs (source of truth, OpenAPI schemas) + generated TS types + Zod schemas; re-exports `@rsauth/contracts` for the web app; Rstest tests in `test/` |
 | `packages/middleware` | CORS, error handler, request id, request logger, `JsonBody` extractor (authentication comes from rsauth's guard) |
