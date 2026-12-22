@@ -28,7 +28,7 @@ Select checks using [DotMCP's verification guidance](https://github.com/atb00ker
 | Change | Commands |
 | --- | --- |
 | Markdown, rules or skills | `pnpm check:markdown` and `pnpm exec markdownlint ".claude/**/*.md"` for hidden instructions. Verify changed links and examples. |
-| Rust | `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --all-features -- -D warnings`, `cargo clippy -p copilot-api --all-targets --no-default-features -- -D warnings`, `bash scripts/lint-rust-imports.sh`, `cargo test --workspace`, `cargo test -p copilot-api --no-default-features`, `pnpm boundaries` |
+| Rust | `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --all-features -- -D warnings`, `cargo clippy -p copilot-routes --no-default-features --features accounts --all-targets -- -D warnings`, `cargo clippy -p copilot-routes --no-default-features -- -D warnings` (what the apps run), `bash scripts/lint-rust-imports.sh`, `cargo test --workspace`, `cargo test -p copilot-routes --no-default-features --features accounts`, `pnpm boundaries` |
 | Web | `pnpm check:all`, `pnpm type-check`, `pnpm test`, `pnpm --filter @copilot/web build` |
 | Contracts | `make contracts` regenerates `packages/contracts/ts/generated/` and `packages/contracts/test/fixtures/`. Review new files, update the Zod validators and check API and web consumers. |
 | Database or API behavior | `bash scripts/with-env.sh apps/api/.env.local bash scripts/tests/test-db.sh` runs PostgreSQL tests. `bash scripts/test-bruno.sh` runs API tests on its own database. `bash scripts/tests/integration.sh` runs both plus the smoke test (`scripts/tests/smoke.sh`) and the phone-size browser test (`scripts/tests/e2e.sh`, needs Google Chrome). It starts the development Postgres with Docker when nothing answers. |
@@ -42,7 +42,7 @@ After a Biome upgrade, run `pnpm biome migrate --write` if fields are deprecated
 ## Copilot Rules
 
 - Domain logic lives in `copilot-core`; sqlx adapters in `copilot-database`. No domain logic in repositories or handlers.
-- `copilot-core` must not depend on `axum`, `sqlx`, `utoipa`, `tokio`, `reqwest`, `rmcp`, contracts, database, middleware, logger, the adapter crates (providers, mcp, documents, security), rsauth crates, or apps (`pnpm boundaries`). Only `apps/api` and `copilot-database` may depend on rsauth, through its `rsauth` facade; `copilot-database` only with the `migrate` feature, for the `auth` migrations.
+- `copilot-core` must not depend on `axum`, `sqlx`, `utoipa`, `tokio`, `reqwest`, `rmcp`, contracts, database, middleware, logger, the adapter crates (providers, mcp, documents, security), rsauth crates, or apps (`pnpm boundaries`). Only `copilot-routes` and `copilot-database` may depend on rsauth, through its `rsauth` facade; `copilot-database` only with the `migrate` feature, for the `auth` migrations.
 - Services fail with `DomainError` variants carrying human-readable messages; HTTP mapping lives in `copilot-middleware` (`HttpError`). Infrastructure failures use `DomainError::internal("<dotted.key>", error)`.
 - Wire services in the composition root (`ApiContext::create` / `create_app`), store them in `AppState`, and never construct repositories in handlers.
 - Contracts are for the API and the web app; core does not depend on contracts. After changing a contract struct, update its samples in `packages/contracts/tests/fixtures.rs`, run `make contracts`, and update the Zod schema in `packages/contracts/ts/index.ts` (it must `satisfies` the generated type and parse every sample in `test/fixtures/`).

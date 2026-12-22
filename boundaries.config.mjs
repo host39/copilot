@@ -10,8 +10,8 @@
 // `features`.
 //
 // Identity comes from rsauth, through its `rsauth` facade only (the inner crates may
-// change in any release). Only `apps/api` and `copilot-database` may depend on it: `apps/api`
-// with the `axum` and `postgres` features (and only in `helpers/auth.rs`, which a test checks),
+// change in any release). Only `copilot-routes` and `copilot-database` may depend on it:
+// `copilot-routes` with the `axum` and `postgres` features (and only in `helpers/auth.rs`, which a test checks),
 // `copilot-database` only with the `migrate` feature, for the `auth` migrations.
 
 const RSAUTH = [
@@ -33,6 +33,7 @@ const PRODUCT = [
   "copilot-database",
   "copilot-logger",
   "copilot-middleware",
+  "copilot-routes",
   ...ADAPTERS,
 ];
 
@@ -51,6 +52,7 @@ function adapterRule(crate) {
       "copilot-contracts",
       "copilot-database",
       "copilot-middleware",
+      "copilot-routes",
       ...ADAPTERS.filter((adapter) => adapter !== crate),
       ...RSAUTH,
       "axum",
@@ -79,6 +81,7 @@ export default {
         "copilot-database",
         "copilot-logger",
         "copilot-middleware",
+        "copilot-routes",
         ...ADAPTERS,
         ...RSAUTH,
         "aes-gcm",
@@ -106,6 +109,7 @@ export default {
       to: [
         "copilot-api",
         "copilot-middleware",
+        "copilot-routes",
         ...ADAPTERS,
         ...RSAUTH.filter((crate) => crate !== "rsauth"),
         "axum",
@@ -118,21 +122,29 @@ export default {
       severity: "error",
       comment: "packages/middleware must not depend on packages/database, adapters, or rsauth",
       from: "copilot-middleware",
-      to: ["copilot-database", ...ADAPTERS, ...RSAUTH, "sqlx"],
+      to: ["copilot-database", "copilot-routes", ...ADAPTERS, ...RSAUTH, "sqlx"],
     },
     {
       name: "logger-no-database",
       severity: "error",
       comment: "packages/logger must not depend on packages/database",
       from: "copilot-logger",
-      to: ["copilot-database", "sqlx"],
+      to: ["copilot-database", "copilot-routes", "sqlx"],
     },
     {
-      name: "api-rsauth-facade-only",
+      name: "api-entrypoint-only",
       severity: "error",
-      comment: "apps/api uses rsauth through its facade crate only, never the inner crates",
+      comment: "apps/api only starts copilot-routes: no HTTP, database, or identity of its own",
       from: "copilot-api",
-      to: RSAUTH.filter((crate) => crate !== "rsauth"),
+      to: ["copilot-database", ...RSAUTH, "axum", "sqlx"],
+    },
+    {
+      name: "routes-rsauth-facade-only",
+      severity: "error",
+      comment:
+        "packages/routes depends on no app, and uses rsauth through its facade crate only, never the inner crates",
+      from: "copilot-routes",
+      to: ["copilot-api", ...RSAUTH.filter((crate) => crate !== "rsauth"), "sqlx"],
     },
     {
       name: "contracts-no-infrastructure",
@@ -144,6 +156,7 @@ export default {
         "copilot-api",
         "copilot-core",
         "copilot-database",
+        "copilot-routes",
         ...ADAPTERS,
         ...RSAUTH,
         "axum",
@@ -168,11 +181,11 @@ export default {
   ],
   limited: [
     {
-      name: "api-rsauth-axum-postgres",
+      name: "routes-rsauth-axum-postgres",
       severity: "error",
       comment:
-        'apps/api uses the rsauth facade for its router, guard, Postgres storage, and the password sign-in: default-features = false, features = ["axum", "password", "postgres"] (dev-dependencies may add "testing")',
-      from: "copilot-api",
+        'packages/routes uses the rsauth facade for its router, guard, Postgres storage, and the password sign-in: default-features = false, features = ["axum", "password", "postgres"] (dev-dependencies may add "testing")',
+      from: "copilot-routes",
       to: "rsauth",
       features: ["axum", "password", "postgres"],
     },

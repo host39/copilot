@@ -4,7 +4,7 @@ An account can keep all of its data sealed with a key that the server never has.
 
 ## The Gate
 
-An account is encrypted from the moment it has a key, which the app stores sealed in rsauth's vault (`/api/auth/vault`). From then on every route with a person's own data answers `422` with `ENCRYPTION_REQUIRED`. A new route is behind this gate unless it is mounted next to it in `apps/api/src/routes/mod.rs`. Not behind it are rsauth's routes, `/api/encryption`, and what administrators decide about the operator's connections.
+An account is encrypted from the moment it has a key, which the app stores sealed in rsauth's vault (`/api/auth/vault`). From then on every route with a person's own data answers `422` with `ENCRYPTION_REQUIRED`. A new route is behind this gate unless it is mounted next to it in `packages/routes/src/routes/mod.rs`. Not behind it are rsauth's routes, `/api/encryption`, and what administrators decide about the operator's connections.
 
 `GET /api/encryption` tells the key's id, the phase, and the version of the last change.
 

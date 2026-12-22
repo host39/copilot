@@ -29,7 +29,8 @@ Dependencies point inward: adapters depend on the domain, never the reverse. See
 | `packages/contracts` (`copilot-contracts` + `@copilot/contracts`) | Request/response DTOs, OpenAPI schemas, TS bindings, Zod schemas | core, database, adapters, rsauth crates, apps, `axum`, `sqlx` |
 | `packages/middleware` (`copilot-middleware`) | CORS, error handler, request id, request logger, `JsonBody` | database, adapters, rsauth crates, `sqlx` |
 | `packages/logger` (`copilot-logger`) | tracing subscriber setup | database, `sqlx` |
-| `apps/api` (`copilot-api`) | Composition root, OpenAPI routes, entrypoints | (may use every crate above) |
+| `packages/routes` (`copilot-routes`) | OpenAPI routes, runs, scheduler, composition root; without its feature `accounts` it runs in the app of an encrypted account, with no rsauth or Postgres | apps, rsauth's inner crates, `sqlx` |
+| `apps/api` (`copilot-api`) | The server's entrypoint | database, rsauth crates, `axum`, `sqlx` |
 | `apps/web` (`@copilot/web`) | API clients, pages, components | anything but `@copilot/contracts`; reaches the API over HTTP only |
 
 Adapters ("providers", "mcp", "documents", "security") implement core ports. The provider and MCP adapters receive an `Outbound<reqwest::Client>` that the composition root builds once per adapter with `copilot_security::clients`, pick a client per request with core's `Outbound::pick`, and cap responses with core's `read_capped` and `cap_events`; they never build their own client or depend on `copilot-security`. Identity comes from rsauth: only `apps/api` and `copilot-database` (with the `migrate` feature, for the `auth` migrations) depend on it, both through the `rsauth` facade.
@@ -54,7 +55,7 @@ Infrastructure failures use `DomainError::internal("<dotted.key>", error)` and b
 
 ## Composition Root
 
-`apps/api/src/helpers/bootstrap.rs` (`ApiContext::create`, async) parses config, installs the logger, creates the pool, starts rsauth (`helpers::auth::Identity`, the only module that names `rsauth`), and calls `create_app`, which builds every service once in `wire` on `PgStore`, `AesCipher`, and the outbound adapters, stores them in `AppState`, and mounts the routes under `/api` behind the guard. Handlers read services via `State<AppState>` and the caller via `Caller`. Route handlers never construct repositories or pools.
+`packages/routes/src/helpers/bootstrap.rs` (`ApiContext::create`, async) parses config, installs the logger, creates the pool, starts rsauth (`helpers::auth::Identity`, the only module that names `rsauth`), and calls `assemble`, which builds every service once in `helpers::services::wire` on `PgStore`, `AesCipher`, and the outbound adapters, stores them in `AppState` (and what only the server has in `ServerState`), and mounts the routes under `/api` behind the guard. Handlers read services via `State<AppState>` and the caller via `Caller`. Route handlers never construct repositories or pools.
 
 ## Verification
 

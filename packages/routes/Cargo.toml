@@ -1,0 +1,86 @@
+[package]
+name = "copilot-routes"
+description = "axum HTTP adapter: Copilot's routes, runs and scheduler, for the server and for the apps of encrypted accounts."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+# Optional features of the product: a build without one has none of its code (docs/ENV.md).
+[features]
+default = ["accounts", "memory", "retrieval", "rag", "specialists", "plugins"]
+# What only the server has: rsauth, Postgres, its configuration, sharing, and the web bundle.
+accounts = ["dep:copilot-database", "dep:copilot-logger", "dep:hyper", "dep:hyper-util", "dep:rsauth", "dep:toml", "dep:tower", "dep:tower-http"]
+memory = ["copilot-core/memory", "copilot-database?/memory"]
+retrieval = ["copilot-core/retrieval", "copilot-database?/retrieval"]
+rag = ["retrieval", "copilot-core/rag", "copilot-database?/rag", "copilot-providers/rag", "dep:copilot-documents"]
+specialists = ["copilot-core/specialists", "copilot-database?/specialists"]
+# Swagger UI, for development only: `scripts/dev-api.sh` turns it on, the image has none.
+docs = ["dep:utoipa-swagger-ui"]
+plugins = ["copilot-core/plugins", "copilot-database?/plugins", "dep:reqwest"]
+
+[dependencies]
+async-trait = { workspace = true }
+# Uploads (`routes::files`).
+axum = { workspace = true, features = ["multipart"] }
+# Audio deltas in stream events.
+base64 = { workspace = true }
+# The scheduler's clock (`helpers::scheduler`).
+chrono = { workspace = true }
+copilot-contracts = { workspace = true }
+copilot-core = { workspace = true }
+copilot-database = { workspace = true, optional = true }
+copilot-documents = { workspace = true, optional = true }
+copilot-logger = { workspace = true, optional = true }
+copilot-mcp = { workspace = true }
+copilot-middleware = { workspace = true }
+copilot-providers = { workspace = true }
+copilot-security = { workspace = true }
+futures-util = { workspace = true }
+# Serves HTTP/1 with a timer, so a header read timeout applies (`helpers::serve`).
+hyper = { workspace = true, optional = true, features = ["http1", "server"] }
+hyper-util = { workspace = true, optional = true, features = ["http1", "server", "server-graceful", "service", "tokio"] }
+# Reads marketplaces and plugins (`helpers::plugins`), on the injected outbound clients.
+reqwest = { workspace = true, optional = true }
+# Identity: the router, guard, and Postgres storage. Only `helpers/auth.rs` names it.
+rsauth = { workspace = true, optional = true, features = ["axum", "password", "postgres"] }
+# Query strings (`routes::path::Params`).
+serde = { workspace = true }
+serde_json = { workspace = true }
+# The providers file (`config::providers`).
+toml = { workspace = true, optional = true }
+# `sync`: the run registry's broadcast channels and the upload slots' semaphores.
+tokio = { workspace = true, features = ["sync"] }
+# `sync::CancellationToken`: the root token that shutdown cancels; `rt`: the task tracker that
+# shutdown waits on for scheduled runs to record how they ended.
+tokio-util = { workspace = true, features = ["rt"] }
+# `ServiceExt::map_request`: the peer address on each request (`helpers::serve`).
+tower = { workspace = true, optional = true, features = ["util"] }
+# Serves the web bundle (`WEB_DIR`).
+tower-http = { workspace = true, optional = true, features = ["fs"] }
+tracing = { workspace = true }
+# `PUBLIC_URL` and the sign-in redirects (`routes::oauth`).
+url = { workspace = true }
+utoipa = { workspace = true, features = ["uuid"] }
+utoipa-axum = { workspace = true }
+utoipa-swagger-ui = { workspace = true, optional = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+# The in-memory store and the scripted document reader (`helpers::documents`).
+copilot-core = { workspace = true, features = ["testing"] }
+# `start_paused`: upload pace tests on a paused clock.
+tokio = { workspace = true, features = ["sync", "test-util"] }
+http-body-util = { workspace = true }
+# An in-process MCP server for the tool server test route (needs Postgres).
+rmcp = { workspace = true, features = ["server", "transport-streamable-http-server"] }
+# The real router and guard on in-memory fakes, for route tests without Postgres.
+rsauth = { workspace = true, features = ["axum", "password", "postgres", "testing", "vault", "vault-os"] }
+# `#[sqlx::test]` database tests (needs Postgres).
+sqlx = { workspace = true, features = ["macros", "migrate", "postgres", "runtime-tokio"] }
+# A model provider for the end-to-end turn test.
+wiremock = { workspace = true }
+
+[lints]
+workspace = true

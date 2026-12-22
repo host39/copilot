@@ -23,7 +23,7 @@ classify() (
       # The Tauri apps build in the Apps workflow; here only their configuration tests run.
       apps/apk/*|apps/dap/*|packages/native/*) web=true ;;
       apps/api/*|packages/core/*|packages/database/*|packages/logger/*|packages/mcp/*|\
-      packages/middleware/*|packages/providers/*|packages/documents/*|packages/security/*|scripts/tests/mockllm/*|\
+      packages/middleware/*|packages/providers/*|packages/routes/*|packages/documents/*|packages/security/*|scripts/tests/mockllm/*|\
       rustfmt.toml) rust=true ;;
       *) return 1 ;;
     esac

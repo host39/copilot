@@ -7,11 +7,11 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
 
-use copilot_api::helpers::auth::opaque_setup;
-use copilot_api::helpers::bootstrap::{ApiContext, drain};
-use copilot_api::helpers::serve::serve as run;
 use copilot_core::BoxError;
 use copilot_core::shared::constants::{HEADER_READ_TIMEOUT_SECS, SHUTDOWN_LIMIT_SECS};
+use copilot_routes::helpers::auth::opaque_setup;
+use copilot_routes::helpers::bootstrap::{ApiContext, drain};
+use copilot_routes::helpers::serve::serve as run;
 use tokio::net::TcpListener;
 use tokio_util::sync::CancellationToken;
 

@@ -121,7 +121,7 @@ Comparing every vector, with 768 numbers each, one CPU core, and random data in 
 
 The search by word with rare words weighted took 50 to 65 ms for 5,000 pieces and about 480 ms for 50,000, for eight words of which several are in most pieces (made-up text, Postgres 16). The query before it took 1.6 s and 15 s, because it read every piece that had any of the words.
 
-The quality test (`apps/api/src/helpers/search_quality.rs`) asks 14 questions about 12 short files: 6 share a telling word with their file, 8 share none. Numbers are how many questions find their file first, with EmbeddingGemma at 768 dimensions:
+The quality test (`packages/routes/src/helpers/search_quality.rs`) asks 14 questions about 12 short files: 6 share a telling word with their file, 8 share none. Numbers are how many questions find their file first, with EmbeddingGemma at 768 dimensions:
 
 | Search | 6 by word | 8 in other words |
 | --- | --- | --- |
