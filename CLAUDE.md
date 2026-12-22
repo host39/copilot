@@ -100,6 +100,8 @@ Identity comes from rsauth (`atb00ker/rsauth`, a Cargo git dependency): users, s
 - Self-hosting (compose, proxy, upgrades, backups): [docs/SELF-HOSTING.md](./docs/SELF-HOSTING.md)
 - Footprint CI budgets: `scripts/tests/footprint.sh`
 - Running it on your desktop: [docs/DEV.md](./docs/DEV.md)
+- Product idea, requirements, and gaps: [docs/product/](./docs/product/)
+- One assistant and its permission boundaries: [docs/adr/007-one-assistant.md](./docs/adr/007-one-assistant.md)
 - OpenAPI and Swagger UI: the `/add-domain` skill
 - Dependency boundaries: [boundaries.config.mjs](./boundaries.config.mjs)
 
