@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, rs, test } from "@rstest/core"
 import { apiRequest, isAbort, resetTransport } from "@web/api/client";
 import { clearToken, setToken } from "@web/auth/token";
 import { serverUrl, setServerUrl } from "@web/config";
-import { nativeFetch, startNative } from "@web/native";
+import { startNative } from "@web/native";
+import { nativeFetch } from "@web/native-fetch";
 
 type Call = { command: string; body: unknown; headers: Record<string, string> };
 type Answer = (call: Call, send: (message: unknown) => void) => unknown;

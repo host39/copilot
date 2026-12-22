@@ -1,5 +1,5 @@
 //! The one way from the page to everything else: an HTTP request as a command
-//! (`apps/web/src/native.ts`). `copilot-device` answers it or sends it to the server.
+//! (`apps/web/src/native-fetch.ts`). `copilot-device` answers it or sends it to the server.
 //!
 //! The command answers with the status and the headers. The body follows on a channel, so that a
 //! chat streams. The page names the channel in a header, because a command takes either bytes or

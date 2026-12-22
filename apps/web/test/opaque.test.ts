@@ -4,7 +4,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from "@rstest/core";
 import { ready, server } from "@serenity-kit/opaque";
 import { resetTransport, setTransport } from "@web/api/client";
-import { changePassword, enroll, login, register } from "@web/api/routes/auth";
+import { changePassword, enroll, login, register } from "@web/api/routes/password";
 
 const AT = "2026-11-26T10:00:00Z";
 const FIRST = "correct horse battery";

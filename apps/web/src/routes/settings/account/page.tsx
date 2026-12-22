@@ -1,8 +1,9 @@
 import { type UserResponse, updateProfileRequestSchema } from "@copilot/contracts";
 import { useQueryClient } from "@tanstack/react-query";
-import { changePassword, updateProfile } from "@web/api/routes/auth";
+import { updateProfile } from "@web/api/routes/auth";
 import { addWay } from "@web/api/routes/encryption";
 import { keys } from "@web/api/routes/keys";
+import { changePassword } from "@web/api/routes/password";
 import { useUser } from "@web/auth/session";
 import Button from "@web/components/Button/Button";
 import { FormAlert } from "@web/components/Form/FormAlert";

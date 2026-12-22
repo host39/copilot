@@ -1,4 +1,4 @@
-import { login } from "@web/api/routes/auth";
+import { login } from "@web/api/routes/password";
 import type { FromState } from "@web/auth/guards";
 import { useSetupStatus, useSignIn, useToken } from "@web/auth/session";
 import { AuthCard } from "@web/components/Auth/AuthCard";

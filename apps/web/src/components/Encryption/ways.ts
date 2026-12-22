@@ -1,6 +1,7 @@
 import type { UnlockWayKind } from "@copilot/contracts";
-import { type ExportKeys, exportKey } from "@web/api/routes/auth";
 import { addWay, unlock } from "@web/api/routes/encryption";
+import { exportKey } from "@web/api/routes/password";
+import type { ExportKeys } from "@web/auth/export-keys";
 
 export const WAY_LABELS: Record<UnlockWayKind, string> = {
   password: "Sign-In Password",

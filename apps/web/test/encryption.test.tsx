@@ -11,6 +11,7 @@ import { afterEach, describe, expect, test } from "@rstest/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { keys } from "@web/api/routes/keys";
 import { clearToken, setToken } from "@web/auth/token";
+import ClosedView from "@web/components/Encryption/ClosedView";
 import { EncryptionGate } from "@web/components/Encryption/EncryptionGate";
 import { knowsKey } from "@web/components/Encryption/ways";
 import { NoModels } from "@web/components/ModelPicker/NoModels";
@@ -99,6 +100,12 @@ function render(page: ReactNode, { encryption, connections, url = "/" }: Seed): 
 const gate = (encryption?: AppEncryption) =>
   render(<EncryptionGate>the chats</EncryptionGate>, { encryption });
 
+/** What an account shows that the gate keeps closed. */
+function closed(encryption: AppEncryption): string {
+  expect(gate(encryption)).not.toContain("the chats");
+  return render(<ClosedView encryption={encryption} />, { encryption });
+}
+
 afterEach(() => {
   clearToken();
   Reflect.deleteProperty(globalThis, "isTauri");
@@ -113,40 +120,38 @@ describe("the gate", () => {
   });
 
   test("sends an encrypted account on the web to the apps", () => {
-    const html = gate({ ...off, state: "locked" });
-    expect(html).not.toContain("the chats");
+    const html = closed({ ...off, state: "locked" });
     expect(html).toContain("https://github.com/host39/copilot/releases");
     expect(html).not.toContain("<form");
   });
 
   test("asks for one of the ways that still work", () => {
     native();
-    const html = gate({ ...on, state: "locked" });
+    const html = closed({ ...on, state: "locked" });
     expect(html).toContain("Unlock Your Account");
     expect(html).toContain('value="recovery_key"');
     expect(html).toContain('value="passphrase"');
     expect(html).not.toContain('value="password"');
     // Offline, or before the server said which ways there are.
-    expect(gate({ ...off, state: "locked" })).toContain("Recovery Key");
+    expect(closed({ ...off, state: "locked" })).toContain("Recovery Key");
   });
 
   test("shows what a device is doing, and lets another one take over", () => {
     native();
-    const here = gate({ ...on, state: "turning_on", unsent: 1200, problem: "No connection." });
+    const here = closed({ ...on, state: "turning_on", unsent: 1200, problem: "No connection." });
     expect(here).toContain("1,200 left to send");
     expect(here).toContain("No connection.");
     expect(here).toContain("Cancel");
     expect(here).not.toContain("Go On From Here");
-    const there = gate({ ...on, state: "turning_off", elsewhere: true });
+    const there = closed({ ...on, state: "turning_off", elsewhere: true });
     expect(there).toContain("Go On From Here");
     expect(there).toContain("Stay Encrypted");
-    expect(gate({ ...on, state: "loading" })).toContain("Loading Your Account");
+    expect(closed({ ...on, state: "loading" })).toContain("Loading Your Account");
   });
 
   test("does not believe a server that says encryption is off without proof", () => {
     native();
-    const html = gate({ ...off, state: "unproven" });
-    expect(html).not.toContain("the chats");
+    const html = closed({ ...off, state: "unproven" });
     expect(html).toContain("I Turned It Off");
   });
 

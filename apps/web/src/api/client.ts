@@ -3,9 +3,10 @@
 // parses JSON bodies with a contracts schema; `apiStream` reads the chat routes' event streams.
 //
 // The transport is injectable: web builds use the browser's `fetch`; native builds hand every
-// request to the app under the page (`native.ts`), and tests install a fake. `fetch` cannot report the bytes an upload sent, so a request
-// that asks for upload progress goes through `XMLHttpRequest` in browsers (`Transport.upload`);
-// native builds have none and send it with their `fetch`, without byte progress.
+// request to the app under the page (`native-fetch.ts`), and tests install a fake. `fetch` cannot
+// report the bytes an upload sent, so a request that asks for upload progress goes through
+// `XMLHttpRequest` in browsers (`Transport.upload`); native builds have none and send it with
+// their `fetch`, without byte progress.
 
 import {
   type ErrorResponse,
