@@ -22,7 +22,7 @@ Source illustrations from [unDraw](https://undraw.co/illustrations), apply brand
 | Asset folder | `apps/web/src/assets/images/` |
 | Layout shell | `apps/web/src/components/Layout/CenteredPage.tsx` |
 | Import alias | `@web/assets/images/<name>.svg` |
-| File naming | kebab-case, scenario-based (`page-not-found.svg`); existing files may use legacy names (`404.svg`, `generic_error.svg`) |
+| File naming | kebab-case, scenario-based (`page-not-found.svg`); existing files may use legacy names (`404.svg`, `generic-error.svg`) |
 | Default brand accent | `#3b82f6` (Tailwind `blue-500`, matches `Button` and loading dots) |
 | Rendering | `<img src={importedUrl}>`: colors must be baked into the SVG |
 
@@ -53,7 +53,7 @@ For the full audit checklist, see [reference.md](reference.md).
 
 ## Workflow
 
-```
+```text
 Task progress:
 - [ ] 1. Apply apps/web illustration conventions
 - [ ] 2. Resolve brand accent color

@@ -16,7 +16,7 @@ No database exists that must be upgraded (see [DotMCP compatibility](https://git
 2. Scaffold a first migration with `make migrations name=<snake_case_name>`; keep `.down.sql` an exact revert of `.up.sql`.
 3. Follow the `postgres-column-alignment` rule.
 4. Implement repository changes in `packages/database/src/repositories/` and register new tables in `packages/database/src/operations/describe/mod.rs` so readonly grants stay in sync (only when the readonly role may read the table, omitting sealed columns).
-5. Apply it with `make migrate` (Postgres must be running) and run `make check` with Postgres up; `packages/database/tests/schema` checks alignment, keys, and readonly grants. After editing a migration that was already applied locally, recreate the local database.
+5. Apply it with `make migrate` (Postgres must be running) and run `bash scripts/tests/integration.sh`; `packages/database/tests/schema` checks alignment, keys, and readonly grants. After editing a migration that was already applied locally, recreate the local database.
 
 ## From 1.0
 

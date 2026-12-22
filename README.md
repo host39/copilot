@@ -146,7 +146,7 @@ Download them from the [releases page](https://github.com/host39/copilot/release
 
 ## Development
 
-Prerequisites: Rust stable (`rust-toolchain.toml`; rustup installs it on the first build), Node.js 26 (`.nvmrc`) and pnpm 12, Docker for the local Postgres, Make, and `jq` (the API tests in `make check`). Optional: [`watchexec`](https://github.com/watchexec/watchexec) to restart the API on change.sh`.
+Prerequisites: Rust stable (`rust-toolchain.toml`; rustup installs it on the first build), Node.js 26 (`.nvmrc`) and pnpm 12, Docker for the local Postgres, Make, and `jq` (the API tests). Optional: [`watchexec`](https://github.com/watchexec/watchexec) to restart the API on change.
 
 ```bash
 make setup      # install, create the .env.local files (with a SECRET_KEY), start Postgres, migrate, seed
@@ -159,16 +159,19 @@ Open <http://localhost:4000>. The OpenAPI document is at <http://localhost:3000/
 | --- | --- |
 | `make setup` | Install, create the env files, start Postgres, migrate, seed |
 | `make dev` / `make dev-api` / `make dev-web` | Postgres plus API and web, the API only, or the web dev server only |
-| `make dev-deb` / `make dev-apk` | The Linux or Android app on the web dev server |
+| `make dev-desktop` / `make dev-apk` | The Linux or Android app on the web dev server |
 | `make mockllm` | The fake model and MCP server on `:4010` |
-| `make check` | Everything: format, regenerate the contract bindings and fixtures, lint (Clippy, import paths, Biome, markdownlint), type-check, test, boundaries, the Tauri crates where WebKitGTK is installed, and, with Postgres up, the database tests, Bruno, the smoke test, and the browser test (with Google Chrome). Each Postgres script also runs alone from `scripts/tests/` |
+| `make contracts` | Regenerate the contract bindings and fixtures |
+| `make check` | Format, lint (Clippy, import paths, Biome, markdownlint), type-check, test, and dependency boundaries |
+| `make native-check` | rustfmt, Clippy, and tests of the Tauri crates (needs WebKitGTK) |
+| `bash scripts/tests/integration.sh` | With Postgres: the database tests, Bruno, the smoke test, and the browser test (with Google Chrome) |
 | `make migrate` / `make migrations name=<name>` / `make seed` | Apply migrations and role grants; scaffold a migration pair; apply the local seed |
 | `make build` | Release binaries and the production web bundle |
 | `make update` / `make clean` | Update dependencies to their newest stable versions; remove build output, dependencies, and the database volume |
 
 The app bundles build with `pnpm --filter @copilot/deb tauri:build` (the `.deb`) and `pnpm --filter @copilot/apk tauri:build` (the arm64 APK).
 
-Run `make check` before pushing; CI runs it plus the database tests, Bruno, the smoke test, the phone-size browser test, the footprint budgets, and (when their inputs change) the image and the native apps. Every environment variable is in [docs/ENV.md](./docs/ENV.md); contributor and assistant rules are in [CLAUDE.md](./CLAUDE.md).
+Run `make check` before pushing; CI runs the same checks plus contract drift, the database tests, Bruno, the smoke test, the phone-size browser test, the footprint budgets, and (when their inputs change) the image and the native apps. Every environment variable is in [docs/ENV.md](./docs/ENV.md); contributor and assistant rules are in [CLAUDE.md](./CLAUDE.md).
 
 ## Architecture
 
