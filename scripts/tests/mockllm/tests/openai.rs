@@ -506,3 +506,29 @@ async fn reads_only_the_newest_of_merged_user_messages() {
     assert_eq!(joined(&chunks, "content"), "You said: hello");
     assert_eq!(finish(&chunks), ["stop"]);
 }
+
+#[tokio::test]
+async fn embeds_texts_in_the_size_asked_for() {
+    let ask = |key: &str, body: Value| {
+        send(
+            Request::post("/v1/embeddings")
+                .header("authorization", format!("Bearer {key}"))
+                .body(Body::from(body.to_string()))
+                .expect("a request"),
+        )
+    };
+    let input = json!(["Turn the valve", "the valve: turn"]);
+    let body = json!({"model": "fake-embedding", "input": input, "dimensions": 32});
+    let answer = ask(KEY, body.clone()).await.json();
+    let vector = |at: usize| &answer["data"][at]["embedding"];
+    assert_eq!(vector(0).as_array().map(Vec::len), Some(32));
+    assert_eq!(vector(0), vector(1));
+    assert_eq!(answer["usage"]["prompt_tokens"], 6);
+
+    let refused = ask("other", body).await;
+    assert_eq!(refused.status, StatusCode::UNAUTHORIZED);
+    let unknown = ask(KEY, json!({"model": "fake-chat", "input": "a"})).await;
+    assert_eq!(unknown.status, StatusCode::NOT_FOUND);
+    let empty = ask(KEY, json!({"model": "fake-embedding", "input": []})).await;
+    assert_eq!(empty.status, StatusCode::BAD_REQUEST);
+}

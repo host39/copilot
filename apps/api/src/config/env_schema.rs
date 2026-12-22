@@ -5,12 +5,12 @@ use std::path::{Path, PathBuf};
 use url::{Host, Url};
 
 use copilot_core::shared::constants::{DEFAULT_MAX_STORAGE_MB_PER_USER, DEFAULT_MAX_UPLOAD_MB};
-use copilot_core::{BoxError, Connections, Environment, FileLimits, LogLevel, PrivateNetwork};
+use copilot_core::{BoxError, Environment, FileLimits, LogLevel, PrivateNetwork};
 use copilot_database::{DbConfig, Env, EnvParser};
 use copilot_middleware::origin;
 use copilot_security::SecretKey;
 
-use crate::config::providers;
+use crate::config::providers::{self, Providers};
 use crate::helpers::auth::IdentityConfig;
 
 /// Largest `MAX_UPLOAD_MB`: file bytes live in one Postgres `bytea` value, which holds at most
@@ -57,8 +57,8 @@ pub struct AppConfig {
     /// Hostnames (or `.suffix` patterns) browsers may call the API from, besides localhost.
     pub cors_allowed_origins: Vec<String>,
     pub db: DbConfig,
-    /// The connections of `PROVIDERS_FILE`; none without it.
-    pub connections: Connections,
+    /// The connections and the embedding model of `PROVIDERS_FILE`; none without it.
+    pub providers: Providers,
     /// `SECRET_KEY`: seals tool server headers and sign-ins. Required everywhere.
     pub secret_key: SecretKey,
     /// `ALLOW_PRIVATE_NETWORK`: whose connections may reach private and loopback addresses.
@@ -176,9 +176,9 @@ impl AppConfig {
             cors_allowed_origins,
             db: DbConfig::parse(env)?,
             secret_key: secret_key.expect("finish() fails when SECRET_KEY is invalid"),
-            connections: match providers_file {
+            providers: match providers_file {
                 Some(path) => providers::load(&path, env, private_network)?,
-                None => Connections::default(),
+                None => Providers::default(),
             },
             private_network,
             files: FileLimits {
@@ -289,7 +289,7 @@ mod tests {
         assert_eq!(config.web_dir, None);
         assert_eq!(config.public_url, None);
         assert!(config.client_metadata);
-        assert!(config.connections.is_empty());
+        assert!(config.providers.connections.is_empty());
     }
 
     #[test]

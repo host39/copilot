@@ -251,7 +251,7 @@ pub(crate) fn failed(target: &ProviderTarget, error: reqwest::Error) -> DomainEr
 }
 
 /// `Retry-After` in seconds (the HTTP-date form is ignored).
-fn retry_after(response: &Response) -> Option<u64> {
+pub(crate) fn retry_after(response: &Response) -> Option<u64> {
     response
         .headers()
         .get(RETRY_AFTER)?

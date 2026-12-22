@@ -7,6 +7,11 @@ rust-version.workspace = true
 publish.workspace = true
 license.workspace = true
 
+[features]
+default = ["rag"]
+# Embeddings, for search by meaning.
+rag = ["copilot-core/rag", "dep:tokio"]
+
 [dependencies]
 async-trait = { workspace = true }
 base64 = { workspace = true }
@@ -17,6 +22,8 @@ reqwest = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sse-stream = { workspace = true }
+# The waits of a rate-limited embedding request.
+tokio = { workspace = true, optional = true }
 tracing = { workspace = true }
 
 [dev-dependencies]

@@ -35,7 +35,10 @@ pub use crate::domains::conversation::{
     Extension, ExtensionTurn, Extensions, Offer, TurnEvent, TurnOutcome,
 };
 #[cfg(feature = "rag")]
-pub use crate::domains::document::{Document, DocumentReader, DocumentRepository, DocumentService};
+pub use crate::domains::document::{
+    Document, DocumentReader, DocumentRepository, DocumentService, EmbeddingGateway,
+    EmbeddingModel, EmbeddingTarget, NewEmbedding,
+};
 pub use crate::domains::file::{
     Capacity, CapacityLevel, DocumentPage, FileKind, FileLimits, FileOwner, FileRepository,
     FileService, FileUpdate, Measured, MediaType, OCTET_STREAM, ReadFailure, Reading, StoredFile,

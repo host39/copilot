@@ -1,6 +1,7 @@
 //! LLM provider adapters: the OpenAI-compatible Chat Completions and Responses APIs and the
 //! Anthropic Messages wire protocol over `reqwest`, with SSE parsing by `sse-stream`. [`Gateway`] implements the
-//! `LlmGateway` port of `copilot-core`, which is frozen.
+//! `LlmGateway` port of `copilot-core`, which is frozen, and `EmbeddingGateway` over the
+//! OpenAI-compatible embeddings endpoint (feature `rag`).
 //!
 //! Status: OpenAI-compatible connections on Chat Completions stream text, reasoning (`reasoning`,
 //! `reasoning_content`, OpenRouter `reasoning_details`), tool calls, and spoken replies; send
@@ -38,6 +39,8 @@
 //!   crates (`pnpm boundaries`).
 
 mod anthropic;
+#[cfg(feature = "rag")]
+mod embeddings;
 mod gateway;
 mod http;
 mod openai;
