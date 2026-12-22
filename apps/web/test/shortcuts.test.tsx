@@ -447,6 +447,7 @@ describe("Settings' sections", () => {
       "Features",
       "Tool Servers",
       "Devices",
+      "Encryption",
     ]);
     const sections = settingsSections(true, NO_FEATURES);
     expect(sections.map((item) => item.label)).toContain("Users");

@@ -5,7 +5,7 @@ import type { SetupStatusResponse } from "@copilot/contracts";
 import { afterEach, describe, expect, test } from "@rstest/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { clearToken } from "@web/auth/token";
-import { forgetServerUrl, isPrivateHost, needsHttpWarning, saveServerUrl } from "@web/config";
+import { isPrivateHost, needsHttpWarning, setServerUrl } from "@web/config";
 import LoginPage from "@web/routes/auth/login/page";
 import RegisterPage from "@web/routes/auth/register/page";
 import SetupPage from "@web/routes/auth/setup/page";
@@ -48,22 +48,13 @@ const closed: SetupStatusResponse = {
 afterEach(() => {
   clearToken();
   Reflect.deleteProperty(globalThis, "isTauri");
-  Reflect.deleteProperty(globalThis, "localStorage");
+  setServerUrl(undefined);
 });
 
-/** Runs as the native app, connected to `url` (a Map-backed `localStorage` holds it). */
+/** Runs as the native app, connected to `url`. */
 function connect(url: string): void {
-  const items = new Map<string, string>();
-  Object.defineProperty(globalThis, "localStorage", {
-    configurable: true,
-    value: {
-      getItem: (key: string) => items.get(key) ?? null,
-      setItem: (key: string, value: string) => items.set(key, value),
-      removeItem: (key: string) => items.delete(key),
-    },
-  });
   Object.defineProperty(globalThis, "isTauri", { value: true, configurable: true });
-  saveServerUrl(url);
+  setServerUrl(url);
 }
 
 describe("sign-in", () => {
@@ -116,7 +107,7 @@ describe("register", () => {
 
 describe("server link", () => {
   test("the native app's sign-in screens name the server and link to the Connect screen", () => {
-    connect("https://copilot.example/");
+    connect("https://copilot.example");
     for (const page of [<LoginPage key="login" />, <RegisterPage key="register" />]) {
       const html = render(page, open);
       expect(html).toContain("https://copilot.example");
@@ -136,7 +127,7 @@ describe("server link", () => {
     const html = render(<ConnectPage />, open);
     expect(html).toContain("keep the current server");
     expect(html).toContain('value="https://copilot.example"');
-    forgetServerUrl();
+    setServerUrl(undefined);
     expect(render(<ConnectPage />, open)).not.toContain("keep the current server");
   });
 });

@@ -83,18 +83,18 @@ describe("app", () => {
     });
   });
 
-  test("keeps the default http scheme, so localStorage (server URL and token) never moves", () => {
+  test("keeps the default http scheme, so localStorage (the token) never moves", () => {
     for (const window of config.app.windows) expect(window.useHttpsScheme ?? false).toBe(false);
     expect(config.app.withGlobalTauri).toBe(false);
   });
 
   test("starts the shared shell from the Android entry point", () => {
     expect(read("src/lib.rs")).toMatch(
-      /#\[cfg_attr\(mobile, tauri::mobile_entry_point\)\]\s*pub fn run\(\) \{\s*copilot_native::configure\(tauri::Builder::default\(\)\)/
+      /#\[cfg_attr\(mobile, tauri::mobile_entry_point\)\]\s*pub fn run\(\) \{\s*copilot_native::configure\(tauri::Builder::default\(\), "Copilot for Android"\)/
     );
     expect(manifest).toContain('name = "copilot_apk_lib"');
     // Tauri's build script reads a plugin's permissions only from the app's own dependencies.
-    for (const plugin of ["tauri-plugin-deep-link", "tauri-plugin-http", "tauri-plugin-opener"]) {
+    for (const plugin of ["tauri-plugin-deep-link", "tauri-plugin-opener"]) {
       expect(manifest).toMatch(new RegExp(`^${plugin} = `, "m"));
     }
   });
@@ -125,7 +125,7 @@ describe("android", () => {
     expect(gradle).not.toMatch(/storePassword = "/);
   });
 
-  test("release APKs keep cleartext off in the WebView; API calls go through the plugin", () => {
+  test("release APKs keep cleartext off in the WebView; API calls never touch it", () => {
     expect(gradle).toContain('manifestPlaceholders["usesCleartextTraffic"] = "false"');
     const release = gradle.split('getByName("release") {')[1]?.split("compileOptions")[0] ?? "";
     expect(release).not.toContain("usesCleartextTraffic");
@@ -205,13 +205,14 @@ describe("capability", () => {
   test("covers the main window with the minimal set of permissions", () => {
     expect(capability.windows).toEqual(["main"]);
     expect(identifiers().sort()).toEqual([
+      "allow-api",
+      "allow-cancel",
       "allow-save-file",
       "core:app:allow-exit",
       "core:app:default",
       "core:event:allow-listen",
       "core:event:allow-unlisten",
       "deep-link:allow-get-current",
-      "http:default",
       "opener:allow-open-url",
     ]);
   });
@@ -219,11 +220,9 @@ describe("capability", () => {
   test("gives the web view no file system or dialog commands of its own", () => {
     // Downloads go through the shell's `save_file` command, which always asks with the save dialog.
     expect(identifiers().filter((id) => /^(fs|dialog):/.test(id))).toEqual([]);
-    expect(read("build.rs")).toContain('tauri_build::AppManifest::new().commands(&["save_file"])');
-  });
-
-  test("lets the HTTP plugin reach any server the user connects to, on any port", () => {
-    expect(scope("http:default")).toEqual(["http://*:*", "https://*:*"]);
+    const commands =
+      /AppManifest::new\(\)\.commands\(&\[([^\]]*)\]/.exec(read("build.rs"))?.[1] ?? "";
+    expect(commands.match(/\w+/g)).toEqual(["api", "cancel", "save_file"]);
   });
 
   test("opens only web and mail links in other apps", () => {

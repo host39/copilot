@@ -2,27 +2,21 @@
 
 import { readFileSync } from "node:fs";
 import type { UserResponse } from "@copilot/contracts";
-import { afterEach, beforeEach, describe, expect, rs, test } from "@rstest/core";
+import { afterEach, beforeEach, describe, expect, test } from "@rstest/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { ApiError, apiRequest, resetTransport, setTransport } from "@web/api/client";
+import { ApiError, resetTransport } from "@web/api/client";
 import { describeError } from "@web/api/errors";
 import { shouldRetry } from "@web/api/query";
 import { GuestOnly, guestView, RequireAdmin, RequireSession } from "@web/auth/guards";
 import { useSignIn } from "@web/auth/session";
 import { clearToken, getToken, setToken } from "@web/auth/token";
 import { fieldErrors } from "@web/forms";
-import { installNativeTransport } from "@web/native";
 import path, { link } from "@web/routes/path";
 import { colorScheme, readTheme, saveTheme } from "@web/theme";
 import type { ReactNode } from "react";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { z } from "zod";
-
-const nativeFetch = rs.fn(
-  async (_input: string, _init?: RequestInit) => new Response(null, { status: 204 })
-);
-rs.mock("@tauri-apps/plugin-http", () => ({ fetch: nativeFetch }));
 
 const user = (role: UserResponse["role"]): UserResponse => ({
   id: "0195d6a4-1b2c-7d3e-8f40-123456789abc",
@@ -195,29 +189,6 @@ describe("themes", () => {
 
   test("the first-paint script reads the same key", () => {
     expect(readFileSync("public/theme.js", "utf8")).toContain('"copilot.color-scheme"');
-  });
-});
-
-describe("native transport", () => {
-  test("web builds keep the browser's fetch", async () => {
-    await installNativeTransport();
-    setTransport({ server: () => "" });
-    const browserFetch = rs
-      .spyOn(globalThis, "fetch")
-      .mockResolvedValue(new Response(null, { status: 204 }));
-    await apiRequest("/settings");
-    expect(browserFetch).toHaveBeenCalledTimes(1);
-    expect(nativeFetch).not.toHaveBeenCalled();
-    browserFetch.mockRestore();
-  });
-
-  test("native builds send requests through plugin-http", async () => {
-    Object.defineProperty(globalThis, "isTauri", { value: true, configurable: true });
-    await installNativeTransport();
-    setTransport({ server: () => "https://copilot.example" });
-    await apiRequest("/settings");
-    expect(nativeFetch).toHaveBeenCalledTimes(1);
-    expect(nativeFetch.mock.calls[0]?.[0]).toBe("https://copilot.example/api/settings");
   });
 });
 

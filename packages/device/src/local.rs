@@ -8,7 +8,7 @@ use async_trait::async_trait;
 use axum::Router;
 use axum::body::{Body, Bytes};
 use axum::http::{Request, Response};
-use copilot_contracts::{ProviderResponse, UserEvent};
+use copilot_contracts::{ConnectionResponse, UserEvent};
 use copilot_core::{
     Accounts, Actor, BoxError, Clock, Connections, DomainError, DomainResult, PrivateNetwork,
     SealContext, Secret, SecretCipher, UserId,
@@ -168,10 +168,20 @@ impl Local {
         Ok(())
     }
 
-    pub async fn connections(&self) -> DomainResult<Vec<ProviderResponse>> {
+    pub async fn connections(&self) -> DomainResult<Vec<ConnectionResponse>> {
         let owner = Actor::new(self.user, true);
         let all = self.state.providers.list(&owner).await?;
-        Ok(all.into_iter().map(providers::response).collect())
+        let known = self.known.lock().await;
+        let answer = all.into_iter().map(|details| {
+            let provider = providers::response(details);
+            let definition = known.iter().find(|(id, _)| id.to_string() == provider.key);
+            let models = definition.map(|(_, definition)| definition.models().to_vec());
+            ConnectionResponse {
+                provider,
+                models: models.unwrap_or_default(),
+            }
+        });
+        Ok(answer.collect())
     }
 
     /// Saves a connection and asks it for its models.

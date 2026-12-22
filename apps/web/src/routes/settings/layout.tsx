@@ -2,6 +2,7 @@ import type { Features } from "@copilot/contracts";
 import { isAdmin, useUser } from "@web/auth/session";
 import { DialogClose, DialogHeader } from "@web/components/Dialog/Modal";
 import { PageLoading } from "@web/components/Suspense/PageLoading";
+import { useEncrypted } from "@web/hooks/useEncryption";
 import { useFeatures } from "@web/hooks/useFeatures";
 import path from "@web/routes/path";
 import { Suspense } from "react";
@@ -12,6 +13,7 @@ import {
   LuChevronRight,
   LuHouse,
   LuLaptop,
+  LuLock,
   LuPalette,
   LuPlug,
   LuScrollText,
@@ -26,11 +28,12 @@ type SettingsSection = { to: string; label: string; icon: IconType };
 
 /**
  * Settings' sections, for this user (Providers and Users are for administrators) and what the
- * server has on.
+ * server has on. An encrypted account brings its own AI connections.
  */
 export function settingsSections(
   admin: boolean,
-  features: Pick<Features, "memory" | "plugins">
+  features: Pick<Features, "memory" | "plugins">,
+  encrypted = false
 ): SettingsSection[] {
   return [
     { to: path.account, label: "Account", icon: LuUserRound },
@@ -40,9 +43,11 @@ export function settingsSections(
     ...(features.memory ? [{ to: path.memory, label: "Memory", icon: LuBrain }] : []),
     { to: path.features, label: "Features", icon: LuToggleRight },
     ...(features.plugins ? [{ to: path.plugins, label: "Plugins", icon: LuBlocks }] : []),
+    ...(encrypted ? [{ to: path.connections, label: "AI Connections", icon: LuPlug }] : []),
     ...(admin ? [{ to: path.providers, label: "Providers", icon: LuPlug }] : []),
     { to: path.toolServers, label: "Tool Servers", icon: LuServer },
     { to: path.devices, label: "Devices", icon: LuLaptop },
+    { to: path.encryption, label: "Encryption", icon: LuLock },
     ...(admin ? [{ to: path.users, label: "Users", icon: LuUsers }] : []),
   ];
 }
@@ -65,7 +70,7 @@ export function currentSection(sections: SettingsSection[], pathname: string): s
 export default function SettingsLayout() {
   const user = useUser();
   const { pathname } = useLocation();
-  const sections = settingsSections(isAdmin(user), useFeatures());
+  const sections = settingsSections(isAdmin(user), useFeatures(), useEncrypted());
   const current = currentSection(sections, pathname);
   const list = pathname.replace(/\/+$/, "") === path.settings;
 

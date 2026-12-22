@@ -1,15 +1,14 @@
-// Token storage and the native server URL.
+// Token storage and the server URL.
 
 import { afterEach, beforeEach, describe, expect, test } from "@rstest/core";
 import { clearToken, followStorage, getToken, setToken, subscribeToken } from "@web/auth/token";
 import {
   buildServerUrl,
-  forgetServerUrl,
   isAndroid,
   isNative,
   parseServerUrl,
-  saveServerUrl,
   serverUrl,
+  setServerUrl,
 } from "@web/config";
 
 /** A Map-backed `localStorage`. */
@@ -126,25 +125,14 @@ describe("server URL", () => {
     expect(serverUrl()).toBe("");
   });
 
-  test("native builds use the stored URL, and changing it signs out", () => {
+  test("native builds know the server the app is connected to", () => {
     Object.defineProperty(globalThis, "isTauri", { value: true, configurable: true });
     expect(isNative()).toBe(true);
     expect(serverUrl()).toBeUndefined();
-
-    saveServerUrl("https://copilot.example/");
+    setServerUrl("https://copilot.example");
     expect(serverUrl()).toBe("https://copilot.example");
-    setToken("abc");
-
-    saveServerUrl("https://copilot.example");
-    expect(getToken()).toBe("abc");
-
-    saveServerUrl("https://other.example");
-    expect(getToken()).toBeNull();
-
-    setToken("def");
-    forgetServerUrl();
+    setServerUrl(undefined);
     expect(serverUrl()).toBeUndefined();
-    expect(getToken()).toBeNull();
   });
 
   test("only the native app on Android handles the back button", () => {
@@ -163,9 +151,5 @@ describe("server URL", () => {
     } finally {
       if (real) Object.defineProperty(globalThis, "navigator", real);
     }
-  });
-
-  test("refuses to store an invalid URL", () => {
-    expect(() => saveServerUrl("not a url")).toThrow("Enter a full http:// or https:// address.");
   });
 });

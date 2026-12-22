@@ -1,6 +1,6 @@
 // Every Copilot API route, relative to `/api` (see the spec's HTTP API section). rsauth's routes
-// (`/auth/*`, `/admin/users*`) come from `authRoutes` in `@copilot/contracts`. `/health` and
-// `/health/ready` live at the server root: call them with `{ root: true }`.
+// (`/auth/*`, `/admin/users*`) come from `authRoutes` in `@copilot/contracts`. The native apps
+// answer what is below `/app` themselves: call it with `{ root: true }`.
 
 import { authRoutes } from "@copilot/contracts";
 
@@ -9,8 +9,20 @@ const id = (value: string) => encodeURIComponent(value);
 const API = {
   auth: authRoutes,
 
-  health: "/health",
-  ready: "/health/ready",
+  app: "/app",
+  appEncryption: "/app/encryption",
+  appRecoveryKey: "/app/encryption/recovery-key",
+  appKey: "/app/encryption/key",
+  appUnlock: "/app/encryption/unlock",
+  appTakeOver: "/app/encryption/take-over",
+  appStayOn: "/app/encryption/stay-on",
+  appBelieveOff: "/app/encryption/believe-off",
+  appWays: "/app/encryption/ways",
+  appWay: (wayId: string) => `/app/encryption/ways/${id(wayId)}`,
+  appConnections: "/app/connections",
+  appConnection: (connectionId: string) => `/app/connections/${id(connectionId)}`,
+
+  encryption: "/encryption",
 
   settings: "/settings",
   capabilities: "/capabilities",

@@ -3,7 +3,7 @@ import { queryClient } from "@web/api/query";
 import { ErrorBoundary } from "@web/components/Error/ErrorBoundary";
 import { DefaultLoading } from "@web/components/Suspense/DefaultLoading";
 import { log } from "@web/logging";
-import { installNativeTransport } from "@web/native";
+import { startNative } from "@web/native";
 import { AppRouter } from "@web/routes";
 import { applyTheme, readTheme } from "@web/theme";
 import React, { Suspense } from "react";
@@ -13,9 +13,9 @@ import { BrowserRouter } from "react-router-dom";
 async function start(root: HTMLElement): Promise<void> {
   applyTheme(readTheme());
   try {
-    await installNativeTransport();
+    await startNative();
   } catch (error) {
-    log("error", "web.native.transport.failed", { reason: String(error) });
+    log("error", "web.native.start.failed", { reason: String(error) });
   }
   ReactDOM.createRoot(root).render(
     <React.StrictMode>

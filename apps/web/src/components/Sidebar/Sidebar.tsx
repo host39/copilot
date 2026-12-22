@@ -5,7 +5,7 @@ import { fetchChats } from "@web/api/routes/chats";
 import { keys } from "@web/api/routes/keys";
 import { fetchProjects } from "@web/api/routes/projects";
 import { fetchSpecialists } from "@web/api/routes/specialists";
-import { isAdmin, useSignOut, useUser } from "@web/auth/session";
+import { isAdmin, useUser } from "@web/auth/session";
 import { ChatRow } from "@web/components/Chats/ChatRow";
 import { useChatPages } from "@web/components/Chats/pages";
 import { ShellContext } from "@web/components/Layout/Shell";
@@ -13,6 +13,7 @@ import { Menu } from "@web/components/Menu/Menu";
 import { ariaKeys, KeyHint } from "@web/components/Shortcuts/Keys";
 import { countBadge, projectLists } from "@web/components/Sidebar/groups";
 import { RowMenu } from "@web/components/Sidebar/RowMenu";
+import { useConfirmSignOut } from "@web/hooks/useConfirmSignOut";
 import { useFeatures } from "@web/hooks/useFeatures";
 import { newChatLink } from "@web/routes/home/draft";
 import path, { link } from "@web/routes/path";
@@ -284,7 +285,7 @@ export function initials(name: string): string {
  */
 function Account() {
   const user = useUser();
-  const signOut = useSignOut();
+  const { signOut, dialog } = useConfirmSignOut();
   const navigate = useNavigate();
   const shell = useContext(ShellContext);
   return (
@@ -324,10 +325,11 @@ function Account() {
             label: "Sign Out",
             icon: <LuLogOut />,
             tone: "danger",
-            onSelect: () => void signOut(),
+            onSelect: signOut,
           },
         ]}
       />
+      {dialog}
     </div>
   );
 }

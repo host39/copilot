@@ -27,6 +27,10 @@ const path = {
   pluginBrowse: "/settings/plugins/browse",
   pluginSources: "/settings/plugins/sources",
   devices: "/settings/devices",
+  encryption: "/settings/encryption",
+  connections: "/settings/connections",
+  connectionNew: "/settings/connections/new",
+  connection: "/settings/connections/:connectionId",
   providers: "/settings/providers",
   provider: "/settings/providers/:providerId",
   toolServers: "/settings/tools",
@@ -60,6 +64,7 @@ export const link = {
   schedule: (scheduleId: string) => `/scheduled/${id(scheduleId)}`,
   project: (projectId: string) => `/projects/${id(projectId)}`,
   provider: (providerId: string) => `/settings/providers/${id(providerId)}`,
+  connection: (connectionId: string) => `/settings/connections/${id(connectionId)}`,
   toolServer: (serverId: string) => `/settings/tools/${id(serverId)}`,
   user: (userId: string) => `/settings/users/${id(userId)}`,
 } as const;

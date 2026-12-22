@@ -1,6 +1,7 @@
 import { type UserResponse, updateProfileRequestSchema } from "@copilot/contracts";
 import { useQueryClient } from "@tanstack/react-query";
 import { changePassword, updateProfile } from "@web/api/routes/auth";
+import { addWay } from "@web/api/routes/encryption";
 import { keys } from "@web/api/routes/keys";
 import { useUser } from "@web/auth/session";
 import Button from "@web/components/Button/Button";
@@ -10,6 +11,7 @@ import { TextField } from "@web/components/Form/TextField";
 import { Section } from "@web/components/Settings/Section";
 import { SettingsPage } from "@web/components/Settings/SettingsPage";
 import { text } from "@web/forms";
+import { useEncryption } from "@web/hooks/useEncryption";
 import { useSubmit } from "@web/hooks/useSubmit";
 import { passwordSchema } from "@web/routes/settings/account/password";
 import { useState } from "react";
@@ -53,13 +55,29 @@ function Profile({ user }: { user: UserResponse }) {
   );
 }
 
+const kept = () => true;
+const lost = () => false;
+
 function Password({ username }: { username: string }) {
   const client = useQueryClient();
   const [notice, setNotice] = useState<string>();
   const [round, setRound] = useState(0);
-  const form = useSubmit(passwordSchema, changePassword, () => {
+  const encryption = useEncryption();
+  const unlocks = encryption.data?.ways.some((way) => way.kind === "password") ?? false;
+  const change = async (input: { current: string; new: string }) => {
+    const exportKey = await changePassword(input);
+    // The old password unlocked the account, so the new one takes its place.
+    const isKept = !unlocks || (await addWay("password", exportKey).then(kept, lost));
+    await encryption.refetch();
+    return isKept;
+  };
+  const form = useSubmit(passwordSchema, change, (isKept) => {
     setRound((value) => value + 1);
-    setNotice("Password changed. Your other devices were signed out.");
+    setNotice(
+      isKept
+        ? "Password changed. Your other devices were signed out."
+        : "Password changed, but it does not unlock your account yet. Renew it in Encryption."
+    );
     void client.invalidateQueries({ queryKey: keys.sessions });
   });
 

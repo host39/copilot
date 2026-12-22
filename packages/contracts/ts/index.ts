@@ -41,6 +41,7 @@ import type { ChatResponse } from "@contracts/generated/ChatResponse";
 import type { ChatStreamEvent } from "@contracts/generated/ChatStreamEvent";
 import type { ChatSummaryResponse } from "@contracts/generated/ChatSummaryResponse";
 import type { ConnectionRequest } from "@contracts/generated/ConnectionRequest";
+import type { ConnectionResponse } from "@contracts/generated/ConnectionResponse";
 import type { ConnectRequest } from "@contracts/generated/ConnectRequest";
 import type { CreateChatRequest } from "@contracts/generated/CreateChatRequest";
 import type { CreatedBy } from "@contracts/generated/CreatedBy";
@@ -199,6 +200,7 @@ export type { ChatResponse } from "@contracts/generated/ChatResponse";
 export type { ChatStreamEvent } from "@contracts/generated/ChatStreamEvent";
 export type { ChatSummaryResponse } from "@contracts/generated/ChatSummaryResponse";
 export type { ConnectionRequest } from "@contracts/generated/ConnectionRequest";
+export type { ConnectionResponse } from "@contracts/generated/ConnectionResponse";
 export type { ConnectRequest } from "@contracts/generated/ConnectRequest";
 export type { CreateChatRequest } from "@contracts/generated/CreateChatRequest";
 export type { CreatedBy } from "@contracts/generated/CreatedBy";
@@ -612,6 +614,11 @@ export const connectionRequestSchema = z.object({
   headers: z.record(z.string(), z.string().nullable()),
   models: z.array(z.string()),
 }) satisfies z.ZodType<ConnectionRequest>;
+
+export const connectionResponseSchema = z.object({
+  provider: providerResponseSchema,
+  models: z.array(z.string()),
+}) satisfies z.ZodType<ConnectionResponse>;
 
 // Models
 
@@ -1621,6 +1628,7 @@ export const settingsBodySchema = detailsResponseSchema(settingsResponseSchema);
 export const encryptionBodySchema = detailsResponseSchema(encryptionStatusSchema);
 export const appBodySchema = detailsResponseSchema(appStatusSchema);
 export const appEncryptionBodySchema = detailsResponseSchema(appEncryptionSchema);
+export const connectionListBodySchema = listResponseSchema(connectionResponseSchema);
 export const recoveryKeyBodySchema = detailsResponseSchema(recoveryKeyResponseSchema);
 
 export const memoryListBodySchema = listResponseSchema(memoryResponseSchema);

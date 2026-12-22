@@ -2,9 +2,8 @@
 // from the server URL, sends the bearer token, and turns failures into `ApiError`. `apiFetch`
 // parses JSON bodies with a contracts schema; `apiStream` reads the chat routes' event streams.
 //
-// The transport is injectable: web builds use the browser's `fetch`; native builds install the
-// `fetch` of `@tauri-apps/plugin-http` at startup (no CORS, mixed content, or Android cleartext
-// limits), and tests install a fake. `fetch` cannot report the bytes an upload sent, so a request
+// The transport is injectable: web builds use the browser's `fetch`; native builds hand every
+// request to the app under the page (`native.ts`), and tests install a fake. `fetch` cannot report the bytes an upload sent, so a request
 // that asks for upload progress goes through `XMLHttpRequest` in browsers (`Transport.upload`);
 // native builds have none and send it with their `fetch`, without byte progress.
 
@@ -53,7 +52,7 @@ const browserTransport: Transport = {
 
 let transport: Transport = browserTransport;
 
-/** Replaces parts of the transport (native `fetch`, test fakes). */
+/** Replaces parts of the transport (the native apps, test fakes). */
 export function setTransport(next: Partial<Transport>): void {
   transport = { ...transport, ...next };
 }
@@ -69,6 +68,8 @@ export const NETWORK_ERROR = "NETWORK_ERROR";
 export const INVALID_RESPONSE = "INVALID_RESPONSE";
 /** `ApiError.code` for a native build that has no server URL yet. */
 export const NO_SERVER = "NO_SERVER";
+/** The native app's own answer when the server did not. */
+const SERVER_UNREACHABLE = "SERVER_UNREACHABLE";
 
 /** A failed request. `message` is the server's human-readable `error`, safe to show as is. */
 export class ApiError extends Error {
@@ -104,12 +105,10 @@ export type RequestOptions = {
   /** Query parameters; `null` and `undefined` values are left out. */
   query?: Query;
   signal?: AbortSignal;
-  /** Relative to the server root instead of `/api` (`/health`). */
+  /** Relative to the root instead of `/api` (`/app`, what the native apps answer themselves). */
   root?: boolean;
   /** The session to send instead of the stored one (right after a sign-in, before it is stored). */
   token?: string;
-  /** Another server URL to call (the Connect screen's check). It never gets the token. */
-  server?: string;
   accept?: string;
   /** Hears the bytes the body sent, where the transport can tell (`Transport.upload`). */
   onUploadProgress?: (progress: UploadProgress) => void;
@@ -134,10 +133,6 @@ function encode(query: Query | undefined): string {
   return text ? `?${text}` : "";
 }
 
-function origin(url: string): string {
-  return new URL(url || "/", globalThis.location?.href ?? "http://localhost/").origin;
-}
-
 function seconds(value: string | null): number | undefined {
   if (value === null || !/^\d+$/.test(value.trim())) return undefined;
   return Number(value.trim());
@@ -157,7 +152,7 @@ async function readError(response: Response): Promise<ApiError> {
 type Prepared = { url: string; init: RequestInit; token: string | null; id: string };
 
 /** Whether a response with `status` has no body (`new Response` refuses one). */
-function bodiless(status: number): boolean {
+export function bodiless(status: number): boolean {
   return status === 204 || status === 205 || status === 304;
 }
 
@@ -241,10 +236,9 @@ function sender(options: RequestOptions): Fetch {
   return (url, init = {}) => sendWithProgress(upload(), url, init, progress);
 }
 
-/** The URL, headers, and body of a request. The token goes only to the configured server. */
+/** The URL, headers, and body of a request. */
 function prepare(path: string, options: RequestOptions): Prepared {
-  const configured = transport.server();
-  const server = options.server ?? configured;
+  const server = transport.server();
   if (server === undefined) {
     throw new ApiError(0, { error: "Connect to a Copilot server first.", code: NO_SERVER });
   }
@@ -253,10 +247,7 @@ function prepare(path: string, options: RequestOptions): Prepared {
   const headers = new Headers({ Accept: options.accept ?? "application/json" });
   headers.set(REQUEST_ID_HEADER, id);
 
-  const token =
-    configured !== undefined && origin(url) === origin(configured)
-      ? (options.token ?? transport.token())
-      : null;
+  const token = options.token ?? transport.token();
   if (token) headers.set("Authorization", `Bearer ${token}`);
 
   let body: BodyInit | undefined;
@@ -268,6 +259,15 @@ function prepare(path: string, options: RequestOptions): Prepared {
   }
   const init = { method: options.method ?? "GET", headers, body, signal: options.signal };
   return { url, init, token, id };
+}
+
+function unreachable(path: string, id: string): ApiError {
+  log("warn", "web.api.request.unreachable", { path, requestId: id });
+  return new ApiError(0, {
+    error: "The server cannot be reached.",
+    code: NETWORK_ERROR,
+    requestId: id,
+  });
 }
 
 /**
@@ -283,17 +283,13 @@ export async function apiRequest(path: string, options: RequestOptions = {}): Pr
     response = await sender(options)(url, init);
   } catch (error) {
     if (isAbort(error)) throw error;
-    log("warn", "web.api.request.unreachable", { path, requestId: id });
-    throw new ApiError(0, {
-      error: "The server cannot be reached.",
-      code: NETWORK_ERROR,
-      requestId: id,
-    });
+    throw unreachable(path, id);
   }
 
   if (response.ok) return response;
 
   const error = await readError(response);
+  if (error.code === SERVER_UNREACHABLE) throw unreachable(path, id);
   log("warn", "web.api.request.failed", {
     path,
     status: error.status,

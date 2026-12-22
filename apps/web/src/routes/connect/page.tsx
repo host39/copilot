@@ -1,9 +1,11 @@
-import { fetchHealth } from "@web/api/routes/health";
+import { describeError } from "@web/api/errors";
+import { connectApp } from "@web/api/routes/app";
+import { clearToken } from "@web/auth/token";
 import { AuthCard } from "@web/components/Auth/AuthCard";
 import { SubmitButton } from "@web/components/Auth/SubmitButton";
 import { FormAlert } from "@web/components/Form/FormAlert";
 import { TextField } from "@web/components/Form/TextField";
-import { needsHttpWarning, parseServerUrl, saveServerUrl, serverUrl } from "@web/config";
+import { needsHttpWarning, parseServerUrl, serverUrl, setServerUrl } from "@web/config";
 import { text } from "@web/forms";
 import path from "@web/routes/path";
 import { useState } from "react";
@@ -11,8 +13,8 @@ import { LuTriangleAlert } from "react-icons/lu";
 import { Link, useNavigate } from "react-router-dom";
 
 /**
- * Native builds: the address of the Copilot server, checked with `GET /health` before it is
- * stored. Plain `http` to a public address needs explicit consent.
+ * Native builds: the address of the Copilot server, which the app checks before it keeps it.
+ * Plain `http` to a public address needs explicit consent.
  */
 export default function ConnectPage() {
   const navigate = useNavigate();
@@ -36,13 +38,15 @@ export default function ConnectPage() {
     }
     setBusy(true);
     try {
-      await fetchHealth(url);
-    } catch {
-      setAlert("No Copilot server answered at this address.");
+      await connectApp(url);
+    } catch (failure) {
+      setAlert(describeError(failure).message);
       setBusy(false);
       return;
     }
-    saveServerUrl(url);
+    // Another server never sees the session of the one before.
+    if (url !== current) clearToken();
+    setServerUrl(url);
     navigate(path.login, { replace: true });
   }
 
