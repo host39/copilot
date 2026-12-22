@@ -18,7 +18,7 @@ use crate::encryption::client::Client;
 use crate::encryption::ring::Ring;
 use crate::error::{Answer, DeviceError};
 use crate::local::Local;
-use crate::store::{Content, FileSource, Incoming, Outgoing, Store, Task};
+use crate::store::{Content, Incoming, Outgoing, Server, Store, Task};
 
 /// How often to ask the server for changes of other devices.
 const EVERY: Duration = Duration::from_secs(30);
@@ -62,14 +62,14 @@ pub struct Sync {
     pub kick: Arc<Notify>,
 }
 
-/// Fetches files that only the server has.
-pub struct RemoteFiles {
+/// The server, for the database.
+pub struct Upstream {
     pub client: Client,
     pub ring: Ring,
 }
 
 #[async_trait]
-impl FileSource for RemoteFiles {
+impl Server for Upstream {
     async fn content(&self, id: FileId) -> DomainResult<Option<Bytes>> {
         let file = self.client.file(id.uuid()).await;
         let file = file.map_err(|error| match error {
@@ -82,6 +82,19 @@ impl FileSource for RemoteFiles {
         let ring = self.ring.clone();
         let content = blocking(move || ring.open_file(&kid, id.uuid(), &sealed)).await?;
         Ok(Some(content.into()))
+    }
+
+    async fn claim(&self, record: Outgoing) -> DomainResult<Option<(String, i64)>> {
+        let ring = self.ring.clone();
+        let change = blocking(move || seal_record(&ring, &record)).await?;
+        let kid = change.kid.clone();
+        match self.client.write(vec![change]).await {
+            Ok(versions) => Ok(versions.into_iter().flatten().next().map(|new| (kid, new))),
+            Err(error) => {
+                tracing::warn!(error = %error, "device.claim.failed");
+                Ok(None)
+            }
+        }
     }
 }
 
@@ -110,7 +123,10 @@ impl Sync {
         loop {
             let mut pause = EVERY;
             let waiting = self.store.take_waiting();
-            let result = self.round().await;
+            let result = {
+                let _turn = self.store.turn().await;
+                self.round().await
+            };
             drop(waiting);
             let problem = match result {
                 Ok(Outcome::Same) => None,

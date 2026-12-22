@@ -2,8 +2,10 @@
 
 use std::collections::{BTreeMap, HashSet};
 
+use async_trait::async_trait;
+use bytes::Bytes;
 use chrono::{DateTime, Utc};
-use copilot_core::{DomainResult, Missing, PlainRecord, RecordKind, Slug};
+use copilot_core::{DomainResult, FileId, Missing, PlainRecord, RecordKind, Slug};
 use rusqlite::params;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -32,6 +34,17 @@ const SIGN_IN: [&str; 3] = [
     "oauth_expires_at",
     "oauth_refreshable",
 ];
+
+/// The columns of a schedule that a run writes.
+const RUN: [&str; 4] = [
+    "last_run_at",
+    "last_status",
+    "last_error",
+    "consecutive_failures",
+];
+
+/// The columns that say whether and when it runs next.
+const NEXT_RUN: [&str; 3] = ["enabled", "next_run_at", "disabled_reason"];
 
 /// The table with the text of scanned pages.
 const SCANS: &str = "file_scans";
@@ -79,6 +92,16 @@ pub struct Standing {
     pub complete: bool,
     /// Records to send.
     pub waiting: u64,
+}
+
+/// What only the server can do for the database of a device.
+#[async_trait]
+pub trait Server: Send + Sync {
+    /// The opened content of a file; `None` when the server has none.
+    async fn content(&self, id: FileId) -> DomainResult<Option<Bytes>>;
+    /// Sends one record right away. The answer is its key and version; `None` when another device
+    /// has changed it, or when the server cannot be reached.
+    async fn claim(&self, record: Outgoing) -> DomainResult<Option<(String, i64)>>;
 }
 
 /// What this device has started and must end.
@@ -369,6 +392,58 @@ fn later_sign_in(db: &Db<'_>, staged: &Staged) -> StoreResult<Option<Fields>> {
     Ok(Some(later))
 }
 
+/// One device ran a schedule while another one changed it, and both count: the later settings and
+/// the later run. Otherwise a change could make it run again, and a run undo a change.
+fn both_changes(db: &Db<'_>, staged: &Staged) -> StoreResult<Option<Fields>> {
+    #[derive(Deserialize)]
+    struct Run {
+        updated_at: DateTime<Utc>,
+        last_run_at: Option<DateTime<Utc>>,
+        last_status: Option<String>,
+        next_run_at: Option<DateTime<Utc>>,
+        enabled: bool,
+    }
+    if staged.kind != RecordKind::Schedule || staged.deleted {
+        return Ok(None);
+    }
+    let row = |tables: Option<Tables>| tables?.remove("schedules")?.pop();
+    let here = row(tables(db, staged.kind, staged.id)?);
+    let there = row(Some(staged_tables(db, staged)?));
+    let (Some(here), Some(there)) = (here, there) else {
+        return Ok(None);
+    };
+    let read = |row: &Fields| serde_json::from_value::<Run>(Value::Object(row.clone()));
+    let (ours, theirs) = (read(&here)?, read(&there)?);
+    // How far the same run has come.
+    let progress = |run: &Run| match run.last_status.as_deref() {
+        Some("running") => 0,
+        Some("awaiting_approval") => 1,
+        _ => 2,
+    };
+    let pick = |is_ours: bool, columns: &[&str]| {
+        let mut row = if is_ours { &here } else { &there }.clone();
+        row.retain(|name, _| columns.contains(&name.as_str()));
+        row
+    };
+    let is_ours = ours.updated_at > theirs.updated_at;
+    let mut both = if is_ours { &here } else { &there }.clone();
+    let is_ours = (ours.last_run_at, progress(&ours)) > (theirs.last_run_at, progress(&theirs));
+    both.extend(pick(is_ours, &RUN));
+    let is_same_rule = ["cron", "timezone"]
+        .iter()
+        .all(|name| here.get(*name) == there.get(*name));
+    if is_same_rule {
+        // Runs that failed too often turn a schedule off, and so does a person.
+        let is_ours = match (ours.enabled, theirs.enabled) {
+            (true, true) => ours.next_run_at > theirs.next_run_at,
+            (ours, _) => !ours,
+        };
+        both.extend(pick(is_ours, &NEXT_RUN));
+    }
+    both.insert("id".to_owned(), staged.id.to_string().into());
+    Ok(Some(both))
+}
+
 /// Two devices had pages of the same scan read. Each was paid for, so all of them count, whichever
 /// change wins.
 fn both_scans(db: &Db<'_>, staged: &Staged) -> StoreResult<Vec<Fields>> {
@@ -499,11 +574,13 @@ fn arrived(db: &Db<'_>, mut staged: Vec<Staged>) -> StoreResult<Vec<Staged>> {
 fn settle(db: &Db<'_>) -> StoreResult<()> {
     let mut accepted = Vec::new();
     let mut sign_ins = Vec::new();
+    let mut schedules = Vec::new();
     let mut scans = Vec::new();
     for item in staged(db)? {
         let known = known(db, item.kind, item.id)?;
         if known.as_ref().is_some_and(|known| known.dirty) {
             sign_ins.extend(later_sign_in(db, &item)?);
+            schedules.extend(both_changes(db, &item)?);
             scans.extend(both_scans(db, &item)?);
         }
         match known {
@@ -548,6 +625,10 @@ fn settle(db: &Db<'_>) -> StoreResult<()> {
             &sign_in,
             &SIGN_IN,
         )?;
+    }
+    for schedule in schedules {
+        let part = &records::parts(RecordKind::Schedule)[0];
+        db.update(part.table, part.id, &schedule, part.columns)?;
     }
     for scan in scans {
         let id = scan.get("file_id").and_then(Value::as_str);
@@ -618,6 +699,91 @@ fn merge(db: &Db<'_>, kind: RecordKind, columns: &str) -> StoreResult<()> {
 }
 
 impl Store {
+    /// Whether the account's records are all here and nobody takes them away.
+    pub(super) async fn is_settled(&self) -> DomainResult<bool> {
+        self.read("device.sync.settled.failed", |db| {
+            let task: Option<Task> = state(db, TASK)?;
+            Ok(task.is_none() && state(db, COMPLETE)?.unwrap_or(false))
+        })
+        .await
+    }
+
+    /// Changes a record here once the server has accepted it, so that only one device can.
+    /// `change` says which columns become what, unless the record is not as the caller knows it.
+    pub(super) async fn claim(
+        &self,
+        (kind, id): (RecordKind, Uuid),
+        change: impl FnOnce(&Fields) -> StoreResult<Option<Fields>> + Send + 'static,
+    ) -> DomainResult<bool> {
+        let key = "device.sync.claim.failed";
+        let Some(server) = self.server.get() else {
+            return Ok(false);
+        };
+        let _turn = self.turn().await;
+        // Like the triggers, which date every other change.
+        let now = Utc::now();
+        let table = records::main(kind).0;
+        let claim = self.read(key, move |db| {
+            let Some(mut tables) = tables(db, kind, id)? else {
+                return Ok(None);
+            };
+            let row = tables.get_mut(table).and_then(|rows| rows.first_mut());
+            let (Some(row), Some(known)) = (row, known(db, kind, id)?) else {
+                return Ok(None);
+            };
+            let Some(changed) = change(row)? else {
+                return Ok(None);
+            };
+            let before = std::mem::replace(
+                row,
+                row.clone().into_iter().chain(changed.clone()).collect(),
+            );
+            let content = Content {
+                rev: known.rev + 1,
+                changed_at: now,
+                tables: Some(tables),
+            };
+            let record = Outgoing {
+                base: known.version,
+                kind,
+                id,
+                kid: None,
+                content,
+            };
+            Ok(Some((before, changed, record)))
+        });
+        let Some((before, mut changed, record)) = claim.await? else {
+            return Ok(false);
+        };
+        let rev = record.content.rev;
+        let Some((kid, version)) = server.claim(record).await? else {
+            // The next exchange brings what the other device did.
+            self.changed.notify_one();
+            return Ok(false);
+        };
+        self.write(key, move |db| {
+            // What a person changed here in the meantime stays, and still has to go.
+            let row = tables(db, kind, id)?.and_then(|mut tables| tables.remove(table)?.pop());
+            changed.retain(|name, _| {
+                row.as_ref()
+                    .is_some_and(|row| row.get(name) == before.get(name))
+            });
+            let columns: Vec<String> = changed.keys().cloned().collect();
+            let columns: Vec<&str> = columns.iter().map(String::as_str).collect();
+            changed.insert("id".to_owned(), id.to_string().into());
+            if !columns.is_empty() {
+                quietly(db, || db.update(table, "id", &changed, &columns).map(drop))?;
+            }
+            db.execute(
+                "UPDATE records SET rev = rev + 1 WHERE kind = ?1 AND id = ?2",
+                params![kind.number(), id.to_string()],
+            )?;
+            sent(db, &kid, &[(kind, id, rev)], &[Some(version)])
+        })
+        .await?;
+        Ok(true)
+    }
+
     pub async fn standing(&self, kid: &str) -> DomainResult<Standing> {
         let kid = kid.to_owned();
         self.read("device.sync.standing.failed", move |db| {

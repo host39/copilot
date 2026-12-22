@@ -85,6 +85,7 @@ both_ways!(core::ApprovalMode, dto::ApprovalMode, [Ask, Auto]);
 both_ways!(core::ToolMode, dto::ToolMode, [Off, Ask, Auto]);
 both_ways!(core::Transport, dto::Transport, [Http, Stdio, Device]);
 both_ways!(core::OnAsk, dto::OnAsk, [Deny, Pause]);
+both_ways!(core::OnMissed, dto::OnMissed, [Run, Skip]);
 both_ways!(core::Audience, dto::Audience, [Everyone, Selected]);
 both_ways!(core::CredentialMode, dto::CredentialMode, [PerUser, Shared]);
 both_ways!(core::Decision, dto::Decision, [Approve, Deny]);
@@ -93,7 +94,7 @@ out!(core::CreatedBy, dto::CreatedBy, [User, Assistant]);
 out!(
     core::RunStatus,
     dto::RunStatus,
-    [Ok, Error, AwaitingApproval]
+    [Running, Ok, Error, AwaitingApproval, Missed]
 );
 out!(core::KeyState, dto::KeyState, [Missing, Set, Unreadable]);
 out!(
@@ -394,13 +395,22 @@ mod tests {
                 on_ask.as_str()
             );
         }
+        for on_missed in [core::OnMissed::Run, core::OnMissed::Skip] {
+            assert_eq!(on_missed.to_dto().to_core(), on_missed);
+            assert_eq!(
+                serde_json::to_value(on_missed.to_dto()).unwrap(),
+                on_missed.as_str()
+            );
+        }
         for by in [core::CreatedBy::User, core::CreatedBy::Assistant] {
             assert_eq!(serde_json::to_value(by.to_dto()).unwrap(), by.as_str());
         }
         for status in [
+            core::RunStatus::Running,
             core::RunStatus::Ok,
             core::RunStatus::Error,
             core::RunStatus::AwaitingApproval,
+            core::RunStatus::Missed,
         ] {
             assert_eq!(
                 serde_json::to_value(status.to_dto()).unwrap(),

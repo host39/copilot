@@ -381,7 +381,7 @@ impl RunRegistry {
 
     /// Whether draining started ([`RunRegistry::drain`]): new runs are refused.
     pub fn is_closing(&self) -> bool {
-        self.lock().closing.is_some()
+        self.lock().closing.is_some() || self.shutdown.is_cancelled()
     }
 
     /// Whether `chat` is answering.

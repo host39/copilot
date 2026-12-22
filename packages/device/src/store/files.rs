@@ -18,13 +18,6 @@ use crate::store::Store;
 use crate::store::db::{Db, fields, list};
 use crate::store::error::StoreResult;
 
-/// Where the content of a file comes from that is not on this device.
-#[async_trait]
-pub trait FileSource: Send + Sync {
-    /// The opened content; `None` when the server has none.
-    async fn content(&self, id: FileId) -> DomainResult<Option<Bytes>>;
-}
-
 const COPIED_CONTENT: &str = "INSERT INTO file_contents (file_id, sent, bytes) \
      SELECT ?2, false, bytes FROM file_contents WHERE file_id = ?1";
 
@@ -102,10 +95,10 @@ impl Store {
                 )
             })
             .await?;
-        let Some(source) = self.source.get().filter(|_| is_missing == Some(true)) else {
+        let Some(server) = self.server.get().filter(|_| is_missing == Some(true)) else {
             return Ok(());
         };
-        let Some(bytes) = source.content(id).await? else {
+        let Some(bytes) = server.content(id).await? else {
             self.absent().insert(id);
             return Ok(());
         };

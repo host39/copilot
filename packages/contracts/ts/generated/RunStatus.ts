@@ -3,4 +3,4 @@
 /**
  * How the last run ended.
  */
-export type RunStatus = "ok" | "error" | "awaiting_approval";
+export type RunStatus = "running" | "ok" | "error" | "awaiting_approval" | "missed";

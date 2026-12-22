@@ -4,19 +4,21 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, TimeDelta, Utc};
 
 use crate::domains::chat::Chat;
 use crate::domains::project::ProjectRepository;
 use crate::domains::provider::ModelRepository;
 use crate::domains::schedule::builtin::{SchedulePrompt, ToolOrigin};
 use crate::domains::schedule::cron::CronRule;
-use crate::domains::schedule::entities::{CreatedBy, OnAsk, RunOutcome, RunRecord, Schedule};
+use crate::domains::schedule::entities::{
+    CreatedBy, OnAsk, OnMissed, RUN_INTERRUPTED, RunOutcome, RunRecord, RunStatus, Schedule,
+};
 use crate::domains::schedule::ports::{ScheduleQuery, ScheduleRepository};
 use crate::ports::accounts::Accounts;
 use crate::ports::clock::Clock;
 use crate::shared::actor::Actor;
-use crate::shared::constants::MAX_SCHEDULES_PER_USER;
+use crate::shared::constants::{MAX_SCHEDULES_PER_USER, SCHEDULED_RUN_ABANDONED_SECS};
 use crate::shared::errors::{DomainError, DomainResult};
 use crate::shared::ids::{ChatId, ModelId, ProjectId, ScheduleId, UserId};
 use crate::shared::reasoning::ReasoningLevel;
@@ -27,6 +29,8 @@ const PREVIEW_RUNS: usize = 3;
 const UPDATE_TRIES: usize = 3;
 /// Queries `fire_due` runs at most, each without the disabled owners the one before found.
 const DUE_PASSES: usize = 4;
+/// Missed runs that one tick notes.
+const MISSED_BATCH: u32 = 100;
 
 /// Input of [`ScheduleService::create`]. New schedules are enabled.
 #[derive(Clone, Debug, Default)]
@@ -42,6 +46,7 @@ pub struct NewSchedule {
     pub instructions: String,
     pub reasoning: Option<ReasoningLevel>,
     pub on_ask: OnAsk,
+    pub on_missed: OnMissed,
 }
 
 /// Input of [`ScheduleService::update`]; `None` keeps a field. The target (project or
@@ -56,6 +61,7 @@ pub struct ScheduleUpdate {
     pub model_id: Option<ModelId>,
     pub reasoning: Option<Option<ReasoningLevel>>,
     pub on_ask: Option<OnAsk>,
+    pub on_missed: Option<OnMissed>,
     pub enabled: Option<bool>,
 }
 
@@ -196,6 +202,9 @@ impl ScheduleService {
         if let Some(on_ask) = changes.on_ask {
             schedule = schedule.with_on_ask(on_ask);
         }
+        if let Some(on_missed) = changes.on_missed {
+            schedule = schedule.with_on_missed(on_missed);
+        }
         match changes.enabled {
             Some(true) if !schedule.enabled() => {
                 self.check_model(actor, schedule.model_id()).await?;
@@ -237,7 +246,7 @@ impl ScheduleService {
     /// `busy` (who hold a scheduled-run slot already) only after everyone else, so one owner's
     /// schedules never keep another's waiting while a slot is free. Each claim is a
     /// compare-and-set of `next_run_at` from the value read to the rule's next fire after `now`,
-    /// so fires missed while the server was down collapse into one run, and of two schedulers
+    /// so fires missed while Copilot was not running collapse into one run, and of two schedulers
     /// only one claims a fire. Schedules of disabled users are never due. A claim that fails after
     /// others succeeded ends the round with those (logged as `core.schedules.claim.failed`), so a
     /// claimed fire is never dropped.
@@ -253,6 +262,10 @@ impl ScheduleService {
         let due = self.claimable(now, limit, busy).await?;
         let mut firings = Vec::new();
         for (schedule, actor) in due {
+            // `settle_past` notes it.
+            if schedule.misses(now) {
+                continue;
+            }
             let (Some(expected), Some(next)) =
                 (schedule.next_run_at(), schedule.rule().next_after(now))
             else {
@@ -260,7 +273,7 @@ impl ScheduleService {
             };
             let claimed = match self
                 .schedules
-                .advance(schedule.id(), expected, next, now)
+                .advance(schedule.id(), expected, next, now, RunStatus::Running)
                 .await
             {
                 Ok(claimed) => claimed,
@@ -273,7 +286,7 @@ impl ScheduleService {
             };
             if claimed {
                 firings.push(Firing {
-                    schedule: schedule.advanced(next, now),
+                    schedule: schedule.advanced(next, now, RunStatus::Running),
                     actor,
                     at: now,
                     chat_id: ChatId::generate(),
@@ -281,6 +294,38 @@ impl ScheduleService {
             }
         }
         Ok(firings)
+    }
+
+    /// Notes the runs that were missed and shall not run late, and ends those that nobody recorded
+    /// the end of, since whatever ran them is gone. Returns the schedules this changed.
+    pub async fn settle_past(&self, now: DateTime<Utc>) -> DomainResult<Vec<Schedule>> {
+        let mut settled = Vec::new();
+        for (schedule, _) in self.claimable(now, MISSED_BATCH, &[]).await? {
+            let (Some(due), Some(next)) = (schedule.next_run_at(), schedule.rule().next_after(now))
+            else {
+                continue;
+            };
+            let missed = RunStatus::Missed;
+            if schedule.misses(now)
+                && self
+                    .schedules
+                    .advance(schedule.id(), due, next, due, missed)
+                    .await?
+            {
+                settled.push(schedule.advanced(next, due, missed));
+            }
+        }
+        let before = now - TimeDelta::seconds(SCHEDULED_RUN_ABANDONED_SECS.cast_signed());
+        for schedule in self.schedules.abandoned(before).await? {
+            let Some(started_at) = schedule.last_run_at() else {
+                continue;
+            };
+            let outcome = RunOutcome::Ended(RUN_INTERRUPTED.to_owned());
+            let record = RunRecord::follow_up(outcome, started_at);
+            self.schedules.record(schedule.id(), &record).await?;
+            settled.push(schedule.recorded(&record));
+        }
+        Ok(settled)
     }
 
     /// Due schedules with their owners' actors. A disabled owner's schedules never run and
@@ -375,6 +420,7 @@ impl ScheduleService {
             instructions: origin.instructions.clone(),
             reasoning: None,
             on_ask: OnAsk::Deny,
+            on_missed: OnMissed::Run,
         };
         self.add(actor, new, Some(origin.chat_id)).await
     }
@@ -443,7 +489,8 @@ impl ScheduleService {
             .with_instructions(&input.instructions)
             .with_model(input.model_id)
             .with_reasoning(input.reasoning)
-            .with_on_ask(input.on_ask);
+            .with_on_ask(input.on_ask)
+            .with_on_missed(input.on_missed);
         if let Some(chat) = assistant_chat {
             schedule = schedule.by_assistant(chat);
         }
@@ -825,10 +872,56 @@ mod tests {
         );
         let stale = f
             .store
-            .advance(schedule.id(), at(9, 0), next, now)
+            .advance(schedule.id(), at(9, 0), next, now, RunStatus::Running)
             .await
             .unwrap();
         assert!(!stale, "a claim with an old next_run_at loses");
+    }
+
+    #[tokio::test]
+    async fn a_schedule_that_skips_shows_the_missed_run_and_waits_for_the_next() {
+        let f = fixture();
+        let caller = actor();
+        let model = model(&f, &caller).await;
+        let skipping = NewSchedule {
+            on_missed: OnMissed::Skip,
+            ..daily(model)
+        };
+        let skipping = f.service.create(&caller, skipping).await.unwrap();
+        let running = f.service.create(&caller, daily(model)).await.unwrap();
+        assert_eq!(f.service.settle_past(at(10, 0)).await.unwrap(), []);
+
+        let late = at(10, 1);
+        let firings = f.service.fire_due(late, 5, &[]).await.unwrap();
+        let fired: Vec<_> = firings.iter().map(|run| run.schedule.id()).collect();
+        assert_eq!(fired, [running.id()]);
+        let settled = f.service.settle_past(late).await.unwrap();
+        let stored = f.service.get(&caller, skipping.id()).await.unwrap();
+        assert_eq!(settled, std::slice::from_ref(&stored));
+        assert_eq!(stored.last_status(), Some(RunStatus::Missed));
+        assert_eq!(stored.last_run_at(), Some(at(9, 0)), "when it was due");
+        let next = Utc.with_ymd_and_hms(2026, 1, 2, 9, 0, 0).unwrap();
+        assert_eq!(stored.next_run_at(), Some(next));
+        assert_eq!(stored.consecutive_failures(), 0);
+        assert_eq!(f.service.settle_past(late).await.unwrap(), []);
+    }
+
+    #[tokio::test]
+    async fn a_run_that_nobody_ended_shows_as_interrupted() {
+        let f = fixture();
+        let caller = actor();
+        let model = model(&f, &caller).await;
+        let schedule = f.service.create(&caller, daily(model)).await.unwrap();
+        f.service.fire_due(at(9, 0), 1, &[]).await.unwrap();
+        let get = async || f.service.get(&caller, schedule.id()).await.unwrap();
+        assert_eq!(get().await.last_status(), Some(RunStatus::Running));
+        assert_eq!(f.service.settle_past(at(9, 35)).await.unwrap(), []);
+
+        assert_eq!(f.service.settle_past(at(9, 36)).await.unwrap().len(), 1);
+        let ended = get().await;
+        assert_eq!(ended.last_status(), Some(RunStatus::Error));
+        assert_eq!(ended.last_error(), Some(RUN_INTERRUPTED));
+        assert_eq!(ended.consecutive_failures(), 0);
     }
 
     #[tokio::test]
@@ -1374,7 +1467,8 @@ mod tests {
             id: ScheduleId,
             expected: DateTime<Utc>,
             next: DateTime<Utc>,
-            now: DateTime<Utc>,
+            at: DateTime<Utc>,
+            status: RunStatus,
         ) -> DomainResult<bool> {
             let allowed = self
                 .claims
@@ -1390,7 +1484,11 @@ mod tests {
                     "connection lost",
                 ));
             }
-            self.store.advance(id, expected, next, now).await
+            self.store.advance(id, expected, next, at, status).await
+        }
+
+        async fn abandoned(&self, before: DateTime<Utc>) -> DomainResult<Vec<Schedule>> {
+            self.store.abandoned(before).await
         }
 
         async fn record(&self, id: ScheduleId, outcome: &RunRecord) -> DomainResult<()> {

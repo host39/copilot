@@ -9,16 +9,6 @@ use copilot_core::{
 
 use super::*;
 
-async fn turn_on(store: &Store) {
-    let update = SettingsUpdate {
-        documents: Some(true),
-        ..SettingsUpdate::default()
-    };
-    let settings = SettingsService::new(Arc::new(store.clone()), Arc::clone(&store.clock));
-    let actor = copilot_core::Actor::new(store.user, false);
-    settings.update(&actor, update).await.unwrap();
-}
-
 async fn add(store: &Store, chat: ChatId, name: &str, media: MediaType, bytes: &str) -> StoredFile {
     let measured = Measured {
         media_type: media,
@@ -32,6 +22,16 @@ async fn add(store: &Store, chat: ChatId, name: &str, media: MediaType, bytes: &
     let bytes = Bytes::from(bytes.to_owned());
     assert!(store.create(&file, bytes, 100_000).await.unwrap());
     file
+}
+
+async fn turn_on(store: &Store) {
+    let update = SettingsUpdate {
+        documents: Some(true),
+        ..SettingsUpdate::default()
+    };
+    let settings = SettingsService::new(Arc::new(store.clone()), Arc::clone(&store.clock));
+    let actor = copilot_core::Actor::new(store.user, false);
+    settings.update(&actor, update).await.unwrap();
 }
 
 async fn reading(store: &Store, file: &StoredFile) -> Option<Reading> {
@@ -105,8 +105,12 @@ async fn a_document_is_read_once_and_its_record_changes_only_with_its_size() {
 struct Nowhere;
 
 #[async_trait::async_trait]
-impl FileSource for Nowhere {
+impl Server for Nowhere {
     async fn content(&self, _id: FileId) -> DomainResult<Option<Bytes>> {
+        Ok(None)
+    }
+
+    async fn claim(&self, _record: Outgoing) -> DomainResult<Option<(String, i64)>> {
         Ok(None)
     }
 }
@@ -121,7 +125,7 @@ async fn a_file_that_nobody_has_does_not_hold_up_the_others() {
         .write("test", |db| db.execute("DELETE FROM file_contents", []))
         .await
         .unwrap();
-    store.set_source(Arc::new(Nowhere));
+    store.set_server(Arc::new(Nowhere));
     let here = add(&store, chat.id(), "b.pdf", MediaType::Pdf, "two").await;
 
     let reader = Arc::new(ScriptedReader::default());

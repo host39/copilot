@@ -45,6 +45,7 @@ pub fn response(schedule: &Schedule) -> ScheduleResponse {
         instructions: schedule.instructions().to_owned(),
         reasoning: schedule.reasoning().map(ToDto::to_dto),
         on_ask: schedule.on_ask().to_dto(),
+        on_missed: schedule.on_missed().to_dto(),
         created_by: schedule.created_by().to_dto(),
         enabled: schedule.enabled(),
         next_run_at: schedule.next_run_at(),
@@ -117,6 +118,7 @@ pub async fn create(
         instructions: body.instructions.unwrap_or_default(),
         reasoning: body.reasoning.map(ToCore::to_core),
         on_ask: body.on_ask.unwrap_or_default().to_core(),
+        on_missed: body.on_missed.unwrap_or_default().to_core(),
     };
     let schedule = state.schedules.create(&caller, input).await?;
     let data = response(&schedule);
@@ -176,6 +178,7 @@ pub async fn update(
         model_id: body.model_id.map(ModelId::new),
         reasoning: body.reasoning.map(|level| level.map(ToCore::to_core)),
         on_ask: body.on_ask.map(ToCore::to_core),
+        on_missed: body.on_missed.map(ToCore::to_core),
         enabled: body.enabled,
     };
     let schedule = state

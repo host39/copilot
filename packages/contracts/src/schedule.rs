@@ -20,6 +20,18 @@ pub enum OnAsk {
     Pause,
 }
 
+/// What happens to a run that is more than an hour late, because Copilot was not running.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "snake_case")]
+pub enum OnMissed {
+    /// It runs as soon as it can, once however many were missed.
+    #[default]
+    Run,
+    /// The schedule shows it as missed and waits for the next one.
+    Skip,
+}
+
 /// Who made the schedule. The assistant creates schedules through the built-in schedule tools.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
@@ -34,9 +46,12 @@ pub enum CreatedBy {
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "snake_case")]
 pub enum RunStatus {
+    Running,
     Ok,
     Error,
     AwaitingApproval,
+    /// It never started; `lastRunAt` is when it was due.
+    Missed,
 }
 
 /// A schedule.
@@ -64,6 +79,7 @@ pub struct ScheduleResponse {
     /// `null`: the project's level, then the model's default.
     pub reasoning: Option<ReasoningLevel>,
     pub on_ask: OnAsk,
+    pub on_missed: OnMissed,
     pub created_by: CreatedBy,
     pub enabled: bool,
     /// `null` while turned off.
@@ -114,6 +130,8 @@ pub struct CreateScheduleRequest {
     /// Default `deny`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on_ask: Option<OnAsk>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on_missed: Option<OnMissed>,
 }
 
 /// `PATCH /schedules/{id}`: only the given fields change. A new rule moves the next run;
@@ -142,6 +160,8 @@ pub struct UpdateScheduleRequest {
     pub reasoning: Option<Option<ReasoningLevel>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on_ask: Option<OnAsk>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on_missed: Option<OnMissed>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub enabled: Option<bool>,
 }

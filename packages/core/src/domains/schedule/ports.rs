@@ -3,7 +3,7 @@
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 
-use crate::domains::schedule::entities::{CreatedBy, RunRecord, Schedule};
+use crate::domains::schedule::entities::{CreatedBy, RunRecord, RunStatus, Schedule};
 use crate::shared::errors::DomainResult;
 use crate::shared::ids::{ChatId, ProjectId, ScheduleId, UserId};
 
@@ -14,7 +14,7 @@ pub trait ScheduleRepository: Send + Sync {
     async fn get(&self, user: UserId, id: ScheduleId) -> DomainResult<Option<Schedule>>;
     async fn insert(&self, schedule: &Schedule) -> DomainResult<()>;
     /// Writes the user's settings only: name, prompt, instructions, model, reasoning, `on_ask`,
-    /// and `updated_at`. Never the rule or the columns the scheduler writes (`enabled`,
+    /// `on_missed`, and `updated_at`. Never the rule or the columns the scheduler writes (`enabled`,
     /// `next_run_at`, `consecutive_failures`, `disabled_reason`, and the run columns), so an
     /// edit racing a claim or a run record cannot undo it.
     async fn update(&self, schedule: &Schedule) -> DomainResult<()>;
@@ -43,15 +43,18 @@ pub trait ScheduleRepository: Send + Sync {
         busy: &[UserId],
         skip: &[UserId],
     ) -> DomainResult<Vec<Schedule>>;
-    /// System compare-and-set claim: `next_run_at = next, last_run_at = now` only while the
+    /// System compare-and-set claim: writes what `Schedule::advanced` gives, only while the
     /// schedule is enabled and `next_run_at = expected`. `true` when this caller claimed it.
     async fn advance(
         &self,
         id: ScheduleId,
         expected: DateTime<Utc>,
         next: DateTime<Utc>,
-        now: DateTime<Utc>,
+        at: DateTime<Utc>,
+        status: RunStatus,
     ) -> DomainResult<bool>;
+    /// System: schedules whose last run started before `before` and still shows as running.
+    async fn abandoned(&self, before: DateTime<Utc>) -> DomainResult<Vec<Schedule>>;
     /// System: stores how a run ended (see `RunRecord`): under a row lock, when
     /// `Schedule::takes` accepts it, writes what `Schedule::recorded` gives. A gone schedule
     /// records nothing.

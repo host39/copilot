@@ -61,6 +61,7 @@ The server keeps the id, kind, version, size and time of a record, and the id of
 - Agents and experts are chats, so they run in the app like any other.
 - A schedule runs while an app is open. Taking a run is a change of the schedule's record, and the server accepts only one change of a version. So one device runs it, and the server does not learn what it was.
 - A run that was missed because no app was open runs once at the next start, or is only marked as missed, as the person chooses for the schedule.
+- The Linux app can stay open without a window. The Android app does not work in the background ([why](../encryption.md#schedules)).
 
 ### Sync
 

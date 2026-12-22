@@ -3,16 +3,19 @@
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use copilot_core::{
-    DomainResult, RunRecord, Schedule, ScheduleId, ScheduleQuery, ScheduleRepository, UserId,
+    DomainResult, RecordKind, RunRecord, RunStatus, Schedule, ScheduleId, ScheduleQuery,
+    ScheduleRepository, UserId,
 };
 use copilot_records::rows::ScheduleRow;
 use rusqlite::params;
+use serde::Deserialize;
+use serde_json::Value;
 
 use crate::store::Store;
-use crate::store::db::{fields, time};
+use crate::store::db::{Fields, fields, time};
 
 /// What a person changes of a schedule.
-const SETTINGS: [&str; 7] = [
+const SETTINGS: [&str; 8] = [
     "updated_at",
     "model_id",
     "name",
@@ -20,6 +23,7 @@ const SETTINGS: [&str; 7] = [
     "instructions",
     "reasoning",
     "on_ask",
+    "on_missed",
 ];
 
 const ONE: &str = "SELECT * FROM schedules WHERE id = ?1";
@@ -120,7 +124,7 @@ impl ScheduleRepository for Store {
         _busy: &[UserId],
         skip: &[UserId],
     ) -> DomainResult<Vec<Schedule>> {
-        if skip.contains(&self.user) {
+        if skip.contains(&self.user) || !self.is_settled().await? {
             return Ok(Vec::new());
         }
         let rows: Vec<ScheduleRow> = self
@@ -140,17 +144,38 @@ impl ScheduleRepository for Store {
         id: ScheduleId,
         expected: DateTime<Utc>,
         next: DateTime<Utc>,
-        now: DateTime<Utc>,
+        at: DateTime<Utc>,
+        status: RunStatus,
     ) -> DomainResult<bool> {
-        self.write("device.schedules.advance.failed", move |db| {
-            let claimed = db.execute(
-                "UPDATE schedules SET next_run_at = ?3, last_run_at = ?4 \
-                 WHERE id = ?1 AND enabled AND next_run_at = ?2",
-                [id.to_string(), time(expected), time(next), time(now)],
-            )?;
-            Ok(claimed > 0)
+        // Other devices have the schedule too. The server takes one change of what they all know.
+        self.claim((RecordKind::Schedule, id.uuid()), move |row| {
+            #[derive(Deserialize)]
+            struct Due {
+                enabled: bool,
+                next_run_at: Option<DateTime<Utc>>,
+            }
+            let due: Due = serde_json::from_value(Value::Object(row.clone()))?;
+            let is_due = due.enabled && due.next_run_at == Some(expected);
+            Ok(is_due.then(|| {
+                Fields::from_iter([
+                    ("next_run_at".to_owned(), time(next).into()),
+                    ("last_run_at".to_owned(), time(at).into()),
+                    ("last_status".to_owned(), status.as_str().into()),
+                    ("last_error".to_owned(), Value::Null),
+                ])
+            }))
         })
         .await
+    }
+
+    async fn abandoned(&self, before: DateTime<Utc>) -> DomainResult<Vec<Schedule>> {
+        if !self.is_settled().await? || self.running(before).await?.is_empty() {
+            return Ok(Vec::new());
+        }
+        // The device that ran it may have told the server.
+        self.exchange().await;
+        let rows = self.running(before).await?;
+        rows.into_iter().map(Schedule::try_from).collect()
     }
 
     async fn record(&self, id: ScheduleId, outcome: &RunRecord) -> DomainResult<()> {
@@ -174,6 +199,18 @@ impl ScheduleRepository for Store {
                 db.update("schedules", "id", &fields(recorded)?, &columns)?;
             }
             Ok(())
+        })
+        .await
+    }
+}
+
+impl Store {
+    async fn running(&self, before: DateTime<Utc>) -> DomainResult<Vec<ScheduleRow>> {
+        self.read("device.schedules.running.failed", move |db| {
+            db.all(
+                "SELECT * FROM schedules WHERE last_status = 'running' AND last_run_at < ?1",
+                [time(before)],
+            )
         })
         .await
     }

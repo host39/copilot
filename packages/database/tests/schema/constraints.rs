@@ -488,11 +488,15 @@ async fn checks_reject_values_core_cannot_read(pool: DbPool) {
             g.schedule
         ),
         format!(
+            "UPDATE schedules SET on_missed = 'later' WHERE id = '{}'",
+            g.schedule
+        ),
+        format!(
             "UPDATE schedules SET created_by = 'system' WHERE id = '{}'",
             g.schedule
         ),
         format!(
-            "UPDATE schedules SET last_status = 'running' WHERE id = '{}'",
+            "UPDATE schedules SET last_status = 'cancelled' WHERE id = '{}'",
             g.schedule
         ),
         format!(
@@ -646,6 +650,7 @@ async fn columns_default_as_specified(pool: DbPool) {
         ("schedules", "consecutive_failures", g.schedule, "0"),
         ("schedules", "instructions", g.schedule, ""),
         ("schedules", "on_ask", g.schedule, "deny"),
+        ("schedules", "on_missed", g.schedule, "run"),
         ("chats", "pinned", g.chat, "false"),
         ("chats", "voice_replies", g.chat, "false"),
         ("chats", "instructions", g.chat, ""),

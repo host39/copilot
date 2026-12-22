@@ -20,7 +20,7 @@ use crate::repositories::store::{PgStore, failed};
 const COLUMNS: &str = "s.created_at, s.updated_at, s.next_run_at, s.last_run_at, \
      s.consecutive_failures, s.id, s.user_id, s.project_id, s.model_id, s.source_chat_id, \
      s.enabled, s.name, s.cron, s.timezone, s.prompt, s.instructions, s.reasoning, s.on_ask, \
-     s.created_by, s.last_status, s.last_error, s.disabled_reason";
+     s.on_missed, s.created_by, s.last_status, s.last_error, s.disabled_reason";
 
 /// An `integer` count column.
 fn count(value: u32) -> i32 {
@@ -63,10 +63,10 @@ impl ScheduleRepository for PgStore {
         sqlx::query(
             "INSERT INTO schedules (created_at, updated_at, next_run_at, last_run_at, \
              consecutive_failures, id, user_id, project_id, model_id, source_chat_id, enabled, \
-             name, cron, timezone, prompt, instructions, reasoning, on_ask, created_by, \
-             last_status, last_error, disabled_reason) \
+             name, cron, timezone, prompt, instructions, reasoning, on_ask, on_missed, \
+             created_by, last_status, last_error, disabled_reason) \
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, \
-             $18, $19, $20, $21, $22)",
+             $18, $19, $20, $21, $22, $23)",
         )
         .bind(schedule.created_at())
         .bind(schedule.updated_at())
@@ -86,6 +86,7 @@ impl ScheduleRepository for PgStore {
         .bind(schedule.instructions())
         .bind(schedule.reasoning().map(ReasoningLevel::as_str))
         .bind(schedule.on_ask().as_str())
+        .bind(schedule.on_missed().as_str())
         .bind(schedule.created_by().as_str())
         .bind(schedule.last_status().map(|status| status.as_str()))
         .bind(schedule.last_error())
@@ -99,7 +100,8 @@ impl ScheduleRepository for PgStore {
     async fn update(&self, schedule: &Schedule) -> DomainResult<()> {
         sqlx::query(
             "UPDATE schedules SET updated_at = $3, model_id = $4, name = $5, prompt = $6, \
-             instructions = $7, reasoning = $8, on_ask = $9 WHERE id = $1 AND user_id = $2",
+             instructions = $7, reasoning = $8, on_ask = $9, on_missed = $10 \
+             WHERE id = $1 AND user_id = $2",
         )
         .bind(schedule.id().uuid())
         .bind(schedule.user_id().uuid())
@@ -110,6 +112,7 @@ impl ScheduleRepository for PgStore {
         .bind(schedule.instructions())
         .bind(schedule.reasoning().map(ReasoningLevel::as_str))
         .bind(schedule.on_ask().as_str())
+        .bind(schedule.on_missed().as_str())
         .execute(self.pool())
         .await
         .map_err(failed("database.schedules.update.failed"))?;
@@ -121,9 +124,9 @@ impl ScheduleRepository for PgStore {
             "UPDATE schedules SET updated_at = $3, model_id = $4, name = $5, prompt = $6, \
              instructions = $7, reasoning = $8, on_ask = $9, cron = $10, timezone = $11, \
              enabled = $12, next_run_at = $13, consecutive_failures = $14, \
-             disabled_reason = $15 \
-             WHERE id = $1 AND user_id = $2 AND enabled = $16 \
-             AND next_run_at IS NOT DISTINCT FROM $17 AND consecutive_failures = $18",
+             disabled_reason = $15, on_missed = $16 \
+             WHERE id = $1 AND user_id = $2 AND enabled = $17 \
+             AND next_run_at IS NOT DISTINCT FROM $18 AND consecutive_failures = $19",
         )
         .bind(schedule.id().uuid())
         .bind(schedule.user_id().uuid())
@@ -140,6 +143,7 @@ impl ScheduleRepository for PgStore {
         .bind(schedule.next_run_at())
         .bind(count(schedule.consecutive_failures()))
         .bind(schedule.disabled_reason())
+        .bind(schedule.on_missed().as_str())
         .bind(read.enabled())
         .bind(read.next_run_at())
         .bind(count(read.consecutive_failures()))
@@ -211,22 +215,38 @@ impl ScheduleRepository for PgStore {
         id: ScheduleId,
         expected: DateTime<Utc>,
         next: DateTime<Utc>,
-        now: DateTime<Utc>,
+        at: DateTime<Utc>,
+        status: RunStatus,
     ) -> DomainResult<bool> {
         let claimed = sqlx::query(concat!(
-            "UPDATE schedules s SET next_run_at = $3, last_run_at = $4 \
-             WHERE id = $1 AND enabled AND next_run_at = $2 AND ",
+            "UPDATE schedules s SET next_run_at = $3, last_run_at = $4, last_status = $5, \
+             last_error = NULL WHERE id = $1 AND enabled AND next_run_at = $2 AND ",
             changeable!("s")
         ))
         .bind(id.uuid())
         .bind(expected)
         .bind(next)
-        .bind(now)
+        .bind(at)
+        .bind(status.as_str())
         .execute(self.pool())
         .await
         .map_err(failed("database.schedules.advance.failed"))?
         .rows_affected();
         Ok(claimed > 0)
+    }
+
+    async fn abandoned(&self, before: DateTime<Utc>) -> DomainResult<Vec<Schedule>> {
+        let changeable = changeable!("s");
+        let sql = format!(
+            "SELECT {COLUMNS} FROM schedules s \
+             WHERE s.last_status = 'running' AND s.last_run_at < $1 AND {changeable}"
+        );
+        let rows: Vec<ScheduleRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+            .bind(before)
+            .fetch_all(self.pool())
+            .await
+            .map_err(failed("database.schedules.abandoned.failed"))?;
+        rows.into_iter().map(Schedule::try_from).collect()
     }
 
     async fn record(&self, id: ScheduleId, outcome: &RunRecord) -> DomainResult<()> {

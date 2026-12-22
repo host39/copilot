@@ -34,12 +34,11 @@ use std::time::Duration;
 
 use copilot_core::{ChatRepositories, Clock, DomainError, DomainResult, FileId, UserId};
 use rusqlite::{Connection, OpenFlags, TransactionBehavior};
-use tokio::sync::{Mutex, Notify, Semaphore, oneshot};
+use tokio::sync::{Mutex, MutexGuard, Notify, Semaphore, oneshot};
 
 use crate::store::db::Db;
 pub use crate::store::error::{StoreError, StoreResult};
-pub use crate::store::files::FileSource;
-pub use crate::store::sync::{Content, Incoming, Outgoing, Standing, Tables, Task};
+pub use crate::store::sync::{Content, Incoming, Outgoing, Server, Standing, Tables, Task};
 
 const SCHEMA: &str = include_str!("schema.sql");
 /// Goes up with every change of the schema. A database of another version is made again from the
@@ -75,8 +74,10 @@ pub struct Store {
     /// Files that the server has no content of, since the app started. They are not asked for again
     /// and again.
     absent: Arc<std::sync::Mutex<HashSet<FileId>>>,
-    /// Where the content of files comes from that is not here yet.
-    source: Arc<OnceLock<Arc<dyn FileSource>>>,
+    /// What a device cannot do alone.
+    server: Arc<OnceLock<Arc<dyn Server>>>,
+    /// Held while records go to the server and come from it.
+    turn: Arc<Mutex<()>>,
 }
 
 /// Tells whoever waits, by going, that an exchange with the server is over.
@@ -127,7 +128,8 @@ impl Store {
             changed: Arc::default(),
             waiting: Arc::default(),
             absent: Arc::default(),
-            source: Arc::default(),
+            server: Arc::default(),
+            turn: Arc::default(),
         })
     }
 
@@ -140,9 +142,14 @@ impl Store {
         })
     }
 
-    /// Only the first source counts.
-    pub fn set_source(&self, source: Arc<dyn FileSource>) {
-        let _ = self.source.set(source);
+    /// Only the first one counts.
+    pub fn set_server(&self, server: Arc<dyn Server>) {
+        let _ = self.server.set(server);
+    }
+
+    /// Keeps the records between this device and the server to the caller.
+    pub async fn turn(&self) -> MutexGuard<'_, ()> {
+        self.turn.lock().await
     }
 
     pub fn chat_repositories(&self) -> ChatRepositories {

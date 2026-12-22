@@ -89,4 +89,16 @@ Each device reads the account's documents itself, once Read Documents is on in S
 
 With 10,000 messages and 1,000 pages (2,000 pieces, 1,536 numbers each) in the encrypted database, the first search in files took 12 ms, in chats 33 ms and by meaning 45 ms, and later ones under 20 ms. This was measured on a server's processor with a release build. It was not measured on a phone.
 
+### Schedules
+
+The server cannot run a schedule it cannot read, so an open app does, with the same agents, experts and tools as in a chat. When several devices are open, one takes the run: it saves the schedule with its next time, and the server accepts only one change of a version. All that the server learns is that a record changed.
+
+- A device takes a run only while it reaches the server and has every change. Without a connection no schedule runs, because another device may have taken the run.
+- A run that is more than an hour late counts as missed. The schedule says what happens then: it runs once as soon as an app is open (the default), however many runs were missed, or it is skipped. The Scheduled list shows a missed run with its time.
+- When an app is closed during a run, the chat keeps what was written and can be continued. The schedule shows the run as failed, at the latest after 35 minutes on another device.
+- **Linux:** Keep Running When the Window Is Closed, in Scheduled, hides the window instead of ending the app. Opening Copilot again brings it back. Quit Copilot, on the same page or in the menu of the app's icon, ends it. The app does not start with the computer, which the desktop's own settings for startup programs can do.
+- **Android:** schedules run only while Copilot is on the screen, or for a moment after. Since Android 14 the system [freezes an app](https://source.android.com/docs/core/perf/cached-apps-freezer) ten seconds after it is out of use and closes its connections. The ways around that are a permanent notification, which Android [ends after six hours a day](https://developer.android.com/develop/background-work/services/fgs/timeout) for work that moves data, or short jobs at times that Android chooses. Neither keeps a schedule on time, so Copilot does not use them. For schedules that have to run on time, keep the Linux app open on a computer that stays on.
+
+### Shared Sign-Ins
+
 All devices share the tokens of a sign-in, and many refresh tokens work once. A device therefore asks the server for changes before it renews a token, and uses what another device renewed. Two devices that renew at the same moment can still end the sign-in. When two devices changed the same tool server, the tokens that last longer stay, whichever change wins.

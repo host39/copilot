@@ -121,6 +121,7 @@ describe("capability", () => {
       "allow-api",
       "allow-cancel",
       "allow-save-file",
+      "background:default",
       "core:app:allow-exit",
       "core:app:default",
       "core:event:allow-listen",
@@ -241,6 +242,9 @@ describe("deep links", () => {
       expect(lines).toContain(line);
     }
     expect(entry).not.toMatch(/%[UfF]/);
+    // Ends the app that stays without a window (`src/background.rs`).
+    expect(lines).toContain("Actions=Quit");
+    expect(entry).toContain("[Desktop Action Quit]\nExec={{exec}} --quit\nName=Quit\n");
   });
 
   test("one app runs: a second start hands its link over and exits", () => {

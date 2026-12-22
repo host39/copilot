@@ -145,6 +145,10 @@ pub const MAX_SCHEDULED_RUNS: usize = 2;
 /// failed, so its slot frees for other schedules.
 pub const SCHEDULED_RUN_MAX_SECS: u64 = 30 * 60;
 pub const SCHEDULER_TICK_SECS: u64 = 30;
+/// A run that nobody recorded the end of counts as interrupted after this long.
+pub const SCHEDULED_RUN_ABANDONED_SECS: u64 = SCHEDULED_RUN_MAX_SECS + 5 * 60;
+/// How late a run may start before it counts as missed (`OnMissed`).
+pub const SCHEDULE_MISSED_SECS: u64 = 60 * 60;
 /// Shortest gap between two fires of a schedule.
 pub const SCHEDULE_MIN_INTERVAL_MINUTES: u32 = 15;
 /// Enabled schedules per user.

@@ -31,6 +31,7 @@ pub struct ScheduleRow {
     pub instructions: String,
     pub reasoning: Option<String>,
     pub on_ask: String,
+    pub on_missed: String,
     pub created_by: String,
     pub last_status: Option<String>,
     pub last_error: Option<String>,
@@ -56,6 +57,7 @@ impl TryFrom<ScheduleRow> for Schedule {
                 .map(|level| text(&level, "database.schedules.reasoning.invalid"))
                 .transpose()?,
             on_ask: text(&row.on_ask, "database.schedules.on-ask.invalid")?,
+            on_missed: text(&row.on_missed, "database.schedules.on-missed.invalid")?,
             created_by: text(&row.created_by, "database.schedules.created-by.invalid")?,
             enabled: row.enabled,
             next_run_at: row.next_run_at,
@@ -96,6 +98,7 @@ impl From<&Schedule> for ScheduleRow {
             instructions: schedule.instructions().to_owned(),
             reasoning: schedule.reasoning().map(|level| level.as_str().to_owned()),
             on_ask: schedule.on_ask().as_str().to_owned(),
+            on_missed: schedule.on_missed().as_str().to_owned(),
             created_by: schedule.created_by().as_str().to_owned(),
             last_status: schedule.last_status().map(|item| item.as_str().to_owned()),
             last_error: owned(schedule.last_error()),

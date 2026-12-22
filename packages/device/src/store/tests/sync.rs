@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use copilot_core::{RunOutcome, RunRecord, ScheduleId};
 use rusqlite::params;
 
 use super::*;
@@ -242,6 +243,102 @@ async fn the_newer_tokens_stay_whichever_change_of_a_tool_server_wins() {
         let version = server.version;
         sync(&first, &mut server).await;
         assert_eq!(server.version, version, "nothing is sent back");
+    }
+}
+
+/// The server as a device asks it on its own.
+struct Direct(Arc<Mutex<Server>>);
+
+#[async_trait::async_trait]
+impl crate::store::Server for Direct {
+    async fn content(&self, _id: FileId) -> DomainResult<Option<Bytes>> {
+        Ok(None)
+    }
+
+    async fn claim(&self, record: Outgoing) -> DomainResult<Option<(String, i64)>> {
+        let versions = self.0.lock().await.write(KID, &[record]);
+        Ok(versions[0].map(|version| (KID.to_owned(), version)))
+    }
+}
+
+async fn stored(store: &Store, user: UserId, id: ScheduleId) -> Schedule {
+    let schedule = ScheduleRepository::get(store, user, id).await;
+    schedule.unwrap().unwrap()
+}
+
+#[tokio::test]
+async fn one_device_takes_a_run_and_a_change_of_another_does_not_bring_it_back() {
+    let (_folders, first, second, server, user) = pair();
+    let server = Arc::new(Mutex::new(server));
+    let schedule = schedule(user);
+    let id = schedule.id();
+    ScheduleRepository::insert(&first, &schedule).await.unwrap();
+    for store in [&first, &second] {
+        store.set_server(Arc::new(Direct(server.clone())));
+        sync(store, &mut *server.lock().await).await;
+    }
+
+    let running = RunStatus::Running;
+    let (one, other) = tokio::join!(
+        first.advance(id, at(10), at(99), at(11), running),
+        second.advance(id, at(10), at(99), at(12), running),
+    );
+    let claims = [one.unwrap(), other.unwrap()];
+    assert!(claims[0] != claims[1], "{claims:?}");
+    let (winner, loser) = match claims[0] {
+        true => (&first, &second),
+        false => (&second, &first),
+    };
+
+    // The other device changes what it still has.
+    let renamed = schedule.clone().with_name("Later").unwrap().touched(at(20));
+    later().await;
+    ScheduleRepository::update(loser, &renamed).await.unwrap();
+    sync(loser, &mut *server.lock().await).await;
+    let read = stored(loser, user, id).await;
+    assert_eq!((read.name(), read.next_run_at()), ("Later", Some(at(99))));
+    assert_eq!(read.last_status(), Some(running));
+
+    // Both know an end now: the one of the device that ran it, and that it was given up.
+    let started_at = read.last_run_at().unwrap();
+    let ok = RunRecord::new(RunOutcome::Ok, started_at);
+    ScheduleRepository::record(winner, id, &ok).await.unwrap();
+    let lost = RunRecord::follow_up(RunOutcome::Ended("Lost.".to_owned()), started_at);
+    later().await;
+    ScheduleRepository::record(loser, id, &lost).await.unwrap();
+    for store in [winner, loser, winner] {
+        sync(store, &mut *server.lock().await).await;
+    }
+    for store in [winner, loser] {
+        let read = stored(store, user, id).await;
+        assert_eq!(read.last_status(), Some(RunStatus::Ok));
+        assert_eq!((read.name(), read.next_run_at()), ("Later", Some(at(99))));
+    }
+}
+
+#[tokio::test]
+async fn a_schedule_that_was_turned_off_stays_off_after_a_run_elsewhere() {
+    let (_folders, first, second, server, user) = pair();
+    let server = Arc::new(Mutex::new(server));
+    let schedule = schedule(user);
+    let id = schedule.id();
+    ScheduleRepository::insert(&first, &schedule).await.unwrap();
+    for store in [&first, &second] {
+        store.set_server(Arc::new(Direct(server.clone())));
+        sync(store, &mut *server.lock().await).await;
+    }
+    let off = schedule.clone().disabled(None);
+    assert!(second.reschedule(&off, &schedule).await.unwrap());
+    let running = RunStatus::Running;
+    let taken = first.advance(id, at(10), at(99), at(11), running).await;
+    assert!(taken.unwrap());
+    for store in [&second, &first] {
+        sync(store, &mut *server.lock().await).await;
+    }
+    for store in [&first, &second] {
+        let read = stored(store, user, id).await;
+        assert_eq!((read.enabled(), read.next_run_at()), (false, None));
+        assert_eq!(read.last_run_at(), Some(at(11)));
     }
 }
 

@@ -23,8 +23,9 @@ CREATE TABLE schedules (
   instructions         text        NOT NULL DEFAULT '',
   reasoning            text        CHECK (reasoning IN ('off', 'low', 'medium', 'high')),
   on_ask               text        NOT NULL DEFAULT 'deny' CHECK (on_ask IN ('deny', 'pause')),
+  on_missed            text        NOT NULL DEFAULT 'run' CHECK (on_missed IN ('run', 'skip')),
   created_by           text        NOT NULL CHECK (created_by IN ('user', 'assistant')),
-  last_status          text        CHECK (last_status IN ('ok', 'error', 'awaiting_approval')),
+  last_status          text        CHECK (last_status IN ('running', 'ok', 'error', 'awaiting_approval', 'missed')),
   last_error           text,
   disabled_reason      text,
   UNIQUE (id, user_id),
@@ -34,6 +35,8 @@ CREATE TABLE schedules (
 
 -- The scheduler's tick: enabled schedules by due time.
 CREATE INDEX schedules_next_run_at_idx ON schedules (next_run_at) WHERE enabled;
+-- The tick's look for runs that nobody ended.
+CREATE INDEX schedules_running_idx ON schedules (last_run_at) WHERE last_status = 'running';
 CREATE INDEX schedules_user_id_idx ON schedules (user_id);
 CREATE INDEX schedules_project_id_idx ON schedules (project_id);
 CREATE INDEX schedules_model_id_idx ON schedules (model_id);

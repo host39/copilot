@@ -10,12 +10,13 @@ The Linux app: the shared shell ([`packages/native`](../../packages/native/READM
 | `Cargo.toml` | The `copilot-dap` crate (its binary is `copilot-dap`), with its own `Cargo.lock`; outside the root Cargo workspace |
 | `tauri.conf.json` | Name (`Copilot`), identifier (`com.host39.copilot`), version (from `package.json`), the web build it bundles, the window, the Content-Security-Policy, the desktop entry, and the `copilot` scheme |
 | `capabilities/default.json` | Everything the page may ask of the shell (the shell's README, "Security") |
-| `build.rs` | The app manifest: the shell's commands get permissions like those of a plugin (`allow-api`, `allow-cancel`, `allow-save-file`), and so do the commands of `src/programs` (`programs:default`) |
+| `build.rs` | The app manifest: the shell's commands get permissions like those of a plugin (`allow-api`, `allow-cancel`, `allow-save-file`), and so do the commands of `src/programs` and `src/background.rs` (`programs:default`, `background:default`) |
 | `src/main.rs` | Registers the single-instance plugin first, then the shell, then turns on the microphone and registers an AppImage for links, and starts the app |
 | `src/links.rs` | `copilot://` links: the window comes forward when a link reaches the running app, and an AppImage registers itself for the scheme, with unit tests |
 | `src/programs/` | The tool servers of this computer: the saved programs (`store.rs`), the running ones (`process.rs`), and the commands and the dialog the page uses them through (`mod.rs`), with unit tests |
+| `src/background.rs` | Keeps the app running when its window is closed, if the user wants that, and ends it with `--quit`, with unit tests |
 | `src/microphone.rs` | WebKitGTK's media stream setting, so the page has `navigator.mediaDevices` |
-| `linux/copilot.desktop` | The desktop entry template of the `.deb`, the `.rpm`, and the AppImage: Tauri's own, with `%u` after `Exec`, so a link reaches the app |
+| `linux/copilot.desktop` | The desktop entry template of the `.deb`, the `.rpm`, and the AppImage: Tauri's own, with `%u` after `Exec`, so a link reaches the app, and Quit in the icon's menu |
 | `test/config.test.ts` | The app's configuration and the shell's: identifier, CSP, capability scopes, plugin list, the microphone wiring, and the desktop links (scheme, desktop entry, single instance) |
 | `test/workflow.test.ts` | The CI workflow's triggers, its Linux job, and the release |
 
@@ -43,6 +44,10 @@ A user can add a program on this computer that speaks MCP over stdio ([how](../.
 - **Allowed by the user**: `save` shows the whole command and its variables in a dialog of the app before it writes anything. Characters that do not show or that turn the text around appear as escapes, only a secret's value (by its variable's name) is left out, and a program too long to show whole is refused. The page gets variable names back, never values.
 - **Started without a shell**, in the home folder, with the user's environment and the program's variables. An AppImage's own variables are left out, so the program loads the system's libraries. At most 16 run at once, with those that are ending.
 - **Ended with its session**: its stdin closes, then `SIGTERM`, then `SIGKILL`, 2 seconds apart, for its whole process group. A page load ends every program, and quitting the app kills them, also one that is still ending.
+
+## Staying Without a Window
+
+The schedules of an encrypted account run only while an app does ([how](../../docs/encryption.md#schedules)). Keep Running When the Window Is Closed, in Scheduled, writes the empty file `background` in the app's configuration folder. While it is there, closing the window hides it. A second start shows it again, and Quit Copilot or `copilot-dap --quit` ends the app.
 
 ## Device Test Checklist
 

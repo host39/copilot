@@ -1,6 +1,7 @@
 import type {
   ModelResponse,
   OnAsk,
+  OnMissed,
   ProjectResponse,
   ReasoningLevel,
   ScheduleResponse,
@@ -69,6 +70,53 @@ function OnAskPicker({
             <input
               type="radio"
               name="onAsk"
+              value={option.value}
+              checked={value === option.value}
+              onChange={() => onChange(option.value)}
+              className="sr-only"
+            />
+            <span className="font-medium">{option.label}</span>
+            <span className="text-muted">{option.hint}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+const ON_MISSED: readonly { value: OnMissed; label: string; hint: string }[] = [
+  {
+    value: "run",
+    label: "Run Once Later",
+    hint: "One run starts as soon as Copilot is back, however many were missed.",
+  },
+  {
+    value: "skip",
+    label: "Skip It",
+    hint: "The schedule shows the missed run and goes on with the next one.",
+  },
+];
+
+/** What happens with a run whose time passed while nothing could start it. */
+function OnMissedPicker({
+  value,
+  onChange,
+}: {
+  value: OnMissed;
+  onChange: (value: OnMissed) => void;
+}) {
+  return (
+    <fieldset>
+      <legend className="field-label">When a run is missed</legend>
+      <p className="field-hint">
+        A run is missed when Copilot was not running for more than an hour after its time.
+      </p>
+      <div className="mt-2 grid gap-2 sm:grid-cols-2">
+        {ON_MISSED.map((option) => (
+          <label key={option.value} className="choice-card flex-col gap-0.5">
+            <input
+              type="radio"
+              name="onMissed"
               value={option.value}
               checked={value === option.value}
               onChange={() => onChange(option.value)}
@@ -190,7 +238,7 @@ type ScheduleFormProps = {
 /**
  * A schedule's settings: name, target (a project or standalone, chosen when created), model and
  * reasoning, when it runs with the preview of its next runs, the prompt, the instructions of a
- * standalone schedule, and what a run does when a tool asks. Checks core's rules before sending
+ * standalone schedule, what a run does when a tool asks, and what happens with a missed run. Checks core's rules before sending
  * and puts the server's answer next to the field it names.
  */
 export function ScheduleForm({ initial, schedule, onSaved }: ScheduleFormProps) {
@@ -301,6 +349,7 @@ export function ScheduleForm({ initial, schedule, onSaved }: ScheduleFormProps) 
           askTools={askTools}
         />
       )}
+      <OnMissedPicker value={values.onMissed} onChange={(onMissed) => set({ onMissed })} />
       <FormAlert>{problem && !problem.field ? problem.message : null}</FormAlert>
       <Button type="submit" busy={save.isPending}>
         {schedule ? "Save" : "Create Schedule"}

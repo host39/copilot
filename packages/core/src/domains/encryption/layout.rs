@@ -243,6 +243,7 @@ const SCHEDULE: &[Part] = &[Part {
         "instructions",
         "reasoning",
         "on_ask",
+        "on_missed",
         "created_by",
         "last_status",
         "last_error",
