@@ -2,7 +2,7 @@
 
 All notable changes to Copilot are recorded here. The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), and releases follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) with tags `vMAJOR.MINOR.PATCH`. One version covers the server image, the Linux and Android apps, and the web app they bundle: the root `Cargo.toml` (`workspace.package.version`) and `apps/deb/package.json` and `apps/apk/package.json` hold it, and a release tag must name it.
 
-Every release lists what an operator must do under "Upgrade Notes": schema changes, new or changed environment variables, and whether the release may be skipped. The steps of an upgrade are in [docs/SELF-HOSTING.md](./docs/SELF-HOSTING.md#upgrades). `scripts/tests/check-upgrade.sh` and CI upgrade a database written by the previous release tag with the current code and use it ([scripts/tests/check-upgrade.sh](./scripts/tests/check-upgrade.sh)).
+Every release lists what an operator must do under "Upgrade Notes": schema changes, new or changed environment variables, and whether the release may be skipped. The steps of an upgrade are in [docs/SELF-HOSTING.md](./docs/SELF-HOSTING.md#upgrades).
 
 ## [Unreleased]
 
@@ -43,7 +43,11 @@ The first release, planned as `v0.1.0`. It has no predecessor, so there is nothi
 - **Development commands:** the Makefile keeps what developers run (`setup`, `update`, `dev`, `dev-api`, `dev-web`, `dev-deb`, `dev-apk`, `mockllm`, `check`, `migrate`, `migrations`, `seed`, `build`, `clean`). `make check` now runs everything: it also regenerates the contract bindings, checks the Tauri crates where WebKitGTK is installed, and runs every test that needs Postgres when Postgres is up; the app bundles build with `pnpm --filter @copilot/deb tauri:build` and `pnpm --filter @copilot/apk tauri:build`.
 - **Copy buttons:** Copy (an answer, a code block, a call id, the copy shortcut) also works when the app is served over plain HTTP, where browsers hide the clipboard API, by copying through a hidden field instead.
 - **Answer buttons:** every answer that ends a turn keeps Copy, Regenerate, and its details button, not only the last one. Regenerating an earlier answer sends its question again (like Edit without changes) and replaces everything after it; Regenerate waits while a turn runs.
-- **Security headers:** every response carries a deny-all content security policy, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, and `Cache-Control: no-store` unless its route sets its own (the web app, files, Swagger UI, and the OAuth pages keep theirs).
+- **Security headers:** every response carries a deny-all content security policy, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Strict-Transport-Security` for a year, and `Cache-Control: no-store` unless its route sets its own (the web app, files, Swagger UI, and the OAuth pages keep theirs).
+- **Exact CORS origins:** `CORS_ALLOWED_ORIGINS` takes full origins (`https://app.example.com`), compared exactly. A bare host, a leading dot, or a path stops the server at start.
+- **API document in development only:** `/api/doc` and `/api/ui` exist in builds with the `docs` feature (`make dev` turns it on) while `ENVIRONMENT=local`. The image has neither.
+- **Connection cap:** the server holds at most 1,024 connections at once; further ones wait.
+- **Dependency checks:** a Security workflow checks advisories, licenses, and sources of every Rust workspace, the npm packages, and the workflows themselves, weekly and on every pull request; `make audit` runs the dependency part locally. New versions wait seven days ([docs/dependency-updates.md](./docs/dependency-updates.md)).
 
 ### Upgrade Notes
 

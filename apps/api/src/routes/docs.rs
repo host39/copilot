@@ -1,15 +1,21 @@
-//! OpenAPI document (`/api/doc`) and Swagger UI (`/api/ui`), both public. Upgrade steps for Swagger UI are in the `/add-domain` skill.
+//! The OpenAPI document (`/api/doc`) and Swagger UI (`/api/ui`), compiled with the `docs` feature
+//! and served only in `local`: the page shares the web app's origin, where the browser keeps the
+//! session token.
 
-use std::sync::Arc;
-
-use axum::http::header::CONTENT_SECURITY_POLICY;
-use axum::response::{Html, IntoResponse, Response};
-use axum::routing::get;
-use axum::{Json, Router};
+#[cfg(feature = "docs")]
+use axum::Router;
+#[cfg(feature = "docs")]
+use axum::http::{HeaderValue, header::CONTENT_SECURITY_POLICY};
+#[cfg(feature = "docs")]
+use axum::{middleware::map_response, response::Response};
 use copilot_contracts::ErrorResponse;
 use utoipa::OpenApi;
+#[cfg(feature = "docs")]
 use utoipa::openapi::OpenApi as OpenApiDocument;
+#[cfg(feature = "docs")]
+use utoipa_swagger_ui::{Config, SwaggerUi};
 
+#[cfg(feature = "docs")]
 use crate::config::AppState;
 
 #[derive(OpenApi)]
@@ -37,77 +43,41 @@ use crate::config::AppState;
 )]
 pub struct ApiDoc;
 
-/// Swagger UI loads its assets from a CDN, pinned by Subresource Integrity (the hashes of
-/// `swagger-ui-dist` 5.17.14 as published to npm), so a changed file never runs. Only the spec is
-/// served by the API. The page shares the web app's origin, and so its stored session token:
-/// [`UI_CSP`] lets it run only those files and its one inline script.
-const SWAGGER_UI: &str = r##"<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Copilot API</title>
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.17.14/swagger-ui.css" integrity="sha384-wxLW6kwyHktdDGr6Pv1zgm/VGJh99lfUbzSn6HNHBENZlCN7W602k9VkGdxuFvPn" crossorigin="anonymous" />
-  </head>
-  <body>
-    <div id="swagger-ui"></div>
-    <script src="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.17.14/swagger-ui-bundle.js" integrity="sha384-wmyclcVGX/WhUkdkATwhaK1X1JtiNrr2EoYJ+diV3vj4v6OC5yCeSu+yW13SYJep" crossorigin="anonymous"></script>
-    <script>window.ui = SwaggerUIBundle({ url: "/api/doc", dom_id: "#swagger-ui", validatorUrl: null });</script>
-  </body>
-</html>
-"##;
-
-/// The Content-Security-Policy of `/api/ui`: the two pinned CDN files, the inline script by its
-/// SHA-256, requests to this origin only, and no framing. The page turns off Swagger's online
-/// validator, so the spec's address never leaves the browser.
-pub const UI_CSP: &str = "default-src 'none'; \
-script-src https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.17.14/swagger-ui-bundle.js \
-'sha256-2xuGPRyoCqUCTS8R6qrhRqSIi/e7WDzG1xXLsZ2Mtgs='; \
-style-src https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.17.14/swagger-ui.css 'unsafe-inline'; \
-img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; \
-form-action 'none'; frame-ancestors 'none'";
-
-/// `/api/ui`: the page with its policy; `security_headers` adds the rest.
-async fn ui() -> Response {
-    ([(CONTENT_SECURITY_POLICY, UI_CSP)], Html(SWAGGER_UI)).into_response()
+/// `/api/doc` and `/api/ui`, outside the guard. Swagger UI is compiled in, so the page loads
+/// nothing from another host, and `validator_url("none")` keeps it from sending the document's
+/// address to one.
+#[cfg(feature = "docs")]
+pub fn router(openapi: OpenApiDocument) -> Router<AppState> {
+    let swagger = SwaggerUi::new("/api/ui")
+        .url("/api/doc", openapi)
+        .config(Config::from("/api/doc").validator_url("none"));
+    Router::from(swagger).layer(map_response(ui_policy))
 }
 
-/// `/api/doc` and `/api/ui`, outside the guard.
-pub fn router(openapi: OpenApiDocument) -> Router<AppState> {
-    let openapi = Arc::new(openapi);
-    Router::new()
-        .route(
-            "/api/doc",
-            get(move || {
-                let openapi = Arc::clone(&openapi);
-                async move { Json(openapi) }
-            }),
-        )
-        .route("/api/ui", get(ui))
+/// Swagger UI runs its own scripts and styles and calls the API. It sets one inline style, which
+/// a browser blocks without `'unsafe-inline'`.
+#[cfg(feature = "docs")]
+const UI_POLICY: &str = "default-src 'none'; script-src 'self'; \
+    style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; \
+    base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
+#[cfg(feature = "docs")]
+async fn ui_policy(mut response: Response) -> Response {
+    let policy = HeaderValue::from_static(UI_POLICY);
+    response
+        .headers_mut()
+        .insert(CONTENT_SECURITY_POLICY, policy);
+    response
 }
 
 #[cfg(test)]
 mod tests {
-    use axum::http::header::X_CONTENT_TYPE_OPTIONS;
-    use axum::http::{Method, StatusCode};
-    use base64::Engine as _;
-    use base64::engine::general_purpose::STANDARD;
-    use http_body_util::BodyExt;
     use serde_json::Value;
-    use sha2::{Digest, Sha256};
-    use tower::ServiceExt;
 
-    use super::*;
-    use crate::helpers::testing::{app, get, request};
-
-    async fn document() -> Value {
-        let response = get(app().await, "/api/doc").await;
-        assert_eq!(response.status, StatusCode::OK);
-        response.body
-    }
+    use crate::helpers::testing::document;
 
     #[tokio::test]
-    async fn serves_the_openapi_document() {
+    async fn describes_the_api() {
         let doc = document().await;
         assert_eq!(doc["info"]["title"], "Copilot API");
         assert_eq!(
@@ -202,61 +172,33 @@ mod tests {
         assert_eq!(ids.len(), count, "duplicate operation ids");
     }
 
+    #[cfg(feature = "docs")]
     #[tokio::test]
-    async fn swagger_ui_runs_only_its_pinned_files_and_inline_script() {
-        let response = app()
-            .await
-            .oneshot(request(Method::GET, "/api/ui", None, None))
-            .await
-            .expect("a response");
-        assert_eq!(response.status(), StatusCode::OK);
-        let headers = response.headers().clone();
-        assert_eq!(headers[CONTENT_SECURITY_POLICY], UI_CSP);
-        assert_eq!(headers[X_CONTENT_TYPE_OPTIONS], "nosniff");
-        let page = String::from_utf8(
-            response
-                .into_body()
-                .collect()
-                .await
-                .expect("a body")
-                .to_bytes()
-                .to_vec(),
-        )
-        .expect("UTF-8");
+    async fn serves_the_document_and_swagger_ui_only_in_local() {
+        use axum::http::StatusCode;
+        use axum::http::header::CONTENT_SECURITY_POLICY;
+        use copilot_core::Environment;
 
-        // Every external file is pinned, and the policy allows exactly those files.
-        let sources: Vec<&str> = page
-            .split(['"', ' '])
-            .filter(|part| part.starts_with("https://"))
-            .collect();
-        assert_eq!(sources.len(), 2);
-        for source in sources {
-            assert!(UI_CSP.contains(source), "{source} is in the policy");
+        use crate::helpers::testing::{app_with, config, get};
+
+        for (environment, status) in [
+            (Environment::Local, StatusCode::OK),
+            (Environment::Development, StatusCode::NOT_FOUND),
+            (Environment::Staging, StatusCode::NOT_FOUND),
+            (Environment::Production, StatusCode::NOT_FOUND),
+        ] {
+            let mut config = config();
+            config.environment = environment;
+            let db = copilot_database::create_pool(&config.db);
+            let app = app_with(config, db).await;
+            for path in ["/api/doc", "/api/ui/", "/api/ui/swagger-ui-bundle.js"] {
+                let response = get(app.clone(), path).await;
+                assert_eq!(response.status, status, "{path}");
+                if status == StatusCode::OK {
+                    let policy = &response.headers[CONTENT_SECURITY_POLICY];
+                    assert_eq!(policy, super::UI_POLICY, "{path}");
+                }
+            }
         }
-        assert_eq!(page.matches("integrity=\"sha384-").count(), 2);
-        assert_eq!(page.matches("crossorigin=\"anonymous\"").count(), 2);
-
-        // The one inline script is allowed by its hash, and nothing else is.
-        let inline: Vec<&str> = page
-            .split("<script>")
-            .skip(1)
-            .map(|rest| rest.split("</script>").next().expect("a closed script"))
-            .collect();
-        assert_eq!(inline.len(), 1);
-        let hash = STANDARD.encode(Sha256::digest(inline[0].as_bytes()));
-        assert!(UI_CSP.contains(&format!("'sha256-{hash}'")));
-        for unsafe_source in ["'unsafe-eval'", "script-src 'self'", "*"] {
-            assert!(!UI_CSP.contains(unsafe_source), "{unsafe_source}");
-        }
-        assert!(UI_CSP.contains("connect-src 'self'"));
-        assert!(UI_CSP.contains("frame-ancestors 'none'"));
-    }
-
-    #[tokio::test]
-    async fn serves_swagger_ui_under_api() {
-        let app = app().await;
-        assert_eq!(get(app.clone(), "/api/ui").await.status, StatusCode::OK);
-        assert_eq!(get(app.clone(), "/doc").await.status, StatusCode::NOT_FOUND);
-        assert_eq!(get(app, "/ui").await.status, StatusCode::NOT_FOUND);
     }
 }

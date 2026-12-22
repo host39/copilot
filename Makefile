@@ -1,4 +1,4 @@
-.PHONY: help setup update dev dev-api api dev-web dev-deb dev-apk mockllm check migrate migrations seed build clean
+.PHONY: help setup update dev dev-api api dev-web dev-deb dev-apk mockllm check audit migrate migrations seed build clean
 
 .DEFAULT_GOAL := help
 
@@ -15,6 +15,7 @@ help:
 	@echo "  dev-apk      Android app on a device or emulator (needs the Android SDK and NDK; apps/apk/README.md)"
 	@echo "  mockllm      The fake model and MCP server (:4010, key fake-key; scripts/tests/mockllm/README.md)"
 	@echo "  check        Everything: format, contracts, lint, type-check, tests, boundaries, the Tauri crates, and the Postgres tests"
+	@echo "  audit        Dependency advisories, licenses, and sources (needs cargo-deny and the network)"
 	@echo "  migrate      Apply migrations and role grants"
 	@echo "  migrations   Scaffold a migration pair (name=<name>)"
 	@echo "  seed         Apply the local SQL seed"
@@ -79,6 +80,12 @@ check:
 	pnpm boundaries
 	bash scripts/tests/native.sh
 	bash scripts/tests/integration.sh
+
+audit:
+	@command -v cargo-deny >/dev/null || (echo "Install cargo-deny first: cargo install --locked cargo-deny" && false)
+	cargo deny --all-features check
+	for crate in apps/deb apps/apk packages/shell; do cargo deny --manifest-path $$crate/Cargo.toml check || exit 1; done
+	pnpm audit --prod
 
 migrate:
 	$(WITH_API_ENV) cargo run -q -p copilot-database --bin migrate

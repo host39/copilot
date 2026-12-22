@@ -20,4 +20,4 @@ No database exists that must be upgraded (see [DotMCP compatibility](https://git
 
 ## From 1.0
 
-Committed migrations are immutable: sqlx checksums every applied migration, so add a new migration for every change, and `scripts/tests/check-upgrade.sh` proves each release upgrades the previous one.
+Committed migrations are immutable: sqlx checksums every applied migration, so add a new migration for every change. Every release must upgrade a database of the one before it, checked in CI.

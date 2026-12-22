@@ -6,7 +6,7 @@
 //!
 //! Routing: `/health` and `/health/ready` at the root for probes; every other route under `/api`
 //! (rsauth's `/api/auth/*` and `/api/admin/users*`, Copilot's routes behind its guard, and
-//! the public `/api/doc` and `/api/ui`); with `WEB_DIR` set, the web bundle for any other `GET`.
+//! in a `docs` build in `local`, `/api/doc` and `/api/ui`); with `WEB_DIR` set, the web bundle for any other `GET`.
 
 pub mod config;
 pub mod helpers;
@@ -64,6 +64,8 @@ pub fn assemble(dependencies: AppDependencies) -> App {
         allowed_origins: config.cors_allowed_origins.clone(),
     };
     let web_dir = config.web_dir.clone();
+    #[cfg(feature = "docs")]
+    let local = config.environment.is_local();
     let state = wire(
         Arc::new(config),
         db,
@@ -74,7 +76,14 @@ pub fn assemble(dependencies: AppDependencies) -> App {
     let shared = state.clone();
 
     let (router, openapi) = routes::router(&identity).split_for_parts();
-    let router = router.merge(routes::docs::router(openapi));
+    #[cfg(feature = "docs")]
+    let router = if local {
+        router.merge(routes::docs::router(openapi))
+    } else {
+        router
+    };
+    #[cfg(not(feature = "docs"))]
+    drop(openapi);
     let router = match web_dir {
         Some(dir) => {
             let files = routes::web::files(&dir);

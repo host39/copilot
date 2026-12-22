@@ -16,6 +16,16 @@ pub const REQUEST_ID_HEADER: HeaderName = HeaderName::from_static("x-request-id"
 /// Longest caller-supplied id we accept; longer values are replaced with a fresh one.
 const MAX_LENGTH: usize = 128;
 
+/// A caller-supplied id lands in logs and error bodies, so only letters, digits, `.`, `_`, and `-`
+/// pass; anything else is replaced with a fresh id.
+fn acceptable(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= MAX_LENGTH
+        && id
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-'))
+}
+
 tokio::task_local! {
     static CURRENT: String;
 }
@@ -25,7 +35,7 @@ pub async fn request_id(mut request: Request, next: Next) -> Response {
         .headers()
         .get(&REQUEST_ID_HEADER)
         .and_then(|value| value.to_str().ok())
-        .filter(|value| !value.is_empty() && value.len() <= MAX_LENGTH)
+        .filter(|value| acceptable(value))
         .map(str::to_owned);
     let id = match supplied {
         Some(id) => id,
@@ -105,6 +115,14 @@ mod tests {
             .expect("request");
         let response = app().oneshot(request).await.expect("response");
         assert_eq!(response.headers()[REQUEST_ID_HEADER], "ray-1");
+    }
+
+    #[test]
+    fn refuses_ids_that_could_forge_a_log_line() {
+        assert!(acceptable("ray-1_a.B"));
+        for id in ["", "a b", "a\"b", "a=b", "<b>"] {
+            assert!(!acceptable(id), "{id}");
+        }
     }
 
     #[tokio::test]

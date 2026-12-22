@@ -341,6 +341,8 @@ What travels where:
 
 ## Upgrades
 
+Before `1.0.0` a new version may need an empty database: the release's upgrade notes say so. From `1.0.0` on, every version upgrades the one before it.
+
 Install and upgrade are the same `up`: `migrate` runs first and the server starts only after it succeeded. Migrations go forward only, each in its own transaction, rsauth's (schema `auth`, history `auth._sqlx_migrations`) before Copilot's (history `public._sqlx_migrations`). The order:
 
 First read the "Upgrade Notes" in [CHANGELOG.md](../CHANGELOG.md) (also on each release's page) for every release you skip. Then, with `v0.2.0` as the new version:
@@ -362,7 +364,7 @@ docker compose -f deploy/compose.yml logs migrate copilot
 
 Built from source, step 2 is `git pull` (or the checkout) followed by `docker compose -f deploy/compose.yml build`, and step 4 is `up -d`.
 
-Stopping lets answers being written finish or save what they have (the compose file gives the server 20 seconds). When a migration fails, `up` reports the error and the server stays stopped: that migration rolls back, the ones before it stay applied, and `docker compose logs migrate` says which one failed (`database.migrate.auth.failed` or `database.migrate.copilot.failed`). The new server also refuses to start while rsauth's migrations are missing (`Auth schema is out of date: run migrations`). `migrate` never reverts anything; to go back to an older version, restore the dump taken before the upgrade and start the older image (or build the older tag). Running `up` again with nothing new to apply is safe: CI starts the stack twice and checks that the second `migrate` changes nothing. CI also upgrades a database written by the previous release (its own smoke test, on its own binaries) with the new `migrate` and checks that the new server signs its administrator in, reads every chat, and answers a new turn (`scripts/tests/check-upgrade.sh`).
+Stopping lets answers being written finish or save what they have (the compose file gives the server 20 seconds). When a migration fails, `up` reports the error and the server stays stopped: that migration rolls back, the ones before it stay applied, and `docker compose logs migrate` says which one failed (`database.migrate.auth.failed` or `database.migrate.copilot.failed`). The new server also refuses to start while rsauth's migrations are missing (`Auth schema is out of date: run migrations`). `migrate` never reverts anything; to go back to an older version, restore the dump taken before the upgrade and start the older image (or build the older tag). Running `up` again with nothing new to apply is safe: CI starts the stack twice and checks that the second `migrate` changes nothing.
 
 ## Backups
 
@@ -438,7 +440,7 @@ Each line's `message` is a stable dotted key (`api.server.listening`, `middlewar
 | --- | --- |
 | `GET /health` | Liveness |
 | `GET /health/ready` | Readiness (`503` while Postgres is unreachable) |
-| `/api/*` | The API: rsauth's `/api/auth/*` and `/api/admin/users*`, Copilot's routes, `/api/doc` (OpenAPI) and `/api/ui` (Swagger UI); public besides the sign-in routes: `/api/oauth/callback`, `/api/oauth/callback/<tag>`, and `/api/oauth/client` (with `PUBLIC_URL`) |
+| `/api/*` | The API: rsauth's `/api/auth/*` and `/api/admin/users*`, and Copilot's routes; public besides the sign-in routes: `/api/oauth/callback`, `/api/oauth/callback/<tag>`, and `/api/oauth/client` (with `PUBLIC_URL`) |
 | Any other `GET` | The web app (`WEB_DIR`), with `index.html` for client routes, the web Content-Security-Policy, and a year-long cache on the hashed files under `/static/` |
 
 On `SIGTERM` the server stops accepting connections, gives answers being written 5 seconds to finish and up to 10 more to save what they have, ends open streams, finishes in-flight requests, then closes the pool. A run cut off by a crash is marked interrupted at the next start, so Retry can answer it.

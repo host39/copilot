@@ -6,7 +6,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-run=(cargo run -p copilot-api --bin server)
+run=(cargo run -p copilot-api --features docs --bin server)
 
 if command -v watchexec >/dev/null 2>&1; then
   exec bash scripts/with-env.sh apps/api/.env.local \

@@ -73,7 +73,7 @@ jobs:
           curl -sf "$base/api/auth/setup" | grep -q '"needsSetup":true'
           curl -sf "$base/" | grep -qi '<!doctype html'
           curl -sfI "$base/chats/123" | grep -qi '^content-security-policy:'
-          curl -sf "$base/api/doc" | grep -q '"/api/settings"'
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$base/api/doc")" = 404
           status="$(curl -s -o /dev/null -w '%{http_code}' "$base/api/settings")"
           test "$status" = 401
           token="$(curl -sf -X POST "$base/api/auth/register" -H 'content-type: application/json' \

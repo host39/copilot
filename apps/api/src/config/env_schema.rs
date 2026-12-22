@@ -7,6 +7,7 @@ use url::{Host, Url};
 use copilot_core::shared::constants::{DEFAULT_MAX_STORAGE_MB_PER_USER, DEFAULT_MAX_UPLOAD_MB};
 use copilot_core::{BoxError, Connections, Environment, FileLimits, LogLevel, PrivateNetwork};
 use copilot_database::{DbConfig, Env, EnvParser};
+use copilot_middleware::origin;
 use copilot_security::SecretKey;
 
 use crate::config::providers;
@@ -96,6 +97,12 @@ impl AppConfig {
             .optional("CORS_ALLOWED_ORIGINS")
             .map(|value| comma_list(&value))
             .unwrap_or_default();
+        if cors_allowed_origins
+            .iter()
+            .any(|entry| origin(entry).is_none())
+        {
+            parser.reject("CORS_ALLOWED_ORIGINS");
+        }
         let secret_key = match parser
             .optional("SECRET_KEY")
             .map(|value| SecretKey::parse(&value))
@@ -401,16 +408,25 @@ mod tests {
     }
 
     #[test]
-    fn splits_cors_origins() {
+    fn takes_exact_cors_origins() {
         let config = AppConfig::parse(&env(&[
             ("ENVIRONMENT", "local"),
-            ("CORS_ALLOWED_ORIGINS", "app.example.com, .example.org,"),
+            (
+                "CORS_ALLOWED_ORIGINS",
+                "https://app.example.com, tauri://localhost,",
+            ),
         ]))
         .expect("valid");
         assert_eq!(
             config.cors_allowed_origins,
-            vec!["app.example.com", ".example.org"]
+            vec!["https://app.example.com", "tauri://localhost"]
         );
+        let suffix = (
+            "CORS_ALLOWED_ORIGINS",
+            "https://app.example.com,.example.org",
+        );
+        let fields = invalid(&[("ENVIRONMENT", "local"), suffix]);
+        assert_eq!(fields, ["CORS_ALLOWED_ORIGINS"]);
     }
 
     #[test]

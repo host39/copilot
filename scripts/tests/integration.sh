@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The checks that need Postgres, as the last step of `make check`: the database tests, the Bruno
-# collection, the smoke test, the upgrade check, and (when Google Chrome is installed) the
+# collection, the smoke test, and (when Google Chrome is installed) the
 # phone-size browser test. Each creates its own throwaway database or account, so the
 # development data is never touched.
 #
@@ -24,7 +24,7 @@ ENV_FILE="apps/api/.env.local"
 [[ -f "$ENV_FILE" ]] || bash scripts/env.dev.sh
 
 missing=()
-for tool in curl jq git; do
+for tool in curl jq; do
   command -v "$tool" >/dev/null 2>&1 || missing+=("$tool")
 done
 if [[ ${#missing[@]} -gt 0 ]]; then
@@ -49,15 +49,9 @@ if ! reachable; then
   reachable || fail "Postgres did not answer on $host:$port after \`pnpm db:start\`"
 fi
 
-# The upgrade check compares with the previous release tag, so it needs the whole history.
-if [[ "$(git rev-parse --is-shallow-repository)" == true ]]; then
-  git fetch --quiet --unshallow --tags || fail "could not fetch the full git history for the upgrade check"
-fi
-
 bash scripts/with-env.sh "$ENV_FILE" bash scripts/tests/test-db.sh
 bash scripts/tests/test-bruno.sh
 bash scripts/tests/smoke.sh
-bash scripts/tests/check-upgrade.sh
 
 if command -v google-chrome >/dev/null 2>&1 || command -v google-chrome-stable >/dev/null 2>&1 ||
   [[ -x "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" ]]; then

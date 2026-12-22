@@ -72,6 +72,12 @@ pub fn app_on_identity(config: AppConfig, db: DbPool, identity: Identity) -> Rou
     })
 }
 
+/// The OpenAPI document of every route.
+pub async fn document() -> Value {
+    let mut router = crate::routes::router(&identity().await);
+    serde_json::to_value(router.to_openapi()).expect("the document is JSON")
+}
+
 pub async fn app() -> Router {
     let config = config();
     let db = copilot_database::create_pool(&config.db);

@@ -6,7 +6,8 @@ use sqlx::PgPool;
 /// Connection pool shared by repositories.
 pub type DbPool = PgPool;
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+/// `Debug` prints the password as `***`, so a logged config never carries it.
+#[derive(Clone, Eq, PartialEq)]
 pub struct DbConfig {
     pub host: String,
     pub port: u16,
@@ -16,6 +17,22 @@ pub struct DbConfig {
     pub ssl: DbSsl,
     pub pool_max: u32,
     pub connection_timeout: Duration,
+}
+
+impl std::fmt::Debug for DbConfig {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("DbConfig")
+            .field("host", &self.host)
+            .field("port", &self.port)
+            .field("database", &self.database)
+            .field("username", &self.username)
+            .field("password", &"***")
+            .field("ssl", &self.ssl)
+            .field("pool_max", &self.pool_max)
+            .field("connection_timeout", &self.connection_timeout)
+            .finish()
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -44,8 +61,18 @@ impl std::fmt::Debug for ServerRoleConfig {
 }
 
 /// Credentials for the `readonly` role that `migrate` creates and grants.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Eq, PartialEq)]
 pub struct ReadonlyConfig {
     pub username: String,
     pub password: String,
+}
+
+impl std::fmt::Debug for ReadonlyConfig {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("ReadonlyConfig")
+            .field("username", &self.username)
+            .field("password", &"***")
+            .finish()
+    }
 }

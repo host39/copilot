@@ -106,19 +106,20 @@ fn feature_off(name: &str) -> HttpError {
 
 #[cfg(test)]
 mod tests {
-    use axum::Router;
     use axum::http::header::WWW_AUTHENTICATE;
     use axum::http::{HeaderMap, Method, StatusCode};
     use copilot_middleware::REQUEST_ID_HEADER;
     use serde_json::Value;
 
-    use crate::helpers::testing::{TestResponse, app, get, open, register, request, send};
+    use crate::helpers::testing::{
+        TestResponse, app, document, get, open, register, request, send,
+    };
 
     const ID: &str = "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708192";
 
     /// Every Copilot operation in the OpenAPI document, with ids filled in.
-    async fn operations(app: &Router) -> Vec<(Method, String)> {
-        let doc = get(app.clone(), "/api/doc").await.body;
+    async fn operations() -> Vec<(Method, String)> {
+        let doc = document().await;
         let mut operations = Vec::new();
         for (path, item) in doc["paths"].as_object().expect("paths") {
             let rsauth = path.starts_with("/api/auth/") || path.starts_with("/api/admin/");
@@ -149,8 +150,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_public_routes_are_only_the_sign_in_ends() {
-        let app = app().await;
-        let doc = get(app.clone(), "/api/doc").await.body;
+        let doc = document().await;
         let public: Vec<&String> = doc["paths"]
             .as_object()
             .expect("paths")
@@ -170,7 +170,7 @@ mod tests {
     #[tokio::test]
     async fn the_guard_answers_every_copilot_route_without_a_token() {
         let app = app().await;
-        for (method, uri) in operations(&app).await {
+        for (method, uri) in operations().await {
             let response = send(app.clone(), request(method.clone(), &uri, None, None)).await;
             assert_eq!(response.status, StatusCode::UNAUTHORIZED, "{method} {uri}");
             assert_eq!(response.body["code"], "UNAUTHORIZED", "{method} {uri}");
@@ -331,7 +331,7 @@ mod tests {
         let app = app().await;
         let token = register(&app, "alice").await;
         let mut reached = 0;
-        for (method, uri) in operations(&app).await {
+        for (method, uri) in operations().await {
             // An event stream that opens is written; it is not read to its end.
             let response = match open(
                 app.clone(),
