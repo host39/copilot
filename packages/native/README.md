@@ -51,7 +51,7 @@ Outside tags, each runner signs with a debug key of its own, so an APK from a la
 
 - **CSP**: `app.security.csp` is the web app's policy (`CSP` in `packages/routes/src/routes/web.rs`) with `connect-src ipc: http://ipc.localhost`. The page itself may load nothing from the network; API calls leave from Rust, which neither CORS nor mixed-content rules nor Android's cleartext policy apply to. A test keeps the two policies in step.
 - **Capability** (`apps/dap/capabilities/default.json` and `apps/apk/capabilities/default.json`, the same list, except that only the Linux app has `programs:default`), for the `main` window only:
-  - `allow-api` and `allow-cancel`: the page's requests. The page names a method and a path under `/api/`, `/app` or `/health`, never a host, so the session token reaches only the server that the app is connected to.
+  - `allow-api` and `allow-cancel`: the page's requests. The page names a method and a path, never a host, so the session token reaches only the server that the app is connected to.
   - `opener:allow-open-url` scoped to `http://*`, `https://*`, and `mailto:*`. The opener plugin opens links with `target="_blank"` (every link in a chat) in the system browser or mail app.
   - `core:app:default` and `core:app:allow-exit`, for Android's back button (`onBackButtonPress`) and leaving the app from the chat list.
   - `allow-save-file`, the shell's own command for downloads (below); each app's `build.rs` declares it.
