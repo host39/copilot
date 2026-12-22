@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed, 2026-12-22. Nothing here is built. It adds to [ADR-009](./009-memories-and-search.md), which stays the default, and changes one rule of [ADR-005](./005-copilot-architecture.md) while the feature is on (see "Forwarding only" below).
+Accepted, 2026-12-22. Nothing here is built yet. It adds to [ADR-009](./009-memories-and-search.md), which stays the default, and changes one rule of [ADR-005](./005-copilot-architecture.md) while the feature is on (see "Forwarding only" below).
 
 ## Context
 
