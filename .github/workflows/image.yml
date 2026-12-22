@@ -22,6 +22,7 @@ on:
       - Cargo.lock
       - pnpm-lock.yaml
       - .github/workflows/image.yml
+      - scripts/tests/e2e/session.mjs
       - scripts/tests/footprint.sh
       - scripts/release.sh
   workflow_dispatch:
@@ -46,6 +47,20 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      # Node signs in (scripts/tests/e2e/session.mjs): curl has no OPAQUE client. No package
+      # cache: this run's image can become a release.
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      - name: Install the sign-in client
+        run: pnpm --filter @copilot/e2e install --frozen-lockfile
 
       - name: Build and start
         run: |
@@ -79,10 +94,7 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' "$base/api/doc")" = 404
           status="$(curl -s -o /dev/null -w '%{http_code}' "$base/api/settings")"
           test "$status" = 401
-          token="$(curl -sf -X POST "$base/api/auth/register" -H 'content-type: application/json' \
-            -d "{\"username\":\"admin\",\"password\":\"compose-smoke-password\",\"displayName\":\"Admin\",\"setupToken\":\"$AUTH_SETUP_TOKEN\"}" \
-            | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')"
-          test -n "$token"
+          token="$(node scripts/tests/e2e/session.mjs "$base" admin compose-smoke-password Admin "$AUTH_SETUP_TOKEN")"
           curl -sf "$base/api/auth/me" -H "authorization: Bearer $token" | grep -q '"role":"administrator"'
 
       - name: Server role
@@ -130,8 +142,7 @@ jobs:
             curl -sf http://127.0.0.1:3000/health/ready >/dev/null && break
             sleep 1
           done
-          token="$(curl -sf -X POST http://127.0.0.1:3000/api/auth/login -H 'content-type: application/json' \
-            -d '{"username":"admin","password":"compose-smoke-password"}' | jq -er .data.token)"
+          token="$(node scripts/tests/e2e/session.mjs http://127.0.0.1:3000 admin compose-smoke-password)"
           curl -sf http://127.0.0.1:3000/api/auth/me -H "authorization: Bearer $token" | jq -e '.data.role == "administrator"'
 
       # docs/SELF-HOSTING.md, "Backups": deploy/backup.sh writes the dump; then everything is lost
@@ -143,10 +154,7 @@ jobs:
           dc() { docker compose -f deploy/compose.yml "$@"; }
           sql() { dc exec -T postgres psql -U copilot -d copilot -tAc "$1"; }
           base=http://127.0.0.1:3000
-          login() {
-            curl -sf -X POST "$base/api/auth/login" -H 'content-type: application/json' \
-              -d '{"username":"admin","password":"compose-smoke-password"}' | jq -er .data.token
-          }
+          login() { node scripts/tests/e2e/session.mjs "$base" admin compose-smoke-password; }
           token="$(login)"
           curl -sf -X POST "$base/api/projects" -H "authorization: Bearer $token" \
             -H 'content-type: application/json' -d '{"name":"Restore check"}' | jq -e '.data.id'

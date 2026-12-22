@@ -1,41 +1,60 @@
-// Creates an account over HTTP (OPAQUE, as the web app does it) and prints its session token, for
-// the shell tests: curl has no OPAQUE client. The first account needs the setup token; later ones
-// need open registration.
+// Creates an account over HTTP, or signs in to one without a name (OPAQUE, as the web app does
+// it), and prints the session token, for the shell tests: curl has no OPAQUE client. The first
+// account needs the setup token; later ones need open registration.
 //
-// Usage: node scripts/tests/e2e/session.mjs <server url> <username> <password> <name> [setup token]
+// Usage: node scripts/tests/e2e/session.mjs <server url> <username> <password> [<name> [setup token]]
 import { client, ready } from "@serenity-kit/opaque";
 
 const [server, username, password, displayName, setupToken] = process.argv.slice(2);
-if (!server || !username || !password || !displayName) {
-  throw new Error("usage: session.mjs <server url> <username> <password> <name> [setup token]");
+if (!server || !username || !password) {
+  throw new Error("usage: session.mjs <server url> <username> <password> [<name> [setup token]]");
 }
 
 async function post(step, body) {
-  const response = await fetch(`${server}/api/auth/opaque/register/${step}`, {
+  const response = await fetch(`${server}/api/auth/opaque/${step}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
   });
   const text = await response.text();
-  if (!response.ok) throw new Error(`register/${step}: HTTP ${response.status}: ${text}`);
+  if (!response.ok) throw new Error(`${step}: HTTP ${response.status}: ${text}`);
   return JSON.parse(text).data;
 }
 
+async function register() {
+  const { clientRegistrationState, registrationRequest } = client.startRegistration({ password });
+  const { registration, registrationResponse } = await post("register/start", {
+    username,
+    registrationRequest,
+  });
+  const { registrationRecord } = client.finishRegistration({
+    clientRegistrationState,
+    registrationResponse,
+    password,
+  });
+  return post("register/finish", {
+    registration,
+    displayName,
+    ...(setupToken ? { setupToken } : {}),
+    registrationRecord,
+  });
+}
+
+async function signIn() {
+  const { clientLoginState, startLoginRequest } = client.startLogin({ password });
+  const { login, credentialResponse } = await post("login/start", {
+    username,
+    credentialRequest: startLoginRequest,
+  });
+  const proof = client.finishLogin({
+    clientLoginState,
+    loginResponse: credentialResponse,
+    password,
+  });
+  if (!proof) throw new Error("login/finish: wrong username or password");
+  return post("login/finish", { login, credentialFinalization: proof.finishLoginRequest });
+}
+
 await ready;
-const { clientRegistrationState, registrationRequest } = client.startRegistration({ password });
-const { registration, registrationResponse } = await post("start", {
-  username,
-  registrationRequest,
-});
-const { registrationRecord } = client.finishRegistration({
-  clientRegistrationState,
-  registrationResponse,
-  password,
-});
-const { token } = await post("finish", {
-  registration,
-  displayName,
-  ...(setupToken ? { setupToken } : {}),
-  registrationRecord,
-});
+const { token } = await (displayName ? register() : signIn());
 process.stdout.write(token);
