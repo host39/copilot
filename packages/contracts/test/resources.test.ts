@@ -231,6 +231,7 @@ describe("responses", () => {
         instructions: "",
         reasoning: null,
         onAsk: "deny",
+        onMissed: "run",
         createdBy: "assistant",
         enabled: false,
         nextRunAt: null,
