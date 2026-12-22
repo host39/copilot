@@ -14,9 +14,10 @@ use crate::domains::chat::entities::Chat;
 use crate::domains::chat::fork::{ChatFork, forked_history};
 use crate::domains::chat::message::{Message, Role};
 use crate::domains::chat::ports::{
-    ChatQuery, ChatRepository, ChatSummary, MessageRepository, Page, SearchHit,
-    TurnContextRepository,
+    ChatQuery, ChatRepository, ChatSummary, HistorySummaryRepository, MessageRepository, Page,
+    SearchHit, TurnContextRepository,
 };
+use crate::domains::chat::summary::HistorySummary;
 use crate::domains::file::{
     FileLimits, FileOwner, FileRepository, MEBIBYTE, StoredFile, storage_full,
 };
@@ -50,6 +51,7 @@ pub struct ChatRepositories {
     pub chats: Arc<dyn ChatRepository>,
     pub messages: Arc<dyn MessageRepository>,
     pub contexts: Arc<dyn TurnContextRepository>,
+    pub summaries: Arc<dyn HistorySummaryRepository>,
     pub settings: Arc<dyn SettingsRepository>,
     pub projects: Arc<dyn ProjectRepository>,
     pub models: Arc<dyn ModelRepository>,
@@ -67,6 +69,7 @@ impl ChatRepositories {
         S: ChatRepository
             + MessageRepository
             + TurnContextRepository
+            + HistorySummaryRepository
             + SettingsRepository
             + ProjectRepository
             + ModelRepository
@@ -80,6 +83,7 @@ impl ChatRepositories {
             chats: store.clone(),
             messages: store.clone(),
             contexts: store.clone(),
+            summaries: store.clone(),
             settings: store.clone(),
             projects: store.clone(),
             models: store.clone(),
@@ -266,6 +270,20 @@ impl ChatService {
             return Err(storage_full(self.max_storage_mb));
         }
         Ok(fork.chat)
+    }
+
+    /// The summary that stands in for the chat's earlier messages, if it has one.
+    pub async fn summary(&self, actor: &Actor, id: ChatId) -> DomainResult<Option<HistorySummary>> {
+        self.get(actor, id).await?;
+        self.stores.summaries.get(actor.user_id, id).await
+    }
+
+    /// Deletes the summary: the next turns send the messages it covered again, as many as fit.
+    /// Deleting one that is not there is fine.
+    pub async fn delete_summary(&self, actor: &Actor, id: ChatId) -> DomainResult<()> {
+        self.get(actor, id).await?;
+        self.stores.summaries.delete(actor.user_id, id).await?;
+        Ok(())
     }
 
     /// Renames, moves, or changes the chat's settings. It does not count as a change for the

@@ -816,3 +816,58 @@ async fn mock_answer(server: &MockServer, text: &str) {
         .mount(server)
         .await;
 }
+
+#[sqlx::test(migrations = false)]
+#[ignore = "runs in the Postgres step of make check"]
+async fn a_chat_is_summarized_on_request_and_the_summary_can_be_deleted(pool: DbPool) {
+    let server: MockServer = testing::provider().await;
+    mock_answer(&server, "Mocked").await;
+    let (app, token, model) = setup(pool, &format!("{}/v1", server.uri())).await;
+    let app = app.router;
+    let chat = new_chat(&app, &token, &model).await;
+    let uri = format!("/api/chats/{chat}/summary");
+    let compact = format!("/api/chats/{chat}/compact");
+    let ask = |method: Method, uri: &str, token: &str| {
+        send(app.clone(), request(method, uri, Some(token), None))
+    };
+    for text in ["First question", "Second question"] {
+        let early = ask(Method::POST, &compact, &token).await;
+        assert_eq!(early.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(early.body["code"], "NOTHING_TO_SUMMARIZE");
+        let body = Some(json!({ "text": text }));
+        let mut events = turn(&app, &token, &chat, "messages", body).await;
+        events.until("done").await;
+    }
+    assert_eq!(
+        ask(Method::GET, &uri, &token).await.status,
+        StatusCode::NOT_FOUND,
+        "none yet"
+    );
+
+    let written = ask(Method::POST, &compact, &token).await;
+    assert_eq!(written.status, StatusCode::OK, "{}", written.body);
+    assert_eq!(written.body["data"]["text"], "Mocked");
+    let messages = settled(&app, &token, &chat).await;
+    assert_eq!(messages.len(), 4, "the messages stay");
+    assert_eq!(
+        written.body["data"]["throughMessageId"], messages[1]["id"],
+        "the last turn is kept as it is"
+    );
+    let read = ask(Method::GET, &uri, &token).await;
+    assert_eq!(read.body["data"], written.body["data"]);
+
+    let bob = other_user(&app, &token, "bob").await;
+    for (method, uri) in [
+        (Method::GET, &uri),
+        (Method::DELETE, &uri),
+        (Method::POST, &compact),
+    ] {
+        assert_eq!(ask(method, uri, &bob).await.status, StatusCode::NOT_FOUND);
+    }
+    let deleted = ask(Method::DELETE, &uri, &token).await;
+    assert_eq!(deleted.status, StatusCode::NO_CONTENT);
+    assert_eq!(
+        ask(Method::GET, &uri, &token).await.status,
+        StatusCode::NOT_FOUND
+    );
+}

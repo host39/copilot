@@ -1,6 +1,7 @@
 [
   {
-    "instructions": "Be brief."
+    "instructions": "Be brief.",
+    "summarizeChats": false
   },
   {}
 ]

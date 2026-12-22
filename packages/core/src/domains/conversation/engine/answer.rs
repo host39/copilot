@@ -407,6 +407,7 @@ mod tests {
             system: String::new(),
             tools: Vec::new(),
             files: Vec::new(),
+            summary: None,
             window_start_id: None,
             reasoning: None,
         }

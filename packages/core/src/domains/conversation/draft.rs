@@ -364,13 +364,13 @@ fn inline(name: &str, data: &Bytes) -> String {
         .replace('"', "&quot;")
         .replace('<', "&lt;")
         .replace('>', "&gt;");
-    let text = neutralize(&String::from_utf8_lossy(data));
+    let text = neutralize(&String::from_utf8_lossy(data), "file");
     format!("<file name=\"{name}\">\n{text}\n</file>")
 }
 
-/// `text` with the slash of every `</file` (any case, white space allowed around the slash)
-/// escaped as `<\/file`.
-fn neutralize(text: &str) -> String {
+/// `text` with the slash of every `</tag` (any case, white space allowed around the slash)
+/// escaped as `<\/tag`.
+pub(crate) fn neutralize(text: &str, tag: &str) -> String {
     let bytes = text.as_bytes();
     let mut out = String::with_capacity(text.len());
     let mut copied = 0;
@@ -388,8 +388,8 @@ fn neutralize(text: &str) -> String {
             cursor += 1;
         }
         let closes = bytes
-            .get(cursor..cursor + 4)
-            .is_some_and(|word| word.eq_ignore_ascii_case(b"file"));
+            .get(cursor..cursor + tag.len())
+            .is_some_and(|word| word.eq_ignore_ascii_case(tag.as_bytes()));
         if closes {
             out.push_str(&text[copied..slash]);
             out.push('\\');
@@ -467,7 +467,7 @@ mod tests {
             ("\u{e9}</file>\u{e9}", "\u{e9}<\\/file>\u{e9}"),
         ];
         for (text, expected) in cases {
-            assert_eq!(neutralize(text), expected, "{text:?}");
+            assert_eq!(neutralize(text, "file"), expected, "{text:?}");
         }
     }
 

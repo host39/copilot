@@ -19,10 +19,13 @@ async fn settings_are_upserted_per_user(pool: DbPool) {
     store.save(&settings).await.unwrap();
     assert_eq!(store.get(owner).await.unwrap(), Some(settings.clone()));
 
-    let changed = settings.with_instructions("Answer in French.", at(2));
+    let changed = settings
+        .with_instructions("Answer in French.", at(2))
+        .with_summarize_chats(false, at(2));
     store.save(&changed).await.unwrap();
     let stored = store.get(owner).await.unwrap().unwrap();
     assert_eq!(stored.instructions(), "Answer in French.");
+    assert!(!stored.summarize_chats());
     assert_eq!(stored.created_at(), at(0), "the first save keeps its time");
     assert_eq!(stored.updated_at(), at(2));
     assert_eq!(

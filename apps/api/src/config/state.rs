@@ -10,6 +10,7 @@ use tokio_util::task::TaskTracker;
 
 use crate::config::AppConfig;
 use crate::helpers::auth::Directory;
+use crate::helpers::compactions::Compactions;
 use crate::helpers::runs::RunRegistry;
 use crate::helpers::slots::Slots;
 
@@ -36,6 +37,8 @@ pub struct AppState {
     pub engine: Arc<ChatEngine>,
     /// The chats that are answering now: one run per chat, a few per user.
     pub runs: Arc<RunRegistry>,
+    /// Idle chats waiting for a background summary.
+    pub compactions: Arc<Compactions>,
     /// The uploads being read now: a few per user and in all.
     pub uploads: Arc<Slots>,
     /// File downloads being sent, a few per user and in all.

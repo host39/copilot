@@ -7,4 +7,9 @@ export type SettingsResponse = {
 /**
  * Personal instructions, sent with every chat. Empty until the first change.
  */
-instructions: string, };
+instructions: string, 
+/**
+ * Whether earlier messages that no longer fit a model's context window are summarized for
+ * it. Off, they are left out. On until the first change.
+ */
+summarizeChats: boolean, };

@@ -145,7 +145,10 @@ describe("the account screen", () => {
     const client = new QueryClient();
     setToken("token");
     client.setQueryData(["auth", "me", "token"], user);
-    client.setQueryData(keys.settings, { instructions: "Answer in English." });
+    client.setQueryData(keys.settings, {
+      instructions: "Answer in English.",
+      summarizeChats: true,
+    });
     client.setQueryData(keys.sessions, [
       session("a", {
         current: true,

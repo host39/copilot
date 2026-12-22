@@ -7,7 +7,7 @@
 use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, Utc};
-use futures_util::future::{try_join, try_join3, try_join4};
+use futures_util::future::{try_join3, try_join4};
 use futures_util::stream::{self, StreamExt, TryStreamExt};
 
 use crate::domains::chat::context::TurnContext;
@@ -17,10 +17,12 @@ use crate::domains::chat::message::{
     skipped_results,
 };
 use crate::domains::chat::service::ChatService;
+use crate::domains::chat::summary::HistorySummary;
 use crate::domains::chat::turn::{
     MODEL_UNAVAILABLE, PreparedTurn, RunMode, ScheduledTurn, TurnInput,
 };
 use crate::domains::conversation::context::{self, ContextInputs, references};
+use crate::domains::conversation::{Compaction, CompactionTrigger};
 use crate::domains::file::{FileKind, FileOwner, MediaType, StoredFile};
 use crate::domains::project::Project;
 use crate::domains::provider::{Capabilities, Model, Provider};
@@ -38,6 +40,8 @@ use crate::shared::tags::Tags;
 const NOT_AWAITING_APPROVAL: &str = "NOT_AWAITING_APPROVAL";
 /// Code of a Retry when the turn's last answer did not fail.
 const NOTHING_TO_RETRY: &str = "NOTHING_TO_RETRY";
+/// Code of a compaction asked for while the user has summaries off.
+const SUMMARIES_OFF: &str = "SUMMARIES_OFF";
 /// Longest reason for a denial, in characters.
 const REASON_MAX_CHARS: usize = 500;
 
@@ -52,6 +56,8 @@ struct Loaded {
     target: ModelTarget,
     files: Vec<StoredFile>,
     history: Vec<Message>,
+    /// `None` while the user has summaries off.
+    summary: Option<HistorySummary>,
 }
 
 /// A turn's snapshot and what it was built from, staged before the writes.
@@ -151,6 +157,47 @@ impl ChatService {
         }
     }
 
+    /// What `trigger` folds into the summary of `chat`, with the chat's model to write it;
+    /// `None` when there is nothing to fold. Without the tools a turn would list, so the idle
+    /// check may count a little less than the next turn sends.
+    pub async fn compaction(
+        &self,
+        actor: &Actor,
+        id: ChatId,
+        trigger: CompactionTrigger,
+    ) -> DomainResult<Option<Compaction>> {
+        let chat = self.get(actor, id).await?;
+        let loaded = self.load(actor, &chat).await?;
+        if !loaded.settings.summarize_chats() {
+            return match trigger {
+                CompactionTrigger::Manual => Err(DomainError::business_rule(
+                    "Summaries of long chats are turned off in your settings.",
+                    SUMMARIES_OFF,
+                )),
+                _ => Ok(None),
+            };
+        }
+        let files = self
+            .file_index(actor, &loaded.files, references(&loaded.history))
+            .await?;
+        let inputs = ContextInputs {
+            settings: &loaded.settings,
+            chat: &chat,
+            project: loaded.project.as_ref(),
+            schedule: loaded.schedule.as_ref(),
+            model: &loaded.model,
+            provider: &loaded.provider,
+            capabilities: &loaded.capabilities,
+            mode: RunMode::Interactive,
+            project_files: &loaded.files,
+            tools: &EffectiveTools::default(),
+            files: &files,
+            history: &loaded.history,
+            summary: loaded.summary.as_ref(),
+        };
+        Ok(Compaction::plan(&inputs, &loaded.target, trigger))
+    }
+
     /// Starts the unattended run of a claimed schedule (or a Run now): the new chat
     /// `firing.chat_id`, titled `<schedule name> · <local date>`, with the schedule's project,
     /// model, and reasoning, and the prompt as its user message. A standalone schedule runs
@@ -233,6 +280,7 @@ impl ChatService {
             target,
             files,
             history: Vec::new(),
+            summary: None,
         };
         let staged = self
             .stage(
@@ -595,6 +643,7 @@ impl ChatService {
                 tools: &tools,
                 files: &files,
                 history: planned,
+                summary: loaded.summary.as_ref(),
             })?,
         };
         let servers = servers
@@ -646,6 +695,7 @@ impl ChatService {
             tools: staged.tools,
             servers: staged.servers,
             history,
+            summary: loaded.summary,
             context: staged.context,
         })
     }
@@ -689,9 +739,18 @@ impl ChatService {
             self.stores.messages.history(user, chat.id()),
         )
         .await?;
-        let (model, files) = try_join(
+        let settings = settings.unwrap_or_else(|| UserSettings::empty(user, self.clock.now()));
+        let summary = async {
+            if settings.summarize_chats() {
+                self.stores.summaries.get(user, chat.id()).await
+            } else {
+                Ok(None)
+            }
+        };
+        let (model, files, summary) = try_join3(
             self.model(actor, chat.model_id()),
             self.project_files(actor, project.as_ref()),
+            summary,
         )
         .await?;
         let Some(model) = model else {
@@ -702,7 +761,7 @@ impl ChatService {
         let provider = self.provider(actor, &model).await?;
         let (capabilities, target) = self.target(actor, &model, &provider, Some(chat))?;
         Ok(Loaded {
-            settings: settings.unwrap_or_else(|| UserSettings::empty(user, self.clock.now())),
+            settings,
             project,
             schedule,
             model,
@@ -711,6 +770,7 @@ impl ChatService {
             target,
             files,
             history,
+            summary,
         })
     }
 

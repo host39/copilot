@@ -25,11 +25,11 @@ use copilot_contracts::{
     ChatSummaryResponse, CreateChatRequest, CreateProjectRequest, CreateProviderRequest,
     CreateScheduleRequest, CreateToolServerRequest, CreatedBy, CredentialMode, Credentials,
     Decision, DecisionScope, DecisionsRequest, DetailsResponse, DetectApiResponse, ErrorResponse,
-    FileResponse, FinishReason, ForkChatRequest, HealthResponse, KeyState, ListResponse,
-    LitellmRouting, MessagePartDto, MessageResponse, MessageStatus, ModelGrant, ModelResponse,
-    MoveFileRequest, OAuthClientInput, OAuthConfirmRequest, OAuthStartRequest, OAuthStartResponse,
-    OAuthStatus, OnAsk, PageResponse, PartKind, Preset, ProjectDetailsResponse, ProjectListQuery,
-    ProjectResponse, ProviderAccessRequest, ProviderAccessResponse, ProviderApi,
+    FileResponse, FinishReason, ForkChatRequest, HealthResponse, HistorySummaryResponse, KeyState,
+    ListResponse, LitellmRouting, MessagePartDto, MessageResponse, MessageStatus, ModelGrant,
+    ModelResponse, MoveFileRequest, OAuthClientInput, OAuthConfirmRequest, OAuthStartRequest,
+    OAuthStartResponse, OAuthStatus, OnAsk, PageResponse, PartKind, Preset, ProjectDetailsResponse,
+    ProjectListQuery, ProjectResponse, ProviderAccessRequest, ProviderAccessResponse, ProviderApi,
     ProviderDetailsResponse, ProviderKind, ProviderResponse, ProviderSharing, ProviderUsage,
     ReadyResponse, ReasoningLevel, RefreshResponse, Refusal, ResultContent, Role, RunStatus,
     ScheduleListQuery, SchedulePreviewRequest, SchedulePreviewResponse, ScheduleResponse,
@@ -197,6 +197,7 @@ fn shared(fixtures: &mut Fixtures) {
 
     let settings = SettingsResponse {
         instructions: "Answer in English.".to_owned(),
+        summarize_chats: true,
     };
     fixtures.types("SettingsResponse", std::slice::from_ref(&settings));
     fixtures.types(
@@ -204,6 +205,7 @@ fn shared(fixtures: &mut Fixtures) {
         &[
             UpdateSettingsRequest {
                 instructions: Some("Be brief.".to_owned()),
+                summarize_chats: Some(false),
             },
             UpdateSettingsRequest::default(),
         ],
@@ -1551,6 +1553,29 @@ fn requests(fixtures: &mut Fixtures) {
             CreateChatRequest::default(),
         ],
     );
+    let summary = HistorySummaryResponse {
+        through_message_id: id(15),
+        text: "The user plans a trip to Oslo in May.".to_owned(),
+        model: "gpt-5.6-terra".to_owned(),
+        tokens: 10,
+        source_tokens: 52_000,
+        input_tokens: Some(51_200),
+        output_tokens: Some(14),
+        duration_ms: 3_200,
+        created_at: at(5),
+    };
+    fixtures.types(
+        "HistorySummaryResponse",
+        &[
+            summary.clone(),
+            HistorySummaryResponse {
+                input_tokens: None,
+                output_tokens: None,
+                ..summary.clone()
+            },
+        ],
+    );
+    fixtures.bodies("historySummary", &[DetailsResponse { data: summary }]);
     fixtures.types(
         "ForkChatRequest",
         &[

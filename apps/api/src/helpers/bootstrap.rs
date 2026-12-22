@@ -273,7 +273,7 @@ pub fn wire(
     let engine = ChatEngine::new(
         adapters.gateway,
         adapters.host,
-        stores.messages.clone(),
+        &stores,
         tools.clone(),
         schedules.clone(),
         files.clone(),
@@ -300,6 +300,7 @@ pub fn wire(
         access: Arc::new(access),
         engine: Arc::new(engine),
         runs: Arc::new(runs),
+        compactions: Arc::default(),
         uploads: Arc::new(Slots::uploads()),
         downloads: Arc::new(Slots::downloads()),
         identity,

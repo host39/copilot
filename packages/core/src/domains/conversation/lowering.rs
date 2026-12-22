@@ -19,7 +19,9 @@ use crate::domains::chat::{
     Message, MessageStatus, Part, Rendering, ResultContent, Role, SnapshotTool, ToolResultPart,
 };
 use crate::domains::conversation::context::ContextInputs;
-use crate::domains::conversation::draft::{DraftContent, DraftMessage, DraftPart, FileRef};
+use crate::domains::conversation::draft::{
+    DraftContent, DraftMessage, DraftPart, FileRef, neutralize,
+};
 use crate::domains::conversation::replay::{ReplayContext, replays};
 use crate::domains::file::{FileKind, StoredFile};
 use crate::ports::llm_gateway::LlmPart;
@@ -29,12 +31,18 @@ use crate::shared::ids::{CallId, FileId};
 /// The text of a result synthesized for a call that has none (after a restart).
 pub(crate) const UNFINISHED: &str = "The call was interrupted before it finished.";
 
+/// The block that holds the summary of the earlier messages.
+const SUMMARY_TAG: &str = "conversation_summary";
+
 /// What to lower and how.
 pub(crate) struct Plan<'a> {
     /// The first history index in the window.
     pub(crate) start: usize,
     /// The index of the current turn's user message.
     pub(crate) current: usize,
+    /// The summary of the messages before the window, placed at the start of its first user
+    /// message, before the preamble.
+    pub(crate) summary: Option<&'a str>,
     /// The file preamble, placed at the start of the first user message in the window.
     pub(crate) preamble: Vec<FileRef>,
     /// The preamble's files: attachments among them become "is in the project files".
@@ -311,14 +319,15 @@ impl Lowering<'_> {
         }
     }
 
-    /// Places the preamble and drops trailing assistant messages.
+    /// Places the summary and the preamble, and drops trailing assistant messages.
     fn finish(mut self) -> Vec<DraftMessage> {
-        let preamble: Vec<DraftPart> = self
+        let summary = self
             .plan
-            .preamble
-            .iter()
-            .cloned()
-            .map(DraftPart::File)
+            .summary
+            .map(|text| DraftPart::Ready(LlmPart::Text(summary_block(text))));
+        let preamble: Vec<DraftPart> = summary
+            .into_iter()
+            .chain(self.plan.preamble.iter().cloned().map(DraftPart::File))
             .collect();
         if !preamble.is_empty() {
             match self
@@ -350,6 +359,14 @@ impl Lowering<'_> {
         }
         self.out
     }
+}
+
+/// The summary as the model reads it: a record, which cannot end its block early.
+pub(crate) fn summary_block(text: &str) -> String {
+    let text = neutralize(text, SUMMARY_TAG);
+    format!(
+        "<{SUMMARY_TAG}>\nEarlier messages of this conversation, summarized:\n{text}\n</{SUMMARY_TAG}>"
+    )
 }
 
 /// How a file goes to this model by its kind and the model's capabilities. Text files always go

@@ -1577,3 +1577,29 @@ async fn gemini_takes_images_and_wav_audio_as_documented() {
     assert_eq!(sent["messages"][0]["role"], "system");
     assert!(sent.get("stream_options").is_none());
 }
+
+#[tokio::test]
+async fn an_own_llama_server_tells_its_context_size() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/v1/models"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(
+            json!({ "object": "list", "data": [{ "id": "qwen3", "owned_by": "llamacpp" }] }),
+        ))
+        .mount(&server)
+        .await;
+    let target = provider(&server, Preset::Custom, None);
+    let listed = gateway().models(&target).await.expect("listed");
+    assert_eq!(listed[0].context_window, None, "a server without /props");
+
+    Mock::given(method("GET"))
+        .and(path("/props"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(
+            json!({ "default_generation_settings": { "n_ctx": 32_768 }, "total_slots": 1 }),
+        ))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let listed = gateway().models(&target).await.expect("listed");
+    assert_eq!(listed[0].context_window, Some(32_768));
+}

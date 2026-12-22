@@ -38,6 +38,7 @@ struct Setup {
     tools: EffectiveTools,
     files: HashMap<FileId, StoredFile>,
     history: Vec<Message>,
+    summary: Option<HistorySummary>,
 }
 
 impl Setup {
@@ -87,6 +88,7 @@ impl Setup {
             tools: EffectiveTools::default(),
             files: HashMap::new(),
             history: Vec::new(),
+            summary: None,
         }
     }
 
@@ -108,6 +110,7 @@ impl Setup {
             tools: &self.tools,
             files: &self.files,
             history: &self.history,
+            summary: self.summary.as_ref(),
         }
     }
 

@@ -196,6 +196,7 @@ pub(super) async fn pause(f: &Fixture, caller: &Actor, chat: &Chat) -> Message {
             })
             .collect(),
         files: Vec::new(),
+        summary: None,
         window_start_id: None,
         reasoning: None,
     };

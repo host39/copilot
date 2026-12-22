@@ -9,6 +9,7 @@ mod fork;
 mod message;
 mod ports;
 mod service;
+mod summary;
 mod turn;
 
 pub use crate::domains::chat::context::{
@@ -23,10 +24,11 @@ pub use crate::domains::chat::message::{
     ToolStatus, Usage, skipped_results,
 };
 pub use crate::domains::chat::ports::{
-    ChatCursor, ChatQuery, ChatRepository, ChatSummary, MessageRepository, Page, SearchHit,
-    TurnContextRepository,
+    ChatCursor, ChatQuery, ChatRepository, ChatSummary, HistorySummaryRepository,
+    MessageRepository, Page, SearchHit, TurnContextRepository,
 };
 pub use crate::domains::chat::service::{ChatRepositories, ChatService, ChatUpdate, NewChat};
+pub use crate::domains::chat::summary::HistorySummary;
 pub use crate::domains::chat::turn::{
     MODEL_UNAVAILABLE, PreparedTurn, RunMode, ScheduledTurn, TurnInput,
 };

@@ -33,15 +33,15 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use copilot_contracts::{
     ChatListQuery, ChatResponse, ChatStreamEvent, ChatSummaryResponse, CreateChatRequest,
-    DecisionsRequest, DetailsResponse, ErrorResponse, ForkChatRequest, ListResponse,
-    MessageResponse, PageResponse, ProjectResponse, SendMessageRequest, StreamQuery, ToolOverride,
-    UpdateChatRequest, UserEvent,
+    DecisionsRequest, DetailsResponse, ErrorResponse, ForkChatRequest, HistorySummaryResponse,
+    ListResponse, MessageResponse, PageResponse, ProjectResponse, SendMessageRequest, StreamQuery,
+    ToolOverride, UpdateChatRequest, UserEvent,
 };
 use copilot_core::shared::constants::{DEFAULT_PAGE_SIZE, SHUTDOWN_DRAIN_SECS};
 use copilot_core::{
-    Actor, CallDecision, CallId, ChatId, ChatQuery, ChatUpdate, DomainError, FileId, MessageId,
-    ModelId, NewChat, PreparedTurn, ProjectId, RUN_DELETED, RunOutcome, ScheduleId, ServerOverride,
-    ToolServerId, TurnInput, UserId,
+    Actor, CallDecision, CallId, ChatId, ChatQuery, ChatUpdate, CompactionTrigger, DomainError,
+    FileId, MessageId, ModelId, NewChat, PreparedTurn, ProjectId, RUN_DELETED, RunOutcome,
+    ScheduleId, ServerOverride, ToolServerId, TurnInput, UserId,
 };
 use copilot_middleware::{HttpError, JsonBody};
 use futures_util::StreamExt;
@@ -62,6 +62,8 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(list, create))
         .routes(routes!(get, update, delete))
         .routes(routes!(fork))
+        .routes(routes!(compact))
+        .routes(routes!(summary, delete_summary))
         .routes(routes!(read))
         .routes(routes!(messages, send))
         .routes(routes!(regenerate))
@@ -342,6 +344,106 @@ pub async fn fork(
     changed(&state, caller.user_id, chat.id());
     let data = serializer::chat(&chat);
     Ok((StatusCode::CREATED, axum::Json(DetailsResponse { data })))
+}
+
+#[utoipa::path(
+    post,
+    path = "/chats/{id}/compact",
+    operation_id = "chats_compact",
+    tag = "chats",
+    security(("bearerAuth" = [])),
+    params(("id" = Uuid, Path, description = "The chat's id")),
+    responses(
+        (status = OK, description = "Everything before the last turn is folded into the chat's summary, which later requests send in its place. The chat's model writes it, and the chat cannot answer meanwhile; it goes on when the client disconnects", body = DetailsResponse<HistorySummaryResponse>),
+        (status = NOT_FOUND, description = "The caller has no such chat", body = ErrorResponse),
+        (status = UNPROCESSABLE_ENTITY, description = "The chat is answering (`CHAT_BUSY`), has no earlier messages to summarize (`NOTHING_TO_SUMMARIZE`), or summaries are off (`SUMMARIES_OFF`)", body = ErrorResponse),
+        (status = BAD_GATEWAY, description = "The model failed", body = ErrorResponse)
+    )
+)]
+pub async fn compact(
+    State(state): State<AppState>,
+    Caller(caller): Caller,
+    Id(id): Id,
+) -> Result<axum::Json<DetailsResponse<HistorySummaryResponse>>, HttpError> {
+    let chat = ChatId::new(id);
+    state.chats.get(&caller, chat).await?;
+    let reservation = state.runs.reserve(caller.user_id, chat)?;
+    state.compactions.stop(chat);
+    let task = tokio::spawn(async move {
+        let planned = state
+            .chats
+            .compaction(&caller, chat, CompactionTrigger::Manual)
+            .await?;
+        let Some(compaction) = planned else {
+            return Err(DomainError::business_rule(
+                "This chat has no earlier messages to summarize yet.",
+                "NOTHING_TO_SUMMARIZE",
+            ));
+        };
+        let written = state
+            .engine
+            .compact(&compaction, &reservation.cancel())
+            .await?;
+        changed(&state, caller.user_id, chat);
+        written.ok_or_else(|| {
+            DomainError::business_rule("The summary was stopped.", "SUMMARY_STOPPED")
+        })
+    });
+    let written = task
+        .await
+        .map_err(|error| DomainError::internal("api.chats.compact.panicked", error))??;
+    let data = serializer::history_summary(&written);
+    Ok(axum::Json(DetailsResponse { data }))
+}
+
+#[utoipa::path(
+    get,
+    path = "/chats/{id}/summary",
+    operation_id = "chats_summary",
+    tag = "chats",
+    security(("bearerAuth" = [])),
+    params(("id" = Uuid, Path, description = "The chat's id")),
+    responses(
+        (status = OK, description = "The summary that stands in for the chat's earlier messages, with what writing it cost and how long it took", body = DetailsResponse<HistorySummaryResponse>),
+        (status = NOT_FOUND, description = "The caller has no such chat, or the chat has no summary", body = ErrorResponse)
+    )
+)]
+pub async fn summary(
+    State(state): State<AppState>,
+    Caller(caller): Caller,
+    Id(id): Id,
+) -> Result<axum::Json<DetailsResponse<HistorySummaryResponse>>, HttpError> {
+    let summary = state
+        .chats
+        .summary(&caller, ChatId::new(id))
+        .await?
+        .ok_or_else(|| DomainError::not_found("Summary", id.to_string()))?;
+    let data = serializer::history_summary(&summary);
+    Ok(axum::Json(DetailsResponse { data }))
+}
+
+#[utoipa::path(
+    delete,
+    path = "/chats/{id}/summary",
+    operation_id = "chats_delete_summary",
+    tag = "chats",
+    security(("bearerAuth" = [])),
+    params(("id" = Uuid, Path, description = "The chat's id")),
+    responses(
+        (status = NO_CONTENT, description = "The chat has no summary now: the next turn sends as many of its messages as fit"),
+        (status = NOT_FOUND, description = "The caller has no such chat", body = ErrorResponse)
+    )
+)]
+pub async fn delete_summary(
+    State(state): State<AppState>,
+    Caller(caller): Caller,
+    Id(id): Id,
+) -> Result<StatusCode, HttpError> {
+    let chat = ChatId::new(id);
+    state.compactions.stop(chat);
+    state.chats.delete_summary(&caller, chat).await?;
+    changed(&state, caller.user_id, chat);
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[utoipa::path(

@@ -95,6 +95,8 @@ pub struct TurnContext {
     /// The file preamble: the included project files, oldest first. (The hash also covers the
     /// file parts of the history in the window.)
     pub files: Vec<SnapshotFile>,
+    /// The summary sent in place of the messages before the window, if there is one.
+    pub summary: Option<String>,
     /// The first message in the window; `None` when the window starts at the first message.
     pub window_start_id: Option<MessageId>,
     /// The reasoning level of every request of the turn (`None` is the model default), so a
@@ -151,6 +153,7 @@ mod tests {
                 input_schema: json!({"type": "object"}),
             }],
             files: Vec::new(),
+            summary: None,
             window_start_id: None,
             reasoning: None,
         };

@@ -4,12 +4,12 @@
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use copilot_contracts::{
-    ApprovedTool, ChatResponse, ChatStreamEvent, ChatSummaryResponse, MessagePartDto,
-    MessageResponse, ResultContent, ToolOverride,
+    ApprovedTool, ChatResponse, ChatStreamEvent, ChatSummaryResponse, HistorySummaryResponse,
+    MessagePartDto, MessageResponse, ResultContent, ToolOverride,
 };
 use copilot_core::{
-    CallId, Chat, ChatSummary, Message, MessageId, Part, ResultContent as CoreContent,
-    ToolServerId, TurnEvent,
+    CallId, Chat, ChatSummary, HistorySummary, Message, MessageId, Part,
+    ResultContent as CoreContent, ToolServerId, TurnEvent,
 };
 use serde_json::Value;
 
@@ -18,6 +18,20 @@ use crate::wire::convert::ToDto;
 /// Longest tool result text a stream event shows, in bytes; the stored result may be longer
 /// (up to `MCP_RESULT_MAX_BYTES`), and the messages route returns it whole.
 pub const DISPLAY_MAX_BYTES: usize = 8_192;
+
+pub fn history_summary(summary: &HistorySummary) -> HistorySummaryResponse {
+    HistorySummaryResponse {
+        through_message_id: summary.through.uuid(),
+        text: summary.text.clone(),
+        model: summary.model.clone(),
+        tokens: summary.tokens,
+        source_tokens: summary.source_tokens,
+        input_tokens: summary.input_tokens,
+        output_tokens: summary.output_tokens,
+        duration_ms: summary.duration_ms,
+        created_at: summary.created_at,
+    }
+}
 
 pub fn chat(chat: &Chat) -> ChatResponse {
     ChatResponse {

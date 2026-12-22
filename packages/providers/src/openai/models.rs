@@ -17,7 +17,9 @@
 //! model list adds each model's limits (`crate::openai::gemini`). On the `ollama` preset each
 //! model's `POST /api/show` (next to `/v1`) adds its `capabilities` (`vision`, `tools`,
 //! `thinking`, `audio`) and context length, for lists of up to [`SHOW_MAX_MODELS`] models, four
-//! at a time; a model whose details fail keeps the defaults.
+//! at a time; a model whose details fail keeps the defaults. On the `custom` preset, a list of
+//! one model without a context window may be llama.cpp's: `GET /props` (next to `/v1`) then
+//! tells the context size the server runs with.
 
 use std::time::Duration;
 
@@ -28,7 +30,7 @@ use reqwest::Client;
 use reqwest::header::AUTHORIZATION;
 use serde_json::{Value, json};
 
-use crate::http::{bad_response, bearer, body, client, send};
+use crate::http::{bad_response, bearer, body, client, deliver, send};
 use crate::openai::gemini::add_native;
 
 /// Ollama lists at most this many models before the adapter stops asking for each one's details.
@@ -56,6 +58,7 @@ pub(crate) async fn list(
     Ok(match target.preset {
         Preset::Ollama => show_all(client, target, models).await,
         Preset::Gemini => add_native(client, target, models).await,
+        Preset::Custom => add_context(client, target, models).await,
         _ => models,
     })
 }
@@ -185,13 +188,46 @@ fn names(value: Option<&Value>) -> Option<Vec<&str>> {
     )
 }
 
-/// Ollama's native API root: the base URL without its `/v1`, or `None` for another path.
-fn ollama_root(target: &ProviderTarget) -> Option<String> {
+/// Where a server's own API is: the base URL without its `/v1`, or `None` for another path.
+fn native_root(target: &ProviderTarget) -> Option<String> {
     target
         .base_url
         .as_str()
         .strip_suffix("/v1")
         .map(str::to_owned)
+}
+
+/// The context size of a `llama-server`, which serves one model and refuses a longer request.
+/// Any other server has no `/props` and keeps its model as listed.
+async fn add_context(
+    client: &Client,
+    target: &ProviderTarget,
+    mut models: Vec<RemoteModel>,
+) -> Vec<RemoteModel> {
+    if let ([model], Some(root)) = (models.as_mut_slice(), native_root(target))
+        && model.context_window.is_none()
+    {
+        model.context_window = props(client, target, &root).await;
+    }
+    models
+}
+
+/// `default_generation_settings.n_ctx` of `GET /props`: the context of one slot. Other
+/// servers have no such route, so a failure is not logged.
+async fn props(client: &Client, target: &ProviderTarget, root: &str) -> Option<u32> {
+    let mut request = client
+        .get(format!("{root}/props"))
+        .timeout(Duration::from_secs(API_PROBE_TIMEOUT_SECS));
+    if let Some(value) = bearer(target).ok()? {
+        request = request.header(AUTHORIZATION, value);
+    }
+    let response = deliver(target, request).await.ok()?;
+    if !response.status().is_success() {
+        return None;
+    }
+    let bytes = body(target, response).await.ok()?;
+    let props: Value = serde_json::from_slice(&bytes).ok()?;
+    count(props.get("default_generation_settings")?, &["n_ctx"])
 }
 
 /// Adds each model's `POST /api/show` details, when the list is small enough to ask.
@@ -200,7 +236,7 @@ async fn show_all(
     target: &ProviderTarget,
     models: Vec<RemoteModel>,
 ) -> Vec<RemoteModel> {
-    let Some(root) = ollama_root(target) else {
+    let Some(root) = native_root(target) else {
         return models;
     };
     if models.len() > SHOW_MAX_MODELS {

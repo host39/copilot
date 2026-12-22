@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use crate::domains::chat::context::TurnContext;
 use crate::domains::chat::entities::Chat;
 use crate::domains::chat::message::{CallDecision, Message};
+use crate::domains::chat::summary::HistorySummary;
 use crate::domains::file::StoredFile;
 use crate::domains::project::Project;
 use crate::domains::provider::{Capabilities, Model, Provider};
@@ -80,6 +81,8 @@ pub struct PreparedTurn {
     pub servers: Vec<ToolServer>,
     /// The chat's messages after the write, ordered.
     pub history: Vec<Message>,
+    /// The summary of the earlier messages, while the user has summaries on.
+    pub summary: Option<HistorySummary>,
     /// The turn's snapshot: built for this turn, or the paused turn's for a decision.
     pub context: TurnContext,
 }

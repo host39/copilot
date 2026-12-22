@@ -20,6 +20,7 @@ pub const INSUFFICIENT_PRIVILEGE: &str = "42501";
 
 /// Every table Copilot's migrations create in `public`, sorted (the spec's Data Model).
 pub const TABLES: &[&str] = &[
+    "chat_summaries",
     "chat_tool_approvals",
     "chat_tool_servers",
     "chats",
@@ -236,6 +237,14 @@ impl Graph {
             .bind(graph.chat)
             .bind(user)
             .bind(vec![7_u8; 32]),
+            sqlx::query(
+                "INSERT INTO chat_summaries (source_tokens, tokens, duration_ms, created_at, \
+                 chat_id, user_id, through_message_id, model, summary) \
+                 VALUES (900, 4, 1500, now(), $1, $2, $3, 'gpt-5', 'They said hi.')",
+            )
+            .bind(graph.chat)
+            .bind(user)
+            .bind(graph.reply),
             file(graph.project_file, user)
                 .bind(Some(graph.project))
                 .bind(None::<Uuid>),

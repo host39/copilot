@@ -148,6 +148,24 @@ pub const MAX_MODELS_PER_PROVIDER: usize = 2_000;
 pub const MODEL_ID_MAX_CHARS: usize = 256;
 /// Chat titles are the first user message, cut to this many characters.
 pub const TITLE_MAX_CHARS: usize = 60;
+/// A chat that fills more than this share of the model's context window (minus the output
+/// limit) is summarized in the background once it has been idle for `COMPACT_IDLE_SECS`, so
+/// the turn that would cross the limit does not wait for it.
+pub const COMPACT_SOFT_PERCENT: u64 = 75;
+pub const COMPACT_IDLE_SECS: u64 = 60;
+/// Background summaries written at once, so they never crowd a model server.
+pub const COMPACT_AT_ONCE: usize = 2;
+/// The share of the room for messages that the newest turns keep, word for word, after a
+/// compaction. Half leaves room for as much again before the next one.
+pub const COMPACT_KEEP_PERCENT: u64 = 50;
+/// Longest summary, or an eighth of the context window when that is smaller.
+pub const SUMMARY_MAX_TOKENS: u64 = 4_096;
+/// What one summary request reads when the model's context window is unknown.
+pub const SUMMARY_CHUNK_TOKENS: u64 = 32_000;
+/// Requests of one compaction; past it the oldest messages are left out, as without a summary.
+pub const SUMMARY_MAX_REQUESTS: usize = 16;
+/// How much of a tool result, and of a call's arguments, a summary request reads.
+pub const SUMMARY_TOOL_MAX_CHARS: usize = 2_000;
 /// Project files above this share of the context window warn.
 pub const CONTEXT_WARN_RATIO: f64 = 0.8;
 /// Token estimates for project files and context windows (rough, by design).

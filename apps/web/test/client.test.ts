@@ -95,7 +95,7 @@ afterEach(() => {
 
 describe("apiFetch", () => {
   test("calls /api on the page's own origin with the bearer token and a request id", async () => {
-    serve(() => json({ data: { instructions: "Be brief." } }));
+    serve(() => json({ data: { instructions: "Be brief.", summarizeChats: true } }));
     const body = await apiFetch(API.settings, settingsBodySchema);
     expect(body.data.instructions).toBe("Be brief.");
     const [call] = calls;
@@ -109,13 +109,13 @@ describe("apiFetch", () => {
 
   test("sends no Authorization header when signed out", async () => {
     token = null;
-    serve(() => json({ data: { instructions: "" } }));
+    serve(() => json({ data: { instructions: "", summarizeChats: true } }));
     await apiFetch(API.settings, settingsBodySchema);
     expect(calls[0]?.headers.has("Authorization")).toBe(false);
   });
 
   test("sends the method and a JSON body", async () => {
-    serve(() => json({ data: { instructions: "New" } }));
+    serve(() => json({ data: { instructions: "New", summarizeChats: true } }));
     await apiFetch(API.settings, settingsBodySchema, {
       method: "PATCH",
       body: { instructions: "New" },

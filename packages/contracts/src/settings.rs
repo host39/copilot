@@ -11,6 +11,9 @@ use utoipa::ToSchema;
 pub struct SettingsResponse {
     /// Personal instructions, sent with every chat. Empty until the first change.
     pub instructions: String,
+    /// Whether earlier messages that no longer fit a model's context window are summarized for
+    /// it. Off, they are left out. On until the first change.
+    pub summarize_chats: bool,
 }
 
 /// `PATCH /settings`: only the given fields change.
@@ -21,6 +24,8 @@ pub struct UpdateSettingsRequest {
     /// Surrounding whitespace is trimmed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub instructions: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub summarize_chats: Option<bool>,
 }
 
 #[cfg(test)]
