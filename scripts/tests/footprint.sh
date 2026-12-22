@@ -19,10 +19,13 @@ set -euo pipefail
 # budget rose to 23 MB with memories, search, specialists, and plugins: together about 1 MB of
 # code, 22,206,636 bytes. The web budget rose from 170 KB to 180 KB with their screens, 176,500
 # bytes: the screens load on demand, but their icons and response schemas are in shared chunks.
-SERVER_MAX=$((26 * 1024 * 1024))
+# The server budget rose to 30 MiB and the image budget to 25 MB with the RSAuth that signs in
+# with OPAQUE: its curves, and the routes of second factors, sign-up, access tokens, and the
+# vault, which it has no feature to leave out; 30,429,504 and 24,241,876 bytes.
+SERVER_MAX=$((30 * 1024 * 1024))
 MIGRATE_MAX=$((6 * 1024 * 1024))
 WEB_FIRST_LOAD_MAX=$((180 * 1000))
-IMAGE_MAX=$((23 * 1000 * 1000))
+IMAGE_MAX=$((25 * 1000 * 1000))
 
 rows=()
 failed=0
