@@ -15,7 +15,7 @@ use crate::testing::store::MemoryStore;
 /// `file` with what was read from it.
 fn with_reading(
     file: &StoredFile,
-    reading: Reading,
+    reading: Option<Reading>,
     page_count: Option<u32>,
     token_estimate: u32,
 ) -> StoredFile {
@@ -30,7 +30,7 @@ fn with_reading(
         token_estimate,
         page_count,
         included: file.included(),
-        reading: Some(reading),
+        reading,
         created_at: file.created_at(),
     })
 }
@@ -80,7 +80,7 @@ impl DocumentRepository for MemoryStore {
         if let Some((stored, _)) = tables.files.get_mut(&file.id()) {
             *stored = with_reading(
                 stored,
-                reading,
+                Some(reading),
                 source.page_count(),
                 source.token_estimate(),
             );
@@ -108,7 +108,7 @@ impl DocumentRepository for MemoryStore {
                 let tokens = document.token_estimate();
                 *stored = with_reading(
                     stored,
-                    document.reading(),
+                    Some(document.reading()),
                     document.page_count,
                     tokens.unwrap_or(stored.token_estimate()),
                 );
@@ -122,7 +122,20 @@ impl DocumentRepository for MemoryStore {
             Err(failure) => {
                 let pages = stored.page_count();
                 let tokens = stored.token_estimate();
-                *stored = with_reading(stored, Reading::Failed(*failure), pages, tokens);
+                *stored = with_reading(stored, Some(Reading::Failed(*failure)), pages, tokens);
+            }
+        }
+        Ok(())
+    }
+
+    async fn forget_failure(&self, file: &StoredFile) -> DomainResult<()> {
+        for (stored, _) in self.tables().files.values_mut() {
+            if stored.user_id() == file.user_id()
+                && stored.sha256() == file.sha256()
+                && matches!(stored.reading(), Some(Reading::Failed(_)))
+            {
+                let (pages, tokens) = (stored.page_count(), stored.token_estimate());
+                *stored = with_reading(stored, None, pages, tokens);
             }
         }
         Ok(())

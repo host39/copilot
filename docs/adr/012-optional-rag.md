@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-12-22. Built so far: the feature and its switch, reading PDF and Word files, search by word that names the page or heading, answers that cite those passages, embeddings from a connection, and search by meaning ([#62](https://github.com/host39/copilot/issues/62) to [#66](https://github.com/host39/copilot/issues/66)). It adds to [ADR-009](./009-memories-and-search.md), which stays the default, and changes one rule of [ADR-005](./005-copilot-architecture.md) while the feature is on (see "Forwarding only" below).
+Accepted, 2026-12-22. Built so far: the feature and its switch, reading PDF and Word files, search by word that names the page or heading, answers that cite those passages, embeddings from a connection, search by meaning, and the screens ([#62](https://github.com/host39/copilot/issues/62) to [#67](https://github.com/host39/copilot/issues/67)). It adds to [ADR-009](./009-memories-and-search.md), which stays the default, and changes one rule of [ADR-005](./005-copilot-architecture.md) while the feature is on (see "Forwarding only" below).
 
 ## Context
 
@@ -76,7 +76,7 @@ Step 1 is useful alone and sends nothing to a new place. With the feature off, n
 
 - **Search stays a tool the model calls.** `search_files` keeps its name and gains pages. A second tool, `read_pages`, reads on from a hit, or from a page of its file, a few passages at a time.
 - **Every passage has a short reference** made from the start of its file's content hash and its piece, such as `[[3fa91c08:14]]`. The model writes it after what it supports. The reference stays the same in later turns and in a fork, so an old source can be cited again.
-- **The server checks each reference** against the passages that chat was given. A valid one becomes a numbered source with file and page, which opens the passage. An unknown one is never listed. The stored answer keeps what the model wrote, and the apps hide the references in it. The same works with every provider.
+- **The server checks each reference** against the passages that chat was given. A valid one becomes a numbered source with file and page, which opens the passage. An unknown one is never listed. The stored answer keeps what the model wrote, and the apps show numbers in their place. The same works with every provider.
 - **A source shows where to look, not that the answer is right.** The interface says "Source", never "verified".
 
 ### Safety

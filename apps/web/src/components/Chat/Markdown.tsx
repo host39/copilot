@@ -2,7 +2,7 @@ import { copyText } from "@web/clipboard";
 import { inlineImage, safeLink, transformUrl } from "@web/components/Chat/urls";
 import { type ReactNode, useState } from "react";
 import { LuCheck, LuCopy } from "react-icons/lu";
-import ReactMarkdown, { type Components } from "react-markdown";
+import ReactMarkdown, { type Components, type Options } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 type Node = { type: string; value?: string; children?: Node[] };
@@ -71,18 +71,28 @@ const components: Components = {
   },
 };
 
+/** What a caller adds to the rendering: rehype plugins, and the elements they make. */
+export type MarkdownExtension = Required<Pick<Options, "rehypePlugins" | "components">>;
+
 /**
  * Model output as Markdown (GitHub flavored), never as HTML: raw HTML shows as text, links open
  * in a new tab with their URL beside them, only safe protocols are kept, and code blocks have a
  * copy button.
  */
-export function Markdown({ children }: { children: string }): ReactNode {
+export function Markdown({
+  children,
+  extension,
+}: {
+  children: string;
+  extension?: MarkdownExtension;
+}): ReactNode {
   return (
     <div className="markdown">
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
+        rehypePlugins={extension?.rehypePlugins}
         urlTransform={transformUrl}
-        components={components}
+        components={extension ? { ...components, ...extension.components } : components}
       >
         {children}
       </ReactMarkdown>

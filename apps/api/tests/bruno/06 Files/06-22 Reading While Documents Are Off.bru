@@ -1,0 +1,26 @@
+meta {
+  name: 06-22 Reading While Documents Are Off
+  type: http
+  seq: 23
+}
+
+get {
+  url: {{baseUrl}}/api/files/{{fileId}}/reading
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+assert {
+  res.status: eq 422
+  res.body.code: eq FEATURE_OFF
+}
+
+docs {
+  **Endpoint:** `GET /api/files/{id}/reading` with `FEATURE_RAG` off, the default
+
+  **This test verifies:** a server that does not read documents tells how far no document is. The smoke test covers a server that does.
+}

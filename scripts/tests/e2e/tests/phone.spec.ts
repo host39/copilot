@@ -347,3 +347,90 @@ test("a signed-in browser shows another account's native sign-in without its cod
   await expect(page).toHaveURL(/\/oauth\/done\?/);
   await fitsTheScreen(page);
 });
+
+/** A PDF with one line of text on each page. */
+function pdf(lines: string[]): Buffer {
+  const stream = (text: string) => `<< /Length ${text.length} >>\nstream\n${text}\nendstream`;
+  const kids = lines.map((_, index) => `${4 + index * 2} 0 R`).join(" ");
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    `<< /Type /Pages /Kids [${kids}] /Count ${lines.length} /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> >>`,
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+    ...lines.flatMap((line, index) => [
+      `<< /Type /Page /Parent 2 0 R /Contents ${5 + index * 2} 0 R >>`,
+      stream(`BT /F1 12 Tf 72 720 Td (${line}) Tj ET`),
+    ]),
+  ];
+  let file = "%PDF-1.7\n";
+  const offsets = objects.map((object, index) => {
+    const offset = file.length;
+    file += `${index + 1} 0 obj\n${object}\nendobj\n`;
+    return `${String(offset).padStart(10, "0")} 00000 n \n`;
+  });
+  const xref = file.length;
+  const size = objects.length + 1;
+  file += `xref\n0 ${size}\n0000000000 65535 f \n${offsets.join("")}`;
+  file += `trailer\n<< /Size ${size} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Buffer.from(file, "latin1");
+}
+
+// A PDF on a phone: turns on Read Documents, uploads one to a project, waits until it is read, asks
+// about it, and opens the cited passage from the number in the answer by touch and from the list
+// under it by keyboard.
+test("a phone asks about a PDF and opens the page an answer cites", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/settings/features");
+  for (const name of [/^Search in Files and Chats/, /^Read Documents/]) {
+    const feature = page.getByRole("switch", { name });
+    if (!(await feature.isChecked())) await feature.tap();
+    await expect(feature).toBeChecked();
+  }
+
+  await page.goto("/projects/new");
+  const dialog = page.getByRole("dialog", { name: "New Project" });
+  await dialog.getByRole("textbox", { name: "Name" }).fill("Machine");
+  await dialog.getByRole("button", { name: "Create Project" }).tap();
+  await expect(page.getByRole("heading", { level: 1, name: "Machine" })).toBeVisible();
+  await page.getByRole("tab", { name: "Details" }).tap();
+  await page.getByRole("button", { name: "Manage Files" }).tap();
+  const picking = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Upload Files" }).tap();
+  await (await picking).setFiles({
+    name: "manual.pdf",
+    mimeType: "application/pdf",
+    buffer: pdf(["Contents", "The valve closes at 80 degrees."]),
+  });
+  await expect(page.getByText("Ready to Search")).toBeVisible();
+  // Only a file that is not in every prompt is searched.
+  const include = page.getByRole("switch", { name: "Include manual.pdf in context" });
+  await include.tap();
+  await expect(include).not.toBeChecked();
+  await fitsTheScreen(page);
+  await page.keyboard.press("Escape");
+
+  await page.getByRole("link", { name: "New Chat in Project" }).tap();
+  const composer = page.getByRole("textbox", { name: "Message" });
+  await composer.tap();
+  await composer.fill('tool search_files {"query": "valve"}');
+  await page.getByRole("button", { name: "Send" }).tap();
+  await expect(page).toHaveURL(/\/chats\/[0-9a-f-]+$/);
+  const sources = page.getByRole("list", { name: "Sources" });
+  await expect(sources.getByRole("listitem")).toHaveCount(1);
+  await expect(page.getByText("[[00000000:1]]")).toHaveCount(0);
+  await fitsTheScreen(page);
+
+  const passage = page.getByRole("dialog", { name: "manual.pdf" });
+  const cited = page.getByRole("button", { name: "Source 1: manual.pdf, page 2" });
+  await cited.first().tap();
+  await expect(passage.getByText("Page 2")).toBeVisible();
+  await expect(passage.getByText("The valve closes at 80 degrees.")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(passage).not.toBeVisible();
+
+  await sources.getByRole("button").focus();
+  await page.keyboard.press("Enter");
+  await expect(passage.getByText("The valve closes at 80 degrees.")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(passage).not.toBeVisible();
+  await expect(sources.getByRole("button")).toBeFocused();
+});

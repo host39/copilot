@@ -15,11 +15,21 @@ import {
 } from "@web/components/Chat/composer";
 import { keepComposer, readComposer } from "@web/components/Chat/drafts";
 import { AudioPreview, MicButton, RecordingBar, SpeakToggle } from "@web/components/Chat/Voice";
+import { isDocument } from "@web/components/Files/documents";
 import { type MicNote, useRecorder } from "@web/hooks/useRecorder";
 import { useShortcuts } from "@web/hooks/useShortcuts";
 import { size } from "@web/routes/project/files";
 import { withHint } from "@web/shortcuts";
-import { type ReactNode, useEffect, useId, useReducer, useRef, useState } from "react";
+import {
+  lazy,
+  type ReactNode,
+  Suspense,
+  useEffect,
+  useId,
+  useReducer,
+  useRef,
+  useState,
+} from "react";
 import { LuArrowUp, LuLoaderCircle, LuPaperclip, LuPlus, LuSquare, LuX } from "react-icons/lu";
 
 /** An attached file with its bytes, as the composer hands it to `onSend`. */
@@ -44,6 +54,8 @@ type ComposerProps = {
   placeholder?: string;
   /** The model's capabilities, for the warning chips on files it cannot read. */
   capabilities?: Capabilities | null;
+  /** The user has documents read: they reach every model as text, and their chips say how far. */
+  reads?: boolean;
   /** Uploads each file as it is picked; without it, files wait for `onSend` (a new chat). */
   upload?: Upload;
   /** Deletes an uploaded file the user took off the message. */
@@ -78,11 +90,14 @@ function Chip({
   item,
   file,
   warning,
+  reads,
   onRemove,
 }: {
   item: Attachment;
   file: File | undefined;
   warning: string | null;
+  /** The user has documents read. */
+  reads: boolean;
   onRemove: () => void;
 }) {
   const percent = item.size > 0 ? Math.round((item.loaded / item.size) * 100) : 0;
@@ -97,6 +112,11 @@ function Chip({
       </span>
       {item.status === "failed" ? <span className="text-danger">{item.error}</span> : null}
       {warning ? <Badge tone="warn">{warning}</Badge> : null}
+      {AttachedDocument && reads && item.fileId && isDocument(item.mediaType) ? (
+        <Suspense fallback={null}>
+          <AttachedDocument fileId={item.fileId} />
+        </Suspense>
+      ) : null}
       <button
         type="button"
         onClick={onRemove}
@@ -132,6 +152,12 @@ function NoteLine({ note }: { note: MicNote | null }) {
     </p>
   );
 }
+
+const AttachedDocument = BUILD_RAG
+  ? lazy(async () => ({
+      default: (await import("@web/components/Files/DocumentState")).AttachedDocument,
+    }))
+  : null;
 
 const ROUND_BUTTON =
   "flex size-8 shrink-0 pointer-coarse:size-10 items-center justify-center rounded-md transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
@@ -202,6 +228,7 @@ export function Composer({
   disabled = false,
   placeholder,
   capabilities,
+  reads = false,
   upload,
   discard,
   tools,
@@ -376,7 +403,13 @@ export function Composer({
                 key={item.key}
                 item={item}
                 file={files.current.get(item.key)}
-                warning={unreadable(item.mediaType, capabilities)}
+                // A document that is read reaches every model as text.
+                warning={
+                  reads && isDocument(item.mediaType)
+                    ? null
+                    : unreadable(item.mediaType, capabilities)
+                }
+                reads={reads}
                 onRemove={() => remove(item)}
               />
             ))}

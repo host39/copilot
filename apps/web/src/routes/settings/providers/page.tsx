@@ -2,14 +2,20 @@ import type { ProviderResponse } from "@copilot/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { keys } from "@web/api/routes/keys";
 import { fetchProviders } from "@web/api/routes/providers";
+import { fetchCapabilities } from "@web/api/routes/tool-servers";
 import { Badge } from "@web/components/Badge/Badge";
 import { QueryState } from "@web/components/Settings/QueryState";
 import { SettingsPage } from "@web/components/Settings/SettingsPage";
 import { link } from "@web/routes/path";
 import { plural } from "@web/routes/settings/format";
 import { presetLabel } from "@web/routes/settings/providers/labels";
+import { lazy, Suspense } from "react";
 import { LuChevronRight, LuPlug } from "react-icons/lu";
 import { Link } from "react-router-dom";
+
+const EmbeddingModel = BUILD_RAG
+  ? lazy(() => import("@web/components/Settings/EmbeddingModel"))
+  : null;
 
 function Row({ provider }: { provider: ProviderResponse }) {
   const preset = presetLabel(provider.kind, provider.preset);
@@ -42,6 +48,10 @@ export default function ProvidersPage() {
     queryKey: keys.providers,
     queryFn: ({ signal }) => fetchProviders(signal),
   });
+  const capabilities = useQuery({
+    queryKey: keys.capabilities,
+    queryFn: ({ signal }) => fetchCapabilities(signal),
+  });
   const list = providers.data ?? [];
 
   return (
@@ -66,6 +76,11 @@ export default function ProvidersPage() {
           </ul>
         )}
       </QueryState>
+      {EmbeddingModel && capabilities.data?.embeddingService ? (
+        <Suspense fallback={null}>
+          <EmbeddingModel />
+        </Suspense>
+      ) : null}
     </SettingsPage>
   );
 }

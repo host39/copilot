@@ -45,6 +45,11 @@ const API = {
   file: (fileId: string) => `/files/${id(fileId)}`,
   fileMove: (fileId: string) => `/files/${id(fileId)}/move`,
   fileContent: (fileId: string) => `/files/${id(fileId)}/content`,
+  fileReading: (fileId: string) => `/files/${id(fileId)}/reading`,
+  filePassage: (fileId: string, part: number) => `/files/${id(fileId)}/passages/${part}`,
+
+  embedding: "/embedding",
+  embeddingConfirm: "/embedding/confirm",
 
   chats: "/chats",
   chat: (chatId: string) => `/chats/${id(chatId)}`,

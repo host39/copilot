@@ -666,6 +666,17 @@ field '.items | select(map({(.name): .document}) | add == {
   "manual.pdf": {"state": "ready", "blankPages": 0},
   "broken.pdf": {"state": "failed", "reason": "damaged"},
   "care.docx": {"state": "ready", "blankPages": 0}})' >/dev/null
+broken="$(field '.items[] | select(.name == "broken.pdf") | .id')"
+request POST "/files/$broken/reading"
+expect 200 "read the damaged file again"
+field '.data | select(.document.state != "failed")' >/dev/null
+for _ in $(seq 1 100); do
+  request GET "/files/$broken/reading"
+  expect 200 "read how far the damaged file is"
+  jq -e '.data.document.state == "failed"' <<<"$body" >/dev/null && break
+  sleep 0.1
+done
+field '.data | select(.document.reason == "damaged")' >/dev/null
 # Then the embedding model gets the pieces of the two that have text.
 for _ in $(seq 1 100); do
   request GET /embedding

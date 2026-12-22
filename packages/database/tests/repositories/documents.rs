@@ -229,3 +229,30 @@ async fn a_file_is_read_on_from_a_piece_or_a_page_by_its_owner(pool: DbPool) {
     }
     assert!(read(other, ReadFrom::Part(1), 9).await.is_empty());
 }
+
+#[sqlx::test(migrations = false)]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
+async fn a_failure_is_forgotten_for_every_copy_of_the_same_user(pool: DbPool) {
+    let store = store(pool).await;
+    let (owner, other) = (user(&store).await, user(&store).await);
+    let (mine, theirs) = (chat(&store, owner).await, chat(&store, other).await);
+    let file = pdf(&store, &mine, 1, 0).await;
+    let copy = pdf(&store, &mine, 1, 1).await;
+    let different = pdf(&store, &mine, 2, 2).await;
+    let foreign = pdf(&store, &theirs, 1, 3).await;
+    let failure = ReadFailure::Damaged;
+    for file in [&file, &copy, &different, &foreign] {
+        store.finish(file, &Err(failure)).await.unwrap();
+    }
+
+    store.forget_failure(&file).await.unwrap();
+    assert_eq!(reading(&store, &file).await, None);
+    assert_eq!(reading(&store, &copy).await, None);
+    let failed = Some(Reading::Failed(failure));
+    assert_eq!(reading(&store, &different).await, failed);
+    assert_eq!(reading(&store, &foreign).await, failed);
+
+    store.finish(&file, &Ok(manual())).await.unwrap();
+    store.forget_failure(&file).await.unwrap();
+    assert_eq!(reading(&store, &file).await, Some(manual().reading()));
+}

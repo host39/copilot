@@ -27,6 +27,7 @@ import { draftKey } from "@web/components/Chat/drafts";
 import { type AnswerMenu, type ListActions, MessageList } from "@web/components/Chat/MessageList";
 import { lastAnswer, messageText, VOICE_MESSAGE } from "@web/components/Chat/messages";
 import { RequestSettings } from "@web/components/Chat/RequestSettings";
+import { withSourceNames } from "@web/components/Chat/references";
 import { ToolsMenu } from "@web/components/Chat/ToolsMenu";
 import { TOOLS_OFF_NOTE, toolsWarning } from "@web/components/Chat/tools";
 import { chatTitle } from "@web/components/Chats/ChatRow";
@@ -43,6 +44,7 @@ import { useFeatures } from "@web/hooks/useFeatures";
 import { useSharedToolServers } from "@web/hooks/useSharedToolServers";
 import { useShortcuts } from "@web/hooks/useShortcuts";
 import { useSpeaker } from "@web/hooks/useSpeaker";
+import { useReadsDocuments } from "@web/hooks/useSwitches";
 import { useChatSaved } from "@web/routes/chat/dialogs";
 import { ChatHeader, useFork } from "@web/routes/chat/header";
 import { contextUse, modelNotice, toolsOn } from "@web/routes/chat/settings";
@@ -236,7 +238,9 @@ function useChatKeys(running: boolean, stop: () => void, shown: ViewMessage[]) {
     },
     copy: () => {
       const answer = lastAnswer(shown);
-      const text = answer ? messageText(answer.parts).trim() : "";
+      const text = answer
+        ? withSourceNames(messageText(answer.parts), answer.details?.sources ?? []).trim()
+        : "";
       if (!text) return false;
       void copyText(text).then((done) => setCopied(done));
     },
@@ -471,6 +475,7 @@ function Footer({
   changeError: string | null;
   speak: { on: boolean; onChange: (on: boolean) => void };
 }) {
+  const reads = useReadsDocuments();
   const upload: Upload = (file, name, onProgress) =>
     uploadFile({ chatId }, file, name, {
       onProgress: (progress) => onProgress(progress.loaded),
@@ -494,6 +499,7 @@ function Footer({
         running={phase !== "idle"}
         disabled={notice !== null}
         capabilities={model?.capabilities}
+        reads={reads}
         upload={upload}
         discard={(fileId) => void deleteFile(fileId).catch(() => undefined)}
         tools={tools}

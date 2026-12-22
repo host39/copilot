@@ -70,7 +70,7 @@ pub fn router() -> OpenApiRouter<AppState> {
 }
 
 /// A file as the API shows it (never its bytes).
-pub fn response(file: &StoredFile) -> FileResponse {
+pub fn response(state: &AppState, file: &StoredFile) -> FileResponse {
     let (project_id, chat_id) = match file.owner() {
         FileOwner::Project(project) => (Some(project.uuid()), None),
         FileOwner::Chat(chat) => (None, Some(chat.uuid())),
@@ -84,10 +84,26 @@ pub fn response(file: &StoredFile) -> FileResponse {
         size_bytes: file.size_bytes(),
         token_estimate: file.token_estimate(),
         page_count: file.page_count(),
-        document: file.reading().map(document),
+        document: file
+            .reading()
+            .map(document)
+            .or_else(|| being_read(state, file)),
         included: file.included(),
         created_at: file.created_at(),
     }
+}
+
+#[cfg(feature = "rag")]
+fn being_read(state: &AppState, file: &StoredFile) -> Option<DocumentReading> {
+    let documents = state.documents.as_ref()?.service();
+    documents
+        .is_reading(file.id())
+        .then_some(DocumentReading::Reading)
+}
+
+#[cfg(not(feature = "rag"))]
+fn being_read(_state: &AppState, _file: &StoredFile) -> Option<DocumentReading> {
+    None
 }
 
 fn document(reading: Reading) -> DocumentReading {
@@ -226,7 +242,7 @@ async fn store(
     let (name, bytes) = upload(multipart, max_mb, Pace::start()).await?;
     let file = state.files.upload(caller, owner, &name, bytes).await?;
     state.files_changed();
-    let data = response(&file);
+    let data = response(state, &file);
     Ok((StatusCode::CREATED, axum::Json(DetailsResponse { data })))
 }
 
@@ -274,7 +290,7 @@ pub async fn list(
     Id(id): Id,
 ) -> Result<axum::Json<ListResponse<FileResponse>>, HttpError> {
     let files = state.files.list(&caller, ProjectId::new(id)).await?;
-    let items: Vec<FileResponse> = files.iter().map(response).collect();
+    let items: Vec<FileResponse> = files.iter().map(|file| response(&state, file)).collect();
     Ok(axum::Json(ListResponse {
         total: items.len() as u64,
         items,
@@ -337,7 +353,7 @@ pub async fn update(
         .await?;
     state.files_changed();
     Ok(axum::Json(DetailsResponse {
-        data: response(&file),
+        data: response(&state, &file),
     }))
 }
 
@@ -386,7 +402,7 @@ pub async fn move_to(
         .move_to_project(&caller, FileId::new(id), ProjectId::new(body.project_id))
         .await?;
     Ok(axum::Json(DetailsResponse {
-        data: response(&file),
+        data: response(&state, &file),
     }))
 }
 

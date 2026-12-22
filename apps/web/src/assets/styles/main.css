@@ -342,6 +342,11 @@ h2 {
     @apply inline-flex min-h-7 max-w-64 min-w-0 items-center gap-1.5 rounded-md border border-line bg-canvas px-2 text-xs hover:bg-raised focus-visible:outline-2 focus-visible:outline-accent pointer-coarse:min-h-9;
   }
 
+  /* The number of a source in an answer; the space around it is part of the target on touch. */
+  .source-number {
+    @apply relative mx-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded bg-raised px-1 align-super text-[0.6875rem] leading-none font-medium text-muted after:absolute after:-inset-x-0.5 after:-inset-y-1 hover:bg-tint hover:text-accent focus-visible:outline-2 focus-visible:outline-accent pointer-coarse:h-5 pointer-coarse:min-w-6 pointer-coarse:after:-inset-y-3;
+  }
+
   /* Exclusive choices side by side (a theme, a filter): radio inputs in labels. */
   .segments {
     @apply inline-flex flex-wrap divide-x divide-line overflow-hidden rounded-md border border-line;

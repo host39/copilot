@@ -37,6 +37,9 @@ pub trait DocumentRepository: Send + Sync {
         file: &StoredFile,
         outcome: &Result<Document, ReadFailure>,
     ) -> DomainResult<()>;
+    /// Makes `file` unread again if it could not be read, and with it the same user's files with
+    /// the same bytes, which would pass their failure on ([`DocumentRepository::reuse`]).
+    async fn forget_failure(&self, file: &StoredFile) -> DomainResult<()>;
 }
 
 /// Turns texts into vectors through a connection of the providers file.

@@ -1,4 +1,4 @@
-import type { CallDecision, HistorySummaryResponse } from "@copilot/contracts";
+import type { AnswerSource, CallDecision, HistorySummaryResponse } from "@copilot/contracts";
 import { isAdmin, useUser } from "@web/auth/session";
 import { copyText } from "@web/clipboard";
 import Button from "@web/components/Button/Button";
@@ -15,7 +15,7 @@ import {
   messageText,
   VOICE_MESSAGE,
 } from "@web/components/Chat/messages";
-import { withoutReferences } from "@web/components/Chat/references";
+import { withoutReferences, withSourceNames } from "@web/components/Chat/references";
 import { SummaryCard } from "@web/components/Chat/Summary";
 import { ApprovalPanel, ToolGroup, type ToolNames } from "@web/components/Chat/ToolCard";
 import { type Used, usedIn, usedNothing } from "@web/components/Chat/used";
@@ -33,7 +33,7 @@ import {
 import path, { link } from "@web/routes/path";
 import { messageAnchor } from "@web/routes/search/highlight";
 import { plural } from "@web/routes/settings/format";
-import { memo, type ReactNode, useId, useState } from "react";
+import { lazy, memo, type ReactNode, Suspense, useId, useState } from "react";
 import {
   LuBrain,
   LuCheck,
@@ -50,6 +50,14 @@ import {
 import { Link } from "react-router-dom";
 
 export { messageText } from "@web/components/Chat/messages";
+
+const loadSources = () => import("@web/components/Sources/Sources");
+const SourcedText = BUILD_RAG
+  ? lazy(async () => ({ default: (await loadSources()).SourcedText }))
+  : null;
+const SourceList = BUILD_RAG
+  ? lazy(async () => ({ default: (await loadSources()).SourceList }))
+  : null;
 
 /** What the user can do with the conversation while no turn runs. */
 export type ListActions = {
@@ -149,6 +157,27 @@ const Text = memo(function Text({ text }: { text: string }) {
   return <Markdown>{text}</Markdown>;
 });
 
+const NO_SOURCES: AnswerSource[] = [];
+
+/** One text of an answer: its references as numbers once the server checked them, until then left out. */
+function AnswerText({
+  text,
+  sources,
+  writing,
+}: {
+  text: string;
+  sources: AnswerSource[];
+  writing: boolean;
+}) {
+  const plain = <Text text={withoutReferences(text, writing)} />;
+  if (!SourcedText || sources.length === 0) return plain;
+  return (
+    <Suspense fallback={plain}>
+      <SourcedText text={text} sources={sources} />
+    </Suspense>
+  );
+}
+
 /** The model's reasoning, folded into one muted line ("Thinking..." while it is written). */
 function Reasoning({ text, writing }: { text: string; writing: boolean }) {
   return (
@@ -203,6 +232,7 @@ function Assistant({
   running: boolean;
   names: ToolNames;
 }) {
+  const sources = message.details?.sources ?? NO_SOURCES;
   const visible = message.parts.some((part) => part.type !== "text" || part.text);
   const hasText = message.parts.some((part) => part.type === "text" && part.text.trim() !== "");
   return (
@@ -226,7 +256,7 @@ function Assistant({
         switch (part.type) {
           case "text":
             return part.text ? (
-              <Text key={key} text={withoutReferences(part.text, unfinished)} />
+              <AnswerText key={key} text={part.text} sources={sources} writing={unfinished} />
             ) : null;
           case "reasoning":
             return part.text ? <Reasoning key={key} text={part.text} writing={unfinished} /> : null;
@@ -368,7 +398,7 @@ function User({
       {onEdit || text ? (
         // With a mouse the actions show on hover or focus; touch screens always show them.
         <div className="-mb-1 flex justify-end gap-0.5 pointer-fine:opacity-0 pointer-fine:transition-opacity pointer-fine:group-hover/user:opacity-100 pointer-fine:group-focus-within/user:opacity-100">
-          {text ? <CopyAction text={withoutReferences(text, false)} /> : null}
+          {text ? <CopyAction text={text} /> : null}
           {onEdit ? (
             <Action
               label="Edit"
@@ -446,6 +476,16 @@ function Ending({ message, actions }: { message: ViewMessage; actions?: ListActi
       );
     }
   }
+}
+
+/** The sources of an answer, under it. */
+function SourceRow({ sources }: { sources: AnswerSource[] }) {
+  if (!SourceList || sources.length === 0) return null;
+  return (
+    <Suspense fallback={null}>
+      <SourceList sources={sources} />
+    </Suspense>
+  );
 }
 
 /** The files, chats, and memories an answer used, as chips under it. */
@@ -593,6 +633,7 @@ function Answer({
 }) {
   const pending = own ? pendingCalls(message) : [];
   const text = messageText(message.parts);
+  const sources = message.details?.sources ?? NO_SOURCES;
   const written = message.status !== "streaming" && !writing;
   const redo = final && written && pending.length === 0 && question !== undefined;
   const regenerate = () => {
@@ -610,14 +651,20 @@ function Answer({
       />
       {own ? <Approvals message={message} calls={pending} actions={own} names={names} /> : null}
       <Ending message={message} actions={own} />
+      <SourceRow sources={sources} />
       {used ? <UsedRow used={used} /> : null}
       {written ? (
         <div className="-ml-1.5 flex min-w-0 items-center gap-0.5">
           {redo ? (
-            <TurnActions text={text} onRegenerate={actions ? regenerate : undefined} />
+            <TurnActions
+              text={withSourceNames(text, sources)}
+              onRegenerate={actions ? regenerate : undefined}
+            />
           ) : null}
           <AnswerInfo message={message} shortcut={latest} chatId={memoryChatId} />
-          {redo && menu ? <MoreActions id={message.id} text={text} menu={menu} /> : null}
+          {redo && menu ? (
+            <MoreActions id={message.id} text={withoutReferences(text, false)} menu={menu} />
+          ) : null}
         </div>
       ) : null}
     </>

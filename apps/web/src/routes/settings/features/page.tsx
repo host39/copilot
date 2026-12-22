@@ -57,15 +57,24 @@ export const FEATURES: Feature[] = [
   },
 ];
 
+function hintOf({ setting, hint }: Feature, service: string | null): string {
+  return setting === "documents" && service
+    ? `${hint} Their whole text is sent to ${service}, so search also finds what is said in other words.`
+    : hint;
+}
+
 /** The switches, those the server has off locked. */
 export function FeatureList({
   settings,
   features,
+  service,
   busy,
   onChange,
 }: {
   settings: SettingsResponse;
   features: Features;
+  /** Who gets the text of documents to search it by meaning. */
+  service: string | null;
   busy: boolean;
   onChange: (body: Partial<SettingsResponse>) => void;
 }) {
@@ -84,7 +93,7 @@ export function FeatureList({
                     Turned Off by the Operator
                   </span>
                 ) : (
-                  feature.hint
+                  hintOf(feature, service)
                 )
               }
               checked={!locked && settings[feature.setting]}
@@ -118,6 +127,7 @@ export default function FeaturesPage() {
             <FeatureList
               settings={settings.data}
               features={builtFeatures(capabilities.data?.features)}
+              service={capabilities.data?.embeddingService ?? null}
               busy={save.isPending}
               onChange={(body) => save.mutate(body)}
             />

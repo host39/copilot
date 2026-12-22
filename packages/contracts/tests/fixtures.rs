@@ -759,7 +759,11 @@ fn files(fixtures: &mut Fixtures) {
         }),
         ..file()
     };
-    fixtures.types("FileResponse", &[file(), attachment, locked]);
+    let opened = FileResponse {
+        document: Some(DocumentReading::Reading),
+        ..file()
+    };
+    fixtures.types("FileResponse", &[file(), attachment, locked, opened]);
     let passage = PassageResponse {
         file_id: id(3),
         name: "report.pdf".to_owned(),
@@ -779,6 +783,7 @@ fn files(fixtures: &mut Fixtures) {
     fixtures.types(
         "DocumentReading",
         &[
+            DocumentReading::Reading,
             DocumentReading::Ready { blank_pages: 2 },
             DocumentReading::Failed {
                 reason: DocumentFailure::TooLarge,

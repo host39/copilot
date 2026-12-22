@@ -159,3 +159,29 @@ async fn a_failure_of_the_document_is_final_and_one_of_the_server_is_not() {
     assert_eq!(failed.media(), Some(MediaType::Pdf));
     assert_eq!(f.documents.next(None).await.unwrap(), None);
 }
+
+#[tokio::test]
+async fn a_failed_document_is_read_again_when_asked() {
+    let f = fixture();
+    let (user, other) = (actor(), actor());
+    f.turn(&user, true).await;
+    let file = f.upload(&user, "a.pdf", "%PDF-1.7 same").await;
+    let copy = f.upload(&user, "b.pdf", "%PDF-1.7 same").await;
+    f.reader.push(Ok(Err(ReadFailure::TooComplex)));
+    while f.documents.next(None).await.unwrap().is_some() {}
+    let failed = Some(Reading::Failed(ReadFailure::TooComplex));
+    assert_eq!(f.stored(&copy).await.reading(), failed);
+
+    let denied = f.documents.retry(&other, file.id()).await.unwrap_err();
+    assert!(matches!(denied, DomainError::EntityNotFound { .. }));
+    let waiting = f.documents.retry(&user, file.id()).await.unwrap();
+    assert_eq!(waiting.reading(), None);
+    f.reader.push(text("Found"));
+    while f.documents.next(None).await.unwrap().is_some() {}
+    assert!(f.stored(&file).await.text_bytes().is_some());
+    assert!(f.stored(&copy).await.text_bytes().is_some());
+
+    f.documents.retry(&user, file.id()).await.unwrap();
+    assert!(f.stored(&file).await.text_bytes().is_some(), "kept");
+    assert!(!f.documents.is_reading(file.id()));
+}

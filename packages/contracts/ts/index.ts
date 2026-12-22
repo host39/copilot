@@ -551,6 +551,7 @@ export const documentFailureSchema = z.enum([
 ]) satisfies z.ZodType<DocumentFailure>;
 
 export const documentReadingSchema = z.discriminatedUnion("state", [
+  z.object({ state: z.literal("reading") }),
   z.object({ state: z.literal("ready"), blankPages: count }),
   z.object({ state: z.literal("failed"), reason: documentFailureSchema }),
 ]) satisfies z.ZodType<DocumentReading>;

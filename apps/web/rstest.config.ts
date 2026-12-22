@@ -9,6 +9,7 @@ export default defineConfig({
     define: {
       BUILD_MEMORY: "true",
       BUILD_RETRIEVAL: "true",
+      BUILD_RAG: "true",
       BUILD_SPECIALISTS: "true",
       BUILD_PLUGINS: "true",
     },
