@@ -460,13 +460,15 @@ CREATE TABLE records (
 
 CREATE INDEX records_dirty_idx ON records (kind, id) WHERE dirty;
 
--- Records from the server until all of them are here.
+-- Records from the server until everything they name is here. One without a key was plaintext there,
+-- and the server still has to get it sealed.
 CREATE TABLE incoming (
   changed_at TIMESTAMPTZ NOT NULL,
   version    BIGINT      NOT NULL,
+  rev        BIGINT      NOT NULL,
   kind       INTEGER     NOT NULL,
   id         UUID        NOT NULL,
-  key_id     TEXT        NOT NULL,
+  key_id     TEXT,
   tables     JSON,
   PRIMARY KEY (kind, id)
 );
@@ -474,8 +476,8 @@ CREATE TABLE incoming (
 -- While it has a row, changes are the server's and `records` is left alone.
 CREATE TABLE quiet (id INTEGER PRIMARY KEY);
 
--- What the sync knows, by name.
+-- What the sync knows, by name, as JSON. SQLite would make a number of one in a JSON column.
 CREATE TABLE sync_state (
   name  TEXT PRIMARY KEY,
-  value JSON NOT NULL
+  value TEXT NOT NULL
 );

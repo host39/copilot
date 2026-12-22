@@ -59,3 +59,23 @@ pub(super) fn triggers() -> String {
     }
     sql
 }
+
+pub(super) fn kind(number: i64) -> Option<RecordKind> {
+    ALL.into_iter()
+        .find(|kind| i64::from(kind.number()) == number)
+}
+
+/// The table with the thing itself, and the column with its id.
+pub(super) fn main(kind: RecordKind) -> (&'static str, &'static str) {
+    let part = &parts(kind)[0];
+    (part.table, part.id)
+}
+
+/// What a reference to `table` names: the kind of its records, and the column with their id.
+/// `None` for connections and models, which each device asks for itself.
+pub(super) fn target(table: &str) -> Option<(RecordKind, &'static str)> {
+    ALL.into_iter().find_map(|kind| {
+        let part = parts(kind).iter().find(|part| part.table == table)?;
+        Some((kind, part.id))
+    })
+}
