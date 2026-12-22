@@ -36,7 +36,7 @@ version() {
   ' "$ROOT/Cargo.toml")"
   [[ -n "$cargo" ]] || fail "no workspace.package.version in Cargo.toml"
   [[ "$cargo" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || fail "Cargo.toml version $cargo is not MAJOR.MINOR.PATCH"
-  for app in deb apk; do
+  for app in dap apk; do
     native="$(jq -r .version "$ROOT/apps/$app/package.json")"
     [[ "$cargo" == "$native" ]] ||
       fail "Cargo.toml says $cargo but apps/$app/package.json says $native: set every one to the release version"
