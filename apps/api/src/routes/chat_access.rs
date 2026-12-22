@@ -204,7 +204,7 @@ mod tests {
     use crate::helpers::testing::{live_app, other_user, register, request, send};
 
     #[sqlx::test(migrations = false)]
-    #[ignore = "runs in the Postgres step of make check"]
+    #[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
     async fn a_chat_reads_what_its_user_picks(pool: DbPool) {
         let app = live_app(pool).await;
         let alice = register(&app, "alice").await;
@@ -248,7 +248,7 @@ mod tests {
     }
 
     #[sqlx::test(migrations = false)]
-    #[ignore = "runs in the Postgres step of make check"]
+    #[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
     async fn a_project_decides_for_its_chats(pool: DbPool) {
         let app = live_app(pool).await;
         let alice = register(&app, "alice").await;

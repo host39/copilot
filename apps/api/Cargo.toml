@@ -18,7 +18,7 @@ default = ["memory", "retrieval", "specialists", "plugins"]
 memory = ["copilot-core/memory", "copilot-database/memory"]
 retrieval = ["copilot-core/retrieval", "copilot-database/retrieval"]
 specialists = ["copilot-core/specialists", "copilot-database/specialists"]
-# Swagger UI, for development only: `scripts/api.dev.sh` turns it on, the image has none.
+# Swagger UI, for development only: `scripts/dev-api.sh` turns it on, the image has none.
 docs = ["dep:utoipa-swagger-ui"]
 plugins = ["copilot-core/plugins", "copilot-database/plugins", "dep:reqwest"]
 
@@ -72,11 +72,11 @@ uuid = { workspace = true }
 # `start_paused`: upload pace tests on a paused clock.
 tokio = { workspace = true, features = ["sync", "test-util"] }
 http-body-util = { workspace = true }
-# An in-process MCP server for the tool server test route (part of `make check`, with Postgres up).
+# An in-process MCP server for the tool server test route (needs Postgres).
 rmcp = { workspace = true, features = ["server", "transport-streamable-http-server"] }
 # The real router and guard on in-memory fakes, for route tests without Postgres.
 rsauth = { workspace = true, features = ["axum", "postgres", "testing"] }
-# `#[sqlx::test]` database tests (part of `make check`, with Postgres up).
+# `#[sqlx::test]` database tests (needs Postgres).
 sqlx = { workspace = true, features = ["macros", "migrate", "postgres", "runtime-tokio"] }
 # A model provider for the end-to-end turn test.
 wiremock = { workspace = true }

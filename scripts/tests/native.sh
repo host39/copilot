@@ -4,7 +4,7 @@
 # WebKitGTK, so on a machine without it this prints why and skips, except in CI (`CI` set), where
 # a missing WebKitGTK fails. The crates share one target directory, so Tauri compiles once.
 #
-# Usage: bash scripts/tests/native.sh   (part of `make check`; the app-linux CI job runs it)
+# Usage: bash scripts/tests/native.sh   (`make native-check`; the app-linux CI job runs it)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"

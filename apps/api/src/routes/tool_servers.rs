@@ -525,7 +525,7 @@ mod tests {
     }
 
     #[sqlx::test(migrations = false)]
-    #[ignore = "runs in the Postgres step of make check"]
+    #[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
     async fn tool_servers_are_created_changed_reviewed_and_deleted(pool: DbPool) {
         let app = live_app(pool.clone()).await;
         let token = register(&app, "admin").await;
@@ -704,7 +704,7 @@ mod tests {
     }
 
     #[sqlx::test(migrations = false)]
-    #[ignore = "runs in the Postgres step of make check"]
+    #[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
     async fn another_user_gets_404_for_tool_servers(pool: DbPool) {
         let app = live_app(pool.clone()).await;
         let alice = register(&app, "alice").await;
@@ -758,7 +758,7 @@ mod tests {
     }
 
     #[sqlx::test(migrations = false)]
-    #[ignore = "runs in the Postgres step of make check"]
+    #[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
     async fn deleting_a_server_takes_it_out_of_projects_and_chats(pool: DbPool) {
         let app = live_app(pool).await;
         let token = register(&app, "admin").await;
@@ -843,7 +843,7 @@ mod tests {
     }
 
     #[sqlx::test(migrations = false)]
-    #[ignore = "runs in the Postgres step of make check"]
+    #[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
     async fn testing_a_server_lists_its_tools_and_asks_again_after_a_change(pool: DbPool) {
         let app = live_app(pool).await;
         // The first account is the administrator, so it may reach the loopback server.
@@ -923,7 +923,7 @@ mod tests {
     }
 
     #[sqlx::test(migrations = false)]
-    #[ignore = "runs in the Postgres step of make check"]
+    #[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
     async fn testing_reports_missing_credentials_and_refused_addresses(pool: DbPool) {
         let app = live_app(pool.clone()).await;
         let token = register(&app, "admin").await;
@@ -1042,7 +1042,7 @@ mod tests {
     }
 
     #[sqlx::test(migrations = false)]
-    #[ignore = "runs in the Postgres step of make check"]
+    #[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
     async fn signs_in_with_oauth_refreshes_on_401_and_signs_out(pool: DbPool) {
         let mut config = config();
         config.public_url = Some(url::Url::parse("http://localhost:4000").unwrap());
@@ -1220,7 +1220,7 @@ mod tests {
     }
 
     #[sqlx::test(migrations = false)]
-    #[ignore = "runs in the Postgres step of make check"]
+    #[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
     async fn sign_ins_and_callbacks_stay_with_their_user(pool: DbPool) {
         let mut config = config();
         config.public_url = Some(url::Url::parse("http://localhost:4000").unwrap());
@@ -1377,7 +1377,7 @@ mod tests {
     /// `linkState` comes back to `/oauth/done` with it (`link`), next to the code in the
     /// fragment; a web sign-in does not. The app then confirms like any client.
     #[sqlx::test(migrations = false)]
-    #[ignore = "runs in the Postgres step of make check"]
+    #[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
     async fn a_native_sign_in_returns_with_its_link_state(pool: DbPool) {
         let mut config = config();
         config.public_url = Some(url::Url::parse("http://localhost:4000").unwrap());
@@ -1466,7 +1466,7 @@ mod tests {
     }
 
     #[sqlx::test(migrations = false)]
-    #[ignore = "runs in the Postgres step of make check"]
+    #[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
     async fn sign_in_is_off_without_a_public_url(pool: DbPool) {
         let app = live_app(pool).await;
         let token = register(&app, "admin").await;
@@ -1546,7 +1546,7 @@ mod tests {
     }
 
     #[sqlx::test(migrations = false)]
-    #[ignore = "runs in the Postgres step of make check"]
+    #[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
     async fn administrators_add_stdio_servers_only_while_stdio_is_on(pool: DbPool) {
         let off = live_app(pool.clone()).await;
         let alice = register(&off, "alice").await;
@@ -1674,7 +1674,7 @@ mod tests {
     }
 
     #[sqlx::test(migrations = false)]
-    #[ignore = "runs in the Postgres step of make check"]
+    #[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
     async fn stdio_servers_start_only_for_an_administrator_while_stdio_is_on(pool: DbPool) {
         let (config, dir) = stdio_config();
         let app = live_app_with(pool.clone(), config.clone()).await;

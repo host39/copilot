@@ -26,7 +26,7 @@ fn role(project: &Project, tier: Tier, parent: Option<&Project>) -> Specialist {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
 async fn roles_are_saved_and_go_with_their_agent(pool: DbPool) {
     let store = store(pool).await;
     let roles: &dyn SpecialistRepository = &store;
@@ -78,7 +78,7 @@ async fn roles_are_saved_and_go_with_their_agent(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
 async fn a_specialists_chat_names_the_one_that_asked(pool: DbPool) {
     let store = store(pool).await;
     let chats: &dyn ChatRepository = &store;

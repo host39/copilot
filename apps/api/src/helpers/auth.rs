@@ -501,7 +501,7 @@ mod tests {
     }
 
     #[sqlx::test(migrations = false)]
-    #[ignore = "runs in the Postgres step of make check"]
+    #[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
     async fn starts_on_postgres_once_the_auth_schema_is_migrated(pool: DbPool) {
         let error = Identity::start(pool.clone(), &testing::config())
             .await
@@ -544,7 +544,7 @@ mod tests {
     }
 
     #[sqlx::test(migrations = false)]
-    #[ignore = "runs in the Postgres step of make check"]
+    #[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
     async fn the_directory_resolves_active_accounts_with_the_admin_rule(pool: DbPool) {
         copilot_database::operations::migrate::run(&pool)
             .await

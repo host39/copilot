@@ -323,7 +323,7 @@ mod tests {
     }
 
     #[sqlx::test(migrations = false)]
-    #[ignore = "runs in the Postgres step of make check"]
+    #[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
     async fn a_selected_connection_reaches_granted_users_without_its_settings(pool: DbPool) {
         let server = provider().await;
         let app = app_for_selected(pool, &server).await;
@@ -397,7 +397,7 @@ mod tests {
     }
 
     #[sqlx::test(migrations = false)]
-    #[ignore = "runs in the Postgres step of make check"]
+    #[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
     async fn a_revoked_model_stops_its_live_answer(pool: DbPool) {
         let server = provider().await;
         // A provider that takes long to answer keeps the run live.
@@ -463,7 +463,7 @@ mod tests {
     }
 
     #[sqlx::test(migrations = false)]
-    #[ignore = "runs in the Postgres step of make check"]
+    #[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
     async fn each_user_keeps_their_own_tool_server_credentials(pool: DbPool) {
         let app = live_app(pool).await;
         let admin = register(&app, "admin").await;
@@ -552,7 +552,7 @@ mod tests {
     }
 
     #[sqlx::test(migrations = false)]
-    #[ignore = "runs in the Postgres step of make check"]
+    #[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
     async fn every_administrator_enters_their_own_credentials(pool: DbPool) {
         let app = live_app(pool).await;
         let admin = register(&app, "admin").await;

@@ -22,7 +22,7 @@ async fn chat(store: &PgStore, owner: UserId) -> Chat {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
 async fn chats_round_trip_with_their_overrides_and_approvals(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -148,7 +148,7 @@ async fn chats_round_trip_with_their_overrides_and_approvals(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
 async fn a_stale_chat_update_keeps_later_approvals_and_skips_deleted_servers(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -210,7 +210,7 @@ async fn a_stale_chat_update_keeps_later_approvals_and_skips_deleted_servers(poo
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
 async fn approve_adds_approval_rows_only(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -275,7 +275,7 @@ async fn approve_adds_approval_rows_only(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
 async fn decide_applies_each_decision_once(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -363,7 +363,7 @@ async fn decide_applies_each_decision_once(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
 async fn recover_marks_streaming_messages_interrupted(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -450,7 +450,7 @@ async fn recover_marks_streaming_messages_interrupted(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
 async fn messages_keep_every_part_and_move_the_chat(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -590,7 +590,7 @@ async fn messages_keep_every_part_and_move_the_chat(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
 async fn messages_are_written_only_for_their_owner(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -639,7 +639,7 @@ async fn messages_are_written_only_for_their_owner(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
 async fn snapshots_are_saved_once_per_hash(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -724,7 +724,7 @@ fn ids(page: &copilot_core::Page<copilot_core::ChatSummary>) -> Vec<ChatId> {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
 async fn the_chat_list_pages_by_update_time_and_filters(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -871,7 +871,7 @@ async fn the_chat_list_pages_by_update_time_and_filters(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
 async fn list_rows_flag_unread_chats_and_pending_approvals(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -932,7 +932,7 @@ async fn list_rows_flag_unread_chats_and_pending_approvals(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
 async fn tail_changes_delete_later_messages_in_one_chat(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -1023,7 +1023,7 @@ async fn tail_changes_delete_later_messages_in_one_chat(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
 async fn search_finds_title_and_message_words_by_prefix(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -1102,7 +1102,7 @@ async fn search_finds_title_and_message_words_by_prefix(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
 async fn titles_and_saved_instructions_change_alone(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -1159,7 +1159,7 @@ async fn titles_and_saved_instructions_change_alone(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
 async fn a_fork_copies_messages_and_files_within_the_quota(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -1257,7 +1257,7 @@ async fn a_fork_copies_messages_and_files_within_the_quota(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
 async fn a_summary_lasts_as_long_as_the_message_it_goes_up_to(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;

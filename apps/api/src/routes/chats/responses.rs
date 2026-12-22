@@ -1,4 +1,4 @@
-//! A chat on a connection that uses the Responses API, end to end (part of `make check`, with Postgres up): wiremock
+//! A chat on a connection that uses the Responses API, end to end (needs Postgres): wiremock
 //! answers `POST /v1/responses` with OpenAI's typed events, the in-process rmcp server runs the
 //! tool, and core's replay rules decide what goes back. The tool round sends the answer's
 //! encrypted reasoning and function call back with the result, and the next turn replays the
@@ -132,7 +132,7 @@ fn items<'a>(body: &'a Value, kind: &str) -> Vec<&'a Value> {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
 async fn a_tool_round_on_the_responses_api_replays_encrypted_reasoning(pool: DbPool) {
     let provider = testing::provider().await;
     let connection = NewProvider {

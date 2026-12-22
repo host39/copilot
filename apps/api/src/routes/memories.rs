@@ -259,7 +259,7 @@ mod tests {
     }
 
     #[sqlx::test(migrations = false)]
-    #[ignore = "runs in the Postgres step of make check"]
+    #[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
     async fn memories_are_written_changed_and_turned_off_per_chat(pool: DbPool) {
         let app = live_app(pool).await;
         let alice = register(&app, "alice").await;

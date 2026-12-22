@@ -41,7 +41,7 @@ async fn due_at(store: &PgStore, id: Uuid, when: DateTime<Utc>) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
 async fn due_schedules_take_turns_between_owners_and_busy_owners_wait(pool: DbPool) {
     let store = store(pool).await;
     let alice = user(&store).await;
@@ -99,7 +99,7 @@ async fn stored(store: &PgStore, owner: UserId, id: copilot_core::ScheduleId) ->
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
 async fn schedules_round_trip_and_list_by_target(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -191,7 +191,7 @@ async fn schedules_round_trip_and_list_by_target(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
 async fn settings_writes_never_touch_the_rule_or_the_schedulers_columns(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -247,7 +247,7 @@ async fn settings_writes_never_touch_the_rule_or_the_schedulers_columns(pool: Db
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
 async fn reschedule_writes_only_while_the_schedulers_columns_are_unchanged(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -311,7 +311,7 @@ async fn reschedule_writes_only_while_the_schedulers_columns_are_unchanged(pool:
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
 async fn concurrent_claims_fire_a_due_schedule_once(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -354,7 +354,7 @@ async fn concurrent_claims_fire_a_due_schedule_once(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
 async fn due_reads_copilots_tables_only_and_leaves_out_skipped_owners(pool: DbPool) {
     let store = store(pool).await;
     let first = user(&store).await;
@@ -417,7 +417,7 @@ async fn due_reads_copilots_tables_only_and_leaves_out_skipped_owners(pool: DbPo
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
 async fn run_records_count_failures_and_disable_after_the_third(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -454,7 +454,7 @@ async fn run_records_count_failures_and_disable_after_the_third(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
 async fn a_paused_runs_follow_up_and_an_interrupted_run_count_nothing_extra(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;

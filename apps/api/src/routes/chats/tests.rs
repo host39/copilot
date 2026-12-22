@@ -1,5 +1,5 @@
 //! The walking skeleton end to end, then the chat list, settings, read state, deletes, and save
-//! as project (part of `make check`, with Postgres up): rsauth and Copilot on a throwaway Postgres database, and a
+//! as project (needs Postgres): rsauth and Copilot on a throwaway Postgres database, and a
 //! wiremock server as the OpenAI-compatible provider, reached through the real adapter and the
 //! hardened clients.
 
@@ -104,7 +104,7 @@ fn events(body: &str) -> Vec<Value> {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
 async fn a_message_streams_a_reply_that_is_saved(pool: DbPool) {
     let server = provider().await;
     let app = connected(pool, &server).await;
@@ -237,7 +237,7 @@ async fn a_message_streams_a_reply_that_is_saved(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
 async fn a_failed_turn_changes_nothing_and_frees_the_chat(pool: DbPool) {
     let app = live_app(pool).await;
     let token = register(&app, "admin").await;
@@ -277,7 +277,7 @@ async fn a_failed_turn_changes_nothing_and_frees_the_chat(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
 async fn a_provider_failure_ends_the_stream_with_a_saved_error(pool: DbPool) {
     let server = provider().await;
     let app = connected(pool, &server).await;
@@ -340,7 +340,7 @@ async fn a_provider_failure_ends_the_stream_with_a_saved_error(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
 async fn a_chat_in_an_unknown_project_is_not_found(pool: DbPool) {
     let app = live_app(pool).await;
     let token = register(&app, "admin").await;
@@ -403,7 +403,7 @@ fn ids(page: &Value) -> Vec<String> {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
 async fn chats_are_listed_changed_read_and_deleted(pool: DbPool) {
     let server = provider().await;
     let app = connected(pool.clone(), &server).await;
@@ -592,7 +592,7 @@ async fn chats_are_listed_changed_read_and_deleted(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
 async fn another_user_gets_404_for_chats_and_for_ids_in_bodies(pool: DbPool) {
     let server = provider().await;
     let connection = NewProvider {
@@ -690,7 +690,7 @@ async fn another_user_gets_404_for_chats_and_for_ids_in_bodies(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
 async fn save_as_project_moves_the_chat_and_save_instructions_appends_them(pool: DbPool) {
     let server = provider().await;
     let app = connected(pool.clone(), &server).await;
@@ -787,7 +787,7 @@ async fn save_as_project_moves_the_chat_and_save_instructions_appends_them(pool:
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
 async fn an_edit_replaces_the_message_and_everything_after_it(pool: DbPool) {
     let server = provider().await;
     let app = connected(pool, &server).await;
@@ -819,7 +819,7 @@ async fn an_edit_replaces_the_message_and_everything_after_it(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
 async fn deleting_a_chat_stops_its_live_run_first(pool: DbPool) {
     let server = testing::provider().await;
     // A provider that takes long to answer keeps the run live.
@@ -963,7 +963,7 @@ async fn sent_tags(server: &MockServer) -> Vec<Option<String>> {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
 async fn tags_reach_the_proxy_and_answers_keep_how_they_were_served(pool: DbPool) {
     let server = litellm().await;
     let connection = NewProvider {
