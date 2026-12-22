@@ -27,6 +27,11 @@ proposeMemories: boolean,
  */
 search: boolean, 
 /**
+ * Whether Copilot reads the text of the user's PDFs, for search and for models that take
+ * none. Off until the first change.
+ */
+documents: boolean, 
+/**
  * Whether models may hand work to the user's specialists. Off until the first change.
  */
 specialists: boolean, 

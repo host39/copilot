@@ -188,7 +188,7 @@ env -u WEB_DIR -u CORS_ALLOWED_ORIGINS \
   ALLOW_PRIVATE_NETWORK=all AUTH_REGISTRATION=off AUTH_SETUP_TOKEN="$SETUP_TOKEN" \
   AUTH_OPAQUE_SETUP="$("$BIN/server" opaque-setup)" \
   AUTH_ENCRYPTION_KEY="$(head -c 32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=\n')" \
-  MCP_STDIO_ENABLED=true MCP_STDIO_DIR="$RUN_DIR/mcp-stdio" \
+  MCP_STDIO_ENABLED=true MCP_STDIO_DIR="$RUN_DIR/mcp-stdio" FEATURE_RAG=true \
   "$BIN/server" >"$RUN_DIR/api.log" 2>&1 &
 api_pid=$!
 wait_for "$API/health/ready" "$api_pid" || fail "the API did not get ready on $API"
@@ -549,7 +549,7 @@ chat anthropic
 
 request GET /capabilities
 expect 200 "read the capabilities"
-field '.data.features | select(.memory and .retrieval and .specialists and .plugins)' >/dev/null
+field '.data.features | select(.memory and .retrieval and .rag and .specialists and .plugins)' >/dev/null
 request PATCH /settings '{"proposeMemories":true,"search":true}'
 expect 200 "turn on proposed memories and search"
 request POST /memories '{"content":"Prefers tea."}'
@@ -573,7 +573,65 @@ expect 200 "list the proposed memories"
 field '.items | select(length == 1) | .[0] | select(.content == "Lives in Lisbon." and .source == "model")' >/dev/null
 pass "memory: a proposed one waits for the user"
 
-# --- 7. Specialists ---------------------------------------------------------------------------
+# --- 7. Documents -----------------------------------------------------------------------------
+
+# A PDF of two pages, and one cut in half. The server reads both in a process of its own.
+node - "$RUN_DIR" <<'JS'
+const { writeFileSync } = require("node:fs");
+const page = (line) => `BT /F1 12 Tf 72 720 Td (${line}) Tj ET`;
+const stream = (text) => `<< /Length ${text.length} >>\nstream\n${text}\nendstream`;
+const objects = [
+  "<< /Type /Catalog /Pages 2 0 R >>",
+  "<< /Type /Pages /Kids [4 0 R 6 0 R] /Count 2 /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> >>",
+  "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+  "<< /Type /Page /Parent 2 0 R /Contents 5 0 R >>",
+  stream(page("Contents")),
+  "<< /Type /Page /Parent 2 0 R /Contents 7 0 R >>",
+  stream(page("The valve closes at 80 degrees.")),
+];
+let pdf = "%PDF-1.7\n";
+const offsets = objects.map((object, index) => {
+  const offset = pdf.length;
+  pdf += `${index + 1} 0 obj\n${object}\nendobj\n`;
+  return `${String(offset).padStart(10, "0")} 00000 n \n`;
+});
+const xref = pdf.length;
+pdf += `xref\n0 8\n0000000000 65535 f \n${offsets.join("")}`;
+pdf += `trailer\n<< /Size 8 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+writeFileSync(`${process.argv[2]}/manual.pdf`, pdf);
+writeFileSync(`${process.argv[2]}/broken.pdf`, pdf.slice(0, pdf.length / 2));
+JS
+request POST /projects "{\"name\":\"Machine\",\"defaultModelId\":\"$responses_model\"}"
+expect 201 "create a project for documents"
+machine="$(field .data.id)"
+for name in manual broken; do
+  status="$(curl -sS -o "$RUN_DIR/body" -w '%{http_code}' -H "authorization: Bearer $token" \
+    --form "file=@$RUN_DIR/$name.pdf" "$API/api/projects/$machine/files")"
+  body="$(cat "$RUN_DIR/body")"
+  expect 201 "upload $name.pdf"
+  field '.data | select(.document == null)' >/dev/null
+  request PATCH "/files/$(field .data.id)" '{"included":false}'
+  expect 200 "leave $name.pdf out of the prompt"
+done
+# Turning the switch on reads the files that are already there.
+request PATCH /settings '{"documents":true}'
+expect 200 "turn on documents"
+for _ in $(seq 1 100); do
+  request GET "/projects/$machine/files"
+  jq -e 'all(.items[]; .document != null)' <<<"$body" >/dev/null && break
+  sleep 0.1
+done
+field '.items | select(map({(.name): .document}) | add == {
+  "manual.pdf": {"state": "ready", "blankPages": 0},
+  "broken.pdf": {"state": "failed", "reason": "damaged"}})' >/dev/null
+request POST /chats "{\"modelId\":\"$responses_model\",\"projectId\":\"$machine\"}"
+expect 201 "create a chat about the documents"
+stream "/chats/$(field .data.id)/messages" '{"text":"tool search_files {\"query\":\"valve\"}"}'
+[[ "$(text)" == *'"page":2'*"80 degrees"* && "$(text)" == *"The file is damaged."* ]] ||
+  fail "search_files found: $(text)"
+pass "documents: a page of a PDF is found, and a damaged file is named"
+
+# --- 8. Specialists ---------------------------------------------------------------------------
 
 request PATCH /settings '{"specialists":true}'
 expect 200 "turn on specialists"
@@ -608,7 +666,7 @@ stream "/chats/$asking_chat/messages" "$(jq -cn --arg text "tool specialist_answ
 [[ "$(text)" == *answered* && "$(text)" == *"from the expert"* ]] || fail "the expert's answer: $(text)"
 pass "specialists: a routed tool call waits for the user, and its answer comes back"
 
-# --- 8. Plugins -------------------------------------------------------------------------------
+# --- 9. Plugins -------------------------------------------------------------------------------
 
 request POST /plugin-sources "{\"kind\":\"marketplace\",\"link\":{\"url\":\"$FAKE/plugins/marketplace.json\"}}"
 expect 201 "add a marketplace"

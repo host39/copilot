@@ -52,6 +52,8 @@ import type { DeviceLinkQuery } from "@contracts/generated/DeviceLinkQuery";
 import type { DeviceReply } from "@contracts/generated/DeviceReply";
 import type { DeviceStatus } from "@contracts/generated/DeviceStatus";
 import type { DeviceStop } from "@contracts/generated/DeviceStop";
+import type { DocumentFailure } from "@contracts/generated/DocumentFailure";
+import type { DocumentReading } from "@contracts/generated/DocumentReading";
 import type { ErrorResponse } from "@contracts/generated/ErrorResponse";
 import type { Features } from "@contracts/generated/Features";
 import type { FileResponse } from "@contracts/generated/FileResponse";
@@ -193,6 +195,8 @@ export type { DeviceLinkQuery } from "@contracts/generated/DeviceLinkQuery";
 export type { DeviceReply } from "@contracts/generated/DeviceReply";
 export type { DeviceStatus } from "@contracts/generated/DeviceStatus";
 export type { DeviceStop } from "@contracts/generated/DeviceStop";
+export type { DocumentFailure } from "@contracts/generated/DocumentFailure";
+export type { DocumentReading } from "@contracts/generated/DocumentReading";
 export type { ErrorResponse } from "@contracts/generated/ErrorResponse";
 export type { Features } from "@contracts/generated/Features";
 export type { FileResponse } from "@contracts/generated/FileResponse";
@@ -371,6 +375,7 @@ export const settingsResponseSchema = z.object({
   memories: z.boolean(),
   proposeMemories: z.boolean(),
   search: z.boolean(),
+  documents: z.boolean(),
   specialists: z.boolean(),
   plugins: z.boolean(),
 }) satisfies z.ZodType<SettingsResponse>;
@@ -381,6 +386,7 @@ export const updateSettingsRequestSchema = z.object({
   memories: z.boolean().optional(),
   proposeMemories: z.boolean().optional(),
   search: z.boolean().optional(),
+  documents: z.boolean().optional(),
   specialists: z.boolean().optional(),
   plugins: z.boolean().optional(),
 }) satisfies z.ZodType<UpdateSettingsRequest>;
@@ -531,6 +537,18 @@ export const modelResponseSchema = z.object({
 
 // Files
 
+export const documentFailureSchema = z.enum([
+  "damaged",
+  "encrypted",
+  "too_large",
+  "too_complex",
+]) satisfies z.ZodType<DocumentFailure>;
+
+export const documentReadingSchema = z.discriminatedUnion("state", [
+  z.object({ state: z.literal("ready"), blankPages: count }),
+  z.object({ state: z.literal("failed"), reason: documentFailureSchema }),
+]) satisfies z.ZodType<DocumentReading>;
+
 export const fileResponseSchema = z.object({
   id,
   projectId: id.nullable(),
@@ -540,6 +558,7 @@ export const fileResponseSchema = z.object({
   sizeBytes: count,
   tokenEstimate: count,
   pageCount: count.nullable(),
+  document: documentReadingSchema.nullable(),
   included: z.boolean(),
   createdAt: timestamp,
 }) satisfies z.ZodType<FileResponse>;
@@ -783,6 +802,7 @@ export const projectPluginRequestSchema = z.object({
 export const featuresSchema = z.object({
   memory: z.boolean(),
   retrieval: z.boolean(),
+  rag: z.boolean(),
   specialists: z.boolean(),
   plugins: z.boolean(),
 }) satisfies z.ZodType<Features>;

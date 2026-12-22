@@ -6,6 +6,55 @@ use crate::domains::file::media::MediaType;
 use crate::shared::constants::FILE_NAME_MAX_CHARS;
 use crate::shared::errors::{DomainError, DomainResult};
 use crate::shared::ids::{ChatId, FileId, ProjectId, UserId};
+use crate::shared::text::text_enum;
+
+/// Why a document could not be read. It is final: the same bytes fail the same way.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ReadFailure {
+    /// Not a readable file of its type.
+    Damaged,
+    /// It opens only with a password.
+    Encrypted,
+    /// More bytes, pages, or text than Copilot reads.
+    TooLarge,
+    /// Reading it took too much time or memory, or crashed the reader.
+    TooComplex,
+}
+
+text_enum!(ReadFailure {
+    Damaged => "damaged",
+    Encrypted => "encrypted",
+    TooLarge => "too_large",
+    TooComplex => "too_complex",
+});
+
+/// What reading a document came to.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Reading {
+    Ready {
+        /// The size of [`document_text`]; 0 when no page has text.
+        text_bytes: u64,
+        /// The pages without text, for example scans.
+        blank_pages: u32,
+    },
+    Failed(ReadFailure),
+}
+
+/// The text of one page of a document, numbered from 1.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct DocumentPage {
+    pub page: u32,
+    pub text: String,
+}
+
+/// A document as a model without support for its type reads it: every page under its number.
+pub fn document_text(pages: &[DocumentPage]) -> String {
+    let pages: Vec<String> = pages
+        .iter()
+        .map(|page| format!("[Page {}]\n{}", page.page, page.text))
+        .collect();
+    pages.join("\n\n")
+}
 
 /// Where a file belongs. Exactly one of `project_id` and `chat_id` is set in storage.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -29,6 +78,7 @@ pub struct StoredFile {
     token_estimate: u32,
     page_count: Option<u32>,
     included: bool,
+    reading: Option<Reading>,
     created_at: DateTime<Utc>,
 }
 
@@ -45,6 +95,8 @@ pub struct StoredFileParts {
     pub token_estimate: u32,
     pub page_count: Option<u32>,
     pub included: bool,
+    /// `None` for a document nobody read yet, and for every other file.
+    pub reading: Option<Reading>,
     pub created_at: DateTime<Utc>,
 }
 
@@ -78,6 +130,7 @@ impl StoredFile {
             token_estimate: measured.token_estimate,
             page_count: measured.page_count,
             included: true,
+            reading: None,
             created_at: now,
         })
     }
@@ -95,6 +148,7 @@ impl StoredFile {
             token_estimate: parts.token_estimate,
             page_count: parts.page_count,
             included: parts.included,
+            reading: parts.reading,
             created_at: parts.created_at,
         }
     }
@@ -169,6 +223,18 @@ impl StoredFile {
 
     pub fn included(&self) -> bool {
         self.included
+    }
+
+    pub fn reading(&self) -> Option<Reading> {
+        self.reading
+    }
+
+    /// The size of the text read from this document; `None` without any.
+    pub fn text_bytes(&self) -> Option<u64> {
+        match self.reading {
+            Some(Reading::Ready { text_bytes, .. }) if text_bytes > 0 => Some(text_bytes),
+            _ => None,
+        }
     }
 
     pub fn created_at(&self) -> DateTime<Utc> {

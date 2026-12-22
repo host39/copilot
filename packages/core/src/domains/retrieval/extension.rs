@@ -15,7 +15,7 @@ pub const SEARCH_FILES: &str = "search_files";
 pub const SEARCH_CHATS: &str = "search_chats";
 /// The note on the search tools, when one is offered.
 pub const SEARCH_NOTE: &str = "Search when the answer may be in the user's files or other chats \
-     and is not in this one. Name the file or the chat each fact comes from.";
+     and is not in this one. Name the file, with its page if it has one, or the chat each fact comes from.";
 
 #[async_trait]
 impl Extension for RetrievalService {
@@ -25,8 +25,10 @@ impl Extension for RetrievalService {
         if !turn.tools || !turn.settings.switches().search {
             return Ok(offer);
         }
-        if !self.files(turn.actor, turn.chat).await?.is_empty() {
-            offer.tools.push(files_spec());
+        let documents = turn.settings.switches().documents;
+        let files = self.files(turn.actor, turn.chat, documents).await?;
+        if !files.is_empty() {
+            offer.tools.push(files_spec(documents));
         }
         if self.scope(turn.actor, turn.chat).await?.is_some() {
             offer.tools.push(chats_spec());
@@ -65,18 +67,36 @@ impl RetrievalService {
     ) -> DomainResult<Value> {
         let query = text(arguments, "query")?
             .ok_or_else(|| DomainError::validation("search_files needs a query."))?;
-        let found = self.search_files(turn.actor, turn.chat, &query).await?;
-        Ok(json!({
+        let documents = turn.settings.switches().documents;
+        let found = self
+            .search_files(turn.actor, turn.chat, &query, documents)
+            .await?;
+        let mut result = json!({
             "passages": found
+                .passages
                 .iter()
-                .map(|passage| json!({
-                    "file": passage.name,
-                    "file_id": passage.file_id.to_string(),
-                    "part": passage.part,
-                    "text": passage.text,
-                }))
+                .map(|passage| {
+                    let mut item = json!({
+                        "file": passage.name,
+                        "file_id": passage.file_id.to_string(),
+                        "part": passage.part,
+                        "text": passage.text,
+                    });
+                    if let Some(page) = passage.page {
+                        item["page"] = json!(page);
+                    }
+                    item
+                })
                 .collect::<Vec<_>>()
-        }))
+        });
+        if !found.unread.is_empty() {
+            result["not_searched"] = found
+                .unread
+                .iter()
+                .map(|(file, reason)| json!({"file": file, "reason": reason}))
+                .collect();
+        }
+        Ok(result)
     }
 
     async fn chats_found(
@@ -144,12 +164,18 @@ fn time(arguments: &Value, name: &str) -> DomainResult<Option<DateTime<Utc>>> {
         .transpose()
 }
 
-fn files_spec() -> ToolSpec {
+fn files_spec(documents: bool) -> ToolSpec {
+    let kinds = if documents {
+        "text files and documents"
+    } else {
+        "text files"
+    };
     ToolSpec {
         alias: ToolAlias::builtin(SEARCH_FILES),
-        description: "Search the text files of this chat and its project that are not in the \
-                      conversation. Returns the passages that match best."
-            .to_owned(),
+        description: format!(
+            "Search the {kinds} of this chat and its project that are not in the conversation. \
+             Returns the passages that match best."
+        ),
         input_schema: json!({
             "type": "object",
             "properties": {

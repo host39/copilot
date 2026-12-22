@@ -37,6 +37,7 @@ Values are trimmed, and a blank value counts as unset. Invalid or missing variab
 | `MCP_STDIO_ENABLED` | No | `false` | `true` or `false`: whether administrators may add and run stdio tool servers, programs on this server that speak MCP over stdin and stdout. Each program runs without a shell and with only the environment variables entered for it; the setting and the owner's administrator role are checked again before every start. See [Local (stdio) MCP Servers](./SELF-HOSTING.md#local-stdio-mcp-servers) |
 | `MCP_STDIO_DIR` | With `MCP_STDIO_ENABLED=true` | none | Absolute path of the folder under which each stdio server gets its working directory (created owner-only on first use); the server's user must be able to write it. Required when stdio is on, else the server stops at start (`api.config.env.invalid MCP_STDIO_DIR`) |
 | `FEATURE_MEMORY`, `FEATURE_RETRIEVAL`, `FEATURE_SPECIALISTS`, `FEATURE_PLUGINS` | No | `true` | `true` or `false`: whether this server has [the optional feature](#optional-features) |
+| `FEATURE_RAG` | No | `false` | `true` or `false`: whether this server reads the text of PDFs ([optional features](#optional-features)). Needs `FEATURE_RETRIEVAL` |
 | `WEB_DIR` | No | none | Directory of the built web bundle (it must hold `index.html`). The server then serves it for every `GET` outside `/api` and `/health`, with `index.html` for client routes and the `.br` or `.gz` copy when one exists and the browser accepts it; the image sets `/app/web` |
 
 ### Optional Features
@@ -45,14 +46,17 @@ Values are trimmed, and a blank value counts as unset. Invalid or missing variab
 | --- | --- | --- | --- |
 | Memories | `FEATURE_MEMORY` | `memory` | Short facts a user keeps for every chat or for one project's chats, and the ones a model proposes |
 | Search | `FEATURE_RETRIEVAL` | `retrieval` | Tools that let a model search the chat's text files and the user's other chats, with Postgres full-text search |
+| Documents | `FEATURE_RAG` | `rag` (includes `retrieval`) | Reads the text of PDFs in the background, so search finds their pages and a model that takes no PDFs gets their text ([ADR-012](./adr/012-optional-rag.md)) |
 | Specialists | `FEATURE_SPECIALISTS` | `specialists` | Projects that a chat can hand work to, each with its own instructions, files, and tools ([ADR-010](./adr/010-specialists-are-projects.md)) |
 | Plugins | `FEATURE_PLUGINS` | `plugins` | Skills, rules, workflows, and tool servers that users install from marketplaces ([ADR-006](./adr/006-plugin-marketplace.md)) |
 
-All are on by default and light: they run inside the server and Postgres, with no worker, embedding model, or extension, so there is nothing to size the hardware for. A file is indexed when it is first searched.
+All but documents are on by default and light: they run inside the server and Postgres, with no worker, embedding model, or extension, so there is nothing to size the hardware for. A text file is indexed when it is first searched.
 
-Turning a variable off needs a restart. The feature then adds nothing to a turn, its routes answer `422` (`FEATURE_OFF`), and its rows stay for when it comes back. `cargo build -p copilot-api --no-default-features` leaves the code out, and `--features memory`, `--features retrieval`, `--features specialists`, or `--features plugins` adds one back. A build without a feature has no such routes, and its variable cannot turn it on. The tables exist in every build. The web app shows a feature's screens only while the server has it on, and `FEATURE_MEMORY=false pnpm --filter @copilot/web build` leaves them out of the bundle (the other three variables work the same way; the image has all of them). `GET /api/capabilities` lists the features the server has on.
+Documents are off by default. With `FEATURE_RAG=true` the server reads one PDF at a time in a process of its own, with at most 1 GiB of address space, 60 seconds of CPU time, and two minutes in all, so leave that much memory free. It stores the text in Postgres, up to 16 MiB per file. A PDF over 100 MiB or 5,000 pages, an encrypted one, and a damaged one are marked with the reason and stay usable as before. Pages without text, such as scans, are counted and not read.
 
-Within that, each user has their own switches in Settings, Features (`PATCH /api/settings`): `memories` (on), `proposeMemories` (off, in Settings, Memory), `search` (off), `specialists` (off), and `plugins` (on).
+Turning a variable off needs a restart. The feature then adds nothing to a turn, its routes answer `422` (`FEATURE_OFF`), and its rows stay for when it comes back. `cargo build -p copilot-api --no-default-features` leaves the code out, and `--features memory`, `--features retrieval`, `--features rag`, `--features specialists`, or `--features plugins` adds one back. A build without a feature has no such routes, and its variable cannot turn it on. The tables exist in every build. The web app shows a feature's screens only while the server has it on, and `FEATURE_MEMORY=false pnpm --filter @copilot/web build` leaves them out of the bundle (`FEATURE_RETRIEVAL`, `FEATURE_SPECIALISTS`, and `FEATURE_PLUGINS` work the same way, and the documents switch goes with search; the image has all of them). `GET /api/capabilities` lists the features the server has on.
+
+Within that, each user has their own switches in Settings, Features (`PATCH /api/settings`): `memories` (on), `proposeMemories` (off, in Settings, Memory), `search` (off), `documents` (off), `specialists` (off), and `plugins` (on).
 
 ## Database
 
@@ -131,6 +135,7 @@ The server starts only when rsauth's `auth` migrations are applied (`migrate` ru
 | `ALLOW_PRIVATE_NETWORK`, `AUTH_REGISTRATION`, `AUTH_SETUP_TOKEN`, `LOG_LEVEL` | No | `admins`, `off`, generated, `info` | Passed through |
 | `PUBLIC_URL`, `OAUTH_CLIENT_METADATA` | No | unset, `true` | Passed through (tool server sign-in) |
 | `FEATURE_MEMORY`, `FEATURE_RETRIEVAL`, `FEATURE_SPECIALISTS`, `FEATURE_PLUGINS` | No | `true` | Passed through ([optional features](#optional-features)) |
+| `FEATURE_RAG` | No | `false` | Passed through ([optional features](#optional-features)) |
 | `MCP_STDIO_ENABLED`, `MCP_STDIO_DIR` | No | `false`, unset | Passed through (stdio tool servers; the default image has no runtimes for them, see [the recipes](./SELF-HOSTING.md#local-stdio-mcp-servers)) |
 
 The compose file fixes `ENVIRONMENT=production`, `DB_SSL=false` (Postgres never leaves the compose network), and the database name and roles.

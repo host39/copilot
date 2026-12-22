@@ -227,6 +227,19 @@ pub const PROPOSALS_PER_LEVEL: usize = 20;
 /// A searchable piece of a text file, in characters, and how much of it the next piece repeats.
 pub const CHUNK_CHARS: usize = 1_500;
 pub const CHUNK_OVERLAP_CHARS: usize = 200;
+/// The largest document Copilot reads, and the most it takes from one.
+pub const DOCUMENT_MAX_BYTES: u64 = 100 * 1_024 * 1_024;
+pub const DOCUMENT_MAX_PAGES: usize = 5_000;
+pub const DOCUMENT_TEXT_MAX_BYTES: usize = 16 * 1_024 * 1_024;
+/// The address space, processor time, and time of the process that reads a document.
+pub const DOCUMENT_READER_MEMORY_BYTES: u64 = 1_024 * 1_024 * 1_024;
+pub const DOCUMENT_READER_CPU_SECS: u64 = 60;
+pub const DOCUMENT_READER_TIMEOUT_SECS: u64 = 120;
+/// How often the server looks for unread documents without being told, and how long it waits
+/// after an error, at first and at most.
+pub const DOCUMENT_CHECK_SECS: u64 = 5 * 60;
+pub const DOCUMENT_RETRY_SECS: u64 = 5;
+
 /// What one search gives the model.
 pub const FILE_PASSAGES: u32 = 8;
 pub const CHAT_PASSAGES: u32 = 30;

@@ -11,6 +11,7 @@ CREATE TABLE user_settings (
   memories         boolean     NOT NULL DEFAULT true,
   propose_memories boolean     NOT NULL DEFAULT false,
   search           boolean     NOT NULL DEFAULT false,
+  documents        boolean     NOT NULL DEFAULT false,
   specialists      boolean     NOT NULL DEFAULT false,
   plugins          boolean     NOT NULL DEFAULT true,
   instructions     text        NOT NULL DEFAULT ''

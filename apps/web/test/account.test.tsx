@@ -154,6 +154,7 @@ describe("the account, instructions, and devices screens", () => {
       memories: true,
       proposeMemories: false,
       search: false,
+      documents: false,
       specialists: false,
       plugins: true,
     });

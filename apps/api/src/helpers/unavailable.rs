@@ -75,6 +75,17 @@ impl copilot_core::PluginFetcher for Unavailable {
     }
 }
 
+#[cfg(feature = "rag")]
+#[async_trait]
+impl copilot_core::DocumentReader for Unavailable {
+    async fn read(
+        &self,
+        _bytes: axum::body::Bytes,
+    ) -> DomainResult<Result<Vec<String>, copilot_core::ReadFailure>> {
+        Err(tools())
+    }
+}
+
 #[async_trait]
 impl ToolAuth for Unavailable {
     async fn discover(&self, _url: &BaseUrl, _network: NetworkScope) -> DomainResult<Discovery> {

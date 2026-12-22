@@ -24,6 +24,7 @@ async fn settings_are_upserted_per_user(pool: DbPool) {
         memories: false,
         propose_memories: true,
         search: true,
+        documents: true,
         specialists: true,
         plugins: false,
     };

@@ -11,7 +11,8 @@ mod service;
 pub use crate::domains::file::audio::{duration_ms, wav};
 pub use crate::domains::file::capacity::{Capacity, CapacityLevel, largest};
 pub use crate::domains::file::entities::{
-    FileOwner, Measured, StoredFile, StoredFileParts, file_name,
+    DocumentPage, FileOwner, Measured, ReadFailure, Reading, StoredFile, StoredFileParts,
+    document_text, file_name,
 };
 pub use crate::domains::file::media::{
     FileKind, MediaType, OCTET_STREAM, estimate, pdf_pages, served_type,

@@ -699,16 +699,22 @@ impl Run<'_> {
         let turn = self.turn;
         let inputs = inputs(turn, &self.files, &self.history);
         let draft = context::request(&inputs, &turn.context)?;
-        let missing: Vec<FileId> = draft
+        let missing: Vec<(FileId, bool)> = draft
             .files()
             .into_iter()
-            .filter(|id| !self.contents.contains_key(id))
+            .filter(|file| !self.contents.contains_key(&file.file_id))
+            .map(|file| (file.file_id, file.reads_document()))
             .collect();
         let files = &self.engine.files;
         let actor = &turn.actor;
         let loaded: Vec<Option<(FileId, Bytes)>> = stream::iter(missing)
-            .map(|id| async move {
-                match files.bytes(actor, id).await {
+            .map(|(id, document)| async move {
+                let content = if document {
+                    files.text(actor, id).await
+                } else {
+                    files.bytes(actor, id).await
+                };
+                match content {
                     Ok(bytes) => Ok(Some((id, bytes))),
                     Err(DomainError::EntityNotFound { .. }) => Ok(None),
                     Err(error) => Err(error),

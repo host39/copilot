@@ -164,7 +164,7 @@ Added on 2026-12-04 for issue #12. Administrators share a tool server with every
 
 ### Negative
 
-- PDFs cannot be read by self-hosted models in v1.
+- PDFs cannot be read by self-hosted models, unless the server reads their text ([ADR-012](./012-optional-rag.md)).
 - Gemini depends on Google's OpenAI compatibility layer, which Google calls beta: no thought summaries in v1, PDFs undocumented there, and the signature round trip and the PDF and audio parts proven on fixtures until the P3.4 live check.
 - Large files in Postgres make the database larger, and an upload is held in memory while it is checked and stored (bounded by the upload limit and the upload slots); downloads stream in 512 KiB pieces.
 - One process caps scale; serverless hosting is not possible.

@@ -29,13 +29,13 @@ use crate::domains::file::{FileKind, FileOwner, MediaType, StoredFile};
 use crate::domains::project::Project;
 use crate::domains::provider::{Capabilities, Model, Provider};
 use crate::domains::schedule::{Firing, MODEL_REMOVED, Schedule};
-use crate::domains::settings::UserSettings;
+use crate::domains::settings::{Switches, UserSettings};
 use crate::domains::tool::{EffectiveTools, ToolServer};
 use crate::ports::llm_gateway::ModelTarget;
 use crate::shared::actor::Actor;
 use crate::shared::constants::MAX_PARALLEL_READS;
 use crate::shared::errors::{DomainError, DomainResult};
-use crate::shared::ids::{ChatId, FileId, MessageId, ModelId, ProjectId, ToolServerId};
+use crate::shared::ids::{ChatId, FileId, MessageId, ModelId, ProjectId, ToolServerId, UserId};
 use crate::shared::tags::Tags;
 
 /// Code of a decision on a message that does not wait for one.
@@ -267,7 +267,7 @@ impl ChatService {
             on_ask: schedule.on_ask(),
         };
         let loaded = Loaded {
-            settings: settings.unwrap_or_else(|| UserSettings::empty(user, self.clock.now())),
+            settings: self.settings(user, settings),
             project,
             schedule: Some(schedule),
             model,
@@ -789,7 +789,7 @@ impl ChatService {
             self.stores.messages.history(user, chat.id()),
         )
         .await?;
-        let settings = settings.unwrap_or_else(|| UserSettings::empty(user, self.clock.now()));
+        let settings = self.settings(user, settings);
         let summary = async {
             if settings.switches().summarize_chats {
                 self.stores.summaries.get(user, chat.id()).await
@@ -822,6 +822,24 @@ impl ChatService {
             history,
             summary,
         })
+    }
+
+    /// The user's settings, without what this server has off.
+    fn settings(&self, user: UserId, stored: Option<UserSettings>) -> UserSettings {
+        let now = self.clock.now();
+        let settings = stored.unwrap_or_else(|| UserSettings::empty(user, now));
+        let switches = settings.switches();
+        if self.documents || !switches.documents {
+            return settings;
+        }
+        let documents = false;
+        settings.with_switches(
+            Switches {
+                documents,
+                ..switches
+            },
+            now,
+        )
     }
 
     async fn project(&self, actor: &Actor, id: Option<ProjectId>) -> DomainResult<Option<Project>> {

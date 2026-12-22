@@ -5,6 +5,7 @@
       "features": {
         "memory": true,
         "plugins": true,
+        "rag": true,
         "retrieval": true,
         "specialists": true
       },

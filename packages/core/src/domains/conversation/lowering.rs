@@ -23,7 +23,7 @@ use crate::domains::conversation::draft::{
     DraftContent, DraftMessage, DraftPart, FileRef, neutralize,
 };
 use crate::domains::conversation::replay::{ReplayContext, replays};
-use crate::domains::file::{FileKind, StoredFile};
+use crate::domains::file::{FileKind, MediaType, StoredFile, estimate};
 use crate::ports::llm_gateway::LlmPart;
 use crate::ports::tool_host::ToolContent;
 use crate::shared::ids::{CallId, FileId};
@@ -370,7 +370,8 @@ pub(crate) fn summary_block(text: &str) -> String {
 }
 
 /// How a file goes to this model by its kind and the model's capabilities. Text files always go
-/// inline; a file of unknown type is a notice.
+/// inline, and so does the text of a document the model cannot read itself, while the user has
+/// documents read; a file of unknown type is a notice.
 pub(crate) fn readable(file: &StoredFile, inputs: &ContextInputs<'_>) -> Rendering {
     let capabilities = inputs.capabilities;
     match file.media().map(|media| media.kind()) {
@@ -378,6 +379,11 @@ pub(crate) fn readable(file: &StoredFile, inputs: &ContextInputs<'_>) -> Renderi
         Some(FileKind::Image) if capabilities.vision => Rendering::Native,
         Some(FileKind::Pdf) if capabilities.pdf => Rendering::Native,
         Some(FileKind::Audio) if capabilities.audio_in => Rendering::Native,
+        Some(FileKind::Pdf)
+            if inputs.settings.switches().documents && file.text_bytes().is_some() =>
+        {
+            Rendering::Inline
+        }
         _ => Rendering::Placeholder,
     }
 }
@@ -390,6 +396,12 @@ pub(crate) fn file_ref(
     rendering: Rendering,
     fixed: bool,
 ) -> FileRef {
+    let document = file
+        .filter(|file| {
+            rendering == Rendering::Inline
+                && file.media().map(MediaType::kind) != Some(FileKind::Text)
+        })
+        .and_then(StoredFile::text_bytes);
     match file {
         Some(file) => FileRef {
             file_id: id,
@@ -398,9 +410,11 @@ pub(crate) fn file_ref(
             media: file.media(),
             rendering,
             fixed,
-            size_bytes: file.size_bytes(),
+            size_bytes: document.unwrap_or(file.size_bytes()),
             pages: file.page_count().unwrap_or(0),
-            tokens: file.token_estimate(),
+            tokens: document.map_or(file.token_estimate(), |bytes| {
+                estimate(MediaType::Text, bytes, None, None)
+            }),
         },
         None => FileRef {
             file_id: id,

@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-12-22. Nothing here is built yet. It adds to [ADR-009](./009-memories-and-search.md), which stays the default, and changes one rule of [ADR-005](./005-copilot-architecture.md) while the feature is on (see "Forwarding only" below).
+Accepted, 2026-12-22. Built so far: the feature and its switch, reading PDFs, and search by word with page numbers ([#62](https://github.com/host39/copilot/issues/62)). It adds to [ADR-009](./009-memories-and-search.md), which stays the default, and changes one rule of [ADR-005](./005-copilot-architecture.md) while the feature is on (see "Forwarding only" below).
 
 ## Context
 
@@ -65,7 +65,7 @@ Step 1 is useful alone and sends nothing to a new place. With the feature off, n
 ### When Documents Are Read
 
 - **In the background, after an upload** by a user whose switch is on, and for their existing files when they turn it on. Reading a long file during a search would hold up the answer. ADR-009's index at first search stays for text files without step 2.
-- **The state is stored on the file:** waiting, reading, ready, or failed with a reason. One worker takes one file at a time, retries a failed service with growing delays, and continues after a restart.
+- **Only the outcome is stored on the file:** the size of its text and its empty pages, or the reason it cannot be read. A document without an outcome, of a user whose switch is on, still has to be read, so a restart needs no recovery. One worker takes one file at a time, and users take turns. A failure of the server (no process, no database) is not an outcome and is tried again with growing delays.
 - **A copied file is not read twice.** A forked chat or a second upload of the same bytes by the same user reuses the text and vectors.
 - Turning a switch off stops the work and keeps the rows, as for other features. Deleting the file removes them.
 

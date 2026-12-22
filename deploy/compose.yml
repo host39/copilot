@@ -96,6 +96,7 @@ services:
       # Optional features (docs/ENV.md, Optional Features).
       FEATURE_MEMORY: ${FEATURE_MEMORY:-true}
       FEATURE_RETRIEVAL: ${FEATURE_RETRIEVAL:-true}
+      FEATURE_RAG: ${FEATURE_RAG:-false}
       FEATURE_SPECIALISTS: ${FEATURE_SPECIALISTS:-true}
       FEATURE_PLUGINS: ${FEATURE_PLUGINS:-true}
       # stdio tool servers (programs this server starts): off unless set, and the image has no

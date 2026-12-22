@@ -21,6 +21,9 @@ pub struct SettingsResponse {
     /// Whether models may search the chat's files and the chats it may read. Off until the
     /// first change.
     pub search: bool,
+    /// Whether Copilot reads the text of the user's PDFs, for search and for models that take
+    /// none. Off until the first change.
+    pub documents: bool,
     /// Whether models may hand work to the user's specialists. Off until the first change.
     pub specialists: bool,
     /// Whether installed plugins apply.
@@ -43,6 +46,8 @@ pub struct UpdateSettingsRequest {
     pub propose_memories: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub search: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub documents: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub specialists: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -34,9 +34,12 @@ pub use crate::domains::conversation::{
     ChatEngine, ChatRuns, Compaction, CompactionTrigger, ContextInputs, Delegation, Draft,
     Extension, ExtensionTurn, Extensions, Offer, TurnEvent, TurnOutcome,
 };
+#[cfg(feature = "rag")]
+pub use crate::domains::document::{Document, DocumentReader, DocumentRepository, DocumentService};
 pub use crate::domains::file::{
-    Capacity, CapacityLevel, FileKind, FileLimits, FileOwner, FileRepository, FileService,
-    FileUpdate, Measured, MediaType, OCTET_STREAM, StoredFile, StoredFileParts, served_type,
+    Capacity, CapacityLevel, DocumentPage, FileKind, FileLimits, FileOwner, FileRepository,
+    FileService, FileUpdate, Measured, MediaType, OCTET_STREAM, ReadFailure, Reading, StoredFile,
+    StoredFileParts, served_type,
 };
 #[cfg(feature = "memory")]
 pub use crate::domains::memory::{
@@ -61,7 +64,7 @@ pub use crate::domains::provider::{
 };
 #[cfg(feature = "retrieval")]
 pub use crate::domains::retrieval::{
-    ChatAccess, ChatAccessMode, ChatFilter, ChatPassage, ChatScope, FilePassage, Reader,
+    ChatAccess, ChatAccessMode, ChatFilter, ChatPassage, ChatScope, FilePassage, Piece, Reader,
     RetrievalRepository, RetrievalService,
 };
 pub use crate::domains::schedule::{

@@ -142,6 +142,7 @@ function file(name: string, tokens: number, extra: Partial<FileResponse> = {}): 
     sizeBytes: tokens * 4,
     tokenEstimate: tokens,
     pageCount: null,
+    document: null,
     included: true,
     createdAt: AT,
     ...extra,
@@ -560,6 +561,7 @@ describe("file details and uploads", () => {
         file("paper.pdf", 36_000, {
           mediaType: "application/pdf",
           pageCount: 12,
+          document: null,
           sizeBytes: 1_258_291,
         })
       )

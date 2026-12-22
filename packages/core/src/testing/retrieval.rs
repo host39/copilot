@@ -5,7 +5,7 @@ use async_trait::async_trait;
 
 use crate::domains::chat::{MessageStatus, Part, Role};
 use crate::domains::retrieval::{
-    ChatAccess, ChatFilter, ChatPassage, ChatScope, FilePassage, Reader, RetrievalRepository,
+    ChatAccess, ChatFilter, ChatPassage, ChatScope, FilePassage, Piece, Reader, RetrievalRepository,
 };
 use crate::shared::errors::DomainResult;
 use crate::shared::ids::{ChatId, FileId, UserId};
@@ -67,7 +67,7 @@ impl RetrievalRepository for MemoryStore {
             .collect())
     }
 
-    async fn index(&self, _user: UserId, file: FileId, pieces: &[String]) -> DomainResult<()> {
+    async fn index(&self, _user: UserId, file: FileId, pieces: &[Piece]) -> DomainResult<()> {
         self.tables().file_chunks.insert(file, pieces.to_vec());
         Ok(())
     }
@@ -90,13 +90,14 @@ impl RetrievalRepository for MemoryStore {
                 continue;
             };
             let pieces = tables.file_chunks.get(id).into_iter().flatten();
-            for (part, text) in (1..).zip(pieces) {
-                if matches(text, query) {
+            for (part, piece) in (1..).zip(pieces) {
+                if matches(&piece.text, query) {
                     found.push(FilePassage {
                         file_id: *id,
                         name: file.name().to_owned(),
                         part,
-                        text: text.clone(),
+                        page: piece.page,
+                        text: piece.text.clone(),
                     });
                 }
             }

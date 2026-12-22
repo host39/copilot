@@ -3,7 +3,7 @@
 use async_trait::async_trait;
 use bytes::Bytes;
 
-use crate::domains::file::{FileOwner, FileRepository, StoredFile};
+use crate::domains::file::{DocumentPage, FileOwner, FileRepository, StoredFile};
 use crate::shared::errors::{DomainError, DomainResult};
 use crate::shared::ids::{FileId, ProjectId, UserId};
 use crate::testing::store::{MemoryStore, Tables, duplicate};
@@ -92,8 +92,23 @@ impl FileRepository for MemoryStore {
             .is_some_and(|(file, _)| file.user_id() == user);
         if owned {
             tables.files.remove(&id);
+            tables.document_pages.remove(&id);
         }
         Ok(owned)
+    }
+
+    async fn pages(&self, user: UserId, id: FileId) -> DomainResult<Vec<DocumentPage>> {
+        let tables = self.tables();
+        let owned = tables
+            .files
+            .get(&id)
+            .is_some_and(|(file, _)| file.user_id() == user);
+        Ok(tables
+            .document_pages
+            .get(&id)
+            .filter(|_| owned)
+            .cloned()
+            .unwrap_or_default())
     }
 
     async fn usage(&self, user: UserId) -> DomainResult<u64> {

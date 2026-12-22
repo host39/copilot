@@ -4,7 +4,7 @@
 use async_trait::async_trait;
 use bytes::Bytes;
 
-use crate::domains::file::entities::{FileOwner, StoredFile};
+use crate::domains::file::entities::{DocumentPage, FileOwner, StoredFile};
 use crate::shared::errors::DomainResult;
 use crate::shared::ids::{FileId, ProjectId, UserId};
 
@@ -45,6 +45,8 @@ pub trait FileRepository: Send + Sync {
     async fn move_to(&self, user: UserId, ids: &[FileId], project: ProjectId) -> DomainResult<()>;
     /// `false` when the user has no such file.
     async fn delete(&self, user: UserId, id: FileId) -> DomainResult<bool>;
+    /// The pages with text of a document that was read, in order.
+    async fn pages(&self, user: UserId, id: FileId) -> DomainResult<Vec<DocumentPage>>;
     /// Bytes stored by the user (`SUM(size_bytes)`).
     async fn usage(&self, user: UserId) -> DomainResult<u64>;
 }

@@ -13,7 +13,7 @@ use chrono::{DateTime, Utc};
 
 use crate::domains::access::Audience;
 use crate::domains::chat::{Chat, HistorySummary, Message, TurnContext};
-use crate::domains::file::{FileOwner, StoredFile};
+use crate::domains::file::{DocumentPage, FileOwner, StoredFile};
 use crate::domains::project::Project;
 use crate::domains::provider::Model;
 use crate::domains::schedule::Schedule;
@@ -68,7 +68,8 @@ pub(crate) struct Tables {
     #[cfg(feature = "plugins")]
     pub(crate) project_plugins: BTreeMap<(ProjectId, crate::shared::ids::PluginId), bool>,
     #[cfg(feature = "retrieval")]
-    pub(crate) file_chunks: BTreeMap<FileId, Vec<String>>,
+    pub(crate) file_chunks: BTreeMap<FileId, Vec<crate::domains::retrieval::Piece>>,
+    pub(crate) document_pages: BTreeMap<FileId, Vec<DocumentPage>>,
     pub(crate) chat_summaries: HashMap<ChatId, HistorySummary>,
     pub(crate) turn_contexts: BTreeMap<(ChatId, [u8; 32]), (UserId, TurnContext)>,
     /// The two `auth.users` columns Copilot reads (`ScheduleRepository::due`).

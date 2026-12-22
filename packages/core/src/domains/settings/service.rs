@@ -16,6 +16,7 @@ pub struct SettingsUpdate {
     pub memories: Option<bool>,
     pub propose_memories: Option<bool>,
     pub search: Option<bool>,
+    pub documents: Option<bool>,
     pub specialists: Option<bool>,
     pub plugins: Option<bool>,
 }
@@ -61,6 +62,7 @@ impl SettingsService {
                 memories: changes.memories.unwrap_or(saved.memories),
                 propose_memories: changes.propose_memories.unwrap_or(saved.propose_memories),
                 search: changes.search.unwrap_or(saved.search),
+                documents: changes.documents.unwrap_or(saved.documents),
                 specialists: changes.specialists.unwrap_or(saved.specialists),
                 plugins: changes.plugins.unwrap_or(saved.plugins),
             },

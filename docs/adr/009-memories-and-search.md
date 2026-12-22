@@ -21,7 +21,7 @@ A chat knew only its own messages, the instructions, and the files in its prompt
 ## Consequences
 
 - Search finds words, not meanings: a question in other words than the text finds nothing. The model can try again with other words.
-- PDFs are not searched, because Copilot does not read their text itself.
+- PDFs are not searched, because Copilot does not read their text itself. [ADR-012](./012-optional-rag.md) adds that as an option.
 - The tables exist in every build, so turning a feature on needs no migration.
 - What a file or an earlier chat says reaches the model as tool output, with the same prompt-injection risk as any tool result. Tools that change something still ask.
 

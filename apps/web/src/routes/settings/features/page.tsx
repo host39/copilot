@@ -12,7 +12,7 @@ import { useSettingsQuery, useSwitches } from "@web/hooks/useSwitches";
 import { LuLock } from "react-icons/lu";
 
 type Feature = {
-  setting: "search" | "memories" | "specialists" | "plugins" | "summarizeChats";
+  setting: "search" | "documents" | "memories" | "specialists" | "plugins" | "summarizeChats";
   /** What the server must have on; missing for what every server has. */
   needs?: keyof Features;
   label: string;
@@ -25,6 +25,12 @@ export const FEATURES: Feature[] = [
     needs: "retrieval",
     label: "Search in Files and Chats",
     hint: "Models look things up in a chat's files and in the chats it may read.",
+  },
+  {
+    setting: "documents",
+    needs: "rag",
+    label: "Read Documents",
+    hint: "Copilot reads the text of your PDFs, so search finds it and every model can use it.",
   },
   {
     setting: "memories",

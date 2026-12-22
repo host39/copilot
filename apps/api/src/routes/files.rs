@@ -21,15 +21,15 @@ use axum::http::header::{
 use axum::http::{HeaderName, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use copilot_contracts::{
-    DetailsResponse, ErrorResponse, FileResponse, ListResponse, MoveFileRequest, UPLOAD_FIELD,
-    UpdateFileRequest, UploadFileForm,
+    DetailsResponse, DocumentFailure, DocumentReading, ErrorResponse, FileResponse, ListResponse,
+    MoveFileRequest, UPLOAD_FIELD, UpdateFileRequest, UploadFileForm,
 };
 use copilot_core::shared::constants::{
     DOWNLOAD_CHUNK_BYTES, DOWNLOAD_STALL_SECS, UPLOAD_GRACE_SECS, UPLOAD_MIN_BYTES_PER_SEC,
 };
 use copilot_core::{
-    Actor, ChatId, DomainError, FileId, FileOwner, FileService, FileUpdate, ProjectId, StoredFile,
-    served_type,
+    Actor, ChatId, DomainError, FileId, FileOwner, FileService, FileUpdate, ProjectId, ReadFailure,
+    Reading, StoredFile, served_type,
 };
 use copilot_middleware::{HttpError, JsonBody};
 use futures_util::stream;
@@ -84,8 +84,23 @@ pub fn response(file: &StoredFile) -> FileResponse {
         size_bytes: file.size_bytes(),
         token_estimate: file.token_estimate(),
         page_count: file.page_count(),
+        document: file.reading().map(document),
         included: file.included(),
         created_at: file.created_at(),
+    }
+}
+
+fn document(reading: Reading) -> DocumentReading {
+    match reading {
+        Reading::Ready { blank_pages, .. } => DocumentReading::Ready { blank_pages },
+        Reading::Failed(failure) => DocumentReading::Failed {
+            reason: match failure {
+                ReadFailure::Damaged => DocumentFailure::Damaged,
+                ReadFailure::Encrypted => DocumentFailure::Encrypted,
+                ReadFailure::TooLarge => DocumentFailure::TooLarge,
+                ReadFailure::TooComplex => DocumentFailure::TooComplex,
+            },
+        },
     }
 }
 
@@ -210,6 +225,10 @@ async fn store(
     let max_mb = state.config.files.max_upload_mb;
     let (name, bytes) = upload(multipart, max_mb, Pace::start()).await?;
     let file = state.files.upload(caller, owner, &name, bytes).await?;
+    #[cfg(feature = "rag")]
+    if let Some(documents) = &state.documents {
+        documents.wake();
+    }
     let data = response(&file);
     Ok((StatusCode::CREATED, axum::Json(DetailsResponse { data })))
 }
@@ -512,6 +531,7 @@ mod tests {
             token_estimate: 1,
             page_count: None,
             included: true,
+            reading: None,
             created_at: SystemClock.now(),
         })
     }

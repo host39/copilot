@@ -8,12 +8,14 @@ use crate::domains::chat::{
     Approval, ContextHash, MessageParts, MessageStatus, ToolCallPart, ToolResultPart, ToolStatus,
 };
 use crate::domains::conversation::lowering::UNFINISHED;
-use crate::domains::file::{FileOwner, MediaType, StoredFileParts};
+use crate::domains::file::{FileOwner, MediaType, ReadFailure, Reading, StoredFileParts};
 use crate::domains::provider::{ModelParts, NewProvider, OpenAiApi};
 use crate::domains::schedule::CronRule;
+use crate::domains::settings::Switches;
 use crate::domains::tool::{EffectiveTool, ToolAlias, ToolMode};
 use crate::ports::llm_gateway::{LlmMessage, LlmPart, LlmRequest};
 use crate::ports::tool_host::ToolContent;
+use crate::shared::constants::BYTES_PER_TOKEN;
 use crate::shared::ids::{CallId, ModelId, ProviderId, ToolServerId, UserId};
 use crate::testing::define;
 
@@ -167,6 +169,7 @@ impl Setup {
             token_estimate: crate::domains::file::estimate(media, size_bytes, Some(1), None),
             page_count: (media == MediaType::Pdf).then_some(1),
             included: true,
+            reading: None,
             created_at: now(),
         });
         self.files.insert(file.id(), file.clone());
@@ -209,9 +212,16 @@ impl Setup {
         let contents = draft
             .files()
             .into_iter()
-            .map(|id| {
-                let name = self.files[&id].name().to_owned();
-                (id, Bytes::from(format!("bytes of {name}")))
+            .map(|file| {
+                let kind = if file.reads_document() {
+                    "text"
+                } else {
+                    "bytes"
+                };
+                (
+                    file.file_id,
+                    Bytes::from(format!("{kind} of {}", file.name)),
+                )
             })
             .collect();
         draft.resolve(&contents)
@@ -981,4 +991,92 @@ fn a_request_never_ends_with_an_answer() {
     );
     let request = setup.request();
     assert_eq!(roles(&request), [Role::User]);
+}
+
+#[test]
+fn a_model_without_pdf_support_gets_the_text_of_a_read_document() {
+    let mut setup = Setup::new();
+    let text_bytes = 4_000;
+    let read = |file: StoredFile, reading: Option<Reading>| {
+        StoredFile::restore(StoredFileParts {
+            id: file.id(),
+            user_id: file.user_id(),
+            owner: file.owner(),
+            name: file.name().to_owned(),
+            media_type: file.media_type().to_owned(),
+            size_bytes: file.size_bytes(),
+            sha256: *file.sha256(),
+            token_estimate: file.token_estimate(),
+            page_count: file.page_count(),
+            included: true,
+            reading,
+            created_at: file.created_at(),
+        })
+    };
+    let file = setup.project_file("manual.pdf", MediaType::Pdf, 9 * MIB);
+    let ready = Reading::Ready {
+        text_bytes,
+        blank_pages: 1,
+    };
+    let file = read(file, Some(ready));
+    setup.files.insert(file.id(), file.clone());
+    setup.project_files = vec![file.clone()];
+    setup.user("Hi");
+    let sent = |setup: &Setup| {
+        let context = setup.build();
+        let parts = setup.request_with(&context).messages[0].parts.clone();
+        (context.files[0].rendering, parts[0].clone())
+    };
+    let notice =
+        LlmPart::Text("[PDF \"manual.pdf\" omitted: this model cannot read PDFs]".to_owned());
+    assert_eq!(
+        sent(&setup),
+        (Rendering::Placeholder, notice.clone()),
+        "off"
+    );
+
+    let on = Switches {
+        documents: true,
+        ..Switches::default()
+    };
+    setup.settings = setup.settings.clone().with_switches(on, now());
+    let text = "<file name=\"manual.pdf\">\ntext of manual.pdf\n</file>";
+    assert_eq!(
+        sent(&setup),
+        (Rendering::Inline, LlmPart::Text(text.to_owned()))
+    );
+    let context = setup.build();
+    let draft = request(&setup.inputs(), &context).unwrap();
+    assert_eq!(draft.files()[0].bytes(), text_bytes, "not the PDF's size");
+    assert_eq!(
+        draft.files()[0].tokens(),
+        text_bytes.div_ceil(BYTES_PER_TOKEN)
+    );
+
+    // Turned off while the turn waited for an approval.
+    setup.settings = UserSettings::empty(setup.user_id(), now());
+    assert_eq!(setup.request_with(&context).messages[0].parts[0], notice);
+
+    setup.settings = setup.settings.clone().with_switches(on, now());
+    setup.capabilities.pdf = true;
+    assert_eq!(
+        sent(&setup).0,
+        Rendering::Native,
+        "the original when it can"
+    );
+    setup.capabilities.pdf = false;
+    let scan = Reading::Ready {
+        text_bytes: 0,
+        blank_pages: 1,
+    };
+    for reading in [
+        None,
+        Some(scan),
+        Some(Reading::Failed(ReadFailure::Damaged)),
+    ] {
+        let file = read(file.clone(), reading);
+        setup.files.insert(file.id(), file.clone());
+        setup.project_files = vec![file];
+        assert_eq!(sent(&setup), (Rendering::Placeholder, notice.clone()));
+    }
 }

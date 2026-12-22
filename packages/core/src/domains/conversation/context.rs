@@ -401,7 +401,12 @@ fn preamble(files: &[SnapshotFile], inputs: &ContextInputs<'_>) -> Vec<FileRef> 
         .map(|snapshot| {
             let file = inputs.files.get(&snapshot.file_id);
             let fallback = snapshot.file_id.to_string();
-            file_ref(snapshot.file_id, file, &fallback, snapshot.rendering, true)
+            // The text of a document can be gone since: the user turned documents off.
+            let rendering = match file {
+                Some(file) if snapshot.rendering == Rendering::Inline => readable(file, inputs),
+                _ => snapshot.rendering,
+            };
+            file_ref(snapshot.file_id, file, &fallback, rendering, true)
         })
         .collect()
 }

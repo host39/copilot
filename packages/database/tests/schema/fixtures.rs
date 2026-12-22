@@ -27,6 +27,7 @@ pub const TABLES: &[&str] = &[
     "chat_tool_approvals",
     "chat_tool_servers",
     "chats",
+    "document_pages",
     "file_chunks",
     "file_contents",
     "file_indexes",
@@ -57,6 +58,7 @@ pub const TABLES: &[&str] = &[
 /// Tables without an owner: connections belong to the instance, and a file's bytes and index to
 /// its file.
 pub const UNOWNED: &[&str] = &[
+    "document_pages",
     "file_chunks",
     "file_contents",
     "file_indexes",
@@ -276,6 +278,8 @@ impl Graph {
                 .bind(Some(graph.chat)),
             content(graph.project_file),
             content(graph.chat_file),
+            sqlx::query("INSERT INTO document_pages (file_id, page, content) VALUES ($1, 1, 'Hi')")
+                .bind(graph.chat_file),
             sqlx::query("INSERT INTO file_indexes (created_at, file_id) VALUES (now(), $1)")
                 .bind(graph.chat_file),
             sqlx::query("INSERT INTO file_chunks (file_id, part, content) VALUES ($1, 1, 'Hi')")

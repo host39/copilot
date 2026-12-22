@@ -2,6 +2,10 @@
   {
     "chatId": null,
     "createdAt": "2026-11-26T12:04:00.123456Z",
+    "document": {
+      "blankPages": 2,
+      "state": "ready"
+    },
     "id": "019abf6c-2f6e-7a51-8c3e-000000000003",
     "included": true,
     "mediaType": "application/pdf",
@@ -14,12 +18,29 @@
   {
     "chatId": "019abf6c-2f6e-7a51-8c3e-000000000005",
     "createdAt": "2026-11-26T12:04:00.123456Z",
+    "document": null,
     "id": "019abf6c-2f6e-7a51-8c3e-000000000003",
     "included": false,
     "mediaType": "image/png",
     "name": "photo.png",
     "pageCount": null,
     "projectId": null,
+    "sizeBytes": 524288,
+    "tokenEstimate": 12000
+  },
+  {
+    "chatId": null,
+    "createdAt": "2026-11-26T12:04:00.123456Z",
+    "document": {
+      "reason": "encrypted",
+      "state": "failed"
+    },
+    "id": "019abf6c-2f6e-7a51-8c3e-000000000003",
+    "included": true,
+    "mediaType": "application/pdf",
+    "name": "report.pdf",
+    "pageCount": 12,
+    "projectId": "019abf6c-2f6e-7a51-8c3e-000000000004",
     "sizeBytes": 524288,
     "tokenEstimate": 12000
   }

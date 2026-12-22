@@ -2,7 +2,7 @@ use bytes::Bytes;
 use copilot_core::{
     Chat, ChatAccess, ChatAccessMode, ChatFilter, ChatFork, ChatId, ChatPassage, ChatRepository,
     ChatScope, FileOwner, FileRepository, Measured, MediaType, Message, MessageRepository, Part,
-    Project, ProjectRepository, Reader, RetrievalRepository, StoredFile, UserId,
+    Piece, Project, ProjectRepository, Reader, RetrievalRepository, StoredFile, UserId,
 };
 use copilot_database::{DbPool, PgStore};
 
@@ -204,9 +204,13 @@ async fn files_are_indexed_once_and_forgotten_with_the_file(pool: DbPool) {
     assert!(search.unindexed(other, &ids).await.unwrap().is_empty());
     assert_eq!(search.unindexed(owner, &ids).await.unwrap(), ids);
     let pieces = [
-        "Press the red button to start.".to_owned(),
-        "The warranty lasts two years.".to_owned(),
-    ];
+        "Press the red button to start.",
+        "The warranty lasts two years.",
+    ]
+    .map(|text| Piece {
+        page: None,
+        text: text.to_owned(),
+    });
     search.index(other, file.id(), &pieces).await.unwrap();
     assert_eq!(
         search.unindexed(owner, &ids).await.unwrap(),
@@ -222,7 +226,7 @@ async fn files_are_indexed_once_and_forgotten_with_the_file(pool: DbPool) {
         .search_files(owner, &ids, "how long is the WARRANTY", 9)
         .await
         .unwrap();
-    assert_eq!(found[0].text, pieces[1], "best first");
+    assert_eq!(found[0].text, pieces[1].text, "best first");
     assert_eq!((found[0].part, found[0].name.as_str()), (2, "manual.md"));
     assert_eq!(
         search

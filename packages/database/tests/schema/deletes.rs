@@ -211,7 +211,7 @@ async fn deleting_a_chat_removes_its_rows_and_keeps_its_schedules(pool: DbPool) 
         fixtures::count(&pool, "file_contents", "file_id = $1", g.chat_file).await,
         0
     );
-    for table in ["file_indexes", "file_chunks"] {
+    for table in ["document_pages", "file_indexes", "file_chunks"] {
         assert_eq!(
             fixtures::count(&pool, table, "file_id = $1", g.chat_file).await,
             0,
