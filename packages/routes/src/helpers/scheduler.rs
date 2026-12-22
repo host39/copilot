@@ -1,8 +1,11 @@
 //! The scheduler loop. The system clock decides when a run
 //! happens; the model only writes schedule rows (the built-in schedule tools).
 //!
-//! Every `SCHEDULER_TICK_SECS` (and once at start, so fires missed while the server was down
-//! run at once), a tick takes the free scheduled-run slots (`MAX_SCHEDULED_RUNS` in all, shared
+//! The apps run it too, for an encrypted account. There a claim also needs the server's consent,
+//! so of several devices only one starts a run (`copilot-device`).
+//!
+//! Every `SCHEDULER_TICK_SECS` (and once at start, so fires missed while Copilot was not running
+//! are run or noted as missed at once), a tick takes the free scheduled-run slots (`MAX_SCHEDULED_RUNS` in all, shared
 //! with Run now) and claims at most that many due schedules with `ScheduleService::fire_due`: a
 //! compare-and-set of each schedule's next run, so of two schedulers on one database only one
 //! claims a fire, and missed fires collapse into one run. Owners take turns, and owners who hold
@@ -74,29 +77,45 @@ impl Scheduler {
     /// slots and starts their runs. Returns the chats of the runs it started. Does nothing once
     /// the server is shutting down.
     pub async fn tick(&self, now: DateTime<Utc>) -> Vec<ChatId> {
+        self.settle(now).await;
         let mut started = Vec::new();
         for (slot, firing) in self.claim(now).await {
-            let schedule = firing.schedule.id();
-            tracing::info!(schedule_id = %schedule, chat_id = %firing.chat_id, "api.scheduler.fired");
-            // The claim moved the next run.
-            let owner = firing.actor.user_id;
-            updated(&self.state, owner, schedule);
-            let reservation = match self
-                .state
-                .runs
-                .reserve_scheduled(slot, owner, firing.chat_id)
-            {
-                Ok(reservation) => reservation,
-                Err(error) => {
-                    tracing::warn!(schedule_id = %schedule, error = %error, "api.scheduler.run.skipped");
-                    continue;
-                }
-            };
-            if let Ok(chat) = fire(&self.state, reservation, firing).await {
-                started.push(chat);
-            }
+            started.extend(self.start_run(slot, firing).await);
         }
         started
+    }
+
+    /// Notes the runs that were missed and ends those that Copilot stopped in.
+    async fn settle(&self, now: DateTime<Utc>) {
+        match self.state.schedules.settle_past(now).await {
+            Ok(settled) => {
+                for schedule in settled {
+                    tracing::info!(schedule_id = %schedule.id(), "api.scheduler.settled");
+                    updated(&self.state, schedule.user_id(), schedule.id());
+                }
+            }
+            Err(error) => tracing::error!(error = %error, "api.scheduler.settle.failed"),
+        }
+    }
+
+    /// Starts one claimed run. Returns its chat, or `None` when it could not start.
+    async fn start_run(&self, slot: Slot, firing: Firing) -> Option<ChatId> {
+        let schedule = firing.schedule.id();
+        let owner = firing.actor.user_id;
+        tracing::info!(schedule_id = %schedule, chat_id = %firing.chat_id, "api.scheduler.fired");
+        // The claim moved the next run.
+        updated(&self.state, owner, schedule);
+        let runs = &self.state.runs;
+        match runs.reserve_scheduled(slot, owner, firing.chat_id) {
+            Ok(reservation) => fire(&self.state, reservation, firing).await.ok(),
+            Err(error) => {
+                tracing::warn!(schedule_id = %schedule, error = %error, "api.scheduler.run.skipped");
+                // Only a shutdown refuses a new chat.
+                let outcome = RunOutcome::Ended(RUN_INTERRUPTED.to_owned());
+                record(&self.state, schedule, owner, outcome, firing.at).await;
+                None
+            }
+        }
     }
 
     /// The free scheduled-run slots, each with a due schedule claimed for it (none while the

@@ -187,6 +187,7 @@ CREATE TABLE schedules (
   instructions         TEXT        NOT NULL,
   reasoning            TEXT,
   on_ask               TEXT        NOT NULL,
+  on_missed            TEXT        NOT NULL,
   created_by           TEXT        NOT NULL,
   last_status          TEXT,
   last_error           TEXT,
@@ -370,7 +371,7 @@ CREATE TABLE files (
 CREATE INDEX files_project_id_idx ON files (project_id);
 CREATE INDEX files_chat_id_idx ON files (chat_id);
 
--- Content that is not here is on the server (`FileSource`). `sent`: the server has it too.
+-- Content that is not here is on the server (`Server`). `sent`: the server has it too.
 CREATE TABLE file_contents (
   file_id UUID    PRIMARY KEY REFERENCES files (id) ON DELETE CASCADE,
   sent    BOOLEAN NOT NULL,

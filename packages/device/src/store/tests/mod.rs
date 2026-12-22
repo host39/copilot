@@ -16,7 +16,7 @@ use copilot_core::{
     MessageStatus, ModelId, ModelRepository, NetworkScope, NewProvider, OfferedModel, Part, Piece,
     Plugin, PluginId, PluginKind, PluginRepository, Preset, Project, ProjectQuery,
     ProjectRepository, Provider, ProviderId, ProviderRepository, ReadFrom, Reader, RecordKind,
-    Repository, RetrievalRepository, Schedule, ScheduleRepository, ServerOverride,
+    Repository, RetrievalRepository, RunStatus, Schedule, ScheduleRepository, ServerOverride,
     SettingsRepository, SignIn, SignInFlow, SignInRepository, Slug, Specialist,
     SpecialistRepository, StoredFile, Tier, ToolAlias, ToolCallPart, ToolListing, ToolServer,
     ToolServerRepository, TurnContext, TurnContextRepository, UserSettings,
@@ -446,22 +446,27 @@ async fn a_fork_copies_what_the_chat_has_within_the_quota() {
     assert_eq!(stored.unwrap().unwrap().forked_from_id(), None);
 }
 
+/// A server that has every file and agrees to everything.
 #[derive(Default)]
-struct Remote(AtomicUsize);
+struct Upstream(AtomicUsize);
 
 #[async_trait::async_trait]
-impl FileSource for Remote {
+impl Server for Upstream {
     async fn content(&self, _id: FileId) -> DomainResult<Option<Bytes>> {
         self.0.fetch_add(1, Ordering::Relaxed);
         Ok(Some(Bytes::from_static(b"remote")))
+    }
+
+    async fn claim(&self, record: Outgoing) -> DomainResult<Option<(String, i64)>> {
+        Ok(Some(("key".to_owned(), record.base + 1)))
     }
 }
 
 #[tokio::test]
 async fn content_is_fetched_once_when_it_is_not_here() {
     let (_folder, store, user) = store();
-    let source = Arc::new(Remote::default());
-    store.set_source(source.clone());
+    let source = Arc::new(Upstream::default());
+    store.set_server(source.clone());
     let chat = chat(&store, user).await;
     let picture = file(&store, user, FileOwner::Chat(chat.id()), b"local").await;
     let content = async || store.content(user, picture.id()).await.unwrap();
@@ -514,11 +519,10 @@ async fn a_chat_becomes_a_project_once() {
     assert_eq!(dirty(&store).await, HashSet::from(gone));
 }
 
-#[tokio::test]
-async fn a_schedule_is_claimed_once_and_an_edit_does_not_undo_it() {
-    let (_folder, store, user) = store();
+/// Due at `at(10)`.
+fn schedule(user: UserId) -> Schedule {
     let rule = CronRule::parse("0 9 * * *", "UTC", at(0)).unwrap();
-    let schedule = Schedule::restore(copilot_core::ScheduleParts {
+    Schedule::restore(copilot_core::ScheduleParts {
         id: copilot_core::ScheduleId::generate(),
         user_id: user,
         project_id: None,
@@ -530,6 +534,7 @@ async fn a_schedule_is_claimed_once_and_an_edit_does_not_undo_it() {
         instructions: String::new(),
         reasoning: None,
         on_ask: copilot_core::OnAsk::Deny,
+        on_missed: copilot_core::OnMissed::Run,
         created_by: CreatedBy::User,
         enabled: true,
         next_run_at: Some(at(10)),
@@ -540,12 +545,27 @@ async fn a_schedule_is_claimed_once_and_an_edit_does_not_undo_it() {
         disabled_reason: None,
         created_at: at(0),
         updated_at: at(0),
-    });
+    })
+}
+
+#[tokio::test]
+async fn a_schedule_is_claimed_once_and_an_edit_does_not_undo_it() {
+    let (_folder, store, user) = store();
+    let schedule = schedule(user);
     ScheduleRepository::insert(&store, &schedule).await.unwrap();
     let due = async |now| store.due(now, 5, &[], &[]).await.unwrap().len();
+    assert_eq!(due(at(10)).await, 0, "not before the account is all here");
+    store.receive(Vec::new(), Some(0)).await.unwrap();
     assert_eq!((due(at(9)).await, due(at(10)).await), (0, 1));
     assert!(store.due(at(10), 5, &[], &[user]).await.unwrap().is_empty());
-    let claim = async || store.advance(schedule.id(), at(10), at(99), at(11)).await;
+    let running = RunStatus::Running;
+    let claim = async || {
+        store
+            .advance(schedule.id(), at(10), at(99), at(11), running)
+            .await
+    };
+    assert!(!claim().await.unwrap(), "nobody asked the server");
+    store.set_server(Arc::new(Upstream::default()));
     assert!(claim().await.unwrap());
     assert!(!claim().await.unwrap());
     let edited = store.reschedule(&schedule, &schedule).await.unwrap();
@@ -558,6 +578,9 @@ async fn a_schedule_is_claimed_once_and_an_edit_does_not_undo_it() {
         (read.next_run_at(), read.last_run_at()),
         (Some(at(99)), Some(at(11)))
     );
+    assert_eq!(read.last_status(), Some(running));
+    let sent = store.pending("key").await.unwrap();
+    assert!(sent.is_empty(), "the server has it already");
     assert!(store.reschedule(&schedule, &read).await.unwrap());
     assert_eq!(store.count_enabled(user).await.unwrap(), 1);
 }

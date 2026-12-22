@@ -95,6 +95,7 @@ import type { OAuthStartRequest } from "@contracts/generated/OAuthStartRequest";
 import type { OAuthStartResponse } from "@contracts/generated/OAuthStartResponse";
 import type { OAuthStatus } from "@contracts/generated/OAuthStatus";
 import type { OnAsk } from "@contracts/generated/OnAsk";
+import type { OnMissed } from "@contracts/generated/OnMissed";
 import type { PartKind } from "@contracts/generated/PartKind";
 import type { PassageResponse } from "@contracts/generated/PassageResponse";
 import type { PluginCatalog } from "@contracts/generated/PluginCatalog";
@@ -259,6 +260,7 @@ export type { OAuthStartRequest } from "@contracts/generated/OAuthStartRequest";
 export type { OAuthStartResponse } from "@contracts/generated/OAuthStartResponse";
 export type { OAuthStatus } from "@contracts/generated/OAuthStatus";
 export type { OnAsk } from "@contracts/generated/OnAsk";
+export type { OnMissed } from "@contracts/generated/OnMissed";
 export type { PageResponse } from "@contracts/generated/PageResponse";
 export type { PartKind } from "@contracts/generated/PartKind";
 export type { PassageResponse } from "@contracts/generated/PassageResponse";
@@ -1194,12 +1196,16 @@ export const userAccessRequestSchema = z.object({
 
 export const onAskSchema = z.enum(["deny", "pause"]) satisfies z.ZodType<OnAsk>;
 
+export const onMissedSchema = z.enum(["run", "skip"]) satisfies z.ZodType<OnMissed>;
+
 export const createdBySchema = z.enum(["user", "assistant"]) satisfies z.ZodType<CreatedBy>;
 
 export const runStatusSchema = z.enum([
+  "running",
   "ok",
   "error",
   "awaiting_approval",
+  "missed",
 ]) satisfies z.ZodType<RunStatus>;
 
 export const scheduleResponseSchema = z.object({
@@ -1215,6 +1221,7 @@ export const scheduleResponseSchema = z.object({
   instructions: z.string(),
   reasoning: reasoningLevelSchema.nullable(),
   onAsk: onAskSchema,
+  onMissed: onMissedSchema,
   createdBy: createdBySchema,
   enabled: z.boolean(),
   nextRunAt: timestamp.nullable(),
@@ -1241,6 +1248,7 @@ export const createScheduleRequestSchema = z.object({
   instructions: z.string().optional(),
   reasoning: reasoningLevelSchema.optional(),
   onAsk: onAskSchema.optional(),
+  onMissed: onMissedSchema.optional(),
 }) satisfies z.ZodType<CreateScheduleRequest>;
 
 export const updateScheduleRequestSchema = z.object({
@@ -1252,6 +1260,7 @@ export const updateScheduleRequestSchema = z.object({
   modelId: id.optional(),
   reasoning: reasoningLevelSchema.nullable().optional(),
   onAsk: onAskSchema.optional(),
+  onMissed: onMissedSchema.optional(),
   enabled: z.boolean().optional(),
 }) satisfies z.ZodType<UpdateScheduleRequest>;
 

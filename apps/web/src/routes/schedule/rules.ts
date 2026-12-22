@@ -11,6 +11,7 @@ import type {
   MessageResponse,
   ModelResponse,
   OnAsk,
+  OnMissed,
   ProjectResponse,
   ReasoningLevel,
   ScheduleResponse,
@@ -232,6 +233,7 @@ export type ScheduleValues = {
   instructions: string;
   reasoning: ReasoningLevel | null;
   onAsk: OnAsk;
+  onMissed: OnMissed;
   rule: Rule;
   /** The target: a project, or `null` for a standalone schedule. Fixed once created. */
   projectId: string | null;
@@ -247,6 +249,7 @@ export function blankValues(timezone = deviceZone()): ScheduleValues {
     instructions: "",
     reasoning: null,
     onAsk: "deny",
+    onMissed: "run",
     rule: DEFAULT_RULE,
     projectId: null,
   };
@@ -262,6 +265,7 @@ export function scheduleValues(schedule: ScheduleResponse): ScheduleValues {
     instructions: schedule.instructions,
     reasoning: schedule.reasoning,
     onAsk: schedule.onAsk,
+    onMissed: schedule.onMissed,
     rule: readRule(schedule.cron),
     projectId: schedule.projectId,
   };
@@ -350,6 +354,7 @@ export function createBody(values: ScheduleValues, cron: string): CreateSchedule
     prompt: values.prompt,
     modelId: values.modelId,
     onAsk: values.onAsk,
+    onMissed: values.onMissed,
     ...(values.projectId ? { projectId: values.projectId } : { instructions: values.instructions }),
     ...(values.reasoning ? { reasoning: values.reasoning } : {}),
   };
@@ -372,6 +377,7 @@ export function updateBody(
   if (values.modelId && values.modelId !== schedule.modelId) body.modelId = values.modelId;
   if (values.reasoning !== schedule.reasoning) body.reasoning = values.reasoning;
   if (values.onAsk !== schedule.onAsk) body.onAsk = values.onAsk;
+  if (values.onMissed !== schedule.onMissed) body.onMissed = values.onMissed;
   return body;
 }
 
@@ -408,6 +414,16 @@ export function scheduleStatus(
       return { label: "Last Run Failed", tone: "danger", detail: schedule.lastError };
     case "awaiting_approval":
       return { label: "Awaiting Approval", tone: "warn", detail: null };
+    case "running":
+      return { label: "Running", tone: "neutral", detail: null };
+    case "missed":
+      return {
+        label: "Run Missed",
+        tone: "warn",
+        detail: schedule.lastRunAt
+          ? `Copilot was not running on ${formatRun(schedule.lastRunAt)}.`
+          : null,
+      };
     default:
       return { label: "Not Run Yet", tone: "neutral", detail: null };
   }

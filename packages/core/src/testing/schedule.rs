@@ -7,7 +7,7 @@ use chrono::{DateTime, Utc};
 
 use crate::domains::chat::{Chat, ChatParts};
 use crate::domains::schedule::{
-    RunRecord, Schedule, ScheduleParts, ScheduleQuery, ScheduleRepository,
+    RunRecord, RunStatus, Schedule, ScheduleParts, ScheduleQuery, ScheduleRepository,
 };
 use crate::ports::accounts::Accounts;
 use crate::shared::actor::Actor;
@@ -172,16 +172,31 @@ impl ScheduleRepository for MemoryStore {
         id: ScheduleId,
         expected: DateTime<Utc>,
         next: DateTime<Utc>,
-        now: DateTime<Utc>,
+        at: DateTime<Utc>,
+        status: RunStatus,
     ) -> DomainResult<bool> {
         let mut tables = self.tables();
         match tables.schedules.get_mut(&id) {
             Some(schedule) if schedule.enabled() && schedule.next_run_at() == Some(expected) => {
-                *schedule = schedule.clone().advanced(next, now);
+                *schedule = schedule.clone().advanced(next, at, status);
                 Ok(true)
             }
             _ => Ok(false),
         }
+    }
+
+    async fn abandoned(&self, before: DateTime<Utc>) -> DomainResult<Vec<Schedule>> {
+        let tables = self.tables();
+        let is_abandoned = |schedule: &&Schedule| {
+            schedule.last_status() == Some(RunStatus::Running)
+                && schedule.last_run_at().is_some_and(|at| at < before)
+        };
+        Ok(tables
+            .schedules
+            .values()
+            .filter(is_abandoned)
+            .cloned()
+            .collect())
     }
 
     async fn record(&self, id: ScheduleId, outcome: &RunRecord) -> DomainResult<()> {
@@ -260,6 +275,7 @@ pub(crate) fn parts(schedule: &Schedule) -> ScheduleParts {
         instructions: schedule.instructions().to_owned(),
         reasoning: schedule.reasoning(),
         on_ask: schedule.on_ask(),
+        on_missed: schedule.on_missed(),
         created_by: schedule.created_by(),
         enabled: schedule.enabled(),
         next_run_at: schedule.next_run_at(),

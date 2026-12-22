@@ -1,8 +1,8 @@
 use chrono::{DateTime, Utc};
 use copilot_core::{
-    Chat, ChatRepository, CreatedBy, CronRule, OnAsk, Project, ProjectRepository, ReasoningLevel,
-    RunOutcome, RunRecord, RunStatus, Schedule, ScheduleId, ScheduleParts, ScheduleQuery,
-    ScheduleRepository, UserId,
+    Chat, ChatRepository, CreatedBy, CronRule, OnAsk, OnMissed, Project, ProjectRepository,
+    ReasoningLevel, RunOutcome, RunRecord, RunStatus, Schedule, ScheduleId, ScheduleParts,
+    ScheduleQuery, ScheduleRepository, UserId,
 };
 use copilot_database::{DbPool, PgStore};
 use uuid::Uuid;
@@ -205,7 +205,7 @@ async fn settings_writes_never_touch_the_rule_or_the_schedulers_columns(pool: Db
     // The scheduler claims a fire while the user edits the settings of the copy they read.
     assert!(
         store
-            .advance(schedule.id(), due, at(NOW), at(5))
+            .advance(schedule.id(), due, at(NOW), at(5), RunStatus::Running)
             .await
             .unwrap()
     );
@@ -220,6 +220,7 @@ async fn settings_writes_never_touch_the_rule_or_the_schedulers_columns(pool: Db
         .with_model(Some(other_model.id()))
         .with_reasoning(Some(ReasoningLevel::High))
         .with_on_ask(OnAsk::Pause)
+        .with_on_missed(OnMissed::Skip)
         .with_rule(rule, at(6))
         .disabled(None)
         .touched(at(6));
@@ -231,6 +232,7 @@ async fn settings_writes_never_touch_the_rule_or_the_schedulers_columns(pool: Db
     assert_eq!(after.model_id(), Some(other_model.id()));
     assert_eq!(after.reasoning(), Some(ReasoningLevel::High));
     assert_eq!(after.on_ask(), OnAsk::Pause);
+    assert_eq!(after.on_missed(), OnMissed::Skip);
     assert_eq!(after.updated_at(), at(6));
     assert_eq!(after.rule().expression(), "0 9 * * *", "the rule stays");
     assert!(after.enabled(), "the on/off state stays");
@@ -260,7 +262,12 @@ async fn reschedule_writes_only_while_the_schedulers_columns_are_unchanged(pool:
 
     // A claim since the read: the new rule is not written.
     let due = read.next_run_at().unwrap();
-    assert!(store.advance(read.id(), due, at(NOW), at(6)).await.unwrap());
+    assert!(
+        store
+            .advance(read.id(), due, at(NOW), at(6), RunStatus::Running)
+            .await
+            .unwrap()
+    );
     assert!(!store.reschedule(&moved, &read).await.unwrap());
     let current = stored(&store, owner, read.id()).await;
     assert_eq!(current.rule().expression(), "0 9 * * *");
@@ -278,7 +285,9 @@ async fn reschedule_writes_only_while_the_schedulers_columns_are_unchanged(pool:
     let after = stored(&store, owner, read.id()).await;
     assert_eq!(
         after,
-        moved.clone().advanced(moved.next_run_at().unwrap(), at(6))
+        moved
+            .clone()
+            .advanced(moved.next_run_at().unwrap(), at(6), RunStatus::Running)
     );
     assert_eq!(after.rule().timezone(), "Europe/Berlin");
     assert_eq!(after.last_run_at(), Some(at(6)), "the run columns stay");
@@ -322,8 +331,8 @@ async fn concurrent_claims_fire_a_due_schedule_once(pool: DbPool) {
     let next = schedule.rule().next_after(due).unwrap();
 
     let (first, second) = tokio::join!(
-        store.advance(schedule.id(), due, next, at(NOW)),
-        store.advance(schedule.id(), due, next, at(NOW)),
+        store.advance(schedule.id(), due, next, at(NOW), RunStatus::Running),
+        store.advance(schedule.id(), due, next, at(NOW), RunStatus::Running),
     );
     let claims = [first.unwrap(), second.unwrap()];
     assert_eq!(
@@ -336,17 +345,21 @@ async fn concurrent_claims_fire_a_due_schedule_once(pool: DbPool) {
     assert_eq!(after.last_run_at(), Some(at(NOW)));
     assert!(
         !store
-            .advance(schedule.id(), due, next, at(NOW))
+            .advance(schedule.id(), due, next, at(NOW), RunStatus::Running)
             .await
             .unwrap(),
         "the fire was claimed"
     );
+    assert_eq!(after.last_status(), Some(RunStatus::Running));
+    let abandoned = async |before| store.abandoned(before).await.unwrap().len();
+    assert_eq!(abandoned(at(NOW)).await, 0);
+    assert_eq!(abandoned(at(NOW + 1)).await, 1);
 
     let off = after.clone().disabled(None);
     assert!(store.reschedule(&off, &after).await.unwrap());
     assert!(
         !store
-            .advance(schedule.id(), next, next, at(NOW))
+            .advance(schedule.id(), next, next, at(NOW), RunStatus::Running)
             .await
             .unwrap(),
         "a disabled schedule is never claimed"
@@ -503,6 +516,7 @@ fn parts(schedule: &Schedule) -> ScheduleParts {
         instructions: schedule.instructions().to_owned(),
         reasoning: schedule.reasoning(),
         on_ask: schedule.on_ask(),
+        on_missed: schedule.on_missed(),
         created_by: schedule.created_by(),
         enabled: schedule.enabled(),
         next_run_at: schedule.next_run_at(),

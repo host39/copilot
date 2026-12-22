@@ -114,6 +114,7 @@ const schedule: ScheduleResponse = {
   instructions: "Be brief.",
   reasoning: null,
   onAsk: "deny",
+  onMissed: "run",
   createdBy: "user",
   enabled: true,
   nextRunAt: "2026-11-27T06:00:00Z",
@@ -398,6 +399,7 @@ describe("the schedule form", () => {
       prompt: valid.prompt,
       modelId: MODEL,
       onAsk: "deny",
+      onMissed: "run",
       instructions: "Be brief.",
     });
     expect(
@@ -408,6 +410,7 @@ describe("the schedule form", () => {
           instructions: "Ignored.",
           reasoning: "low",
           onAsk: "pause",
+          onMissed: "skip",
         },
         "0 9 * * *"
       )
@@ -418,6 +421,7 @@ describe("the schedule form", () => {
       prompt: valid.prompt,
       modelId: MODEL,
       onAsk: "pause",
+      onMissed: "skip",
       projectId: PROJECT,
       reasoning: "low",
     });
@@ -439,6 +443,7 @@ describe("the schedule form", () => {
           modelId: OTHER_MODEL,
           reasoning: "high",
           onAsk: "pause",
+          onMissed: "skip",
         },
         "0 18 * * *"
       )
@@ -451,6 +456,7 @@ describe("the schedule form", () => {
       modelId: OTHER_MODEL,
       reasoning: "high",
       onAsk: "pause",
+      onMissed: "skip",
     });
     // A level goes back to the default with `null`; a project schedule never sends instructions.
     expect(updateBody({ ...schedule, reasoning: "low" }, values, schedule.cron)).toEqual({
@@ -551,6 +557,12 @@ describe("the Scheduled list", () => {
     expect(scheduleStatus({ ...schedule, lastStatus: "awaiting_approval" }).label).toBe(
       "Awaiting Approval"
     );
+    expect(scheduleStatus({ ...schedule, lastStatus: "running" }).label).toBe("Running");
+    expect(scheduleStatus({ ...schedule, lastStatus: "missed", lastRunAt: AT })).toEqual({
+      label: "Run Missed",
+      tone: "warn",
+      detail: `Copilot was not running on ${formatRun(AT)}.`,
+    });
     expect(scheduleStatus({ ...schedule, enabled: false }).label).toBe("Off");
     expect(
       scheduleStatus({ ...schedule, enabled: false, disabledReason: "Model removed" })
@@ -759,6 +771,8 @@ describe("the schedule screens", () => {
     expect(html).toContain("Standalone");
     expect(html).toContain("Instructions");
     expect(html).toContain("Create Schedule");
+    expect(html).toContain("Run Once Later");
+    expect(html).toContain("Skip It");
   });
 
   test("a project's new schedule asks what a run does when a tool asks", () => {

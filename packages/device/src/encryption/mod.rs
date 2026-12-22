@@ -29,7 +29,7 @@ use uuid::Uuid;
 
 use crate::encryption::client::Client;
 use crate::encryption::ring::Ring;
-use crate::encryption::sync::{Outcome, RemoteFiles, Sync, View, blocking};
+use crate::encryption::sync::{Outcome, Sync, Upstream, View, blocking};
 use crate::encryption::ways::{make_slot, new_keys, slot_kind, unlock_with};
 use crate::error::{Answer, DeviceError};
 use crate::local::Local;
@@ -322,7 +322,7 @@ impl Encryption {
         self.memory(user).write(&memory).map_err(folder_failed)?;
         let remembered = self.remember(user, &ring.current, &account.client.token());
 
-        store.set_source(Arc::new(RemoteFiles {
+        store.set_server(Arc::new(Upstream {
             client: account.client.clone(),
             ring: ring.clone(),
         }));

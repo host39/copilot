@@ -97,8 +97,9 @@ pub use crate::provider::{
     Preset, ProviderApi, ProviderKind, ProviderModel, ProviderResponse, ProviderStatus,
 };
 pub use crate::schedule::{
-    CreateScheduleRequest, CreatedBy, OnAsk, RunStatus, ScheduleListQuery, SchedulePreviewRequest,
-    SchedulePreviewResponse, ScheduleResponse, ScheduleRunResponse, UpdateScheduleRequest,
+    CreateScheduleRequest, CreatedBy, OnAsk, OnMissed, RunStatus, ScheduleListQuery,
+    SchedulePreviewRequest, SchedulePreviewResponse, ScheduleResponse, ScheduleRunResponse,
+    UpdateScheduleRequest,
 };
 pub use crate::settings::{SettingsResponse, UpdateSettingsRequest};
 pub use crate::shared::{BuiltinTool, KeyState, ReasoningLevel};

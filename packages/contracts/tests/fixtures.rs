@@ -34,22 +34,23 @@ use copilot_contracts::{
     MemoryResponse, MemorySource, MessagePartDto, MessageResponse, MessageStatus, ModelChoice,
     ModelGrant, ModelResponse, MoveFileRequest, NewKeyRequest, NewPluginSourceRequest,
     OAuthClientInput, OAuthConfirmRequest, OAuthStartRequest, OAuthStartResponse, OAuthStatus,
-    OnAsk, PageResponse, PartKind, PassageResponse, PluginCatalog, PluginListing, PluginRef,
-    PluginResponse, PluginReviewResponse, PluginSourceKind, PluginSourceResponse, PluginSummary,
-    PluginType, Preset, ProjectDetailsResponse, ProjectListQuery, ProjectPluginRequest,
-    ProjectPluginResponse, ProjectResponse, ProviderAccessRequest, ProviderAccessResponse,
-    ProviderApi, ProviderKind, ProviderModel, ProviderResponse, ProviderStatus, ReadyResponse,
-    ReasoningLevel, RecoveryKeyResponse, Refusal, ResultContent, ReviewPluginRequest, Role,
-    RunStatus, ScannedPages, ScheduleListQuery, SchedulePreviewRequest, SchedulePreviewResponse,
-    ScheduleResponse, ScheduleRunResponse, SearchHitResponse, SearchModelChoice, SearchQuery,
-    SendMessageRequest, ServerTool, SettingsResponse, SharedTool, SharedToolServerResponse,
-    SignInState, SpecialistRequest, SpecialistResponse, SpecialistTier, StdioInput, StdioPatch,
-    StdioProgram, StreamQuery, ToolChanges, ToolMode, ToolOverride, ToolServerAccessRequest,
-    ToolServerAccessResponse, ToolServerResponse, ToolServerSharing, ToolStatus, ToolTestResponse,
-    Transport, UnlockRequest, UnlockWay, UnlockWayKind, UpdateChatRequest, UpdateFileRequest,
-    UpdateMemoryRequest, UpdatePluginRequest, UpdatePluginSourceRequest, UpdateProjectRequest,
-    UpdateScheduleRequest, UpdateSettingsRequest, UpdateToolServerRequest, UpgradePluginRequest,
-    Usage, UserAccessRequest, UserAccessResponse, UserEvent,
+    OnAsk, OnMissed, PageResponse, PartKind, PassageResponse, PluginCatalog, PluginListing,
+    PluginRef, PluginResponse, PluginReviewResponse, PluginSourceKind, PluginSourceResponse,
+    PluginSummary, PluginType, Preset, ProjectDetailsResponse, ProjectListQuery,
+    ProjectPluginRequest, ProjectPluginResponse, ProjectResponse, ProviderAccessRequest,
+    ProviderAccessResponse, ProviderApi, ProviderKind, ProviderModel, ProviderResponse,
+    ProviderStatus, ReadyResponse, ReasoningLevel, RecoveryKeyResponse, Refusal, ResultContent,
+    ReviewPluginRequest, Role, RunStatus, ScannedPages, ScheduleListQuery, SchedulePreviewRequest,
+    SchedulePreviewResponse, ScheduleResponse, ScheduleRunResponse, SearchHitResponse,
+    SearchModelChoice, SearchQuery, SendMessageRequest, ServerTool, SettingsResponse, SharedTool,
+    SharedToolServerResponse, SignInState, SpecialistRequest, SpecialistResponse, SpecialistTier,
+    StdioInput, StdioPatch, StdioProgram, StreamQuery, ToolChanges, ToolMode, ToolOverride,
+    ToolServerAccessRequest, ToolServerAccessResponse, ToolServerResponse, ToolServerSharing,
+    ToolStatus, ToolTestResponse, Transport, UnlockRequest, UnlockWay, UnlockWayKind,
+    UpdateChatRequest, UpdateFileRequest, UpdateMemoryRequest, UpdatePluginRequest,
+    UpdatePluginSourceRequest, UpdateProjectRequest, UpdateScheduleRequest, UpdateSettingsRequest,
+    UpdateToolServerRequest, UpgradePluginRequest, Usage, UserAccessRequest, UserAccessResponse,
+    UserEvent,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -1595,6 +1596,7 @@ fn schedule() -> ScheduleResponse {
         instructions: "Keep it short.".to_owned(),
         reasoning: Some(ReasoningLevel::Low),
         on_ask: OnAsk::Pause,
+        on_missed: OnMissed::Skip,
         created_by: CreatedBy::Assistant,
         enabled: true,
         next_run_at: Some(at(30)),
@@ -1610,10 +1612,17 @@ fn schedule() -> ScheduleResponse {
 
 fn schedules(fixtures: &mut Fixtures) {
     fixtures.types("OnAsk", &[OnAsk::Deny, OnAsk::Pause]);
+    fixtures.types("OnMissed", &[OnMissed::Run, OnMissed::Skip]);
     fixtures.types("CreatedBy", &[CreatedBy::User, CreatedBy::Assistant]);
     fixtures.types(
         "RunStatus",
-        &[RunStatus::Ok, RunStatus::Error, RunStatus::AwaitingApproval],
+        &[
+            RunStatus::Running,
+            RunStatus::Ok,
+            RunStatus::Error,
+            RunStatus::AwaitingApproval,
+            RunStatus::Missed,
+        ],
     );
     let disabled = ScheduleResponse {
         project_id: None,
@@ -1622,6 +1631,7 @@ fn schedules(fixtures: &mut Fixtures) {
         instructions: String::new(),
         reasoning: None,
         on_ask: OnAsk::Deny,
+        on_missed: OnMissed::Run,
         created_by: CreatedBy::User,
         enabled: false,
         next_run_at: None,
@@ -1670,6 +1680,7 @@ fn schedules(fixtures: &mut Fixtures) {
                 instructions: Some("Keep it short.".to_owned()),
                 reasoning: Some(ReasoningLevel::Medium),
                 on_ask: Some(OnAsk::Pause),
+                on_missed: Some(OnMissed::Skip),
             },
             CreateScheduleRequest {
                 name: "Weekly review".to_owned(),
@@ -1692,6 +1703,7 @@ fn schedules(fixtures: &mut Fixtures) {
                 model_id: Some(id(2)),
                 reasoning: Some(Some(ReasoningLevel::High)),
                 on_ask: Some(OnAsk::Deny),
+                on_missed: Some(OnMissed::Run),
                 enabled: Some(true),
             },
             UpdateScheduleRequest {

@@ -1,5 +1,7 @@
 [
+  "running",
   "ok",
   "error",
-  "awaiting_approval"
+  "awaiting_approval",
+  "missed"
 ]

@@ -1,9 +1,9 @@
 //! Schedules: prompts that run on a cron rule, each firing in a new chat.
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, TimeDelta, Utc};
 
 use crate::domains::schedule::cron::CronRule;
-use crate::shared::constants::{NAME_MAX_CHARS, SCHEDULE_MAX_FAILURES};
+use crate::shared::constants::{NAME_MAX_CHARS, SCHEDULE_MAX_FAILURES, SCHEDULE_MISSED_SECS};
 use crate::shared::errors::{DomainError, DomainResult};
 use crate::shared::ids::{ChatId, ModelId, ProjectId, ScheduleId, UserId};
 use crate::shared::reasoning::ReasoningLevel;
@@ -23,6 +23,17 @@ pub enum OnAsk {
     Pause,
 }
 
+/// What happens to a run that could not start in time (`on_missed`), because Copilot was not
+/// running.
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
+pub enum OnMissed {
+    /// It runs as soon as it can, once however many were missed.
+    #[default]
+    Run,
+    /// The schedule shows it as missed and waits for the next one.
+    Skip,
+}
+
 /// Who created a schedule. The UI marks the assistant's, and the built-in schedule tools see
 /// only those.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -31,17 +42,28 @@ pub enum CreatedBy {
     Assistant,
 }
 
-/// How the last run ended (`last_status`).
+/// How the last run went (`last_status`).
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum RunStatus {
+    /// Started, and nobody has recorded its end yet.
+    Running,
     Ok,
     Error,
     AwaitingApproval,
+    /// It never started ([`OnMissed::Skip`]); `last_run_at` is when it was due.
+    Missed,
 }
 
 text_enum!(OnAsk { Deny => "deny", Pause => "pause" });
+text_enum!(OnMissed { Run => "run", Skip => "skip" });
 text_enum!(CreatedBy { User => "user", Assistant => "assistant" });
-text_enum!(RunStatus { Ok => "ok", Error => "error", AwaitingApproval => "awaiting_approval" });
+text_enum!(RunStatus {
+    Running => "running",
+    Ok => "ok",
+    Error => "error",
+    AwaitingApproval => "awaiting_approval",
+    Missed => "missed",
+});
 
 /// The failure a run records when it could not start for an internal reason (the log has it).
 pub const START_FAILED: &str = "The run could not start. It will try again at the next run.";
@@ -49,8 +71,8 @@ pub const START_FAILED: &str = "The run could not start. It will try again at th
 pub const RUN_FAILED: &str = "Something went wrong while answering.";
 /// The failure a run records when it ran past `SCHEDULED_RUN_MAX_SECS` and was stopped.
 pub const RUN_TIMED_OUT: &str = "The run took longer than 30 minutes and was stopped.";
-/// What a run records when the server shut down while it answered (not counted as a failure).
-pub const RUN_INTERRUPTED: &str = "The server restarted during the run.";
+/// What a run records when Copilot stopped while it answered (not counted as a failure).
+pub const RUN_INTERRUPTED: &str = "Copilot stopped before the run was finished.";
 /// What a paused run records when its chat is deleted before it finished (not counted).
 pub const RUN_DELETED: &str = "The run's chat was deleted before it finished.";
 
@@ -100,8 +122,8 @@ pub struct RunRecord {
     pub disable_reason: String,
     /// An `error` raises `consecutive_failures`; `false` for [`RunOutcome::Ended`].
     pub counts: bool,
-    /// The later end of a run that paused for approval: applies only while the schedule still
-    /// shows that run (`last_run_at = started_at`) as awaiting approval.
+    /// The later end of a run that paused for approval or was abandoned: applies only while the
+    /// schedule still shows that run (`last_run_at = started_at`) as awaiting approval or running.
     pub follow_up: bool,
 }
 
@@ -132,7 +154,8 @@ impl RunRecord {
         }
     }
 
-    /// How a run that paused for approval at `started_at` ended later (see `follow_up`).
+    /// How a run of `started_at` that paused for approval or was abandoned ended (see
+    /// `follow_up`).
     pub fn follow_up(outcome: RunOutcome, started_at: DateTime<Utc>) -> Self {
         Self {
             follow_up: true,
@@ -157,6 +180,7 @@ pub struct Schedule {
     instructions: String,
     reasoning: Option<ReasoningLevel>,
     on_ask: OnAsk,
+    on_missed: OnMissed,
     created_by: CreatedBy,
     enabled: bool,
     next_run_at: Option<DateTime<Utc>>,
@@ -183,6 +207,7 @@ pub struct ScheduleParts {
     pub instructions: String,
     pub reasoning: Option<ReasoningLevel>,
     pub on_ask: OnAsk,
+    pub on_missed: OnMissed,
     pub created_by: CreatedBy,
     pub enabled: bool,
     pub next_run_at: Option<DateTime<Utc>>,
@@ -217,6 +242,7 @@ impl Schedule {
             instructions: String::new(),
             reasoning: None,
             on_ask: OnAsk::Deny,
+            on_missed: OnMissed::Run,
             created_by: CreatedBy::User,
             enabled: true,
             last_run_at: None,
@@ -243,6 +269,7 @@ impl Schedule {
             instructions: parts.instructions,
             reasoning: parts.reasoning,
             on_ask: parts.on_ask,
+            on_missed: parts.on_missed,
             created_by: parts.created_by,
             enabled: parts.enabled,
             next_run_at: parts.next_run_at,
@@ -316,6 +343,12 @@ impl Schedule {
         self
     }
 
+    #[must_use]
+    pub fn with_on_missed(mut self, on_missed: OnMissed) -> Self {
+        self.on_missed = on_missed;
+        self
+    }
+
     /// Created by the assistant through `schedule_prompt` in `chat`.
     #[must_use]
     pub fn by_assistant(mut self, chat: ChatId) -> Self {
@@ -346,18 +379,29 @@ impl Schedule {
 
     /// What `ScheduleRepository::advance` writes after a successful claim.
     #[must_use]
-    pub fn advanced(mut self, next: DateTime<Utc>, now: DateTime<Utc>) -> Self {
+    pub fn advanced(mut self, next: DateTime<Utc>, at: DateTime<Utc>, status: RunStatus) -> Self {
         self.next_run_at = Some(next);
-        self.last_run_at = Some(now);
+        self.last_run_at = Some(at);
+        self.last_status = Some(status);
+        self.last_error = None;
         self
     }
 
-    /// Whether `record` applies: always, except a follow-up of a paused run, which applies only
-    /// while this schedule still shows that run as its latest and as awaiting approval.
+    /// Whether its due run is so late at `now` that it is left out.
+    pub fn misses(&self, now: DateTime<Utc>) -> bool {
+        let late = TimeDelta::seconds(SCHEDULE_MISSED_SECS.cast_signed());
+        self.on_missed == OnMissed::Skip && self.next_run_at.is_some_and(|due| due < now - late)
+    }
+
+    /// Whether `record` applies: always, except a follow-up, which applies only while this
+    /// schedule still shows that run as its latest and as unfinished.
     pub fn takes(&self, record: &RunRecord) -> bool {
         !record.follow_up
             || (self.last_run_at == Some(record.started_at)
-                && self.last_status == Some(RunStatus::AwaitingApproval))
+                && matches!(
+                    self.last_status,
+                    Some(RunStatus::AwaitingApproval | RunStatus::Running)
+                ))
     }
 
     /// What `ScheduleRepository::record` writes (see [`RunRecord`]); check [`Schedule::takes`]
@@ -370,7 +414,7 @@ impl Schedule {
         match record.status {
             RunStatus::Ok => self.consecutive_failures = 0,
             RunStatus::Error if record.counts => self.consecutive_failures += 1,
-            RunStatus::Error | RunStatus::AwaitingApproval => {}
+            _ => {}
         }
         if self.enabled && self.consecutive_failures >= record.max_failures {
             self = self.disabled(Some(record.disable_reason.clone()));
@@ -428,6 +472,10 @@ impl Schedule {
 
     pub fn on_ask(&self) -> OnAsk {
         self.on_ask
+    }
+
+    pub fn on_missed(&self) -> OnMissed {
+        self.on_missed
     }
 
     pub fn created_by(&self) -> CreatedBy {

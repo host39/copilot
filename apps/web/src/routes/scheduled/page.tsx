@@ -13,6 +13,7 @@ import {
   RunNowButton,
   ScheduleState,
 } from "@web/components/Schedule/controls";
+import { DeviceRuns } from "@web/components/Schedule/DeviceRuns";
 import { QueryState } from "@web/components/Settings/QueryState";
 import { link } from "@web/routes/path";
 import { newScheduleLink } from "@web/routes/schedule/draft";
@@ -125,6 +126,7 @@ export default function ScheduledPage() {
         <p className="text-sm text-muted">
           Prompts that run at set times, in a project or on their own.
         </p>
+        <DeviceRuns />
         <div className="mt-4">
           <QueryState query={schedules}>
             {list.length === 0 ? (

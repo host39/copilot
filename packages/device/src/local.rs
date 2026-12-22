@@ -24,6 +24,7 @@ use copilot_routes::config::Features;
 use copilot_routes::helpers::caller::{Caller, Session, Sessions};
 use copilot_routes::helpers::documents::Documents;
 use copilot_routes::helpers::models;
+use copilot_routes::helpers::scheduler::Scheduler;
 use copilot_routes::helpers::services::{Adapters, DocumentStores, Setup, Stores, wire};
 use copilot_routes::routes::{api, providers};
 use tokio::sync::Mutex;
@@ -159,8 +160,9 @@ impl Local {
         local.connect().await?;
         models::refresh(Arc::clone(&local.state.providers), shutdown.clone());
         if let Some(documents) = &local.state.documents {
-            documents.clone().start(shutdown);
+            documents.clone().start(shutdown.clone());
         }
+        Scheduler::new(local.state.clone()).start(shutdown);
         Ok(local)
     }
 

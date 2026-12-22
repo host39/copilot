@@ -1,4 +1,5 @@
 [Desktop Entry]
+Actions=Quit
 Categories={{categories}}
 {{#if comment}}
 Comment={{comment}}
@@ -12,3 +13,7 @@ Type=Application
 {{#if mime_type}}
 MimeType={{mime_type}};
 {{/if}}
+
+[Desktop Action Quit]
+Exec={{exec}} --quit
+Name=Quit
