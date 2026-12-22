@@ -1,37 +1,59 @@
 import type { ChatResponse, ProjectResponse } from "@copilot/contracts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { describeError } from "@web/api/errors";
-import { deleteChat, saveAsProject, saveInstructions, updateChat } from "@web/api/routes/chats";
+import {
+  deleteChat,
+  forkChat,
+  saveAsProject,
+  saveInstructions,
+  updateChat,
+} from "@web/api/routes/chats";
 import { keys } from "@web/api/routes/keys";
 import { chatTitle } from "@web/components/Chats/ChatRow";
 import { ConfirmDialog } from "@web/components/Dialog/ConfirmDialog";
 import { Modal } from "@web/components/Dialog/Modal";
 import { MenuButton } from "@web/components/Layout/Shell";
 import { Menu, type MenuItem } from "@web/components/Menu/Menu";
+import { PageLoading } from "@web/components/Suspense/PageLoading";
+import { useFeatures } from "@web/hooks/useFeatures";
+import { usePhone } from "@web/hooks/usePhone";
 import { useShortcuts } from "@web/hooks/useShortcuts";
 import { InstructionsForm, MoveForm, useChatSaved } from "@web/routes/chat/dialogs";
 import { type MenuAction, menuActions, titleSchema } from "@web/routes/chat/settings";
+import { UsageButton, UsagePanel, type UsageProps } from "@web/routes/chat/usage";
 import { newChatLink } from "@web/routes/home/draft";
 import path, { link } from "@web/routes/path";
 import { projectLabel } from "@web/routes/project/forms";
 import { newScheduleLink } from "@web/routes/schedule/draft";
 import { withHint } from "@web/shortcuts";
-import { useRef, useState } from "react";
+import { lazy, type ReactNode, Suspense, useRef, useState } from "react";
 import {
+  LuBrain,
   LuCalendarPlus,
   LuChevronDown,
   LuFolderInput,
   LuFolderOpen,
   LuFolderPlus,
+  LuGauge,
+  LuGitFork,
+  LuKeyRound,
   LuPencil,
   LuPin,
   LuPinOff,
   LuSave,
   LuScrollText,
+  LuSearch,
   LuSquarePen,
   LuTrash2,
 } from "react-icons/lu";
 import { Link, useNavigate } from "react-router-dom";
+
+const ChatMemories = BUILD_MEMORY
+  ? lazy(() => import("@web/components/Memory/ChatMemories"))
+  : () => null;
+const AccessForm = BUILD_RETRIEVAL
+  ? lazy(() => import("@web/components/Access/AccessForm"))
+  : () => null;
 
 /**
  * The title's rename field: Enter or leaving the field saves, Escape cancels (`onDone` either way
@@ -76,7 +98,7 @@ function TitleForm({ chat, onDone }: { chat: ChatResponse; onDone: () => void })
       }}
     >
       <label htmlFor="chat-title" className="sr-only">
-        Chat title
+        Chat Title
       </label>
       <input
         id="chat-title"
@@ -106,20 +128,52 @@ function TitleForm({ chat, onDone }: { chat: ChatResponse; onDone: () => void })
   );
 }
 
-type Sheet = "instructions" | "move" | "delete" | "save-as-project" | "save-instructions" | null;
+type Sheet =
+  | "instructions"
+  | "move"
+  | "memories"
+  | "access"
+  | "usage"
+  | "delete"
+  | "save-as-project"
+  | "save-instructions"
+  | null;
+
+/** Opens a copy of a chat, up to `messageId` (all of it without one), as a new chat. */
+export function useFork(chatId: string) {
+  const client = useQueryClient();
+  const navigate = useNavigate();
+  return useMutation({
+    mutationFn: (messageId?: string) => forkChat(chatId, messageId),
+    onSuccess: (copy) => {
+      client.setQueryData(keys.chat(copy.id), copy);
+      void client.invalidateQueries({ queryKey: [...keys.chats, "list"] });
+      navigate(link.chat(copy.id));
+    },
+  });
+}
+
+/** A sheet whose code loads when it opens. */
+function Later({ children }: { children: ReactNode }) {
+  return <Suspense fallback={<PageLoading />}>{children}</Suspense>;
+}
 
 type ChatHeaderProps = {
   chat: ChatResponse;
   project: ProjectResponse | null;
+  usage: UsageProps;
 };
 
 /**
  * The chat's thin top bar: the drawer button on phones, then a breadcrumb with the project (a
- * project chat) and the title, which opens the chat's actions (rename, project, chat
- * instructions, move to project, pin, schedule this prompt, save as project or save instructions
- * to project, delete). Phones also get New chat at the right.
+ * project chat) and the title, which opens the chat's actions, and at the right what
+ * the chat has used so far (its menu on phones). Phones put the project above the title, and get
+ * Search and New Chat at the right.
  */
-export function ChatHeader({ chat, project }: ChatHeaderProps) {
+export function ChatHeader({ chat, project, usage }: ChatHeaderProps) {
+  const features = useFeatures();
+  const phone = usePhone();
+  const fork = useFork(chat.id);
   const saved = useChatSaved();
   const client = useQueryClient();
   const navigate = useNavigate();
@@ -176,7 +230,7 @@ export function ChatHeader({ chat, project }: ChatHeaderProps) {
   const items: Record<MenuAction, MenuItem> = {
     project: {
       key: "project",
-      label: project ? `Open ${project.name}` : "Open project",
+      label: project ? `Open ${project.name}` : "Open Project",
       icon: <LuFolderOpen />,
       onSelect: () => {
         if (chat.projectId) navigate(link.project(chat.projectId));
@@ -184,15 +238,39 @@ export function ChatHeader({ chat, project }: ChatHeaderProps) {
     },
     instructions: {
       key: "instructions",
-      label: "Chat instructions",
+      label: "Chat Instructions",
       icon: <LuScrollText />,
       onSelect: () => setSheet("instructions"),
     },
     move: {
       key: "move",
-      label: "Move to project",
+      label: "Move to Project",
       icon: <LuFolderInput />,
       onSelect: () => setSheet("move"),
+    },
+    memories: {
+      key: "memories",
+      label: "Memories",
+      icon: <LuBrain />,
+      onSelect: () => setSheet("memories"),
+    },
+    access: {
+      key: "access",
+      label: "Access to Other Chats",
+      icon: <LuKeyRound />,
+      onSelect: () => setSheet("access"),
+    },
+    fork: {
+      key: "fork",
+      label: "Fork Chat",
+      icon: <LuGitFork />,
+      onSelect: () => fork.mutate(undefined),
+    },
+    usage: {
+      key: "usage",
+      label: "Chat Usage",
+      icon: <LuGauge />,
+      onSelect: () => setSheet("usage"),
     },
     pin: {
       key: "pin",
@@ -202,13 +280,13 @@ export function ChatHeader({ chat, project }: ChatHeaderProps) {
     },
     schedule: {
       key: "schedule",
-      label: "Schedule this prompt...",
+      label: "Schedule This Prompt",
       icon: <LuCalendarPlus />,
       onSelect: () => navigate(newScheduleLink({ chatId: chat.id })),
     },
     "save-as-project": {
       key: "save-as-project",
-      label: "Save as project",
+      label: "Save as Project",
       icon: <LuFolderPlus />,
       onSelect: () => {
         promote.reset();
@@ -217,7 +295,7 @@ export function ChatHeader({ chat, project }: ChatHeaderProps) {
     },
     "save-instructions": {
       key: "save-instructions",
-      label: "Save instructions to project",
+      label: "Save Instructions to Project",
       icon: <LuSave />,
       onSelect: () => {
         append.reset();
@@ -241,16 +319,16 @@ export function ChatHeader({ chat, project }: ChatHeaderProps) {
     <header className="border-b border-line px-2 sm:px-3">
       <div className="flex min-h-11 items-center gap-1 pointer-coarse:min-h-13">
         <MenuButton />
-        <div className="flex min-w-0 flex-1 items-center gap-0.5 text-sm">
+        <div className="flex min-w-0 flex-1 items-center gap-0.5 text-sm max-sm:flex-col max-sm:items-start max-sm:gap-0 max-sm:py-1">
           {project ? (
             <>
               <Link
                 to={link.project(project.id)}
-                className="min-w-0 max-w-[40%] shrink-0 truncate rounded-md px-2 py-1 text-muted hover:bg-raised hover:text-fg"
+                className="min-w-0 max-w-[40%] shrink-0 truncate rounded-md px-2 py-1 text-muted hover:bg-raised hover:text-fg max-sm:max-w-full max-sm:py-0 max-sm:text-xs"
               >
                 {projectLabel(project)}
               </Link>
-              <span aria-hidden className="text-muted">
+              <span aria-hidden className="text-muted max-sm:hidden">
                 /
               </span>
             </>
@@ -258,37 +336,45 @@ export function ChatHeader({ chat, project }: ChatHeaderProps) {
           {renaming ? (
             <TitleForm chat={chat} onDone={() => setRenaming(false)} />
           ) : (
-            <h1 className="min-w-0">
+            <h1 className="max-w-full min-w-0 font-sans">
               <Menu
-                label="Chat actions"
+                label="Chat Actions"
                 align="start"
                 className="min-w-0"
-                buttonClass="flex min-h-8 max-w-full min-w-0 items-center gap-1 rounded-md px-2 font-medium pointer-coarse:min-h-10 text-fg hover:bg-raised focus-visible:outline-2 focus-visible:outline-accent aria-expanded:bg-raised"
+                buttonClass="flex min-h-8 max-w-full min-w-0 items-center gap-1 rounded-md px-2 font-semibold sm:pointer-coarse:min-h-10 text-fg hover:bg-raised focus-visible:outline-2 focus-visible:outline-accent aria-expanded:bg-raised"
                 trigger={
                   <>
-                    <span className="sr-only">Chat actions: </span>
+                    <span className="sr-only">Chat Actions: </span>
                     <span className="truncate">{chatTitle(chat)}</span>
                     <LuChevronDown aria-hidden className="size-4 shrink-0 text-muted" />
                   </>
                 }
-                items={[rename, ...menuActions(chat).map((action) => items[action])]}
+                items={[
+                  rename,
+                  ...menuActions(chat, features),
+                  ...(phone ? ["usage" as const] : []),
+                ].map((action) => (typeof action === "string" ? items[action] : action))}
               />
             </h1>
           )}
         </div>
-        {/* Phones and narrow windows, where the sidebar's New chat is a drawer away. */}
+        <UsageButton {...usage} />
+        {/* Phones and narrow windows, where the sidebar's Search and New Chat are a drawer away. */}
+        <Link to={path.search} aria-label="Search" title="Search" className="icon-button lg:hidden">
+          <LuSearch aria-hidden className="size-5" />
+        </Link>
         <Link
           to={chat.projectId ? newChatLink(chat.projectId) : path.home}
-          aria-label="New chat"
-          title={withHint("New chat", "newChat")}
+          aria-label="New Chat"
+          title={withHint("New Chat", "newChat")}
           className="icon-button lg:hidden"
         >
           <LuSquarePen aria-hidden className="size-5" />
         </Link>
       </div>
-      {change.isError ? (
+      {change.isError || fork.isError ? (
         <p role="alert" className="field-error px-2">
-          {describeError(change.error).message}
+          {describeError(change.error ?? fork.error).message}
         </p>
       ) : null}
 
@@ -302,6 +388,23 @@ export function ChatHeader({ chat, project }: ChatHeaderProps) {
       </Modal>
       <Modal open={sheet === "move"} title="Move to Project" onClose={close}>
         <MoveForm chat={chat} onDone={close} />
+      </Modal>
+      <Modal open={sheet === "memories"} title="Memories" onClose={close}>
+        <Later>
+          <ChatMemories chatId={chat.id} />
+        </Later>
+      </Modal>
+      <Modal open={sheet === "access"} title="Access to Other Chats" onClose={close}>
+        <Later>
+          <AccessForm
+            owner={{ chatId: chat.id }}
+            inProject={chat.projectId !== null}
+            onDone={close}
+          />
+        </Later>
+      </Modal>
+      <Modal open={sheet === "usage"} title="Chat Usage" onClose={close}>
+        <UsagePanel {...usage} />
       </Modal>
       <ConfirmDialog
         open={sheet === "delete"}

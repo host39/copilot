@@ -44,6 +44,11 @@ impl ChatRepository for MemoryStore {
                 })
             })
             .filter(|chat| {
+                query
+                    .delegated
+                    .is_none_or(|delegated| chat.caller_chat_id().is_some() == delegated)
+            })
+            .filter(|chat| {
                 query.cursor.is_none_or(|cursor| {
                     (chat.updated_at(), chat.id()) < (cursor.updated_at, cursor.id)
                 })

@@ -206,7 +206,7 @@ export function SignInPanel<S extends Confirmed>({
         >
           <FormAlert>{confirm.alert ?? problem}</FormAlert>
           <TextField
-            label="Code from the browser"
+            label="Code From the Browser"
             name="code"
             autoComplete="one-time-code"
             autoCapitalize="characters"

@@ -138,7 +138,7 @@ describe("the picker and the field", () => {
     expect(set).toMatch(/<input type="hidden" name="icon" value="📚"/);
     expect(set).toContain(">Clear</button>");
     expect(set).toMatch(/aria-haspopup="dialog"/);
-    expect(set).toContain('aria-label="Choose an icon"');
+    expect(set).toContain('aria-label="Choose an Icon"');
     expect(set).toContain('aria-label="Or paste any emoji"');
     const empty = renderToString(
       <IconField value="" onChange={() => undefined} error="Choose one emoji as the icon." />

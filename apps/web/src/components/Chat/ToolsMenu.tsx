@@ -130,7 +130,7 @@ export function ToolsMenu({
                     className="text-link"
                     onClick={() => setOpen(false)}
                   >
-                    Set up
+                    Set Up
                   </Link>
                 </p>
               ) : null}

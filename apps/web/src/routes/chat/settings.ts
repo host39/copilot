@@ -4,6 +4,7 @@
 
 import type {
   ChatResponse,
+  Features,
   MessageResponse,
   ModelResponse,
   ProjectResponse,
@@ -57,6 +58,10 @@ export type MenuAction =
   | "project"
   | "instructions"
   | "move"
+  | "memories"
+  | "access"
+  | "fork"
+  | "usage"
   | "pin"
   | "schedule"
   | "save-as-project"
@@ -66,16 +71,23 @@ export type MenuAction =
 /**
  * The overflow menu's actions: a project chat offers its project and Save instructions to
  * project (while it has instructions); a standalone chat offers Save as project. Every chat offers
- * Schedule this prompt.
+ * Schedule This Prompt and Fork Chat; Memories and Access to Other Chats show while the server has
+ * them on. `usage` is for phones, whose header has no room for it (see the header).
  */
-export function menuActions(chat: Pick<ChatResponse, "projectId" | "instructions">): MenuAction[] {
+export function menuActions(
+  chat: Pick<ChatResponse, "projectId" | "instructions">,
+  features: Pick<Features, "memory" | "retrieval">
+): MenuAction[] {
   const inProject = chat.projectId !== null;
   return [
     ...(inProject ? (["project"] as const) : []),
     "instructions",
     "move",
     "pin",
+    ...(features.memory ? (["memories"] as const) : []),
+    ...(features.retrieval ? (["access"] as const) : []),
     "schedule",
+    "fork",
     ...(inProject
       ? chat.instructions.trim()
         ? (["save-instructions"] as const)

@@ -22,7 +22,7 @@ export function ScheduleProposal({
         <dd className="whitespace-pre-wrap break-words">{proposal.prompt}</dd>
         <dt className="text-muted">Model</dt>
         <dd>{context?.model ?? "This chat's model"}</dd>
-        <dt className="text-muted">Runs in</dt>
+        <dt className="text-muted">Runs In</dt>
         <dd>{context?.target ?? "This chat's project"}</dd>
         <dt className="text-muted">Tools without asking</dt>
         <dd>{context ? context.autoTools || "None" : "This project's tools set to Auto"}</dd>

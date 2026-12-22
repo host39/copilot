@@ -16,7 +16,7 @@ export function ClientFields({
   return (
     <div className="space-y-4">
       <TextField
-        label="Client ID (optional)"
+        label="Client ID (Optional)"
         name="clientId"
         autoComplete="off"
         autoCapitalize="none"
@@ -26,7 +26,7 @@ export function ClientFields({
         error={error}
       />
       <TextField
-        label="Client secret (optional)"
+        label="Client Secret (Optional)"
         name="clientSecret"
         type="password"
         autoComplete="off"

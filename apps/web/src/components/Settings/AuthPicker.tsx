@@ -9,12 +9,12 @@ const OPTIONS: { value: AuthMode; label: string; hint: string }[] = [
   { value: "none", label: "None", hint: "The server needs no credentials." },
   {
     value: "headers",
-    label: "Token or headers",
+    label: "Token or Headers",
     hint: "A bearer token or custom headers you enter.",
   },
   {
     value: "oauth",
-    label: "Sign in",
+    label: "Sign In",
     hint: "OAuth: you sign in at the server's sign-in page.",
   },
 ];

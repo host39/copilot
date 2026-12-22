@@ -348,7 +348,7 @@ describe("tool cards", () => {
       title: "Delete a file",
       source: "Files",
     });
-    expect(toolLabel(call, {})).toEqual({ title: "delete_file", source: "Tool server" });
+    expect(toolLabel(call, {})).toEqual({ title: "delete_file", source: "Tool Server" });
     expect(toolLabel(builtin, {})).toEqual({ title: "schedule_prompt", source: "Built-in" });
   });
 
@@ -370,12 +370,12 @@ describe("tool cards", () => {
     const html = render(
       <ApprovalPanel calls={[call, builtin]} onDecide={async () => true} titles={{}} />
     );
-    expect(html).toContain('aria-label="Tool approvals"');
+    expect(html).toContain('aria-label="Tool Approvals"');
     expect(html.match(/>Approve</g)).toHaveLength(2);
     // Built-in tools always ask, so only the server's call offers the chat-wide approval.
     expect(html.match(/Approve for This Chat/g)).toHaveLength(1);
     expect(html.match(/>Deny</g)).toHaveLength(2);
-    expect(html).toContain("Reason for denying (optional)");
+    expect(html).toContain("Reason for Denying (Optional)");
     expect(html).toContain("0 of 2 decided");
     // Screen readers hear that the answer stopped for the user.
     expect(html).toContain('<p role="alert" class="sr-only">Tool approval needed: ');
@@ -477,10 +477,10 @@ describe("the conversation", () => {
     const open = render(
       <MessageList messages={[message(ids.ask, "user"), waiting]} actions={actions} />
     );
-    expect(open).toContain('aria-label="Tool approvals"');
+    expect(open).toContain('aria-label="Tool Approvals"');
     expect(open).not.toContain('aria-label="Regenerate"');
     const busy = render(<MessageList messages={[message(ids.ask, "user"), waiting]} running />);
-    expect(busy).not.toContain('aria-label="Tool approvals"');
+    expect(busy).not.toContain('aria-label="Tool Approvals"');
     expect(busy).toContain("Waiting for a tool decision.");
   });
 
@@ -514,11 +514,11 @@ describe("the conversation", () => {
         windowStartId={ids.again}
       />
     );
-    expect(html).toContain("Earlier messages not sent");
+    expect(html).toContain("Earlier Messages Not Sent");
     const first = render(
       <MessageList messages={[message(ids.ask, "user")]} windowStartId={ids.ask} />
     );
-    expect(first).not.toContain("Earlier messages not sent");
+    expect(first).not.toContain("Earlier Messages Not Sent");
   });
 
   test("the user's unsaved message has no anchor and cannot be edited yet", () => {

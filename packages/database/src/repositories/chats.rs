@@ -268,8 +268,9 @@ impl ChatRepository for PgStore {
              AND ($4::boolean IS NULL OR c.pinned = $4) \
              AND ($5::boolean IS NULL OR CASE WHEN $5 THEN c.schedule_id IS NOT NULL \
                ELSE c.schedule_id IS NULL AND c.caller_chat_id IS NULL END) \
-             AND ($6::timestamptz IS NULL OR (c.updated_at, c.id) < ($6, $7::uuid)) \
-             ORDER BY c.updated_at DESC, c.id DESC LIMIT $8"
+             AND ($6::boolean IS NULL OR (c.caller_chat_id IS NOT NULL) = $6) \
+             AND ($7::timestamptz IS NULL OR (c.updated_at, c.id) < ($7, $8::uuid)) \
+             ORDER BY c.updated_at DESC, c.id DESC LIMIT $9"
         );
         let limit = query.limit as usize;
         let rows: Vec<SummaryRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
@@ -278,6 +279,7 @@ impl ChatRepository for PgStore {
             .bind(query.schedule.map(ScheduleId::uuid))
             .bind(query.pinned)
             .bind(query.scheduled)
+            .bind(query.delegated)
             .bind(query.cursor.map(|cursor| cursor.updated_at))
             .bind(query.cursor.map(|cursor| cursor.id.uuid()))
             // One more than the page, to know whether another page follows.

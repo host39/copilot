@@ -163,7 +163,7 @@ describe("the composer", () => {
     expect(html).toContain('placeholder="Ask anything"');
     // The field sizes itself (`field-sizing: content` in the composer-field utility).
     expect(html).toContain('class="composer-field"');
-    expect(html).toContain('aria-label="Attach files"');
+    expect(html).toContain('aria-label="Attach Files"');
     expect(html).toContain('type="file"');
     expect(html).toContain('aria-label="Send"');
     expect(html).not.toContain('aria-label="Stop"');
@@ -182,21 +182,16 @@ describe("the composer", () => {
     expect(html.match(/<form/g)).toHaveLength(1);
   });
 
-  test("the model sits in the bottom row before Send, and the meter under the box", () => {
+  test("the model sits in the bottom row before Send", () => {
     const html = renderToString(
-      <Composer
-        onSend={send}
-        model={<button type="button">Model slot</button>}
-        meter="Context: 26 of 128K (0%)"
-      />
+      <Composer onSend={send} model={<button type="button">Model slot</button>} />
     );
-    const attach = html.indexOf('aria-label="Attach files"');
+    const attach = html.indexOf('aria-label="Attach Files"');
     const model = html.indexOf("Model slot");
     const sendButton = html.indexOf('aria-label="Send"');
     expect(attach).toBeGreaterThan(-1);
     expect(model).toBeGreaterThan(attach);
     expect(sendButton).toBeGreaterThan(model);
-    expect(html.indexOf("Context: 26 of 128K (0%)")).toBeGreaterThan(sendButton);
   });
 
   test("Send becomes Stop while an answer is written", () => {
@@ -208,7 +203,7 @@ describe("the composer", () => {
   test("a chat that cannot answer disables the field but keeps attach visible", () => {
     const html = renderToString(<Composer onSend={send} disabled />);
     expect(html).toMatch(/<textarea[^>]*disabled/);
-    expect(html).toContain('aria-label="Attach files"');
+    expect(html).toContain('aria-label="Attach Files"');
   });
 });
 

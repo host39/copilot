@@ -89,7 +89,7 @@ export function AddToolServer() {
   return (
     <SettingsPage
       title="Add Tool Server"
-      back={{ to: path.toolServers, label: "Tool servers" }}
+      back={{ to: path.toolServers, label: "Tool Servers" }}
       description="A remote MCP server over Streamable HTTP. Copilot tests it by listing its tools; a server you sign in to is tested after the sign-in."
     >
       <form
@@ -138,7 +138,7 @@ export function AddToolServer() {
         ) : (
           <>
             <TextField
-              label="Server address"
+              label="Server Address"
               name="url"
               type="url"
               inputMode="url"
@@ -152,7 +152,7 @@ export function AddToolServer() {
             {auth === "headers" ? (
               <>
                 <TextField
-                  label="Bearer token"
+                  label="Bearer Token"
                   name="bearer"
                   type="password"
                   autoComplete="off"
@@ -168,7 +168,7 @@ export function AddToolServer() {
         )}
         <ApprovalPicker value={approval} onChange={setApproval} />
         <TextField
-          label="Short name (optional)"
+          label="Short Name (Optional)"
           name="slug"
           autoComplete="off"
           autoCapitalize="none"
@@ -185,7 +185,7 @@ export function AddToolServer() {
       </form>
       <ConfirmDialog
         open={pending !== undefined}
-        title="Run this program on the server?"
+        title="Run This Program on the Server?"
         confirm="Add and Test"
         tone="primary"
         busy={form.busy}

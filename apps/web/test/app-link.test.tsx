@@ -322,7 +322,7 @@ describe("the done page", () => {
 
   test("hands a native sign-in back to the app and always shows the code to copy", () => {
     const html = page(native);
-    expect(html).toContain("Back to the Copilot app");
+    expect(html).toContain("Back to the Copilot App");
     expect(html).toContain("Open Copilot");
     expect(html).toContain(`href="copilot://oauth/done?server=${ID}&amp;state=${STATE}#${CODE}"`);
     expect(html).toContain(CODE);
@@ -423,7 +423,7 @@ describe("the done page", () => {
       const html = page(entry);
       expect(html).not.toContain("Open Copilot");
       expect(html).not.toContain("copilot://");
-      expect(html).toContain("Finish signing in");
+      expect(html).toContain("Finish Signing In");
       expect(html).toContain("Copy Code");
       expect(html).toContain("Open the Tool Server");
     }
@@ -518,7 +518,7 @@ describe("the sign-in panel in the apps", () => {
     expect(panel()).not.toContain('name="code"');
     rememberSignIn({ server: ID, state: STATE, origin: origin ?? "" });
     const html = panel();
-    expect(html).toContain("Code from the browser");
+    expect(html).toContain("Code From the Browser");
     expect(html).toContain('name="code"');
     expect(html).toContain("Finish Sign-In");
   });

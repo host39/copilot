@@ -31,7 +31,7 @@ export function settingsLabel(tags: readonly string[] | null): string {
     const count = tags?.length ?? 0;
     return `Request settings (${count} chat ${count === 1 ? "tag" : "tags"})`;
   }
-  return "Request settings";
+  return "Request Settings";
 }
 
 /**
@@ -81,7 +81,7 @@ export function RequestSettings({
         id={id}
         {...attributes}
         role="dialog"
-        aria-label="Request settings"
+        aria-label="Request Settings"
         className={`pop-panel sm:w-80 ${frame}`}
       >
         {open ? (

@@ -16,7 +16,7 @@ export function AccountFields({ errors }: { errors: Record<string, string> }) {
   return (
     <>
       <TextField
-        label="Your name"
+        label="Your Name"
         name="displayName"
         autoComplete="name"
         required

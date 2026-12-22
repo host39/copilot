@@ -324,7 +324,7 @@ export function EmojiPicker({
       id={id}
       {...(popover ? { popover: "auto" } : { hidden: !open })}
       role="dialog"
-      aria-label="Choose an icon"
+      aria-label="Choose an Icon"
       onKeyDown={(event) => {
         if (popover || event.key !== "Escape") return;
         // Otherwise the dialog around the form would take Escape and close.
@@ -360,8 +360,8 @@ export function EmojiPicker({
               if (first) choose(first);
             }
           }}
-          placeholder="Search emoji"
-          aria-label="Search emoji"
+          placeholder="Search Emoji"
+          aria-label="Search Emoji"
           autoComplete="off"
           spellCheck={false}
           className="field-input mt-0 py-1.5 pl-8"

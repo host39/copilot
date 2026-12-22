@@ -129,9 +129,9 @@ describe("the recording bar", () => {
     expect(html).toContain("Recording");
     expect(html).toContain("0:12 / 5:00");
     expect(html).toContain('role="timer"');
-    expect(html).toContain('aria-label="Cancel recording"');
-    expect(html).toMatch(/<button[^>]*aria-label="Stop recording"[^>]*>/);
-    expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*aria-label="Stop recording"/);
+    expect(html).toContain('aria-label="Cancel Recording"');
+    expect(html).toMatch(/<button[^>]*aria-label="Stop Recording"[^>]*>/);
+    expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*aria-label="Stop Recording"/);
   });
 
   test("waits for the microphone without a timer, and Stop waits for the recording", () => {
@@ -144,8 +144,8 @@ describe("the recording bar", () => {
     );
     expect(html).toContain("Waiting for the microphone...");
     expect(html).not.toContain('role="timer"');
-    expect(html).toMatch(/<button[^>]*disabled=""[^>]*aria-label="Stop recording"/);
-    expect(html).toContain('aria-label="Cancel recording"');
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*aria-label="Stop Recording"/);
+    expect(html).toContain('aria-label="Cancel Recording"');
   });
 
   test("closing it puts focus back in the composer", () => {
@@ -167,35 +167,35 @@ describe("the composer's voice controls", () => {
 
   test("the microphone shows only for models that take audio", () => {
     expect(render(<Composer onSend={send} capabilities={capabilities} />)).not.toContain(
-      "Record a voice message"
+      "Record a Voice Message"
     );
-    expect(render(<Composer onSend={send} />)).not.toContain("Record a voice message");
+    expect(render(<Composer onSend={send} />)).not.toContain("Record a Voice Message");
     const html = render(
       <Composer onSend={send} capabilities={{ ...capabilities, audioIn: true }} />
     );
-    expect(html).toContain('aria-label="Record a voice message"');
+    expect(html).toContain('aria-label="Record a Voice Message"');
   });
 
   test("Speak replies shows only for models that answer with audio", () => {
     expect(
       render(<Composer onSend={send} capabilities={capabilities} speak={speak} />)
-    ).not.toContain("Speak replies");
+    ).not.toContain("Speak Replies");
     const able = { ...capabilities, audioOut: true };
-    expect(render(<Composer onSend={send} capabilities={able} />)).not.toContain("Speak replies");
+    expect(render(<Composer onSend={send} capabilities={able} />)).not.toContain("Speak Replies");
     const off = render(<Composer onSend={send} capabilities={able} speak={speak} />);
-    expect(off).toContain('aria-label="Speak replies"');
+    expect(off).toContain('aria-label="Speak Replies"');
     expect(off).toContain('aria-pressed="false"');
     const on = render(
       <Composer onSend={send} capabilities={able} speak={{ ...speak, on: true }} />
     );
     expect(on).toContain('aria-pressed="true"');
-    expect(on).toContain("Speak replies: on");
+    expect(on).toContain("Speak Replies, On");
   });
 
   test("the toggle says its state", () => {
     const html = render(<SpeakToggle on={false} onChange={() => undefined} disabled />);
     expect(html).toContain('aria-pressed="false"');
-    expect(html).toContain("Speak replies: off");
+    expect(html).toContain("Speak Replies, Off");
     expect(html).toContain("disabled");
   });
 });
@@ -268,7 +268,7 @@ describe("recordings sent with a message", () => {
   });
 });
 
-describe("Speak replies", () => {
+describe("Speak Replies", () => {
   test("is on only for a chat with it on and a model that answers with audio", () => {
     const able = { capabilities: { ...capabilities, audioOut: true } };
     expect(speaksReplies({ voiceReplies: true }, able)).toBe(true);

@@ -272,7 +272,7 @@ function FileRow({
             type="button"
             onClick={onMove}
             aria-label={`Move ${file.name}`}
-            title="Move to another project"
+            title="Move to Another Project"
             className="icon-button"
           >
             <LuFolderInput aria-hidden />
@@ -371,7 +371,7 @@ export function FilePanel({ project }: { project: ProjectDetailsResponse }) {
       />
 
       <section
-        aria-label="Add files"
+        aria-label="Add Files"
         onDragOver={(event) => {
           event.preventDefault();
           setDragging(true);

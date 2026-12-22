@@ -170,6 +170,7 @@ pub async fn list(
                 schedule: query.schedule_id.map(ScheduleId::new),
                 pinned: query.pinned,
                 scheduled: query.scheduled,
+                delegated: query.delegated,
                 cursor,
                 limit: query.limit.unwrap_or(DEFAULT_PAGE_SIZE),
             },

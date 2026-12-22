@@ -71,7 +71,7 @@ import { useState } from "react";
 import { LuPlugZap } from "react-icons/lu";
 import { useLocation, useNavigate } from "react-router-dom";
 
-const BACK = { to: path.toolServers, label: "Tool servers" };
+const BACK = { to: path.toolServers, label: "Tool Servers" };
 
 const MODES: { value: ToolMode; label: string }[] = [
   { value: "off", label: "Off" },
@@ -309,7 +309,7 @@ function Settings({ server }: { server: ToolServerResponse }) {
     <Section title="Server" description={`Tool names reach the model as ${server.slug}_<tool>.`}>
       <div className="space-y-6">
         <Switch
-          label="Use this server"
+          label="Use This Server"
           hint="When it is off, no chat or project gets its tools."
           checked={enabled}
           disabled={enable.isPending}
@@ -339,7 +339,7 @@ function Settings({ server }: { server: ToolServerResponse }) {
           />
           {server.url === null ? null : (
             <TextField
-              label="Server address"
+              label="Server Address"
               name="url"
               type="url"
               inputMode="url"
@@ -473,7 +473,7 @@ function ProgramForm({ server, program }: { server: ToolServerResponse; program:
       />
       {program.envNames.length > 0 ? (
         <Switch
-          label="Remove the stored variables"
+          label="Remove the Stored Variables"
           hint="When no variables are entered above, the program starts with an empty environment."
           checked={clearEnv}
           onChange={(event) => setClearEnv(event.target.checked)}
@@ -486,7 +486,7 @@ function ProgramForm({ server, program }: { server: ToolServerResponse; program:
       </div>
       <ConfirmDialog
         open={pending !== undefined}
-        title="Save this program?"
+        title="Save This Program?"
         confirm="Save Program"
         tone="primary"
         busy={form.busy}
@@ -572,7 +572,7 @@ function HeaderCredentials({ server }: { server: ToolServerResponse }) {
         <FormAlert>{form.alert}</FormAlert>
         <FormNotice>{notice}</FormNotice>
         <TextField
-          label="Bearer token"
+          label="Bearer Token"
           name="bearer"
           type="password"
           autoComplete="off"
@@ -596,7 +596,7 @@ function HeaderCredentials({ server }: { server: ToolServerResponse }) {
       </form>
       <ConfirmDialog
         open={removing}
-        title="Remove the credentials?"
+        title="Remove the Credentials?"
         confirm="Remove Credentials"
         busy={remove.isPending}
         error={remove.error ? describeError(remove.error).message : undefined}

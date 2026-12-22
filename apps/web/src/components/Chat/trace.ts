@@ -12,7 +12,7 @@ export type Row = {
   mono?: boolean;
   /** Offers a copy button (the call id). */
   copy?: boolean;
-  /** A short line under the value ("Not reported" says why). */
+  /** A short line under the value ("Not Reported" says why). */
   hint?: string;
 };
 
@@ -40,7 +40,7 @@ export const NO_DETAILS = "No details were recorded for this answer.";
 /**
  * The rows of an answer's details, rows without a value left out: LiteLLM's rows (routed to, gateway
  * time, call id) only when the answer went through a LiteLLM proxy (`litellm`), and only the usage
- * of an answer saved before details were recorded. The cost row says "Not reported" rather than
+ * of an answer saved before details were recorded. The cost row says "Not Reported" rather than
  * disappear.
  */
 export function detailsView({ usage, details }: Served): DetailsView {
@@ -67,7 +67,7 @@ export function detailsView({ usage, details }: Served): DetailsView {
   if (details) {
     speed.push(
       details.cost === null
-        ? { label: "Cost", value: "Not reported", hint: COST_HINT }
+        ? { label: "Cost", value: "Not Reported", hint: COST_HINT }
         : {
             label: "Cost",
             value: cost(details.cost),

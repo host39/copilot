@@ -64,7 +64,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   {
     id: "help",
     group: "General",
-    label: "Show keyboard shortcuts",
+    label: "Show Keyboard Shortcuts",
     // `?` only while not typing; Ctrl+/ (ChatGPT's) anywhere.
     combos: [
       { key: "?", anyShift: true },
@@ -75,7 +75,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   {
     id: "search",
     group: "General",
-    label: "Search chats",
+    label: "Search Chats",
     // Replaces the browser's search-in-the-address-bar key, as most web apps do.
     combos: [{ key: "k", mod: true }],
     scope: "app",
@@ -83,7 +83,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   {
     id: "settings",
     group: "General",
-    label: "Open settings",
+    label: "Open Settings",
     // The desktop apps' Preferences key. Browsers on macOS may keep Cmd+, for their own settings.
     combos: [{ key: ",", mod: true }],
     scope: "app",
@@ -91,7 +91,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   {
     id: "sidebar",
     group: "General",
-    label: "Show or hide the sidebar",
+    label: "Show or Hide the Sidebar",
     // Firefox's bookmarks sidebar gives way; no text field here uses Ctrl+B for bold.
     combos: [{ key: "b", mod: true }],
     scope: "page",
@@ -99,7 +99,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   {
     id: "newChat",
     group: "Navigation",
-    label: "New chat",
+    label: "New Chat",
     // ChatGPT's key; Chrome's bookmark manager gives way. Ctrl/Cmd+N stays the browser's.
     combos: [{ key: "o", mod: true, shift: true }],
     scope: "app",
@@ -107,7 +107,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   {
     id: "previousChat",
     group: "Navigation",
-    label: "Previous chat in the sidebar",
+    label: "Previous Chat in the Sidebar",
     // Alt with an arrow moves the caret on macOS, so it waits while a field holds text.
     combos: [{ key: "ArrowUp", alt: true }],
     scope: "page",
@@ -115,14 +115,14 @@ export const SHORTCUTS: readonly Shortcut[] = [
   {
     id: "nextChat",
     group: "Navigation",
-    label: "Next chat in the sidebar",
+    label: "Next Chat in the Sidebar",
     combos: [{ key: "ArrowDown", alt: true }],
     scope: "page",
   },
   {
     id: "focus",
     group: "Chat",
-    label: "Focus the message field",
+    label: "Focus the Message Field",
     // `/` only while not typing; Shift+Esc (ChatGPT's, Chrome's task manager gives way) anywhere.
     combos: [
       { key: "/", anyShift: true },
@@ -133,7 +133,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   {
     id: "model",
     group: "Chat",
-    label: "Choose the model",
+    label: "Choose the Model",
     // Chrome's profile menu and Firefox's responsive design mode give way.
     combos: [{ key: "m", mod: true, shift: true }],
     scope: "page",
@@ -141,28 +141,28 @@ export const SHORTCUTS: readonly Shortcut[] = [
   {
     id: "send",
     group: "Chat",
-    label: "Send the message",
+    label: "Send the Message",
     combos: [{ key: "Enter" }],
     scope: "local",
   },
   {
     id: "newline",
     group: "Chat",
-    label: "Add a line to the message",
+    label: "Add a Line to the Message",
     combos: [{ key: "Enter", shift: true }],
     scope: "local",
   },
   {
     id: "stop",
     group: "Chat",
-    label: "Stop the answer being written",
+    label: "Stop the Answer Being Written",
     combos: [{ key: "Escape" }],
     scope: "page",
   },
   {
     id: "copy",
     group: "Chat",
-    label: "Copy the last answer",
+    label: "Copy the Last Answer",
     // ChatGPT's key; the developer tools' element picker gives way.
     combos: [{ key: "c", mod: true, shift: true }],
     scope: "page",
@@ -170,7 +170,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   {
     id: "details",
     group: "Chat",
-    label: "Show the details of the last answer",
+    label: "Show the Details of the Last Answer",
     // Firefox's page info and Safari's mail-this-page give way. Not Ctrl+Shift+I, the developer
     // tools on Linux and Windows.
     combos: [{ key: "i", mod: true }],
@@ -179,7 +179,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   {
     id: "delete",
     group: "Chat",
-    label: "Delete the chat",
+    label: "Delete the Chat",
     combos: [{ key: "Backspace", mod: true, shift: true }],
     scope: "page",
   },

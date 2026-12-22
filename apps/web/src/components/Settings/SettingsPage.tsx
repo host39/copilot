@@ -44,10 +44,7 @@ export function SettingsPage({
         >
           <LuArrowLeft aria-hidden />
         </Link>
-        <h2
-          id="settings-heading"
-          className="min-w-0 flex-1 truncate pl-1 text-[0.9375rem] font-semibold tracking-tight"
-        >
+        <h2 id="settings-heading" className="min-w-0 flex-1 truncate pl-1 text-lg font-semibold">
           {heading ?? title}
         </h2>
         {actions ? <div className="flex shrink-0 items-center gap-2 pr-1">{actions}</div> : null}

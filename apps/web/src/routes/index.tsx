@@ -1,5 +1,5 @@
 // The route table: every path in `path.ts` and its screen. The signed-in shell shows pages
-// beside the sidebar and opens Settings, Search, Scheduled, and New project as dialogs over them
+// beside the sidebar and opens Settings, Search, Scheduled, New Project, and New Agent as dialogs over them
 // (`routes/dialogs.ts`). Screens load on demand, so a screen's code (and the Markdown renderer)
 // stays off the sign-in screens.
 
@@ -25,6 +25,8 @@ const Projects = lazy(() => import("@web/routes/projects/page"));
 const Project = lazy(() => import("@web/routes/project/page"));
 const NotFound = lazy(() => import("@web/routes/not-found/page"));
 
+const Activity = BUILD_SPECIALISTS ? lazy(() => import("@web/routes/activity/page")) : null;
+
 const loadSearch = () => import("@web/routes/search/page");
 const loadAddProject = () => import("@web/routes/project/add");
 const loadScheduled = () => import("@web/routes/scheduled/page");
@@ -33,9 +35,23 @@ const Search = lazy(loadSearch);
 const Scheduled = lazy(loadScheduled);
 const Schedule = lazy(() => import("@web/routes/schedule/page"));
 const AddProject = lazy(loadAddProject);
+const AddAgent = BUILD_SPECIALISTS ? lazy(() => import("@web/routes/project/agent")) : null;
 
 const Settings = lazy(loadSettings);
 const Account = lazy(() => import("@web/routes/settings/account/page"));
+const Appearance = lazy(() => import("@web/routes/settings/appearance/page"));
+const HomeSettings = lazy(() => import("@web/routes/settings/home/page"));
+const Instructions = lazy(() => import("@web/routes/settings/instructions/page"));
+const Memory = BUILD_MEMORY ? lazy(() => import("@web/routes/settings/memory/page")) : null;
+const FeatureSettings = lazy(() => import("@web/routes/settings/features/page"));
+const Plugins = BUILD_PLUGINS ? lazy(() => import("@web/routes/settings/plugins/page")) : null;
+const PluginBrowse = BUILD_PLUGINS
+  ? lazy(() => import("@web/routes/settings/plugins/browse"))
+  : null;
+const PluginSources = BUILD_PLUGINS
+  ? lazy(() => import("@web/routes/settings/plugins/sources"))
+  : null;
+const Devices = lazy(() => import("@web/routes/settings/devices/page"));
 const Providers = lazy(() => import("@web/routes/settings/providers/page"));
 const Provider = lazy(() => import("@web/routes/settings/provider/page"));
 const ToolServers = lazy(() => import("@web/routes/settings/tool-servers/page"));
@@ -51,6 +67,7 @@ const pages = (
     <Route path={path.chat} element={<Chat />} />
     <Route path={path.projects} element={<Projects />} />
     <Route path={path.project} element={<Project />} />
+    <Route path={path.activity} element={Activity ? <Activity /> : <NotFound />} />
     <Route path={path.notFound} element={<NotFound />} />
   </>
 );
@@ -67,6 +84,9 @@ const dialogs = (
     <Route element={<RouteDialog title="New Project" />}>
       <Route path={path.projectNew} element={<AddProject />} />
     </Route>
+    <Route element={<RouteDialog title="New Agent" />}>
+      <Route path={path.agentNew} element={AddAgent ? <AddAgent /> : <MissingSection />} />
+    </Route>
     <Route element={<RouteDialog title="Scheduled" placement="large" bare />}>
       <Route path={path.scheduled} element={<Scheduled />} />
       <Route path={path.scheduleNew} element={<Schedule />} />
@@ -77,6 +97,21 @@ const dialogs = (
       <Route path={path.settings} element={<Settings />}>
         <Route index element={<Account />} />
         <Route path={path.account} element={<Account />} />
+        <Route path={path.appearance} element={<Appearance />} />
+        <Route path={path.homeSettings} element={<HomeSettings />} />
+        <Route path={path.instructions} element={<Instructions />} />
+        <Route path={path.memory} element={Memory ? <Memory /> : <MissingSection />} />
+        <Route path={path.features} element={<FeatureSettings />} />
+        <Route path={path.plugins} element={Plugins ? <Plugins /> : <MissingSection />} />
+        <Route
+          path={path.pluginBrowse}
+          element={PluginBrowse ? <PluginBrowse /> : <MissingSection />}
+        />
+        <Route
+          path={path.pluginSources}
+          element={PluginSources ? <PluginSources /> : <MissingSection />}
+        />
+        <Route path={path.devices} element={<Devices />} />
         <Route path={path.toolServers} element={<ToolServers />} />
         <Route path={path.toolServerNew} element={<ToolServer />} />
         <Route path={path.toolServer} element={<ToolServer />} />

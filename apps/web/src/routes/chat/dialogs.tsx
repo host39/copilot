@@ -114,7 +114,7 @@ export function InstructionsForm({
       {sources.length > 0 ? (
         <div>
           <label htmlFor={id} className="field-label">
-            Insert from project...
+            Insert From Project
           </label>
           <select
             id={id}
@@ -125,7 +125,7 @@ export function InstructionsForm({
               if (source) setText(insertInstructions(text, source.instructions));
             }}
           >
-            <option value="">Choose a project</option>
+            <option value="">Choose a Project</option>
             {sources.map((item) => (
               <option key={item.id} value={item.id}>
                 {projectLabel(item)}
@@ -173,7 +173,7 @@ export function MoveForm({ chat, onDone }: { chat: ChatResponse; onDone: () => v
   });
   useModalBusy(move.isPending);
   const choices: { id: string; label: string }[] = [
-    { id: "", label: "No project" },
+    { id: "", label: "No Project" },
     ...(projects.data ?? []).map((item) => ({ id: item.id, label: projectLabel(item) })),
   ];
 

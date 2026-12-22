@@ -428,16 +428,34 @@ describe("dialogs with their own addresses", () => {
 });
 
 describe("Settings' sections", () => {
+  const NO_FEATURES = { memory: false, plugins: false };
+
+  test("Memory and Plugins show while the server has them on", () => {
+    const labels = settingsSections(false, { memory: true, plugins: true }).map(
+      (item) => item.label
+    );
+    expect(labels).toContain("Memory");
+    expect(labels).toContain("Plugins");
+  });
+
   test("Providers and Users are for administrators; the address picks the section", () => {
-    expect(settingsSections(false).map((item) => item.label)).toEqual(["Account", "Tool servers"]);
-    const sections = settingsSections(true);
+    expect(settingsSections(false, NO_FEATURES).map((item) => item.label)).toEqual([
+      "Account",
+      "Appearance",
+      "Home",
+      "Personal Instructions",
+      "Features",
+      "Tool Servers",
+      "Devices",
+    ]);
+    const sections = settingsSections(true, NO_FEATURES);
     expect(sections.map((item) => item.label)).toContain("Users");
     expect(currentSection(sections, "/settings")).toBe(path.account);
     expect(currentSection(sections, "/settings/")).toBe(path.account);
     expect(currentSection(sections, "/settings/providers/abc")).toBe(path.providers);
     expect(currentSection(sections, "/settings/tools/new")).toBe(path.toolServers);
     expect(currentSection(sections, "/settings/users/abc")).toBe(path.users);
-    expect(currentSection(settingsSections(false), "/settings/users")).toBeNull();
+    expect(currentSection(settingsSections(false, NO_FEATURES), "/settings/users")).toBeNull();
     expect(currentSection(sections, "/settings/nothing")).toBeNull();
   });
 

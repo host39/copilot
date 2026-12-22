@@ -39,6 +39,7 @@ import {
   recentModels,
   startModel,
 } from "@web/components/ModelPicker/models";
+import { FilePanel } from "@web/components/Project/FilePanel";
 import { fieldErrors } from "@web/forms";
 import path from "@web/routes/path";
 import AddProject from "@web/routes/project/add";
@@ -772,7 +773,7 @@ describe("the project screens", () => {
   });
 
   test("without projects it says what a project is for", () => {
-    expect(render(path.projects, [[keys.projectList({}), []]])).toContain("No projects yet");
+    expect(render(path.projects, [[keys.projectList({}), []]])).toContain("No Projects Yet");
   });
 
   test("the new project form asks for a name, an icon, and instructions", () => {
@@ -783,7 +784,7 @@ describe("the project screens", () => {
     expect(html).toContain('name="instructions"');
   });
 
-  test("a project shows its composer, chats, instructions, files, model, and tools", () => {
+  test("a project shows its chats and a card for its instructions, files, model, and tools", () => {
     const html = render(`/projects/${PROJECT}`, [
       [keys.project(PROJECT), details],
       [
@@ -824,25 +825,42 @@ describe("the project screens", () => {
         { pages: [{ items: [], next: null }], pageParams: [null] },
       ],
     ]);
-    expect(html).toContain("📚 Research");
-    expect(html).toContain("Start a chat in Research");
-    expect(html).toContain("No chats in this project yet.");
+    expect(html).toContain("📚");
+    expect(html).toMatch(/<h1[^>]*>Research</);
+    expect(html).toContain("New Chat in Project");
+    expect(html).toContain("No Chats Yet");
     expect(html).toContain("Answer briefly.");
     expect(html).toContain("120K of 100K tokens (120%)");
     expect(html).toContain("Sending is blocked");
     expect(html).toContain("big.pdf (100K)");
-    expect(html).toContain("PDF · 33 pages");
-    expect(html).toContain("Include notes.md in context");
-    expect(html).toContain("Upload Files");
-    expect(html).toContain("Default model");
-    expect(html).toContain('<optgroup label="Mock">');
+    expect(html).toContain("Not in Context</span>");
+    expect(html).toContain("Default Model GPT");
     expect(html).toContain("Search");
     expect(html).toContain("Schedules");
-    expect(html).toContain('aria-label="Delete project"');
+    expect(html).toContain('aria-label="Project Actions"');
     expect(html).toContain('role="tablist"');
     // Roving tab stops: only the selected tab is in the Tab order; arrows move between tabs.
     expect(html).toMatch(/id="project-tab-chats" aria-selected="true"[^>]*tabindex="0"/);
     expect(html).toMatch(/id="project-tab-project" aria-selected="false"[^>]*tabindex="-1"/);
+  });
+
+  test("the files dialog lists each file with its switch and adds more", () => {
+    const client = new QueryClient();
+    setToken("token");
+    client.setQueryData(keys.projectFiles(PROJECT), [
+      file("big.pdf", 100_000, { mediaType: "application/pdf", pageCount: 33 }),
+      file("notes.md", 20_000, { included: false, mediaType: "text/markdown" }),
+    ]);
+    const html = renderToString(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <FilePanel project={details} />
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+    expect(html).toContain("PDF · 33 pages");
+    expect(html).toContain("Include notes.md in context");
+    expect(html).toContain("Upload Files");
   });
 
   test("the tabs follow the arrow keys, Home, and End, and wrap around", () => {

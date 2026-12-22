@@ -20,7 +20,16 @@ const CLOSE_DELAY_MS = 250;
  * composer below) and is a sheet along the bottom on phones. `shortcut` binds Ctrl/Cmd+I to it
  * (the last answer's).
  */
-export function AnswerInfo({ message, shortcut }: { message: Served; shortcut: boolean }) {
+export function AnswerInfo({
+  message,
+  shortcut,
+  chatId,
+}: {
+  message: Served;
+  shortcut: boolean;
+  /** The chat, while memory is on (`DetailsPanel`). */
+  chatId?: string;
+}) {
   // Within the conversation's scroll area, so the details never cover the composer.
   const { button, panel, open, show, hide, popover, attributes, frame } = useAnchored(
     "start",
@@ -88,7 +97,7 @@ export function AnswerInfo({ message, shortcut }: { message: Served; shortcut: b
         }}
         onPointerEnter={enter}
         onPointerLeave={leave}
-        aria-label="Answer details"
+        aria-label="Answer Details"
         aria-expanded={open}
         className="quiet-button"
       >
@@ -106,7 +115,7 @@ export function AnswerInfo({ message, shortcut }: { message: Served; shortcut: b
       >
         {open ? (
           <Suspense fallback={<p className="p-3 text-sm text-muted">Loading...</p>}>
-            <DetailsPanel message={message} titleId={titleId} onClose={hide} />
+            <DetailsPanel message={message} titleId={titleId} onClose={hide} chatId={chatId} />
           </Suspense>
         ) : null}
       </div>

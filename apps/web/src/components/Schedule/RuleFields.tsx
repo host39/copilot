@@ -129,7 +129,7 @@ export function RuleFields({ rule, timezone, onRule, onTimezone, errors }: RuleF
         ) : null}
         {rule.preset === "monthly" ? (
           <TextField
-            label="Day of the month"
+            label="Day of the Month"
             type="number"
             inputMode="numeric"
             min={1}
@@ -142,7 +142,7 @@ export function RuleFields({ rule, timezone, onRule, onTimezone, errors }: RuleF
         ) : null}
         {rule.preset === "hourly" ? (
           <TextField
-            label="Minutes past the hour"
+            label="Minutes past the Hour"
             type="number"
             inputMode="numeric"
             min={0}
@@ -164,7 +164,7 @@ export function RuleFields({ rule, timezone, onRule, onTimezone, errors }: RuleF
       </div>
       {rule.preset === "custom" ? (
         <TextField
-          label="Cron rule"
+          label="Cron Rule"
           value={rule.cron}
           error={errors.cron}
           spellCheck={false}
@@ -179,7 +179,7 @@ export function RuleFields({ rule, timezone, onRule, onTimezone, errors }: RuleF
         <p className="field-error">{errors.cron}</p>
       ) : null}
       <Select
-        label="Time zone"
+        label="Time Zone"
         value={timezone}
         error={errors.timezone}
         onChange={(event) => onTimezone(event.target.value)}

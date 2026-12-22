@@ -461,8 +461,8 @@ describe("the tool server screens", () => {
     expect(html).toContain("Add Tool Server");
     expect(html).toContain('name="url"');
     expect(checked(html, "authMode", "none")).toBe(true);
-    expect(html).toContain("Token or headers");
-    expect(html).toContain("Sign in");
+    expect(html).toContain("Token or Headers");
+    expect(html).toContain("Sign In");
     expect(html).not.toContain('name="bearer"');
     expect(checked(html, "approval", "ask")).toBe(true);
     expect(html).not.toContain("Auto lets the model run");
@@ -471,7 +471,7 @@ describe("the tool server screens", () => {
   test("an OAuth server shows its sign-in state and the sign-in controls", () => {
     const html = render(`/settings/tools/${ID}`, [[keys.toolServer(ID), oauthServer]]);
     expect(checked(html, "authMode", "oauth")).toBe(true);
-    expect(html).toContain("Needs sign-in");
+    expect(html).toContain("Needs Sign-In");
     expect(html).toContain(">Sign In<");
     expect(html).not.toContain("Sign Out");
     expect(html).toContain('name="clientId"');
@@ -492,7 +492,7 @@ describe("the tool server screens", () => {
         },
       ],
     ]);
-    expect(signedIn).toContain(">Signed in<");
+    expect(signedIn).toContain(">Signed In<");
     expect(signedIn).toContain("Sign In Again");
     expect(signedIn).toContain("Sign Out");
     expect(signedIn).toContain('value="copilot-client"');
@@ -507,14 +507,14 @@ describe("the tool server screens", () => {
 
   test("a page opened from the done page asks for the browser's code", () => {
     const html = render(`/settings/tools/${ID}?code`, [[keys.toolServer(ID), oauthServer]]);
-    expect(html).toContain("Code from the browser");
+    expect(html).toContain("Code From the Browser");
     expect(html).toContain('name="code"');
     expect(html).toContain("Finish Sign-In");
   });
 
   test("the list names servers that need a sign-in", () => {
     const html = render(path.toolServers, [[keys.toolServers, [oauthServer]]]);
-    expect(html).toContain("Needs sign-in");
+    expect(html).toContain("Needs Sign-In");
   });
 
   test("a server shows its tools with their modes, settings, credentials, and delete", () => {
@@ -545,9 +545,9 @@ describe("the tool server screens", () => {
 
 describe("sign-in", () => {
   test("states read as badges, and only a usable sign-in counts", () => {
-    expect(signInBadge("signed_in")).toEqual({ label: "Signed in", tone: "ok" });
+    expect(signInBadge("signed_in")).toEqual({ label: "Signed In", tone: "ok" });
     expect(signInBadge("expired").label).toBe("Expired: sign in again");
-    expect(signInBadge("needs_sign_in").label).toBe("Needs sign-in");
+    expect(signInBadge("needs_sign_in").label).toBe("Needs Sign-In");
     expect(needsSignIn(oauthServer)).toBe(true);
     expect(
       needsSignIn({
@@ -575,7 +575,7 @@ describe("sign-in", () => {
   });
 
   test("the done page says how the sign-in ended and links only a server id", () => {
-    expect(doneMessage("signed-in").title).toBe("Signed in");
+    expect(doneMessage("signed-in").title).toBe("Signed In");
     expect(doneMessage("denied").title).toBe("Sign-in cancelled");
     expect(doneMessage("expired").title).toBe("Sign-in expired");
     expect(doneMessage("failed").title).toBe("Sign-in failed");
@@ -591,7 +591,7 @@ describe("sign-in", () => {
         </MemoryRouter>
       );
     const done = page(`result=signed-in&server=${ID}`);
-    expect(done).toContain("Signed in");
+    expect(done).toContain("Signed In");
     expect(done).toContain("Open the Tool Server");
     const forged = page("result=signed-in&server=javascript:alert(1)");
     expect(forged).not.toContain("Open the Tool Server");
@@ -603,7 +603,7 @@ describe("sign-in", () => {
     expect(confirmationCode("")).toBeNull();
     expect(confirmationCode("#<script>")).toBeNull();
     expect(confirmationCode("#BCDF-GHJK-LMNP")).toBeNull();
-    expect(doneMessage("confirm").title).toBe("Finish signing in");
+    expect(doneMessage("confirm").title).toBe("Finish Signing In");
     expect(doneMessage("confirm").body).toContain("close this page");
     expect(doneMessage("other-account").title).toBe("Sign-in not finished");
 
@@ -622,7 +622,7 @@ describe("sign-in", () => {
     const entry = `${path.oauthDone}?result=confirm&server=${ID}#BCDF-GHJK`;
     clearToken();
     const system = page(entry);
-    expect(system).toContain("Finish signing in");
+    expect(system).toContain("Finish Signing In");
     expect(system).toContain("BCDF-GHJK");
     expect(system).toContain("Open the Tool Server");
     // Signed in to Copilot in this browser: the page sends the code itself.
@@ -827,7 +827,7 @@ describe("the stdio screens", () => {
     const on = render(path.toolServerNew, [[keys.capabilities, { stdioServers: true }]]);
     expect(on).toContain('name="transport"');
     expect(checked(on, "transport", "http")).toBe(true);
-    expect(on).toContain("Program on this server");
+    expect(on).toContain("Program on This Server");
   });
 
   test("the list names a program by its command line", () => {
@@ -849,7 +849,7 @@ describe("the stdio screens", () => {
     expect(html).toContain("program-line");
     expect(html).toContain("Environment: only API_KEY.");
     expect(html).toContain("Save Program");
-    expect(html).toContain("Remove the stored variables");
+    expect(html).toContain("Remove the Stored Variables");
     expect(html).not.toContain('name="authMode"');
     expect(html).not.toContain('name="url"');
 

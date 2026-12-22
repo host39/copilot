@@ -1,0 +1,27 @@
+meta {
+  name: 14-16 No Activity Yet
+  type: http
+  seq: 17
+}
+
+get {
+  url: {{baseUrl}}/api/chats?delegated=true
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.items: length 0
+  res.body.next: isNull
+}
+
+docs {
+  **Endpoint:** `GET /api/chats?delegated=true`
+
+  **This test verifies:** only chats that specialists answer tasks in are listed, and there are none.
+}

@@ -63,10 +63,10 @@ export function ConfirmDialog({
       }}
       onPointerDown={backdrop.onPointerDown}
       onClick={backdrop.onClick}
-      className="m-auto w-[min(28rem,calc(100vw-2rem))] rounded-md border border-line bg-canvas p-0 text-fg shadow-md backdrop:bg-black/50"
+      className="m-auto w-[min(28rem,calc(100vw-2rem))] rounded-lg border border-line bg-canvas p-0 text-fg shadow-xl"
     >
       <div className="space-y-4 p-5">
-        <h1 id={titleId} className="text-base font-semibold tracking-tight">
+        <h1 id={titleId} className="text-lg font-semibold">
           {title}
         </h1>
         <div id={bodyId} className="space-y-2 text-sm text-muted">

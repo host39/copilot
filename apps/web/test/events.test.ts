@@ -208,12 +208,17 @@ describe("the events reader", () => {
 });
 
 describe("what an event makes stale", () => {
-  const lists = [{ queryKey: ["chats", "list"] }, { queryKey: keys.runs }];
+  const lists = [
+    { queryKey: ["chats", "list"] },
+    { queryKey: keys.runs },
+    { queryKey: keys.activity },
+  ];
 
   test("chat lists and the Scheduled count for chats and runs; the changed chat alone", () => {
     expect(staleKeys({ type: "chat.updated", chatId: CHAT })).toEqual([
       ...lists,
       { queryKey: keys.chat(CHAT), exact: true },
+      { queryKey: keys.chatSummary(CHAT) },
     ]);
     for (const event of [
       { type: "run.started", chatId: CHAT },

@@ -38,7 +38,7 @@ export function ProgramFields({
         error={errors.command}
       />
       <TextArea
-        label="Arguments (optional)"
+        label="Arguments (Optional)"
         name="args"
         autoComplete="off"
         autoCapitalize="none"
@@ -60,7 +60,7 @@ export function ProgramFields({
         hint={envHint}
       />
       <TextField
-        label="Working directory (optional)"
+        label="Working Directory (Optional)"
         name="cwd"
         autoComplete="off"
         autoCapitalize="none"

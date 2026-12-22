@@ -33,7 +33,7 @@ import { useState } from "react";
 import { LuChevronRight } from "react-icons/lu";
 import { Link } from "react-router-dom";
 
-const BACK = { to: path.toolServers, label: "Tool servers" };
+const BACK = { to: path.toolServers, label: "Tool Servers" };
 
 const MODE_LABEL: Record<ToolMode, string> = { off: "Off", ask: "Ask", auto: "Auto" };
 
@@ -122,7 +122,7 @@ function OwnCredentials({ server }: { server: SharedToolServerResponse }) {
         <FormAlert>{form.alert}</FormAlert>
         <FormNotice>{notice}</FormNotice>
         <TextField
-          label="Bearer token"
+          label="Bearer Token"
           name="bearer"
           type="password"
           autoComplete="off"
@@ -144,7 +144,7 @@ function OwnCredentials({ server }: { server: SharedToolServerResponse }) {
       </form>
       <ConfirmDialog
         open={removing}
-        title="Remove your credentials?"
+        title="Remove Your Credentials?"
         confirm="Remove Credentials"
         busy={remove.isPending}
         error={remove.error ? describeError(remove.error).message : undefined}

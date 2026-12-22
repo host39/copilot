@@ -1,15 +1,16 @@
 import type { ChatSummaryResponse } from "@copilot/contracts";
 import { link } from "@web/routes/path";
 import type { ReactNode } from "react";
+import { LuBell } from "react-icons/lu";
 import { NavLink } from "react-router-dom";
 
 /** A chat's title, or a stand-in while the first message has not named it. */
 export function chatTitle(chat: Pick<ChatSummaryResponse, "title">): string {
-  return chat.title.trim() || "New chat";
+  return chat.title.trim() || "New Chat";
 }
 
 /**
- * The dots of a chat row: "needs approval" while a tool call waits for a decision, else "unread"
+ * The marks of a chat row: a bell while a tool call waits for a decision, else the "unread" dot
  * when it changed since the user last opened it. Each has a name for screen readers.
  */
 export function ChatDots({
@@ -19,9 +20,9 @@ export function ChatDots({
 }) {
   if (chat.awaitingApproval) {
     return (
-      <span className="flex shrink-0 items-center" title="Needs approval">
-        <span aria-hidden className="size-2 rounded-full bg-warn" />
-        <span className="sr-only">Needs approval</span>
+      <span className="flex shrink-0 items-center" title="Needs Approval">
+        <LuBell aria-hidden className="size-3.5 text-warn" />
+        <span className="sr-only">Needs Approval</span>
       </span>
     );
   }

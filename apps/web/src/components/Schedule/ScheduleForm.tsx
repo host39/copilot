@@ -35,17 +35,17 @@ import { useState } from "react";
 const ON_ASK: readonly { value: OnAsk; label: string; hint: string }[] = [
   {
     value: "deny",
-    label: "Deny and continue",
+    label: "Deny and Continue",
     hint: "A tool that asks is denied, and the answer goes on without it.",
   },
   {
     value: "pause",
-    label: "Pause until I approve",
+    label: "Pause Until I Approve",
     hint: "The run waits in its chat until you approve or deny the call.",
   },
 ];
 
-/** "Deny and continue" or "Pause until I approve", with the target's tools that ask. */
+/** "Deny and Continue" or "Pause Until I Approve", with the target's tools that ask. */
 function OnAskPicker({
   value,
   onChange,
@@ -97,7 +97,7 @@ function TargetField({
 }) {
   return (
     <Select
-      label="Runs in"
+      label="Runs In"
       value={projectId ?? ""}
       error={error}
       onChange={(event) => {
@@ -251,7 +251,7 @@ export function ScheduleForm({ initial, schedule, onSaved }: ScheduleFormProps) 
       />
       {schedule ? (
         <div>
-          <p className="field-label">Runs in</p>
+          <p className="field-label">Runs In</p>
           <p className="mt-1.5 text-sm">{targetLabel(schedule.projectId, projects.data)}</p>
         </div>
       ) : (

@@ -135,6 +135,8 @@ pub struct ChatQuery {
     /// Only chats created by a schedule run (`Some(true)`, the Scheduled list) or only those the
     /// user started (`Some(false)`, Recent chats), which leaves out specialists' chats too.
     pub scheduled: Option<bool>,
+    /// Only the chats specialists answer tasks in (`Some(true)`, the Activity page), or all others.
+    pub delegated: Option<bool>,
     /// Continue after this chat (the `next` of the previous page).
     pub cursor: Option<ChatCursor>,
     pub limit: u32,
@@ -147,6 +149,7 @@ impl Default for ChatQuery {
             schedule: None,
             pinned: None,
             scheduled: None,
+            delegated: None,
             cursor: None,
             limit: DEFAULT_PAGE_SIZE,
         }

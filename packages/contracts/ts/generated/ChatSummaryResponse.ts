@@ -3,7 +3,11 @@
 /**
  * A row of the sidebar or the Scheduled list.
  */
-export type ChatSummaryResponse = { id: string, projectId: string | null, modelId: string | null, scheduleId: string | null, title: string, pinned: boolean, 
+export type ChatSummaryResponse = { id: string, projectId: string | null, modelId: string | null, scheduleId: string | null, 
+/**
+ * The chat that gave a specialist this one's task, while it exists.
+ */
+callerChatId: string | null, title: string, pinned: boolean, 
 /**
  * Changed since the user last opened it.
  */

@@ -22,7 +22,7 @@ export function facts(provider: ProviderResponse): { label: string; value: strin
     { label: "API key", value: provider.hasApiKey ? "Set" : "Not set" },
     { label: "Headers", value: provider.headerNames.join(", ") },
     { label: "LiteLLM tags", value: provider.tags.join(", ") },
-    { label: "Last checked", value: provider.status ? ago(provider.status.checkedAt) : "Not yet" },
+    { label: "Last Checked", value: provider.status ? ago(provider.status.checkedAt) : "Not yet" },
   ].filter((row) => row.value !== "");
 }
 

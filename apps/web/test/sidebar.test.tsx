@@ -1,4 +1,4 @@
-// The sidebar and chat lists: grouping by day, the Scheduled count, pages of chats, the rows'
+// The sidebar and chat lists: what its lists hold, the counts, pages of chats, the rows'
 // dots, the drawer shell, and the chat list helper.
 
 import type { ChatSummaryResponse, ProjectResponse, UserResponse } from "@copilot/contracts";
@@ -12,7 +12,7 @@ import { ChatDots, chatTitle } from "@web/components/Chats/ChatRow";
 import { flatten } from "@web/components/Chats/pages";
 import { AppShell } from "@web/components/Layout/AppShell";
 import { MenuButton, type Shell, ShellContext } from "@web/components/Layout/Shell";
-import { groupByDay, unreadBadge } from "@web/components/Sidebar/groups";
+import { countBadge, projectLists } from "@web/components/Sidebar/groups";
 import { initials, Sidebar } from "@web/components/Sidebar/Sidebar";
 import { newChatLink, PROJECT_PARAM } from "@web/routes/home/draft";
 import path from "@web/routes/path";
@@ -31,6 +31,7 @@ function chat(title: string, updatedAt: string, extra: Partial<ChatSummaryRespon
     projectId: null,
     modelId: null,
     scheduleId: null,
+    callerChatId: null,
     title,
     pinned: false,
     unread: false,
@@ -41,49 +42,31 @@ function chat(title: string, updatedAt: string, extra: Partial<ChatSummaryRespon
   } satisfies ChatSummaryResponse;
 }
 
-/** A local time on a day of November 2026. */
-const local = (day: number, hour = 9) => new Date(2026, 10, day, hour).toISOString();
-
 afterEach(() => {
   clearToken();
   resetTransport();
 });
 
-describe("recent chats by day", () => {
-  const now = new Date(2026, 10, 27, 12);
+describe("the sidebar's lists", () => {
+  const role = (id: string, parentId: string | null = null) => ({ projectId: id, parentId });
 
-  test("groups by local day, newest first, keeping the server's order within a day", () => {
-    const morning = chat("Morning", local(27, 9));
-    const late = chat("Late", local(27, 11));
-    const groups = groupByDay(
-      [
-        late,
-        morning,
-        chat("Yesterday's", local(26, 22)),
-        chat("Older", local(25)),
-        chat("Last year", new Date(2025, 11, 31, 10).toISOString()),
-      ],
-      now,
-      "en-US"
-    );
-    expect(groups.map((group) => [group.label, group.chats.map((item) => item.title)])).toEqual([
-      ["Today", ["Late", "Morning"]],
-      ["Yesterday", ["Yesterday's"]],
-      ["Wednesday, Nov 25", ["Older"]],
-      ["Wednesday, Dec 31, 2025", ["Last year"]],
-    ]);
+  test("projects are the pinned ones and the latest, agents those with a role", () => {
+    const all = ["a", "b", "c", "d", "e"].map((id) => project(id, { id, pinned: id === "e" }));
+    const { projects, agents, more } = projectLists(all, [role("b"), role("c", "b")], 1);
+    expect(projects.map((item) => item.id)).toEqual(["e", "a"]);
+    // "c" is a private expert of "b": only that agent's page shows it.
+    expect(agents.map((item) => item.id)).toEqual(["b"]);
+    expect(more).toBe(true);
+    expect(projectLists(all, [], 5).more).toBe(false);
   });
 
-  test("a chat dated after now counts as today", () => {
-    const groups = groupByDay([chat("Ahead", local(28))], now, "en-US");
-    expect(groups.map((group) => group.label)).toEqual(["Today"]);
-  });
-
-  test("the Scheduled count names unread runs, up to 99+", () => {
-    expect(unreadBadge([])).toBeNull();
-    expect(unreadBadge([{ unread: false }])).toBeNull();
-    expect(unreadBadge([{ unread: true }, { unread: false }, { unread: true }])).toBe("2");
-    expect(unreadBadge(Array.from({ length: 100 }, () => ({ unread: true })))).toBe("99+");
+  test("a badge counts what an entry asks for, up to 99+", () => {
+    const unread = (item: ChatSummaryResponse) => item.unread;
+    expect(countBadge([], unread)).toBeNull();
+    expect(countBadge([chat("Seen", AT)], unread)).toBeNull();
+    expect(countBadge([chat("A", AT, { unread: true }), chat("B", AT)], unread)).toBe("1");
+    const many = Array.from({ length: 100 }, () => chat("Run", AT, { unread: true }));
+    expect(countBadge(many, unread)).toBe("99+");
   });
 });
 
@@ -100,14 +83,14 @@ describe("chat lists", () => {
     expect(flatten(undefined)).toEqual([]);
   });
 
-  test("an untitled chat reads New chat", () => {
-    expect(chatTitle({ title: "  " })).toBe("New chat");
+  test("an untitled chat reads New Chat", () => {
+    expect(chatTitle({ title: "  " })).toBe("New Chat");
     expect(chatTitle({ title: "Plans" })).toBe("Plans");
   });
 
   test("approval outranks unread, and each dot has a name", () => {
     const approval = renderToString(<ChatDots chat={{ unread: true, awaitingApproval: true }} />);
-    expect(approval).toContain("Needs approval");
+    expect(approval).toContain("Needs Approval");
     expect(approval).not.toContain("Unread");
     expect(renderToString(<ChatDots chat={{ unread: true, awaitingApproval: false }} />)).toContain(
       "Unread"
@@ -182,13 +165,17 @@ describe("the sidebar", () => {
     pageParams: [null],
   });
 
-  test("shows projects, pinned chats, recent chats by day, dots, and the unread runs", () => {
+  test("shows projects, pinned chats, recents, dots, and the unread runs", () => {
     const today = new Date().toISOString();
     const html = render([
-      [keys.projectList({ pinned: true }), [project("Pinned work", { pinned: true, icon: "📌" })]],
       [
-        keys.projectList({ pinned: false, limit: 5 }),
-        [project("Research", { id: "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708201" })],
+        keys.projectList({}),
+        [
+          project("Pinned work", { pinned: true, icon: "📌" }),
+          ...["Research", "B", "C", "D", "E", "F"].map((name, index) =>
+            project(name, { id: `0196f6a4-7c1e-7d2a-9b3c-4d5e6f70820${index + 1}` })
+          ),
+        ],
       ],
       [keys.chatList({ pinned: true }), pages([chat("Favorite", today, { pinned: true })])],
       [
@@ -210,19 +197,17 @@ describe("the sidebar", () => {
     expect(html).toContain("📌");
     expect(html).toContain("Pinned work");
     expect(html).toContain("Research");
-    expect(html).toContain(`aria-label="New chat in Research"`);
+    expect(html).toContain(`aria-label="New Chat in Research"`);
     expect(html).toContain(`href="/?project=${PROJECT}"`);
-    // Projects opens the full list from the top; the folding list holds the recent ones.
+    // Past the recent projects, All Projects opens the full list.
     expect(html).toContain(`href="${path.projects}"`);
-    expect(html).toMatch(/aria-expanded="true"[^>]*>Projects/);
-    expect(html).toMatch(/aria-expanded="true"[^>]*>Recents/);
+    expect(html).toMatch(/aria-expanded="true".{0,700}<\/svg>Projects/);
+    expect(html).toMatch(/aria-expanded="true".{0,700}<\/svg>Recents/);
     expect(html).toContain("Favorite");
-    expect(html).toContain(">Today</h3>");
     expect(html).toContain("Fresh");
-    expect(html).toContain("Needs approval");
+    expect(html).toContain("Needs Approval");
     expect(html).toContain("Unread");
-    expect(html).toContain("New chat</span>");
-    expect(html).toContain("2025");
+    expect(html).toContain("New Chat</span>");
     expect(html).toContain("Show More");
     expect(html).toMatch(/>1<span class="sr-only"> unread<\/span>/);
     // Every chat row has its `...` menu; the account row holds Settings and Sign out.
@@ -239,10 +224,10 @@ describe("the sidebar", () => {
     expect(html).not.toContain("Sign Out");
     // The `+` of the Projects heading and of each project share the rows' action column.
     expect(html).toMatch(
-      /absolute top-1\/2 right-1 -translate-y-1\/2"><a[^>]*aria-label="New project"/
+      /absolute top-1\/2 right-1 -translate-y-1\/2"><a[^>]*aria-label="New Project"/
     );
     expect(html).toMatch(
-      /aria-label="New chat in Research" title="New chat in Research" class="row-action absolute top-1\/2 right-1/
+      /aria-label="New Chat in Research" title="New Chat in Research" class="row-action absolute top-1\/2 right-1/
     );
   });
 
@@ -281,7 +266,7 @@ describe("the sidebar", () => {
       </QueryClientProvider>
     );
     expect(html).toContain('<dialog id="drawer"');
-    expect(html).toContain('aria-label="Open menu"');
+    expect(html).toContain('aria-label="Open Menu"');
     // Wide windows show the sidebar unless this device folded it away.
     expect(html).toMatch(/<aside id="sidebar" class="[^"]*lg:block/);
     expect(html).toContain("Home");
@@ -306,7 +291,7 @@ describe("the sidebar", () => {
         <Sidebar />
       </ShellContext>
     );
-    expect(open).toMatch(/aria-label="Close sidebar"[^>]*aria-controls="sidebar"/);
+    expect(open).toMatch(/aria-label="Close Sidebar"[^>]*aria-controls="sidebar"/);
     expect(open).toMatch(/aria-expanded="true" class="icon-button hidden lg:flex"/);
     // While it is open the top bar has only the phones' drawer button.
     const bar = renderToString(
@@ -314,8 +299,8 @@ describe("the sidebar", () => {
         <MenuButton />
       </ShellContext>
     );
-    expect(bar).toContain('aria-label="Open menu"');
-    expect(bar).not.toContain("Open sidebar");
+    expect(bar).toContain('aria-label="Open Menu"');
+    expect(bar).not.toContain("Open Sidebar");
     // Folded, the top bar brings it back on wide windows.
     const folded = renderToString(
       <ShellContext value={shell(true)}>
@@ -323,7 +308,7 @@ describe("the sidebar", () => {
       </ShellContext>
     );
     expect(folded).toMatch(
-      /aria-label="Open sidebar" title="Open sidebar \(Ctrl\+B\)" aria-controls="sidebar" aria-expanded="false" class="icon-button hidden lg:flex"/
+      /aria-label="Open Sidebar" title="Open Sidebar \(Ctrl\+B\)" aria-controls="sidebar" aria-expanded="false" class="icon-button hidden lg:flex"/
     );
   });
 });

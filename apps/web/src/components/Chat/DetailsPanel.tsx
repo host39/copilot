@@ -4,6 +4,7 @@
 import { copyText } from "@web/clipboard";
 import type { Served } from "@web/components/Chat/details";
 import { detailsView, isEmpty, NO_DETAILS, type Row } from "@web/components/Chat/trace";
+import { MemoriesUsed } from "@web/components/Memory/ChatMemories";
 import { type ReactNode, useState } from "react";
 import { LuCheck, LuCopy, LuX } from "react-icons/lu";
 
@@ -80,13 +81,17 @@ export default function DetailsPanel({
   message,
   titleId,
   onClose,
+  chatId,
 }: {
   message: Served;
+  /** The chat, while memory is on: the memories the answer was given show with Turn Off Here. */
+  chatId?: string;
   /** The heading's id, which names the pop-over. */
   titleId: string;
   onClose: () => void;
 }) {
   const view = detailsView(message);
+  const memories = message.details?.memories ?? [];
   return (
     <div className="space-y-3 p-3">
       <div className="flex items-center justify-between gap-2">
@@ -112,7 +117,7 @@ export default function DetailsPanel({
       {view.tags !== null ? (
         <Group title="Tags">
           {view.tags.length > 0 ? (
-            <ul aria-label="Tags sent" className="flex flex-wrap gap-1">
+            <ul aria-label="Tags Sent" className="flex flex-wrap gap-1">
               {view.tags.map((tag) => (
                 <li key={tag} className="tag-chip">
                   {tag}
@@ -127,6 +132,11 @@ export default function DetailsPanel({
       {view.speed.length > 0 ? (
         <Group title="Speed and Cost">
           <Rows rows={view.speed} />
+        </Group>
+      ) : null}
+      {BUILD_MEMORY && chatId && memories.length > 0 ? (
+        <Group title="Memories Used">
+          <MemoriesUsed chatId={chatId} ids={memories} />
         </Group>
       ) : null}
       {view.callId ? (
