@@ -25,6 +25,7 @@ mod http;
 pub mod litellm;
 pub mod mcp;
 pub mod openai;
+pub mod plugins;
 pub mod reply;
 pub mod responses;
 pub mod script;
@@ -107,7 +108,7 @@ impl AppState {
 
 /// The whole server: the model routes (also under `/chat-only` without the Responses API, under
 /// `/access` behind a Cloudflare Access check, and under `/litellm` as a LiteLLM proxy answers),
-/// `/mcp`, and `/health`.
+/// `/mcp`, the plugin repository under `/plugins`, and `/health`.
 pub fn app(config: Config) -> Router {
     let mcp = mcp::router(config.mcp_token.clone());
     let state = AppState {
@@ -130,6 +131,7 @@ pub fn app(config: Config) -> Router {
         )
         .with_state(state)
         .merge(mcp)
+        .route("/plugins/{*file}", get(plugins::file))
         .fallback(|| async { (StatusCode::NOT_FOUND, "mockllm: no such route") })
         .layer(DefaultBodyLimit::max(BODY_MAX_BYTES))
 }

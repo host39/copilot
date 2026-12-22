@@ -27,7 +27,9 @@
 #   6. a written memory goes with a turn, `search_chats` finds an earlier chat, and a proposed
 #      memory waits;
 #   7. a chat hands a task to an expert, whose tool call waits in the expert's own chat; once
-#      approved there, the chat that asked reads the answer.
+#      approved there, the chat that asked reads the answer;
+#   8. a marketplace is added, one plugin of each type is reviewed and installed, a chat reads the
+#      installed skill, and removing the MCP plugin removes its tool server.
 #
 # Both servers stop and the database is dropped when the script exits (SMOKE_KEEP=1 keeps the
 # database and prints its name as `scripts.smoke.kept <name>`; scripts/tests/check-upgrade.sh keeps it
@@ -554,7 +556,7 @@ chat anthropic
 
 request GET /capabilities
 expect 200 "read the capabilities"
-field '.data.features | select(.memory and .retrieval and .specialists)' >/dev/null
+field '.data.features | select(.memory and .retrieval and .specialists and .plugins)' >/dev/null
 request PATCH /settings '{"proposeMemories":true,"search":true}'
 expect 200 "turn on proposed memories and search"
 request POST /memories '{"content":"Prefers tea."}'
@@ -612,5 +614,33 @@ arguments="$(jq -cn --arg id "$expert_chat" '{chat_id: $id}')"
 stream "/chats/$asking_chat/messages" "$(jq -cn --arg text "tool specialist_answer $arguments" '{text: $text}')"
 [[ "$(text)" == *answered* && "$(text)" == *"from the expert"* ]] || fail "the expert's answer: $(text)"
 pass "specialists: a routed tool call waits for the user, and its answer comes back"
+
+# --- 8. Plugins -------------------------------------------------------------------------------
+
+request POST /plugin-sources "{\"kind\":\"marketplace\",\"link\":{\"url\":\"$FAKE/plugins/marketplace.json\"}}"
+expect 201 "add a marketplace"
+field '.data.catalogs | select((.[0].plugins | length) == 4 and (.[1].errors | length) == 1)' >/dev/null
+choice="$(field '.data | {sourceId: .id, repository: .catalogs[0].repository}')"
+for key in tea brief trip echo; do
+  plugin="$(jq -c --arg key "$key" '. + {key: $key}' <<<"$choice")"
+  request POST /plugins/review "$plugin"
+  expect 200 "review the plugin $key"
+  request POST /plugins "$(jq -c --arg digest "$(field .data.digest)" '. + {digest: $digest}' <<<"$plugin")"
+  expect 201 "install the plugin $key"
+done
+plugin="$(field .data.id)"
+plugin_server="$(field .data.toolServerId)"
+request POST /chats "{\"modelId\":\"$openai_model\"}"
+expect 201 "create a chat that uses a plugin"
+plugin_chat="$(field .data.id)"
+stream "/chats/$plugin_chat/messages" '{"text":"tool use_plugin {\"name\":\"tea\"}"}'
+[[ "$(text)" == *"Boil the water first."* ]] || fail "the model read the skill: $(text)"
+request GET "/tool-servers/$plugin_server"
+expect 200 "read the plugin's tool server"
+request DELETE "/plugins/$plugin"
+expect 204 "remove the MCP plugin"
+request GET "/tool-servers/$plugin_server"
+expect 404 "its tool server went with it"
+pass "plugins: installed as reviewed, and the model reads a skill"
 
 pass "all steps"

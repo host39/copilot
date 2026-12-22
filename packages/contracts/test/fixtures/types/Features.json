@@ -1,11 +1,13 @@
 [
   {
     "memory": true,
+    "plugins": true,
     "retrieval": true,
     "specialists": true
   },
   {
     "memory": false,
+    "plugins": false,
     "retrieval": false,
     "specialists": false
   }

@@ -12,6 +12,8 @@ mod file;
 mod gateway;
 #[cfg(feature = "memory")]
 mod memory;
+#[cfg(feature = "plugins")]
+mod plugin;
 mod project;
 mod provider;
 #[cfg(feature = "retrieval")]
@@ -31,6 +33,8 @@ use uuid::Uuid;
 pub use crate::testing::cipher::FakeCipher;
 pub use crate::testing::clock::FixedClock;
 pub use crate::testing::gateway::{ScriptedGateway, Step, call_reply, remote_model, text_reply};
+#[cfg(feature = "plugins")]
+pub use crate::testing::plugin::FakeFiles;
 pub use crate::testing::provider::{connect, connections, define, own_model};
 pub use crate::testing::sink::RecordingSink;
 pub use crate::testing::store::MemoryStore;

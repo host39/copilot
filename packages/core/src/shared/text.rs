@@ -32,12 +32,31 @@ pub fn trimmed(value: &str) -> String {
 
 /// Text another system sent, without the characters that do not show: control characters
 /// (Postgres also refuses NUL in `jsonb`) and Unicode format characters such as bidirectional
-/// overrides and zero-width marks, which could make a value read as something else.
+/// overrides and zero-width marks, which could make a value read as something else, and variation
+/// selectors and fillers, which can carry text a reader does not see.
 pub fn visible(value: &str) -> String {
     value
         .chars()
-        .filter(|character| !character.is_control() && !is_format(*character))
+        .filter(|character| {
+            !character.is_control() && !is_format(*character) && !is_blank(*character)
+        })
         .collect()
+}
+
+/// A character without a shape that is not a format character. `U+FE0F` stays: emoji use it.
+fn is_blank(character: char) -> bool {
+    matches!(
+        character,
+        '\u{034F}'
+            | '\u{115F}'..='\u{1160}'
+            | '\u{17B4}'..='\u{17B5}'
+            | '\u{180B}'..='\u{180D}'
+            | '\u{180F}'
+            | '\u{3164}'
+            | '\u{FE00}'..='\u{FE0E}'
+            | '\u{FFA0}'
+            | '\u{E0100}'..='\u{E01EF}'
+    )
 }
 
 /// A Unicode format character (general category Cf).
@@ -109,6 +128,8 @@ mod tests {
         assert_eq!(visible("gpt\u{0}-5"), "gpt-5");
         assert_eq!(visible("a\u{202E}b\u{200B}c\u{FEFF}d\u{2066}e"), "abcde");
         assert_eq!(visible("line\nbreak\ttab\u{7F}"), "linebreaktab");
+        assert_eq!(visible("a\u{E0101}b\u{FE01}c\u{3164}d\u{E0041}"), "abcd");
+        assert_eq!(visible("❤\u{FE0F}"), "❤\u{FE0F}");
         assert_eq!(visible("Grüße 東京 🙂"), "Grüße 東京 🙂");
     }
 

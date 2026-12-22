@@ -60,6 +60,25 @@ impl<S: Send + Sync> FromRequestParts<S> for MemoryIds {
     }
 }
 
+/// The `{id}` and `{pluginId}` of a project's plugin. A value that is not a UUID is a `400`
+/// (`VALIDATION_ERROR`, field `id` or `pluginId`).
+#[cfg(feature = "plugins")]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct PluginIds {
+    pub project: Uuid,
+    pub plugin: Uuid,
+}
+
+#[cfg(feature = "plugins")]
+impl<S: Send + Sync> FromRequestParts<S> for PluginIds {
+    type Rejection = HttpError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
+        let (project, plugin) = pair(parts, state, "pluginId").await?;
+        Ok(Self { project, plugin })
+    }
+}
+
 /// The `{id}` and the second id, `{<second>}`, of a route.
 async fn pair<S: Send + Sync>(
     parts: &mut Parts,

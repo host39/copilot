@@ -3,6 +3,7 @@
     "ai": true,
     "features": {
       "memory": true,
+      "plugins": true,
       "retrieval": true,
       "specialists": true
     },
@@ -12,6 +13,7 @@
     "ai": false,
     "features": {
       "memory": false,
+      "plugins": false,
       "retrieval": false,
       "specialists": false
     },

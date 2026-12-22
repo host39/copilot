@@ -91,6 +91,7 @@ services:
       FEATURE_MEMORY: ${FEATURE_MEMORY:-true}
       FEATURE_RETRIEVAL: ${FEATURE_RETRIEVAL:-true}
       FEATURE_SPECIALISTS: ${FEATURE_SPECIALISTS:-true}
+      FEATURE_PLUGINS: ${FEATURE_PLUGINS:-true}
       # stdio tool servers (programs this server starts): off unless set, and the image has no
       # runtimes for them (docs/SELF-HOSTING.md, Local (stdio) MCP Servers).
       MCP_STDIO_ENABLED: ${MCP_STDIO_ENABLED:-false}

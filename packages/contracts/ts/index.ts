@@ -54,6 +54,7 @@ import type { FinishReason } from "@contracts/generated/FinishReason";
 import type { ForkChatRequest } from "@contracts/generated/ForkChatRequest";
 import type { HealthResponse } from "@contracts/generated/HealthResponse";
 import type { HistorySummaryResponse } from "@contracts/generated/HistorySummaryResponse";
+import type { InstallPluginRequest } from "@contracts/generated/InstallPluginRequest";
 import type { KeyState } from "@contracts/generated/KeyState";
 import type { LitellmRouting } from "@contracts/generated/LitellmRouting";
 import type { MemoryLevel } from "@contracts/generated/MemoryLevel";
@@ -66,6 +67,7 @@ import type { MessageStatus } from "@contracts/generated/MessageStatus";
 import type { ModelGrant } from "@contracts/generated/ModelGrant";
 import type { ModelResponse } from "@contracts/generated/ModelResponse";
 import type { MoveFileRequest } from "@contracts/generated/MoveFileRequest";
+import type { NewPluginSourceRequest } from "@contracts/generated/NewPluginSourceRequest";
 import type { OAuthClientInput } from "@contracts/generated/OAuthClientInput";
 import type { OAuthConfirmRequest } from "@contracts/generated/OAuthConfirmRequest";
 import type { OAuthStartRequest } from "@contracts/generated/OAuthStartRequest";
@@ -73,9 +75,20 @@ import type { OAuthStartResponse } from "@contracts/generated/OAuthStartResponse
 import type { OAuthStatus } from "@contracts/generated/OAuthStatus";
 import type { OnAsk } from "@contracts/generated/OnAsk";
 import type { PartKind } from "@contracts/generated/PartKind";
+import type { PluginCatalog } from "@contracts/generated/PluginCatalog";
+import type { PluginListing } from "@contracts/generated/PluginListing";
+import type { PluginRef } from "@contracts/generated/PluginRef";
+import type { PluginResponse } from "@contracts/generated/PluginResponse";
+import type { PluginReviewResponse } from "@contracts/generated/PluginReviewResponse";
+import type { PluginSourceKind } from "@contracts/generated/PluginSourceKind";
+import type { PluginSourceResponse } from "@contracts/generated/PluginSourceResponse";
+import type { PluginSummary } from "@contracts/generated/PluginSummary";
+import type { PluginType } from "@contracts/generated/PluginType";
 import type { Preset } from "@contracts/generated/Preset";
 import type { ProjectDetailsResponse } from "@contracts/generated/ProjectDetailsResponse";
 import type { ProjectListQuery } from "@contracts/generated/ProjectListQuery";
+import type { ProjectPluginRequest } from "@contracts/generated/ProjectPluginRequest";
+import type { ProjectPluginResponse } from "@contracts/generated/ProjectPluginResponse";
 import type { ProjectResponse } from "@contracts/generated/ProjectResponse";
 import type { ProviderAccessRequest } from "@contracts/generated/ProviderAccessRequest";
 import type { ProviderAccessResponse } from "@contracts/generated/ProviderAccessResponse";
@@ -88,6 +101,7 @@ import type { ReadyResponse } from "@contracts/generated/ReadyResponse";
 import type { ReasoningLevel } from "@contracts/generated/ReasoningLevel";
 import type { Refusal } from "@contracts/generated/Refusal";
 import type { ResultContent } from "@contracts/generated/ResultContent";
+import type { ReviewPluginRequest } from "@contracts/generated/ReviewPluginRequest";
 import type { Role } from "@contracts/generated/Role";
 import type { RunStatus } from "@contracts/generated/RunStatus";
 import type { ScheduleListQuery } from "@contracts/generated/ScheduleListQuery";
@@ -123,10 +137,13 @@ import type { Transport } from "@contracts/generated/Transport";
 import type { UpdateChatRequest } from "@contracts/generated/UpdateChatRequest";
 import type { UpdateFileRequest } from "@contracts/generated/UpdateFileRequest";
 import type { UpdateMemoryRequest } from "@contracts/generated/UpdateMemoryRequest";
+import type { UpdatePluginRequest } from "@contracts/generated/UpdatePluginRequest";
+import type { UpdatePluginSourceRequest } from "@contracts/generated/UpdatePluginSourceRequest";
 import type { UpdateProjectRequest } from "@contracts/generated/UpdateProjectRequest";
 import type { UpdateScheduleRequest } from "@contracts/generated/UpdateScheduleRequest";
 import type { UpdateSettingsRequest } from "@contracts/generated/UpdateSettingsRequest";
 import type { UpdateToolServerRequest } from "@contracts/generated/UpdateToolServerRequest";
+import type { UpgradePluginRequest } from "@contracts/generated/UpgradePluginRequest";
 import type { Usage } from "@contracts/generated/Usage";
 import type { UserAccessRequest } from "@contracts/generated/UserAccessRequest";
 import type { UserAccessResponse } from "@contracts/generated/UserAccessResponse";
@@ -320,6 +337,7 @@ export const settingsResponseSchema = z.object({
   proposeMemories: z.boolean(),
   search: z.boolean(),
   specialists: z.boolean(),
+  plugins: z.boolean(),
 }) satisfies z.ZodType<SettingsResponse>;
 
 export const updateSettingsRequestSchema = z.object({
@@ -329,6 +347,7 @@ export const updateSettingsRequestSchema = z.object({
   proposeMemories: z.boolean().optional(),
   search: z.boolean().optional(),
   specialists: z.boolean().optional(),
+  plugins: z.boolean().optional(),
 }) satisfies z.ZodType<UpdateSettingsRequest>;
 
 // Memories
@@ -619,10 +638,118 @@ export const specialistRequestSchema = z.object({
   purpose: z.string(),
 }) satisfies z.ZodType<SpecialistRequest>;
 
+// Plugins
+
+export const pluginTypeSchema = z.enum([
+  "skill",
+  "rule",
+  "workflow",
+  "mcp",
+]) satisfies z.ZodType<PluginType>;
+
+export const pluginSourceKindSchema = z.enum([
+  "marketplace",
+  "repository",
+]) satisfies z.ZodType<PluginSourceKind>;
+
+export const pluginRefSchema = z.object({
+  url: z.string(),
+  ref: z.string().optional(),
+}) satisfies z.ZodType<PluginRef>;
+
+export const pluginListingSchema = z.object({
+  key: z.string(),
+  type: pluginTypeSchema,
+  name: z.string(),
+  description: z.string(),
+  version: z.string().nullable(),
+  location: z.string(),
+}) satisfies z.ZodType<PluginListing>;
+
+export const pluginCatalogSchema = z.object({
+  repository: pluginRefSchema,
+  name: z.string(),
+  plugins: z.array(pluginListingSchema),
+  errors: z.array(z.string()),
+}) satisfies z.ZodType<PluginCatalog>;
+
+export const pluginSourceResponseSchema = z.object({
+  id,
+  kind: pluginSourceKindSchema,
+  link: pluginRefSchema,
+  name: z.string(),
+  catalogs: z.array(pluginCatalogSchema),
+  error: z.string().nullable(),
+  createdAt: timestamp,
+  updatedAt: timestamp,
+}) satisfies z.ZodType<PluginSourceResponse>;
+
+export const newPluginSourceRequestSchema = z.object({
+  kind: pluginSourceKindSchema,
+  link: pluginRefSchema,
+  name: z.string().optional(),
+}) satisfies z.ZodType<NewPluginSourceRequest>;
+
+export const updatePluginSourceRequestSchema = z.object({
+  name: z.string(),
+}) satisfies z.ZodType<UpdatePluginSourceRequest>;
+
+export const reviewPluginRequestSchema = z.object({
+  sourceId: id,
+  repository: pluginRefSchema,
+  key: z.string(),
+}) satisfies z.ZodType<ReviewPluginRequest>;
+
+export const pluginReviewResponseSchema = z.object({
+  repository: pluginRefSchema,
+  plugin: pluginListingSchema,
+  content: z.string(),
+  digest: z.string(),
+}) satisfies z.ZodType<PluginReviewResponse>;
+
+export const installPluginRequestSchema = reviewPluginRequestSchema.extend({
+  digest: z.string(),
+}) satisfies z.ZodType<InstallPluginRequest>;
+
+export const upgradePluginRequestSchema = z.object({
+  digest: z.string(),
+}) satisfies z.ZodType<UpgradePluginRequest>;
+
+export const pluginSummarySchema = z.object({
+  id,
+  repository: pluginRefSchema,
+  plugin: pluginListingSchema,
+  toolServerId: id.nullable(),
+  enabled: z.boolean(),
+  createdAt: timestamp,
+  updatedAt: timestamp,
+}) satisfies z.ZodType<PluginSummary>;
+
+export const pluginResponseSchema = z.object({
+  plugin: pluginSummarySchema,
+  content: z.string(),
+  digest: z.string(),
+}) satisfies z.ZodType<PluginResponse>;
+
+export const updatePluginRequestSchema = z.object({
+  enabled: z.boolean(),
+}) satisfies z.ZodType<UpdatePluginRequest>;
+
+export const projectPluginResponseSchema = z.object({
+  plugin: pluginSummarySchema,
+  choice: z.boolean().nullable(),
+  enabled: z.boolean(),
+}) satisfies z.ZodType<ProjectPluginResponse>;
+
+export const projectPluginRequestSchema = z.object({
+  choice: z.boolean().nullable(),
+}) satisfies z.ZodType<ProjectPluginRequest>;
+
 export const featuresSchema = z.object({
   memory: z.boolean(),
   retrieval: z.boolean(),
   specialists: z.boolean(),
+  plugins: z.boolean(),
 }) satisfies z.ZodType<Features>;
 
 export const capabilitiesResponseSchema = z.object({
@@ -1246,6 +1373,20 @@ export const chatAccessBodySchema = detailsResponseSchema(chatAccessSchema);
 export const specialistListBodySchema = listResponseSchema(specialistResponseSchema);
 
 export const specialistBodySchema = detailsResponseSchema(specialistResponseSchema);
+
+export const pluginSourceBodySchema = detailsResponseSchema(pluginSourceResponseSchema);
+
+export const pluginSourceListBodySchema = listResponseSchema(pluginSourceResponseSchema);
+
+export const pluginReviewBodySchema = detailsResponseSchema(pluginReviewResponseSchema);
+
+export const pluginSummaryBodySchema = detailsResponseSchema(pluginSummarySchema);
+
+export const pluginBodySchema = detailsResponseSchema(pluginResponseSchema);
+
+export const pluginListBodySchema = listResponseSchema(pluginSummarySchema);
+
+export const projectPluginListBodySchema = listResponseSchema(projectPluginResponseSchema);
 
 export const historySummaryBodySchema = detailsResponseSchema(historySummaryResponseSchema);
 /** `GET /providers` */

@@ -15,4 +15,8 @@ retrieval: boolean,
 /**
  * `/specialists`, `/projects/{id}/specialist`, and the tools that hand work to them.
  */
-specialists: boolean, };
+specialists: boolean, 
+/**
+ * Plugins from marketplaces and repositories.
+ */
+plugins: boolean, };

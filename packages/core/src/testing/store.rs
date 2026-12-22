@@ -59,6 +59,14 @@ pub(crate) struct Tables {
         BTreeMap<crate::domains::retrieval::Reader, crate::domains::retrieval::ChatAccess>,
     #[cfg(feature = "specialists")]
     pub(crate) specialists: BTreeMap<ProjectId, crate::domains::specialist::Specialist>,
+    #[cfg(feature = "plugins")]
+    pub(crate) plugin_sources:
+        BTreeMap<crate::shared::ids::PluginSourceId, crate::domains::plugin::PluginSource>,
+    #[cfg(feature = "plugins")]
+    pub(crate) plugins: BTreeMap<crate::shared::ids::PluginId, crate::domains::plugin::Plugin>,
+    /// `project_plugins`: a project's own choices.
+    #[cfg(feature = "plugins")]
+    pub(crate) project_plugins: BTreeMap<(ProjectId, crate::shared::ids::PluginId), bool>,
     #[cfg(feature = "retrieval")]
     pub(crate) file_chunks: BTreeMap<FileId, Vec<String>>,
     pub(crate) chat_summaries: HashMap<ChatId, HistorySummary>,

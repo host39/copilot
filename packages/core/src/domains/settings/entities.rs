@@ -19,6 +19,8 @@ pub struct Switches {
     pub search: bool,
     /// Whether models may hand work to the user's specialists.
     pub specialists: bool,
+    /// Whether installed plugins apply.
+    pub plugins: bool,
 }
 
 impl Default for Switches {
@@ -31,6 +33,7 @@ impl Default for Switches {
             propose_memories: false,
             search: false,
             specialists: false,
+            plugins: true,
         }
     }
 }

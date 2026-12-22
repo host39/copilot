@@ -2,6 +2,7 @@
   {
     "instructions": "Be brief.",
     "memories": true,
+    "plugins": true,
     "proposeMemories": true,
     "search": true,
     "specialists": true,

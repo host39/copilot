@@ -62,6 +62,19 @@ impl ToolHost for Unavailable {
     }
 }
 
+#[cfg(feature = "plugins")]
+#[async_trait]
+impl copilot_core::PluginFetcher for Unavailable {
+    async fn get(
+        &self,
+        _url: &url::Url,
+        _scope: NetworkScope,
+        _limit: usize,
+    ) -> DomainResult<String> {
+        Err(tools())
+    }
+}
+
 #[async_trait]
 impl ToolAuth for Unavailable {
     async fn discover(&self, _url: &BaseUrl, _network: NetworkScope) -> DomainResult<Discovery> {

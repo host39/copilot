@@ -2,6 +2,8 @@ use std::sync::Arc;
 
 #[cfg(feature = "memory")]
 use copilot_core::MemoryService;
+#[cfg(feature = "plugins")]
+use copilot_core::PluginService;
 #[cfg(feature = "retrieval")]
 use copilot_core::RetrievalService;
 #[cfg(feature = "specialists")]
@@ -48,6 +50,9 @@ pub struct AppState {
     /// `None` while `FEATURE_SPECIALISTS` is off.
     #[cfg(feature = "specialists")]
     pub specialists: Option<Arc<SpecialistService>>,
+    /// `None` while `FEATURE_PLUGINS` is off.
+    #[cfg(feature = "plugins")]
+    pub plugins: Option<Arc<PluginService>>,
     /// Runs turns: the model, tool calls, and approvals.
     pub engine: Arc<ChatEngine>,
     /// The chats that are answering now: one run per chat, a few per user.

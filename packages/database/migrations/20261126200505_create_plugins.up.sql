@@ -1,0 +1,67 @@
+-- create_plugins: the `plugin` domain. Every build has the tables; a build without the feature
+-- never writes them. Columns follow .claude/rules/postgres-column-alignment.md.
+
+-- Marketplaces and repositories a user added by link. `catalogs` is what the last refresh found
+-- (`Catalog::to_json`), and `error` what was wrong with the link's own file.
+CREATE TABLE plugin_sources (
+  created_at timestamptz NOT NULL,
+  updated_at timestamptz NOT NULL,
+  id         uuid        PRIMARY KEY,
+  user_id    uuid        NOT NULL REFERENCES auth.users (id) ON DELETE CASCADE,
+  kind       text        NOT NULL CHECK (kind IN ('marketplace', 'repository')),
+  url        text        NOT NULL,
+  revision   text,
+  name       text        NOT NULL,
+  error      text,
+  catalogs   jsonb       NOT NULL,
+  UNIQUE NULLS NOT DISTINCT (user_id, kind, url, revision)
+);
+
+-- Installed plugins, each with a copy of the text the user reviewed. An MCP plugin goes with the
+-- tool server it made.
+CREATE TABLE plugins (
+  created_at           timestamptz NOT NULL,
+  updated_at           timestamptz NOT NULL,
+  id                   uuid        PRIMARY KEY,
+  user_id              uuid        NOT NULL REFERENCES auth.users (id) ON DELETE CASCADE,
+  tool_server_id       uuid,
+  tool_server_owner_id uuid,
+  tool_server_shared   boolean,
+  enabled              boolean     NOT NULL,
+  kind                 text        NOT NULL CHECK (kind IN ('skill', 'rule', 'workflow', 'mcp')),
+  url                  text        NOT NULL,
+  revision             text,
+  key                  text        NOT NULL,
+  name                 text        NOT NULL,
+  description          text        NOT NULL,
+  version              text,
+  location             text        NOT NULL,
+  content              text        NOT NULL,
+  UNIQUE (id, user_id),
+  UNIQUE NULLS NOT DISTINCT (user_id, url, revision, key),
+  CONSTRAINT plugins_tool_server_id_check CHECK ((kind = 'mcp') = (tool_server_id IS NOT NULL)),
+  CONSTRAINT plugins_tool_server_owner
+    CHECK (tool_server_owner_id = user_id OR tool_server_shared),
+  CONSTRAINT plugins_tool_server_id_fkey
+    FOREIGN KEY (tool_server_id, tool_server_owner_id, tool_server_shared)
+    REFERENCES tool_servers (id, user_id, shared) ON DELETE CASCADE ON UPDATE CASCADE
+);
+
+CREATE TRIGGER plugins_tool_server_owner BEFORE INSERT OR UPDATE OF tool_server_id ON plugins
+  FOR EACH ROW EXECUTE FUNCTION reference_owner(
+    'tool_server_id', 'tool_server_owner_id', 'tool_server_shared', 'tool_servers');
+
+CREATE INDEX plugins_tool_server_id_idx ON plugins (tool_server_id);
+
+-- What one project chose for a plugin, in place of the plugin's own `enabled`.
+CREATE TABLE project_plugins (
+  project_id uuid    NOT NULL,
+  plugin_id  uuid    NOT NULL,
+  user_id    uuid    NOT NULL,
+  enabled    boolean NOT NULL,
+  PRIMARY KEY (project_id, plugin_id),
+  FOREIGN KEY (project_id, user_id) REFERENCES projects (id, user_id) ON DELETE CASCADE,
+  FOREIGN KEY (plugin_id, user_id) REFERENCES plugins (id, user_id) ON DELETE CASCADE
+);
+
+CREATE INDEX project_plugins_plugin_id_idx ON project_plugins (plugin_id);

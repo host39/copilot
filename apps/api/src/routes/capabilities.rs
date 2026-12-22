@@ -40,6 +40,7 @@ pub async fn get(
                 memory: features.memory,
                 retrieval: features.retrieval,
                 specialists: features.specialists,
+                plugins: features.plugins,
             },
         },
     }))

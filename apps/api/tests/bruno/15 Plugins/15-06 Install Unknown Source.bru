@@ -1,0 +1,37 @@
+meta {
+  name: 15-06 Install Unknown Source
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{baseUrl}}/api/plugins
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "sourceId": "00000000-0000-4000-8000-000000000000",
+    "repository": {
+      "url": "https://github.com/acme/tools"
+    },
+    "key": "notes",
+    "digest": "0"
+  }
+}
+
+assert {
+  res.status: eq 404
+  res.body.code: eq ENTITY_NOT_FOUND
+}
+
+docs {
+  **Endpoint:** `POST /api/plugins`
+
+  **This test verifies:** nothing is installed without a source.
+}

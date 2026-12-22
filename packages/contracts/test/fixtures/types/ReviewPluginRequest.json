@@ -1,0 +1,10 @@
+[
+  {
+    "key": "meeting-notes",
+    "repository": {
+      "ref": "v1",
+      "url": "https://github.com/acme/plugins"
+    },
+    "sourceId": "019abf6c-2f6e-7a51-8c3e-000000000029"
+  }
+]

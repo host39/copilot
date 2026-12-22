@@ -235,3 +235,21 @@ pub const SPECIALIST_PURPOSE_MAX_CHARS: usize = 300;
 pub const SPECIALIST_ANSWER_CHARS: usize = 24_000;
 /// Longest wait for a specialist's answer; past it the specialist is stopped.
 pub const SPECIALIST_RUN_MAX_SECS: u64 = 15 * 60;
+
+/// Marketplaces and repositories a user adds, repositories in a marketplace, and plugins in a
+/// repository.
+pub const PLUGIN_SOURCES_MAX: usize = 20;
+pub const PLUGIN_REPOSITORIES_MAX: usize = 100;
+pub const PLUGINS_PER_REPOSITORY: usize = 200;
+/// Plugins one marketplace shows, over all its repositories.
+pub const PLUGINS_PER_MARKETPLACE: usize = 1_000;
+/// Largest marketplace file or repository manifest, and largest plugin file.
+pub const PLUGIN_MANIFEST_BYTES: usize = 512 * 1024;
+pub const PLUGIN_FILE_BYTES: usize = 256 * 1024;
+/// Installed plugins per user: a turn lists every skill and workflow that is on.
+pub const PLUGINS_MAX: usize = 100;
+/// Installed rules per user, and the longest: together they bound what rules add to a prompt.
+pub const PLUGIN_RULES_MAX: usize = 20;
+pub const PLUGIN_RULE_MAX_CHARS: usize = 4_000;
+pub const PLUGIN_TEXT_MAX_CHARS: usize = 40_000;
+pub const PLUGIN_DESCRIPTION_MAX_CHARS: usize = 1_024;

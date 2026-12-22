@@ -25,6 +25,7 @@ async fn settings_are_upserted_per_user(pool: DbPool) {
         propose_memories: true,
         search: true,
         specialists: true,
+        plugins: false,
     };
     let changed = settings
         .with_instructions("Answer in French.", at(2))

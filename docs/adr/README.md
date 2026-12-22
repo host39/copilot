@@ -15,6 +15,7 @@ To add a new ADR:
 - [003 - Rust Backend Stack](./003-rust-backend-stack.md)
 - [004 - Contracts and Type Sharing](./004-contracts-and-type-sharing.md)
 - [005 - Copilot Architecture](./005-copilot-architecture.md)
+- [006 - Plugin Marketplace](./006-plugin-marketplace.md)
 - [007 - One Assistant, Not Several Personas](./007-one-assistant.md)
 - [008 - AI Connections from a File](./008-connections-from-a-file.md)
 - [009 - Memories and Search Without Embeddings](./009-memories-and-search.md)

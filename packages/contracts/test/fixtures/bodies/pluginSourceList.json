@@ -1,0 +1,61 @@
+[
+  {
+    "items": [
+      {
+        "catalogs": [
+          {
+            "errors": [
+              "Plugin 3 has no type."
+            ],
+            "name": "Acme",
+            "plugins": [
+              {
+                "description": "Writes meeting notes",
+                "key": "meeting-notes",
+                "location": "skills/meeting-notes/SKILL.md",
+                "name": "meeting-notes",
+                "type": "skill",
+                "version": "1.0.0"
+              },
+              {
+                "description": "Writes meeting notes",
+                "key": "home",
+                "location": "https://mcp.example.com/mcp",
+                "name": "meeting-notes",
+                "type": "mcp",
+                "version": null
+              }
+            ],
+            "repository": {
+              "ref": "v1",
+              "url": "https://github.com/acme/plugins"
+            }
+          }
+        ],
+        "createdAt": "2026-11-26T12:01:00.123456Z",
+        "error": null,
+        "id": "019abf6c-2f6e-7a51-8c3e-000000000029",
+        "kind": "marketplace",
+        "link": {
+          "url": "https://example.com/marketplace.json"
+        },
+        "name": "Acme",
+        "updatedAt": "2026-11-26T12:02:00.123456Z"
+      },
+      {
+        "catalogs": [],
+        "createdAt": "2026-11-26T12:01:00.123456Z",
+        "error": "The file does not exist.",
+        "id": "019abf6c-2f6e-7a51-8c3e-00000000002a",
+        "kind": "repository",
+        "link": {
+          "ref": "v1",
+          "url": "https://github.com/acme/plugins"
+        },
+        "name": "Gone",
+        "updatedAt": "2026-11-26T12:02:00.123456Z"
+      }
+    ],
+    "total": 2
+  }
+]

@@ -43,6 +43,11 @@ pub use crate::domains::memory::{
     ChatMemory, Memory, MemoryParts, MemoryQuery, MemoryRepository, MemoryService, MemorySource,
     MemoryUpdate, NewMemory,
 };
+#[cfg(feature = "plugins")]
+pub use crate::domains::plugin::{
+    Catalog, Listed, NewSource, Plugin, PluginChoice, PluginFetcher, PluginKind, PluginRepository,
+    PluginReview, PluginService, PluginSource, ProjectPlugin, Repository, SourceKind,
+};
 pub use crate::domains::project::{
     NewProject, Project, ProjectParts, ProjectQuery, ProjectRepository, ProjectService,
     ProjectUpdate,
@@ -111,8 +116,8 @@ pub use crate::shared::caps::{CapError, cap_events, read_capped};
 pub use crate::shared::constants::DEFAULT_PAGE_SIZE;
 pub use crate::shared::errors::{BoxError, Context, DomainError, DomainResult};
 pub use crate::shared::ids::{
-    CallId, ChatId, FileId, MemoryId, MessageId, ModelId, ProjectId, ProviderId, ScheduleId,
-    ToolServerId, UserId,
+    CallId, ChatId, FileId, MemoryId, MessageId, ModelId, PluginId, PluginSourceId, ProjectId,
+    ProviderId, ScheduleId, ToolServerId, UserId,
 };
 pub use crate::shared::net::{
     AddressClass, Blocked, NetworkScope, Outbound, PrivateNetwork, classify, is_allowed,

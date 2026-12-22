@@ -277,6 +277,7 @@ async fn deleting_a_tool_server_removes_its_selections(pool: DbPool) {
     delete(&pool, "tool_servers", g.tool_server).await;
 
     for table in [
+        "plugins",
         "project_tool_servers",
         "chat_tool_servers",
         "chat_tool_approvals",

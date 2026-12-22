@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "name": "Example marketplace",
+  "repositories": [
+    {
+      "url": "https://github.com/example/copilot-plugins",
+      "ref": "v1.0.0",
+      "name": "Example plugins"
+    },
+    {
+      "url": "https://plugins.example.com/home"
+    }
+  ]
+}

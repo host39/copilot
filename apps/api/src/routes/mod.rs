@@ -19,6 +19,8 @@ pub mod memories;
 pub mod models;
 pub mod oauth;
 pub mod path;
+#[cfg(feature = "plugins")]
+pub mod plugins;
 pub mod projects;
 pub mod providers;
 pub mod schedules;
@@ -31,9 +33,19 @@ pub mod sse;
 pub mod tool_servers;
 pub mod web;
 
-#[cfg(any(feature = "memory", feature = "retrieval", feature = "specialists"))]
+#[cfg(any(
+    feature = "memory",
+    feature = "retrieval",
+    feature = "specialists",
+    feature = "plugins"
+))]
 use copilot_core::DomainError;
-#[cfg(any(feature = "memory", feature = "retrieval", feature = "specialists"))]
+#[cfg(any(
+    feature = "memory",
+    feature = "retrieval",
+    feature = "specialists",
+    feature = "plugins"
+))]
 use copilot_middleware::HttpError;
 use utoipa::OpenApi;
 use utoipa_axum::router::OpenApiRouter;
@@ -73,11 +85,18 @@ pub fn api() -> OpenApiRouter<AppState> {
     let api = api.merge(chat_access::router());
     #[cfg(feature = "specialists")]
     let api = api.merge(specialists::router());
+    #[cfg(feature = "plugins")]
+    let api = api.merge(plugins::router());
     api
 }
 
 /// The answer of a route whose feature this server has turned off.
-#[cfg(any(feature = "memory", feature = "retrieval", feature = "specialists"))]
+#[cfg(any(
+    feature = "memory",
+    feature = "retrieval",
+    feature = "specialists",
+    feature = "plugins"
+))]
 fn feature_off(name: &str) -> HttpError {
     HttpError::Domain(DomainError::business_rule(
         format!("{name} is not enabled on this server."),
@@ -118,7 +137,7 @@ mod tests {
 
     /// A documented path with every id filled in.
     fn filled(path: &str) -> String {
-        ["{id}", "{messageId}", "{memoryId}"]
+        ["{id}", "{messageId}", "{memoryId}", "{pluginId}"]
             .iter()
             .fold(path.to_owned(), |path, id| path.replace(id, ID))
     }
@@ -263,6 +282,36 @@ mod tests {
         ("PUT", "/api/projects/{id}/access"),
         #[cfg(feature = "retrieval")]
         ("DELETE", "/api/projects/{id}/access"),
+        #[cfg(feature = "plugins")]
+        ("GET", "/api/plugin-sources"),
+        #[cfg(feature = "plugins")]
+        ("POST", "/api/plugin-sources"),
+        #[cfg(feature = "plugins")]
+        ("PATCH", "/api/plugin-sources/{id}"),
+        #[cfg(feature = "plugins")]
+        ("DELETE", "/api/plugin-sources/{id}"),
+        #[cfg(feature = "plugins")]
+        ("POST", "/api/plugin-sources/{id}/refresh"),
+        #[cfg(feature = "plugins")]
+        ("POST", "/api/plugins/review"),
+        #[cfg(feature = "plugins")]
+        ("GET", "/api/plugins"),
+        #[cfg(feature = "plugins")]
+        ("POST", "/api/plugins"),
+        #[cfg(feature = "plugins")]
+        ("GET", "/api/plugins/{id}"),
+        #[cfg(feature = "plugins")]
+        ("PATCH", "/api/plugins/{id}"),
+        #[cfg(feature = "plugins")]
+        ("DELETE", "/api/plugins/{id}"),
+        #[cfg(feature = "plugins")]
+        ("GET", "/api/plugins/{id}/upgrade"),
+        #[cfg(feature = "plugins")]
+        ("POST", "/api/plugins/{id}/upgrade"),
+        #[cfg(feature = "plugins")]
+        ("GET", "/api/projects/{id}/plugins"),
+        #[cfg(feature = "plugins")]
+        ("PUT", "/api/projects/{id}/plugins/{pluginId}"),
         #[cfg(feature = "specialists")]
         ("GET", "/api/specialists"),
         #[cfg(feature = "specialists")]

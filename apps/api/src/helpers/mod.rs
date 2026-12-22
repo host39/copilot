@@ -2,6 +2,8 @@ pub mod auth;
 pub mod bootstrap;
 pub mod compactions;
 pub mod models;
+#[cfg(feature = "plugins")]
+pub mod plugins;
 pub mod runs;
 pub mod scheduler;
 pub mod serve;

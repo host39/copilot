@@ -14,10 +14,11 @@ path = "src/bin/server.rs"
 
 # Optional features of the product: a build without one has none of its code (docs/ENV.md).
 [features]
-default = ["memory", "retrieval", "specialists"]
+default = ["memory", "retrieval", "specialists", "plugins"]
 memory = ["copilot-core/memory", "copilot-database/memory"]
 retrieval = ["copilot-core/retrieval", "copilot-database/retrieval"]
 specialists = ["copilot-core/specialists", "copilot-database/specialists"]
+plugins = ["copilot-core/plugins", "copilot-database/plugins", "dep:reqwest"]
 
 [dependencies]
 async-trait = { workspace = true }
@@ -39,6 +40,8 @@ futures-util = { workspace = true }
 # Serves HTTP/1 with a timer, so a header read timeout applies (`helpers::serve`).
 hyper = { workspace = true, features = ["http1", "server"] }
 hyper-util = { workspace = true, features = ["http1", "server", "server-graceful", "service", "tokio"] }
+# Reads marketplaces and plugins (`helpers::plugins`), on the injected outbound clients.
+reqwest = { workspace = true, optional = true }
 # Identity: the router, guard, and Postgres storage. Only `helpers/auth.rs` names it.
 rsauth = { workspace = true, features = ["axum", "postgres"] }
 # Query strings (`routes::path::Params`).

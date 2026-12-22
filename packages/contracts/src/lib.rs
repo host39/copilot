@@ -31,6 +31,7 @@ pub mod memory;
 pub mod message;
 pub mod model;
 mod patch;
+pub mod plugin;
 pub mod project;
 pub mod provider;
 pub mod schedule;
@@ -67,6 +68,12 @@ pub use crate::message::{
     MessageStatus, ResultContent, Role, ToolStatus, Usage,
 };
 pub use crate::model::{Capabilities, Capability, ModelResponse};
+pub use crate::plugin::{
+    InstallPluginRequest, NewPluginSourceRequest, PluginCatalog, PluginListing, PluginRef,
+    PluginResponse, PluginReviewResponse, PluginSourceKind, PluginSourceResponse, PluginSummary,
+    PluginType, ProjectPluginRequest, ProjectPluginResponse, ReviewPluginRequest,
+    UpdatePluginRequest, UpdatePluginSourceRequest, UpgradePluginRequest,
+};
 pub use crate::project::{
     CreateProjectRequest, ProjectDetailsResponse, ProjectListQuery, ProjectResponse,
     UpdateProjectRequest,
