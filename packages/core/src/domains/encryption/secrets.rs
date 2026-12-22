@@ -100,16 +100,15 @@ fn to_hex(bytes: &[u8]) -> String {
 
 fn from_hex(text: &str) -> Option<Vec<u8>> {
     let digits = text.strip_prefix("\\x")?.as_bytes();
-    if digits.len() % 2 != 0 || !digits.iter().all(u8::is_ascii_hexdigit) {
+    let (pairs, rest) = digits.as_chunks();
+    if !rest.is_empty() || !digits.iter().all(u8::is_ascii_hexdigit) {
         return None;
     }
     let digit = |byte: u8| char::from(byte).to_digit(16).unwrap_or_default() as u8;
-    let pairs = digits.chunks_exact(2);
-    Some(
-        pairs
-            .map(|pair| digit(pair[0]) << 4 | digit(pair[1]))
-            .collect(),
-    )
+    let bytes = pairs
+        .iter()
+        .map(|&[high, low]| digit(high) << 4 | digit(low));
+    Some(bytes.collect())
 }
 
 #[cfg(test)]
