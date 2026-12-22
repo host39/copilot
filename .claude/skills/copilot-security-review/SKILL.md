@@ -11,5 +11,5 @@ Use the [DotMCP security review](https://github.com/atb00ker/dotmcp/blob/main/de
 - Keep provider keys and headers in the server's memory only (`apps/api/src/config/providers.rs`), and tool server credentials sealed at rest with `SecretCipher`. Never log them or return them to the web app.
 - Check that MCP tool calls wait for approval as designed, that only an administrator can start a stdio tool server, and that model output never acts as an instruction to the server.
 - Scope every chat, project, schedule and tool server query to the signed-in user, and check a person's access to a model on every use, including the run registry (`apps/api/src/helpers/runs.rs`), the scheduler and the per-user stream limits.
-- Check the capabilities of `apps/deb` and `apps/apk`, the navigation guard in `packages/shell` and the input of `save_file`.
+- Check the capabilities of `apps/dap` and `apps/apk`, the navigation guard in `packages/native` and the input of `save_file`.
 - Keep the API responses' security headers and the Swagger UI's integrity checks in place (`packages/middleware`, `apps/api/src/routes/docs.rs`).

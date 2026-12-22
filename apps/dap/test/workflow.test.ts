@@ -1,4 +1,4 @@
-// The CI workflow that builds both apps (.github/workflows/app.yml): when it runs, the Linux job,
+// The CI workflow that builds both apps (.github/workflows/native.yml): when it runs, the Linux job,
 // and the release. The Android job is tested in apps/apk.
 
 import { existsSync, readFileSync } from "node:fs";
@@ -33,7 +33,7 @@ type Workflow = {
 
 const read = (file: string) => readFileSync(file, "utf8");
 
-const workflow = parse(read("../../.github/workflows/app.yml")) as Workflow;
+const workflow = parse(read("../../.github/workflows/native.yml")) as Workflow;
 const linux = workflow.jobs["app-linux"];
 const android = workflow.jobs["app-android"];
 const release = workflow.jobs.release;
@@ -60,11 +60,11 @@ describe("app workflow triggers", () => {
     for (const paths of [workflow.on.push.paths, workflow.on.pull_request.paths]) {
       expect(paths).toEqual(
         expect.arrayContaining([
-          "apps/deb/**",
+          "apps/dap/**",
           "apps/apk/**",
-          "packages/shell/**",
+          "packages/native/**",
           "apps/web/**",
-          ".github/workflows/app.yml",
+          ".github/workflows/native.yml",
           // The web app bundles the contracts.
           "packages/contracts/**",
           // The Linux job runs the Tauri check script; the lockfile pins the Tauri CLI and its JS
@@ -127,11 +127,11 @@ describe("app-linux", () => {
     expect(commands).toContain("bash scripts/tests/native.sh");
     const native = read("../../scripts/tests/native.sh");
     expect(native).toContain(
-      "CRATES=(packages/shell/Cargo.toml apps/deb/Cargo.toml apps/apk/Cargo.toml)"
+      "CRATES=(packages/native/Cargo.toml apps/dap/Cargo.toml apps/apk/Cargo.toml)"
     );
     expect(native).toContain('cargo clippy --manifest-path "$crate" --all-targets -- -D warnings');
     expect(native).toContain('cargo test --manifest-path "$crate"');
-    expect(commands).toContain("pnpm --filter @copilot/deb tauri build --bundles deb,appimage");
+    expect(commands).toContain("pnpm --filter @copilot/dap tauri build --bundles deb,appimage");
   });
 
   test("checks the .deb's WebKitGTK dependency and the AppImage's type 2 magic", () => {
@@ -152,7 +152,7 @@ describe("app-linux", () => {
     expect(commands).toContain(
       '"$RUNNER_TEMP/squashfs-root/usr/share/applications/Copilot.desktop"'
     );
-    expect(commands).toContain(`grep -qx 'Exec=copilot-deb %u' "$entry"`);
+    expect(commands).toContain(`grep -qx 'Exec=copilot-dap %u' "$entry"`);
     expect(commands).toContain(`grep -qx 'MimeType=x-scheme-handler/copilot;' "$entry"`);
   });
 

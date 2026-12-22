@@ -1,6 +1,6 @@
 //! The microphone for push to talk (`apps/web/src/audio/recorder.ts` calls
 //! `getUserMedia({ audio })`). The web view may use the microphone and nothing else. On Linux the
-//! desktop app also turns on WebKitGTK's media streams (`apps/deb/src/microphone.rs`).
+//! desktop app also turns on WebKitGTK's media streams (`apps/dap/src/microphone.rs`).
 
 use tauri::webview::{PermissionKind, PermissionResponse};
 

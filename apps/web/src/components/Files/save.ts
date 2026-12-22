@@ -1,6 +1,6 @@
 // Saving file bytes the API sent. The browser downloads them through a short-lived `blob:` URL,
 // so no URL ever carries the token. Web views ignore such a download, so the Linux and Android
-// apps hand the bytes to the shell's `save_file` command (`packages/shell/src/files.rs`),
+// apps hand the bytes to the shell's `save_file` command (`packages/native/src/files.rs`),
 // which asks where to save them with the system's save dialog.
 
 import { LocalError } from "@web/api/errors";

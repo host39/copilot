@@ -2,7 +2,7 @@
 #
 # The Copilot image: the `server` and `migrate` binaries plus the web bundle at /app/web, which
 # the server serves (WEB_DIR). Build from the repository root:
-#   docker build -t copilot .
+#   docker build -f apps/api/Dockerfile -t copilot .
 # deploy/compose.yml runs it with Postgres; see docs/SELF-HOSTING.md.
 #
 # Each base image is pinned by digest (the tag says what it is, the digest what is used), so a

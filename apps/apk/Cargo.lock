@@ -571,7 +571,7 @@ dependencies = [
 name = "copilot-apk"
 version = "0.1.0"
 dependencies = [
- "copilot-shell",
+ "copilot-native",
  "serde_json",
  "tauri",
  "tauri-build",
@@ -581,7 +581,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "copilot-shell"
+name = "copilot-native"
 version = "0.1.0"
 dependencies = [
  "percent-encoding",

@@ -4,7 +4,7 @@
 //! owner's session; the app only delivers it.
 //!
 //! A link starts the app with the link as its one argument (the desktop entry's
-//! `Exec=copilot-deb %u`, `linux/copilot.desktop`). While the app runs, the single-instance plugin
+//! `Exec=copilot-dap %u`, `linux/copilot.desktop`). While the app runs, the single-instance plugin
 //! hands that start's arguments to the running app over D-Bus and ends it; the deep-link plugin
 //! then delivers the link, and [`focus`] brings the window forward. An AppImage has no installed
 //! desktop entry, so it registers itself as the scheme's handler at every start ([`register`]).
@@ -29,7 +29,7 @@ pub fn appimage(path: Option<&OsStr>) -> bool {
 }
 
 /// Registers an AppImage as the handler of `copilot://` links: the deep-link plugin writes
-/// `~/.local/share/applications/copilot-deb-handler.desktop` (hidden from menus, `Exec` the
+/// `~/.local/share/applications/copilot-dap-handler.desktop` (hidden from menus, `Exec` the
 /// AppImage's path with `%u`) and makes it the default for `x-scheme-handler/copilot` with
 /// `xdg-mime`. It runs on its own thread, so a slow `xdg-mime` never holds the window back. The
 /// `.deb` installs its own desktop entry and never registers here. A failure (no `xdg-mime`)
