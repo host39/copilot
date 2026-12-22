@@ -342,6 +342,13 @@ impl SignInRepository for MemoryStore {
     async fn remove(&self, id: Uuid) -> DomainResult<bool> {
         Ok(self.tables().sign_in_flows.remove(&id).is_some())
     }
+
+    async fn catch_up(&self) {
+        let mut tables = self.tables();
+        if let Some(server) = tables.arriving.pop_front().flatten() {
+            tables.tool_servers.insert(server.id(), server);
+        }
+    }
 }
 
 impl Tables {

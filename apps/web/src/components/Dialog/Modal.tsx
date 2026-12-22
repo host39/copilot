@@ -339,7 +339,7 @@ export function DialogBody({
 }) {
   return (
     <div
-      className={`min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5 ${className}`}
+      className={`relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5 ${className}`}
     >
       {children}
     </div>

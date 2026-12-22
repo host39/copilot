@@ -5,7 +5,7 @@
 //! Sharing one store lets the fakes follow the database's cross-table rules (cascades, `SET
 //! NULL`, usage counts). Reads are scoped by `UserId` exactly like the SQL repositories.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use bytes::Bytes;
@@ -44,6 +44,8 @@ pub(crate) struct Tables {
     pub(crate) files: BTreeMap<FileId, (StoredFile, Bytes)>,
     pub(crate) tool_servers: BTreeMap<ToolServerId, ToolServer>,
     pub(crate) sign_in_flows: BTreeMap<uuid::Uuid, SignInFlow>,
+    /// What each `catch_up` brings from another copy of the data.
+    pub(crate) arriving: VecDeque<Option<ToolServer>>,
     pub(crate) schedules: BTreeMap<ScheduleId, Schedule>,
     pub(crate) chats: BTreeMap<ChatId, Chat>,
     /// Keyed by `seq`, so iteration is message order.

@@ -14,6 +14,7 @@ mod profile;
 mod remote;
 mod routes;
 mod secrets;
+mod sign_in;
 pub mod store;
 
 use std::path::PathBuf;

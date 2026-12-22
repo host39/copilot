@@ -109,7 +109,10 @@ impl Sync {
     pub async fn run(&self) -> Outcome {
         loop {
             let mut pause = EVERY;
-            let problem = match self.round().await {
+            let waiting = self.store.take_waiting();
+            let result = self.round().await;
+            drop(waiting);
+            let problem = match result {
                 Ok(Outcome::Same) => None,
                 Ok(outcome) => return outcome,
                 Err(error) if error.has_code("ANSWER_RUNNING") => {

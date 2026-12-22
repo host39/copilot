@@ -5,11 +5,11 @@ import type { ModelResponse, ReasoningLevel } from "@copilot/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { keys } from "@web/api/routes/keys";
 import { fetchProviders } from "@web/api/routes/providers";
-import { isAdmin, useUser } from "@web/auth/session";
 import { fitLevel, levelLabel, reasoningLevels } from "@web/components/ModelPicker/models";
 import { TagEditor } from "@web/components/Tags/TagEditor";
 import { type TagMode, tagMode, tagsLine, tagsValue } from "@web/components/Tags/tags";
 import { InfoTooltip } from "@web/components/Tooltip/InfoTooltip";
+import { useManages } from "@web/hooks/useEncryption";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { LuX } from "react-icons/lu";
 
@@ -100,7 +100,7 @@ export default function RequestPanel({
   onClose: () => void;
 }) {
   // Only administrators may see a connection's tags.
-  const admin = isAdmin(useUser());
+  const admin = useManages();
   const providers = useQuery({
     queryKey: keys.providers,
     queryFn: ({ signal }) => fetchProviders(signal),

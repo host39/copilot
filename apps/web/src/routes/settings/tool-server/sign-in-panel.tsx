@@ -1,6 +1,7 @@
 import type { OAuthStartResponse, SignInState } from "@copilot/contracts";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { describeError } from "@web/api/errors";
+import { keys } from "@web/api/routes/keys";
 import type { Confirmed } from "@web/api/routes/sharing";
 import { Badge } from "@web/components/Badge/Badge";
 import Button from "@web/components/Button/Button";
@@ -9,6 +10,7 @@ import { FormNotice } from "@web/components/Form/FormNotice";
 import { TextField } from "@web/components/Form/TextField";
 import { isNative, serverUrl } from "@web/config";
 import { text } from "@web/forms";
+import { useEncrypted } from "@web/hooks/useEncryption";
 import { useSubmit } from "@web/hooks/useSubmit";
 import {
   confirmOnce,
@@ -56,7 +58,7 @@ type SignInPanelProps<S extends Confirmed> = {
  *
  * The code field shows while the app waits for a sign-in it stored (`pendingUntil`, 20 minutes,
  * across an ended app or a page left and opened again), while this page waits for one, and when
- * the URL asks for it (`?code`).
+ * the URL asks for it (`?code`). An encrypted account needs neither link nor code.
  */
 export function SignInPanel<S extends Confirmed>({
   id,
@@ -73,6 +75,9 @@ export function SignInPanel<S extends Confirmed>({
   const [params] = useSearchParams();
   const route = useLocation();
   const navigate = useNavigate();
+  const client = useQueryClient();
+  // The browser comes back to this device itself, so there is no code (`packages/device`).
+  const encrypted = useEncrypted();
   const [notice, setNotice] = useState<string>();
   const [problem, setProblem] = useState<string>();
   // A sign-in this app stored, read again whenever it may have changed.
@@ -94,12 +99,14 @@ export function SignInPanel<S extends Confirmed>({
     // Finished elsewhere (a browser signed in to Copilot sends the code itself).
     if (mark !== wait.mark) {
       setWait(undefined);
+      // The poll reads this server only; the list shows its sign-in too.
+      void client.invalidateQueries({ queryKey: keys.toolServers });
       if (state === "signed_in") setNotice("Signed in.");
       return;
     }
     const timer = window.setTimeout(() => setWait(undefined), wait.until - Date.now());
     return () => window.clearTimeout(timer);
-  }, [wait, mark, state]);
+  }, [wait, mark, state, client]);
   // The stored sign-in ends at its expiry; the field goes with it.
   // biome-ignore lint/correctness/useExhaustiveDependencies: recheck reads the same server
   useEffect(() => {
@@ -128,7 +135,7 @@ export function SignInPanel<S extends Confirmed>({
   const start = useMutation({
     mutationFn: async () => {
       // The app's own value for this sign-in: the browser hands the code back with it.
-      const linkState = isNative() ? newLinkState() : undefined;
+      const linkState = isNative() && !encrypted ? newLinkState() : undefined;
       return { started: await begin(linkState), linkState };
     },
     onMutate: () => {
@@ -144,7 +151,9 @@ export function SignInPanel<S extends Confirmed>({
       if (isNative()) {
         setWait({ until: Date.now() + PENDING_MS, mark });
         setNotice(
-          "Finish signing in in your browser. When you are done there, Copilot opens again and finishes by itself; if it does not, enter the code the browser shows."
+          encrypted
+            ? "Finish signing in in your browser, then come back here. Keep Copilot open meanwhile."
+            : "Finish signing in in your browser. When you are done there, Copilot opens again and finishes by itself; if it does not, enter the code the browser shows."
         );
       }
       openSignIn(started.authorizationUrl);
@@ -192,7 +201,7 @@ export function SignInPanel<S extends Confirmed>({
           {state === "signed_in" ? "Sign In Again" : "Sign In"}
         </Button>
       </div>
-      {waiting || pending !== undefined || params.has("code") ? (
+      {!encrypted && (waiting || pending !== undefined || params.has("code")) ? (
         <form
           noValidate
           className="space-y-4"

@@ -187,6 +187,62 @@ async fn the_later_change_wins_and_a_deletion_always() {
     assert_eq!(everything(&first).await, everything(&second).await);
 }
 
+/// The sign-in of a tool server lasts until `expires_at`.
+async fn sign_in(store: &Store, user: UserId, server: &ToolServer, expires_at: i64) {
+    let sign_in = SignIn {
+        sealed: format!("tokens {expires_at}").into_bytes(),
+        expires_at: Some(at(expires_at)),
+        refreshable: true,
+    };
+    let url = server.url().unwrap();
+    let saved = store.save_sign_in(user, server.id(), url, Some(&sign_in), None);
+    assert!(saved.await.unwrap());
+}
+
+#[tokio::test]
+async fn the_newer_tokens_stay_whichever_change_of_a_tool_server_wins() {
+    for renews_first in [true, false] {
+        let (_folders, first, second, mut server, user) = pair();
+        let docs = super::server(&first, user, "docs").await;
+        let docs = ToolServer::restore(copilot_core::ToolServerParts {
+            auth: AuthMode::OAuth,
+            ..docs.to_parts()
+        });
+        ToolServerRepository::update(&first, &docs).await.unwrap();
+        sign_in(&first, user, &docs, 1).await;
+        sync(&first, &mut server).await;
+        sync(&second, &mut server).await;
+
+        let renamed = ToolServer::restore(copilot_core::ToolServerParts {
+            name: "Papers".to_owned(),
+            ..docs.to_parts()
+        });
+        if renews_first {
+            sign_in(&first, user, &docs, 2).await;
+            later().await;
+        }
+        ToolServerRepository::update(&second, &renamed)
+            .await
+            .unwrap();
+        if !renews_first {
+            later().await;
+            sign_in(&first, user, &docs, 2).await;
+        }
+        for store in [&first, &second, &first, &second] {
+            sync(store, &mut server).await;
+        }
+        for store in [&first, &second] {
+            let stored = ToolServerRepository::get(store, user, docs.id()).await;
+            let stored = stored.unwrap().unwrap();
+            assert_eq!(stored.sign_in().unwrap().sealed, b"tokens 2");
+            assert_eq!(stored.name() == "Papers", renews_first);
+        }
+        let version = server.version;
+        sync(&first, &mut server).await;
+        assert_eq!(server.version, version, "nothing is sent back");
+    }
+}
+
 #[tokio::test]
 async fn a_chat_moved_into_a_deleted_project_goes_and_one_moved_out_stays() {
     let (_folders, first, second, mut server, user) = pair();

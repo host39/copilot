@@ -2,6 +2,7 @@ import type { AppEncryption } from "@copilot/contracts";
 import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchEncryption } from "@web/api/routes/encryption";
 import { keys } from "@web/api/routes/keys";
+import { isAdmin, useUser } from "@web/auth/session";
 import { isNative } from "@web/config";
 import { useCallback } from "react";
 
@@ -30,6 +31,15 @@ export function useEncryption() {
 /** Whether the account is encrypted, and so runs on this device. */
 export function useEncrypted(): boolean {
   return useEncryption().data?.state === "on";
+}
+
+/**
+ * Whether the person administers what answers the app. An encrypted account has only itself on
+ * its device, also an administrator's: nothing to share, and none of the operator's connections.
+ */
+export function useManages(): boolean {
+  const admin = isAdmin(useUser());
+  return !useEncrypted() && admin;
 }
 
 /** Asks how the encryption stands again. */

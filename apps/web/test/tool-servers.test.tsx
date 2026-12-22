@@ -524,7 +524,7 @@ describe("the tool server screens", () => {
     expect(html).toContain("Read-only");
     expect(checked(html, "mode-search", "auto")).toBe(true);
     expect(checked(html, "mode-delete_page", "ask")).toBe(true);
-    expect(html).toContain("docs_&lt;tool&gt;");
+    expect(html).toContain("docs__&lt;tool&gt;");
     expect(html).toContain(">Stored<");
     expect(html).toContain("Replace Credentials");
     expect(html).toContain("Delete Tool Server");

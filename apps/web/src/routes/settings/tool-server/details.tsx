@@ -21,7 +21,6 @@ import {
   testToolServer,
   updateToolServer,
 } from "@web/api/routes/tool-servers";
-import { isAdmin, useUser } from "@web/auth/session";
 import { Badge } from "@web/components/Badge/Badge";
 import Button from "@web/components/Button/Button";
 import { ConfirmDialog } from "@web/components/Dialog/ConfirmDialog";
@@ -40,6 +39,7 @@ import { Section } from "@web/components/Settings/Section";
 import { SettingsPage } from "@web/components/Settings/SettingsPage";
 import { canRunPrograms, removeProgram } from "@web/devices/programs";
 import { text } from "@web/forms";
+import { useManages } from "@web/hooks/useEncryption";
 import { useSubmit } from "@web/hooks/useSubmit";
 import path from "@web/routes/path";
 import { ago } from "@web/routes/settings/format";
@@ -308,7 +308,7 @@ function Settings({ server }: { server: ToolServerResponse }) {
   const enabled = enable.isPending ? (enable.variables ?? server.enabled) : server.enabled;
 
   return (
-    <Section title="Server" description={`Tool names reach the model as ${server.slug}_<tool>.`}>
+    <Section title="Server" description={`Tool names reach the model as ${server.slug}__<tool>.`}>
       <div className="space-y-6">
         <Switch
           label="Use This Server"
@@ -806,7 +806,7 @@ function Remove({ server }: { server: ToolServerResponse }) {
  */
 export function ToolServerDetails({ id }: { id: string }) {
   const state = useLocation().state as AddedState | null;
-  const admin = isAdmin(useUser());
+  const manages = useManages();
   const store = useStore();
   const server = useQuery({
     queryKey: keys.toolServer(id),
@@ -835,7 +835,7 @@ export function ToolServerDetails({ id }: { id: string }) {
             {data.transport === "http" ? (
               <Authentication key={data.authMode} server={data} />
             ) : null}
-            {admin && data.transport !== "device" ? <ToolServerAccess server={data} /> : null}
+            {manages && data.transport !== "device" ? <ToolServerAccess server={data} /> : null}
             <Remove server={data} />
           </>
         ) : null}

@@ -11,6 +11,20 @@ import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { LuPlug, LuPlus, LuTriangleAlert } from "react-icons/lu";
 import { Link } from "react-router-dom";
 
+/** Room the menu keeps to the window's edge. */
+const EDGE_PX = 12;
+
+/** On the side of the button with more room, so that every tool can be reached. */
+function placement(button: HTMLElement): Place {
+  const { top, bottom } = button.getBoundingClientRect();
+  const under = window.innerHeight - bottom;
+  return top >= under
+    ? { side: "bottom-full mb-1", maxHeight: top - EDGE_PX }
+    : { side: "top-full mt-1", maxHeight: under - EDGE_PX };
+}
+
+type Place = { side: string; maxHeight: number };
+
 /** What a chat (or the new chat draft) chooses on top of its project. */
 export type ToolChoice = { toolOverrides: ToolOverride[]; builtinTools: BuiltinTool[] | null };
 
@@ -43,6 +57,7 @@ export function ToolsMenu({
   disabled = false,
 }: ToolsMenuProps) {
   const [open, setOpen] = useState(false);
+  const [place, setPlace] = useState<Place>();
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const id = useId();
@@ -78,7 +93,10 @@ export function ToolsMenu({
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         disabled={disabled}
-        onClick={() => setOpen((value) => !value)}
+        onClick={(event) => {
+          setPlace(placement(event.currentTarget));
+          setOpen((value) => !value);
+        }}
         className="icon-button relative"
       >
         <LuPlug aria-hidden className="size-[1.125rem]" />
@@ -93,7 +111,8 @@ export function ToolsMenu({
         <fieldset
           id={id}
           onKeyDown={keys}
-          className="absolute bottom-full left-0 z-20 mb-1 w-72 max-w-[calc(100vw-2rem)] rounded-md border border-line bg-canvas p-1 shadow-sm"
+          style={{ maxHeight: place?.maxHeight }}
+          className={`absolute left-0 z-20 w-72 overflow-y-auto ${place?.side} max-w-[calc(100vw-2rem)] rounded-md border border-line bg-canvas p-1 shadow-sm`}
         >
           <legend className="sr-only">Tools</legend>
           {rows.length === 0 ? (

@@ -125,7 +125,7 @@ pub use crate::shared::actor::Actor;
 pub use crate::shared::base_url::BaseUrl;
 pub use crate::shared::builtin_tool::BuiltinTool;
 pub use crate::shared::caps::{CapError, cap_events, read_capped};
-pub use crate::shared::constants::DEFAULT_PAGE_SIZE;
+pub use crate::shared::constants::{DEFAULT_PAGE_SIZE, SIGN_IN_FLOW_SECS};
 pub use crate::shared::errors::{BoxError, Context, DomainError, DomainResult};
 pub use crate::shared::ids::{
     CallId, ChatId, FileId, MemoryId, MessageId, ModelId, PluginId, PluginSourceId, ProjectId,
