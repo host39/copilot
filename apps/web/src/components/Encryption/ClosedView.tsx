@@ -76,6 +76,14 @@ const MOVING = {
   },
 } as const;
 
+const ELSEWHERE = {
+  loading: MOVING.loading.text,
+  turning_on:
+    "Another device is doing this. If that device is gone, go on from here. Nothing is lost.",
+  turning_off:
+    "The server says that another device is turning encryption off. Go on from here only if you started that yourself, because the server then gets everything unencrypted. Otherwise stay encrypted.",
+} as const;
+
 function Moving({ encryption }: { encryption: AppEncryption }) {
   const state = encryption.state as keyof typeof MOVING;
   const { title, text } = MOVING[state];
@@ -86,15 +94,7 @@ function Moving({ encryption }: { encryption: AppEncryption }) {
   });
   const { elsewhere, unsent, problem } = encryption;
   return (
-    <AuthCard
-      title={title}
-      server={false}
-      description={
-        elsewhere
-          ? "Another device is doing this. If that device is gone, go on from here. Nothing is lost."
-          : text
-      }
-    >
+    <AuthCard title={title} server={false} description={elsewhere ? ELSEWHERE[state] : text}>
       <div className="flex flex-col gap-2">
         <FormAlert>{change.error ? describeError(change.error).message : problem}</FormAlert>
         {unsent > 0 ? (

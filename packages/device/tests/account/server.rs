@@ -1,10 +1,12 @@
 //! The real server on a throwaway database, which can lose requests, and the app of a person.
 
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
+use axum::Json;
 use axum::body::{Body, Bytes, to_bytes};
 use axum::extract::{Request as Received, State};
 use axum::http::{Method, Request, StatusCode, header};
@@ -54,6 +56,8 @@ struct Losses {
     before: AtomicUsize,
     /// What the server got, as text.
     got: Mutex<String>,
+    /// What it answers instead of the truth, by path.
+    lies: Mutex<HashMap<String, (StatusCode, Value)>>,
 }
 
 pub struct Server {
@@ -71,6 +75,10 @@ async fn lose(State(losses): State<Arc<Losses>>, request: Received, next: Next) 
     losses.got.lock().expect("the lock").push_str(&got);
     let request = Received::from_parts(parts, Body::from(body));
     let path = request.uri().path();
+    let lie = losses.lies.lock().expect("the lock").get(path).cloned();
+    if let Some((status, body)) = lie {
+        return (status, Json(body)).into_response();
+    }
     if !path.starts_with("/api/encryption") && !path.starts_with("/api/auth/vault") {
         return next.run(request).await;
     }
@@ -148,6 +156,16 @@ impl Server {
         let (before, after) = if is_answer { (0, number) } else { (number, 0) };
         self.losses.before.store(before, Ordering::SeqCst);
         self.losses.after.store(after, Ordering::SeqCst);
+    }
+
+    /// Answers requests for `path` with `body` until [`tell_the_truth`](Self::tell_the_truth).
+    pub fn lie(&self, path: &str, status: StatusCode, body: Value) {
+        let mut lies = self.losses.lies.lock().expect("the lock");
+        lies.insert(path.to_owned(), (status, body));
+    }
+
+    pub fn tell_the_truth(&self) {
+        self.losses.lies.lock().expect("the lock").clear();
     }
 
     /// The paths and bodies of all requests until now.

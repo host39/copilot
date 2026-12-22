@@ -1,5 +1,8 @@
 //! The key of an account and the ones it replaced. All cryptography is RSAuth's.
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use copilot_core::{DomainError, DomainResult, RecordKind};
 use rsauth::vault::{Envelope, Keys, OsRandom, RetiredKey, VaultError};
 use serde::Serialize;
@@ -17,6 +20,8 @@ pub struct Ring {
     pub current: Keys,
     /// Until everything is sealed with the current one, the others open the rest.
     old: Vec<Keys>,
+    /// The others open nothing any more.
+    retired: Arc<AtomicBool>,
 }
 
 impl Ring {
@@ -33,7 +38,17 @@ impl Ring {
             };
             old.push(keys);
         }
-        Self { current, old }
+        Self {
+            current,
+            old,
+            retired: Arc::default(),
+        }
+    }
+
+    /// Everything is sealed with the current key. Whoever has a replaced one, such as the finder of
+    /// a lost device, cannot make records that this device believes.
+    pub fn retire(&self) {
+        self.retired.store(true, Ordering::Relaxed);
     }
 
     pub fn kid(&self) -> String {
@@ -41,7 +56,9 @@ impl Ring {
     }
 
     fn keys(&self, kid: &str) -> DomainResult<&Keys> {
-        let mut all = std::iter::once(&self.current).chain(&self.old);
+        let is_retired = self.retired.load(Ordering::Relaxed);
+        let old = self.old.iter().filter(|_| !is_retired);
+        let mut all = std::iter::once(&self.current).chain(old);
         all.find(|keys| keys.kid().to_string() == kid)
             .ok_or_else(|| damaged(&VaultError::OtherKey))
     }
@@ -101,4 +118,31 @@ impl Ring {
 
 fn damaged(error: &VaultError) -> DomainError {
     DomainError::business_rule(error.to_string(), "ENCRYPTION_DAMAGED")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A lost device still has the replaced key.
+    #[test]
+    fn a_retired_key_opens_nothing() {
+        let id = Uuid::now_v7();
+        let lost = Ring::new(Keys::generate(&mut OsRandom), &[]);
+        let record = lost.seal(RecordKind::Memory, id, &"forged").unwrap();
+        let file = lost.seal_file(id, b"forged").unwrap();
+        let ring = Ring {
+            old: vec![lost.current.clone()],
+            ..Ring::new(Keys::generate(&mut OsRandom), &[])
+        };
+        let open = |ring: &Ring| ring.open::<String>(RecordKind::Memory, id, &record);
+        assert_eq!(open(&ring).unwrap(), "forged");
+        let copy = ring.clone();
+        ring.retire();
+        assert_eq!(open(&copy).unwrap_err().code(), "ENCRYPTION_DAMAGED");
+        assert!(copy.open_file(&lost.kid(), id, &file).is_err());
+        let mine = ring.seal(RecordKind::Memory, id, &"mine").unwrap();
+        let mine: String = ring.open(RecordKind::Memory, id, &mine).unwrap();
+        assert_eq!(mine, "mine");
+    }
 }

@@ -10,6 +10,7 @@ use copilot_contracts::{
 use copilot_core::{DomainError, DomainResult, ModelRule, NetworkScope, NewProvider, Provider};
 use copilot_routes::wire::convert::ToCore;
 use serde::{Deserialize, Serialize};
+use url::Url;
 use uuid::Uuid;
 
 /// Sealed like every record, so the key is in it as it is.
@@ -40,10 +41,25 @@ struct SearchModel {
 
 impl Definition {
     /// What the person entered, with the secrets of `before` where they left them.
+    ///
+    /// They stay only for the address they were entered for.
     pub fn new(input: ConnectionRequest, before: Option<&Self>) -> DomainResult<Self> {
+        let target = |preset, address: Option<&String>| {
+            let address = address.and_then(|address| Url::parse(address.trim()).ok());
+            (preset, address.map(|address| address.origin()))
+        };
+        let new_target = target(input.preset, input.base_url.as_ref());
+        let is_same =
+            |before: &&Self| target(before.preset, before.base_url.as_ref()) == new_target;
+        let kept = before.filter(is_same);
+        let has_key = before.is_some_and(|before| before.api_key.is_some());
+        if kept.is_none() && has_key && input.api_key.is_none() {
+            let error = "Enter the API key again, because the address is another one.";
+            return Err(DomainError::validation(error).with_field("apiKey"));
+        }
         let mut headers = BTreeMap::new();
         for (name, value) in input.headers {
-            let known = || before.and_then(|before| before.headers.get(&name).cloned());
+            let known = || kept.and_then(|before| before.headers.get(&name).cloned());
             let value = value.or_else(known).ok_or_else(|| {
                 DomainError::validation(format!("Enter a value for the header {name}."))
                     .with_field("headers")
@@ -58,7 +74,7 @@ impl Definition {
             base_url: input.base_url,
             api_key: input
                 .api_key
-                .unwrap_or_else(|| before.and_then(|before| before.api_key.clone())),
+                .unwrap_or_else(|| kept.and_then(|before| before.api_key.clone())),
             headers,
             models: input.models,
             search: before.and_then(|before| before.search.clone()),
@@ -130,5 +146,46 @@ impl std::fmt::Debug for Definition {
             .field("name", &self.name)
             .field("preset", &self.preset)
             .finish_non_exhaustive()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+
+    use super::*;
+
+    fn saved(change: &Value, before: Option<&Definition>) -> DomainResult<Definition> {
+        let mut request = json!({
+            "name": "Mine", "preset": "custom", "baseUrl": "https://ai.example/v1",
+            "headers": { "X-Team": null },
+        });
+        for (name, value) in change.as_object().unwrap() {
+            request[name] = value.clone();
+        }
+        Definition::new(serde_json::from_value(request).unwrap(), before)
+    }
+
+    /// Whoever talks a person into another address must not get the key of the first one.
+    #[test]
+    fn secrets_stay_with_the_address_they_were_entered_for() {
+        let first = json!({ "apiKey": "key-1", "headers": { "X-Team": "team-1" } });
+        let first = saved(&first, None).unwrap_or_else(|error| panic!("{error}"));
+
+        let path = json!({ "baseUrl": "https://ai.example/v2" });
+        let same = saved(&path, Some(&first)).unwrap_or_else(|error| panic!("{error}"));
+        assert_eq!(same.api_key.as_deref(), Some("key-1"));
+        assert_eq!(same.headers["X-Team"], "team-1");
+
+        for address in ["https://other.example/v1", "https://ai.example:8443/v1"] {
+            let moved = json!({ "baseUrl": address });
+            assert!(saved(&moved, Some(&first)).is_err(), "{address}");
+            let with_key = json!({ "baseUrl": address, "apiKey": "key-2" });
+            assert!(saved(&with_key, Some(&first)).is_err(), "the header");
+            let whole = json!({
+                "baseUrl": address, "apiKey": "key-2", "headers": { "X-Team": "team-2" },
+            });
+            assert!(saved(&whole, Some(&first)).is_ok());
+        }
     }
 }

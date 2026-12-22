@@ -172,17 +172,27 @@ impl Sync {
             return Ok(Some(Outcome::KeyChanged));
         }
         let task = self.store.task().await?;
+        let is_denied = matches!(status.phase, None | Some(EncryptionPhase::Sealing));
+        if is_denied && self.store.is_settled().await? {
+            // Going along would delete everything here and take what the server gives instead.
+            return Err(DomainError::business_rule(
+                "The server says that this account is not encrypted, which is wrong. Nothing was sent or changed.",
+                "ENCRYPTION_DENIED",
+            )
+            .into());
+        }
         self.set_view(|view| {
             view.phase = status.phase;
             view.elsewhere = false;
         });
         match (status.phase, task) {
             // The key is there, and nothing was sealed with it.
-            (None, Some(Task::TurnOff)) | (Some(EncryptionPhase::Opened), _) => {
+            (None | Some(EncryptionPhase::Opened), Some(Task::TurnOff)) => {
                 self.disable().await?;
                 return Ok(Some(Outcome::Off));
             }
-            (None, _) | (Some(EncryptionPhase::Sealing), Some(Task::Start)) => {
+            (None, Some(Task::Start | Task::TurnOn))
+            | (Some(EncryptionPhase::Sealing), Some(Task::Start)) => {
                 self.start().await?;
             }
             (Some(EncryptionPhase::Sealing), Some(Task::TurnOn)) => {
@@ -201,7 +211,13 @@ impl Sync {
                 self.pull(status.version).await?;
                 self.open().await?;
             }
-            (Some(EncryptionPhase::Sealing | EncryptionPhase::Opening), _) => {
+            // Only the person decides that this device goes on with it, since the server alone says
+            // that another one began.
+            (
+                None
+                | Some(EncryptionPhase::Sealing | EncryptionPhase::Opening | EncryptionPhase::Opened),
+                _,
+            ) => {
                 self.set_view(|view| view.elsewhere = true);
                 return Ok(Some(Outcome::Same));
             }
@@ -211,6 +227,9 @@ impl Sync {
                 }
                 self.pull(status.version).await?;
                 if self.push(false).await? == 0 {
+                    if self.store.note_resealed(&self.ring.kid()).await? {
+                        self.ring.retire();
+                    }
                     return Ok(Some(Outcome::Same));
                 }
             }
@@ -294,7 +313,12 @@ impl Sync {
 
     /// Loads what the server has up to `version` or later.
     async fn pull(&self, version: i64) -> Answer<()> {
-        let standing = self.store.standing(&self.ring.kid()).await?;
+        let mut standing = self.store.standing(&self.ring.kid()).await?;
+        if version < standing.version {
+            tracing::warn!(version, seen = standing.version, "device.sync.server.older");
+            self.store.start_over().await?;
+            standing = self.store.standing(&self.ring.kid()).await?;
+        }
         let (mut after, mut chats) = (standing.version, BTreeSet::new());
         while after < version {
             let records = self.client.records(after).await?;

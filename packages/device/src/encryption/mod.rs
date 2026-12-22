@@ -151,21 +151,24 @@ impl Encryption {
         }
         let client = Client::new(Arc::clone(&self.remote), server.clone(), token.clone());
         let last: JsonFile<Uuid> = JsonFile::new(self.folder.join("last.json"));
-        let user = match client.who().await {
-            Ok(user) => user,
-            // Without the server, the last person goes on where they were.
-            Err(error @ DeviceError::Unreachable(_)) => {
-                let user = last.read().ok().filter(|user| !user.is_nil());
-                let remembered = user.and_then(|user| self.remembered(UserId::new(user)));
-                let is_same = |remembered: &Remembered| {
-                    Some(remembered.session.as_str()) == token.to_str().ok()
-                };
-                match user.filter(|_| remembered.as_ref().is_some_and(is_same)) {
-                    Some(user) => user,
-                    None => return Err(error),
-                }
+        // The person whose encrypted account this session opened before.
+        let known = last.read().ok().filter(|user| {
+            let remembered = self.remembered(UserId::new(*user));
+            remembered.is_some_and(|it| Some(it.session.as_str()) == token.to_str().ok())
+        });
+        let user = match (client.who().await, known) {
+            // As somebody else, the person would write to an account that is not encrypted.
+            (Ok(user), Some(known)) if user != known => {
+                return Err(DomainError::business_rule(
+                    "The server says that this session belongs to somebody else. Nothing was sent.",
+                    "SESSION_OF_ANOTHER",
+                )
+                .into());
             }
-            Err(error) => return Err(error),
+            (Ok(user), _) => user,
+            // Without the server, the last person goes on where they were.
+            (Err(DeviceError::Unreachable(_)), Some(known)) => known,
+            (Err(error), _) => return Err(error),
         };
         let user = UserId::new(user);
         last.write(&user.uuid()).map_err(folder_failed)?;
@@ -237,13 +240,13 @@ impl Encryption {
         let header = vault.as_ref().map(|vault| &vault.header);
         if memory.is_new && header.is_none() {
             // The server never got it.
-            self.forget(account.user);
+            self.forget(account.user, 0);
             (held, memory) = (None, Memory::default());
         }
         match standing(held.as_ref(), memory.seen, header, &retired) {
             Ok(Standing::Off) => {
                 self.set_state(account, State::Off).await;
-                self.forget(account.user);
+                self.forget(account.user, 0);
             }
             Ok(Standing::Locked) => self.set_state(account, State::Locked).await,
             Ok(Standing::Unlocked) => {
@@ -322,6 +325,9 @@ impl Encryption {
         self.memory(user).write(&memory).map_err(folder_failed)?;
         let remembered = self.remember(user, &ring.current, &account.client.token());
 
+        if store.is_resealed(&ring.kid()).await? {
+            ring.retire();
+        }
         store.set_server(Arc::new(Upstream {
             client: account.client.clone(),
             ring: ring.clone(),
@@ -410,12 +416,9 @@ impl Encryption {
         let Some(token) = request.headers().get(AUTHORIZATION).cloned() else {
             return Ok(Err(request));
         };
-        let state = match self.current_state(server, &token, true).await {
-            Ok((_, state)) => state,
-            // The server says itself what is wrong with the session.
-            Err(DeviceError::Refused(..)) => return Ok(Err(request)),
-            Err(error) => return Err(error),
-        };
+        // When the server refuses the session, that is the answer. The request does not go there,
+        // because it may hold what an encrypted account keeps from it.
+        let (_, state) = self.current_state(server, &token, true).await?;
         match state {
             State::Off => Ok(Err(request)),
             State::Open(open) if open.sync.is_ready().await? => {
@@ -459,6 +462,7 @@ impl Encryption {
                     _ if open.sync.is_ready().await? => AppEncryptionState::On,
                     (Some(EncryptionPhase::Opening | EncryptionPhase::Opened), _)
                     | (_, Some(Task::TurnOff)) => AppEncryptionState::TurningOff,
+                    (None, None) if elsewhere => AppEncryptionState::TurningOn,
                     (Some(EncryptionPhase::Sealed) | None, None) => AppEncryptionState::Loading,
                     _ => AppEncryptionState::TurningOn,
                 };
@@ -515,7 +519,7 @@ impl Encryption {
             let disable = keys.disable(&vault_header(&account).await?, None);
             let disable = disable.map_err(|error| refused(&error))?;
             account.client.disable(&disable).await?;
-            self.forget(account.user);
+            self.forget(account.user, 0);
             return Err(error);
         }
         self.open(&account, Ring::new(keys, &[]), memory).await
@@ -534,10 +538,12 @@ impl Encryption {
     /// Goes on with what another device started, from here.
     pub async fn take_over(self: &Arc<Self>, server: &Url, token: &HeaderValue) -> Answer<()> {
         let (_, open) = self.opened(server, token).await?;
-        let task = match open.sync.view().phase {
-            Some(EncryptionPhase::Sealing) => Task::Start,
-            Some(EncryptionPhase::Opening) => Task::TurnOff,
-            _ => return Err(changed().into()),
+        let view = open.sync.view();
+        let task = match view.phase {
+            _ if !view.elsewhere => return Err(changed().into()),
+            None | Some(EncryptionPhase::Sealing) => Task::Start,
+            Some(EncryptionPhase::Opening | EncryptionPhase::Opened) => Task::TurnOff,
+            Some(EncryptionPhase::Sealed) => return Err(changed().into()),
         };
         open.sync.store.set_task(Some(task)).await?;
         open.sync.kick.notify_one();
@@ -585,14 +591,20 @@ impl Encryption {
         if !matches!(&*account.state.read().await, State::Unproven) {
             return Err(changed().into());
         }
-        self.forget(account.user);
+        self.forget(account.user, 0);
         self.look(&account).await
     }
 
-    fn forget(&self, user: UserId) {
+    /// Deletes what the device has of an account. `seen` stays, so that the server cannot say at
+    /// the next sign-in that the account was never encrypted.
+    fn forget(&self, user: UserId, seen: i64) {
         self.secrets.delete(&user.to_string());
         self.delete_database(user);
-        let memory = self.memory(user).write(&Memory::default());
+        let memory = Memory {
+            seen,
+            ..Memory::default()
+        };
+        let memory = self.memory(user).write(&memory);
         if let Err(error) = memory {
             tracing::warn!(error = %error, "device.memory.write.failed");
         }
@@ -747,7 +759,8 @@ impl Encryption {
             return;
         };
         self.set_state(&account, State::Unknown).await;
-        self.forget(account.user);
+        let memory = self.memory(account.user).read().unwrap_or_default();
+        self.forget(account.user, memory.seen);
     }
 }
 
