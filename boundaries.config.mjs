@@ -31,6 +31,7 @@ const PRODUCT = [
   "copilot-contracts",
   "copilot-core",
   "copilot-database",
+  "copilot-device",
   "copilot-logger",
   "copilot-middleware",
   "copilot-records",
@@ -135,6 +136,14 @@ export default {
         "axum",
         "utoipa",
       ],
+    },
+    {
+      name: "device-no-server",
+      severity: "error",
+      comment:
+        "packages/device runs an encrypted account on its own device: no apps, Postgres, or accounts of the server",
+      from: "copilot-device",
+      to: ["copilot-api", "copilot-database", ...RSAUTH, "sqlx"],
     },
     {
       name: "middleware-no-database",

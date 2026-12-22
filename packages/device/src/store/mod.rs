@@ -1,0 +1,221 @@
+//! The data of an encrypted account on this device: the core's repositories over SQLCipher.
+//!
+//! The tables have the names and columns of the server's Postgres, without the owner, because a
+//! database belongs to one account. Rows are moved as JSON (`db`), so the row types and the
+//! records are the ones the server uses. `records` has a row for each thing that is synchronized
+//! and knows what the server does not have yet; triggers keep it.
+
+mod chats;
+mod db;
+mod error;
+mod files;
+mod memories;
+mod messages;
+mod plugins;
+mod projects;
+mod providers;
+mod records;
+mod retrieval;
+mod schedules;
+mod settings;
+mod specialists;
+#[cfg(test)]
+mod tests;
+mod tools;
+
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, OnceLock};
+use std::time::Duration;
+
+use copilot_core::{ChatRepositories, Clock, DomainError, DomainResult, UserId};
+use rusqlite::{Connection, OpenFlags, TransactionBehavior};
+use tokio::sync::{Mutex, Notify, Semaphore};
+
+use crate::store::db::Db;
+pub use crate::store::error::{StoreError, StoreResult};
+pub use crate::store::files::FileSource;
+
+const SCHEMA: &str = include_str!("schema.sql");
+/// Goes up with every change of the schema. A database of another version is made again from the
+/// server's records.
+const VERSION: i64 = 1;
+/// Requests that read at once.
+const READERS: usize = 3;
+/// What each connection keeps decrypted in memory, in KiB.
+const CACHE: i64 = if cfg!(target_os = "android") {
+    16_000
+} else {
+    64_000
+};
+/// The journal goes back to this size after a large write.
+const JOURNAL: i64 = 64 * 1024 * 1024;
+
+/// The key of the database file.
+pub type StoreKey = [u8; 32];
+
+#[derive(Clone)]
+pub struct Store {
+    /// The owner of everything in it.
+    user: UserId,
+    clock: Arc<dyn Clock>,
+    writer: Arc<Mutex<Connection>>,
+    readers: Arc<Readers>,
+    changed: Arc<Notify>,
+    /// Where the content of files comes from that is not here yet.
+    source: Arc<OnceLock<Arc<dyn FileSource>>>,
+}
+
+struct Readers {
+    idle: std::sync::Mutex<Vec<Connection>>,
+    free: Semaphore,
+}
+
+impl Store {
+    /// Opens the database or makes a new one.
+    pub fn open(
+        path: &Path,
+        key: &StoreKey,
+        user: UserId,
+        clock: Arc<dyn Clock>,
+    ) -> StoreResult<Self> {
+        let mut writer = connect(path, key, OpenFlags::default())?;
+        writer.pragma_update(None, "journal_mode", "wal")?;
+        // A crash of the app loses nothing. After a power cut the last changes may be gone.
+        writer.pragma_update(None, "synchronous", "normal")?;
+        writer.pragma_update(None, "journal_size_limit", JOURNAL)?;
+        // What a first load wrote may still be beside the database, where reading it is slow.
+        writer.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))?;
+        let version: i64 = writer.pragma_query_value(None, "user_version", |row| row.get(0))?;
+        if version == 0 {
+            let transaction = writer.transaction()?;
+            transaction.execute_batch(SCHEMA)?;
+            transaction.execute_batch(&records::triggers())?;
+            transaction.pragma_update(None, "user_version", VERSION)?;
+            transaction.commit()?;
+        } else if version != VERSION {
+            return Err(StoreError::Value("user_version".to_owned()));
+        }
+        let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+        let idle = (0..READERS)
+            .map(|_| connect(path, key, flags))
+            .collect::<Result<_, _>>()?;
+        Ok(Self {
+            user,
+            clock,
+            writer: Arc::new(Mutex::new(writer)),
+            readers: Arc::new(Readers {
+                idle: std::sync::Mutex::new(idle),
+                free: Semaphore::new(READERS),
+            }),
+            changed: Arc::default(),
+            source: Arc::default(),
+        })
+    }
+
+    /// The files that a database at `path` consists of.
+    pub fn files(path: &Path) -> [PathBuf; 3] {
+        ["", "-wal", "-shm"].map(|suffix| {
+            let mut name = path.as_os_str().to_owned();
+            name.push(suffix);
+            PathBuf::from(name)
+        })
+    }
+
+    /// Only the first source counts.
+    pub fn set_source(&self, source: Arc<dyn FileSource>) {
+        let _ = self.source.set(source);
+    }
+
+    pub fn chat_repositories(&self) -> ChatRepositories {
+        ChatRepositories::shared(Arc::new(self.clone()))
+    }
+
+    /// Waits until something changes here that the server has to know.
+    pub async fn changed(&self) {
+        self.changed.notified().await;
+    }
+
+    /// Runs `work` on one state of the database.
+    async fn read<T: Send + 'static>(
+        &self,
+        key: &'static str,
+        work: impl FnOnce(&Db<'_>) -> StoreResult<T> + Send + 'static,
+    ) -> DomainResult<T> {
+        let failed = |error| DomainError::internal(key, error);
+        let readers = Arc::clone(&self.readers);
+        let _free = readers
+            .free
+            .acquire()
+            .await
+            .map_err(|error| DomainError::internal(key, error))?;
+        let (pool, user) = (Arc::clone(&self.readers), self.user);
+        let task = move || {
+            let connection = pool.take().ok_or(rusqlite::Error::InvalidQuery)?;
+            let result = connection
+                .unchecked_transaction()
+                .map_err(StoreError::from)
+                .and_then(|transaction| work(&Db::new(&transaction, user)));
+            pool.put(connection);
+            result
+        };
+        let result = tokio::task::spawn_blocking(task).await;
+        result.map_err(failed)?.map_err(|error| error.domain(key))
+    }
+
+    /// Runs `work`, all of it or, after an error, nothing. Wakes the sync.
+    async fn write<T: Send + 'static>(
+        &self,
+        key: &'static str,
+        work: impl FnOnce(&Db<'_>) -> StoreResult<T> + Send + 'static,
+    ) -> DomainResult<T> {
+        let result = self.write_quietly(key, work).await?;
+        self.changed.notify_one();
+        Ok(result)
+    }
+
+    /// Like [`write`](Self::write), for what the server knows already or never needs.
+    async fn write_quietly<T: Send + 'static>(
+        &self,
+        key: &'static str,
+        work: impl FnOnce(&Db<'_>) -> StoreResult<T> + Send + 'static,
+    ) -> DomainResult<T> {
+        let mut writer = Arc::clone(&self.writer).lock_owned().await;
+        let user = self.user;
+        let task = move || {
+            let transaction = writer.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            let result = work(&Db::new(&transaction, user))?;
+            transaction.commit()?;
+            Ok::<_, StoreError>(result)
+        };
+        let result = tokio::task::spawn_blocking(task).await;
+        result
+            .map_err(|error| DomainError::internal(key, error))?
+            .map_err(|error| error.domain(key))
+    }
+}
+
+impl Readers {
+    fn take(&self) -> Option<Connection> {
+        let mut idle = self.idle.lock().ok()?;
+        idle.pop()
+    }
+
+    fn put(&self, connection: Connection) {
+        if let Ok(mut idle) = self.idle.lock() {
+            idle.push(connection);
+        }
+    }
+}
+
+fn connect(path: &Path, key: &StoreKey, flags: OpenFlags) -> StoreResult<Connection> {
+    let connection = Connection::open_with_flags(path, flags)?;
+    // The key itself and not a password, so there is nothing to derive.
+    let hex: String = key.iter().map(|byte| format!("{byte:02x}")).collect();
+    connection.pragma_update(None, "key", format!("x'{hex}'"))?;
+    connection.pragma_update(None, "cache_size", -CACHE)?;
+    connection.pragma_update(None, "temp_store", "memory")?;
+    connection.pragma_update(None, "foreign_keys", true)?;
+    connection.busy_timeout(Duration::from_secs(10))?;
+    connection.set_prepared_statement_cache_capacity(128);
+    Ok(connection)
+}
