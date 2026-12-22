@@ -16,11 +16,12 @@ set -euo pipefail
 # P6.1, so its budget stays), and the image 19,028,360 as `docker image inspect` reports it on
 # the runner, where it equals the compressed layers (other Docker setups report other numbers
 # for the same image). The server budget rose to 26 MiB with sharing (issue #12): the server
-# measured 25,205,504 bytes, 39 KB over the old 24 MiB.
+# measured 25,205,504 bytes, 39 KB over the old 24 MiB. The image budget rose to 23 MB with
+# memories, search, specialists, and plugins: together about 1 MB of code, 22,206,636 bytes.
 SERVER_MAX=$((26 * 1024 * 1024))
 MIGRATE_MAX=$((6 * 1024 * 1024))
 WEB_FIRST_LOAD_MAX=$((170 * 1000))
-IMAGE_MAX=$((22 * 1000 * 1000))
+IMAGE_MAX=$((23 * 1000 * 1000))
 
 rows=()
 failed=0
