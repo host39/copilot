@@ -81,7 +81,7 @@ function InTheApps() {
       description="Only your own devices can read it, so it does not open on the web. Use Copilot for Linux or Android, connect it to this server, and sign in there."
     >
       <div className="flex flex-col gap-2">
-        <a href={RELEASES} target="_blank" rel="noreferrer" className="button-link">
+        <a href={RELEASES} target="_blank" rel="noreferrer" className="button-link min-h-9">
           Get the Apps
         </a>
         <SignOutButton />

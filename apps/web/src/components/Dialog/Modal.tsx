@@ -238,11 +238,12 @@ export function Modal({
       }}
       onPointerDown={backdrop.onPointerDown}
       onClick={backdrop.onClick}
-      className={`border-line bg-canvas p-0 text-fg shadow-xl ${PLACEMENT_CLASS_MAP[placement]}`}
+      className={`flex-col border-line bg-canvas p-0 text-fg shadow-xl open:flex ${PLACEMENT_CLASS_MAP[placement]}`}
     >
       {open ? (
         <ModalContext.Provider value={state}>
-          <div className="flex h-full max-h-[inherit] min-h-0 flex-col">
+          {/* Not `h-full`: WebKitGTK takes it as zero in a dialog as tall as its content. */}
+          <div className="flex min-h-0 flex-auto flex-col">
             {bare ? (
               <>
                 {ask}
