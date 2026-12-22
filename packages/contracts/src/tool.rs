@@ -142,6 +142,18 @@ pub struct CapabilitiesResponse {
     /// The caller may add and run stdio tool servers: `MCP_STDIO_ENABLED` is on and the caller
     /// is an administrator.
     pub stdio_servers: bool,
+    pub features: Features,
+}
+
+/// The optional features this server has on. A client hides the screens of the others.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "camelCase")]
+pub struct Features {
+    /// `/memories` and `/chats/{id}/memories`.
+    pub memory: bool,
+    /// Search over files and chats for models, and `/chats/{id}/access`.
+    pub retrieval: bool,
 }
 
 /// How a server's requests authenticate.

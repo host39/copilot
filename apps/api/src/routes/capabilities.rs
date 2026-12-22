@@ -1,9 +1,11 @@
 //! `/api/capabilities`: what this Copilot server lets the caller do, so clients show only the
-//! forms that work. `ai` is true when the providers file has a connection. `stdioServers` is true when `MCP_STDIO_ENABLED` is on and the caller is an
-//! administrator (`ToolService::stdio_available`).
+//! forms that work. `ai` is true when the providers file has a connection. `stdioServers`
+//! is true when `MCP_STDIO_ENABLED` is on and the caller is an administrator
+//! (`ToolService::stdio_available`). `features` are the optional ones this build has and
+//! `FEATURE_*` left on.
 
 use axum::extract::State;
-use copilot_contracts::{CapabilitiesResponse, DetailsResponse};
+use copilot_contracts::{CapabilitiesResponse, DetailsResponse, Features};
 use copilot_middleware::HttpError;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
@@ -29,10 +31,15 @@ pub async fn get(
     State(state): State<AppState>,
     Caller(caller): Caller,
 ) -> Result<axum::Json<DetailsResponse<CapabilitiesResponse>>, HttpError> {
+    let features = state.config.features;
     Ok(axum::Json(DetailsResponse {
         data: CapabilitiesResponse {
             ai: state.providers.configured(),
             stdio_servers: state.tools.stdio_available(&caller),
+            features: Features {
+                memory: features.memory,
+                retrieval: features.retrieval,
+            },
         },
     }))
 }

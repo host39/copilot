@@ -2,6 +2,10 @@
   {
     "data": {
       "ai": true,
+      "features": {
+        "memory": true,
+        "retrieval": true
+      },
       "stdioServers": true
     }
   }

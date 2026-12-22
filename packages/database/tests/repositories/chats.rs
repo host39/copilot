@@ -4,10 +4,10 @@ use copilot_core::{
     AnswerDetails, Approval, ApprovedTool, BuiltinTool, CallDecision, CallId, Chat, ChatCursor,
     ChatFork, ChatId, ChatQuery, ChatRepository, ContextHash, Decision, DecisionScope, FileCopy,
     FileId, FileOwner, FileRepository, FinishReason, HistorySummary, HistorySummaryRepository,
-    Measured, MediaType, Message, MessageId, MessageParts, MessageRepository, MessageStatus, Part,
-    Project, ProjectRepository, ReasoningLevel, Rendering, ResultContent, Routing, ScheduleId,
-    ServerOverride, SnapshotFile, SnapshotTool, StoredFile, Tags, ToolAlias, ToolCallPart,
-    ToolResultPart, ToolStatus, TurnContext, TurnContextRepository, Usage, UserId,
+    Measured, MediaType, MemoryId, Message, MessageId, MessageParts, MessageRepository,
+    MessageStatus, Part, Project, ProjectRepository, ReasoningLevel, Rendering, ResultContent,
+    Routing, ScheduleId, ServerOverride, SnapshotFile, SnapshotTool, StoredFile, Tags, ToolAlias,
+    ToolCallPart, ToolResultPart, ToolStatus, TurnContext, TurnContextRepository, Usage, UserId,
 };
 use copilot_database::{DbPool, PgStore};
 use serde_json::json;
@@ -509,6 +509,7 @@ async fn messages_keep_every_part_and_move_the_chat(pool: DbPool) {
             served_model: Some("gpt-5-2026-08".to_owned()),
             api_base: Some("https://litellm.example.com".to_owned()),
             tags: vec!["restricted".to_owned()],
+            memories: vec![MemoryId::generate()],
             first_token_ms: Some(240),
             total_ms: Some(1_830),
             cost: Some(0.000_42),
@@ -648,6 +649,7 @@ async fn snapshots_are_saved_once_per_hash(pool: DbPool) {
     let context = TurnContext {
         hash: ContextHash::new([5; 32]),
         system: "Be brief.".to_owned(),
+        memories: vec![MemoryId::generate()],
         tools: vec![SnapshotTool {
             alias: ToolAlias::restore("docs__search".to_owned()),
             server_id: Some(docs.id()),
@@ -1199,6 +1201,7 @@ async fn a_fork_copies_messages_and_files_within_the_quota(pool: DbPool) {
         context: Some(TurnContext {
             hash: ContextHash::new([3; 32]),
             system: "Be brief.".to_owned(),
+            memories: vec![MemoryId::generate()],
             tools: Vec::new(),
             files: Vec::new(),
             summary: Some("Earlier, they said hi.".to_owned()),

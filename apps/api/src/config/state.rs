@@ -1,5 +1,9 @@
 use std::sync::Arc;
 
+#[cfg(feature = "memory")]
+use copilot_core::MemoryService;
+#[cfg(feature = "retrieval")]
+use copilot_core::RetrievalService;
 use copilot_core::{
     AccessService, ChatEngine, ChatService, FileService, ModelService, ProjectService,
     ProviderService, ScheduleService, SettingsService, ToolService,
@@ -33,6 +37,12 @@ pub struct AppState {
     pub schedules: Arc<ScheduleService>,
     /// Sharing and grants (administrators).
     pub access: Arc<AccessService>,
+    /// `None` while `FEATURE_MEMORY` is off.
+    #[cfg(feature = "memory")]
+    pub memories: Option<Arc<MemoryService>>,
+    /// `None` while `FEATURE_RETRIEVAL` is off.
+    #[cfg(feature = "retrieval")]
+    pub retrieval: Option<Arc<RetrievalService>>,
     /// Runs turns: the model, tool calls, and approvals.
     pub engine: Arc<ChatEngine>,
     /// The chats that are answering now: one run per chat, a few per user.

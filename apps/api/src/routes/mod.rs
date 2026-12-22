@@ -7,11 +7,15 @@
 
 pub mod access;
 pub mod capabilities;
+#[cfg(feature = "retrieval")]
+pub mod chat_access;
 pub mod chats;
 pub mod docs;
 pub mod events;
 pub mod files;
 pub mod health;
+#[cfg(feature = "memory")]
+pub mod memories;
 pub mod models;
 pub mod oauth;
 pub mod path;
@@ -25,6 +29,10 @@ pub mod sse;
 pub mod tool_servers;
 pub mod web;
 
+#[cfg(any(feature = "memory", feature = "retrieval"))]
+use copilot_core::DomainError;
+#[cfg(any(feature = "memory", feature = "retrieval"))]
+use copilot_middleware::HttpError;
 use utoipa::OpenApi;
 use utoipa_axum::router::OpenApiRouter;
 
@@ -43,7 +51,7 @@ pub fn router(identity: &Identity) -> OpenApiRouter<AppState> {
 
 /// Copilot's own `/api` routes, one module per route family. Every one needs a signed-in caller.
 pub fn api() -> OpenApiRouter<AppState> {
-    OpenApiRouter::new()
+    let api = OpenApiRouter::new()
         .merge(settings::router())
         .merge(capabilities::router())
         .merge(providers::router())
@@ -56,7 +64,21 @@ pub fn api() -> OpenApiRouter<AppState> {
         .merge(shared::router())
         .merge(access::router())
         .merge(schedules::router())
-        .merge(events::router())
+        .merge(events::router());
+    #[cfg(feature = "memory")]
+    let api = api.merge(memories::router());
+    #[cfg(feature = "retrieval")]
+    let api = api.merge(chat_access::router());
+    api
+}
+
+/// The answer of a route whose feature this server has turned off.
+#[cfg(any(feature = "memory", feature = "retrieval"))]
+fn feature_off(name: &str) -> HttpError {
+    HttpError::Domain(DomainError::business_rule(
+        format!("{name} is not enabled on this server."),
+        "FEATURE_OFF",
+    ))
 }
 
 #[cfg(test)]
@@ -80,7 +102,7 @@ mod tests {
             if !path.starts_with("/api/") || rsauth || public(path) {
                 continue;
             }
-            let uri = path.replace("{id}", ID).replace("{messageId}", ID);
+            let uri = filled(path);
             for method in item.as_object().expect("path item").keys() {
                 let method = method.to_uppercase().parse().expect("an HTTP method");
                 operations.push((method, uri.clone()));
@@ -88,6 +110,13 @@ mod tests {
         }
         assert!(operations.len() > 50, "the document lists the routes");
         operations
+    }
+
+    /// A documented path with every id filled in.
+    fn filled(path: &str) -> String {
+        ["{id}", "{messageId}", "{memoryId}"]
+            .iter()
+            .fold(path.to_owned(), |path, id| path.replace(id, ID))
     }
 
     /// The public sign-in routes, outside the guard.
@@ -206,13 +235,30 @@ mod tests {
         ("POST", "/api/schedules/{id}/run"),
         ("POST", "/api/schedules/preview"),
         ("GET", "/api/events"),
+        #[cfg(feature = "memory")]
+        ("GET", "/api/memories"),
+        #[cfg(feature = "memory")]
+        ("POST", "/api/memories"),
+        #[cfg(feature = "memory")]
+        ("PATCH", "/api/memories/{id}"),
+        #[cfg(feature = "memory")]
+        ("DELETE", "/api/memories/{id}"),
+        #[cfg(feature = "memory")]
+        ("GET", "/api/chats/{id}/memories"),
+        #[cfg(feature = "memory")]
+        ("PUT", "/api/chats/{id}/memories/{memoryId}"),
+        #[cfg(feature = "retrieval")]
+        ("GET", "/api/chats/{id}/access"),
+        #[cfg(feature = "retrieval")]
+        ("PUT", "/api/chats/{id}/access"),
+        #[cfg(feature = "retrieval")]
+        ("DELETE", "/api/chats/{id}/access"),
     ];
 
     fn written(method: &Method, uri: &str) -> bool {
-        let path = uri.replacen(ID, "{id}", 1).replacen(ID, "{messageId}", 1);
         WRITTEN
             .iter()
-            .any(|(written, template)| method.as_str() == *written && path == *template)
+            .any(|(written, path)| method.as_str() == *written && uri == filled(path))
     }
 
     #[tokio::test]

@@ -108,6 +108,8 @@ pub struct AnswerDetails {
     pub api_base: Option<String>,
     /// The LiteLLM tags the request sent (`x-litellm-tags`); `null` when it sent none.
     pub tags: Option<Vec<String>>,
+    /// The ids of the memories the request carried; some may be deleted by now.
+    pub memories: Vec<Uuid>,
     /// Milliseconds from sending the request to the first streamed text, reasoning, audio, or
     /// tool call, measured by Copilot.
     pub first_token_ms: Option<u32>,
@@ -354,6 +356,7 @@ mod tests {
                 "servedModel": "gpt-5-2026",
                 "apiBase": null,
                 "tags": ["restricted"],
+                "memories": [],
                 "firstTokenMs": 120,
                 "totalMs": null,
                 "cost": 0.5,

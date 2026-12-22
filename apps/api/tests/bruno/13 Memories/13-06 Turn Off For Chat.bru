@@ -1,0 +1,33 @@
+meta {
+  name: 13-06 Turn Off For Chat
+  type: http
+  seq: 7
+}
+
+put {
+  url: {{baseUrl}}/api/chats/{{memoryChatId}}/memories/{{memoryId}}
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "enabled": false
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.items[0].enabled: eq false
+  res.body.items[0].memory.enabled: eq true
+}
+
+docs {
+  **Endpoint:** `PUT /api/chats/{id}/memories/{memoryId}`
+
+  **This test verifies:** the memory is off for this chat and stays on elsewhere.
+}

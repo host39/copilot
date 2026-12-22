@@ -21,24 +21,26 @@ use chrono::{DateTime, Utc};
 use copilot_contracts::{
     Access, AnswerDetails, Approval, ApprovalMode, ApprovedTool, Audience, AuthMode, BuiltinTool,
     CallDecision, Capabilities, CapabilitiesResponse, Capability, Capacity, CapacityLevel,
-    ChatListQuery, ChatResponse, ChatStreamEvent, ChatSummaryResponse, CreateChatRequest,
+    ChatAccess, ChatAccessMode, ChatListQuery, ChatMemoryRequest, ChatMemoryResponse, ChatResponse,
+    ChatStreamEvent, ChatSummaryResponse, CreateChatRequest, CreateMemoryRequest,
     CreateProjectRequest, CreateScheduleRequest, CreateToolServerRequest, CreatedBy,
     CredentialMode, Credentials, Decision, DecisionScope, DecisionsRequest, DetailsResponse,
-    ErrorResponse, FileResponse, FinishReason, ForkChatRequest, HealthResponse,
-    HistorySummaryResponse, KeyState, ListResponse, LitellmRouting, MessagePartDto,
-    MessageResponse, MessageStatus, ModelGrant, ModelResponse, MoveFileRequest, OAuthClientInput,
-    OAuthConfirmRequest, OAuthStartRequest, OAuthStartResponse, OAuthStatus, OnAsk, PageResponse,
-    PartKind, Preset, ProjectDetailsResponse, ProjectListQuery, ProjectResponse,
-    ProviderAccessRequest, ProviderAccessResponse, ProviderApi, ProviderKind, ProviderModel,
-    ProviderResponse, ProviderStatus, ReadyResponse, ReasoningLevel, Refusal, ResultContent, Role,
-    RunStatus, ScheduleListQuery, SchedulePreviewRequest, SchedulePreviewResponse,
-    ScheduleResponse, ScheduleRunResponse, SearchHitResponse, SearchQuery, SendMessageRequest,
-    ServerTool, SettingsResponse, SharedTool, SharedToolServerResponse, SignInState, StdioInput,
-    StdioPatch, StdioProgram, StreamQuery, ToolChanges, ToolMode, ToolOverride,
-    ToolServerAccessRequest, ToolServerAccessResponse, ToolServerResponse, ToolServerSharing,
-    ToolStatus, ToolTestResponse, Transport, UpdateChatRequest, UpdateFileRequest,
-    UpdateProjectRequest, UpdateScheduleRequest, UpdateSettingsRequest, UpdateToolServerRequest,
-    Usage, UserAccessRequest, UserAccessResponse, UserEvent,
+    ErrorResponse, Features, FileResponse, FinishReason, ForkChatRequest, HealthResponse,
+    HistorySummaryResponse, KeyState, ListResponse, LitellmRouting, MemoryLevel, MemoryListQuery,
+    MemoryResponse, MemorySource, MessagePartDto, MessageResponse, MessageStatus, ModelGrant,
+    ModelResponse, MoveFileRequest, OAuthClientInput, OAuthConfirmRequest, OAuthStartRequest,
+    OAuthStartResponse, OAuthStatus, OnAsk, PageResponse, PartKind, Preset, ProjectDetailsResponse,
+    ProjectListQuery, ProjectResponse, ProviderAccessRequest, ProviderAccessResponse, ProviderApi,
+    ProviderKind, ProviderModel, ProviderResponse, ProviderStatus, ReadyResponse, ReasoningLevel,
+    Refusal, ResultContent, Role, RunStatus, ScheduleListQuery, SchedulePreviewRequest,
+    SchedulePreviewResponse, ScheduleResponse, ScheduleRunResponse, SearchHitResponse, SearchQuery,
+    SendMessageRequest, ServerTool, SettingsResponse, SharedTool, SharedToolServerResponse,
+    SignInState, StdioInput, StdioPatch, StdioProgram, StreamQuery, ToolChanges, ToolMode,
+    ToolOverride, ToolServerAccessRequest, ToolServerAccessResponse, ToolServerResponse,
+    ToolServerSharing, ToolStatus, ToolTestResponse, Transport, UpdateChatRequest,
+    UpdateFileRequest, UpdateMemoryRequest, UpdateProjectRequest, UpdateScheduleRequest,
+    UpdateSettingsRequest, UpdateToolServerRequest, Usage, UserAccessRequest, UserAccessResponse,
+    UserEvent,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -138,6 +140,8 @@ fn at(minute: u32) -> DateTime<Utc> {
 fn export_fixtures() {
     let mut fixtures = Fixtures::new();
     shared(&mut fixtures);
+    memories(&mut fixtures);
+    chat_access(&mut fixtures);
     providers(&mut fixtures);
     models(&mut fixtures);
     files(&mut fixtures);
@@ -196,6 +200,9 @@ fn shared(fixtures: &mut Fixtures) {
     let settings = SettingsResponse {
         instructions: "Answer in English.".to_owned(),
         summarize_chats: true,
+        memories: true,
+        propose_memories: false,
+        search: false,
     };
     fixtures.types("SettingsResponse", std::slice::from_ref(&settings));
     fixtures.types(
@@ -204,11 +211,136 @@ fn shared(fixtures: &mut Fixtures) {
             UpdateSettingsRequest {
                 instructions: Some("Be brief.".to_owned()),
                 summarize_chats: Some(false),
+                memories: Some(true),
+                propose_memories: Some(true),
+                search: Some(true),
             },
             UpdateSettingsRequest::default(),
         ],
     );
     fixtures.bodies("settings", &[DetailsResponse { data: settings }]);
+}
+
+fn memory() -> MemoryResponse {
+    MemoryResponse {
+        id: id(31),
+        project_id: Some(id(8)),
+        chat_id: Some(id(20)),
+        content: "Vegetarian.".to_owned(),
+        source: MemorySource::Model,
+        accepted: false,
+        enabled: true,
+        created_at: at(1),
+        updated_at: at(2),
+    }
+}
+
+fn memories(fixtures: &mut Fixtures) {
+    let written = MemoryResponse {
+        project_id: None,
+        chat_id: None,
+        source: MemorySource::User,
+        accepted: true,
+        enabled: false,
+        ..memory()
+    };
+    fixtures.types("MemorySource", &[MemorySource::User, MemorySource::Model]);
+    fixtures.types("MemoryLevel", &[MemoryLevel::User]);
+    fixtures.types("MemoryResponse", &[memory(), written.clone()]);
+    fixtures.types(
+        "MemoryListQuery",
+        &[
+            MemoryListQuery {
+                level: Some(MemoryLevel::User),
+                accepted: Some(false),
+                q: Some("vegetarian".to_owned()),
+                project_id: None,
+            },
+            MemoryListQuery {
+                project_id: Some(id(8)),
+                ..MemoryListQuery::default()
+            },
+        ],
+    );
+    fixtures.types(
+        "CreateMemoryRequest",
+        &[
+            CreateMemoryRequest {
+                content: "Vegetarian.".to_owned(),
+                project_id: Some(id(8)),
+            },
+            CreateMemoryRequest {
+                content: "Vegetarian.".to_owned(),
+                project_id: None,
+            },
+        ],
+    );
+    fixtures.types(
+        "UpdateMemoryRequest",
+        &[
+            UpdateMemoryRequest {
+                content: Some("Vegan.".to_owned()),
+                enabled: Some(false),
+                accept: Some(true),
+            },
+            UpdateMemoryRequest::default(),
+        ],
+    );
+    let applied = [
+        ChatMemoryResponse {
+            memory: MemoryResponse {
+                accepted: true,
+                ..memory()
+            },
+            enabled: false,
+        },
+        ChatMemoryResponse {
+            memory: written.clone(),
+            enabled: true,
+        },
+    ];
+    fixtures.types("ChatMemoryResponse", &applied);
+    fixtures.types(
+        "ChatMemoryRequest",
+        &[
+            ChatMemoryRequest { enabled: true },
+            ChatMemoryRequest { enabled: false },
+        ],
+    );
+    fixtures.bodies(
+        "memoryList",
+        &[ListResponse {
+            total: 2,
+            items: vec![memory(), written],
+        }],
+    );
+    fixtures.bodies("memory", &[DetailsResponse { data: memory() }]);
+    fixtures.bodies(
+        "chatMemoryList",
+        &[ListResponse {
+            total: 2,
+            items: applied.to_vec(),
+        }],
+    );
+}
+
+fn chat_access(fixtures: &mut Fixtures) {
+    let modes = [
+        ChatAccessMode::None,
+        ChatAccessMode::Selected,
+        ChatAccessMode::Project,
+        ChatAccessMode::Account,
+    ];
+    fixtures.types("ChatAccessMode", &modes);
+    let samples = modes.map(|mode| ChatAccess {
+        mode,
+        chat_ids: match mode {
+            ChatAccessMode::Selected => vec![id(20), id(21)],
+            _ => Vec::new(),
+        },
+    });
+    fixtures.types("ChatAccess", &samples);
+    fixtures.bodies("chatAccess", &samples.map(|data| DetailsResponse { data }));
 }
 
 fn provider() -> ProviderResponse {
@@ -708,7 +840,16 @@ fn tool_servers(fixtures: &mut Fixtures) {
     let capabilities = CapabilitiesResponse {
         ai: true,
         stdio_servers: true,
+        features: Features {
+            memory: true,
+            retrieval: true,
+        },
     };
+    let off = Features {
+        memory: false,
+        retrieval: false,
+    };
+    fixtures.types("Features", &[capabilities.features, off]);
     fixtures.types(
         "CapabilitiesResponse",
         &[
@@ -716,6 +857,7 @@ fn tool_servers(fixtures: &mut Fixtures) {
             CapabilitiesResponse {
                 ai: false,
                 stdio_servers: false,
+                features: off,
             },
         ],
     );
@@ -1035,6 +1177,7 @@ fn details() -> AnswerDetails {
         served_model: Some("gpt-5-2026-08-07".to_owned()),
         api_base: Some("https://llm.example.com".to_owned()),
         tags: Some(vec!["team:core".to_owned(), "restricted".to_owned()]),
+        memories: vec![id(31)],
         first_token_ms: Some(420),
         total_ms: Some(2_310),
         cost: Some(0.004_15),

@@ -1,7 +1,7 @@
 //! `UsageRecord` (`messages.usage`), `DetailsRecord` (`messages.details`), and the
 //! `provider_state` record (`messages.provider_state`).
 
-use copilot_core::{AnswerDetails, ModelId, ProviderId, Routing, Usage};
+use copilot_core::{AnswerDetails, MemoryId, ModelId, ProviderId, Routing, Usage};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
@@ -19,7 +19,8 @@ pub struct UsageRecord {
     pub cache_write_tokens: Option<u32>,
 }
 
-/// How an answer was served (`AnswerDetails`); every value may be missing, and `tags` is empty
+/// How an answer was served (`AnswerDetails`); every value may be missing, and `tags` and
+/// `memories` are empty
 /// when none were sent. Missing fields read as missing, so later fields can be added to version 1.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
 pub struct DetailsRecord {
@@ -33,6 +34,8 @@ pub struct DetailsRecord {
     pub api_base: Option<String>,
     #[serde(default)]
     pub tags: Vec<String>,
+    #[serde(default)]
+    pub memories: Vec<Uuid>,
     #[serde(default)]
     pub first_token_ms: Option<u32>,
     #[serde(default)]
@@ -119,6 +122,7 @@ impl From<&AnswerDetails> for DetailsRecord {
             served_model: details.served_model.clone(),
             api_base: details.api_base.clone(),
             tags: details.tags.clone(),
+            memories: details.memories.iter().map(|id| id.uuid()).collect(),
             first_token_ms: details.first_token_ms,
             total_ms: details.total_ms,
             cost: details.cost,
@@ -150,6 +154,7 @@ impl TryFrom<DetailsRecord> for AnswerDetails {
             served_model: record.served_model,
             api_base: record.api_base,
             tags: record.tags,
+            memories: record.memories.into_iter().map(MemoryId::new).collect(),
             first_token_ms: record.first_token_ms,
             total_ms: record.total_ms,
             cost: record.cost,
@@ -224,6 +229,7 @@ mod tests {
             served_model: Some("gpt-5-2026".to_owned()),
             api_base: Some("https://litellm.example.com".to_owned()),
             tags: vec!["restricted".to_owned()],
+            memories: vec![MemoryId::generate()],
             first_token_ms: Some(120),
             total_ms: Some(900),
             cost: Some(0.0042),

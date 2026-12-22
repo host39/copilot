@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use crate::domains::settings::entities::UserSettings;
+use crate::domains::settings::entities::{Switches, UserSettings};
 use crate::domains::settings::ports::SettingsRepository;
 use crate::ports::clock::Clock;
 use crate::shared::actor::Actor;
@@ -13,6 +13,9 @@ use crate::shared::errors::DomainResult;
 pub struct SettingsUpdate {
     pub instructions: Option<String>,
     pub summarize_chats: Option<bool>,
+    pub memories: Option<bool>,
+    pub propose_memories: Option<bool>,
+    pub search: Option<bool>,
 }
 
 /// The caller's personal settings. Account, session, and user administration operations are
@@ -49,9 +52,16 @@ impl SettingsService {
         if let Some(instructions) = &changes.instructions {
             settings = settings.with_instructions(instructions, now);
         }
-        if let Some(on) = changes.summarize_chats {
-            settings = settings.with_summarize_chats(on, now);
-        }
+        let saved = settings.switches();
+        settings = settings.with_switches(
+            Switches {
+                summarize_chats: changes.summarize_chats.unwrap_or(saved.summarize_chats),
+                memories: changes.memories.unwrap_or(saved.memories),
+                propose_memories: changes.propose_memories.unwrap_or(saved.propose_memories),
+                search: changes.search.unwrap_or(saved.search),
+            },
+            now,
+        );
         self.settings.save(&settings).await?;
         Ok(settings)
     }
@@ -103,7 +113,7 @@ mod tests {
             .update(&caller, SettingsUpdate::default())
             .await
             .unwrap();
-        assert!(empty.summarize_chats(), "on until turned off");
+        assert!(empty.switches().summarize_chats, "on until turned off");
         assert!(
             SettingsRepository::get(store.as_ref(), caller.user_id)
                 .await
@@ -121,7 +131,7 @@ mod tests {
         };
         let saved = service.update(&caller, off).await.unwrap();
         assert_eq!(saved.instructions(), "Be brief.");
-        assert!(!saved.summarize_chats());
+        assert!(!saved.switches().summarize_chats);
     }
 
     #[tokio::test]

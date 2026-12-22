@@ -6,6 +6,7 @@ use crate::domains::chat::context::TurnContext;
 use crate::domains::chat::entities::Chat;
 use crate::domains::chat::message::{CallDecision, Message};
 use crate::domains::chat::summary::HistorySummary;
+use crate::domains::conversation::Offer;
 use crate::domains::file::StoredFile;
 use crate::domains::project::Project;
 use crate::domains::provider::{Capabilities, Model, Provider};
@@ -76,6 +77,8 @@ pub struct PreparedTurn {
     /// The server tools this turn listed, with the servers that could not be listed (the UI
     /// names them). Empty for a decision, which keeps its snapshot's tools.
     pub tools: EffectiveTools,
+    /// What the optional features add to a new snapshot. Empty for a decision.
+    pub offer: Offer,
     /// The current settings of the servers the snapshot offers tools from, for the approval
     /// policy and the tool session.
     pub servers: Vec<ToolServer>,

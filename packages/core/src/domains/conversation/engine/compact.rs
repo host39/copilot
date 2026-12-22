@@ -114,7 +114,7 @@ impl ChatEngine {
         let starts = turn
             .last_message()
             .is_some_and(|last| last.role() == Role::User);
-        if !starts || !turn.settings.summarize_chats() {
+        if !starts || !turn.settings.switches().summarize_chats {
             return Ok(());
         }
         let planned = inputs(turn, &turn.references, &turn.history);

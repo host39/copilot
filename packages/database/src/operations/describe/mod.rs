@@ -3,7 +3,8 @@
 //! `migrate` revokes `SELECT` on every table, then grants it back only for tables listed here, and
 //! never on rsauth's `auth` schema. A table that is not listed stays unreadable, so register
 //! a new table here only when nothing in it is private. `tool_server_credentials` (every
-//! user's own sealed tool server credentials) is never registered.
+//! user's own sealed tool server credentials), `memories`, and `file_chunks` (user content) are
+//! never registered.
 
 /// A column the readonly role must not read, with the reason (for example a secret or token).
 #[derive(Clone, Copy, Debug)]

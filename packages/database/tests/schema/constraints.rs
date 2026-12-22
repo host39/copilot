@@ -10,6 +10,7 @@ use crate::fixtures::{self, CHECK_VIOLATION, FOREIGN_KEY_VIOLATION, Graph, TABLE
 /// may name another user's shared item, so they reference their user directly.
 const OWNERS: &[&str] = &[
     "chats",
+    "memories",
     "model_grants",
     "oauth_flows",
     "projects",
@@ -101,7 +102,7 @@ async fn references_keep_rows_with_their_owner(pool: DbPool) {
                 owners.push(key.table.as_str());
             }
             "files" => {
-                assert_eq!(key.table, "file_contents", "{key:?}");
+                assert!(UNOWNED.contains(&key.table.as_str()), "{key:?}");
                 assert_eq!(key.action, "c", "{key:?}");
             }
             "models" | "providers" => {
@@ -214,6 +215,22 @@ async fn rows_cannot_reference_another_users_rows(pool: DbPool) {
         format!(
             "UPDATE chat_summaries SET through_message_id = '{}' WHERE chat_id = '{}'",
             a.reply, b.chat
+        ),
+        format!(
+            "UPDATE memories SET project_id = '{}' WHERE id = '{}'",
+            a.project, b.memory
+        ),
+        format!(
+            "UPDATE memories SET chat_id = '{}' WHERE id = '{}'",
+            a.chat, b.memory
+        ),
+        format!(
+            "UPDATE chat_memories_off SET memory_id = '{}' WHERE chat_id = '{}'",
+            a.memory, b.chat
+        ),
+        format!(
+            "UPDATE chat_access_chats SET readable_id = '{}' WHERE chat_id = '{}'",
+            a.standalone, b.chat
         ),
         format!(
             "UPDATE files SET project_id = '{}' WHERE id = '{}'",

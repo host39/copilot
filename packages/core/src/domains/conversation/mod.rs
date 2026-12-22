@@ -9,6 +9,7 @@ pub mod context;
 mod draft;
 mod engine;
 mod events;
+mod extension;
 mod hash;
 mod lowering;
 mod replay;
@@ -21,3 +22,4 @@ pub use crate::domains::conversation::context::{
 pub use crate::domains::conversation::draft::Draft;
 pub use crate::domains::conversation::engine::{ChatEngine, TurnOutcome};
 pub use crate::domains::conversation::events::TurnEvent;
+pub use crate::domains::conversation::extension::{Extension, ExtensionTurn, Extensions, Offer};

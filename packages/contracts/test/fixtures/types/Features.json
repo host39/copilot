@@ -1,0 +1,10 @@
+[
+  {
+    "memory": true,
+    "retrieval": true
+  },
+  {
+    "memory": false,
+    "retrieval": false
+  }
+]

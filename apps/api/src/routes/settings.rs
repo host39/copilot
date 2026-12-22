@@ -16,10 +16,14 @@ pub fn router() -> OpenApiRouter<AppState> {
 }
 
 fn response(settings: &UserSettings) -> DetailsResponse<SettingsResponse> {
+    let switches = settings.switches();
     DetailsResponse {
         data: SettingsResponse {
             instructions: settings.instructions().to_owned(),
-            summarize_chats: settings.summarize_chats(),
+            summarize_chats: switches.summarize_chats,
+            memories: switches.memories,
+            propose_memories: switches.propose_memories,
+            search: switches.search,
         },
     }
 }
@@ -62,6 +66,9 @@ pub async fn update(
     let changes = SettingsUpdate {
         instructions: body.instructions,
         summarize_chats: body.summarize_chats,
+        memories: body.memories,
+        propose_memories: body.propose_memories,
+        search: body.search,
     };
     let settings = state.settings.update(&caller, changes).await?;
     Ok(axum::Json(response(&settings)))
@@ -90,7 +97,13 @@ mod tests {
         assert_eq!(empty.status, StatusCode::OK);
         assert_eq!(
             empty.body["data"],
-            json!({ "instructions": "", "summarizeChats": true })
+            json!({
+                "instructions": "",
+                "summarizeChats": true,
+                "memories": true,
+                "proposeMemories": false,
+                "search": false,
+            })
         );
 
         let saved = send(
@@ -99,7 +112,13 @@ mod tests {
                 Method::PATCH,
                 "/api/settings",
                 Some(&alice),
-                Some(json!({ "instructions": "  Answer in French.  ", "summarizeChats": false })),
+                Some(json!({
+                    "instructions": "  Answer in French.  ",
+                    "summarizeChats": false,
+                    "memories": false,
+                    "proposeMemories": true,
+                    "search": true,
+                })),
             ),
         )
         .await;
@@ -130,7 +149,13 @@ mod tests {
         .await;
         assert_eq!(
             read.body["data"],
-            json!({ "instructions": "Answer in French.", "summarizeChats": false })
+            json!({
+                "instructions": "Answer in French.",
+                "summarizeChats": false,
+                "memories": false,
+                "proposeMemories": true,
+                "search": true,
+            })
         );
 
         let other = send(

@@ -15,8 +15,8 @@ license = "PolyForm-Noncommercial-1.0.0"
 [workspace.dependencies]
 # Internal crates
 copilot-contracts = { path = "packages/contracts" }
-copilot-core = { path = "packages/core" }
-copilot-database = { path = "packages/database" }
+copilot-core = { path = "packages/core", default-features = false }
+copilot-database = { path = "packages/database", default-features = false }
 copilot-logger = { path = "packages/logger" }
 copilot-mcp = { path = "packages/mcp" }
 copilot-middleware = { path = "packages/middleware" }

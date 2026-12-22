@@ -14,6 +14,13 @@ pub struct SettingsResponse {
     /// Whether earlier messages that no longer fit a model's context window are summarized for
     /// it. Off, they are left out. On until the first change.
     pub summarize_chats: bool,
+    /// Whether chats use the user's memories. On until the first change.
+    pub memories: bool,
+    /// Whether models may propose memories, which wait for the user. Off until the first change.
+    pub propose_memories: bool,
+    /// Whether models may search the chat's files and the chats it may read. Off until the
+    /// first change.
+    pub search: bool,
 }
 
 /// `PATCH /settings`: only the given fields change.
@@ -26,6 +33,12 @@ pub struct UpdateSettingsRequest {
     pub instructions: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub summarize_chats: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memories: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub propose_memories: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub search: Option<bool>,
 }
 
 #[cfg(test)]

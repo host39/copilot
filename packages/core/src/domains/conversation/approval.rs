@@ -44,7 +44,7 @@ pub struct Policy<'a> {
 ///
 /// 1. An alias not in the snapshot fails ("Unknown tool.").
 /// 2. Arguments that are not a JSON object fail ("Arguments were not valid JSON.").
-/// 3. `schedule_prompt` and `cancel_schedule` ask; `list_schedules` runs.
+/// 3. `schedule_prompt` and `cancel_schedule` ask; every other built-in tool runs.
 /// 4. A server that was turned off or removed fails.
 /// 5. A server whose tool list changed and was not reviewed asks.
 /// 6. The tool's mode, else the server's: `auto` runs; `off` (set during the turn) is denied.
@@ -62,8 +62,8 @@ pub fn decide(call: &ToolCallPart, policy: &Policy<'_>) -> Verdict {
     match tool.server_id {
         None => match ScheduleTool::find(&tool.name) {
             Some(builtin) if builtin.always_asks() => {}
-            Some(_) => return Verdict::Run,
-            None => return Verdict::Fail(UNKNOWN_TOOL.to_owned()),
+            // The rest never ask, the optional features' tools included (`Extension`).
+            _ => return Verdict::Run,
         },
         Some(id) => {
             let Some(server) = policy
@@ -171,6 +171,7 @@ mod tests {
             system: String::new(),
             tools,
             files: Vec::new(),
+            memories: Vec::new(),
             summary: None,
             window_start_id: None,
             reasoning: None,

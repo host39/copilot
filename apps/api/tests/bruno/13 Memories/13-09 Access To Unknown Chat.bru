@@ -1,0 +1,33 @@
+meta {
+  name: 13-09 Access To Unknown Chat
+  type: http
+  seq: 10
+}
+
+put {
+  url: {{baseUrl}}/api/chats/{{memoryChatId}}/access
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "mode": "selected",
+    "chatIds": ["0196f6a4-7c1e-7d2a-9b3c-4d5e6f708192"]
+  }
+}
+
+assert {
+  res.status: eq 404
+  res.body.code: eq ENTITY_NOT_FOUND
+}
+
+docs {
+  **Endpoint:** `PUT /api/chats/{id}/access`
+
+  **This test verifies:** a picked chat must be the caller's.
+}

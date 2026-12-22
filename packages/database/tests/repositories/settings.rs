@@ -1,4 +1,4 @@
-use copilot_core::{SettingsRepository, UserSettings};
+use copilot_core::{SettingsRepository, Switches, UserSettings};
 use copilot_database::DbPool;
 
 use crate::{at, store, user};
@@ -19,13 +19,19 @@ async fn settings_are_upserted_per_user(pool: DbPool) {
     store.save(&settings).await.unwrap();
     assert_eq!(store.get(owner).await.unwrap(), Some(settings.clone()));
 
+    let switches = Switches {
+        summarize_chats: false,
+        memories: false,
+        propose_memories: true,
+        search: true,
+    };
     let changed = settings
         .with_instructions("Answer in French.", at(2))
-        .with_summarize_chats(false, at(2));
+        .with_switches(switches, at(2));
     store.save(&changed).await.unwrap();
     let stored = store.get(owner).await.unwrap().unwrap();
     assert_eq!(stored.instructions(), "Answer in French.");
-    assert!(!stored.summarize_chats());
+    assert_eq!(stored.switches(), switches);
     assert_eq!(stored.created_at(), at(0), "the first save keeps its time");
     assert_eq!(stored.updated_at(), at(2));
     assert_eq!(

@@ -8,6 +8,10 @@ publish.workspace = true
 license.workspace = true
 
 [features]
+default = ["memory", "retrieval"]
+# Optional features of the product (docs/ENV.md, Features).
+memory = []
+retrieval = []
 # In-memory fakes of every port (`copilot_core::testing`). Enable it only under
 # `[dev-dependencies]` of other crates.
 testing = []

@@ -16,6 +16,7 @@ use crate::domains::chat::{
 };
 use crate::domains::conversation::compaction::CompactionTrigger;
 use crate::domains::conversation::draft::{Draft, DraftMessage, FileRef, text_tokens};
+use crate::domains::conversation::extension::Offer;
 use crate::domains::conversation::hash::{HashInput, hash};
 use crate::domains::conversation::lowering::{Plan, file_ref, lower, readable, summary_block};
 use crate::domains::conversation::replay::ReplayContext;
@@ -65,6 +66,8 @@ pub struct ContextInputs<'a> {
     pub project_files: &'a [StoredFile],
     /// The server tools of a new snapshot.
     pub tools: &'a EffectiveTools,
+    /// What the optional features add to a new snapshot.
+    pub offer: &'a Offer,
     /// Metadata of every file the history and the snapshot name; a missing id was deleted.
     pub files: &'a HashMap<FileId, StoredFile>,
     /// The chat's messages, ordered.
@@ -104,7 +107,9 @@ fn summarized<'a>(inputs: &ContextInputs<'a>) -> Option<(&'a HistorySummary, usi
 fn snapshot(inputs: &ContextInputs<'_>) -> DomainResult<TurnContext> {
     let tools = snapshot_tools(inputs);
     let sends_tools = !tools.is_empty();
-    let schedules = tools.iter().any(|tool| tool.server_id.is_none());
+    let schedules = tools
+        .iter()
+        .any(|tool| tool.server_id.is_none() && ScheduleTool::find(&tool.name).is_some());
     let system = system(inputs, schedules);
     let reasoning = reasoning(
         inputs,
@@ -151,6 +156,7 @@ fn snapshot(inputs: &ContextInputs<'_>) -> DomainResult<TurnContext> {
         system,
         tools,
         files,
+        memories: inputs.offer.memories.clone(),
         summary: summary.map(str::to_owned),
         window_start_id,
         reasoning,
@@ -259,32 +265,32 @@ pub fn output_limit(model: &Model, capabilities: &Capabilities) -> u32 {
 }
 
 /// The system text: personal instructions, project instructions, the chat's (or a standalone
-/// schedule's) instructions, the schedule tools note when they are offered, and the data note,
-/// joined by blank lines.
+/// schedule's) instructions, the notes of the optional features, the schedule tools note when
+/// they are offered, and the data note, joined by blank lines.
 fn system(inputs: &ContextInputs<'_>, schedules: bool) -> String {
     let own = match inputs.schedule {
         Some(schedule) if schedule.project_id().is_none() => schedule.instructions(),
         _ => inputs.chat.instructions(),
     };
-    [
+    let own = [
         inputs.settings.instructions(),
         inputs
             .project
             .map(Project::instructions)
             .unwrap_or_default(),
         own,
-        if schedules { SCHEDULE_NOTE } else { "" },
-        DATA_NOTE,
-    ]
-    .into_iter()
-    .map(str::trim)
-    .filter(|text| !text.is_empty())
-    .collect::<Vec<_>>()
-    .join("\n\n")
+    ];
+    own.into_iter()
+        .chain(inputs.offer.notes.iter().map(String::as_str))
+        .chain([if schedules { SCHEDULE_NOTE } else { "" }, DATA_NOTE])
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n\n")
 }
 
-/// The tools of a new snapshot, sorted by alias: the server tools, plus the built-in schedule
-/// tools when the chat turned them on and the run is interactive. None without tool use.
+/// The tools of a new snapshot, sorted by alias: the server tools, the optional features' tools,
+/// and the built-in schedule tools when the chat turned them on and the run is interactive. None without tool use.
 fn snapshot_tools(inputs: &ContextInputs<'_>) -> Vec<SnapshotTool> {
     if !inputs.capabilities.tools {
         return Vec::new();
@@ -307,19 +313,25 @@ fn snapshot_tools(inputs: &ContextInputs<'_>) -> Vec<SnapshotTool> {
             .effective_builtin_tools(inputs.project)
             .contains(&BuiltinTool::Schedules);
     if schedules {
-        tools.extend(ScheduleTool::ALL.into_iter().map(|tool| {
-            let spec = tool.spec();
-            SnapshotTool {
-                alias: spec.alias,
-                server_id: None,
-                name: tool.name().to_owned(),
-                description: spec.description,
-                input_schema: spec.input_schema,
-            }
-        }));
+        tools.extend(
+            ScheduleTool::ALL
+                .into_iter()
+                .map(|tool| builtin(&tool.spec())),
+        );
     }
+    tools.extend(inputs.offer.tools.iter().map(builtin));
     tools.sort_by(|left, right| left.alias.cmp(&right.alias));
     tools
+}
+
+fn builtin(spec: &ToolSpec) -> SnapshotTool {
+    SnapshotTool {
+        alias: spec.alias.clone(),
+        server_id: None,
+        name: spec.alias.as_str().to_owned(),
+        description: spec.description.clone(),
+        input_schema: spec.input_schema.clone(),
+    }
 }
 
 /// The reasoning level of the turn: `None` for models without reasoning; `off` on presets that

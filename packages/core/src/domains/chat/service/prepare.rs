@@ -22,7 +22,7 @@ use crate::domains::chat::turn::{
     MODEL_UNAVAILABLE, PreparedTurn, RunMode, ScheduledTurn, TurnInput,
 };
 use crate::domains::conversation::context::{self, ContextInputs, references};
-use crate::domains::conversation::{Compaction, CompactionTrigger};
+use crate::domains::conversation::{Compaction, CompactionTrigger, ExtensionTurn, Offer};
 use crate::domains::file::{FileKind, FileOwner, MediaType, StoredFile};
 use crate::domains::project::Project;
 use crate::domains::provider::{Capabilities, Model, Provider};
@@ -63,6 +63,7 @@ struct Loaded {
 /// A turn's snapshot and what it was built from, staged before the writes.
 struct Staged {
     tools: EffectiveTools,
+    offer: Offer,
     servers: Vec<ToolServer>,
     references: HashMap<FileId, StoredFile>,
     context: TurnContext,
@@ -168,7 +169,7 @@ impl ChatService {
     ) -> DomainResult<Option<Compaction>> {
         let chat = self.get(actor, id).await?;
         let loaded = self.load(actor, &chat).await?;
-        if !loaded.settings.summarize_chats() {
+        if !loaded.settings.switches().summarize_chats {
             return match trigger {
                 CompactionTrigger::Manual => Err(DomainError::business_rule(
                     "Summaries of long chats are turned off in your settings.",
@@ -191,6 +192,7 @@ impl ChatService {
             mode: RunMode::Interactive,
             project_files: &loaded.files,
             tools: &EffectiveTools::default(),
+            offer: &Offer::default(),
             files: &files,
             history: &loaded.history,
             summary: loaded.summary.as_ref(),
@@ -609,6 +611,18 @@ impl ChatService {
         } else {
             EffectiveTools::default()
         };
+        let offer = if snapshot.is_none() {
+            let turn = ExtensionTurn {
+                actor,
+                chat,
+                settings: &loaded.settings,
+                tools: loaded.capabilities.tools,
+                mode,
+            };
+            self.extensions.offer(&turn).await?
+        } else {
+            Offer::default()
+        };
         let mut named = references(planned);
         if let Some(snapshot) = &snapshot {
             named.extend(snapshot.files.iter().map(|file| file.file_id));
@@ -630,6 +644,7 @@ impl ChatService {
                 mode,
                 project_files: &loaded.files,
                 tools: &tools,
+                offer: &offer,
                 files: &files,
                 history: planned,
                 summary: loaded.summary.as_ref(),
@@ -646,6 +661,7 @@ impl ChatService {
             .collect();
         Ok(Staged {
             tools,
+            offer,
             servers,
             references: files,
             context,
@@ -682,6 +698,7 @@ impl ChatService {
             files: loaded.files,
             references: staged.references,
             tools: staged.tools,
+            offer: staged.offer,
             servers: staged.servers,
             history,
             summary: loaded.summary,
@@ -730,7 +747,7 @@ impl ChatService {
         .await?;
         let settings = settings.unwrap_or_else(|| UserSettings::empty(user, self.clock.now()));
         let summary = async {
-            if settings.summarize_chats() {
+            if settings.switches().summarize_chats {
                 self.stores.summaries.get(user, chat.id()).await
             } else {
                 Ok(None)

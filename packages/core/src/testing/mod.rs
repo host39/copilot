@@ -10,8 +10,12 @@ mod cipher;
 mod clock;
 mod file;
 mod gateway;
+#[cfg(feature = "memory")]
+mod memory;
 mod project;
 mod provider;
+#[cfg(feature = "retrieval")]
+mod retrieval;
 mod schedule;
 mod settings;
 mod sink;

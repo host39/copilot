@@ -118,6 +118,10 @@ generated_id!(
     ToolServerId
 );
 generated_id!(
+    /// A memory.
+    MemoryId
+);
+generated_id!(
     /// A schedule.
     ScheduleId
 );

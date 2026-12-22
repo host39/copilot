@@ -10,6 +10,7 @@ use url::Url;
 
 use crate::domains::chat::message::Usage;
 use crate::domains::provider::Price;
+use crate::shared::ids::MemoryId;
 use crate::shared::tags::Tags;
 use crate::shared::text;
 
@@ -98,6 +99,8 @@ pub struct AnswerDetails {
     pub api_base: Option<String>,
     /// The LiteLLM tags the request carried (`x-litellm-tags`); empty when none.
     pub tags: Vec<String>,
+    /// The memories the request carried.
+    pub memories: Vec<MemoryId>,
     /// From sending the request to the first streamed text, reasoning, audio, or tool call, as
     /// Copilot measured it.
     pub first_token_ms: Option<u32>,
@@ -113,11 +116,18 @@ pub struct AnswerDetails {
 
 impl AnswerDetails {
     /// The details Copilot knows before sending: the model it asks for, the origin of the
-    /// connection's base URL (`api_base` may be the whole URL), and the tags it sends.
-    pub fn request(requested_model: &str, api_base: &str, tags: &Tags) -> Self {
+    /// connection's base URL (`api_base` may be the whole URL), the tags it sends, and the
+    /// memories in its system text.
+    pub fn request(
+        requested_model: &str,
+        api_base: &str,
+        tags: &Tags,
+        memories: &[MemoryId],
+    ) -> Self {
         let mut details = Self {
             api_base: origin(api_base),
             tags: tags.to_vec(),
+            memories: memories.to_vec(),
             ..Self::default()
         };
         keep_text(
@@ -213,7 +223,7 @@ mod tests {
     #[test]
     fn answers_of_a_shared_connection_hide_where_they_came_from() {
         let mut details =
-            AnswerDetails::request("gpt-5", "http://10.0.0.5:4000/v1", &Tags::default());
+            AnswerDetails::request("gpt-5", "http://10.0.0.5:4000/v1", &Tags::default(), &[]);
         details.tags = vec!["team-a".to_owned()];
         details.routing.api_base = Some("https://upstream.example.com".to_owned());
         details.routing.model_group = Some("gpt-5".to_owned());
@@ -269,6 +279,7 @@ mod tests {
             "gpt-5",
             "https://litellm.example.com:8443/secret-token/v1",
             &tags,
+            &[],
         );
         assert_eq!(details.requested_model.as_deref(), Some("gpt-5"));
         assert_eq!(
@@ -366,8 +377,12 @@ mod tests {
             Some("https://api.openai.com"),
             "an unreadable base is no report"
         );
-        let requested =
-            AnswerDetails::request("m\u{0}odel", "ftp://files.example.com", &Tags::default());
+        let requested = AnswerDetails::request(
+            "m\u{0}odel",
+            "ftp://files.example.com",
+            &Tags::default(),
+            &[],
+        );
         assert_eq!(requested.requested_model.as_deref(), Some("model"));
         assert_eq!(requested.api_base, None);
     }

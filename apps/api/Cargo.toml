@@ -12,6 +12,12 @@ default-run = "server"
 name = "server"
 path = "src/bin/server.rs"
 
+# Optional features of the product: a build without one has none of its code (docs/ENV.md).
+[features]
+default = ["memory", "retrieval"]
+memory = ["copilot-core/memory", "copilot-database/memory"]
+retrieval = ["copilot-core/retrieval", "copilot-database/retrieval"]
+
 [dependencies]
 async-trait = { workspace = true }
 # Uploads (`routes::files`).

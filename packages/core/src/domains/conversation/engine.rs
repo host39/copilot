@@ -36,6 +36,7 @@ use crate::domains::conversation::draft::audio_format;
 use crate::domains::conversation::engine::answer::{Answer, Ceiling};
 use crate::domains::conversation::engine::calls::{builtin, convert, failed, human};
 use crate::domains::conversation::events::TurnEvent;
+use crate::domains::conversation::extension::{ExtensionTurn, Extensions};
 use crate::domains::file::{FileOwner, FileService, MediaType, StoredFile, duration_ms, wav};
 use crate::domains::provider::DeploymentService;
 use crate::domains::schedule::{RunOutcome, ScheduleService};
@@ -87,6 +88,8 @@ pub struct ChatEngine {
     clock: Arc<dyn Clock>,
     /// Names the deployment LiteLLM routed an answer to; without it answers go unnamed.
     deployments: Option<DeploymentService>,
+    /// The optional features that are on.
+    extensions: Extensions,
 }
 
 /// How a run ended.
@@ -136,12 +139,20 @@ impl ChatEngine {
             files,
             clock,
             deployments: None,
+            extensions: Extensions::default(),
         }
     }
 
     /// Names the model LiteLLM routed each answer to (`Routing::routed_to`).
     pub fn with_deployments(mut self, deployments: DeploymentService) -> Self {
         self.deployments = Some(deployments);
+        self
+    }
+
+    /// The optional features whose tools the engine runs.
+    #[must_use]
+    pub fn with_extensions(mut self, extensions: Extensions) -> Self {
+        self.extensions = extensions;
         self
     }
 
@@ -349,6 +360,7 @@ impl Run<'_> {
             &request.model,
             &target.provider.base_url.origin(),
             &target.tags,
+            &turn.context.memories,
         ));
         let opened = or_cancel(
             self.cancel,
@@ -584,9 +596,16 @@ impl Run<'_> {
     async fn call(&mut self, call: &ToolCallPart) -> Option<ToolResultPart> {
         let turn = self.turn;
         let Some(server) = call.server_id else {
-            let origin = turn.chat.origin();
-            let schedules = &self.engine.schedules;
-            return or_cancel(self.cancel, builtin(schedules, &turn.actor, &origin, call)).await;
+            let caller = ExtensionTurn {
+                actor: &turn.actor,
+                chat: &turn.chat,
+                settings: &turn.settings,
+                tools: true,
+                mode: turn.mode,
+            };
+            let engine = self.engine;
+            let result = builtin(&engine.schedules, &engine.extensions, &caller, call);
+            return or_cancel(self.cancel, result).await;
         };
         self.open().await;
         let session = match &self.session {
@@ -1044,6 +1063,7 @@ fn inputs<'a>(
         mode: turn.mode,
         project_files: &turn.files,
         tools: &turn.tools,
+        offer: &turn.offer,
         files,
         history,
         summary: turn.summary.as_ref(),

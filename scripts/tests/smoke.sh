@@ -23,7 +23,9 @@
 #   4. an `openai` preset connection on its default API, Responses: the text flow, a refusal,
 #      an approved tool round whose encrypted reasoning the fake checks on replay, and a decision
 #      after the chat moved to another model (the reasoning must not follow it);
-#   5. the same text flow over an Anthropic connection to the fake server.
+#   5. the same text flow over an Anthropic connection to the fake server;
+#   6. a written memory goes with a turn, `search_chats` finds an earlier chat, and a proposed
+#      memory waits.
 #
 # Both servers stop and the database is dropped when the script exits (SMOKE_KEEP=1 keeps the
 # database and prints its name as `scripts.smoke.kept <name>`; scripts/tests/check-upgrade.sh keeps it
@@ -545,5 +547,33 @@ pass "responses: a model switch sends the paused answer rebuilt, without the oth
 
 connect anthropic messages
 chat anthropic
+
+# --- 6. Memories and search -------------------------------------------------------------------
+
+request GET /capabilities
+expect 200 "read the capabilities"
+field '.data.features | select(.memory and .retrieval)' >/dev/null
+request PATCH /settings '{"proposeMemories":true,"search":true}'
+expect 200 "turn on proposed memories and search"
+request POST /memories '{"content":"Prefers tea."}'
+expect 201 "write a memory"
+memory="$(field .data.id)"
+request POST /chats "{\"modelId\":\"$responses_model\"}"
+expect 201 "create a chat that looks things up"
+lookup_chat="$(field .data.id)"
+
+# No approval card: these tools only read the user's own chats, or write a proposal.
+stream "/chats/$lookup_chat/messages" '{"text":"tool search_chats {\"query\":\"over responses\"}"}'
+check "search: the model finds an earlier chat, and the answer names its memory" "
+  any(.[]; .type == \"tool.finished\" and .status == \"ok\")
+  and any(.[]; .type == \"message.finished\" and .status == \"complete\"
+    and .details.memories == [\"$memory\"])"
+[[ "$(text)" == *"Tool said: "*"over responses"* ]] || fail "search_chats found: $(text)"
+
+stream "/chats/$lookup_chat/messages" '{"text":"tool propose_memory {\"content\":\"Lives in Lisbon.\"}"}'
+request GET "/memories?accepted=false"
+expect 200 "list the proposed memories"
+field '.items | select(length == 1) | .[0] | select(.content == "Lives in Lisbon." and .source == "model")' >/dev/null
+pass "memory: a proposed one waits for the user"
 
 pass "all steps"

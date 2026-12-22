@@ -49,6 +49,15 @@ pub(crate) struct Tables {
     /// Keyed by `seq`, so iteration is message order.
     pub(crate) messages: BTreeMap<u64, Message>,
     pub(crate) next_seq: u64,
+    #[cfg(feature = "memory")]
+    pub(crate) memories: BTreeMap<crate::shared::ids::MemoryId, crate::domains::memory::Memory>,
+    /// `chat_memories`: memories turned off in a chat.
+    #[cfg(feature = "memory")]
+    pub(crate) memories_off: BTreeSet<(ChatId, crate::shared::ids::MemoryId)>,
+    #[cfg(feature = "retrieval")]
+    pub(crate) chat_access: BTreeMap<ChatId, crate::domains::retrieval::ChatAccess>,
+    #[cfg(feature = "retrieval")]
+    pub(crate) file_chunks: BTreeMap<FileId, Vec<String>>,
     pub(crate) chat_summaries: HashMap<ChatId, HistorySummary>,
     pub(crate) turn_contexts: BTreeMap<(ChatId, [u8; 32]), (UserId, TurnContext)>,
     /// The two `auth.users` columns Copilot reads (`ScheduleRepository::due`).

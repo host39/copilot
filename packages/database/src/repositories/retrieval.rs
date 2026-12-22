@@ -1,0 +1,266 @@
+//! `RetrievalRepository` on Postgres (`chat_access`, `chat_access_chats`, `file_indexes`,
+//! `file_chunks`, and the text index of `messages`).
+
+use async_trait::async_trait;
+use chrono::{DateTime, Utc};
+use copilot_core::{
+    ChatAccess, ChatFilter, ChatId, ChatPassage, ChatScope, DomainResult, FileId, FilePassage,
+    MessageId, ProjectId, RetrievalRepository, UserId,
+};
+use uuid::Uuid;
+
+use crate::repositories::store::{PgStore, failed, text};
+
+/// Any word of the question counts: a model's query rarely has every word of the passage.
+macro_rules! any_word {
+    ($query:literal) => {
+        concat!(
+            "replace(plainto_tsquery('simple', ",
+            $query,
+            ")::text, ' & ', ' | ')::tsquery"
+        )
+    };
+}
+
+#[derive(sqlx::FromRow)]
+struct FileRow {
+    file_id: Uuid,
+    name: String,
+    part: i32,
+    content: String,
+}
+
+#[derive(sqlx::FromRow)]
+struct ChatRow {
+    chat_id: Uuid,
+    title: String,
+    id: Uuid,
+    role: String,
+    created_at: DateTime<Utc>,
+    text_content: String,
+}
+
+#[async_trait]
+impl RetrievalRepository for PgStore {
+    async fn access(&self, user: UserId, chat: ChatId) -> DomainResult<Option<ChatAccess>> {
+        let row: Option<(String, Vec<Uuid>)> = sqlx::query_as(
+            "SELECT a.mode, ARRAY(SELECT c.readable_id FROM chat_access_chats c \
+             WHERE c.chat_id = a.chat_id ORDER BY c.readable_id) \
+             FROM chat_access a WHERE a.chat_id = $1 AND a.user_id = $2",
+        )
+        .bind(chat.uuid())
+        .bind(user.uuid())
+        .fetch_optional(self.pool())
+        .await
+        .map_err(failed("database.chat-access.get.failed"))?;
+        row.map(|(mode, chats)| {
+            Ok(ChatAccess {
+                mode: text(&mode, "database.chat-access.mode.invalid")?,
+                chats: chats.into_iter().map(ChatId::new).collect(),
+            })
+        })
+        .transpose()
+    }
+
+    async fn set_access(
+        &self,
+        user: UserId,
+        chat: ChatId,
+        access: Option<&ChatAccess>,
+    ) -> DomainResult<bool> {
+        let key = "database.chat-access.set.failed";
+        let picked: Vec<Uuid> = access
+            .iter()
+            .flat_map(|access| &access.chats)
+            .map(|id| id.uuid())
+            .collect();
+        let mut tx = self.pool().begin().await.map_err(failed(key))?;
+        // Locked, so no named chat is deleted before the rows that name it are written.
+        let mut named = picked.clone();
+        named.push(chat.uuid());
+        let owned: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM chats WHERE user_id = $1 AND id = ANY($2) ORDER BY id FOR KEY SHARE",
+        )
+        .bind(user.uuid())
+        .bind(&named)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(failed(key))?;
+        if !named.iter().all(|id| owned.contains(id)) {
+            return Ok(false);
+        }
+        for statement in [
+            "DELETE FROM chat_access_chats WHERE chat_id = $1",
+            "DELETE FROM chat_access WHERE chat_id = $1",
+        ] {
+            sqlx::query(statement)
+                .bind(chat.uuid())
+                .execute(&mut *tx)
+                .await
+                .map_err(failed(key))?;
+        }
+        if let Some(access) = access {
+            sqlx::query("INSERT INTO chat_access (chat_id, user_id, mode) VALUES ($1, $2, $3)")
+                .bind(chat.uuid())
+                .bind(user.uuid())
+                .bind(access.mode.as_str())
+                .execute(&mut *tx)
+                .await
+                .map_err(failed(key))?;
+            sqlx::query(
+                "INSERT INTO chat_access_chats (chat_id, readable_id, user_id) \
+                 SELECT $1, readable_id, $2 FROM UNNEST($3::uuid[]) AS readable_id",
+            )
+            .bind(chat.uuid())
+            .bind(user.uuid())
+            .bind(&picked)
+            .execute(&mut *tx)
+            .await
+            .map_err(failed(key))?;
+        }
+        tx.commit().await.map_err(failed(key))?;
+        Ok(true)
+    }
+
+    async fn unindexed(&self, user: UserId, files: &[FileId]) -> DomainResult<Vec<FileId>> {
+        let ids: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT f.id FROM files f WHERE f.user_id = $1 AND f.id = ANY($2) \
+             AND NOT EXISTS (SELECT 1 FROM file_indexes i WHERE i.file_id = f.id) ORDER BY f.id",
+        )
+        .bind(user.uuid())
+        .bind(uuids(files))
+        .fetch_all(self.pool())
+        .await
+        .map_err(failed("database.file-indexes.missing.failed"))?;
+        Ok(ids.into_iter().map(FileId::new).collect())
+    }
+
+    async fn index(&self, user: UserId, file: FileId, pieces: &[String]) -> DomainResult<()> {
+        let key = "database.file-indexes.insert.failed";
+        let mut tx = self.pool().begin().await.map_err(failed(key))?;
+        // Two searches at once: the second finds the first one's index and adds nothing.
+        let added = sqlx::query(
+            "INSERT INTO file_indexes (created_at, file_id) \
+             SELECT $1, f.id FROM files f WHERE f.id = $2 AND f.user_id = $3 FOR KEY SHARE \
+             ON CONFLICT (file_id) DO NOTHING",
+        )
+        .bind(self.now())
+        .bind(file.uuid())
+        .bind(user.uuid())
+        .execute(&mut *tx)
+        .await
+        .map_err(failed(key))?
+        .rows_affected();
+        if added > 0 {
+            sqlx::query(
+                "INSERT INTO file_chunks (file_id, part, content) \
+                 SELECT $1, piece.part::integer, piece.content \
+                 FROM UNNEST($2::text[]) WITH ORDINALITY AS piece (content, part)",
+            )
+            .bind(file.uuid())
+            .bind(pieces)
+            .execute(&mut *tx)
+            .await
+            .map_err(failed(key))?;
+        }
+        tx.commit().await.map_err(failed(key))?;
+        Ok(())
+    }
+
+    async fn search_files(
+        &self,
+        user: UserId,
+        files: &[FileId],
+        query: &str,
+        limit: u32,
+    ) -> DomainResult<Vec<FilePassage>> {
+        let rows: Vec<FileRow> = sqlx::query_as(concat!(
+            "WITH q AS (SELECT ",
+            any_word!("$3"),
+            " AS words) SELECT f.id AS file_id, f.name, c.part, c.content \
+             FROM q, file_chunks c JOIN files f ON f.id = c.file_id \
+             WHERE f.user_id = $1 AND f.id = ANY($2) \
+             AND to_tsvector('simple', c.content) @@ q.words \
+             ORDER BY ts_rank_cd(to_tsvector('simple', c.content), q.words) DESC, f.id, c.part \
+             LIMIT $4"
+        ))
+        .bind(user.uuid())
+        .bind(uuids(files))
+        .bind(query)
+        .bind(i64::from(limit))
+        .fetch_all(self.pool())
+        .await
+        .map_err(failed("database.file-chunks.search.failed"))?;
+        Ok(rows
+            .into_iter()
+            .map(|row| FilePassage {
+                file_id: FileId::new(row.file_id),
+                name: row.name,
+                part: u32::try_from(row.part).unwrap_or_default(),
+                text: row.content,
+            })
+            .collect())
+    }
+
+    async fn search_chats(
+        &self,
+        user: UserId,
+        reader: ChatId,
+        scope: &ChatScope,
+        filter: &ChatFilter,
+        limit: u32,
+    ) -> DomainResult<Vec<ChatPassage>> {
+        let (project, chats) = match scope {
+            ChatScope::Account => (None, None),
+            ChatScope::Project(id) => (Some(*id), None),
+            ChatScope::Chats(ids) => (None, Some(ids)),
+        };
+        let chats: Option<Vec<Uuid>> = chats.map(|ids| ids.iter().map(|id| id.uuid()).collect());
+        let rows: Vec<ChatRow> = sqlx::query_as(concat!(
+            "WITH q AS (SELECT ",
+            any_word!("$8"),
+            " AS words) SELECT m.chat_id, c.title, m.id, m.role, m.created_at, m.text_content \
+             FROM q, messages m JOIN chats c ON c.id = m.chat_id \
+             WHERE m.user_id = $1 AND c.user_id = $1 AND c.id <> $2 \
+             AND ($3::uuid IS NULL OR c.project_id = $3) \
+             AND ($4::uuid[] IS NULL OR c.id = ANY($4)) \
+             AND ($5::uuid IS NULL OR c.id = $5) \
+             AND ($6::timestamptz IS NULL OR m.created_at >= $6) \
+             AND ($7::timestamptz IS NULL OR m.created_at < $7) \
+             AND m.role IN ('user', 'assistant') AND m.status = 'complete' \
+             AND m.text_content <> '' \
+             AND ($8::text IS NULL OR to_tsvector('simple', m.text_content) @@ q.words) \
+             ORDER BY CASE WHEN $8::text IS NULL THEN 0 \
+             ELSE ts_rank_cd(to_tsvector('simple', m.text_content), q.words) END DESC, \
+             m.seq DESC LIMIT $9"
+        ))
+        .bind(user.uuid())
+        .bind(reader.uuid())
+        .bind(project.map(ProjectId::uuid))
+        .bind(chats)
+        .bind(filter.chat.map(ChatId::uuid))
+        .bind(filter.after)
+        .bind(filter.before)
+        .bind(filter.query.as_deref())
+        .bind(i64::from(limit))
+        .fetch_all(self.pool())
+        .await
+        .map_err(failed("database.messages.retrieve.failed"))?;
+        rows.into_iter()
+            .map(|row| {
+                Ok(ChatPassage {
+                    chat_id: ChatId::new(row.chat_id),
+                    chat_title: row.title,
+                    message_id: MessageId::new(row.id),
+                    role: text(&row.role, "database.messages.role.invalid")?,
+                    at: row.created_at,
+                    text: row.text_content,
+                })
+            })
+            .collect()
+    }
+}
+
+fn uuids(files: &[FileId]) -> Vec<Uuid> {
+    files.iter().map(|id| id.uuid()).collect()
+}

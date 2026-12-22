@@ -36,7 +36,21 @@ Values are trimmed, and a blank value counts as unset. Invalid or missing variab
 | `OAUTH_CLIENT_METADATA` | No | `true` | `true` or `false`: whether an `https` `PUBLIC_URL` serves `<PUBLIC_URL>/api/oauth/client` as Copilot's client id to authorization servers that accept Client ID Metadata Documents. `false` when they cannot reach this server (an install on a private network): Copilot then registers dynamically, or uses a client id entered for the server |
 | `MCP_STDIO_ENABLED` | No | `false` | `true` or `false`: whether administrators may add and run stdio tool servers, programs on this server that speak MCP over stdin and stdout. Each program runs without a shell and with only the environment variables entered for it; the setting and the owner's administrator role are checked again before every start. See [Local (stdio) MCP Servers](./SELF-HOSTING.md#local-stdio-mcp-servers) |
 | `MCP_STDIO_DIR` | With `MCP_STDIO_ENABLED=true` | none | Absolute path of the folder under which each stdio server gets its working directory (created owner-only on first use); the server's user must be able to write it. Required when stdio is on, else the server stops at start (`api.config.env.invalid MCP_STDIO_DIR`) |
+| `FEATURE_MEMORY`, `FEATURE_RETRIEVAL` | No | `true` | `true` or `false`: whether this server has [the optional feature](#optional-features) |
 | `WEB_DIR` | No | none | Directory of the built web bundle (it must hold `index.html`). The server then serves it for every `GET` outside `/api` and `/health`, with `index.html` for client routes and the `.br` or `.gz` copy when one exists and the browser accepts it; the image sets `/app/web` |
+
+### Optional Features
+
+| Feature | Variable | Cargo feature | What it is |
+| --- | --- | --- | --- |
+| Memories | `FEATURE_MEMORY` | `memory` | Short facts a user keeps for every chat or for one project's chats, and the ones a model proposes |
+| Search | `FEATURE_RETRIEVAL` | `retrieval` | Tools that let a model search the chat's text files and the user's other chats, with Postgres full-text search |
+
+Both are on by default and light: they run inside the server and Postgres, with no worker, embedding model, or extension, so there is nothing to size the hardware for. A file is indexed when it is first searched.
+
+Turning a variable off needs a restart. The feature then adds nothing to a turn, its routes answer `422` (`FEATURE_OFF`), and its rows stay for when it comes back. `cargo build -p copilot-api --no-default-features` leaves the code out, and `--features memory` or `--features retrieval` adds one back. A build without a feature has no such routes, and its variable cannot turn it on. The tables exist in every build. `GET /api/capabilities` lists the features the server has on.
+
+Within that, each user has their own switches in `PATCH /api/settings`: `memories` (on), `proposeMemories` (off), and `search` (off).
 
 ## Database
 
@@ -110,6 +124,7 @@ The server starts only when rsauth's `auth` migrations are applied (`migrate` ru
 | `PROVIDERS_FILE` | No | the sample (no connections) | The providers file on the host, relative to `deploy/`; mounted read-only. The provider keys it names go in `deploy/providers.env`, which is optional ([PROVIDERS.md](./PROVIDERS.md)) |
 | `ALLOW_PRIVATE_NETWORK`, `AUTH_REGISTRATION_OPEN`, `AUTH_SETUP_TOKEN`, `LOG_LEVEL` | No | `admins`, `false`, generated, `info` | Passed through |
 | `PUBLIC_URL`, `OAUTH_CLIENT_METADATA` | No | unset, `true` | Passed through (tool server sign-in) |
+| `FEATURE_MEMORY`, `FEATURE_RETRIEVAL` | No | `true` | Passed through ([optional features](#optional-features)) |
 | `MCP_STDIO_ENABLED`, `MCP_STDIO_DIR` | No | `false`, unset | Passed through (stdio tool servers; the default image has no runtimes for them, see [the recipes](./SELF-HOSTING.md#local-stdio-mcp-servers)) |
 
 The compose file fixes `ENVIRONMENT=production`, `DB_SSL=false` (Postgres never leaves the compose network), and the database name and roles.

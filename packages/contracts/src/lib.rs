@@ -27,6 +27,7 @@ pub mod error;
 pub mod events;
 pub mod file;
 pub mod health;
+pub mod memory;
 pub mod message;
 pub mod model;
 mod patch;
@@ -43,10 +44,10 @@ pub use crate::access::{
     ToolServerSharing, UserAccessRequest, UserAccessResponse,
 };
 pub use crate::chat::{
-    ApprovedTool, CallDecision, ChatListQuery, ChatResponse, ChatSummaryResponse,
-    CreateChatRequest, Decision, DecisionScope, DecisionsRequest, ForkChatRequest,
-    HistorySummaryResponse, SearchHitResponse, SearchQuery, SendMessageRequest, StreamQuery,
-    ToolOverride, UpdateChatRequest,
+    ApprovedTool, CallDecision, ChatAccess, ChatAccessMode, ChatListQuery, ChatResponse,
+    ChatSummaryResponse, CreateChatRequest, Decision, DecisionScope, DecisionsRequest,
+    ForkChatRequest, HistorySummaryResponse, SearchHitResponse, SearchQuery, SendMessageRequest,
+    StreamQuery, ToolOverride, UpdateChatRequest,
 };
 pub use crate::envelopes::{DetailsResponse, ListResponse, PageResponse};
 pub use crate::error::ErrorResponse;
@@ -56,6 +57,10 @@ pub use crate::file::{
     UploadFileForm,
 };
 pub use crate::health::{HealthResponse, ReadyResponse};
+pub use crate::memory::{
+    ChatMemoryRequest, ChatMemoryResponse, CreateMemoryRequest, MemoryLevel, MemoryListQuery,
+    MemoryResponse, MemorySource, UpdateMemoryRequest,
+};
 pub use crate::message::{
     AnswerDetails, Approval, FinishReason, LitellmRouting, MessagePartDto, MessageResponse,
     MessageStatus, ResultContent, Role, ToolStatus, Usage,
@@ -75,7 +80,7 @@ pub use crate::schedule::{
 pub use crate::settings::{SettingsResponse, UpdateSettingsRequest};
 pub use crate::shared::{BuiltinTool, KeyState, ReasoningLevel};
 pub use crate::tool::{
-    ApprovalMode, AuthMode, CapabilitiesResponse, CreateToolServerRequest, Credentials,
+    ApprovalMode, AuthMode, CapabilitiesResponse, CreateToolServerRequest, Credentials, Features,
     OAuthClientInput, OAuthConfirmRequest, OAuthStartRequest, OAuthStartResponse, OAuthStatus,
     ServerTool, SignInState, StdioInput, StdioPatch, StdioProgram, ToolChanges, ToolMode,
     ToolServerResponse, ToolTestResponse, Transport, UpdateToolServerRequest,

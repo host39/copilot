@@ -28,12 +28,17 @@ import type { CapabilitiesResponse } from "@contracts/generated/CapabilitiesResp
 import type { Capability } from "@contracts/generated/Capability";
 import type { Capacity } from "@contracts/generated/Capacity";
 import type { CapacityLevel } from "@contracts/generated/CapacityLevel";
+import type { ChatAccess } from "@contracts/generated/ChatAccess";
+import type { ChatAccessMode } from "@contracts/generated/ChatAccessMode";
 import type { ChatListQuery } from "@contracts/generated/ChatListQuery";
+import type { ChatMemoryRequest } from "@contracts/generated/ChatMemoryRequest";
+import type { ChatMemoryResponse } from "@contracts/generated/ChatMemoryResponse";
 import type { ChatResponse } from "@contracts/generated/ChatResponse";
 import type { ChatStreamEvent } from "@contracts/generated/ChatStreamEvent";
 import type { ChatSummaryResponse } from "@contracts/generated/ChatSummaryResponse";
 import type { CreateChatRequest } from "@contracts/generated/CreateChatRequest";
 import type { CreatedBy } from "@contracts/generated/CreatedBy";
+import type { CreateMemoryRequest } from "@contracts/generated/CreateMemoryRequest";
 import type { CreateProjectRequest } from "@contracts/generated/CreateProjectRequest";
 import type { CreateScheduleRequest } from "@contracts/generated/CreateScheduleRequest";
 import type { CreateToolServerRequest } from "@contracts/generated/CreateToolServerRequest";
@@ -43,6 +48,7 @@ import type { Decision } from "@contracts/generated/Decision";
 import type { DecisionScope } from "@contracts/generated/DecisionScope";
 import type { DecisionsRequest } from "@contracts/generated/DecisionsRequest";
 import type { ErrorResponse } from "@contracts/generated/ErrorResponse";
+import type { Features } from "@contracts/generated/Features";
 import type { FileResponse } from "@contracts/generated/FileResponse";
 import type { FinishReason } from "@contracts/generated/FinishReason";
 import type { ForkChatRequest } from "@contracts/generated/ForkChatRequest";
@@ -50,6 +56,10 @@ import type { HealthResponse } from "@contracts/generated/HealthResponse";
 import type { HistorySummaryResponse } from "@contracts/generated/HistorySummaryResponse";
 import type { KeyState } from "@contracts/generated/KeyState";
 import type { LitellmRouting } from "@contracts/generated/LitellmRouting";
+import type { MemoryLevel } from "@contracts/generated/MemoryLevel";
+import type { MemoryListQuery } from "@contracts/generated/MemoryListQuery";
+import type { MemoryResponse } from "@contracts/generated/MemoryResponse";
+import type { MemorySource } from "@contracts/generated/MemorySource";
 import type { MessagePartDto } from "@contracts/generated/MessagePartDto";
 import type { MessageResponse } from "@contracts/generated/MessageResponse";
 import type { MessageStatus } from "@contracts/generated/MessageStatus";
@@ -109,6 +119,7 @@ import type { ToolTestResponse } from "@contracts/generated/ToolTestResponse";
 import type { Transport } from "@contracts/generated/Transport";
 import type { UpdateChatRequest } from "@contracts/generated/UpdateChatRequest";
 import type { UpdateFileRequest } from "@contracts/generated/UpdateFileRequest";
+import type { UpdateMemoryRequest } from "@contracts/generated/UpdateMemoryRequest";
 import type { UpdateProjectRequest } from "@contracts/generated/UpdateProjectRequest";
 import type { UpdateScheduleRequest } from "@contracts/generated/UpdateScheduleRequest";
 import type { UpdateSettingsRequest } from "@contracts/generated/UpdateSettingsRequest";
@@ -302,12 +313,63 @@ export const keyStateSchema = z.enum([
 export const settingsResponseSchema = z.object({
   instructions: z.string(),
   summarizeChats: z.boolean(),
+  memories: z.boolean(),
+  proposeMemories: z.boolean(),
+  search: z.boolean(),
 }) satisfies z.ZodType<SettingsResponse>;
 
 export const updateSettingsRequestSchema = z.object({
   instructions: z.string().optional(),
   summarizeChats: z.boolean().optional(),
+  memories: z.boolean().optional(),
+  proposeMemories: z.boolean().optional(),
+  search: z.boolean().optional(),
 }) satisfies z.ZodType<UpdateSettingsRequest>;
+
+// Memories
+
+export const memorySourceSchema = z.enum(["user", "model"]) satisfies z.ZodType<MemorySource>;
+
+export const memoryLevelSchema = z.enum(["user"]) satisfies z.ZodType<MemoryLevel>;
+
+export const memoryResponseSchema = z.object({
+  id,
+  projectId: id.nullable(),
+  chatId: id.nullable(),
+  content: z.string(),
+  source: memorySourceSchema,
+  accepted: z.boolean(),
+  enabled: z.boolean(),
+  createdAt: timestamp,
+  updatedAt: timestamp,
+}) satisfies z.ZodType<MemoryResponse>;
+
+export const memoryListQuerySchema = z.object({
+  level: memoryLevelSchema.optional(),
+  projectId: id.optional(),
+  accepted: z.boolean().optional(),
+  q: z.string().optional(),
+}) satisfies z.ZodType<MemoryListQuery>;
+
+export const createMemoryRequestSchema = z.object({
+  content: z.string(),
+  projectId: id.optional(),
+}) satisfies z.ZodType<CreateMemoryRequest>;
+
+export const updateMemoryRequestSchema = z.object({
+  content: z.string().optional(),
+  enabled: z.boolean().optional(),
+  accept: z.boolean().optional(),
+}) satisfies z.ZodType<UpdateMemoryRequest>;
+
+export const chatMemoryResponseSchema = z.object({
+  memory: memoryResponseSchema,
+  enabled: z.boolean(),
+}) satisfies z.ZodType<ChatMemoryResponse>;
+
+export const chatMemoryRequestSchema = z.object({
+  enabled: z.boolean(),
+}) satisfies z.ZodType<ChatMemoryRequest>;
 
 // Sharing
 
@@ -532,9 +594,15 @@ export const stdioPatchSchema = z.object({
   cwd: z.string().optional(),
 }) satisfies z.ZodType<StdioPatch>;
 
+export const featuresSchema = z.object({
+  memory: z.boolean(),
+  retrieval: z.boolean(),
+}) satisfies z.ZodType<Features>;
+
 export const capabilitiesResponseSchema = z.object({
   ai: z.boolean(),
   stdioServers: z.boolean(),
+  features: featuresSchema,
 }) satisfies z.ZodType<CapabilitiesResponse>;
 
 export const signInStateSchema = z.enum([
@@ -836,6 +904,7 @@ export const answerDetailsSchema = z.object({
   servedModel: z.string().nullable(),
   apiBase: z.string().nullable(),
   tags: tags.nullable(),
+  memories: z.array(id),
   firstTokenMs: count.nullable(),
   totalMs: count.nullable(),
   cost: z.number().nullable(),
@@ -938,6 +1007,18 @@ export const chatSummaryResponseSchema = z.object({
   createdAt: timestamp,
   updatedAt: timestamp,
 }) satisfies z.ZodType<ChatSummaryResponse>;
+
+export const chatAccessModeSchema = z.enum([
+  "none",
+  "selected",
+  "project",
+  "account",
+]) satisfies z.ZodType<ChatAccessMode>;
+
+export const chatAccessSchema = z.object({
+  mode: chatAccessModeSchema,
+  chatIds: z.array(id),
+}) satisfies z.ZodType<ChatAccess>;
 
 export const chatListQuerySchema = z.object({
   projectId: id.optional(),
@@ -1127,6 +1208,14 @@ export const userEventSchema = z.discriminatedUnion("type", [
 /** `GET` and `PATCH /settings` */
 export const settingsBodySchema = detailsResponseSchema(settingsResponseSchema);
 /** `GET /chats/{id}/summary`, `POST /chats/{id}/compact` */
+export const memoryListBodySchema = listResponseSchema(memoryResponseSchema);
+
+export const memoryBodySchema = detailsResponseSchema(memoryResponseSchema);
+
+export const chatMemoryListBodySchema = listResponseSchema(chatMemoryResponseSchema);
+
+export const chatAccessBodySchema = detailsResponseSchema(chatAccessSchema);
+
 export const historySummaryBodySchema = detailsResponseSchema(historySummaryResponseSchema);
 /** `GET /providers` */
 export const providerListBodySchema = listResponseSchema(providerResponseSchema);

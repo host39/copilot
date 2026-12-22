@@ -1,0 +1,32 @@
+meta {
+  name: 13-04 Other User Update Memory
+  type: http
+  seq: 5
+}
+
+patch {
+  url: {{baseUrl}}/api/memories/{{memoryId}}
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{otherToken}}
+}
+
+body:json {
+  {
+    "enabled": false
+  }
+}
+
+assert {
+  res.status: eq 404
+  res.body.code: eq ENTITY_NOT_FOUND
+}
+
+docs {
+  **Endpoint:** `PATCH /api/memories/{id}`
+
+  **This test verifies:** another user cannot change it.
+}

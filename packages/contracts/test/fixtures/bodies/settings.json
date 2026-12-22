@@ -2,6 +2,9 @@
   {
     "data": {
       "instructions": "Answer in English.",
+      "memories": true,
+      "proposeMemories": false,
+      "search": false,
       "summarizeChats": true
     }
   }
