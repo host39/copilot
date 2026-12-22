@@ -16,6 +16,7 @@ use crate::domains::file::{FileOwner, FileRepository, StoredFile, StoredFilePart
 use crate::domains::schedule::{Schedule, ScheduleParts};
 use crate::shared::errors::{DomainError, DomainResult};
 use crate::shared::ids::{ChatId, FileId, MessageId, ToolServerId, UserId};
+use crate::testing::file::stored_bytes;
 use crate::testing::schedule::parts as schedule_parts;
 use crate::testing::store::{MemoryStore, Tables, duplicate};
 
@@ -124,7 +125,7 @@ impl ChatRepository for MemoryStore {
                 })
                 .collect()
         };
-        let added: u64 = copies.iter().map(|(file, _)| file.size_bytes()).sum();
+        let added: u64 = copies.iter().map(|(file, _)| stored_bytes(file)).sum();
         if added > 0 && self.usage(user).await? + added > quota {
             return Ok(false);
         }

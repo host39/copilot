@@ -341,7 +341,7 @@ impl ChatRepository for PgStore {
         if !sources.is_empty() {
             let used = lock_storage(&mut tx, user, key).await?;
             let added: i64 = sqlx::query_scalar(
-                "SELECT COALESCE(SUM(size_bytes), 0)::bigint FROM files \
+                "SELECT COALESCE(SUM(size_bytes + COALESCE(text_bytes, 0)), 0)::bigint FROM files \
                  WHERE user_id = $1 AND id = ANY($2)",
             )
             .bind(user.uuid())

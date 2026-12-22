@@ -11,7 +11,7 @@ use crate::domains::retrieval::citation::{reference, sources};
 use crate::domains::retrieval::entities::{ChatFilter, FilePassage};
 use crate::domains::retrieval::service::RetrievalService;
 use crate::domains::tool::{ToolAlias, ToolSpec};
-use crate::shared::constants::{CHAT_PASSAGE_CHARS, CHAT_RESULT_CHARS};
+use crate::shared::constants::{CHAT_PASSAGE_CHARS, CHAT_RESULT_CHARS, SEARCH_QUERY_CHARS};
 use crate::shared::errors::{DomainError, DomainResult};
 
 pub const SEARCH_FILES: &str = "search_files";
@@ -91,7 +91,7 @@ impl RetrievalService {
         turn: &ExtensionTurn<'_>,
         arguments: &Value,
     ) -> DomainResult<Value> {
-        let query = text(arguments, "query")?
+        let query = query(arguments)?
             .ok_or_else(|| DomainError::validation("search_files needs a query."))?;
         let documents = turn.settings.switches().documents;
         let found = self
@@ -136,7 +136,7 @@ impl RetrievalService {
         arguments: &Value,
     ) -> DomainResult<Value> {
         let filter = ChatFilter {
-            query: text(arguments, "query")?,
+            query: query(arguments)?,
             chat: text(arguments, "chat_id")?
                 .map(|id| {
                     id.parse()
@@ -204,6 +204,19 @@ fn text(arguments: &Value, name: &str) -> DomainResult<Option<String>> {
         Value::String(value) => Ok(Some(value.trim().to_owned()).filter(|text| !text.is_empty())),
         _ => Err(DomainError::validation(format!("{name} must be text."))),
     }
+}
+
+fn query(arguments: &Value) -> DomainResult<Option<String>> {
+    let query = text(arguments, "query")?;
+    if query
+        .as_ref()
+        .is_some_and(|query| query.chars().count() > SEARCH_QUERY_CHARS)
+    {
+        return Err(DomainError::validation(format!(
+            "query can have at most {SEARCH_QUERY_CHARS} characters."
+        )));
+    }
+    Ok(query)
 }
 
 fn time(arguments: &Value, name: &str) -> DomainResult<Option<DateTime<Utc>>> {

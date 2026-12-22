@@ -18,6 +18,9 @@ use crate::http::{
     deliver, refusal, retry_after,
 };
 
+/// The largest half-precision number.
+const HALF_MAX: f32 = 65_504.0;
+
 #[derive(Serialize)]
 struct Request<'a> {
     model: &'a str,
@@ -154,7 +157,8 @@ fn in_order(reply: Reply, texts: usize, dimensions: u32) -> DomainResult<Vec<Vec
     Ok(items.into_iter().map(|item| item.embedding).collect())
 }
 
-/// A vector of zeros has no direction to compare.
+/// A vector of zeros has no direction to compare, and the database keeps half precision.
 fn usable(vector: &[f32]) -> bool {
-    vector.iter().all(|number| number.is_finite()) && vector.iter().any(|number| *number != 0.0)
+    vector.iter().all(|number| number.abs() <= HALF_MAX)
+        && vector.iter().any(|number| *number != 0.0)
 }

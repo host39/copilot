@@ -110,7 +110,7 @@ pub(crate) async fn lock_storage(
     .await
     .map_err(failed(key))?;
     let used: i64 = sqlx::query_scalar(
-        "SELECT COALESCE(SUM(size_bytes), 0)::bigint FROM files WHERE user_id = $1",
+        "SELECT COALESCE(SUM(size_bytes + COALESCE(text_bytes, 0)), 0)::bigint FROM files WHERE user_id = $1",
     )
     .bind(user.uuid())
     .fetch_one(&mut **tx)
@@ -338,7 +338,7 @@ impl FileRepository for PgStore {
 
     async fn usage(&self, user: UserId) -> DomainResult<u64> {
         let used: i64 = sqlx::query_scalar(
-            "SELECT COALESCE(SUM(size_bytes), 0)::bigint FROM files WHERE user_id = $1",
+            "SELECT COALESCE(SUM(size_bytes + COALESCE(text_bytes, 0)), 0)::bigint FROM files WHERE user_id = $1",
         )
         .bind(user.uuid())
         .fetch_one(self.pool())

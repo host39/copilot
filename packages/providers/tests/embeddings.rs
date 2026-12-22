@@ -96,6 +96,7 @@ async fn refuses_an_answer_that_is_not_one_usable_vector_for_each_text() {
         ]),
         json!([good(), item(1, json!([0.0, 0.0]))]),
         json!([good(), item(1, json!([1e99, 0.0]))]),
+        json!([good(), item(1, json!([70_000.0, 0.0]))]),
         json!([good(), item(1, json!("AACAPw=="))]),
     ] {
         let (error, _) = error(data(items)).await;

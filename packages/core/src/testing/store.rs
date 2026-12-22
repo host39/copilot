@@ -73,7 +73,7 @@ pub(crate) struct Tables {
     #[cfg(feature = "rag")]
     pub(crate) vector_model: Option<crate::domains::document::ModelTag>,
     #[cfg(feature = "rag")]
-    pub(crate) vectors: BTreeMap<(FileId, u32), Vec<f32>>,
+    pub(crate) vectors: BTreeMap<(FileId, u32), Option<Vec<f32>>>,
     /// `vectors.files`.
     #[cfg(feature = "rag")]
     pub(crate) vector_files: BTreeSet<FileId>,

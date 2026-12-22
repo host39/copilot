@@ -207,3 +207,34 @@ async fn another_model_sends_nothing_until_an_administrator_confirms() {
     assert_eq!(f.embedder.asked().len(), 1);
     assert_eq!(embeddings.status(&admin).await.unwrap().work.files, 0);
 }
+
+#[tokio::test]
+async fn a_text_the_service_refuses_holds_up_nothing_else() {
+    let f = fixture();
+    let (embeddings, documents) = f.start("gemma");
+    let (user, other) = (actor(), actor());
+    for user in [&user, &other] {
+        f.turn(user, true).await;
+    }
+    documents.next(None).await.unwrap();
+    let long = format!("{}{MANUAL} {}", "word ".repeat(1_000), "poison ".repeat(20));
+    let long = f.upload(&user, "long.txt", &long).await;
+    let poison = f.upload(&user, "poison.txt", "poison").await;
+    let theirs = f.upload(&other, "bread.txt", "Bake it.").await;
+    f.embedder.refuse("poison");
+    work(&documents).await;
+    let status = embeddings.status(&admin()).await.unwrap();
+    assert_eq!((status.work.files, status.error), (0, None));
+
+    for (user, file, found) in [
+        (&user, &long, true),
+        (&user, &poison, false),
+        (&other, &theirs, true),
+    ] {
+        let files = [file.id()];
+        let near = embeddings.nearest(user.user_id, &files, "hot bread", 9);
+        let near = near.await.unwrap();
+        assert_eq!(!near.is_empty(), found, "{}", file.name());
+        assert!(near.iter().all(|hit| !hit.passage.text.contains("poison")));
+    }
+}
