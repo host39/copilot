@@ -575,9 +575,11 @@ pass "memory: a proposed one waits for the user"
 
 # --- 7. Documents -----------------------------------------------------------------------------
 
-# A PDF of two pages, and one cut in half. The server reads both in a process of its own.
+# A PDF of two pages, one cut in half, and a Word file. The server reads each in a process of its
+# own.
 node - "$RUN_DIR" <<'JS'
 const { writeFileSync } = require("node:fs");
+const { crc32 } = require("node:zlib");
 const page = (line) => `BT /F1 12 Tf 72 720 Td (${line}) Tj ET`;
 const stream = (text) => `<< /Length ${text.length} >>\nstream\n${text}\nendstream`;
 const objects = [
@@ -600,18 +602,54 @@ pdf += `xref\n0 8\n0000000000 65535 f \n${offsets.join("")}`;
 pdf += `trailer\n<< /Size 8 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
 writeFileSync(`${process.argv[2]}/manual.pdf`, pdf);
 writeFileSync(`${process.argv[2]}/broken.pdf`, pdf.slice(0, pdf.length / 2));
+
+// A zip archive with its parts stored as they are.
+const office = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument";
+const paragraph = (level, text) =>
+  `<w:p><w:pPr><w:outlineLvl w:val="${level}"/></w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`;
+const parts = {
+  "[Content_Types].xml": "<Types/>",
+  "_rels/.rels": `<Relationships><Relationship Type="${office}" Target="word/document.xml"/></Relationships>`,
+  "word/document.xml": `<w:document><w:body>${paragraph(0, "Care")}${paragraph(9, "Oil the hinge.")}</w:body></w:document>`,
+};
+const files = [];
+const directory = [];
+let position = 0;
+for (const [name, text] of Object.entries(parts)) {
+  const common = Buffer.alloc(26);
+  common.writeUInt16LE(20, 0);
+  common.writeUInt16LE(33, 8);
+  common.writeUInt32LE(crc32(text), 10);
+  common.writeUInt32LE(text.length, 14);
+  common.writeUInt32LE(text.length, 18);
+  common.writeUInt16LE(name.length, 22);
+  const place = Buffer.alloc(14);
+  place.writeUInt32LE(position, 10);
+  const file = Buffer.concat([Buffer.from("PK\x03\x04"), common, Buffer.from(name + text)]);
+  directory.push(Buffer.from("PK\x01\x02\x14\0"), common, place, Buffer.from(name));
+  files.push(file);
+  position += file.length;
+}
+const index = Buffer.concat(directory);
+const end = Buffer.alloc(18);
+end.writeUInt16LE(3, 4);
+end.writeUInt16LE(3, 6);
+end.writeUInt32LE(index.length, 8);
+end.writeUInt32LE(position, 12);
+const docx = Buffer.concat([...files, index, Buffer.from("PK\x05\x06"), end]);
+writeFileSync(`${process.argv[2]}/care.docx`, docx);
 JS
 request POST /projects "{\"name\":\"Machine\",\"defaultModelId\":\"$responses_model\"}"
 expect 201 "create a project for documents"
 machine="$(field .data.id)"
-for name in manual broken; do
+for name in manual.pdf broken.pdf care.docx; do
   status="$(curl -sS -o "$RUN_DIR/body" -w '%{http_code}' -H "authorization: Bearer $token" \
-    --form "file=@$RUN_DIR/$name.pdf" "$API/api/projects/$machine/files")"
+    --form "file=@$RUN_DIR/$name" "$API/api/projects/$machine/files")"
   body="$(cat "$RUN_DIR/body")"
-  expect 201 "upload $name.pdf"
+  expect 201 "upload $name"
   field '.data | select(.document == null)' >/dev/null
   request PATCH "/files/$(field .data.id)" '{"included":false}'
-  expect 200 "leave $name.pdf out of the prompt"
+  expect 200 "leave $name out of the prompt"
 done
 # Turning the switch on reads the files that are already there.
 request PATCH /settings '{"documents":true}'
@@ -623,13 +661,18 @@ for _ in $(seq 1 100); do
 done
 field '.items | select(map({(.name): .document}) | add == {
   "manual.pdf": {"state": "ready", "blankPages": 0},
-  "broken.pdf": {"state": "failed", "reason": "damaged"}})' >/dev/null
+  "broken.pdf": {"state": "failed", "reason": "damaged"},
+  "care.docx": {"state": "ready", "blankPages": 0}})' >/dev/null
 request POST /chats "{\"modelId\":\"$responses_model\",\"projectId\":\"$machine\"}"
 expect 201 "create a chat about the documents"
 stream "/chats/$(field .data.id)/messages" '{"text":"tool search_files {\"query\":\"valve\"}"}'
 [[ "$(text)" == *'"page":2'*"80 degrees"* && "$(text)" == *"The file is damaged."* ]] ||
   fail "search_files found: $(text)"
-pass "documents: a page of a PDF is found, and a damaged file is named"
+request POST /chats "{\"modelId\":\"$responses_model\",\"projectId\":\"$machine\"}"
+expect 201 "create a chat about the Word file"
+stream "/chats/$(field .data.id)/messages" '{"text":"tool search_files {\"query\":\"hinge\"}"}'
+[[ "$(text)" == *'"heading":"Care"'* ]] || fail "search_files found: $(text)"
+pass "documents: the page of a PDF and the heading of a Word file are found, and a damaged file is named"
 
 # --- 8. Specialists ---------------------------------------------------------------------------
 

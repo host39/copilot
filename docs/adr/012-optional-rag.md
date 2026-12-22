@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-12-22. Built so far: the feature and its switch, reading PDFs, and search by word with page numbers ([#62](https://github.com/host39/copilot/issues/62)). It adds to [ADR-009](./009-memories-and-search.md), which stays the default, and changes one rule of [ADR-005](./005-copilot-architecture.md) while the feature is on (see "Forwarding only" below).
+Accepted, 2026-12-22. Built so far: the feature and its switch, reading PDF and Word files, and search by word that names the page or heading ([#62](https://github.com/host39/copilot/issues/62), [#63](https://github.com/host39/copilot/issues/63)). It adds to [ADR-009](./009-memories-and-search.md), which stays the default, and changes one rule of [ADR-005](./005-copilot-architecture.md) while the feature is on (see "Forwarding only" below).
 
 ## Context
 

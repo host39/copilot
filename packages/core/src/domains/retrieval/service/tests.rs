@@ -331,23 +331,37 @@ async fn documents_are_searched_by_page_while_the_user_has_them_read() {
     );
     let owner = FileOwner::Chat(chat.id());
     let mut uploaded = Vec::new();
-    for name in ["manual.pdf", "waiting.pdf", "locked.pdf", "scan.pdf"] {
-        let bytes = Bytes::from(format!("%PDF-1.7 {name}"));
+    let files = files.with_documents(true);
+    for name in [
+        "manual.pdf",
+        "waiting.pdf",
+        "locked.pdf",
+        "scan.pdf",
+        "guide.docx",
+    ] {
+        let magic = if name.ends_with("docx") {
+            "PK\u{3}\u{4}[Content_Types].xml word/"
+        } else {
+            "%PDF-1.7"
+        };
+        let bytes = Bytes::from(format!("{magic} {name}"));
         uploaded.push(files.upload(&f.user, owner, name, bytes).await.unwrap());
     }
     let mut pages = vec!["Filler".to_owned(); 40];
     pages[39] = "The valve closes at 80 degrees.".to_owned();
     let store = &*f.store;
     store
-        .finish(&uploaded[0], &Ok(Document::new(&pages)))
+        .finish(&uploaded[0], &Ok(Document::new(MediaType::Pdf, &pages)))
         .await
         .unwrap();
     store
         .finish(&uploaded[2], &Err(ReadFailure::Encrypted))
         .await
         .unwrap();
-    let scan = Document::new(&[String::new()]);
+    let scan = Document::new(MediaType::Pdf, &[String::new()]);
     store.finish(&uploaded[3], &Ok(scan)).await.unwrap();
+    let guide = Document::new(MediaType::Docx, &["# Care\nOil the hinge.".to_owned()]);
+    store.finish(&uploaded[4], &Ok(guide)).await.unwrap();
 
     assert_eq!(
         f.tools(&chat, true).await,
@@ -371,6 +385,13 @@ async fn documents_are_searched_by_page_while_the_user_has_them_read() {
     assert_eq!(found["passages"].as_array().unwrap().len(), 1);
     assert_eq!(found["passages"][0]["file"], "manual.pdf");
     assert_eq!(found["passages"][0]["page"], 40);
+    let query = json!({"query": "hinge"});
+    let guide = f
+        .call_with(&chat, &settings, SEARCH_FILES, query)
+        .await
+        .unwrap();
+    assert_eq!(guide["passages"][0]["heading"], "Care");
+    assert!(guide["passages"][0].get("page").is_none());
     let missing: Vec<&str> = found["not_searched"]
         .as_array()
         .unwrap()

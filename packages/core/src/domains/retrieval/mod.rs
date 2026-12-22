@@ -9,7 +9,7 @@ mod service;
 
 pub use crate::domains::retrieval::entities::{
     ChatAccess, ChatAccessMode, ChatFilter, ChatPassage, ChatScope, FilePassage, Piece, Reader,
-    page_pieces, text_pieces,
+    page_pieces, section_pieces, text_pieces,
 };
 pub use crate::domains::retrieval::extension::{SEARCH_CHATS, SEARCH_FILES, SEARCH_NOTE};
 pub use crate::domains::retrieval::ports::RetrievalRepository;

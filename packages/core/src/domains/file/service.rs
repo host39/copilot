@@ -10,7 +10,7 @@ use crate::domains::chat::ChatRepository;
 use crate::domains::file::audio::duration_ms;
 use crate::domains::file::capacity::Capacity;
 use crate::domains::file::entities::{FileOwner, Measured, StoredFile, document_text};
-use crate::domains::file::media::{FileKind, MediaType, estimate, pdf_pages};
+use crate::domains::file::media::{FileKind, MediaType, estimate, pdf_pages, unsupported};
 use crate::domains::file::ports::FileRepository;
 use crate::domains::project::ProjectRepository;
 use crate::domains::provider::ModelRepository;
@@ -56,6 +56,7 @@ pub struct FileService {
     models: Arc<dyn ModelRepository>,
     clock: Arc<dyn Clock>,
     limits: FileLimits,
+    documents: bool,
     worker: Arc<dyn Worker>,
 }
 
@@ -75,8 +76,17 @@ impl FileService {
             models,
             clock,
             limits,
+            documents: false,
             worker: Arc::new(InlineWorker),
         }
+    }
+
+    /// Whether the server reads documents, and so takes the types of which a model only gets
+    /// the text.
+    #[must_use]
+    pub fn with_documents(mut self, documents: bool) -> Self {
+        self.documents = documents;
+        self
     }
 
     /// Measures uploads (audio length, PDF pages, SHA-256) on `worker` instead of the caller's
@@ -110,7 +120,13 @@ impl FileService {
             .with_field("file")
             .with_context("maxUploadMb", self.limits.max_upload_mb));
         }
-        let media_type = MediaType::detect(name, &bytes)?;
+        let content = bytes.clone();
+        let named = name.to_owned();
+        let media_type = offload(&*self.worker, move || MediaType::detect(&named, &content));
+        let media_type = media_type.await?;
+        if media_type.kind() == FileKind::Word && !self.documents {
+            return Err(unsupported());
+        }
         let audio = media_type.kind() == FileKind::Audio;
         let clip = audio && matches!(owner, FileOwner::Chat(_));
         // Linear in the upload's size, which may be up to 1,000 MB: off the request's task.
@@ -180,11 +196,15 @@ impl FileService {
 
     /// The text of a document that was read ([`document_text`]).
     pub async fn text(&self, actor: &Actor, id: FileId) -> DomainResult<Bytes> {
-        let pages = self.files.pages(actor.user_id, id).await?;
-        if pages.is_empty() {
-            return Err(not_found(id));
+        let (file, pages) = try_join(
+            self.files.get(actor.user_id, id),
+            self.files.pages(actor.user_id, id),
+        )
+        .await?;
+        match file.as_ref().and_then(StoredFile::media) {
+            Some(media) if !pages.is_empty() => Ok(Bytes::from(document_text(media, &pages))),
+            _ => Err(not_found(id)),
         }
-        Ok(Bytes::from(document_text(&pages)))
     }
 
     /// The file's bytes alone, in one read, for a caller that already has its metadata.
@@ -384,6 +404,23 @@ mod tests {
 
     fn is_not_found(error: &DomainError, entity: &str) -> bool {
         matches!(error, DomainError::EntityNotFound { entity_name, .. } if entity_name == entity)
+    }
+
+    #[tokio::test]
+    async fn takes_word_files_only_while_the_server_reads_documents() {
+        let f = fixture(FileLimits::default());
+        let caller = actor();
+        let owner = FileOwner::Project(new_project(&f, &caller).await);
+        let docx = Bytes::from_static(b"PK\x03\x04[Content_Types].xml word/document.xml");
+        let upload = |files: FileService| {
+            let (caller, docx) = (caller, docx.clone());
+            async move { files.upload(&caller, owner, "a.docx", docx).await }
+        };
+        let refused = upload(f.files.clone()).await.unwrap_err();
+        assert_eq!(refused.to_string(), "This file type is not supported.");
+        let file = upload(f.files.with_documents(true)).await.unwrap();
+        assert_eq!(file.media(), Some(MediaType::Docx));
+        assert_eq!((file.page_count(), file.token_estimate()), (None, 0));
     }
 
     #[tokio::test]

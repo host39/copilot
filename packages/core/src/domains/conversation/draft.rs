@@ -295,12 +295,16 @@ impl FileRef {
         let (one, many) = match self.kind() {
             Some(FileKind::Image) => ("image", "images"),
             Some(FileKind::Pdf) => ("PDF", "PDFs"),
+            Some(FileKind::Word) => ("Word file", "Word files"),
             Some(FileKind::Audio) => ("audio", "audio"),
             Some(FileKind::Text) | None => ("file", "this file type"),
         };
         match self.rendering {
             Rendering::InProject => format!("[file \"{name}\" is in the project files]"),
             Rendering::TooLarge => format!("[{one} \"{name}\" omitted: the request is too large]"),
+            Rendering::Placeholder if self.kind() == Some(FileKind::Word) => {
+                format!("[{one} \"{name}\" omitted: Copilot has no text of it]")
+            }
             Rendering::Placeholder => {
                 format!("[{one} \"{name}\" omitted: this model cannot read {many}]")
             }
@@ -330,7 +334,7 @@ impl FileRef {
                 data: data.clone(),
             },
             (_, Some(FileKind::Text)) => LlmPart::Text(inline(&self.name, data)),
-            (_, None) => LlmPart::Text(self.notice()),
+            (_, Some(FileKind::Word) | None) => LlmPart::Text(self.notice()),
         }
     }
 
@@ -491,6 +495,11 @@ mod tests {
         assert_eq!(pdf.bytes(), 400);
         assert_eq!(pdf.pages(), 2);
         assert!(pdf.reducible());
+        let word = file(Rendering::Placeholder, MediaType::Docx);
+        assert!(
+            word.notice()
+                .ends_with("omitted: Copilot has no text of it]")
+        );
         let placeholder = file(Rendering::Placeholder, MediaType::Pdf);
         assert_eq!(placeholder.pages(), 0);
         assert_eq!(

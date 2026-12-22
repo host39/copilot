@@ -143,7 +143,7 @@ pub(crate) async fn copy_documents(
 /// Each takes the user, the sources, and the copies. The files are locked by the first.
 const COPIED_DOCUMENT: [&str; 4] = [
     "UPDATE files f SET text_bytes = s.text_bytes, blank_pages = s.blank_pages, \
-     page_count = s.page_count, read_failure = s.read_failure \
+     page_count = s.page_count, token_estimate = s.token_estimate, read_failure = s.read_failure \
      FROM UNNEST($2::uuid[], $3::uuid[]) AS pairs (source, copy), files s \
      WHERE f.id = pairs.copy AND s.id = pairs.source AND f.user_id = $1 AND s.user_id = $1 \
      AND num_nonnulls(s.text_bytes, s.read_failure) = 1",
@@ -155,8 +155,8 @@ const COPIED_DOCUMENT: [&str; 4] = [
      SELECT f.id, i.created_at FROM UNNEST($2::uuid[], $3::uuid[]) AS pairs (source, copy) \
      JOIN file_indexes i ON i.file_id = pairs.source \
      JOIN files f ON f.id = pairs.copy AND f.user_id = $1",
-    "INSERT INTO file_chunks (file_id, part, page, content) \
-     SELECT f.id, c.part, c.page, c.content \
+    "INSERT INTO file_chunks (file_id, part, page, heading, content) \
+     SELECT f.id, c.part, c.page, c.heading, c.content \
      FROM UNNEST($2::uuid[], $3::uuid[]) AS pairs (source, copy) \
      JOIN file_chunks c ON c.file_id = pairs.source \
      JOIN files f ON f.id = pairs.copy AND f.user_id = $1",

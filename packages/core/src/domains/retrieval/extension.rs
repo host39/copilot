@@ -15,7 +15,7 @@ pub const SEARCH_FILES: &str = "search_files";
 pub const SEARCH_CHATS: &str = "search_chats";
 /// The note on the search tools, when one is offered.
 pub const SEARCH_NOTE: &str = "Search when the answer may be in the user's files or other chats \
-     and is not in this one. Name the file, with its page if it has one, or the chat each fact comes from.";
+     and is not in this one. Name the file, with its page or heading if it has one, or the chat each fact comes from.";
 
 #[async_trait]
 impl Extension for RetrievalService {
@@ -84,6 +84,9 @@ impl RetrievalService {
                     });
                     if let Some(page) = passage.page {
                         item["page"] = json!(page);
+                    }
+                    if let Some(heading) = &passage.heading {
+                        item["heading"] = json!(heading);
                     }
                     item
                 })

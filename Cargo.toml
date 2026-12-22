@@ -56,6 +56,8 @@ miniz_oxide = "0.9.1"
 rcgen = { version = "0.14.10", default-features = false, features = ["crypto", "ring"] }
 # Reads the text of PDFs, in a process of its own (`packages/documents`).
 pdf-extract = "0.12.1"
+# The XML of Word files.
+quick-xml = { version = "0.42.0", default-features = false }
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider", "json", "stream"] }
 # MCP client over Streamable HTTP only: the default features are server-side, and rmcp's `reqwest`
 # feature would enable reqwest's aws-lc-rs provider.
@@ -92,6 +94,7 @@ utoipa-swagger-ui = { version = "10.0.2", default-features = false, features = [
 uuid = { version = "1.29.3", features = ["v4", "v7", "serde"] }
 wiremock = "0.6.5"
 zeroize = { version = "1.9.2", default-features = false }
+zip = { version = "9.10.0", default-features = false, features = ["deflate-flate2", "deflate-flate2-zlib-rs"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

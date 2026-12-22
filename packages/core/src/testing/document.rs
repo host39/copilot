@@ -13,7 +13,12 @@ use crate::shared::ids::UserId;
 use crate::testing::store::MemoryStore;
 
 /// `file` with what was read from it.
-fn with_reading(file: &StoredFile, reading: Reading, page_count: Option<u32>) -> StoredFile {
+fn with_reading(
+    file: &StoredFile,
+    reading: Reading,
+    page_count: Option<u32>,
+    token_estimate: u32,
+) -> StoredFile {
     StoredFile::restore(StoredFileParts {
         id: file.id(),
         user_id: file.user_id(),
@@ -22,7 +27,7 @@ fn with_reading(file: &StoredFile, reading: Reading, page_count: Option<u32>) ->
         media_type: file.media_type().to_owned(),
         size_bytes: file.size_bytes(),
         sha256: *file.sha256(),
-        token_estimate: file.token_estimate(),
+        token_estimate,
         page_count,
         included: file.included(),
         reading: Some(reading),
@@ -39,7 +44,7 @@ impl DocumentRepository for MemoryStore {
             .values()
             .map(|(file, _)| file)
             .filter(|file| {
-                file.media() == Some(MediaType::Pdf)
+                file.media().is_some_and(MediaType::is_document)
                     && file.reading().is_none()
                     && tables
                         .settings
@@ -73,7 +78,12 @@ impl DocumentRepository for MemoryStore {
             return Ok(false);
         };
         if let Some((stored, _)) = tables.files.get_mut(&file.id()) {
-            *stored = with_reading(stored, reading, source.page_count());
+            *stored = with_reading(
+                stored,
+                reading,
+                source.page_count(),
+                source.token_estimate(),
+            );
         }
         if let Some(pages) = tables.document_pages.get(&source.id()).cloned() {
             tables.document_pages.insert(file.id(), pages);
@@ -95,7 +105,13 @@ impl DocumentRepository for MemoryStore {
         };
         match outcome {
             Ok(document) => {
-                *stored = with_reading(stored, document.reading(), Some(document.page_count));
+                let tokens = document.token_estimate();
+                *stored = with_reading(
+                    stored,
+                    document.reading(),
+                    document.page_count,
+                    tokens.unwrap_or(stored.token_estimate()),
+                );
                 tables
                     .document_pages
                     .insert(file.id(), document.pages.clone());
@@ -105,7 +121,8 @@ impl DocumentRepository for MemoryStore {
             }
             Err(failure) => {
                 let pages = stored.page_count();
-                *stored = with_reading(stored, Reading::Failed(*failure), pages);
+                let tokens = stored.token_estimate();
+                *stored = with_reading(stored, Reading::Failed(*failure), pages, tokens);
             }
         }
         Ok(())

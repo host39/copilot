@@ -30,7 +30,7 @@ export const FEATURES: Feature[] = [
     setting: "documents",
     needs: "rag",
     label: "Read Documents",
-    hint: "Copilot reads the text of your PDFs, so search finds it and every model can use it.",
+    hint: "Copilot reads the text of your PDF and Word files, so search finds it and every model can use it.",
   },
   {
     setting: "memories",

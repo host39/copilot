@@ -97,6 +97,7 @@ impl RetrievalRepository for MemoryStore {
                         name: file.name().to_owned(),
                         part,
                         page: piece.page,
+                        heading: piece.heading.clone(),
                         text: piece.text.clone(),
                     });
                 }

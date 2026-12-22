@@ -126,14 +126,14 @@ impl RetrievalService {
         }
         files.retain(|file| match file.media().map(MediaType::kind) {
             Some(FileKind::Text) => true,
-            Some(FileKind::Pdf) => documents,
+            Some(FileKind::Pdf | FileKind::Word) => documents,
             _ => false,
         });
         Ok(files)
     }
 
-    /// The best pieces for `query`, and the documents whose text it cannot find. A text file is indexed when it is first searched, so an upload
-    /// costs nothing while nobody searches.
+    /// The best pieces for `query`, and the documents whose text it cannot find. A text file is
+    /// indexed when it is first searched, so an upload costs nothing while nobody searches.
     pub(crate) async fn search_files(
         &self,
         actor: &Actor,
@@ -221,6 +221,9 @@ fn unread_reason(file: &StoredFile) -> Option<&'static str> {
         Some(Reading::Failed(ReadFailure::Encrypted)) => Some("The file needs a password."),
         Some(Reading::Failed(ReadFailure::TooLarge)) => Some("The file is too large to read."),
         Some(Reading::Failed(ReadFailure::TooComplex)) => Some("The file is too complex to read."),
+        Some(Reading::Ready { blank_pages: 0, .. }) if file.text_bytes().is_none() => {
+            Some("It has no text.")
+        }
         Some(Reading::Ready { .. }) if file.text_bytes().is_none() => {
             Some("Its pages have no text. They may be scans.")
         }

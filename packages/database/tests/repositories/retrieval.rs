@@ -209,6 +209,7 @@ async fn files_are_indexed_once_and_forgotten_with_the_file(pool: DbPool) {
     ]
     .map(|text| Piece {
         page: None,
+        heading: None,
         text: text.to_owned(),
     });
     search.index(other, file.id(), &pieces).await.unwrap();

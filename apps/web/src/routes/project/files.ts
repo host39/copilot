@@ -125,6 +125,7 @@ function kindName(mediaType: string): string {
   if (mediaType.startsWith("image/")) return "Image";
   if (mediaType.startsWith("audio/")) return "Audio";
   if (mediaType === "text/markdown") return "Markdown";
+  if (mediaType.endsWith("wordprocessingml.document")) return "Word";
   return "Text";
 }
 
