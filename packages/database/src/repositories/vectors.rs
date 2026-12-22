@@ -195,13 +195,16 @@ impl VectorRepository for PgStore {
         &self,
         model: ModelTag,
         file: &StoredFile,
-        vectors: &[(u32, Vec<f32>)],
+        vectors: &[(u32, Option<Vec<f32>>)],
     ) -> DomainResult<()> {
         let parts: Vec<i32> = vectors
             .iter()
             .map(|(part, _)| i32::try_from(*part).unwrap_or(i32::MAX))
             .collect();
-        let vectors: Vec<String> = vectors.iter().map(|(_, vector)| written(vector)).collect();
+        let vectors: Vec<Option<String>> = vectors
+            .iter()
+            .map(|(_, vector)| vector.as_deref().map(written))
+            .collect();
         // The locks hold off a deleted file and a changed model until the rows are in.
         sqlx::query(
             "WITH given AS (SELECT part, embedding \
@@ -243,7 +246,8 @@ impl VectorRepository for PgStore {
     ) -> DomainResult<bool> {
         sqlx::query_scalar(
             "SELECT EXISTS (SELECT 1 FROM vectors.chunks v JOIN files f ON f.id = v.file_id \
-             WHERE f.user_id = $1 AND f.id = ANY($2) AND v.model_id = $3)",
+             WHERE f.user_id = $1 AND f.id = ANY($2) AND v.model_id = $3 \
+             AND v.embedding IS NOT NULL)",
         )
         .bind(user.uuid())
         .bind(uuids(files))
@@ -268,7 +272,7 @@ impl VectorRepository for PgStore {
              FROM (SELECT v.file_id, v.part, v.embedding <=> $4::halfvec AS distance \
              FROM vectors.chunks v JOIN files owned ON owned.id = v.file_id \
              WHERE owned.user_id = $1 AND owned.id = ANY($2) AND v.model_id = $3 \
-             ORDER BY distance, v.file_id, v.part LIMIT $5) near \
+             AND v.embedding IS NOT NULL ORDER BY distance, v.file_id, v.part LIMIT $5) near \
              JOIN files f ON f.id = near.file_id \
              JOIN file_chunks c ON c.file_id = near.file_id AND c.part = near.part \
              ORDER BY near.distance, near.file_id, near.part",

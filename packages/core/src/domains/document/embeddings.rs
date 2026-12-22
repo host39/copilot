@@ -18,6 +18,9 @@ use crate::shared::constants::{EMBEDDING_BATCH, EMBEDDING_QUERY_SECS};
 use crate::shared::errors::{DomainError, DomainResult};
 use crate::shared::ids::{FileId, UserId};
 
+/// A text every embedding model takes, which tells a refused text from a service in trouble.
+const PROBE: &str = "Hello";
+
 /// The embedding model with the vectors it gave.
 pub struct Embeddings {
     model: EmbeddingModel,
@@ -141,11 +144,46 @@ impl Embeddings {
             return Ok(Some(user));
         }
         let texts: Vec<String> = pieces.iter().map(|piece| self.document(piece)).collect();
-        let vectors = self.embed(&texts, None).await?;
+        let vectors = match self.embed(&texts, None).await {
+            Ok(vectors) => vectors.into_iter().map(Some).collect(),
+            Err(error) => self.one_by_one(&file, &texts, error).await?,
+        };
         let parts = pieces.iter().map(|piece| piece.part);
-        let vectors: Vec<(u32, Vec<f32>)> = parts.zip(vectors).collect();
+        let vectors: Vec<(u32, Option<Vec<f32>>)> = parts.zip(vectors).collect();
         self.vectors.store_vectors(tag, &file, &vectors).await?;
         Ok(Some(user))
+    }
+
+    /// Finds the texts for which a batch failed with `error`, and leaves them without a vector:
+    /// tried again and again, one would hold up the files of every user. Gives the error when the
+    /// service answers nothing at all.
+    async fn one_by_one(
+        &self,
+        file: &StoredFile,
+        texts: &[String],
+        error: DomainError,
+    ) -> DomainResult<Vec<Option<Vec<f32>>>> {
+        let probe = [PROBE.to_owned()];
+        if self.embed(&probe, None).await.is_err() {
+            return Err(error);
+        }
+        let mut vectors = Vec::with_capacity(texts.len());
+        for text in texts {
+            match self.embed(std::slice::from_ref(text), None).await {
+                Ok(vector) => vectors.extend(vector.into_iter().map(Some)),
+                Err(error) => {
+                    if self.embed(&probe, None).await.is_err() {
+                        return Err(error);
+                    }
+                    vectors.push(None);
+                }
+            }
+        }
+        let refused = vectors.iter().filter(|vector| vector.is_none()).count();
+        if refused > 0 {
+            tracing::warn!(file_id = %file.id(), refused, "core.embeddings.refused");
+        }
+        Ok(vectors)
     }
 
     async fn index(&self, file: &StoredFile) -> DomainResult<()> {

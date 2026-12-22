@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-12-22. Built so far: the feature and its switch, reading PDF and Word files, search by word that names the page or heading, answers that cite those passages, embeddings from a connection, search by meaning, and the screens ([#62](https://github.com/host39/copilot/issues/62) to [#67](https://github.com/host39/copilot/issues/67)). It adds to [ADR-009](./009-memories-and-search.md), which stays the default, and changes one rule of [ADR-005](./005-copilot-architecture.md) while the feature is on (see "Forwarding only" below).
+Accepted, 2026-12-22. Built so far: the feature and its switch, reading PDF and Word files, search by word that names the page or heading, answers that cite those passages, embeddings from a connection, search by meaning, the screens, and a security review ([#62](https://github.com/host39/copilot/issues/62) to [#68](https://github.com/host39/copilot/issues/68)). It adds to [ADR-009](./009-memories-and-search.md), which stays the default, and changes one rule of [ADR-005](./005-copilot-architecture.md) while the feature is on (see "Forwarding only" below).
 
 ## Context
 
@@ -70,6 +70,7 @@ Step 1 is useful alone and sends nothing to a new place. With the feature off, n
 - **Only the outcome is stored on the file:** the size of its text and its empty pages, or the reason it cannot be read. A document without an outcome, of a user whose switch is on, still has to be read, so a restart needs no recovery. One worker takes one file at a time, and users take turns. A failure of the server (no process, no database) is not an outcome and is tried again with growing delays.
 - **A copied file is not read twice.** A forked chat or a second upload of the same bytes by the same user reuses the text, and the vectors too when the name is the same (the model sees the name).
 - **Only files a search reads get vectors.** A project file that is in every prompt is not searched, so it is not sent. It gets its vectors once it is taken out of the prompts.
+- **A text the embedding model refuses is left out.** When a batch fails but the model still takes a short test text, its pieces are sent one by one, and a refused one is stored without a vector, so one file never holds up the others. Search by word still finds it.
 - Turning a switch off stops the work and keeps the rows, as for other features. Deleting the file removes them.
 
 ### Answering With Sources
@@ -83,6 +84,8 @@ Step 1 is useful alone and sends nothing to a new place. With the feature off, n
 
 - Document text is untrusted. It reaches the model as tool output, and tools that change something still ask.
 - Every read of text, vectors, and passages is limited to the user's own rows, and tests try to cross that line.
+- The text read from a document counts toward its owner's storage (`MAX_STORAGE_MB_PER_USER`), as a small file can hold a lot of it. It is known only after the upload, so files that wait to be read can end up over the limit; the next upload is then refused. Vectors are not counted.
+- What the model searches for has a length limit, because it goes to the embedding model.
 - Logs carry file ids, counts, and times, never text, names, or vectors.
 
 ## Measurements

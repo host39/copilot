@@ -9,6 +9,7 @@ use crate::domains::file::{FileLimits, FileService, FileUpdate};
 use crate::domains::project::{NewProject, ProjectService};
 use crate::domains::retrieval::{SEARCH_CHATS, SEARCH_FILES};
 use crate::domains::settings::{Switches, UserSettings};
+use crate::shared::constants::SEARCH_QUERY_CHARS;
 use crate::shared::ids::ProjectId;
 use crate::testing::{FixedClock, MemoryStore, actor};
 
@@ -308,6 +309,13 @@ async fn project_files_outside_the_prompt_are_searched() {
     let passage = &found["passages"][0];
     assert_eq!(passage["file"], "manual.txt");
     assert!(passage["text"].as_str().unwrap().contains("80 degrees"));
+
+    for tool in [SEARCH_FILES, SEARCH_CHATS] {
+        let query = |length| json!({"query": "v".repeat(length)});
+        assert!(f.call(&chat, tool, query(SEARCH_QUERY_CHARS)).await.is_ok());
+        let refused = f.call(&chat, tool, query(SEARCH_QUERY_CHARS + 1)).await;
+        assert!(matches!(refused, Err(DomainError::Validation { .. })));
+    }
 
     files.delete(&f.user, file.id()).await.unwrap();
     let found = f.call(&chat, SEARCH_FILES, query).await.unwrap();

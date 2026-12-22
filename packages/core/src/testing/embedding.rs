@@ -114,7 +114,7 @@ impl VectorRepository for MemoryStore {
         let Some(source) = source else {
             return Ok(false);
         };
-        let copied: Vec<((FileId, u32), Vec<f32>)> = tables
+        let copied: Vec<((FileId, u32), Option<Vec<f32>>)> = tables
             .vectors
             .iter()
             .filter(|((id, _), _)| *id == source)
@@ -145,7 +145,7 @@ impl VectorRepository for MemoryStore {
         &self,
         model: ModelTag,
         file: &StoredFile,
-        vectors: &[(u32, Vec<f32>)],
+        vectors: &[(u32, Option<Vec<f32>>)],
     ) -> DomainResult<()> {
         let mut tables = self.tables();
         if tables.vector_model == Some(model) && tables.files.contains_key(&file.id()) {
@@ -168,7 +168,10 @@ impl VectorRepository for MemoryStore {
         files: &[FileId],
     ) -> DomainResult<bool> {
         let tables = self.tables();
-        let any = tables.vectors.keys().any(|(file, _)| files.contains(file));
+        let any = tables.vectors.iter();
+        let any = any
+            .filter(|(_, vector)| vector.is_some())
+            .any(|((file, _), _)| files.contains(file));
         Ok(any && tables.vector_model == Some(model))
     }
 
@@ -189,7 +192,7 @@ impl VectorRepository for MemoryStore {
                 let (file, _) = tables.files.get(id)?;
                 let index = usize::try_from(*part).ok()?.checked_sub(1)?;
                 let piece = tables.file_chunks.get(id)?.get(index)?;
-                let score = vector.iter().zip(other).map(|(a, b)| a * b).sum();
+                let score = vector.iter().zip(other.as_ref()?).map(|(a, b)| a * b).sum();
                 (file.user_id() == user).then(|| Hit {
                     passage: passage(file, *part, piece),
                     score,
@@ -208,6 +211,7 @@ impl VectorRepository for MemoryStore {
 pub struct WordEmbedder {
     asked: Mutex<Vec<String>>,
     fails: Mutex<Option<&'static str>>,
+    refuses: Mutex<Option<&'static str>>,
 }
 
 const MEANINGS: [&[&str]; 8] = [
@@ -227,6 +231,11 @@ impl WordEmbedder {
     /// Every request fails with `message` until this is called with `None`.
     pub fn fail(&self, message: Option<&'static str>) {
         *self.fails.lock().expect("embedder lock") = message;
+    }
+
+    /// Every request with a text that contains `word` fails.
+    pub fn refuse(&self, word: &'static str) {
+        *self.refuses.lock().expect("embedder lock") = Some(word);
     }
 
     /// The texts asked for since the last call.
@@ -249,6 +258,10 @@ impl EmbeddingGateway for WordEmbedder {
             .extend(texts.iter().cloned());
         if let Some(message) = *self.fails.lock().expect("embedder lock") {
             return Err(DomainError::upstream(message, "PROVIDER_FAILED"));
+        }
+        let refused = *self.refuses.lock().expect("embedder lock");
+        if refused.is_some_and(|word| texts.iter().any(|text| text.contains(word))) {
+            return Err(DomainError::upstream("Refused.", "PROVIDER_HTTP"));
         }
         let size = target.dimensions as usize;
         Ok(texts.iter().map(|text| vector(text, size)).collect())

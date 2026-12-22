@@ -106,14 +106,28 @@ async fn vectors_are_found_by_distance_and_only_by_their_owner(pool: DbPool) {
         found.iter().map(|passage| passage.part).collect::<Vec<_>>()
     };
     assert_eq!(parts(store.missing(gemma, &file, 2).await.unwrap()), [1, 2]);
-    let first = [(1, vec![1.0, 0.0, 0.0]), (2, vec![0.0, 1.0, 1e-7])];
+    let first = [
+        (1, Some(vec![1.0, 0.0, 0.0])),
+        (2, Some(vec![0.0, 1.0, 1e-7])),
+    ];
     store.store_vectors(gemma, &file, &first).await.unwrap();
     assert_eq!(parts(store.missing(gemma, &file, 9).await.unwrap()), [3]);
-    let rest = [(3, vec![0.9, 0.1, 0.0]), (4, vec![1.0, 0.0, 0.0])];
+    let rest = [
+        (3, Some(vec![0.9, 0.1, 0.0])),
+        (4, Some(vec![1.0, 0.0, 0.0])),
+    ];
     store.store_vectors(gemma, &file, &rest).await.unwrap();
     assert_eq!(vectors(&store).await, 3, "no vector without its text");
 
-    let files = [file.id()];
+    let refused = upload(&store, owner, MediaType::Text, 2, None).await;
+    index(&store, &refused, &["refused"]).await;
+    store
+        .store_vectors(gemma, &refused, &[(1, None)])
+        .await
+        .unwrap();
+    assert!(store.missing(gemma, &refused, 9).await.unwrap().is_empty());
+
+    let files = [file.id(), refused.id()];
     let north = [1.0, 0.0, 0.0];
     let found = store
         .nearest(gemma, owner, &files, &north, 2)
@@ -128,6 +142,7 @@ async fn vectors_are_found_by_distance_and_only_by_their_owner(pool: DbPool) {
         (other, gemma, &files[..]),
         (owner, model("other"), &files[..]),
         (owner, gemma, &[]),
+        (owner, gemma, &[refused.id()]),
         (owner, gemma, &[FileId::generate()]),
     ] {
         let found = store.nearest(model, user, files, &north, 9).await;
@@ -135,9 +150,11 @@ async fn vectors_are_found_by_distance_and_only_by_their_owner(pool: DbPool) {
         assert!(!store.any_vector(model, user, files).await.unwrap());
     }
 
-    FileRepository::delete(&store, owner, file.id())
-        .await
-        .unwrap();
+    for file in [&file, &refused] {
+        FileRepository::delete(&store, owner, file.id())
+            .await
+            .unwrap();
+    }
     assert_eq!(vectors(&store).await, 0);
     store.store_vectors(gemma, &file, &first).await.unwrap();
     store.finish_vectors(gemma, &file).await.unwrap();
@@ -220,7 +237,10 @@ async fn the_same_file_of_the_same_user_gives_its_vectors(pool: DbPool) {
         index(&store, &file, &["a", "b"]).await;
         files.push(file);
     }
-    let given = [(1, vec![1.0, 0.0, 0.0]), (2, vec![0.0, 1.0, 0.0])];
+    let given = [
+        (1, Some(vec![1.0, 0.0, 0.0])),
+        (2, Some(vec![0.0, 1.0, 0.0])),
+    ];
     store.store_vectors(gemma, &files[0], &given).await.unwrap();
     let reuse = async |file| store.reuse_vectors(gemma, file).await.unwrap();
     assert!(!reuse(&files[1]).await, "the first is not finished");
@@ -243,7 +263,7 @@ async fn another_model_deletes_the_vectors_of_the_one_before(pool: DbPool) {
     store.confirm(gemma).await.unwrap();
     let file = upload(&store, owner, MediaType::Text, 1, None).await;
     index(&store, &file, &["a"]).await;
-    let given = [(1, vec![1.0, 0.0, 0.0])];
+    let given = [(1, Some(vec![1.0, 0.0, 0.0]))];
     store.store_vectors(gemma, &file, &given).await.unwrap();
     store.finish_vectors(gemma, &file).await.unwrap();
     assert_eq!(store.work(next).await.unwrap().files, 1);

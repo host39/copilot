@@ -84,6 +84,11 @@ async fn a_document_is_stored_by_page_and_only_its_owner_finds_it(pool: DbPool) 
     let document = manual();
     store.finish(&file, &Ok(document.clone())).await.unwrap();
     assert_eq!(reading(&store, &file).await, Some(document.reading()));
+    let Reading::Ready { text_bytes, .. } = document.reading() else {
+        panic!("the manual is readable");
+    };
+    let used = store.usage(owner).await.unwrap();
+    assert_eq!(used, 4 + text_bytes, "the text takes storage too");
     let stored = FileRepository::get(&store, owner, file.id()).await.unwrap();
     assert_eq!(stored.unwrap().page_count(), Some(3));
     assert_eq!(store.pages(owner, file.id()).await.unwrap(), document.pages);

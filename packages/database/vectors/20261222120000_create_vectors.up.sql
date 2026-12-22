@@ -16,12 +16,12 @@ CREATE TABLE vectors.files (
 );
 
 -- Half precision takes less than half the space and is read faster, and the order of the results
--- hardly changes. There is no index: a search compares all pieces of the files it may read.
+-- hardly changes. A piece the model refused has no vector. There is no index: a search compares all pieces of the files it may read.
 CREATE TABLE vectors.chunks (
   part      integer NOT NULL,
   file_id   uuid    NOT NULL,
   model_id  uuid    NOT NULL REFERENCES vectors.models (id) ON DELETE CASCADE,
-  embedding halfvec NOT NULL,
+  embedding halfvec,
   PRIMARY KEY (file_id, part),
   FOREIGN KEY (file_id, part) REFERENCES public.file_chunks (file_id, part) ON DELETE CASCADE
 );

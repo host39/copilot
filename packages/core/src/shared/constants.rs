@@ -256,6 +256,8 @@ pub const EMBEDDING_WAIT_MAX_SECS: u64 = 20;
 /// model first.
 pub const EMBEDDING_QUERY_SECS: u64 = 15;
 
+/// The longest question the model may search with.
+pub const SEARCH_QUERY_CHARS: usize = 1_000;
 /// What one search gives the model.
 pub const FILE_PASSAGES: u32 = 8;
 /// How many pieces a search by word and one by meaning each give before they are merged.

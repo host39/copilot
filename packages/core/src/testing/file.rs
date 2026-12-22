@@ -8,6 +8,11 @@ use crate::shared::errors::{DomainError, DomainResult};
 use crate::shared::ids::{FileId, ProjectId, UserId};
 use crate::testing::store::{MemoryStore, Tables, duplicate};
 
+/// What `file` takes of its user's storage: its bytes, and the text read from it.
+pub(crate) fn stored_bytes(file: &StoredFile) -> u64 {
+    file.size_bytes() + file.text_bytes().unwrap_or_default()
+}
+
 #[async_trait]
 impl FileRepository for MemoryStore {
     async fn list(&self, user: UserId, owner: FileOwner) -> DomainResult<Vec<StoredFile>> {
@@ -43,7 +48,7 @@ impl FileRepository for MemoryStore {
             .files
             .values()
             .filter(|(stored, _)| stored.user_id() == file.user_id())
-            .map(|(stored, _)| stored.size_bytes())
+            .map(|(stored, _)| stored_bytes(stored))
             .sum();
         if used.saturating_add(file.size_bytes()) > quota {
             return Ok(false);
@@ -117,7 +122,7 @@ impl FileRepository for MemoryStore {
             .files
             .values()
             .filter(|(file, _)| file.user_id() == user)
-            .map(|(file, _)| file.size_bytes())
+            .map(|(file, _)| stored_bytes(file))
             .sum())
     }
 }

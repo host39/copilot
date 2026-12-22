@@ -84,21 +84,22 @@ pub trait VectorRepository: Send + Sync {
     /// Gives `file` the vectors of a finished file of the same user with the same bytes, which
     /// finishes it; `false` when there is none.
     async fn reuse_vectors(&self, model: ModelTag, file: &StoredFile) -> DomainResult<bool>;
-    /// The next pieces of `file` without a vector of `model`.
+    /// The next pieces of `file` that `model` has not been given.
     async fn missing(
         &self,
         model: ModelTag,
         file: &StoredFile,
         limit: usize,
     ) -> DomainResult<Vec<FilePassage>>;
-    /// Stores vectors by the pieces' places, unless the file was deleted meanwhile.
+    /// Stores vectors by the pieces' places, unless the file was deleted meanwhile. A piece
+    /// without one was refused, and is not sent again.
     async fn store_vectors(
         &self,
         model: ModelTag,
         file: &StoredFile,
-        vectors: &[(u32, Vec<f32>)],
+        vectors: &[(u32, Option<Vec<f32>>)],
     ) -> DomainResult<()>;
-    /// Every piece of `file` has its vector.
+    /// Every piece of `file` was given to `model`.
     async fn finish_vectors(&self, model: ModelTag, file: &StoredFile) -> DomainResult<()>;
     /// Whether any piece of `files` has a vector of `model`.
     async fn any_vector(
