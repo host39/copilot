@@ -1,0 +1,12 @@
+[
+  {
+    "kid": "k1",
+    "phase": "sealed",
+    "version": 7
+  },
+  {
+    "kid": null,
+    "phase": null,
+    "version": 0
+  }
+]

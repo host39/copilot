@@ -1,0 +1,292 @@
+//! Plaintext rows to records and back. All statements are made from the layout in
+//! `copilot-core` ([`RecordKind::parts`]), so a column is named in one place. `$1` is the user.
+
+use copilot_core::{Missing, RecordKind, RecordPart, Reference, UserId};
+use sqlx::PgConnection;
+
+/// The order in which rows are written: each table after the ones its rows name. A reference to a
+/// later table, or to its own, is set at the end.
+const ORDER: [&str; 23] = [
+    "user_settings",
+    "tool_servers",
+    "plugin_sources",
+    "plugins",
+    "projects",
+    "project_tool_servers",
+    "project_plugins",
+    "specialists",
+    "project_access",
+    "schedules",
+    "chats",
+    "project_access_chats",
+    "chat_tool_servers",
+    "chat_tool_approvals",
+    "chat_access",
+    "chat_access_chats",
+    "memories",
+    "chat_memories_off",
+    "messages",
+    "chat_summaries",
+    "turn_contexts",
+    "files",
+    "file_scans",
+];
+
+/// Tables whose rows belong to a file, not to a user.
+const UNOWNED: [&str; 1] = ["file_scans"];
+
+fn position(table: &str) -> usize {
+    let found = ORDER.iter().position(|name| *name == table);
+    // Connections and models are the operator's and always there.
+    found.unwrap_or_default()
+}
+
+/// Whether the row that `reference` names is written only after the ones of `table`.
+fn is_later(table: &str, reference: &Reference) -> bool {
+    ORDER.contains(&reference.table) && position(reference.table) >= position(table)
+}
+
+/// Rows that other people's shared servers are part of stay behind: nothing in an encrypted
+/// account can use them.
+fn is_private(part: &RecordPart) -> &'static str {
+    if part.table == "tool_servers" {
+        " AND NOT plain.shared"
+    } else if part.columns.contains(&"tool_server_id") {
+        " AND plain.tool_server_shared IS NOT TRUE"
+    } else {
+        ""
+    }
+}
+
+/// The rows of a part, which for scanned pages are in two places.
+fn source(part: &RecordPart) -> &'static str {
+    if part.table == "file_scans" {
+        "(SELECT file_id, page, content FROM document_pages WHERE scanned \
+         UNION ALL SELECT file_id, page, content FROM file_scans)"
+    } else {
+        part.table
+    }
+}
+
+fn object(part: &RecordPart) -> String {
+    let columns = part.columns.iter();
+    let pairs: Vec<String> = columns
+        .map(|column| format!("'{column}', plain.\"{column}\""))
+        .collect();
+    format!("jsonb_build_object({})", pairs.join(", "))
+}
+
+/// The records of a kind with an id after `$2`, at most `$3` and up to `$4` bytes of them.
+pub(super) fn export(kind: RecordKind) -> String {
+    let (main, others) = kind.parts().split_first().expect("a kind with rows");
+    let mut rows = format!(
+        "jsonb_build_object('{}', jsonb_build_array({}))",
+        main.table,
+        object(main)
+    );
+    for part in others {
+        rows.push_str(&format!(
+            " || COALESCE((SELECT jsonb_build_object('{table}', jsonb_agg({object})) \
+             FROM {source} plain WHERE plain.{id} = main.id{private} HAVING count(*) > 0), '{{}}')",
+            table = part.table,
+            object = object(part),
+            source = source(part),
+            id = part.id,
+            private = is_private(part),
+        ));
+    }
+    // `plain` is the main row in its own object, `main` its id for the others.
+    format!(
+        "SELECT id, rows FROM ( \
+           SELECT id, rows, sum(octet_length(rows::text)) OVER (ORDER BY id) AS bytes, \
+             row_number() OVER (ORDER BY id) AS place FROM ( \
+         SELECT main.id, {rows} AS rows FROM {table} plain, LATERAL (SELECT plain.{id} AS id) main \
+         WHERE plain.user_id = $1 AND ($2::uuid IS NULL OR plain.{id} > $2){private} \
+         ORDER BY plain.{id} LIMIT $3) next) page WHERE place = 1 OR bytes <= $4 ORDER BY id",
+        table = main.table,
+        id = main.id,
+        private = is_private(main),
+    )
+}
+
+/// How many plaintext records of a kind, whose number is `$2`, have no sealed one.
+pub(super) fn unsealed(kind: RecordKind) -> String {
+    let main = &kind.parts()[0];
+    format!(
+        "SELECT count(*) FROM {table} plain WHERE plain.user_id = $1{private} \
+         AND NOT EXISTS (SELECT FROM sealed_records sealed \
+         WHERE sealed.user_id = $1 AND sealed.kind = $2 AND sealed.id = plain.{id})",
+        table = main.table,
+        id = main.id,
+        private = is_private(main),
+    )
+}
+
+/// The rows of a part in the records that were kept aside, as `plain`, with the record's id.
+fn staged(kind: RecordKind, part: &RecordPart) -> String {
+    format!(
+        "opening_records opened, jsonb_populate_recordset(NULL::{table}, \
+         opened.rows -> '{table}') plain WHERE opened.user_id = $1 AND opened.kind = {number}",
+        table = part.table,
+        number = kind.number(),
+    )
+}
+
+/// Finds the row that a column of `plain` names, if it is there and the user's own.
+fn target(reference: &Reference) -> String {
+    let (table, column) = (reference.table, reference.column);
+    let id = if table == "specialists" {
+        "project_id"
+    } else {
+        "id"
+    };
+    let owner = if ORDER.contains(&table) {
+        " AND target.user_id = $1"
+    } else {
+        ""
+    };
+    format!("SELECT target.{id} FROM {table} target WHERE target.{id} = plain.\"{column}\"{owner}")
+}
+
+fn insert(kind: RecordKind, part: &RecordPart) -> String {
+    let main = &kind.parts()[0];
+    let is_main = main.table == part.table;
+    let mut columns = Vec::new();
+    let mut values = Vec::new();
+    if !UNOWNED.contains(&part.table) {
+        columns.push("user_id".to_owned());
+        values.push("$1".to_owned());
+    }
+    // The id of a turn context is made from its other columns.
+    if part.id != "user_id" && part.table != "turn_contexts" {
+        columns.push(part.id.to_owned());
+        values.push("opened.id".to_owned());
+    }
+    let mut filter = String::new();
+    // Each database counts the order of messages itself.
+    for column in part.columns.iter().filter(|column| **column != "seq") {
+        let reference = part.references.iter().find(|item| item.column == *column);
+        columns.push(format!("\"{column}\""));
+        values.push(match reference {
+            Some(reference) if reference.missing == Missing::Clear => {
+                if is_later(part.table, reference) {
+                    "NULL".to_owned()
+                } else {
+                    format!("({})", target(reference))
+                }
+            }
+            _ => format!("plain.\"{column}\""),
+        });
+        if let Some(reference) = reference.filter(|item| item.missing == Missing::Drop) {
+            filter.push_str(&format!(
+                " AND (plain.\"{column}\" IS NULL OR EXISTS ({}))",
+                target(reference)
+            ));
+        }
+    }
+    if !is_main {
+        filter.push_str(&format!(
+            " AND EXISTS (SELECT FROM {} main WHERE main.id = opened.id)",
+            main.table
+        ));
+    }
+    let order = if part.columns.contains(&"seq") {
+        " ORDER BY plain.seq, opened.id"
+    } else {
+        ""
+    };
+    format!(
+        "INSERT INTO {table} ({columns}) SELECT {values} FROM {staged}{filter}{order}",
+        table = part.table,
+        columns = columns.join(", "),
+        values = values.join(", "),
+        staged = staged(kind, part),
+    )
+}
+
+/// Sets a reference that could not be there yet when its row was written.
+fn link(kind: RecordKind, part: &RecordPart, reference: &Reference) -> String {
+    format!(
+        "UPDATE {table} written SET \"{column}\" = ({target}) FROM {staged} \
+         AND written.{id} = opened.id AND written.user_id = $1",
+        table = part.table,
+        column = reference.column,
+        target = target(reference),
+        staged = staged(kind, part),
+        id = part.id,
+    )
+}
+
+/// Every statement that moves rows to their tables, in order.
+fn statements() -> Vec<String> {
+    let kinds = RecordKind::PLAIN.into_iter();
+    let mut parts: Vec<_> = kinds
+        .flat_map(|kind| kind.parts().iter().map(move |part| (kind, part)))
+        .collect();
+    parts.sort_by_key(|(_, part)| position(part.table));
+    let mut statements: Vec<_> = parts
+        .iter()
+        .map(|(kind, part)| insert(*kind, part))
+        .collect();
+    for (kind, part) in parts {
+        for reference in part.references {
+            if reference.missing == Missing::Clear && is_later(part.table, reference) {
+                statements.push(link(kind, part, reference));
+            }
+        }
+    }
+    statements
+}
+
+/// Moves everything that was kept aside to its tables. `false` when a file has no content or
+/// another one than its record says.
+pub(super) async fn import(
+    connection: &mut PgConnection,
+    user: UserId,
+) -> Result<bool, sqlx::Error> {
+    for sql in statements() {
+        sqlx::query(sqlx::AssertSqlSafe(sql))
+            .bind(user.uuid())
+            .execute(&mut *connection)
+            .await?;
+    }
+    sqlx::query(
+        "INSERT INTO file_contents (file_id, bytes) SELECT files.id, opened.bytes \
+         FROM opening_files opened JOIN files ON files.id = opened.id \
+         WHERE opened.user_id = $1 AND files.user_id = $1 \
+         AND files.size_bytes = octet_length(opened.bytes) \
+         AND files.sha256 = sha256(opened.bytes)",
+    )
+    .bind(user.uuid())
+    .execute(&mut *connection)
+    .await?;
+    sqlx::query_scalar(
+        "SELECT NOT EXISTS (SELECT FROM files WHERE user_id = $1 \
+         AND NOT EXISTS (SELECT FROM file_contents content WHERE content.file_id = files.id))",
+    )
+    .bind(user.uuid())
+    .fetch_one(connection)
+    .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_part_has_its_place_and_what_drops_a_row_comes_before_it() {
+        let mut count = 0;
+        for part in RecordKind::PLAIN.iter().flat_map(|kind| kind.parts()) {
+            count += 1;
+            assert!(ORDER.contains(&part.table), "{}", part.table);
+            for reference in part.references {
+                let is_drop = reference.missing == Missing::Drop;
+                assert!(
+                    !(is_drop && is_later(part.table, reference)),
+                    "{reference:?}"
+                );
+            }
+        }
+        assert_eq!(count, ORDER.len());
+    }
+}

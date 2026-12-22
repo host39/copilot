@@ -1,0 +1,26 @@
+meta {
+  name: 16-02 Plain Outside Sealing
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/api/encryption/plain?kind=6
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+assert {
+  res.status: eq 422
+  res.body.code: eq ENCRYPTION_PHASE
+}
+
+docs {
+  **Endpoint:** `GET /api/encryption/plain`
+
+  **This test verifies:** plaintext is only read this way while it is being encrypted.
+}

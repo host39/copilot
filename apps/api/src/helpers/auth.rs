@@ -8,6 +8,7 @@
 //! - [`Directory`] is core's `Accounts` port: the owners of scheduled runs, through rsauth's
 //!   `AuthService::users`, never by reading the `auth` tables. It also tells a long-lived stream
 //!   when its [`Session`] ended ([`Directory::ended`]).
+//! - [`Vault`] knows the key of an encrypted account, never the key itself.
 //! - [`to_domain`] maps `AuthError` into [`DomainError`] for the rsauth calls Copilot code makes
 //!   (the extractor and the composition root). rsauth's own routes and guard answer with
 //!   rsauth's mapping and the same error envelope.
@@ -20,20 +21,27 @@ use std::time::Duration;
 use async_trait::async_trait;
 use std::convert::Infallible;
 
-use axum::extract::FromRequestParts;
+use axum::extract::{FromRequestParts, Request};
 use axum::http::header::AUTHORIZATION;
 use axum::http::request::Parts;
+use axum::middleware::{Next, from_fn};
+use axum::response::Response;
 use copilot_contracts::ErrorResponse;
 use copilot_core::shared::constants::SESSION_RECHECK_SECS;
 use copilot_core::{Accounts, Actor, DomainError, DomainResult, UserId};
 use copilot_database::{DbPool, Env};
 use copilot_middleware::HttpError;
+use rsauth::contracts::DisableVaultRequest;
 use rsauth::{
-    AuthConfig, AuthError, AuthService, AuthUser, BuildError, Principal, Role, RsAuth, User,
+    AuthConfig, AuthError, AuthService, AuthUser, BuildError, Principal, Refusal, Role, RsAuth,
+    User, VaultService,
 };
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 use utoipa_axum::router::OpenApiRouter;
+
+/// What rsauth's own route does, without the look at what is still sealed with the key.
+const RAW_DISABLE: &str = "/auth/vault/disable";
 
 /// How often expired sessions and stale sign-in failure records are deleted.
 const PURGE_INTERVAL: Duration = Duration::from_secs(60 * 60);
@@ -45,9 +53,19 @@ pub struct IdentityConfig(AuthConfig);
 impl IdentityConfig {
     /// Reads the `AUTH_*` variables. Fails with the name of every invalid one.
     pub fn parse(env: &Env) -> Result<Self, Vec<&'static str>> {
-        AuthConfig::parse(env.vars())
-            .map(Self)
-            .map_err(|error| error.fields)
+        // Each person decides for their own account. Without the vault, the server could not tell
+        // an encrypted account from another one and would take its plaintext.
+        let mut vars = env.vars().clone();
+        let vault = vars.insert("AUTH_VAULT".to_owned(), "true".to_owned());
+        let is_off = vault.is_some_and(|value| !matches!(value.trim(), "" | "true"));
+        match AuthConfig::parse(&vars) {
+            Ok(config) if !is_off => Ok(Self(config)),
+            Ok(_) => Err(vec!["AUTH_VAULT"]),
+            Err(mut error) => {
+                error.fields.extend(is_off.then_some("AUTH_VAULT"));
+                Err(error.fields)
+            }
+        }
     }
 }
 
@@ -81,14 +99,32 @@ impl Identity {
     where
         S: Clone + Send + Sync + 'static,
     {
-        self.0.router().merge(routes.route_layer(self.0.guard()))
+        let own = self.0.router().layer(from_fn(no_raw_disable));
+        own.merge(routes.route_layer(self.0.guard()))
     }
+}
+
+/// Refuses rsauth's own route, which would delete a key that is still needed.
+async fn no_raw_disable(request: Request, next: Next) -> Result<Response, HttpError> {
+    if request.uri().path() == RAW_DISABLE {
+        return Err(HttpError::Domain(DomainError::business_rule(
+            "Turn encryption off in the app for Linux or Android.",
+            "ENCRYPTION_IN_USE",
+        )));
+    }
+    Ok(next.run(request).await)
 }
 
 impl Identity {
     /// Core's `Accounts` port on rsauth's service.
     pub fn directory(&self) -> Directory {
         Directory(Arc::clone(self.0.service()))
+    }
+
+    /// The keys of encrypted accounts.
+    pub fn vault(&self) -> Vault {
+        let vault = self.0.vault().expect("IdentityConfig turns the vault on");
+        Vault(Arc::clone(vault))
     }
 
     /// Deletes expired sessions and stale sign-in failure records now and every hour, until
@@ -125,6 +161,75 @@ impl<S: Send + Sync> FromRequestParts<S> for Caller {
             .map_err(rejected)?;
         Ok(Self(actor(&user)))
     }
+}
+
+/// The keys of encrypted accounts, as rsauth keeps them: sealed, with an id.
+#[derive(Clone)]
+pub struct Vault(Arc<VaultService>);
+
+impl Vault {
+    /// The id of the account's key. `None` for an account that is not encrypted.
+    pub async fn kid(&self, user: UserId) -> DomainResult<Option<String>> {
+        let status = self.0.status(user.uuid().into()).await.map_err(to_domain)?;
+        Ok(status.map(|status| status.kid.as_str().to_owned()))
+    }
+
+    /// Refuses a record that is not sealed with the account's key.
+    pub async fn admit(&self, user: UserId, kids: &[&str]) -> DomainResult<()> {
+        let status = self.0.status(user.uuid().into()).await.map_err(to_domain)?;
+        for kid in kids {
+            rsauth::admit(status.as_ref(), Some(kid)).map_err(refused)?;
+        }
+        Ok(())
+    }
+
+    /// The answer to plaintext from an encrypted account.
+    pub fn plaintext() -> DomainError {
+        refused(Refusal::Plaintext)
+    }
+
+    /// The answer to ciphertext from an account without a key.
+    pub fn off() -> DomainError {
+        refused(Refusal::Off)
+    }
+
+    /// Deletes the key.
+    pub async fn disable(&self, owner: &Owner, proof: &VaultProof) -> DomainResult<()> {
+        self.0
+            .disable(&owner.0, proof.epoch, &proof.proof, &proof.retired_seal)
+            .await
+            .map_err(to_domain)
+    }
+}
+
+/// Shows that the caller holds the key, and seals it away for good.
+pub type VaultProof = DisableVaultRequest;
+
+fn refused(refusal: Refusal) -> DomainError {
+    DomainError::business_rule(refusal.to_string(), refusal.code())
+}
+
+/// The signed-in caller with their session, for what rsauth itself has to check.
+pub struct Owner(AuthUser);
+
+impl Owner {
+    pub fn id(&self) -> UserId {
+        actor(&self.0).user_id
+    }
+}
+
+impl<S: Send + Sync> FromRequestParts<S> for Owner {
+    type Rejection = HttpError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
+        let user = AuthUser::from_request_parts(parts, state).await;
+        user.map(Self).map_err(rejected)
+    }
+}
+
+/// base64url without padding, as sealed records travel.
+pub mod base64url {
+    pub use rsauth::base64url::{decode, encode};
 }
 
 /// Core's view of a rsauth caller: `is_admin` only for the role `administrator` (`manager`
@@ -271,7 +376,8 @@ pub(crate) mod testing {
     use rsauth::base64url::{decode, encode};
     use rsauth::opaque::{Login, Registration, Server};
     use rsauth::testing::Fakes;
-    use rsauth::{AuthConfig, EncryptionConfig, RsAuth};
+    use rsauth::{AuthConfig, EncryptionConfig, RsAuth, vault};
+    use serde_json::Value;
 
     use crate::helpers::auth::{Identity, IdentityConfig};
 
@@ -286,6 +392,7 @@ pub(crate) mod testing {
                 .setup_token(SETUP_TOKEN)
                 .opaque_setup(OPAQUE_SETUP)
                 .encryption(EncryptionConfig::new(ENCRYPTION_KEY).expect("a valid key"))
+                .vault(true)
                 .build()
                 .expect("valid auth config"),
         )
@@ -320,6 +427,35 @@ pub(crate) mod testing {
             let response = decode(response).expect("base64url");
             let signed = self.1.finish(self.0, &response).expect("the password");
             encode(&signed.finalization)
+        }
+    }
+
+    /// A key as an app makes it for an account: `POST /auth/vault` with [`Self::body`].
+    pub struct Key(vault::Keys, vault::Header, pub Value);
+
+    impl Key {
+        pub fn new(epoch: i64) -> Self {
+            let random = &mut vault::OsRandom;
+            let keys = vault::Keys::generate(random);
+            let recovery = vault::RecoveryKey::generate(random);
+            let id = vault::new_id(random);
+            let slot = keys.recovery(random, &id, "", &recovery).expect("a slot");
+            let created = keys.create(vec![slot], epoch).expect("a vault");
+            let body = serde_json::to_value(&created).expect("JSON");
+            Self(keys, created.header(), body)
+        }
+
+        /// A record with its key id, sealed.
+        pub fn seal(&self, kind: &str, id: &str, text: &str) -> (String, String) {
+            let random = &mut vault::OsRandom;
+            let sealed = self.0.seal_json(random, "copilot", kind, id, text);
+            let sealed = sealed.expect("sealed");
+            (sealed.kid, sealed.sealed)
+        }
+
+        pub fn disable(&self) -> Value {
+            let proof = self.0.disable(&self.1, None).expect("a proof");
+            serde_json::to_value(&proof).expect("JSON")
         }
     }
 
@@ -554,7 +690,20 @@ mod tests {
                 "AUTH_SETUP_TOKEN"
             ]
         );
+        let env = Env::from([("AUTH_VAULT", "false"), ("AUTH_REGISTRATION", "maybe")]);
+        let mut fields = IdentityConfig::parse(&env).expect_err("invalid");
+        fields.sort_unstable();
+        assert_eq!(
+            fields,
+            ["AUTH_OPAQUE_SETUP", "AUTH_REGISTRATION", "AUTH_VAULT"]
+        );
         let setup = opaque_setup();
+        let env = Env::from([
+            ("AUTH_VAULT", "false"),
+            ("AUTH_OPAQUE_SETUP", setup.as_str()),
+        ]);
+        let fields = IdentityConfig::parse(&env).expect_err("cannot be turned off");
+        assert_eq!(fields, ["AUTH_VAULT"]);
         let env = Env::from([
             ("AUTH_REGISTRATION", "open"),
             ("AUTH_OPAQUE_SETUP", setup.as_str()),

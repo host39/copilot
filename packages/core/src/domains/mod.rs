@@ -6,6 +6,7 @@ pub mod chat;
 pub mod conversation;
 #[cfg(feature = "rag")]
 pub mod document;
+pub mod encryption;
 pub mod file;
 #[cfg(feature = "memory")]
 pub mod memory;

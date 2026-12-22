@@ -321,6 +321,16 @@ async fn scanned_pages_are_read_one_by_one_and_go_after_the_others(pool: DbPool)
         None,
         "not from a scan"
     );
+    sqlx::query("INSERT INTO file_scans (file_id, page, content) VALUES ($1, 2, 'Brought back.')")
+        .bind(file.id().uuid())
+        .execute(store.pool())
+        .await
+        .unwrap();
+    assert_eq!(
+        store.known_scan(&file, 2).await.unwrap().as_deref(),
+        Some("Brought back."),
+        "from an account that was encrypted"
+    );
     assert!(store.reuse(&copy).await.unwrap());
     let theirs = pdf(&store, &chat(&store, user(&store).await).await, 1, 9).await;
     assert_eq!(

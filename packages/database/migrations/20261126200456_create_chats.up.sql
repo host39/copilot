@@ -134,8 +134,12 @@ CREATE INDEX messages_provider_id_idx ON messages (provider_id);
 -- Turn snapshots: what the model saw (system prompt, summary, tools, file preamble, window start,
 -- reasoning level), keyed by chat and context hash, so continuations and replays use the
 -- same context. `memories` are the ids of the memories in `system`, which may be deleted by now.
+-- `id` names a snapshot in an encrypted account (docs/adr/013-encrypted-accounts.md).
 CREATE TABLE turn_contexts (
   created_at      timestamptz NOT NULL,
+  id              uuid        NOT NULL UNIQUE GENERATED ALWAYS AS (
+    encode(substr(sha256(uuid_send(chat_id) || hash), 1, 16), 'hex')::uuid
+  ) STORED,
   chat_id         uuid        NOT NULL,
   user_id         uuid        NOT NULL,
   window_start_id uuid,

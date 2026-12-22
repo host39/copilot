@@ -24,6 +24,7 @@ pub mod access;
 pub mod chat;
 pub mod device;
 pub mod embedding;
+pub mod encryption;
 pub mod envelopes;
 pub mod error;
 pub mod events;
@@ -55,6 +56,10 @@ pub use crate::chat::{
 };
 pub use crate::device::{DeviceEvent, DeviceLinkQuery, DeviceReply, DeviceStatus, DeviceStop};
 pub use crate::embedding::EmbeddingResponse;
+pub use crate::encryption::{
+    EncryptionPhase, EncryptionStatus, OpenRecordsRequest, OpenRequest, PlainQuery, PlainRecord,
+    SealedChange, SealedQuery, SealedRecord, WriteSealedRequest, WrittenSealed,
+};
 pub use crate::envelopes::{DetailsResponse, ListResponse, PageResponse};
 pub use crate::error::ErrorResponse;
 pub use crate::events::{ChatStreamEvent, PartKind, Refusal, UserEvent};

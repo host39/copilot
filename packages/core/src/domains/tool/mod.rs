@@ -10,7 +10,7 @@ mod key_state;
 mod ports;
 mod selection;
 mod service;
-mod stdio;
+pub(crate) mod stdio;
 mod values;
 
 pub use crate::domains::tool::auth::{

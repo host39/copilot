@@ -18,9 +18,9 @@ use copilot_core::SpecialistService;
 use copilot_core::shared::constants::{SHUTDOWN_DRAIN_SECS, SHUTDOWN_GRACE_SECS};
 use copilot_core::{
     AccessService, Accounts, BoxError, ChatEngine, ChatRepositories, ChatService, Clock,
-    DeploymentService, Extensions, FileService, LlmGateway, ModelService, Owners, ProjectService,
-    ProviderService, ScheduleService, SecretCipher, SettingsService, SignInConfig, StdioPolicy,
-    SystemClock, ToolAuth, ToolHost, ToolService,
+    DeploymentService, EncryptionService, Extensions, FileService, LlmGateway, ModelService,
+    Owners, ProjectService, ProviderService, ScheduleService, SecretCipher, SettingsService,
+    SignInConfig, StdioPolicy, SystemClock, ToolAuth, ToolHost, ToolService,
 };
 #[cfg(feature = "rag")]
 use copilot_core::{DocumentService, Embeddings, MeaningSearch, Scans};
@@ -37,6 +37,7 @@ use crate::config::{AppConfig, AppState};
 use crate::helpers::auth::{Directory, Identity};
 #[cfg(feature = "rag")]
 use crate::helpers::documents::Documents;
+use crate::helpers::gate::Gate;
 use crate::helpers::models;
 use crate::helpers::runs::RunRegistry;
 use crate::helpers::scheduler::{Scheduler, settle};
@@ -262,6 +263,7 @@ pub fn wire(
     db: DbPool,
     adapters: Adapters,
     identity: Directory,
+    gate: Gate,
     shutdown: CancellationToken,
 ) -> AppState {
     let accounts: Arc<dyn Accounts> = Arc::new(identity.clone());
@@ -274,6 +276,8 @@ pub fn wire(
         DeploymentService::new(store.clone(), adapters.gateway.clone(), clock.clone());
     let cipher: Arc<dyn SecretCipher> = Arc::new(AesCipher::new(config.secret_key.clone()));
     let network = config.private_network;
+    let encryption =
+        EncryptionService::new(store.clone(), cipher.clone(), clock.clone(), config.files);
 
     let settings = SettingsService::new(stores.settings.clone(), clock.clone());
     let connections = config.providers.connections.clone();
@@ -467,6 +471,8 @@ pub fn wire(
         tools: Arc::new(tools),
         devices: adapters.devices,
         schedules: Arc::new(schedules),
+        encryption: Arc::new(encryption),
+        gate,
         access: Arc::new(access),
         #[cfg(feature = "memory")]
         memories,

@@ -1,0 +1,27 @@
+meta {
+  name: 16-03 Unknown Kind
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{baseUrl}}/api/encryption/plain?kind=2
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+assert {
+  res.status: eq 400
+  res.body.code: eq VALIDATION_ERROR
+  res.body.field: eq kind
+}
+
+docs {
+  **Endpoint:** `GET /api/encryption/plain`
+
+  **This test verifies:** a kind that the server does not know in plaintext is refused.
+}

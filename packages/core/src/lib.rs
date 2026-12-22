@@ -40,6 +40,11 @@ pub use crate::domains::document::{
     EmbeddingModel, EmbeddingStatus, EmbeddingTarget, EmbeddingWork, Embeddings, ModelTag,
     NewEmbedding, NewScans, ScanModel, ScanRepository, ScanWork, Scans, VectorRepository,
 };
+pub use crate::domains::encryption::{
+    EncryptionService, Missing, Outcome, Page as RecordPage, Part as RecordPart, Phase,
+    PlainRecord, RecordKind, Reference, SealedChange, SealedFile, SealedRecord, SealedRepository,
+    SealedState,
+};
 pub use crate::domains::file::{
     Capacity, CapacityLevel, DocumentPage, FileKind, FileLimits, FileOwner, FileRepository,
     FileService, FileUpdate, Measured, MediaType, OCTET_STREAM, ReadFailure, Reading, StoredFile,

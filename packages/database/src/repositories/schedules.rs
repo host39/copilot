@@ -13,6 +13,7 @@ use copilot_core::{
 };
 use uuid::Uuid;
 
+use crate::repositories::encryption::changeable;
 use crate::repositories::store::{PgStore, failed, text};
 
 const COLUMNS: &str = "s.created_at, s.updated_at, s.next_run_at, s.last_run_at, \
@@ -242,12 +243,15 @@ impl ScheduleRepository for PgStore {
         // The partial index on `next_run_at` (where `enabled`) finds the candidates. `turn`
         // numbers each owner's due schedules, oldest first, so owners take turns; the owners in
         // `busy` come after everyone else, and those in `skip` are left out.
+        // While a device seals an account, its schedules do not run.
+        let changeable = changeable!("s");
         let sql = format!(
             "SELECT {COLUMNS} FROM ( \
                SELECT s.*, \
                  ROW_NUMBER() OVER (PARTITION BY s.user_id ORDER BY s.next_run_at, s.id) AS turn \
                FROM schedules s \
                WHERE s.enabled AND s.next_run_at <= $1 AND NOT (s.user_id = ANY($4)) \
+               AND {changeable} \
              ) s \
              ORDER BY s.user_id = ANY($3), s.turn, s.next_run_at, s.id LIMIT $2"
         );
@@ -271,10 +275,11 @@ impl ScheduleRepository for PgStore {
         next: DateTime<Utc>,
         now: DateTime<Utc>,
     ) -> DomainResult<bool> {
-        let claimed = sqlx::query(
-            "UPDATE schedules SET next_run_at = $3, last_run_at = $4 \
-             WHERE id = $1 AND enabled AND next_run_at = $2",
-        )
+        let claimed = sqlx::query(concat!(
+            "UPDATE schedules s SET next_run_at = $3, last_run_at = $4 \
+             WHERE id = $1 AND enabled AND next_run_at = $2 AND ",
+            changeable!("s")
+        ))
         .bind(id.uuid())
         .bind(expected)
         .bind(next)
