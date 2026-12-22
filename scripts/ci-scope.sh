@@ -21,7 +21,7 @@ classify() (
       # The smoke and browser tests in the Rust job serve the web bundle.
       apps/web/*|packages/contracts/*) rust=true web=true ;;
       # The Tauri apps build in the Apps workflow; here only their configuration tests run.
-      apps/apk/*|apps/deb/*|packages/shell/*) web=true ;;
+      apps/apk/*|apps/dap/*|packages/native/*) web=true ;;
       apps/api/*|packages/core/*|packages/database/*|packages/logger/*|packages/mcp/*|\
       packages/middleware/*|packages/providers/*|packages/security/*|scripts/tests/mockllm/*|\
       rustfmt.toml) rust=true ;;

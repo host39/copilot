@@ -1,6 +1,6 @@
 // The Android app's configuration: what it bundles, its Content-Security-Policy (the web app's
 // policy with API traffic on IPC), the capability that scopes every plugin it ships, and the
-// Android project (gen/android). The shell it shares with the Linux app is tested in apps/deb.
+// Android project (gen/android). The shell it shares with the Linux app is tested in apps/dap.
 
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "@rstest/core";
@@ -90,7 +90,7 @@ describe("app", () => {
 
   test("starts the shared shell from the Android entry point", () => {
     expect(read("src/lib.rs")).toMatch(
-      /#\[cfg_attr\(mobile, tauri::mobile_entry_point\)\]\s*pub fn run\(\) \{\s*copilot_shell::configure\(tauri::Builder::default\(\)\)/
+      /#\[cfg_attr\(mobile, tauri::mobile_entry_point\)\]\s*pub fn run\(\) \{\s*copilot_native::configure\(tauri::Builder::default\(\)\)/
     );
     expect(manifest).toContain('name = "copilot_apk_lib"');
     // Tauri's build script reads a plugin's permissions only from the app's own dependencies.
@@ -276,7 +276,7 @@ describe("deep links", () => {
 describe("workspace", () => {
   test("the app builds outside the root Cargo workspace and inside the pnpm workspace", () => {
     expect(read("../../Cargo.toml")).toContain(
-      'exclude = ["apps/apk", "apps/deb", "packages/shell"]'
+      'exclude = ["apps/apk", "apps/dap", "packages/native"]'
     );
     expect(read("../../pnpm-workspace.yaml")).toMatch(/^ {2}- apps\/apk$/m);
   });

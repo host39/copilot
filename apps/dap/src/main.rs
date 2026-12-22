@@ -1,4 +1,4 @@
-//! Copilot for Linux: the shared shell (`packages/shell`) in one window, built as a `.deb`, an
+//! Copilot for Linux: the shared shell (`packages/native`) in one window, built as a `.deb`, an
 //! AppImage, and an `.rpm`. On top of the shell, the desktop app keeps one copy running (a
 //! `copilot://` link that starts a second copy hands the link to the running one, `links.rs`),
 //! registers an AppImage for those links, and turns on WebKitGTK's media streams for the
@@ -16,7 +16,7 @@ fn main() {
         tauri::Builder::default().plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             links::focus(app);
         }));
-    copilot_shell::configure(builder)
+    copilot_native::configure(builder)
         .plugin(programs::init())
         .setup(|app| {
             microphone::enable(app)?;

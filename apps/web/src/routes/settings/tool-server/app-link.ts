@@ -13,7 +13,7 @@ import {
 } from "@web/routes/settings/tool-server/sign-in";
 import { readItem, writeItem } from "@web/storage";
 
-/** The scheme the apps register (Tauri's deep-link plugin, `apps/deb` and `apps/apk`). */
+/** The scheme the apps register (Tauri's deep-link plugin, `apps/dap` and `apps/apk`). */
 export const APP_SCHEME = "copilot";
 
 /** Everything before the query of a sign-in link. */

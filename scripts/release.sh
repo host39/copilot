@@ -8,7 +8,7 @@
 #   bash scripts/release.sh notes 0.1.0      # that version's CHANGELOG.md section, for the release body
 #
 # The version lives in the root Cargo.toml (`workspace.package.version`) and in
-# apps/deb/package.json and apps/apk/package.json (which Tauri reads); CHANGELOG.md explains the policy. `notes` falls
+# apps/dap/package.json and apps/apk/package.json (which Tauri reads); CHANGELOG.md explains the policy. `notes` falls
 # back to the Unreleased section, with a warning, when the version has no section yet. Needs jq.
 set -euo pipefail
 
@@ -36,7 +36,7 @@ version() {
   ' "$ROOT/Cargo.toml")"
   [[ -n "$cargo" ]] || fail "no workspace.package.version in Cargo.toml"
   [[ "$cargo" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || fail "Cargo.toml version $cargo is not MAJOR.MINOR.PATCH"
-  for app in deb apk; do
+  for app in dap apk; do
     native="$(jq -r .version "$ROOT/apps/$app/package.json")"
     [[ "$cargo" == "$native" ]] ||
       fail "Cargo.toml says $cargo but apps/$app/package.json says $native: set every one to the release version"

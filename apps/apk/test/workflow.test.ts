@@ -1,5 +1,5 @@
-// The Android job of the CI workflow that builds both apps (.github/workflows/app.yml): its runner,
-// what it builds, signs, checks, and uploads. The triggers and the release are tested in apps/deb.
+// The Android job of the CI workflow that builds both apps (.github/workflows/native.yml): its runner,
+// what it builds, signs, checks, and uploads. The triggers and the release are tested in apps/dap.
 
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "@rstest/core";
@@ -33,7 +33,7 @@ type Workflow = {
 
 const read = (file: string) => readFileSync(file, "utf8");
 
-const workflow = parse(read("../../.github/workflows/app.yml")) as Workflow;
+const workflow = parse(read("../../.github/workflows/native.yml")) as Workflow;
 const android = workflow.jobs["app-android"];
 
 /** A GitHub Actions expression as the workflow writes it: `${{ body }}`. */

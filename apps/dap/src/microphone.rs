@@ -1,5 +1,5 @@
 //! The microphone for push to talk on Linux. The shared shell answers the web view's permission
-//! requests (`packages/shell/src/microphone.rs`: the microphone and nothing else); WebKitGTK also
+//! requests (`packages/native/src/microphone.rs`: the microphone and nothing else); WebKitGTK also
 //! needs its media streams turned on, or the page has no `navigator.mediaDevices` at all.
 
 use tauri::Manager;

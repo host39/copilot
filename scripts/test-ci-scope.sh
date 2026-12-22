@@ -52,9 +52,9 @@ change packages/mcp/src/lib.rs 'true false false'
 change packages/providers/src/lib.rs 'true false false'
 change packages/security/src/lib.rs 'true false false'
 change scripts/tests/mockllm/main.rs 'true false false'
-change apps/deb/tauri.conf.json 'false true false'
+change apps/dap/tauri.conf.json 'false true false'
 change apps/apk/tauri.conf.json 'false true false'
-change packages/shell/src/lib.rs 'false true false'
+change packages/native/src/lib.rs 'false true false'
 change 'new notes.md' 'false false true'
 change Cargo.lock "$full"
 change unknown "$full"

@@ -72,7 +72,7 @@ describe("dev server", () => {
     expect(config).toContain('client: { protocol: "ws", host: tauriHost, port: 4000 }');
     expect(config).toContain("strictPort: tauri,");
     expect(config).toContain("process.env.TAURI_ENV_PLATFORM");
-    for (const app of ["deb", "apk"]) {
+    for (const app of ["dap", "apk"]) {
       const native = JSON.parse(readFileSync(`../${app}/tauri.conf.json`, "utf8")) as {
         build: { devUrl: string; frontendDist: string };
       };

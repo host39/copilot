@@ -50,7 +50,7 @@ services:
     image: ${COPILOT_IMAGE:-copilot:local}
     build:
       context: ..
-      dockerfile: Dockerfile
+      dockerfile: apps/api/Dockerfile
     command: ["migrate"]
     environment:
       <<: *database
