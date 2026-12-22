@@ -235,7 +235,7 @@ impl ChatService {
             });
         };
         let provider = match self.connections.get(model.provider_id()) {
-            Some(provider) if model.available() => provider.clone(),
+            Some(provider) if model.available() => provider,
             _ => {
                 return Ok(ScheduledTurn::Paused {
                     reason: MODEL_REMOVED,
@@ -861,7 +861,6 @@ impl ChatService {
         self.connections
             .get(model.provider_id())
             .filter(|_| model.available())
-            .cloned()
             .ok_or_else(|| {
                 DomainError::business_rule(
                     "This model is no longer offered. Choose another model.",

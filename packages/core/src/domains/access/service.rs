@@ -232,7 +232,7 @@ impl AccessService {
         })
     }
 
-    fn connection(&self, id: ProviderId) -> DomainResult<&Provider> {
+    fn connection(&self, id: ProviderId) -> DomainResult<Provider> {
         self.connections
             .get(id)
             .ok_or_else(|| DomainError::not_found("Provider", id.to_string()))

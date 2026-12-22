@@ -88,7 +88,7 @@ impl ModelService {
     fn view(&self, model: Model) -> Option<ModelView> {
         let provider = self.connections.get(model.provider_id())?;
         let is_default = self.connections.is_default(&model);
-        Some(ModelView::new(model, provider, is_default))
+        Some(ModelView::new(model, &provider, is_default))
     }
 }
 
