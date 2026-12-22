@@ -9,8 +9,8 @@ use copilot_core::RetrievalService;
 #[cfg(feature = "specialists")]
 use copilot_core::SpecialistService;
 use copilot_core::{
-    AccessService, ChatEngine, ChatService, FileService, ModelService, ProjectService,
-    ProviderService, ScheduleService, SettingsService, ToolService,
+    AccessService, ChatEngine, ChatService, EncryptionService, FileService, ModelService,
+    ProjectService, ProviderService, ScheduleService, SettingsService, ToolService,
 };
 use copilot_database::DbPool;
 use copilot_mcp::Devices;
@@ -22,6 +22,7 @@ use crate::helpers::auth::Directory;
 use crate::helpers::compactions::Compactions;
 #[cfg(feature = "rag")]
 use crate::helpers::documents::Documents;
+use crate::helpers::gate::Gate;
 use crate::helpers::runs::RunRegistry;
 use crate::helpers::slots::Slots;
 
@@ -44,6 +45,9 @@ pub struct AppState {
     /// The open links of the users' desktop apps.
     pub devices: Arc<Devices>,
     pub schedules: Arc<ScheduleService>,
+    pub encryption: Arc<EncryptionService>,
+    /// Who may use plaintext.
+    pub gate: Gate,
     /// Sharing and grants (administrators).
     pub access: Arc<AccessService>,
     /// `None` while `FEATURE_MEMORY` is off.

@@ -1,0 +1,28 @@
+meta {
+  name: 16-00 Encryption Is Off
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/api/encryption
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.data.kid: isNull
+  res.body.data.phase: isNull
+  res.body.data.version: eq 0
+}
+
+docs {
+  **Endpoint:** `GET /api/encryption`
+
+  **This test verifies:** an account starts without encryption.
+}

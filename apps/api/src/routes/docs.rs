@@ -38,6 +38,7 @@ use crate::config::AppState;
         (name = "shared", description = "Tool servers other users shared with the caller"),
         (name = "access", description = "Who may use connections and shared tool servers (administrators)"),
         (name = "schedules", description = "Prompts that run at set times"),
+        (name = "encryption", description = "End-to-end encrypted accounts, for the Linux and Android apps"),
         (name = "events", description = "The caller's live updates")
     ),
     components(schemas(ErrorResponse))
@@ -156,7 +157,7 @@ mod tests {
             + if cfg!(feature = "rag") { 6 } else { 0 }
             + if cfg!(feature = "specialists") { 3 } else { 0 }
             + if cfg!(feature = "plugins") { 15 } else { 0 };
-        assert_eq!(checked, 70 + optional, "every Copilot route of the spec");
+        assert_eq!(checked, 87 + optional, "every Copilot route of the spec");
     }
 
     #[tokio::test]

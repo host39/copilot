@@ -14,6 +14,7 @@
 mod chats;
 #[cfg(feature = "rag")]
 mod documents;
+mod encryption;
 mod files;
 mod grants;
 #[cfg(feature = "memory")]

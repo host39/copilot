@@ -3,6 +3,7 @@ pub mod bootstrap;
 pub mod compactions;
 #[cfg(feature = "rag")]
 pub mod documents;
+pub mod gate;
 pub mod models;
 #[cfg(feature = "plugins")]
 pub mod plugins;

@@ -28,6 +28,7 @@ use tokio_util::sync::CancellationToken;
 pub use crate::config::{AppConfig, AppState};
 use crate::helpers::auth::Identity;
 use crate::helpers::bootstrap::{Adapters, wire};
+use crate::helpers::gate::Gate;
 
 pub struct AppDependencies {
     pub config: AppConfig,
@@ -67,16 +68,18 @@ pub fn assemble(dependencies: AppDependencies) -> App {
     let web_dir = config.web_dir.clone();
     #[cfg(feature = "docs")]
     let local = config.environment.is_local();
+    let gate = Gate::new(identity.vault());
     let state = wire(
         Arc::new(config),
         db,
         adapters,
         identity.directory(),
+        gate.clone(),
         shutdown,
     );
     let shared = state.clone();
 
-    let (router, openapi) = routes::router(&identity).split_for_parts();
+    let (router, openapi) = routes::router(&identity, gate).split_for_parts();
     #[cfg(feature = "docs")]
     let router = if local {
         router.merge(routes::docs::router(openapi))

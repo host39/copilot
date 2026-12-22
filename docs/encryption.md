@@ -1,0 +1,49 @@
+# Encrypted Accounts
+
+An account can keep all of its data sealed with a key that the server never has. [ADR-013](./adr/013-encrypted-accounts.md) says why it works this way and what it does not protect. This page describes what the server and an app exchange under `/api/encryption`.
+
+## The Gate
+
+An account is encrypted from the moment it has a key, which the app stores sealed in rsauth's vault (`/api/auth/vault`). From then on every route with a person's own data answers `422` with `ENCRYPTION_REQUIRED`. A new route is behind this gate unless it is mounted next to it in `apps/api/src/routes/mod.rs`. Not behind it are rsauth's routes, `/api/encryption`, and what administrators decide about the operator's connections.
+
+`GET /api/encryption` tells the key's id, the phase, and the version of the last change.
+
+| Phase | Plaintext on the server | Sealed records |
+| --- | --- | --- |
+| none | Complete | None |
+| `sealing` | Complete, does not change | Being written |
+| `sealed` | None | Complete |
+| `opening` | Kept aside until it is complete | Complete, do not change |
+| `opened` | Complete | None |
+
+One side is complete in every phase. Any device can therefore finish what another one left, or undo it with the `DELETE` request of the step.
+
+## Records
+
+A sealed record has an id, a kind, a version, the id of its key and its ciphertext. The kinds are the numbers of `RecordKind` in `packages/core/src/domains/encryption/layout.rs`. The server gives no meaning to them, and a deleted record is also a sealed one.
+
+- `GET /records?after=<version>` answers the next records by version. Ask again with the last version until an answer is empty.
+- `POST /records` takes changes. Each names the version it was made from (`base`, 0 for a new record). The answer has the new version of each, or `null` where the server has another version. The app then loads the changes and decides again.
+- `GET`, `PUT` and `DELETE /files/{id}` move the content of files, with the id of the key in `x-key-id`. A file's name, type and hash are in its record.
+
+A record that is sealed with another key than the account's current one is refused (`ENCRYPTION_KEY_REPLACED`).
+
+## Turning It On
+
+1. The app creates the key in rsauth's vault, with a recovery key. A person who shares tool servers with others stops that first.
+2. `POST /seal` waits for requests under way, stops answers that are being written, and freezes the plaintext. Schedules no longer start.
+3. `GET /plain?kind=<kind>&after=<id>` and `GET /plain/files/{id}` give the plaintext, one kind after the other. The app seals and sends each record and file.
+4. `POST /seal/finish` compares the ids. When something is missing it answers `RECORDS_MISSING`, and the app starts again. Otherwise it deletes the plaintext.
+
+Sign-ins and passwords for tool servers that others share are deleted too, because an encrypted account cannot use those servers.
+
+## Turning It Off
+
+1. The app loads all changes, then sends `POST /open` with the version it has. A later change on the server refuses it.
+2. `POST /open/records` and `PUT /open/files/{id}` send everything in plaintext. The server keeps it aside.
+3. `POST /open/finish` puts all of it into the tables in one transaction and deletes the sealed records. If a row breaks a rule or a file is missing, nothing changes (`RECORDS_INVALID`).
+4. `POST /disable` deletes the key. rsauth's own route for that is closed, because it does not know whether records still need the key.
+
+A plaintext record is the rows of one thing, by table: a chat with its tools, approvals and summary, for example. The same layout moves the rows in both directions, so a new column has to be added to it. The test `every_column_is_sealed_or_left_out_on_purpose` in `packages/database/tests/schema/encryption.rs` fails until it is there or listed as left out. A row whose project, chat or tool server is gone is dropped or loses the reference, as if that had been deleted on the server.
+
+The text that a search made from documents, and its vectors, are not moved. The server makes them again. The text of scanned pages is moved, because reading them costs money.

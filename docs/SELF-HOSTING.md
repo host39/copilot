@@ -409,6 +409,8 @@ A backup then holds the vectors too, and restores only onto a Postgres that has 
 
 One `pg_dump` of the `copilot` database is the whole backup, because file bytes live in Postgres. Keep `SECRET_KEY` with it, or the stored tool server headers and sign-ins cannot be read after a restore, and keep `deploy/providers.toml` and `deploy/providers.env`, which hold the AI connections. A dump is consistent without stopping the server.
 
+A backup from before a person turned on [end-to-end encryption](./encryption.md) still has their data in plaintext, until it is deleted.
+
 [`deploy/backup.sh`](../deploy/backup.sh) writes one dump (`copilot-<UTC time>.dump`, readable by its owner only) into `backups/` next to `deploy/`, or into the directory you pass, checks it with `pg_restore --list` before keeping it, and deletes dumps older than `BACKUP_KEEP_DAYS` (14) days, never the newest one:
 
 ```bash

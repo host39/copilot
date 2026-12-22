@@ -14,6 +14,7 @@ pub mod devices;
 pub mod docs;
 #[cfg(feature = "rag")]
 pub mod embedding;
+pub mod encryption;
 pub mod events;
 pub mod files;
 pub mod health;
@@ -40,6 +41,7 @@ pub mod sse;
 pub mod tool_servers;
 pub mod web;
 
+use axum::middleware::from_fn_with_state;
 #[cfg(any(
     feature = "memory",
     feature = "retrieval",
@@ -59,23 +61,29 @@ use utoipa_axum::router::OpenApiRouter;
 
 use crate::config::AppState;
 use crate::helpers::auth::Identity;
+use crate::helpers::gate::{Gate, plaintext_only};
 use crate::routes::docs::ApiDoc;
 
 /// Every documented route, collected into one router plus the OpenAPI document. The sign-in
 /// callback and client document (`oauth`) are public, outside the guard.
-pub fn router(identity: &Identity) -> OpenApiRouter<AppState> {
+pub fn router(identity: &Identity, gate: Gate) -> OpenApiRouter<AppState> {
+    let api = api()
+        .route_layer(from_fn_with_state(gate, plaintext_only))
+        .merge(encryption::router())
+        .merge(providers::router())
+        .merge(access::connections());
     // utoipa fills `info.license` from the workspace `license` in Cargo.toml.
     OpenApiRouter::with_openapi(ApiDoc::openapi())
         .merge(health::router())
-        .nest("/api", identity.api(api()).merge(oauth::router()))
+        .nest("/api", identity.api(api).merge(oauth::router()))
 }
 
-/// Copilot's own `/api` routes, one module per route family. Every one needs a signed-in caller.
-pub fn api() -> OpenApiRouter<AppState> {
+/// The routes with a person's own data, one module per route family. An encrypted account has
+/// none here, so [`plaintext_only`] refuses it.
+fn api() -> OpenApiRouter<AppState> {
     let api = OpenApiRouter::new()
         .merge(settings::router())
         .merge(capabilities::router())
-        .merge(providers::router())
         .merge(models::router())
         .merge(projects::router())
         .merge(files::router())
@@ -84,7 +92,7 @@ pub fn api() -> OpenApiRouter<AppState> {
         .merge(tool_servers::router())
         .merge(devices::router())
         .merge(shared::router())
-        .merge(access::router())
+        .merge(access::servers())
         .merge(schedules::router())
         .merge(events::router());
     #[cfg(feature = "memory")]
@@ -273,6 +281,23 @@ mod tests {
         ("POST", "/api/schedules/{id}/run"),
         ("POST", "/api/schedules/preview"),
         ("GET", "/api/events"),
+        ("GET", "/api/encryption"),
+        ("GET", "/api/encryption/records"),
+        ("POST", "/api/encryption/records"),
+        ("GET", "/api/encryption/files/{id}"),
+        ("PUT", "/api/encryption/files/{id}"),
+        ("DELETE", "/api/encryption/files/{id}"),
+        ("POST", "/api/encryption/seal"),
+        ("DELETE", "/api/encryption/seal"),
+        ("POST", "/api/encryption/seal/finish"),
+        ("GET", "/api/encryption/plain"),
+        ("GET", "/api/encryption/plain/files/{id}"),
+        ("POST", "/api/encryption/open"),
+        ("DELETE", "/api/encryption/open"),
+        ("POST", "/api/encryption/open/records"),
+        ("PUT", "/api/encryption/open/files/{id}"),
+        ("POST", "/api/encryption/open/finish"),
+        ("POST", "/api/encryption/disable"),
         #[cfg(feature = "memory")]
         ("GET", "/api/memories"),
         #[cfg(feature = "memory")]

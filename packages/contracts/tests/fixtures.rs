@@ -26,27 +26,28 @@ use copilot_contracts::{
     CreateMemoryRequest, CreateProjectRequest, CreateScheduleRequest, CreateToolServerRequest,
     CreatedBy, CredentialMode, Credentials, Decision, DecisionScope, DecisionsRequest,
     DetailsResponse, DeviceEvent, DeviceLinkQuery, DeviceReply, DeviceStatus, DeviceStop,
-    DocumentFailure, DocumentReading, EmbeddingResponse, ErrorResponse, Features, FileResponse,
-    FinishReason, ForkChatRequest, HealthResponse, HistorySummaryResponse, InstallPluginRequest,
-    KeyState, ListResponse, LitellmRouting, MemoryLevel, MemoryListQuery, MemoryResponse,
-    MemorySource, MessagePartDto, MessageResponse, MessageStatus, ModelGrant, ModelResponse,
-    MoveFileRequest, NewPluginSourceRequest, OAuthClientInput, OAuthConfirmRequest,
-    OAuthStartRequest, OAuthStartResponse, OAuthStatus, OnAsk, PageResponse, PartKind,
-    PassageResponse, PluginCatalog, PluginListing, PluginRef, PluginResponse, PluginReviewResponse,
-    PluginSourceKind, PluginSourceResponse, PluginSummary, PluginType, Preset,
-    ProjectDetailsResponse, ProjectListQuery, ProjectPluginRequest, ProjectPluginResponse,
-    ProjectResponse, ProviderAccessRequest, ProviderAccessResponse, ProviderApi, ProviderKind,
-    ProviderModel, ProviderResponse, ProviderStatus, ReadyResponse, ReasoningLevel, Refusal,
-    ResultContent, ReviewPluginRequest, Role, RunStatus, ScannedPages, ScheduleListQuery,
-    SchedulePreviewRequest, SchedulePreviewResponse, ScheduleResponse, ScheduleRunResponse,
-    SearchHitResponse, SearchQuery, SendMessageRequest, ServerTool, SettingsResponse, SharedTool,
-    SharedToolServerResponse, SignInState, SpecialistRequest, SpecialistResponse, SpecialistTier,
-    StdioInput, StdioPatch, StdioProgram, StreamQuery, ToolChanges, ToolMode, ToolOverride,
-    ToolServerAccessRequest, ToolServerAccessResponse, ToolServerResponse, ToolServerSharing,
-    ToolStatus, ToolTestResponse, Transport, UpdateChatRequest, UpdateFileRequest,
-    UpdateMemoryRequest, UpdatePluginRequest, UpdatePluginSourceRequest, UpdateProjectRequest,
-    UpdateScheduleRequest, UpdateSettingsRequest, UpdateToolServerRequest, UpgradePluginRequest,
-    Usage, UserAccessRequest, UserAccessResponse, UserEvent,
+    DocumentFailure, DocumentReading, EmbeddingResponse, EncryptionPhase, EncryptionStatus,
+    ErrorResponse, Features, FileResponse, FinishReason, ForkChatRequest, HealthResponse,
+    HistorySummaryResponse, InstallPluginRequest, KeyState, ListResponse, LitellmRouting,
+    MemoryLevel, MemoryListQuery, MemoryResponse, MemorySource, MessagePartDto, MessageResponse,
+    MessageStatus, ModelGrant, ModelResponse, MoveFileRequest, NewPluginSourceRequest,
+    OAuthClientInput, OAuthConfirmRequest, OAuthStartRequest, OAuthStartResponse, OAuthStatus,
+    OnAsk, PageResponse, PartKind, PassageResponse, PluginCatalog, PluginListing, PluginRef,
+    PluginResponse, PluginReviewResponse, PluginSourceKind, PluginSourceResponse, PluginSummary,
+    PluginType, Preset, ProjectDetailsResponse, ProjectListQuery, ProjectPluginRequest,
+    ProjectPluginResponse, ProjectResponse, ProviderAccessRequest, ProviderAccessResponse,
+    ProviderApi, ProviderKind, ProviderModel, ProviderResponse, ProviderStatus, ReadyResponse,
+    ReasoningLevel, Refusal, ResultContent, ReviewPluginRequest, Role, RunStatus, ScannedPages,
+    ScheduleListQuery, SchedulePreviewRequest, SchedulePreviewResponse, ScheduleResponse,
+    ScheduleRunResponse, SearchHitResponse, SearchQuery, SendMessageRequest, ServerTool,
+    SettingsResponse, SharedTool, SharedToolServerResponse, SignInState, SpecialistRequest,
+    SpecialistResponse, SpecialistTier, StdioInput, StdioPatch, StdioProgram, StreamQuery,
+    ToolChanges, ToolMode, ToolOverride, ToolServerAccessRequest, ToolServerAccessResponse,
+    ToolServerResponse, ToolServerSharing, ToolStatus, ToolTestResponse, Transport,
+    UpdateChatRequest, UpdateFileRequest, UpdateMemoryRequest, UpdatePluginRequest,
+    UpdatePluginSourceRequest, UpdateProjectRequest, UpdateScheduleRequest, UpdateSettingsRequest,
+    UpdateToolServerRequest, UpgradePluginRequest, Usage, UserAccessRequest, UserAccessResponse,
+    UserEvent,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -146,6 +147,7 @@ fn at(minute: u32) -> DateTime<Utc> {
 fn export_fixtures() {
     let mut fixtures = Fixtures::new();
     shared(&mut fixtures);
+    encryption(&mut fixtures);
     memories(&mut fixtures);
     specialists(&mut fixtures);
     plugins(&mut fixtures);
@@ -247,6 +249,29 @@ fn memory() -> MemoryResponse {
         created_at: at(1),
         updated_at: at(2),
     }
+}
+
+fn encryption(fixtures: &mut Fixtures) {
+    let on = EncryptionStatus {
+        kid: Some("k1".to_owned()),
+        phase: Some(EncryptionPhase::Sealed),
+        version: 7,
+    };
+    let off = EncryptionStatus {
+        kid: None,
+        phase: None,
+        version: 0,
+    };
+    let phases = [
+        EncryptionPhase::Sealing,
+        EncryptionPhase::Sealed,
+        EncryptionPhase::Opening,
+        EncryptionPhase::Opened,
+    ];
+    fixtures.types("EncryptionPhase", &phases);
+    fixtures.types("EncryptionStatus", &[on.clone(), off.clone()]);
+    let bodies = [on, off].map(|data| DetailsResponse { data });
+    fixtures.bodies("encryption", &bodies);
 }
 
 fn memories(fixtures: &mut Fixtures) {

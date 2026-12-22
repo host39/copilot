@@ -11,17 +11,24 @@ use std::time::Duration;
 
 use copilot_contracts::UserEvent;
 use copilot_core::shared::constants::{COMPACT_AT_ONCE, COMPACT_IDLE_SECS};
-use copilot_core::{Actor, ChatId, CompactionTrigger, DomainResult};
+use copilot_core::{Actor, ChatId, CompactionTrigger, DomainResult, UserId};
 use tokio::sync::Semaphore;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use crate::config::AppState;
 
+#[derive(Debug)]
+struct Waiting {
+    id: Uuid,
+    owner: UserId,
+    cancel: CancellationToken,
+}
+
 /// The chats waiting for a background summary, or having one written.
 #[derive(Debug)]
 pub struct Compactions {
-    waiting: Mutex<HashMap<ChatId, (Uuid, CancellationToken)>>,
+    waiting: Mutex<HashMap<ChatId, Waiting>>,
     slots: Semaphore,
 }
 
@@ -37,12 +44,19 @@ impl Default for Compactions {
 impl Compactions {
     /// Stops the background summary of `chat`, if one waits or runs.
     pub fn stop(&self, chat: ChatId) {
-        if let Some((_, cancel)) = self.lock().remove(&chat) {
-            cancel.cancel();
+        if let Some(waiting) = self.lock().remove(&chat) {
+            waiting.cancel.cancel();
         }
     }
 
-    fn lock(&self) -> MutexGuard<'_, HashMap<ChatId, (Uuid, CancellationToken)>> {
+    /// Stops the background summaries of all chats of `owner`.
+    pub fn stop_all(&self, owner: UserId) {
+        for (_, waiting) in self.lock().extract_if(|_, item| item.owner == owner) {
+            waiting.cancel.cancel();
+        }
+    }
+
+    fn lock(&self) -> MutexGuard<'_, HashMap<ChatId, Waiting>> {
         self.waiting.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
@@ -52,8 +66,13 @@ pub fn when_idle(state: &AppState, actor: Actor, chat: ChatId) {
     let id = Uuid::now_v7();
     let cancel = state.shutdown.child_token();
     let compactions = Arc::clone(&state.compactions);
-    if let Some((_, earlier)) = compactions.lock().insert(chat, (id, cancel.clone())) {
-        earlier.cancel();
+    let waiting = Waiting {
+        id,
+        owner: actor.user_id,
+        cancel: cancel.clone(),
+    };
+    if let Some(earlier) = compactions.lock().insert(chat, waiting) {
+        earlier.cancel.cancel();
     }
     let state = state.clone();
     tokio::spawn(async move {
@@ -70,10 +89,7 @@ pub fn when_idle(state: &AppState, actor: Actor, chat: ChatId) {
             tracing::warn!(chat_id = %chat, error = %error, "api.chats.compact.idle-failed");
         }
         let mut waiting = compactions.lock();
-        if waiting
-            .get(&chat)
-            .is_some_and(|(current, _)| *current == id)
-        {
+        if waiting.get(&chat).is_some_and(|current| current.id == id) {
             waiting.remove(&chat);
         }
     });

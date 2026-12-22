@@ -26,11 +26,17 @@ use crate::helpers::auth::Caller;
 use crate::routes::path::Id;
 use crate::wire::convert::{ToCore, ToDto};
 
-pub fn router() -> OpenApiRouter<AppState> {
+/// What administrators decide about the operator's connections. Nothing of it is anybody's own
+/// data, so an administrator with an encrypted account can do it too.
+pub fn connections() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(provider, set_provider))
-        .routes(routes!(server, set_server))
         .routes(routes!(user, set_user))
+}
+
+/// Who may use a shared tool server.
+pub fn servers() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new().routes(routes!(server, set_server))
 }
 
 /// Stops `chat`'s run, waiting for it to save its answer as `cancelled`.

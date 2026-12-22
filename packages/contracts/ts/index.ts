@@ -56,6 +56,8 @@ import type { DeviceStop } from "@contracts/generated/DeviceStop";
 import type { DocumentFailure } from "@contracts/generated/DocumentFailure";
 import type { DocumentReading } from "@contracts/generated/DocumentReading";
 import type { EmbeddingResponse } from "@contracts/generated/EmbeddingResponse";
+import type { EncryptionPhase } from "@contracts/generated/EncryptionPhase";
+import type { EncryptionStatus } from "@contracts/generated/EncryptionStatus";
 import type { ErrorResponse } from "@contracts/generated/ErrorResponse";
 import type { Features } from "@contracts/generated/Features";
 import type { FileResponse } from "@contracts/generated/FileResponse";
@@ -203,6 +205,8 @@ export type { DeviceStop } from "@contracts/generated/DeviceStop";
 export type { DocumentFailure } from "@contracts/generated/DocumentFailure";
 export type { DocumentReading } from "@contracts/generated/DocumentReading";
 export type { EmbeddingResponse } from "@contracts/generated/EmbeddingResponse";
+export type { EncryptionPhase } from "@contracts/generated/EncryptionPhase";
+export type { EncryptionStatus } from "@contracts/generated/EncryptionStatus";
 export type { ErrorResponse } from "@contracts/generated/ErrorResponse";
 export type { Features } from "@contracts/generated/Features";
 export type { FileResponse } from "@contracts/generated/FileResponse";
@@ -398,6 +402,21 @@ export const updateSettingsRequestSchema = z.object({
   specialists: z.boolean().optional(),
   plugins: z.boolean().optional(),
 }) satisfies z.ZodType<UpdateSettingsRequest>;
+
+// End-to-end encryption
+
+export const encryptionPhaseSchema = z.enum([
+  "sealing",
+  "sealed",
+  "opening",
+  "opened",
+]) satisfies z.ZodType<EncryptionPhase>;
+
+export const encryptionStatusSchema = z.object({
+  kid: z.string().nullable(),
+  phase: encryptionPhaseSchema.nullable(),
+  version: z.number().int().nonnegative(),
+}) satisfies z.ZodType<EncryptionStatus>;
 
 // Memories
 
@@ -1511,6 +1530,8 @@ export const userEventSchema = z.discriminatedUnion("type", [
 /** `GET` and `PATCH /settings` */
 export const settingsBodySchema = detailsResponseSchema(settingsResponseSchema);
 /** `GET /chats/{id}/summary`, `POST /chats/{id}/compact` */
+export const encryptionBodySchema = detailsResponseSchema(encryptionStatusSchema);
+
 export const memoryListBodySchema = listResponseSchema(memoryResponseSchema);
 
 export const memoryBodySchema = detailsResponseSchema(memoryResponseSchema);

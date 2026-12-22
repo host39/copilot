@@ -1,0 +1,26 @@
+meta {
+  name: 16-01 Seal Without Key
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/api/encryption/seal
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+assert {
+  res.status: eq 422
+  res.body.code: eq ENCRYPTION_OFF
+}
+
+docs {
+  **Endpoint:** `POST /api/encryption/seal`
+
+  **This test verifies:** nothing is encrypted without a key.
+}

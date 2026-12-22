@@ -8,6 +8,7 @@ use copilot_core::{
 };
 use uuid::Uuid;
 
+use crate::repositories::encryption::changeable;
 use crate::repositories::files::copy_documents;
 use crate::repositories::retrieval::insert_pieces;
 use crate::repositories::store::{PgStore, failed, int};
@@ -28,6 +29,8 @@ impl DocumentRepository for PgStore {
             "SELECT f.id, f.user_id FROM files f \
              JOIN user_settings s ON s.user_id = f.user_id AND s.documents WHERE ",
             unread!(),
+            " AND ",
+            changeable!("f"),
             " ORDER BY COALESCE(f.user_id <= $1, false), f.user_id, f.created_at, f.id LIMIT 1"
         ))
         .bind(last.map(|user| user.uuid()))
@@ -158,16 +161,17 @@ impl ScanRepository for PgStore {
         last: Option<UserId>,
         most: u32,
     ) -> DomainResult<Option<(StoredFile, u32)>> {
-        let row: Option<(Uuid, Uuid, i32)> = sqlx::query_as(
+        let row: Option<(Uuid, Uuid, i32)> = sqlx::query_as(concat!(
             "WITH next AS (SELECT f.id, f.user_id, f.page_count FROM files f \
              JOIN user_settings s ON s.user_id = f.user_id AND s.documents \
-             WHERE f.unscanned_pages > 0 AND (f.unscanned_pages <= $2 OR f.scan_requested) \
-             ORDER BY COALESCE(f.user_id <= $1, false), f.user_id, f.created_at, f.id LIMIT 1) \
+             WHERE f.unscanned_pages > 0 AND (f.unscanned_pages <= $2 OR f.scan_requested) AND ",
+            changeable!("f"),
+            " ORDER BY COALESCE(f.user_id <= $1, false), f.user_id, f.created_at, f.id LIMIT 1) \
              SELECT next.id, next.user_id, number \
              FROM next, generate_series(1, next.page_count) AS number \
              WHERE NOT EXISTS (SELECT 1 FROM document_pages p \
-             WHERE p.file_id = next.id AND p.page = number) ORDER BY number LIMIT 1",
-        )
+             WHERE p.file_id = next.id AND p.page = number) ORDER BY number LIMIT 1"
+        ))
         .bind(last.map(UserId::uuid))
         .bind(int(Some(most)))
         .fetch_optional(self.pool())
@@ -182,9 +186,11 @@ impl ScanRepository for PgStore {
 
     async fn known_scan(&self, file: &StoredFile, page: u32) -> DomainResult<Option<String>> {
         sqlx::query_scalar(
-            "SELECT p.content FROM document_pages p JOIN files f ON f.id = p.file_id \
-             WHERE f.user_id = $1 AND f.sha256 = $2 AND f.id <> $3 AND p.page = $4 AND p.scanned \
-             ORDER BY f.id LIMIT 1",
+            "SELECT p.content FROM files f JOIN ( \
+               SELECT file_id, page, content FROM document_pages WHERE scanned AND file_id <> $3 \
+               UNION ALL SELECT file_id, page, content FROM file_scans \
+             ) p ON p.file_id = f.id \
+             WHERE f.user_id = $1 AND f.sha256 = $2 AND p.page = $4 ORDER BY f.id LIMIT 1",
         )
         .bind(file.user_id().uuid())
         .bind(file.sha256().as_slice())

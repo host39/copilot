@@ -28,15 +28,16 @@ use copilot_core::shared::constants::{
     DOWNLOAD_CHUNK_BYTES, DOWNLOAD_STALL_SECS, UPLOAD_GRACE_SECS, UPLOAD_MIN_BYTES_PER_SEC,
 };
 use copilot_core::{
-    Actor, ChatId, DomainError, FileId, FileOwner, FileService, FileUpdate, ProjectId, ReadFailure,
+    ChatId, DomainError, DomainResult, FileId, FileOwner, FileUpdate, ProjectId, ReadFailure,
     Reading, StoredFile, served_type,
 };
 use copilot_middleware::{HttpError, JsonBody};
-use futures_util::stream;
+use futures_util::{StreamExt, stream};
 use tokio::sync::mpsc;
 use tokio::time::Instant;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
+use uuid::Uuid;
 
 use crate::config::AppState;
 use crate::helpers::auth::Caller;
@@ -243,6 +244,28 @@ async fn upload(
         found = Some((name, Bytes::from(bytes)));
     }
     found.ok_or_else(malformed)
+}
+
+/// A body that is one file of at most `max` bytes, at the upload pace.
+pub async fn whole(body: Body, max: u64) -> Result<Bytes, HttpError> {
+    let mut pace = Pace::start();
+    let mut chunks = body.into_data_stream();
+    let mut bytes = Vec::new();
+    while let Some(chunk) = pace.keep(chunks.next()).await? {
+        let chunk = chunk.map_err(|_| {
+            DomainError::validation("The body ended early.").with_field(UPLOAD_FIELD)
+        })?;
+        pace.received = pace.received.saturating_add(chunk.len() as u64);
+        if pace.received > max {
+            return Err(HttpError::status(
+                StatusCode::PAYLOAD_TOO_LARGE,
+                "Request body is too large.",
+                "PAYLOAD_TOO_LARGE",
+            ));
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    Ok(bytes.into())
 }
 
 async fn store(
@@ -478,7 +501,11 @@ pub async fn content(
 ) -> Result<Response, HttpError> {
     let file = state.files.get(&caller, FileId::new(id)).await?;
     let slot = state.downloads.acquire(caller.user_id).await;
-    let body = pieces(state.files.clone(), caller, &file, slot);
+    let (id, files) = (file.id(), state.files.clone());
+    let body = pieces(id.uuid(), file.size_bytes(), slot, move |offset| {
+        let files = Arc::clone(&files);
+        async move { files.piece(&caller, id, offset, DOWNLOAD_CHUNK_BYTES).await }
+    });
     let mut response = (headers(&file), body).into_response();
     response
         .headers_mut()
@@ -486,21 +513,23 @@ pub async fn content(
     Ok(response)
 }
 
-/// The file's bytes as a body read in pieces of `DOWNLOAD_CHUNK_BYTES`, one query each, so a
+/// A file's bytes as a body that `read` gets in pieces of `DOWNLOAD_CHUNK_BYTES`, so a
 /// download holds a few pieces at a time and no pool connection between them. A task reads the
 /// pieces and holds `slot`; it stops when the body is sent, when the client goes away, or when
 /// the client takes no piece for `DOWNLOAD_STALL_SECS`. A failed read ends the body early, so
 /// the client sees a short download.
-fn pieces(files: Arc<FileService>, caller: Actor, file: &StoredFile, slot: Slot) -> Body {
+pub fn pieces<R, F>(id: Uuid, size: u64, slot: Slot, read: R) -> Body
+where
+    R: Fn(u64) -> F + Send + 'static,
+    F: Future<Output = DomainResult<Bytes>> + Send,
+{
     let (sender, receiver) = mpsc::channel::<Result<Bytes, DomainError>>(1);
-    let (id, size) = (file.id(), file.size_bytes());
     tokio::spawn(async move {
         let _slot = slot;
         let stall = Duration::from_secs(DOWNLOAD_STALL_SECS);
         let mut offset = 0;
         while offset < size {
-            let piece = files.piece(&caller, id, offset, DOWNLOAD_CHUNK_BYTES).await;
-            let piece = match piece {
+            let piece = match read(offset).await {
                 Ok(piece) if piece.is_empty() => {
                     Err(DomainError::not_found("File", id.to_string()))
                 }
@@ -538,9 +567,7 @@ mod tests {
     use axum::http::{Method, Request, StatusCode};
     use copilot_core::{Clock, FileId, ProjectId, StoredFileParts, SystemClock, UserId};
     use copilot_database::DbPool;
-    use futures_util::StreamExt;
     use serde_json::{Value, json};
-    use uuid::Uuid;
 
     use super::*;
     use crate::helpers::testing::{

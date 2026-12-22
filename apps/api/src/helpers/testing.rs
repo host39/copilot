@@ -24,6 +24,7 @@ use crate::helpers::auth::testing::{
     Registering, SETUP_TOKEN, SigningIn, config as identity_config, identity,
 };
 use crate::helpers::bootstrap::Adapters;
+use crate::helpers::gate::Gate;
 use crate::{App, AppDependencies, assemble, create_app};
 
 /// Local config whose database is unreachable (port 1), so readiness reports `down`.
@@ -76,7 +77,9 @@ pub fn app_on_identity(config: AppConfig, db: DbPool, identity: Identity) -> Rou
 
 /// The OpenAPI document of every route.
 pub async fn document() -> Value {
-    let mut router = crate::routes::router(&identity().await);
+    let identity = identity().await;
+    let gate = Gate::new(identity.vault());
+    let mut router = crate::routes::router(&identity, gate);
     serde_json::to_value(router.to_openapi()).expect("the document is JSON")
 }
 

@@ -31,12 +31,15 @@ pub const TABLES: &[&str] = &[
     "file_chunks",
     "file_contents",
     "file_indexes",
+    "file_scans",
     "files",
     "memories",
     "messages",
     "model_grants",
     "models",
     "oauth_flows",
+    "opening_files",
+    "opening_records",
     "plugin_sources",
     "plugins",
     "project_access",
@@ -47,6 +50,9 @@ pub const TABLES: &[&str] = &[
     "provider_deployments",
     "providers",
     "schedules",
+    "sealed_accounts",
+    "sealed_files",
+    "sealed_records",
     "specialists",
     "tool_server_credentials",
     "tool_server_grants",
@@ -62,6 +68,7 @@ pub const UNOWNED: &[&str] = &[
     "file_chunks",
     "file_contents",
     "file_indexes",
+    "file_scans",
     "models",
     "provider_deployments",
     "providers",
@@ -351,6 +358,28 @@ impl Graph {
             .bind(graph.project)
             .bind(plugin)
             .bind(user),
+            sqlx::query(
+                "INSERT INTO file_scans (file_id, page, content) VALUES ($1, 2, 'Scanned')",
+            )
+            .bind(graph.chat_file),
+            sqlx::query(
+                "INSERT INTO sealed_accounts (version, user_id, phase) VALUES (1, $1, 'opened')",
+            )
+            .bind(user),
+            sqlx::query(
+                "INSERT INTO sealed_records (updated_at, version, kind, user_id, id, kid, sealed) \
+                 VALUES (now(), 1, 1, $1, $1, 'key', '\\x01')",
+            )
+            .bind(user),
+            sqlx::query(
+                "INSERT INTO sealed_files (updated_at, user_id, id, kid, sealed) \
+                 VALUES (now(), $1, $1, 'key', '\\x01')",
+            )
+            .bind(user),
+            sqlx::query("INSERT INTO opening_records (kind, user_id, id, rows) VALUES (1, $1, $1, '{}')")
+                .bind(user),
+            sqlx::query("INSERT INTO opening_files (user_id, id, bytes) VALUES ($1, $1, '')")
+                .bind(user),
         ];
         for statement in statements {
             statement.execute(pool).await.expect("fixture row inserted");
@@ -461,11 +490,10 @@ fn file(id: Uuid, user: Uuid) -> Query<'static, Postgres, PgArguments> {
         "INSERT INTO files \
          (created_at, size_bytes, token_estimate, id, user_id, name, media_type, sha256, \
           project_id, chat_id) \
-         VALUES (now(), 5, 2, $1, $2, 'notes.txt', 'text/plain', $3, $4, $5)",
+         VALUES (now(), 5, 2, $1, $2, 'notes.txt', 'text/plain', sha256('hello'), $3, $4)",
     )
     .bind(id)
     .bind(user)
-    .bind(vec![9_u8; 32])
 }
 
 fn content(file: Uuid) -> Query<'static, Postgres, PgArguments> {

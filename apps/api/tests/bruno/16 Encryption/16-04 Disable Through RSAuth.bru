@@ -1,0 +1,30 @@
+meta {
+  name: 16-04 Disable Through RSAuth
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/api/auth/vault/disable
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  { "epoch": 1, "proof": "", "retiredSeal": "" }
+}
+
+assert {
+  res.status: eq 422
+  res.body.code: eq ENCRYPTION_IN_USE
+}
+
+docs {
+  **Endpoint:** `POST /api/auth/vault/disable`
+
+  **This test verifies:** the key is only deleted through `POST /api/encryption/disable`, which looks at the records first.
+}

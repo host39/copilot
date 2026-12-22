@@ -17,6 +17,7 @@ const OWNERS: &[&str] = &[
     "plugins",
     "projects",
     "schedules",
+    "sealed_accounts",
     "tool_server_credentials",
     "tool_server_grants",
     "tool_servers",
@@ -105,6 +106,10 @@ async fn references_keep_rows_with_their_owner(pool: DbPool) {
             }
             "files" => {
                 assert!(UNOWNED.contains(&key.table.as_str()), "{key:?}");
+                assert_eq!(key.action, "c", "{key:?}");
+            }
+            "sealed_accounts" => {
+                assert_eq!(key.columns, ["user_id"], "{key:?}");
                 assert_eq!(key.action, "c", "{key:?}");
             }
             "models" | "providers" => {

@@ -51,6 +51,15 @@ CREATE TABLE document_pages (
   PRIMARY KEY (file_id, page)
 );
 
+-- The text of scanned pages that came from an encrypted account (docs/adr/013-encrypted-accounts.md).
+-- The next reading of the file uses it instead of asking a model again.
+CREATE TABLE file_scans (
+  page    integer NOT NULL CHECK (page > 0),
+  file_id uuid    NOT NULL REFERENCES files (id) ON DELETE CASCADE,
+  content text    NOT NULL,
+  PRIMARY KEY (file_id, page)
+);
+
 -- Files a search can find, each cut into the pieces it finds. Files never change.
 CREATE TABLE file_indexes (
   created_at timestamptz NOT NULL,
