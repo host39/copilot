@@ -12,6 +12,8 @@ pub mod chat_access;
 pub mod chats;
 pub mod devices;
 pub mod docs;
+#[cfg(feature = "rag")]
+pub mod embedding;
 pub mod events;
 pub mod files;
 pub mod health;
@@ -88,7 +90,7 @@ pub fn api() -> OpenApiRouter<AppState> {
     #[cfg(feature = "retrieval")]
     let api = api.merge(chat_access::router());
     #[cfg(feature = "rag")]
-    let api = api.merge(passages::router());
+    let api = api.merge(passages::router()).merge(embedding::router());
     #[cfg(feature = "specialists")]
     let api = api.merge(specialists::router());
     #[cfg(feature = "plugins")]
@@ -292,6 +294,10 @@ mod tests {
         ("DELETE", "/api/projects/{id}/access"),
         #[cfg(feature = "rag")]
         ("GET", "/api/files/{id}/passages/{part}"),
+        #[cfg(feature = "rag")]
+        ("GET", "/api/embedding"),
+        #[cfg(feature = "rag")]
+        ("POST", "/api/embedding/confirm"),
         #[cfg(feature = "plugins")]
         ("GET", "/api/plugin-sources"),
         #[cfg(feature = "plugins")]

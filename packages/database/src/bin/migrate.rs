@@ -1,4 +1,5 @@
-//! Applies migrations, then creates or updates the `readonly` role and the server's role
+//! Applies migrations (with `FEATURE_RAG=true` also those of the search by meaning, where Postgres
+//! has pgvector), then creates or updates the `readonly` role and the server's role
 //! (`copilot_server`) with their grants, each when its password is set.
 //!
 //! `make migrate` runs this with `apps/api/.env.local` loaded.
@@ -42,6 +43,15 @@ async fn run(env: &Env) -> Result<(), BoxError> {
     let result = async {
         let migrations = migrate::run(&pool).await?;
         tracing::info!(migrations, "database.migrate.applied");
+
+        #[cfg(feature = "rag")]
+        if env.get("FEATURE_RAG").is_some_and(|value| value == "true") {
+            if migrate::vectors(&pool).await? {
+                tracing::info!("database.migrate.vectors.applied");
+            } else {
+                tracing::info!("database.migrate.vectors.skipped: this Postgres has no pgvector");
+            }
+        }
 
         match readonly_config {
             Some(readonly_config) => {

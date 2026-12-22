@@ -26,18 +26,18 @@ use copilot_contracts::{
     CreateMemoryRequest, CreateProjectRequest, CreateScheduleRequest, CreateToolServerRequest,
     CreatedBy, CredentialMode, Credentials, Decision, DecisionScope, DecisionsRequest,
     DetailsResponse, DeviceEvent, DeviceLinkQuery, DeviceReply, DeviceStatus, DeviceStop,
-    DocumentFailure, DocumentReading, ErrorResponse, Features, FileResponse, FinishReason,
-    ForkChatRequest, HealthResponse, HistorySummaryResponse, InstallPluginRequest, KeyState,
-    ListResponse, LitellmRouting, MemoryLevel, MemoryListQuery, MemoryResponse, MemorySource,
-    MessagePartDto, MessageResponse, MessageStatus, ModelGrant, ModelResponse, MoveFileRequest,
-    NewPluginSourceRequest, OAuthClientInput, OAuthConfirmRequest, OAuthStartRequest,
-    OAuthStartResponse, OAuthStatus, OnAsk, PageResponse, PartKind, PassageResponse, PluginCatalog,
-    PluginListing, PluginRef, PluginResponse, PluginReviewResponse, PluginSourceKind,
-    PluginSourceResponse, PluginSummary, PluginType, Preset, ProjectDetailsResponse,
-    ProjectListQuery, ProjectPluginRequest, ProjectPluginResponse, ProjectResponse,
-    ProviderAccessRequest, ProviderAccessResponse, ProviderApi, ProviderKind, ProviderModel,
-    ProviderResponse, ProviderStatus, ReadyResponse, ReasoningLevel, Refusal, ResultContent,
-    ReviewPluginRequest, Role, RunStatus, ScheduleListQuery, SchedulePreviewRequest,
+    DocumentFailure, DocumentReading, EmbeddingResponse, ErrorResponse, Features, FileResponse,
+    FinishReason, ForkChatRequest, HealthResponse, HistorySummaryResponse, InstallPluginRequest,
+    KeyState, ListResponse, LitellmRouting, MemoryLevel, MemoryListQuery, MemoryResponse,
+    MemorySource, MessagePartDto, MessageResponse, MessageStatus, ModelGrant, ModelResponse,
+    MoveFileRequest, NewPluginSourceRequest, OAuthClientInput, OAuthConfirmRequest,
+    OAuthStartRequest, OAuthStartResponse, OAuthStatus, OnAsk, PageResponse, PartKind,
+    PassageResponse, PluginCatalog, PluginListing, PluginRef, PluginResponse, PluginReviewResponse,
+    PluginSourceKind, PluginSourceResponse, PluginSummary, PluginType, Preset,
+    ProjectDetailsResponse, ProjectListQuery, ProjectPluginRequest, ProjectPluginResponse,
+    ProjectResponse, ProviderAccessRequest, ProviderAccessResponse, ProviderApi, ProviderKind,
+    ProviderModel, ProviderResponse, ProviderStatus, ReadyResponse, ReasoningLevel, Refusal,
+    ResultContent, ReviewPluginRequest, Role, RunStatus, ScheduleListQuery, SchedulePreviewRequest,
     SchedulePreviewResponse, ScheduleResponse, ScheduleRunResponse, SearchHitResponse, SearchQuery,
     SendMessageRequest, ServerTool, SettingsResponse, SharedTool, SharedToolServerResponse,
     SignInState, SpecialistRequest, SpecialistResponse, SpecialistTier, StdioInput, StdioPatch,
@@ -1133,6 +1133,7 @@ fn tool_servers(fixtures: &mut Fixtures) {
             specialists: true,
             plugins: true,
         },
+        embedding_service: Some("OpenAI".to_owned()),
     };
     let off = Features {
         memory: false,
@@ -1150,9 +1151,27 @@ fn tool_servers(fixtures: &mut Fixtures) {
                 ai: false,
                 stdio_servers: false,
                 features: off,
+                embedding_service: None,
             },
         ],
     );
+    let waiting = EmbeddingResponse {
+        service: "OpenAI".to_owned(),
+        model: "openai/text-embedding-3-small".to_owned(),
+        dimensions: 768,
+        confirmed: false,
+        files: 120,
+        tokens: 1_500_000,
+        cost: 0.03,
+        error: None,
+    };
+    let failing = EmbeddingResponse {
+        confirmed: true,
+        error: Some("The provider rejected its API key.".to_owned()),
+        ..waiting.clone()
+    };
+    fixtures.types("EmbeddingResponse", &[waiting.clone(), failing]);
+    fixtures.bodies("embedding", &[DetailsResponse { data: waiting }]);
     fixtures.bodies("capabilities", &[DetailsResponse { data: capabilities }]);
     fixtures.types(
         "AuthMode",

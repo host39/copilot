@@ -4,7 +4,7 @@
 //! never on rsauth's `auth` schema. A table that is not listed stays unreadable, so register
 //! a new table here only when nothing in it is private. `tool_server_credentials` (every
 //! user's own sealed tool server credentials), `memories`, `document_pages`, and `file_chunks` (user content) are
-//! never registered.
+//! never registered, and neither is the `vectors` schema, which is made from it.
 
 /// A column the readonly role must not read, with the reason (for example a secret or token).
 #[derive(Clone, Copy, Debug)]

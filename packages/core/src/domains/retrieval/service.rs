@@ -9,14 +9,14 @@ use crate::domains::file::{
 use crate::domains::project::ProjectRepository;
 use crate::domains::retrieval::citation::{parse, tag};
 use crate::domains::retrieval::entities::{
-    ChatAccess, ChatAccessMode, ChatFilter, ChatPassage, ChatScope, FilePassage, ReadFrom, Reader,
-    text_pieces,
+    ChatAccess, ChatAccessMode, ChatFilter, ChatPassage, ChatScope, FilePassage, Hit, ReadFrom,
+    Reader, text_pieces,
 };
-use crate::domains::retrieval::ports::RetrievalRepository;
+use crate::domains::retrieval::ports::{MeaningSearch, RetrievalRepository};
 use crate::ports::clock::Clock;
 use crate::ports::worker::{InlineWorker, Worker, offload};
 use crate::shared::actor::Actor;
-use crate::shared::constants::{CHAT_PASSAGES, FILE_PASSAGES, READABLE_CHATS_MAX};
+use crate::shared::constants::{CHAT_PASSAGES, FILE_CANDIDATES, FILE_PASSAGES, READABLE_CHATS_MAX};
 use crate::shared::errors::{DomainError, DomainResult};
 use crate::shared::ids::{ChatId, FileId};
 
@@ -29,6 +29,7 @@ pub struct RetrievalService {
     files: Arc<dyn FileRepository>,
     pub(crate) clock: Arc<dyn Clock>,
     worker: Arc<dyn Worker>,
+    meanings: Option<Arc<dyn MeaningSearch>>,
 }
 
 impl RetrievalService {
@@ -46,6 +47,7 @@ impl RetrievalService {
             files,
             clock,
             worker: Arc::new(InlineWorker),
+            meanings: None,
         }
     }
 
@@ -53,6 +55,13 @@ impl RetrievalService {
     #[must_use]
     pub fn with_worker(mut self, worker: Arc<dyn Worker>) -> Self {
         self.worker = worker;
+        self
+    }
+
+    /// Searches files by meaning too, for users who have documents on.
+    #[must_use]
+    pub fn with_meanings(mut self, meanings: Option<Arc<dyn MeaningSearch>>) -> Self {
+        self.meanings = meanings;
         self
     }
 
@@ -202,6 +211,7 @@ impl RetrievalService {
         documents: bool,
     ) -> DomainResult<Found> {
         let user = actor.user_id;
+        let meanings = self.meanings.as_ref().filter(|_| documents);
         let files = self.files(actor, chat, documents).await?;
         let (texts, documents): (Vec<&StoredFile>, Vec<&StoredFile>) = files
             .iter()
@@ -225,13 +235,19 @@ impl RetrievalService {
                 None => ids.push(file.id()),
             }
         }
-        let passages = self
-            .store
-            .search_files(user, &ids, query, FILE_PASSAGES)
-            .await?;
-        let passages = passages
+        let limit = meanings.map_or(FILE_PASSAGES, |_| FILE_CANDIDATES);
+        let mut hits = self.store.search_files(user, &ids, query, limit).await?;
+        if let Some(meanings) = meanings {
+            match meanings.nearest(user, &ids, query, limit).await {
+                Ok(nearest) => hits = merged(hits, nearest),
+                // The words alone still answer.
+                Err(error) => tracing::warn!(error = %error, "core.retrieval.meanings.failed"),
+            }
+            hits.truncate(FILE_PASSAGES as usize);
+        }
+        let passages = hits
             .into_iter()
-            .filter_map(|passage| {
+            .filter_map(|Hit { passage, .. }| {
                 let file = files.iter().find(|file| file.id() == passage.file_id)?;
                 Some((file.clone(), passage))
             })
@@ -271,6 +287,32 @@ impl RetrievalService {
         }
         Ok(saved.unwrap_or_else(|| ChatAccess::default_in(chat.project_id())))
     }
+}
+
+/// One list, best first, from what the words and the meaning found. A question in other words
+/// still shares some like "the" with many passages, so the places in the two lists say little: a
+/// passage gets its share of the question's words, plus how close it is among the closest.
+fn merged(words: Vec<Hit>, nearest: Vec<Hit>) -> Vec<Hit> {
+    let closest = nearest.first().map_or(0.0, |hit| hit.score);
+    let farthest = nearest.last().map_or(0.0, |hit| hit.score);
+    let mut hits = words;
+    for mut hit in nearest {
+        hit.score = if closest > farthest {
+            (hit.score - farthest) / (closest - farthest)
+        } else {
+            1.0
+        };
+        let place = |passage: &FilePassage| (passage.file_id, passage.part);
+        let known = hits
+            .iter_mut()
+            .find(|other| place(&other.passage) == place(&hit.passage));
+        match known {
+            Some(known) => known.score += hit.score,
+            None => hits.push(hit),
+        }
+    }
+    hits.sort_by(|left, right| right.score.total_cmp(&left.score));
+    hits
 }
 
 /// What a search of files gives.

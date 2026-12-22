@@ -1,6 +1,7 @@
 [
   {
     "ai": true,
+    "embeddingService": "OpenAI",
     "features": {
       "memory": true,
       "plugins": true,
@@ -12,6 +13,7 @@
   },
   {
     "ai": false,
+    "embeddingService": null,
     "features": {
       "memory": false,
       "plugins": false,

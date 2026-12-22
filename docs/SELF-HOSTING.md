@@ -382,6 +382,29 @@ Built from source, step 2 is `git pull` (or the checkout) followed by `docker co
 
 Stopping lets answers being written finish or save what they have (the compose file gives the server 20 seconds). When a migration fails, `up` reports the error and the server stays stopped: that migration rolls back, the ones before it stay applied, and `docker compose logs migrate` says which one failed (`database.migrate.auth.failed` or `database.migrate.copilot.failed`). The new server also refuses to start while rsauth's migrations are missing (`Auth schema is out of date: run migrations`). `migrate` never reverts anything; to go back to an older version, restore the dump taken before the upgrade and start the older image (or build the older tag). Running `up` again with nothing new to apply is safe: CI starts the stack twice and checks that the second `migrate` changes nothing.
 
+## Search by Meaning
+
+With `FEATURE_RAG=true`, documents are read and searched by word on the default Postgres. To also find passages that say the same in other words, Copilot needs an embedding model and a Postgres with `pgvector`:
+
+1. Back up ([below](#backups)).
+2. Add to `deploy/.env` (Postgres 19 again, so the data stays as it is):
+
+   ```bash
+   FEATURE_RAG=true
+   POSTGRES_IMAGE=pgvector/pgvector:1.0.0-pg19-trixie@sha256:982950097fbc56a7e66f3e2a064d767c7421bd58cf879d9ea1e4be403e2bb837
+   ```
+
+3. Add `[embedding]` to the providers file ([PROVIDERS.md](./PROVIDERS.md#embeddings)).
+4. Run `docker compose -f deploy/compose.yml up -d`. `docker compose -f deploy/compose.yml logs migrate` then says `database.migrate.vectors.applied`.
+
+If files are waiting, nothing is sent until an administrator confirms ([PROVIDERS.md](./PROVIDERS.md#embeddings)). When the server stops at start and says that the database has no vector tables, step 2 is missing or `migrate` ran before it.
+
+Both images are Debian 13. If Postgres ever warns about a collation version mismatch after a change of image, run `REINDEX DATABASE copilot;` and then `ALTER DATABASE copilot REFRESH COLLATION VERSION;` as `copilot` in `psql`.
+
+With a Postgres of your own, install `pgvector` 0.7 or newer. `migrate` creates the extension, which takes a superuser, so run `CREATE EXTENSION vector;` yourself first when its role is none.
+
+A backup then holds the vectors too, and restores only onto a Postgres that has `pgvector`: keep `POSTGRES_IMAGE` with it.
+
 ## Backups
 
 One `pg_dump` of the `copilot` database is the whole backup, because file bytes live in Postgres. Keep `SECRET_KEY` with it, or the stored tool server headers and sign-ins cannot be read after a restore, and keep `deploy/providers.toml` and `deploy/providers.env`, which hold the AI connections. A dump is consistent without stopping the server.

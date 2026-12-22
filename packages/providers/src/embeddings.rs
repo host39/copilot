@@ -14,8 +14,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::Gateway;
 use crate::http::{
-    PROVIDER_BAD_RESPONSE, PROVIDER_HTTP, bad_response, bearer, body, client, deliver, refusal,
-    retry_after,
+    PROVIDER_BAD_RESPONSE, PROVIDER_HTTP, PROVIDER_TIMEOUT, bad_response, bearer, body, client,
+    deliver, refusal, retry_after,
 };
 
 #[derive(Serialize)]
@@ -43,6 +43,28 @@ impl EmbeddingGateway for Gateway {
         &self,
         target: &EmbeddingTarget,
         texts: &[String],
+        within: Option<Duration>,
+    ) -> DomainResult<Vec<Vec<f32>>> {
+        let vectors = self.vectors(target, texts);
+        let Some(within) = within else {
+            return vectors.await;
+        };
+        tokio::time::timeout(within, vectors)
+            .await
+            .unwrap_or_else(|_| {
+                Err(DomainError::upstream(
+                    "The embedding model did not answer in time.",
+                    PROVIDER_TIMEOUT,
+                ))
+            })
+    }
+}
+
+impl Gateway {
+    async fn vectors(
+        &self,
+        target: &EmbeddingTarget,
+        texts: &[String],
     ) -> DomainResult<Vec<Vec<f32>>> {
         let mut vectors = Vec::with_capacity(texts.len());
         for batch in texts.chunks(EMBEDDING_BATCH) {
@@ -53,9 +75,7 @@ impl EmbeddingGateway for Gateway {
         }
         Ok(vectors)
     }
-}
 
-impl Gateway {
     /// Sends one batch, again after a rate limit.
     async fn request(&self, target: &EmbeddingTarget, batch: &[String]) -> DomainResult<Response> {
         let provider = &target.provider;

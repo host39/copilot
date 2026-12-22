@@ -147,6 +147,9 @@ pub struct CapabilitiesResponse {
     /// is an administrator.
     pub stdio_servers: bool,
     pub features: Features,
+    /// The name of the connection that receives the text of documents for the search by meaning; `null` while
+    /// their text stays on this server.
+    pub embedding_service: Option<String>,
 }
 
 /// The optional features this server has on. A client hides the screens of the others.

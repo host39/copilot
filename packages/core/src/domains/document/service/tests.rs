@@ -76,18 +76,18 @@ async fn only_the_documents_of_users_who_want_it_are_read() {
     let user = actor();
     let old = f.upload(&user, "old.pdf", "%PDF-1.7 old").await;
     f.upload(&user, "notes.txt", "Text").await;
-    assert_eq!(f.documents.read_next(None).await.unwrap(), None);
+    assert_eq!(f.documents.next(None).await.unwrap(), None);
 
     f.turn(&user, true).await;
     f.reader.push(text("Found"));
-    let read = f.documents.read_next(None).await.unwrap();
+    let read = f.documents.next(None).await.unwrap();
     assert_eq!(read, Some(user.user_id), "also what was there before");
     assert!(f.stored(&old).await.text_bytes().is_some());
-    assert_eq!(f.documents.read_next(read).await.unwrap(), None);
+    assert_eq!(f.documents.next(read).await.unwrap(), None);
 
     f.turn(&user, false).await;
     f.upload(&user, "new.pdf", "%PDF-1.7 new").await;
-    assert_eq!(f.documents.read_next(None).await.unwrap(), None);
+    assert_eq!(f.documents.next(None).await.unwrap(), None);
     assert!(f.stored(&old).await.text_bytes().is_some(), "kept");
 }
 
@@ -105,7 +105,7 @@ async fn users_take_turns() {
     }
     let mut last = None;
     let mut order = Vec::new();
-    while let Some(user) = f.documents.read_next(last).await.unwrap() {
+    while let Some(user) = f.documents.next(last).await.unwrap() {
         order.push(user);
         last = Some(user);
     }
@@ -123,16 +123,16 @@ async fn the_same_bytes_are_read_once_for_each_user() {
     }
     f.upload(&user, "a.pdf", content).await;
     f.reader.push(text("Secret plan"));
-    let last = f.documents.read_next(None).await.unwrap();
+    let last = f.documents.next(None).await.unwrap();
 
     let copy = f.upload(&user, "b.pdf", content).await;
-    f.documents.read_next(last).await.unwrap();
+    f.documents.next(last).await.unwrap();
     let pages = f.store.pages(user.user_id, copy.id()).await.unwrap();
     assert_eq!(pages[0].text, "Secret plan");
 
     f.upload(&other, "c.pdf", content).await;
     f.reader.push(text("Secret plan"));
-    f.documents.read_next(None).await.unwrap();
+    f.documents.next(None).await.unwrap();
     assert_eq!(f.reader.left(), 0, "another user's text is not reused");
 }
 
@@ -146,16 +146,16 @@ async fn a_failure_of_the_document_is_final_and_one_of_the_server_is_not() {
         key: "documents.reader.start.failed".to_owned(),
         source: None,
     }));
-    assert!(f.documents.read_next(None).await.is_err());
+    assert!(f.documents.next(None).await.is_err());
     assert_eq!(f.stored(&file).await.reading(), None);
 
     f.reader.push(Ok(Err(ReadFailure::Encrypted)));
-    f.documents.read_next(None).await.unwrap();
+    f.documents.next(None).await.unwrap();
     let failed = f.stored(&file).await;
     assert_eq!(
         failed.reading(),
         Some(Reading::Failed(ReadFailure::Encrypted))
     );
     assert_eq!(failed.media(), Some(MediaType::Pdf));
-    assert_eq!(f.documents.read_next(None).await.unwrap(), None);
+    assert_eq!(f.documents.next(None).await.unwrap(), None);
 }

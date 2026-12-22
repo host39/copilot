@@ -1,0 +1,14 @@
+[
+  {
+    "data": {
+      "confirmed": false,
+      "cost": 0.03,
+      "dimensions": 768,
+      "error": null,
+      "files": 120,
+      "model": "openai/text-embedding-3-small",
+      "service": "OpenAI",
+      "tokens": 1500000
+    }
+  }
+]

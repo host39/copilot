@@ -20,6 +20,8 @@ pub mod worker;
 pub(crate) mod llm_server;
 #[cfg(test)]
 pub(crate) mod mcp_server;
+#[cfg(all(test, feature = "rag"))]
+mod search_quality;
 #[cfg(test)]
 pub(crate) mod testing;
 #[cfg(test)]

@@ -79,3 +79,13 @@ pub struct AppState {
     /// closes (`helpers::scheduler::settle`).
     pub tasks: TaskTracker,
 }
+
+impl AppState {
+    /// Tells the background reading that a file may be new to it.
+    pub fn files_changed(&self) {
+        #[cfg(feature = "rag")]
+        if let Some(documents) = &self.documents {
+            documents.wake();
+        }
+    }
+}

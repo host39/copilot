@@ -1,10 +1,11 @@
-//! Reads the users' documents in the background (`FEATURE_RAG`): one loop, one file at a time.
+//! Reads the users' documents and gets their vectors in the background (`FEATURE_RAG`): one loop,
+//! one step at a time.
 
 use std::sync::Arc;
 use std::time::Duration;
 
-use copilot_core::DocumentService;
 use copilot_core::shared::constants::{DOCUMENT_CHECK_SECS, DOCUMENT_RETRY_SECS};
+use copilot_core::{DocumentService, Embeddings};
 use tokio::sync::Notify;
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
@@ -23,7 +24,12 @@ impl Documents {
         }
     }
 
-    /// Something to read may have come: an upload, or a user who turned documents on.
+    pub fn embeddings(&self) -> Option<&Embeddings> {
+        self.service.embeddings()
+    }
+
+    /// Something to do may have come: a file, a user who turned documents on, or an administrator
+    /// who confirmed the embedding model.
     pub fn wake(&self) {
         self.bell.notify_one();
     }
@@ -46,7 +52,7 @@ impl Documents {
         let mut wait = first;
         let mut last = None;
         loop {
-            match self.service.read_next(last).await {
+            match self.service.next(last).await {
                 Ok(Some(user)) => {
                     last = Some(user);
                     wait = first;
@@ -57,7 +63,7 @@ impl Documents {
                 }
                 Err(error) => {
                     tracing::warn!(error = %error, "api.documents.read.failed");
-                    tokio::time::sleep(wait).await;
+                    let _ = tokio::time::timeout(wait, self.bell.notified()).await;
                     wait = (wait * 2).min(longest);
                 }
             }

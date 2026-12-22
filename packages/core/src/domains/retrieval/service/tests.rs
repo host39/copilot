@@ -531,3 +531,98 @@ async fn an_answer_names_only_passages_the_chat_was_given() {
     let sources = f.search.sources(&turn, &history, &text).await.unwrap();
     assert!(sources.is_empty(), "documents are off");
 }
+
+#[cfg(feature = "rag")]
+struct Meanings(DomainResult<Vec<u32>>);
+
+#[cfg(feature = "rag")]
+#[async_trait::async_trait]
+impl MeaningSearch for Meanings {
+    async fn nearest(
+        &self,
+        _user: crate::shared::ids::UserId,
+        files: &[FileId],
+        _query: &str,
+        _limit: u32,
+    ) -> DomainResult<Vec<Hit>> {
+        let parts = match &self.0 {
+            Ok(parts) => parts,
+            Err(error) => return Err(DomainError::validation(error.to_string())),
+        };
+        let hits = parts.iter().enumerate();
+        Ok(hits
+            .map(|(place, part)| hit(files[0], *part, 0.9 - place as f32 / 100.0))
+            .collect())
+    }
+}
+
+#[cfg(feature = "rag")]
+fn hit(file: FileId, part: u32, score: f32) -> Hit {
+    let passage = FilePassage {
+        file_id: file,
+        name: "a.txt".to_owned(),
+        part,
+        page: None,
+        heading: None,
+        text: format!("Text {part}"),
+    };
+    Hit { passage, score }
+}
+
+#[cfg(feature = "rag")]
+#[test]
+fn words_and_meaning_add_up() {
+    let file = FileId::generate();
+    let list = |hits: &[(u32, f32)]| {
+        let hits = hits.iter().map(|(part, score)| hit(file, *part, *score));
+        hits.collect::<Vec<_>>()
+    };
+    let order = |words: &[(u32, f32)], nearest: &[(u32, f32)]| {
+        let merged = merged(list(words), list(nearest));
+        merged
+            .iter()
+            .map(|hit| hit.passage.part)
+            .collect::<Vec<_>>()
+    };
+    let nearest = [(1, 0.6), (2, 0.5), (3, 0.3), (4, 0.2)];
+    assert_eq!(order(&[(9, 0.1), (4, 0.1)], &nearest), [1, 2, 3, 9, 4]);
+    assert_eq!(order(&[(9, 0.9), (2, 0.5)], &nearest)[..2], [2, 1]);
+    assert_eq!(order(&[(9, 0.4)], &[]), [9]);
+    assert_eq!(order(&[], &[(7, 0.4)]), [7]);
+}
+
+#[cfg(feature = "rag")]
+#[tokio::test]
+async fn a_search_by_meaning_joins_the_words_only_with_documents_on() {
+    let f = fixture();
+    let chat = f.chat(&f.user, "Manual", None, "Hi").await;
+    let files = FileService::new(
+        f.store.clone(),
+        f.store.clone(),
+        f.store.clone(),
+        f.store.clone(),
+        f.clock.clone(),
+        FileLimits::default(),
+    );
+    let owner = FileOwner::Chat(chat.id());
+    let text = Bytes::from_static(b"The valve");
+    files.upload(&f.user, owner, "a.txt", text).await.unwrap();
+    let parts = async |meanings, documents| {
+        let search = f.search.clone();
+        let search = search.with_meanings(Some(Arc::new(Meanings(meanings))));
+        let found = search
+            .search_files(&f.user, &chat, "valve", documents)
+            .await;
+        let found = found.unwrap().passages;
+        found
+            .iter()
+            .map(|(_, passage)| passage.part)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(parts(Ok(vec![7, 1]), true).await, [1, 7]);
+    assert_eq!(parts(Ok(vec![7, 1]), false).await, [1]);
+    let many = parts(Ok((2..40).collect()), true).await;
+    assert_eq!(many.len(), FILE_PASSAGES as usize);
+    let down = Err(DomainError::validation("down"));
+    assert_eq!(parts(down, true).await, [1], "the words still answer");
+}

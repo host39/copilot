@@ -9,9 +9,15 @@
 //! real install: rsauth's `auth` migrations, then [`MIGRATOR`].
 
 pub mod seed;
+#[cfg(feature = "rag")]
+mod vectors;
 
 use sqlx::migrate::{MigrateError, Migrator};
 
+#[cfg(feature = "rag")]
+pub use crate::operations::migrate::vectors::{
+    VECTORS_MIGRATOR, VECTORS_SCHEMA, vectors, vectors_ready,
+};
 use crate::types::DbPool;
 
 /// Copilot's own migrations, tracked in `public._sqlx_migrations`. They reference `auth.users`,
@@ -29,6 +35,9 @@ pub enum MigrationError {
     Auth(#[source] rsauth::AuthError),
     #[error("database.migrate.copilot.failed")]
     Copilot(#[from] MigrateError),
+    #[cfg(feature = "rag")]
+    #[error("database.migrate.vectors.failed")]
+    Vectors(#[source] MigrateError),
 }
 
 /// Applies rsauth's pending `auth` migrations (history in `auth._sqlx_migrations`), then

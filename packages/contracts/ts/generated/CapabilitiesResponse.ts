@@ -13,4 +13,9 @@ ai: boolean,
  * The caller may add and run stdio tool servers: `MCP_STDIO_ENABLED` is on and the caller
  * is an administrator.
  */
-stdioServers: boolean, features: Features, };
+stdioServers: boolean, features: Features, 
+/**
+ * The name of the connection that receives the text of documents for the search by meaning; `null` while
+ * their text stays on this server.
+ */
+embeddingService: string | null, };

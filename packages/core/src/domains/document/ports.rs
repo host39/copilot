@@ -1,13 +1,17 @@
 //! Ports of the document reader: the parser, and what it leaves in the database.
 
+use std::time::Duration;
+
 use async_trait::async_trait;
 use bytes::Bytes;
 
+use crate::domains::document::embedding::ModelTag;
 use crate::domains::document::entities::Document;
 use crate::domains::file::{ReadFailure, StoredFile};
+use crate::domains::retrieval::{FilePassage, Hit};
 use crate::ports::llm_gateway::ProviderTarget;
 use crate::shared::errors::DomainResult;
-use crate::shared::ids::UserId;
+use crate::shared::ids::{FileId, UserId};
 
 /// Reads the text of an untrusted document.
 #[async_trait]
@@ -39,11 +43,12 @@ pub trait DocumentRepository: Send + Sync {
 #[async_trait]
 pub trait EmbeddingGateway: Send + Sync {
     /// One vector for each of `texts`, in their order, each `target.dimensions` long. An answer
-    /// that is anything else is an error.
+    /// that is anything else is an error. With `within`, somebody waits: it takes no longer.
     async fn embed(
         &self,
         target: &EmbeddingTarget,
         texts: &[String],
+        within: Option<Duration>,
     ) -> DomainResult<Vec<Vec<f32>>>;
 }
 
@@ -53,4 +58,66 @@ pub struct EmbeddingTarget {
     pub provider: ProviderTarget,
     pub model: String,
     pub dimensions: u32,
+}
+
+/// The vectors of the files' pieces. The background work covers the text files and documents of
+/// all users who have documents on; a search covers the given user's files only.
+#[async_trait]
+pub trait VectorRepository: Send + Sync {
+    /// Whether texts may be sent to `model`.
+    async fn confirmed(&self, model: ModelTag) -> DomainResult<bool>;
+    /// Makes `model` the one in use, and deletes the vectors of every other.
+    async fn confirm(&self, model: ModelTag) -> DomainResult<()>;
+    /// What is left to do for `model`.
+    async fn work(&self, model: ModelTag) -> DomainResult<EmbeddingWork>;
+    /// The oldest text file without an index of the next user after `last`.
+    async fn unindexed_text(&self, last: Option<UserId>) -> DomainResult<Option<StoredFile>>;
+    /// The oldest indexed file that is not finished for `model`, of the next user after `last`.
+    async fn unfinished(
+        &self,
+        model: ModelTag,
+        last: Option<UserId>,
+    ) -> DomainResult<Option<StoredFile>>;
+    /// Gives `file` the vectors of a finished file of the same user with the same bytes, which
+    /// finishes it; `false` when there is none.
+    async fn reuse_vectors(&self, model: ModelTag, file: &StoredFile) -> DomainResult<bool>;
+    /// The next pieces of `file` without a vector of `model`.
+    async fn missing(
+        &self,
+        model: ModelTag,
+        file: &StoredFile,
+        limit: usize,
+    ) -> DomainResult<Vec<FilePassage>>;
+    /// Stores vectors by the pieces' places, unless the file was deleted meanwhile.
+    async fn store_vectors(
+        &self,
+        model: ModelTag,
+        file: &StoredFile,
+        vectors: &[(u32, Vec<f32>)],
+    ) -> DomainResult<()>;
+    /// Every piece of `file` has its vector.
+    async fn finish_vectors(&self, model: ModelTag, file: &StoredFile) -> DomainResult<()>;
+    /// Whether any piece of `files` has a vector of `model`.
+    async fn any_vector(
+        &self,
+        model: ModelTag,
+        user: UserId,
+        files: &[FileId],
+    ) -> DomainResult<bool>;
+    /// The pieces of `files` closest to `vector`, closest first.
+    async fn nearest(
+        &self,
+        model: ModelTag,
+        user: UserId,
+        files: &[FileId],
+        vector: &[f32],
+        limit: u32,
+    ) -> DomainResult<Vec<Hit>>;
+}
+
+/// Files an embedding model has not seen all of, and about how many tokens they hold.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct EmbeddingWork {
+    pub files: u64,
+    pub tokens: u64,
 }

@@ -24,6 +24,8 @@ mod sharing;
 #[cfg(feature = "specialists")]
 mod specialists;
 mod tools;
+#[cfg(feature = "rag")]
+mod vectors;
 
 use std::sync::Arc;
 

@@ -3,10 +3,24 @@
 use async_trait::async_trait;
 
 use crate::domains::retrieval::entities::{
-    ChatAccess, ChatFilter, ChatPassage, ChatScope, FilePassage, Piece, ReadFrom, Reader,
+    ChatAccess, ChatFilter, ChatPassage, ChatScope, FilePassage, Hit, Piece, ReadFrom, Reader,
 };
 use crate::shared::errors::DomainResult;
 use crate::shared::ids::{ChatId, FileId, UserId};
+
+/// Finds passages that say the same in other words.
+#[async_trait]
+pub trait MeaningSearch: Send + Sync {
+    /// The pieces of `files` closest in meaning to `query`, closest first, with the cosine of
+    /// the angle as their score. Pieces without a vector are left out.
+    async fn nearest(
+        &self,
+        user: UserId,
+        files: &[FileId],
+        query: &str,
+        limit: u32,
+    ) -> DomainResult<Vec<Hit>>;
+}
 
 #[async_trait]
 pub trait RetrievalRepository: Send + Sync {
@@ -24,14 +38,16 @@ pub trait RetrievalRepository: Send + Sync {
     async fn unindexed(&self, user: UserId, files: &[FileId]) -> DomainResult<Vec<FileId>>;
     /// Stores a file's pieces. Files never change, and deleting one deletes them.
     async fn index(&self, user: UserId, file: FileId, pieces: &[Piece]) -> DomainResult<()>;
-    /// The pieces of `files` with any word of `query`, best first.
+    /// The pieces of `files` with any word of `query`, best first. The score is the share of the
+    /// query they have, from 0 to 1, where a word counts more the fewer pieces have it: words
+    /// like "the" count for almost nothing in every language.
     async fn search_files(
         &self,
         user: UserId,
         files: &[FileId],
         query: &str,
         limit: u32,
-    ) -> DomainResult<Vec<FilePassage>>;
+    ) -> DomainResult<Vec<Hit>>;
     /// The pieces of `file` in order, from `start` on.
     async fn read_file(
         &self,

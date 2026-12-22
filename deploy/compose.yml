@@ -32,7 +32,9 @@ x-database: &database
 
 services:
   postgres:
-    image: postgres:19.0@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
+    # For the search of documents by meaning, a Postgres 19 with pgvector (docs/SELF-HOSTING.md,
+    # Documents).
+    image: ${POSTGRES_IMAGE:-postgres:19.0@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e}
     environment:
       POSTGRES_DB: copilot
       POSTGRES_USER: copilot
@@ -57,6 +59,8 @@ services:
       DB_USER: copilot
       DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
       DB_SERVER_PASSWORD: ${DB_SERVER_PASSWORD:?set DB_SERVER_PASSWORD}
+      # On, and with pgvector: also the tables of the search by meaning.
+      FEATURE_RAG: ${FEATURE_RAG:-false}
     depends_on:
       postgres:
         condition: service_healthy
