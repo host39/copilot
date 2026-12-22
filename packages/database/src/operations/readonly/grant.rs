@@ -1,6 +1,6 @@
 //! Creates the `readonly` role and limits it to `SELECT` on registered tables.
 
-use sqlx::AssertSqlSafe;
+use sqlx::{AssertSqlSafe, PgConnection};
 
 use crate::operations::describe::SCHEMA_TABLES;
 use crate::operations::migrate::AUTH_SCHEMA;
@@ -8,6 +8,11 @@ use crate::types::DbPool;
 
 pub const READONLY_ROLE: &str = "readonly";
 const STATEMENT_TIMEOUT: &str = "30s";
+
+/// Hands the password to the server as a bound value, readable until the transaction ends. sqlx
+/// logs the text of every statement at `debug`, and of slow ones at `warn`, but never the bound
+/// values.
+const HOLD_PASSWORD: &str = "SELECT set_config('migrate.role_password', $1, true)";
 
 #[derive(Debug, thiserror::Error)]
 pub enum GrantError {
@@ -56,14 +61,28 @@ fn select_grant(
     ))
 }
 
+/// Sets the password of `role`, one of this crate's constants. Run it in a transaction.
+pub(crate) async fn set_password(
+    connection: &mut PgConnection,
+    role: &str,
+    password: &str,
+) -> Result<(), GrantError> {
+    sqlx::query(HOLD_PASSWORD)
+        .bind(password)
+        .execute(&mut *connection)
+        .await?;
+    let statement = format!(
+        "DO $$\nBEGIN\n  EXECUTE format('ALTER USER {role} WITH PASSWORD %L', current_setting('migrate.role_password'));\nEND\n$$;"
+    );
+    sqlx::raw_sql(AssertSqlSafe(statement))
+        .execute(connection)
+        .await?;
+    Ok(())
+}
+
 /// Statements that create or update the role. `table_grants` sit between the blanket revoke and
 /// the default privileges.
-fn statements(
-    database: &str,
-    password: &str,
-    table_grants: Vec<String>,
-) -> Result<Vec<String>, GrantError> {
-    let escaped_password = password.replace('\'', "''");
+fn statements(database: &str, table_grants: Vec<String>) -> Result<Vec<String>, GrantError> {
     let quoted_database = quote(database)?;
     let role = READONLY_ROLE;
 
@@ -71,7 +90,6 @@ fn statements(
         format!(
             "DO $$\nBEGIN\n  IF NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = '{role}') THEN\n    CREATE USER {role}\n      NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;\n  END IF;\nEND\n$$;"
         ),
-        format!("ALTER USER {role} WITH PASSWORD '{escaped_password}';"),
         format!("GRANT CONNECT ON DATABASE {quoted_database} TO {role};"),
         format!("GRANT USAGE ON SCHEMA public TO {role};"),
         // Also revokes every column grant on those tables.
@@ -114,11 +132,14 @@ pub async fn grant(pool: &DbPool, database: &str, password: &str) -> Result<(), 
         table_grants.push(select_grant(table.name, &columns, &omitted)?);
     }
 
-    for statement in statements(database, password, table_grants)? {
+    let mut transaction = pool.begin().await?;
+    for statement in statements(database, table_grants)? {
         sqlx::raw_sql(AssertSqlSafe(statement))
-            .execute(pool)
+            .execute(&mut *transaction)
             .await?;
     }
+    set_password(&mut transaction, READONLY_ROLE, password).await?;
+    transaction.commit().await?;
     Ok(())
 }
 
@@ -149,10 +170,8 @@ pub(crate) fn quote(identifier: &str) -> Result<String, GrantError> {
 mod tests {
     use super::*;
 
-    fn sql(password: &str) -> String {
-        statements("copilot", password, Vec::new())
-            .expect("valid")
-            .join("\n")
+    fn sql() -> String {
+        statements("copilot", Vec::new()).expect("valid").join("\n")
     }
 
     fn names(columns: &[&str]) -> Vec<String> {
@@ -160,20 +179,13 @@ mod tests {
     }
 
     #[test]
-    fn creates_readonly_user_with_password_auth() {
-        let sql = sql("secret-pass");
-        assert!(sql.contains("CREATE USER readonly"));
-        assert!(sql.contains("ALTER USER readonly WITH PASSWORD 'secret-pass'"));
-    }
-
-    #[test]
-    fn escapes_single_quotes_in_passwords() {
-        assert!(sql("pa'ss").contains("ALTER USER readonly WITH PASSWORD 'pa''ss'"));
+    fn creates_readonly_user() {
+        assert!(sql().contains("CREATE USER readonly"));
     }
 
     #[test]
     fn includes_read_only_grants_and_session_limits() {
-        let sql = sql("secret-pass");
+        let sql = sql();
         assert!(sql.contains("GRANT CONNECT ON DATABASE \"copilot\" TO readonly"));
         assert!(sql.contains("REVOKE SELECT ON ALL TABLES IN SCHEMA public FROM readonly"));
         assert!(sql.contains("REVOKE ALL ON ALL TABLES IN SCHEMA auth FROM readonly"));

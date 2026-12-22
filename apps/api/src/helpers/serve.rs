@@ -18,19 +18,21 @@ use hyper_util::server::graceful::GracefulShutdown;
 use hyper_util::service::TowerToHyperService;
 use tokio::net::TcpListener;
 use tokio::sync::Semaphore;
+use tokio::task::JoinSet;
 use tower::ServiceExt;
 
 /// Open connections at once; accepting waits while the server is full. Every signed-in page keeps
 /// one open for its live updates.
 const CONNECTIONS_MAX: usize = 1_024;
 
-/// Serves `app` on `listener` until `shutdown` resolves, then stops accepting and waits for the
-/// open connections to finish. Each request carries the peer address as
+/// Serves `app` on `listener` until `shutdown` resolves, then stops accepting, gives the open
+/// connections `shutdown_limit` to finish, and drops the rest. Each request carries the peer address as
 /// `ConnectInfo<SocketAddr>` (rsauth's per-IP limits read it).
 pub async fn serve(
     listener: TcpListener,
     app: Router,
     header_timeout: Duration,
+    shutdown_limit: Duration,
     shutdown: impl Future<Output = ()>,
 ) {
     let mut builder = http1::Builder::new();
@@ -39,6 +41,7 @@ pub async fn serve(
         .header_read_timeout(header_timeout);
     let graceful = GracefulShutdown::new();
     let slots = Arc::new(Semaphore::new(CONNECTIONS_MAX));
+    let mut connections = JoinSet::new();
     let mut shutdown = pin!(shutdown);
     loop {
         let slot = tokio::select! {
@@ -65,7 +68,9 @@ pub async fn serve(
         let connection =
             builder.serve_connection(TokioIo::new(stream), TowerToHyperService::new(service));
         let connection = graceful.watch(connection);
-        tokio::spawn(async move {
+        // The set keeps finished tasks until they are joined.
+        while connections.try_join_next().is_some() {}
+        connections.spawn(async move {
             if let Err(error) = connection.await {
                 tracing::debug!(error = %error, peer = %peer, "api.server.connection.failed");
             }
@@ -73,7 +78,17 @@ pub async fn serve(
         });
     }
     drop(listener);
-    graceful.shutdown().await;
+    finish(graceful, connections, shutdown_limit).await;
+}
+
+async fn finish(graceful: GracefulShutdown, mut connections: JoinSet<()>, limit: Duration) {
+    if tokio::time::timeout(limit, graceful.shutdown())
+        .await
+        .is_err()
+    {
+        tracing::warn!("api.server.shutdown.requests-dropped");
+        connections.shutdown().await;
+    }
 }
 
 #[cfg(test)]
@@ -98,7 +113,15 @@ mod tests {
         let stop = CancellationToken::new();
         let stopped = stop.clone();
         tokio::spawn(async move {
-            serve(listener, app, header_timeout, stopped.cancelled_owned()).await;
+            let limit = Duration::from_secs(5);
+            serve(
+                listener,
+                app,
+                header_timeout,
+                limit,
+                stopped.cancelled_owned(),
+            )
+            .await;
         });
         (address, stop)
     }
@@ -138,6 +161,40 @@ mod tests {
             String::from_utf8_lossy(&answer)
         );
         stop.cancel();
+    }
+
+    #[tokio::test]
+    async fn stops_while_a_request_never_finishes() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let entered = CancellationToken::new();
+        let running = entered.clone();
+        let app = Router::new().route(
+            "/",
+            get(move || async move {
+                entered.cancel();
+                std::future::pending::<()>().await;
+            }),
+        );
+        let stop = CancellationToken::new();
+        let server = tokio::spawn(serve(
+            listener,
+            app,
+            Duration::from_secs(5),
+            Duration::from_millis(200),
+            stop.clone().cancelled_owned(),
+        ));
+        let mut stream = TcpStream::connect(address).await.unwrap();
+        stream
+            .write_all(b"GET / HTTP/1.1\r\nHost: x\r\n\r\n")
+            .await
+            .unwrap();
+        running.cancelled().await;
+        stop.cancel();
+        tokio::time::timeout(Duration::from_secs(5), server)
+            .await
+            .expect("the server kept waiting for the request")
+            .unwrap();
     }
 
     #[tokio::test]

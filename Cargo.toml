@@ -27,7 +27,7 @@ copilot-security = { path = "packages/security" }
 # rsauth: identity (users, sessions, roles, the `auth` schema). Use the facade only; members
 # enable the features they need (docs/integration.md in rsauth). Pinned by commit until a release
 # tag with the rename is on GitHub; a bump is its own commit.
-rsauth = { git = "https://github.com/atb00ker/rsauth", rev = "a9a58dbf7df49645a9029dc4f34cbd503c69746e", default-features = false }
+rsauth = { git = "https://github.com/atb00ker/rsauth", rev = "2cf12dc00de6491a731037f6212d16d6ee1523e8", default-features = false }
 
 # External crates. Versions and features are pinned in this file.
 # Keep aws-lc-rs out of the tree (`cargo tree -i aws-lc-rs` prints nothing): sqlx uses ring, so

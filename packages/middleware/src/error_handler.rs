@@ -84,6 +84,16 @@ pub async fn not_found() -> Response {
     HttpError::status(StatusCode::NOT_FOUND, "Not found", "NOT_FOUND").into_response()
 }
 
+/// Fallback for a known route called with a method it does not have.
+pub async fn method_not_allowed() -> Response {
+    HttpError::status(
+        StatusCode::METHOD_NOT_ALLOWED,
+        "Method not allowed",
+        "METHOD_NOT_ALLOWED",
+    )
+    .into_response()
+}
+
 pub fn status_code(error: &DomainError) -> StatusCode {
     match error {
         DomainError::Unauthorized { .. } => StatusCode::UNAUTHORIZED,
