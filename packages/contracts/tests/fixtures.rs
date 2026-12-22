@@ -1819,6 +1819,15 @@ fn requests(fixtures: &mut Fixtures) {
             },
         ],
     );
+    fixtures.bodies(
+        "chatHistorySummary",
+        &[
+            DetailsResponse {
+                data: Some(summary.clone()),
+            },
+            DetailsResponse { data: None },
+        ],
+    );
     fixtures.bodies("historySummary", &[DetailsResponse { data: summary }]);
     fixtures.types(
         "ForkChatRequest",

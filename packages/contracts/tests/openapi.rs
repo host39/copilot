@@ -173,6 +173,7 @@ fn queries_name_camel_case_parameters() {
             "scheduleId",
             "pinned",
             "scheduled",
+            "delegated",
             "cursor",
             "limit"
         ]

@@ -171,10 +171,10 @@ export default {
       name: "api-rsauth-axum-postgres",
       severity: "error",
       comment:
-        'apps/api uses the rsauth facade for its router, guard, and Postgres storage: default-features = false, features = ["axum", "postgres"] (dev-dependencies may add "testing")',
+        'apps/api uses the rsauth facade for its router, guard, Postgres storage, and the password sign-in: default-features = false, features = ["axum", "password", "postgres"] (dev-dependencies may add "testing")',
       from: "copilot-api",
       to: "rsauth",
-      features: ["axum", "postgres"],
+      features: ["axum", "password", "postgres"],
     },
     {
       name: "database-rsauth-migrate-only",

@@ -113,7 +113,7 @@ export function AccessPicker({
               onChange({ ...value, chatIds: [...value.chatIds, event.target.value] })
             }
           >
-            <option value="">Choose a chat</option>
+            <option value="">Choose a Chat</option>
             {offered.map((chat) => (
               <option key={chat.id} value={chat.id}>
                 {chatTitle(chat)}

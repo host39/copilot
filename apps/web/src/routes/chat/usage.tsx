@@ -164,10 +164,14 @@ export function UsagePanel({ chatId, meter, usage, summary, running }: UsageProp
 
 /** The header's usage line, which opens the panel (wider screens; phones use the chat's menu). */
 export function UsageButton(props: UsageProps) {
+  const text = usageText(props.meter, props.usage);
+  return text ? <UsagePopover text={text} {...props} /> : null;
+}
+
+/** Its own component: `useAnchored` listens to a panel that is there from the first render. */
+function UsagePopover({ text, ...props }: UsageProps & { text: string }) {
   const { button, panel, open, show, hide, popover, attributes, frame } = useAnchored("end");
   const id = useId();
-  const text = usageText(props.meter, props.usage);
-  if (!text) return null;
   return (
     <>
       <button
