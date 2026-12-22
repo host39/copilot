@@ -9,7 +9,7 @@ use copilot_core::shared::constants::{
 };
 use nix::sys::resource::{Resource, getrlimit, setrlimit};
 
-use crate::pdf;
+use crate::{docx, pdf};
 
 /// Between two pages in the output. A page that holds one gets a line break instead.
 pub(crate) const PAGE_BREAK: char = '\u{C}';
@@ -43,7 +43,12 @@ fn read() -> io::Result<Result<(), ReadFailure>> {
         .lock()
         .take(DOCUMENT_MAX_BYTES)
         .read_to_end(&mut bytes)?;
-    let pages = match pdf::pages(&bytes) {
+    let pages = if bytes.starts_with(docx::ZIP) {
+        docx::sections(&bytes)
+    } else {
+        pdf::pages(&bytes)
+    };
+    let pages = match pages {
         Ok(pages) => pages,
         Err(failure) => return Ok(Err(failure)),
     };

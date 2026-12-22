@@ -29,6 +29,7 @@ struct FileRow {
     name: String,
     part: i32,
     page: Option<i32>,
+    heading: Option<String>,
     content: String,
 }
 
@@ -194,7 +195,7 @@ impl RetrievalRepository for PgStore {
         let rows: Vec<FileRow> = sqlx::query_as(concat!(
             "WITH q AS (SELECT ",
             any_word!("$3"),
-            " AS words) SELECT f.id AS file_id, f.name, c.part, c.page, c.content \
+            " AS words) SELECT f.id AS file_id, f.name, c.part, c.page, c.heading, c.content \
              FROM q, file_chunks c JOIN files f ON f.id = c.file_id \
              WHERE f.user_id = $1 AND f.id = ANY($2) \
              AND to_tsvector('simple', c.content) @@ q.words \
@@ -215,6 +216,7 @@ impl RetrievalRepository for PgStore {
                 name: row.name,
                 part: u32::try_from(row.part).unwrap_or_default(),
                 page: uint(row.page),
+                heading: row.heading,
                 text: row.content,
             })
             .collect())
@@ -287,14 +289,20 @@ pub(crate) async fn insert_pieces(
     key: &'static str,
 ) -> DomainResult<()> {
     let pages: Vec<Option<i32>> = pieces.iter().map(|piece| int(piece.page)).collect();
+    let headings: Vec<Option<&str>> = pieces
+        .iter()
+        .map(|piece| piece.heading.as_deref())
+        .collect();
     let texts: Vec<&str> = pieces.iter().map(|piece| piece.text.as_str()).collect();
     sqlx::query(
-        "INSERT INTO file_chunks (file_id, part, page, content) \
-         SELECT $1, piece.part::integer, piece.page, piece.content \
-         FROM UNNEST($2::integer[], $3::text[]) WITH ORDINALITY AS piece (page, content, part)",
+        "INSERT INTO file_chunks (file_id, part, page, heading, content) \
+         SELECT $1, piece.part::integer, piece.page, piece.heading, piece.content \
+         FROM UNNEST($2::integer[], $3::text[], $4::text[]) WITH ORDINALITY \
+         AS piece (page, heading, content, part)",
     )
     .bind(file.uuid())
     .bind(pages)
+    .bind(headings)
     .bind(texts)
     .execute(&mut **tx)
     .await

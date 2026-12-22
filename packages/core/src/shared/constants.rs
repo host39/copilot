@@ -227,10 +227,14 @@ pub const PROPOSALS_PER_LEVEL: usize = 20;
 /// A searchable piece of a text file, in characters, and how much of it the next piece repeats.
 pub const CHUNK_CHARS: usize = 1_500;
 pub const CHUNK_OVERLAP_CHARS: usize = 200;
+/// How much of a Word file's heading a found piece names, in characters.
+pub const HEADING_MAX_CHARS: usize = 200;
 /// The largest document Copilot reads, and the most it takes from one.
 pub const DOCUMENT_MAX_BYTES: u64 = 100 * 1_024 * 1_024;
 pub const DOCUMENT_MAX_PAGES: usize = 5_000;
 pub const DOCUMENT_TEXT_MAX_BYTES: usize = 16 * 1_024 * 1_024;
+/// The XML one part of a Word file unpacks to.
+pub const DOCUMENT_XML_MAX_BYTES: u64 = 128 * 1_024 * 1_024;
 /// The address space, processor time, and time of the process that reads a document.
 pub const DOCUMENT_READER_MEMORY_BYTES: u64 = 1_024 * 1_024 * 1_024;
 pub const DOCUMENT_READER_CPU_SECS: u64 = 60;

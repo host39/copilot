@@ -2,7 +2,7 @@
 
 use chrono::{DateTime, Utc};
 
-use crate::domains::file::media::MediaType;
+use crate::domains::file::media::{FileKind, MediaType};
 use crate::shared::constants::FILE_NAME_MAX_CHARS;
 use crate::shared::errors::{DomainError, DomainResult};
 use crate::shared::ids::{ChatId, FileId, ProjectId, UserId};
@@ -40,18 +40,23 @@ pub enum Reading {
     Failed(ReadFailure),
 }
 
-/// The text of one page of a document, numbered from 1.
+/// The text of one page of a document, numbered from 1. A Word file has no fixed pages: each of
+/// its headings starts one, whose text begins with the heading (`# Heading`).
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DocumentPage {
     pub page: u32,
     pub text: String,
 }
 
-/// A document as a model without support for its type reads it: every page under its number.
-pub fn document_text(pages: &[DocumentPage]) -> String {
+/// A document as a model without support for its type reads it: every page of a PDF under its
+/// number, and the sections of a Word file as they are.
+pub fn document_text(media: MediaType, pages: &[DocumentPage]) -> String {
     let pages: Vec<String> = pages
         .iter()
-        .map(|page| format!("[Page {}]\n{}", page.page, page.text))
+        .map(|page| match media.kind() {
+            FileKind::Word => page.text.clone(),
+            _ => format!("[Page {}]\n{}", page.page, page.text),
+        })
         .collect();
     pages.join("\n\n")
 }

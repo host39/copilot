@@ -22,7 +22,8 @@ set -euo pipefail
 # The server budget rose to 30 MiB and the image budget to 25 MB with the RSAuth that signs in
 # with OPAQUE: its curves, and the routes of second factors, sign-up, access tokens, and the
 # vault, which it has no feature to leave out; 30,429,504 and 24,241,876 bytes. They rose to
-# 32 MiB and 26 MB with the PDF reader (ADR-012), about 2.3 MB of code; 32,717,880 bytes.
+# 32 MiB and 26 MB with the reader of PDF and Word files (ADR-012), about 2.6 MB of code;
+# 33,040,976 bytes.
 SERVER_MAX=$((32 * 1024 * 1024))
 MIGRATE_MAX=$((6 * 1024 * 1024))
 WEB_FIRST_LOAD_MAX=$((180 * 1000))

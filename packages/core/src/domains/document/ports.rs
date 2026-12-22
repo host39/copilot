@@ -11,7 +11,8 @@ use crate::shared::ids::UserId;
 /// Reads the text of an untrusted document.
 #[async_trait]
 pub trait DocumentReader: Send + Sync {
-    /// The text of every page, in order; a page without any is empty. An `Err` says nothing
+    /// The text of every page, in order; a page without any is empty. A Word file gives one text
+    /// for each heading, which it starts with ([`DocumentPage`](crate::DocumentPage)). An `Err` says nothing
     /// about the document: reading it later can work.
     async fn read(&self, bytes: Bytes) -> DomainResult<Result<Vec<String>, ReadFailure>>;
 }

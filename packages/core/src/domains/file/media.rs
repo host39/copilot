@@ -1,4 +1,4 @@
-//! Accepted file types, magic bytes, PDF page counts, and token estimates.
+//! Accepted file types, content checks, PDF page counts, and token estimates.
 //!
 //! The media type comes from the extension plus a magic-byte check, never from the client's
 //! `Content-Type` alone.
@@ -22,6 +22,7 @@ pub enum MediaType {
     Webp,
     Gif,
     Pdf,
+    Docx,
     Wav,
     Mpeg,
     Text,
@@ -33,17 +34,20 @@ pub enum MediaType {
 pub enum FileKind {
     Image,
     Pdf,
+    /// Never sent itself: a model gets the text Copilot read from it.
+    Word,
     Audio,
     Text,
 }
 
 impl MediaType {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::Png,
         Self::Jpeg,
         Self::Webp,
         Self::Gif,
         Self::Pdf,
+        Self::Docx,
         Self::Wav,
         Self::Mpeg,
         Self::Text,
@@ -57,6 +61,7 @@ impl MediaType {
             Self::Webp => "image/webp",
             Self::Gif => "image/gif",
             Self::Pdf => "application/pdf",
+            Self::Docx => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
             Self::Wav => "audio/wav",
             Self::Mpeg => "audio/mpeg",
             Self::Text => "text/plain",
@@ -68,9 +73,15 @@ impl MediaType {
         match self {
             Self::Png | Self::Jpeg | Self::Webp | Self::Gif => FileKind::Image,
             Self::Pdf => FileKind::Pdf,
+            Self::Docx => FileKind::Word,
             Self::Wav | Self::Mpeg => FileKind::Audio,
             Self::Text | Self::Markdown => FileKind::Text,
         }
+    }
+
+    /// Whether Copilot reads its text in the background.
+    pub fn is_document(self) -> bool {
+        matches!(self.kind(), FileKind::Pdf | FileKind::Word)
     }
 
     /// The accepted type of an upload, from its name's extension confirmed by its content.
@@ -86,6 +97,7 @@ impl MediaType {
                 bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a"),
             ),
             "pdf" => (Self::Pdf, bytes.starts_with(b"%PDF-")),
+            "docx" => (Self::Docx, docx(bytes)),
             "wav" => (Self::Wav, riff(bytes, b"WAVE")),
             "mp3" => (Self::Mpeg, mp3(bytes)),
             "md" | "markdown" => (Self::Markdown, utf8(bytes)),
@@ -223,8 +235,15 @@ fn extension(name: &str) -> Option<String> {
     (!extension.is_empty()).then(|| extension.to_ascii_lowercase())
 }
 
-fn unsupported() -> DomainError {
+pub(crate) fn unsupported() -> DomainError {
     DomainError::validation("This file type is not supported.").with_field("file")
+}
+
+/// A zip archive with the parts of a Word file. Their names stand uncompressed in the file; the
+/// reader checks the rest.
+fn docx(bytes: &[u8]) -> bool {
+    let has = |name: &[u8]| find(bytes, name).is_some();
+    bytes.starts_with(b"PK\x03\x04") && has(b"[Content_Types].xml") && has(b"word/")
 }
 
 /// A RIFF container of the given form type (`WEBP`, `WAVE`).
@@ -376,7 +395,7 @@ fn is_pdf_space(byte: u8) -> bool {
 }
 
 /// The rough token cost of a file in a model's context: text bytes / 4, PDF pages x 3,000,
-/// 1,600 per image, and `TOKENS_PER_AUDIO_SECOND` per second of audio (`played_ms`; audio
+/// 1,600 per image, 0 for Word files (counted once their text is read), and `TOKENS_PER_AUDIO_SECOND` per second of audio (`played_ms`; audio
 /// whose length cannot be measured never reaches a model, because chats refuse it, and counts
 /// 0). Capped at `i32::MAX`.
 pub fn estimate(
@@ -388,6 +407,7 @@ pub fn estimate(
     let tokens = match media.kind() {
         FileKind::Text => size_bytes.div_ceil(BYTES_PER_TOKEN),
         FileKind::Pdf => u64::from(pages.unwrap_or(1)) * u64::from(TOKENS_PER_PDF_PAGE),
+        FileKind::Word => 0,
         FileKind::Image => u64::from(TOKENS_PER_IMAGE),
         FileKind::Audio => played_ms
             .unwrap_or(0)
@@ -407,16 +427,18 @@ mod tests {
     const WAV: &[u8] = b"RIFF\x10\0\0\0WAVEfmt ";
     const GIF: &[u8] = b"GIF89a\x01\0";
     const PDF: &[u8] = b"%PDF-1.7\n";
+    const DOCX: &[u8] = b"PK\x03\x04 [Content_Types].xml PK\x03\x04 word/document.xml";
 
     #[test]
     fn detects_every_allowed_type() {
-        let cases: [(&str, &[u8], MediaType); 12] = [
+        let cases: [(&str, &[u8], MediaType); 13] = [
             ("photo.png", PNG, MediaType::Png),
             ("photo.JPG", JPEG, MediaType::Jpeg),
             ("photo.jpeg", JPEG, MediaType::Jpeg),
             ("sticker.webp", WEBP, MediaType::Webp),
             ("anim.gif", GIF, MediaType::Gif),
             ("paper.pdf", PDF, MediaType::Pdf),
+            ("letter.docx", DOCX, MediaType::Docx),
             ("clip.wav", WAV, MediaType::Wav),
             ("song.mp3", b"ID3\x04\0", MediaType::Mpeg),
             ("frame.mp3", &[0xff, 0xfb, 0x90, 0x00], MediaType::Mpeg),
@@ -431,12 +453,17 @@ mod tests {
 
     #[test]
     fn rejects_content_that_does_not_match_the_extension() {
-        let cases: [(&str, &[u8]); 9] = [
+        let cases: [(&str, &[u8]); 11] = [
             ("photo.png", JPEG),
             ("photo.jpg", PNG),
             ("sticker.webp", WAV),
             ("clip.wav", WEBP),
             ("paper.pdf", b"<html>"),
+            (
+                "letter.docx",
+                b"PK\x03\x04 [Content_Types].xml xl/workbook.xml",
+            ),
+            ("letter.docx", b"\xd0\xcf\x11\xe0 word/document.xml"),
             ("song.mp3", JPEG),
             ("notes.txt", &[0xff, 0xfe, 0x00]),
             ("empty.png", b""),

@@ -379,7 +379,7 @@ pub(crate) fn readable(file: &StoredFile, inputs: &ContextInputs<'_>) -> Renderi
         Some(FileKind::Image) if capabilities.vision => Rendering::Native,
         Some(FileKind::Pdf) if capabilities.pdf => Rendering::Native,
         Some(FileKind::Audio) if capabilities.audio_in => Rendering::Native,
-        Some(FileKind::Pdf)
+        Some(FileKind::Pdf | FileKind::Word)
             if inputs.settings.switches().documents && file.text_bytes().is_some() =>
         {
             Rendering::Inline

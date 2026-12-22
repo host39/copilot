@@ -15,7 +15,9 @@ use crate::repositories::store::{PgStore, failed, int};
 /// The predicate of the index `files_unread_idx`.
 macro_rules! unread {
     () => {
-        "f.media_type = 'application/pdf' AND f.text_bytes IS NULL AND f.read_failure IS NULL"
+        "f.media_type IN ('application/pdf', \
+         'application/vnd.openxmlformats-officedocument.wordprocessingml.document') \
+         AND f.text_bytes IS NULL AND f.read_failure IS NULL"
     };
 }
 
@@ -77,11 +79,14 @@ impl DocumentRepository for PgStore {
             } => (i64::try_from(text_bytes).ok(), Some(blank_pages), None),
             Reading::Failed(failure) => (None, None, Some(failure.as_str())),
         };
-        let page_count = outcome.as_ref().ok().map(|document| document.page_count);
+        let read = outcome.as_ref().ok();
+        let page_count = read.and_then(|document| document.page_count);
+        let token_estimate = read.and_then(Document::token_estimate);
         let mut tx = self.pool().begin().await.map_err(failed(key))?;
         let stored = sqlx::query(concat!(
             "UPDATE files f SET text_bytes = $3, blank_pages = $4, read_failure = $5, \
-             page_count = COALESCE($6, f.page_count) WHERE f.id = $1 AND f.user_id = $2 AND ",
+             page_count = COALESCE($6, f.page_count), \
+             token_estimate = COALESCE($7, f.token_estimate) WHERE f.id = $1 AND f.user_id = $2 AND ",
             unread!()
         ))
         .bind(file.id().uuid())
@@ -90,6 +95,7 @@ impl DocumentRepository for PgStore {
         .bind(int(blank_pages))
         .bind(failure)
         .bind(int(page_count))
+        .bind(int(token_estimate))
         .execute(&mut *tx)
         .await
         .map_err(failed(key))?

@@ -41,7 +41,8 @@ CREATE TABLE project_access_chats (
 
 CREATE INDEX project_access_chats_readable_id_idx ON project_access_chats (readable_id);
 
--- The text of a document, one row for each page that has any.
+-- The text of a document, one row for each page that has any. A Word file has no fixed pages:
+-- each of its headings starts one.
 CREATE TABLE document_pages (
   page    integer NOT NULL CHECK (page > 0),
   file_id uuid    NOT NULL REFERENCES files (id) ON DELETE CASCADE,
@@ -55,11 +56,13 @@ CREATE TABLE file_indexes (
   file_id    uuid        PRIMARY KEY REFERENCES files (id) ON DELETE CASCADE
 );
 
--- `page` is set for a piece of a document, which never crosses a page.
+-- `page` is set for a piece of a PDF, which never crosses a page, and `heading` for one of a Word
+-- file that stands under a heading.
 CREATE TABLE file_chunks (
   part    integer NOT NULL CHECK (part > 0),
   page    integer CHECK (page > 0),
   file_id uuid    NOT NULL REFERENCES files (id) ON DELETE CASCADE,
+  heading text,
   content text    NOT NULL,
   PRIMARY KEY (file_id, part)
 );

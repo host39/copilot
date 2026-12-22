@@ -32,7 +32,10 @@ CREATE INDEX files_project_id_idx ON files (project_id);
 CREATE INDEX files_chat_id_idx ON files (chat_id);
 -- The documents nobody read yet.
 CREATE INDEX files_unread_idx ON files (user_id, created_at, id)
-  WHERE media_type = 'application/pdf' AND text_bytes IS NULL AND read_failure IS NULL;
+  WHERE media_type IN (
+    'application/pdf',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+  ) AND text_bytes IS NULL AND read_failure IS NULL;
 
 -- The bytes, read apart from the metadata.
 CREATE TABLE file_contents (

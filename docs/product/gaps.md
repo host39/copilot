@@ -13,7 +13,7 @@ Where each part of [the requirements](./requirements.md) stands, checked against
 | Log a meal through Fitness and a tracker | Open | [#26](https://github.com/host39/copilot/issues/26) |
 | Notion, Home Assistant, and host39 apps in a chat | Partly built | Any MCP server connects today, with sign-in and approvals. Use through specialists is [#26](https://github.com/host39/copilot/issues/26) |
 | Tools do not load into every conversation | Partly built | Tools are chosen per project and chat. Loading by need is [#24](https://github.com/host39/copilot/issues/24) |
-| Find context in documents, kept current | Partly built | Text files are searched by word ([ADR-009](../adr/009-memories-and-search.md)). PDFs are read and searched by page where the operator turns it on. Word files, search by meaning, and cited pages are planned in [ADR-012](../adr/012-optional-rag.md) |
+| Find context in documents, kept current | Partly built | Text files are searched by word ([ADR-009](../adr/009-memories-and-search.md)). PDF and Word files are read and searched by page or heading where the operator turns it on. Search by meaning and cited pages are planned in [ADR-012](../adr/012-optional-rag.md) |
 | Remember things about the user and a project | Open | [#14](https://github.com/host39/copilot/issues/14) |
 | Answer across chats and memories | Open | [#15](https://github.com/host39/copilot/issues/15) |
 | Go on past the context window, soft and hard limit | Built | [#18](https://github.com/host39/copilot/issues/18) |

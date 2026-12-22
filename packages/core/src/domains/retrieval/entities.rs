@@ -4,7 +4,7 @@ use chrono::{DateTime, Utc};
 
 use crate::domains::chat::{Chat, Role};
 use crate::domains::file::DocumentPage;
-use crate::shared::constants::{CHUNK_CHARS, CHUNK_OVERLAP_CHARS};
+use crate::shared::constants::{CHUNK_CHARS, CHUNK_OVERLAP_CHARS, HEADING_MAX_CHARS};
 use crate::shared::ids::{ChatId, FileId, MessageId, ProjectId};
 use crate::shared::text::text_enum;
 
@@ -104,8 +104,10 @@ pub struct FilePassage {
     pub name: String,
     /// The piece's place in the file, from 1.
     pub part: u32,
-    /// The page of a document.
+    /// The page of a PDF.
     pub page: Option<u32>,
+    /// The heading of a Word file it stands under.
+    pub heading: Option<String>,
     pub text: String,
 }
 
@@ -113,26 +115,41 @@ pub struct FilePassage {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Piece {
     pub page: Option<u32>,
+    pub heading: Option<String>,
     pub text: String,
 }
 
 /// The pieces of a text file.
 pub fn text_pieces(text: &str) -> Vec<Piece> {
-    pieces(None, text).collect()
+    pieces(None, None, text).collect()
 }
 
-/// The pieces of a document. None crosses a page, so each one has a page to name.
+/// The pieces of a PDF. None crosses a page, so each one has a page to name.
 pub fn page_pieces(pages: &[DocumentPage]) -> Vec<Piece> {
     pages
         .iter()
-        .flat_map(|page| pieces(Some(page.page), &page.text))
+        .flat_map(|page| pieces(Some(page.page), None, &page.text))
         .collect()
 }
 
-fn pieces(page: Option<u32>, text: &str) -> impl Iterator<Item = Piece> {
-    chunks(text)
-        .into_iter()
-        .map(move |text| Piece { page, text })
+/// The pieces of a Word file. None crosses a heading, so each one has it to name, if any.
+pub fn section_pieces(sections: &[DocumentPage]) -> Vec<Piece> {
+    let heading = |text: &str| {
+        let heading = text.lines().next()?.strip_prefix("# ")?;
+        Some(heading.chars().take(HEADING_MAX_CHARS).collect::<String>())
+    };
+    sections
+        .iter()
+        .flat_map(|section| pieces(None, heading(&section.text), &section.text))
+        .collect()
+}
+
+fn pieces(page: Option<u32>, heading: Option<String>, text: &str) -> impl Iterator<Item = Piece> {
+    chunks(text).into_iter().map(move |text| Piece {
+        page,
+        heading: heading.clone(),
+        text,
+    })
 }
 
 /// Cuts a text into the pieces a search finds: at most `CHUNK_CHARS` characters, ending at

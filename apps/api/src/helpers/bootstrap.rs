@@ -282,6 +282,7 @@ pub fn wire(
         clock.clone(),
         config.files,
     )
+    .with_documents(config.features.rag)
     .with_worker(Arc::new(BlockingPool));
     let mut tools = ToolService::new(
         stores.servers.clone(),

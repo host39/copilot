@@ -29,7 +29,7 @@ flowchart TB
     Log["packages/logger"]
     Prov["packages/providers - LLM adapters"]
     Mcp["packages/mcp - MCP client"]
-    Doc["packages/documents - PDF text"]
+    Doc["packages/documents - document text"]
     Sec["packages/security - sealing, outbound client"]
   end
 

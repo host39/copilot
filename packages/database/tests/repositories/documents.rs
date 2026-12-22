@@ -25,8 +25,18 @@ async fn chat(store: &PgStore, user: UserId) -> Chat {
 
 /// A PDF in `chat` whose bytes hash to `sha`, uploaded `seconds` after the test's start.
 async fn pdf(store: &PgStore, chat: &Chat, sha: u8, seconds: i64) -> StoredFile {
+    upload(store, chat, MediaType::Pdf, sha, seconds).await
+}
+
+async fn upload(
+    store: &PgStore,
+    chat: &Chat,
+    media_type: MediaType,
+    sha: u8,
+    seconds: i64,
+) -> StoredFile {
     let measured = Measured {
-        media_type: MediaType::Pdf,
+        media_type,
         size_bytes: 4,
         sha256: [sha; 32],
         token_estimate: 3_000,
@@ -41,11 +51,14 @@ async fn pdf(store: &PgStore, chat: &Chat, sha: u8, seconds: i64) -> StoredFile 
 }
 
 fn manual() -> Document {
-    Document::new(&[
-        "Contents".to_owned(),
-        String::new(),
-        "The valve closes at 80 degrees.".to_owned(),
-    ])
+    Document::new(
+        MediaType::Pdf,
+        &[
+            "Contents".to_owned(),
+            String::new(),
+            "The valve closes at 80 degrees.".to_owned(),
+        ],
+    )
 }
 
 async fn reading(store: &PgStore, file: &StoredFile) -> Option<Reading> {
@@ -166,4 +179,31 @@ async fn a_copy_gets_the_text_of_the_same_users_file(pool: DbPool) {
     assert_eq!(valve(&store, owner, copy).await, [Some(3)]);
     let unread = FileRepository::get(&store, owner, unread).await.unwrap();
     assert_eq!(unread.unwrap().reading(), None);
+}
+
+#[sqlx::test(migrations = false)]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
+async fn a_word_file_is_found_by_heading_and_so_is_its_copy(pool: DbPool) {
+    let store = store(pool).await;
+    let owner = user(&store).await;
+    let chat = chat(&store, owner).await;
+    turn(&store, owner, true).await;
+    let file = upload(&store, &chat, MediaType::Docx, 1, 0).await;
+    let next = store.unread(None).await.unwrap().unwrap();
+    assert_eq!(next.id(), file.id());
+
+    let texts = ["Before".to_owned(), "# Care\nOil the hinge.".to_owned()];
+    let document = Document::new(MediaType::Docx, &texts);
+    store.finish(&file, &Ok(document.clone())).await.unwrap();
+    let copy = upload(&store, &chat, MediaType::Docx, 1, 1).await;
+    assert!(store.reuse(&copy).await.unwrap());
+    for id in [file.id(), copy.id()] {
+        let found = store.search_files(owner, &[id], "hinge", 9).await.unwrap();
+        assert_eq!(found[0].heading.as_deref(), Some("Care"));
+        assert_eq!(found[0].page, None);
+        let stored = FileRepository::get(&store, owner, id).await.unwrap();
+        let stored = stored.unwrap();
+        assert_eq!(Some(stored.token_estimate()), document.token_estimate());
+        assert_eq!(stored.page_count(), Some(1), "as uploaded");
+    }
 }

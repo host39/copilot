@@ -60,7 +60,7 @@ impl DocumentService {
         match &outcome {
             Ok(document) => tracing::info!(
                 file_id = %file.id(),
-                pages = document.page_count,
+                pages = ?document.page_count,
                 pages_with_text = document.pages.len(),
                 "core.documents.read"
             ),
@@ -78,11 +78,12 @@ impl DocumentService {
         if file.size_bytes() > DOCUMENT_MAX_BYTES {
             return Ok(Some(Err(ReadFailure::TooLarge)));
         }
-        let Some(bytes) = self.files.content(file.user_id(), file.id()).await? else {
+        let content = self.files.content(file.user_id(), file.id()).await?;
+        let (Some(media), Some(bytes)) = (file.media(), content) else {
             return Ok(None);
         };
         Ok(Some(match self.reader.read(bytes).await? {
-            Ok(texts) => Ok(offload(&*self.worker, move || Document::new(&texts)).await),
+            Ok(texts) => Ok(offload(&*self.worker, move || Document::new(media, &texts)).await),
             Err(failure) => Err(failure),
         }))
     }

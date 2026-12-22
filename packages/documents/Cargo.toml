@@ -14,15 +14,17 @@ copilot-core = { workspace = true, features = ["rag"] }
 # `resource`: the limits of the reading process.
 nix = { workspace = true, features = ["resource"] }
 pdf-extract = { workspace = true }
+quick-xml = { workspace = true }
 # `process` and `io-util`: the reading process and its pipes.
 tokio = { workspace = true, features = ["process", "io-util"] }
 tracing = { workspace = true }
+# Word files are zip archives; Word writes only stored and deflated entries.
+zip = { workspace = true }
 
 # The test binary is its own reading process (`tests/reader.rs`).
 [[test]]
 name = "reader"
 harness = false
-
 
 [lints]
 workspace = true
