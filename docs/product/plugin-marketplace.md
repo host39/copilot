@@ -1,6 +1,6 @@
 # Plugin Marketplace
 
-Status: the API is built and reviewed for security. The marketplace view is open in [#46](https://github.com/host39/copilot/issues/46) and [#47](https://github.com/host39/copilot/issues/47). The file formats and decisions are in [ADR-006](../adr/006-plugin-marketplace.md).
+Status: built and reviewed for security. The screens are Settings, Plugins (installed plugins, Browse, and Sources) and the Plugins card of a project. The file formats and decisions are in [ADR-006](../adr/006-plugin-marketplace.md).
 
 ## Idea
 

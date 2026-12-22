@@ -147,7 +147,7 @@ function ModelFields({
           missing ? "This model is turned off or no longer listed. Choose another one." : undefined
         }
       >
-        <option value="">Choose a model</option>
+        <option value="">Choose a Model</option>
         {missing ? <option value={values.modelId}>Unavailable model</option> : null}
         {groupModels(models ?? []).map((group) => (
           <optgroup key={group.providerId} label={group.provider}>

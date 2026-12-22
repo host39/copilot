@@ -157,6 +157,7 @@ describe("chats and messages", () => {
           projectId: null,
           modelId: ID,
           scheduleId: ID,
+          callerChatId: null,
           title: "Morning news · 26.11.2026",
           pinned: false,
           unread: true,

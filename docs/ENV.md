@@ -50,9 +50,9 @@ Values are trimmed, and a blank value counts as unset. Invalid or missing variab
 
 All are on by default and light: they run inside the server and Postgres, with no worker, embedding model, or extension, so there is nothing to size the hardware for. A file is indexed when it is first searched.
 
-Turning a variable off needs a restart. The feature then adds nothing to a turn, its routes answer `422` (`FEATURE_OFF`), and its rows stay for when it comes back. `cargo build -p copilot-api --no-default-features` leaves the code out, and `--features memory`, `--features retrieval`, `--features specialists`, or `--features plugins` adds one back. A build without a feature has no such routes, and its variable cannot turn it on. The tables exist in every build. `GET /api/capabilities` lists the features the server has on.
+Turning a variable off needs a restart. The feature then adds nothing to a turn, its routes answer `422` (`FEATURE_OFF`), and its rows stay for when it comes back. `cargo build -p copilot-api --no-default-features` leaves the code out, and `--features memory`, `--features retrieval`, `--features specialists`, or `--features plugins` adds one back. A build without a feature has no such routes, and its variable cannot turn it on. The tables exist in every build. The web app shows a feature's screens only while the server has it on, and `FEATURE_MEMORY=false pnpm --filter @copilot/web build` leaves them out of the bundle (the other three variables work the same way; the image has all of them). `GET /api/capabilities` lists the features the server has on.
 
-Within that, each user has their own switches in `PATCH /api/settings`: `memories` (on), `proposeMemories` (off), and `search` (off).
+Within that, each user has their own switches in Settings, Features (`PATCH /api/settings`): `memories` (on), `proposeMemories` (off, in Settings, Memory), `search` (off), `specialists` (off), and `plugins` (on).
 
 ## Database
 
