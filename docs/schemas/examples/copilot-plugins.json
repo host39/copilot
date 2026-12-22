@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "name": "Example plugins",
+  "plugins": [
+    {
+      "id": "meeting-notes",
+      "type": "skill",
+      "name": "meeting-notes",
+      "description": "Writes meeting notes. Use it when the user pastes a transcript.",
+      "version": "1.0.0",
+      "path": "skills/meeting-notes/SKILL.md"
+    },
+    {
+      "id": "plain-words",
+      "type": "rule",
+      "name": "Plain words",
+      "description": "Answers without jargon.",
+      "path": "rules/plain-words.md"
+    },
+    {
+      "id": "trip",
+      "type": "workflow",
+      "name": "plan-a-trip",
+      "description": "Plans a trip from the budget to the packing list.",
+      "path": "workflows/trip.md"
+    },
+    {
+      "id": "calendar",
+      "type": "mcp",
+      "name": "Calendar",
+      "description": "Reads and writes the calendar.",
+      "url": "https://mcp.example.com/mcp"
+    }
+  ]
+}

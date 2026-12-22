@@ -26,21 +26,25 @@ use copilot_contracts::{
     CreateProjectRequest, CreateScheduleRequest, CreateToolServerRequest, CreatedBy,
     CredentialMode, Credentials, Decision, DecisionScope, DecisionsRequest, DetailsResponse,
     ErrorResponse, Features, FileResponse, FinishReason, ForkChatRequest, HealthResponse,
-    HistorySummaryResponse, KeyState, ListResponse, LitellmRouting, MemoryLevel, MemoryListQuery,
-    MemoryResponse, MemorySource, MessagePartDto, MessageResponse, MessageStatus, ModelGrant,
-    ModelResponse, MoveFileRequest, OAuthClientInput, OAuthConfirmRequest, OAuthStartRequest,
-    OAuthStartResponse, OAuthStatus, OnAsk, PageResponse, PartKind, Preset, ProjectDetailsResponse,
-    ProjectListQuery, ProjectResponse, ProviderAccessRequest, ProviderAccessResponse, ProviderApi,
-    ProviderKind, ProviderModel, ProviderResponse, ProviderStatus, ReadyResponse, ReasoningLevel,
-    Refusal, ResultContent, Role, RunStatus, ScheduleListQuery, SchedulePreviewRequest,
+    HistorySummaryResponse, InstallPluginRequest, KeyState, ListResponse, LitellmRouting,
+    MemoryLevel, MemoryListQuery, MemoryResponse, MemorySource, MessagePartDto, MessageResponse,
+    MessageStatus, ModelGrant, ModelResponse, MoveFileRequest, NewPluginSourceRequest,
+    OAuthClientInput, OAuthConfirmRequest, OAuthStartRequest, OAuthStartResponse, OAuthStatus,
+    OnAsk, PageResponse, PartKind, PluginCatalog, PluginListing, PluginRef, PluginResponse,
+    PluginReviewResponse, PluginSourceKind, PluginSourceResponse, PluginSummary, PluginType,
+    Preset, ProjectDetailsResponse, ProjectListQuery, ProjectPluginRequest, ProjectPluginResponse,
+    ProjectResponse, ProviderAccessRequest, ProviderAccessResponse, ProviderApi, ProviderKind,
+    ProviderModel, ProviderResponse, ProviderStatus, ReadyResponse, ReasoningLevel, Refusal,
+    ResultContent, ReviewPluginRequest, Role, RunStatus, ScheduleListQuery, SchedulePreviewRequest,
     SchedulePreviewResponse, ScheduleResponse, ScheduleRunResponse, SearchHitResponse, SearchQuery,
     SendMessageRequest, ServerTool, SettingsResponse, SharedTool, SharedToolServerResponse,
     SignInState, SpecialistRequest, SpecialistResponse, SpecialistTier, StdioInput, StdioPatch,
     StdioProgram, StreamQuery, ToolChanges, ToolMode, ToolOverride, ToolServerAccessRequest,
     ToolServerAccessResponse, ToolServerResponse, ToolServerSharing, ToolStatus, ToolTestResponse,
-    Transport, UpdateChatRequest, UpdateFileRequest, UpdateMemoryRequest, UpdateProjectRequest,
-    UpdateScheduleRequest, UpdateSettingsRequest, UpdateToolServerRequest, Usage,
-    UserAccessRequest, UserAccessResponse, UserEvent,
+    Transport, UpdateChatRequest, UpdateFileRequest, UpdateMemoryRequest, UpdatePluginRequest,
+    UpdatePluginSourceRequest, UpdateProjectRequest, UpdateScheduleRequest, UpdateSettingsRequest,
+    UpdateToolServerRequest, UpgradePluginRequest, Usage, UserAccessRequest, UserAccessResponse,
+    UserEvent,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -142,6 +146,7 @@ fn export_fixtures() {
     shared(&mut fixtures);
     memories(&mut fixtures);
     specialists(&mut fixtures);
+    plugins(&mut fixtures);
     chat_access(&mut fixtures);
     providers(&mut fixtures);
     models(&mut fixtures);
@@ -205,6 +210,7 @@ fn shared(fixtures: &mut Fixtures) {
         propose_memories: false,
         search: false,
         specialists: false,
+        plugins: false,
     };
     fixtures.types("SettingsResponse", std::slice::from_ref(&settings));
     fixtures.types(
@@ -217,6 +223,7 @@ fn shared(fixtures: &mut Fixtures) {
                 propose_memories: Some(true),
                 search: Some(true),
                 specialists: Some(true),
+                plugins: Some(true),
             },
             UpdateSettingsRequest::default(),
         ],
@@ -361,6 +368,171 @@ fn specialists(fixtures: &mut Fixtures) {
         items: both.to_vec(),
     };
     fixtures.bodies("specialistList", &[list]);
+}
+
+fn plugins(fixtures: &mut Fixtures) {
+    use PluginType::{Mcp, Rule, Skill, Workflow};
+    let types = [Skill, Rule, Workflow, Mcp];
+    let kinds = [PluginSourceKind::Marketplace, PluginSourceKind::Repository];
+    fixtures.types("PluginType", &types);
+    fixtures.types("PluginSourceKind", &kinds);
+    let marketplace = PluginRef {
+        url: "https://example.com/marketplace.json".to_owned(),
+        revision: None,
+    };
+    let repository = PluginRef {
+        url: "https://github.com/acme/plugins".to_owned(),
+        revision: Some("v1".to_owned()),
+    };
+    fixtures.types("PluginRef", &[marketplace.clone(), repository.clone()]);
+    let notes = PluginListing {
+        key: "meeting-notes".to_owned(),
+        kind: Skill,
+        name: "meeting-notes".to_owned(),
+        description: "Writes meeting notes".to_owned(),
+        version: Some("1.0.0".to_owned()),
+        location: "skills/meeting-notes/SKILL.md".to_owned(),
+    };
+    let home = PluginListing {
+        key: "home".to_owned(),
+        kind: Mcp,
+        version: None,
+        location: "https://mcp.example.com/mcp".to_owned(),
+        ..notes.clone()
+    };
+    fixtures.types("PluginListing", &[notes.clone(), home.clone()]);
+    let catalog = PluginCatalog {
+        repository: repository.clone(),
+        name: "Acme".to_owned(),
+        plugins: vec![notes.clone(), home.clone()],
+        errors: vec!["Plugin 3 has no type.".to_owned()],
+    };
+    fixtures.types("PluginCatalog", std::slice::from_ref(&catalog));
+    let sources = [
+        PluginSourceResponse {
+            id: id(41),
+            kind: PluginSourceKind::Marketplace,
+            link: marketplace.clone(),
+            name: "Acme".to_owned(),
+            catalogs: vec![catalog],
+            error: None,
+            created_at: at(1),
+            updated_at: at(2),
+        },
+        PluginSourceResponse {
+            id: id(42),
+            kind: PluginSourceKind::Repository,
+            link: repository.clone(),
+            name: "Gone".to_owned(),
+            catalogs: Vec::new(),
+            error: Some("The file does not exist.".to_owned()),
+            created_at: at(1),
+            updated_at: at(2),
+        },
+    ];
+    fixtures.types("PluginSourceResponse", &sources);
+    fixtures.types(
+        "NewPluginSourceRequest",
+        &[
+            NewPluginSourceRequest {
+                kind: PluginSourceKind::Marketplace,
+                link: marketplace,
+                name: None,
+            },
+            NewPluginSourceRequest {
+                kind: PluginSourceKind::Repository,
+                link: repository.clone(),
+                name: Some("Acme".to_owned()),
+            },
+        ],
+    );
+    let rename = UpdatePluginSourceRequest {
+        name: "Acme".to_owned(),
+    };
+    fixtures.types("UpdatePluginSourceRequest", &[rename]);
+    let review = ReviewPluginRequest {
+        source_id: id(41),
+        repository: repository.clone(),
+        key: "meeting-notes".to_owned(),
+    };
+    fixtures.types("ReviewPluginRequest", &[review]);
+    let digest = "0f".repeat(32);
+    let install = InstallPluginRequest {
+        source_id: id(41),
+        repository: repository.clone(),
+        key: "meeting-notes".to_owned(),
+        digest: digest.clone(),
+    };
+    fixtures.types("InstallPluginRequest", &[install]);
+    let upgrade = UpgradePluginRequest {
+        digest: digest.clone(),
+    };
+    fixtures.types("UpgradePluginRequest", &[upgrade]);
+    let reviewed = PluginReviewResponse {
+        repository: repository.clone(),
+        plugin: notes.clone(),
+        content: "Write short notes.".to_owned(),
+        digest: digest.clone(),
+    };
+    fixtures.types("PluginReviewResponse", std::slice::from_ref(&reviewed));
+    let skill = PluginSummary {
+        id: id(43),
+        repository,
+        plugin: notes,
+        tool_server_id: None,
+        enabled: true,
+        created_at: at(1),
+        updated_at: at(2),
+    };
+    let server = PluginSummary {
+        id: id(44),
+        plugin: home,
+        tool_server_id: Some(id(9)),
+        ..skill.clone()
+    };
+    let installed = [skill.clone(), server.clone()];
+    fixtures.types("PluginSummary", &installed);
+    let full = PluginResponse {
+        plugin: skill.clone(),
+        content: "Write short notes.".to_owned(),
+        digest,
+    };
+    fixtures.types("PluginResponse", std::slice::from_ref(&full));
+    let switches = [true, false].map(|enabled| UpdatePluginRequest { enabled });
+    fixtures.types("UpdatePluginRequest", &switches);
+    let choices = [None, Some(false)].map(|choice| ProjectPluginRequest { choice });
+    fixtures.types("ProjectPluginRequest", &choices);
+    let in_project = [
+        ProjectPluginResponse {
+            plugin: skill.clone(),
+            choice: Some(false),
+            enabled: false,
+        },
+        ProjectPluginResponse {
+            plugin: server,
+            choice: None,
+            enabled: true,
+        },
+    ];
+    fixtures.types("ProjectPluginResponse", &in_project);
+
+    let source = DetailsResponse {
+        data: sources[0].clone(),
+    };
+    fixtures.bodies("pluginSource", &[source]);
+    fixtures.bodies("pluginSourceList", &[list(&sources)]);
+    fixtures.bodies("pluginReview", &[DetailsResponse { data: reviewed }]);
+    fixtures.bodies("pluginSummary", &[DetailsResponse { data: skill }]);
+    fixtures.bodies("plugin", &[DetailsResponse { data: full }]);
+    fixtures.bodies("pluginList", &[list(&installed)]);
+    fixtures.bodies("projectPluginList", &[list(&in_project)]);
+}
+
+fn list<T: Clone>(items: &[T]) -> ListResponse<T> {
+    ListResponse {
+        total: items.len() as u64,
+        items: items.to_vec(),
+    }
 }
 
 fn chat_access(fixtures: &mut Fixtures) {
@@ -883,12 +1055,14 @@ fn tool_servers(fixtures: &mut Fixtures) {
             memory: true,
             retrieval: true,
             specialists: true,
+            plugins: true,
         },
     };
     let off = Features {
         memory: false,
         retrieval: false,
         specialists: false,
+        plugins: false,
     };
     fixtures.types("Features", &[capabilities.features, off]);
     fixtures.types(

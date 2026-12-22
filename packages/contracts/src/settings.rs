@@ -23,6 +23,8 @@ pub struct SettingsResponse {
     pub search: bool,
     /// Whether models may hand work to the user's specialists. Off until the first change.
     pub specialists: bool,
+    /// Whether installed plugins apply.
+    pub plugins: bool,
 }
 
 /// `PATCH /settings`: only the given fields change.
@@ -43,6 +45,8 @@ pub struct UpdateSettingsRequest {
     pub search: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub specialists: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plugins: Option<bool>,
 }
 
 #[cfg(test)]

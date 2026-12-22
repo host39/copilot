@@ -111,6 +111,18 @@ both_ways!(
     [None, Selected, Project, Account]
 );
 
+#[cfg(feature = "plugins")]
+both_ways!(
+    core::PluginKind,
+    dto::PluginType,
+    [Skill, Rule, Workflow, Mcp]
+);
+#[cfg(feature = "plugins")]
+both_ways!(
+    core::SourceKind,
+    dto::PluginSourceKind,
+    [Marketplace, Repository]
+);
 #[cfg(feature = "specialists")]
 both_ways!(core::Tier, dto::SpecialistTier, [Agent, Expert]);
 

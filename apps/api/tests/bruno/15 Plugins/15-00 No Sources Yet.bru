@@ -1,0 +1,26 @@
+meta {
+  name: 15-00 No Sources Yet
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/api/plugin-sources
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.total: eq 0
+}
+
+docs {
+  **Endpoint:** `GET /api/plugin-sources`
+
+  **This test verifies:** a new user has no marketplaces.
+}

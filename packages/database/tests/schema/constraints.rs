@@ -13,6 +13,8 @@ const OWNERS: &[&str] = &[
     "memories",
     "model_grants",
     "oauth_flows",
+    "plugin_sources",
+    "plugins",
     "projects",
     "schedules",
     "tool_server_credentials",

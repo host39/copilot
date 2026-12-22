@@ -81,6 +81,10 @@ The fake refuses what the real APIs refuse, so a client bug shows up here rather
 
 Every format answers streamed (`"stream": true`) and whole requests; a whole request with `midstream error` gets a `500`. Responses streams named events (`response.created`, `response.output_item.added`, the deltas and their `.done` events, `response.output_item.done`, `response.completed` with usage).
 
+## Plugins
+
+`/plugins/marketplace.json` is a plugin marketplace that lists `/plugins`, a repository with one plugin of each type. The MCP plugin is this server's `/mcp`.
+
 ## Settings
 
 | Variable | Default | Description |

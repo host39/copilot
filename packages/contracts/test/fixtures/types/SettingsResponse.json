@@ -2,6 +2,7 @@
   {
     "instructions": "Answer in English.",
     "memories": true,
+    "plugins": false,
     "proposeMemories": false,
     "search": false,
     "specialists": false,

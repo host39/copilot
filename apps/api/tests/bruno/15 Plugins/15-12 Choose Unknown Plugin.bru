@@ -1,0 +1,32 @@
+meta {
+  name: 15-12 Choose Unknown Plugin
+  type: http
+  seq: 13
+}
+
+put {
+  url: {{baseUrl}}/api/projects/{{pluginProjectId}}/plugins/00000000-0000-4000-8000-000000000000
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "choice": false
+  }
+}
+
+assert {
+  res.status: eq 404
+  res.body.code: eq ENTITY_NOT_FOUND
+}
+
+docs {
+  **Endpoint:** `PUT /api/projects/{id}/plugins/{pluginId}`
+
+  **This test verifies:** a project chooses only among installed plugins.
+}

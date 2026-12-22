@@ -7,6 +7,8 @@ pub mod conversation;
 pub mod file;
 #[cfg(feature = "memory")]
 pub mod memory;
+#[cfg(feature = "plugins")]
+pub mod plugin;
 pub mod project;
 pub mod provider;
 #[cfg(feature = "retrieval")]

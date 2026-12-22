@@ -9,6 +9,8 @@ use std::time::Duration;
 
 #[cfg(feature = "memory")]
 use copilot_core::MemoryService;
+#[cfg(feature = "plugins")]
+use copilot_core::PluginService;
 #[cfg(feature = "retrieval")]
 use copilot_core::RetrievalService;
 #[cfg(feature = "specialists")]
@@ -140,6 +142,9 @@ pub struct Adapters {
     pub gateway: Arc<dyn LlmGateway>,
     pub host: Arc<dyn ToolHost>,
     pub auth: Arc<dyn ToolAuth>,
+    /// The files of marketplaces and plugin repositories.
+    #[cfg(feature = "plugins")]
+    pub files: Arc<dyn copilot_core::PluginFetcher>,
 }
 
 impl Adapters {
@@ -164,6 +169,8 @@ impl Adapters {
         Ok(Self {
             gateway: Arc::new(Gateway::new(providers)),
             host: Arc::new(host),
+            #[cfg(feature = "plugins")]
+            files: Arc::new(crate::helpers::plugins::PluginFiles(tools.clone())),
             auth: Arc::new(McpAuth::new(tools)),
         })
     }
@@ -177,6 +184,8 @@ impl Adapters {
             gateway: Arc::new(Unavailable),
             host: Arc::new(Unavailable),
             auth: Arc::new(Unavailable),
+            #[cfg(feature = "plugins")]
+            files: Arc::new(Unavailable),
         }
     }
 }
@@ -274,7 +283,12 @@ pub fn wire(
         clock.clone(),
     );
     #[cfg_attr(
-        not(any(feature = "memory", feature = "retrieval", feature = "specialists")),
+        not(any(
+            feature = "memory",
+            feature = "retrieval",
+            feature = "specialists",
+            feature = "plugins"
+        )),
         expect(unused_mut, reason = "a light build has no extension")
     )]
     let mut extensions = Extensions::default();
@@ -321,6 +335,21 @@ pub fn wire(
     if let Some(specialists) = &specialists {
         extensions = extensions.with(specialists.clone());
     }
+    #[cfg(feature = "plugins")]
+    let plugins = config.features.plugins.then(|| {
+        Arc::new(PluginService::new(
+            store.clone(),
+            adapters.files,
+            projects.clone(),
+            tools.clone(),
+            clock.clone(),
+            network,
+        ))
+    });
+    #[cfg(feature = "plugins")]
+    if let Some(plugins) = &plugins {
+        extensions = extensions.with(plugins.clone());
+    }
     let engine = ChatEngine::new(
         adapters.gateway,
         adapters.host,
@@ -356,6 +385,8 @@ pub fn wire(
         retrieval,
         #[cfg(feature = "specialists")]
         specialists,
+        #[cfg(feature = "plugins")]
+        plugins,
         engine: Arc::new(engine),
         runs: Arc::new(runs),
         compactions: Arc::default(),

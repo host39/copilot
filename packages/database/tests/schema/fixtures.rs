@@ -36,8 +36,11 @@ pub const TABLES: &[&str] = &[
     "model_grants",
     "models",
     "oauth_flows",
+    "plugin_sources",
+    "plugins",
     "project_access",
     "project_access_chats",
+    "project_plugins",
     "project_tool_servers",
     "projects",
     "provider_deployments",
@@ -138,6 +141,7 @@ impl Graph {
             chat_file: Uuid::now_v7(),
             memory: Uuid::now_v7(),
         };
+        let plugin = Uuid::now_v7();
         let statements = [
             sqlx::query(
                 "INSERT INTO user_settings (created_at, updated_at, user_id, instructions) \
@@ -319,6 +323,29 @@ impl Graph {
                  VALUES (now(), now(), $1, $2, 'agent', 'Knows things')",
             )
             .bind(graph.project)
+            .bind(user),
+            sqlx::query(
+                "INSERT INTO plugin_sources (created_at, updated_at, id, user_id, kind, url, name, \
+                 catalogs) VALUES (now(), now(), $1, $2, 'repository', 'https://example.com', \
+                 'Example', '[]')",
+            )
+            .bind(Uuid::now_v7())
+            .bind(user),
+            sqlx::query(
+                "INSERT INTO plugins (created_at, updated_at, id, user_id, tool_server_id, enabled, \
+                 kind, url, key, name, description, location, content) VALUES (now(), now(), $1, \
+                 $2, $3, true, 'mcp', 'https://example.com', 'home', 'Home', 'Lights', \
+                 'https://mcp.example.com', 'https://mcp.example.com')",
+            )
+            .bind(plugin)
+            .bind(user)
+            .bind(graph.tool_server),
+            sqlx::query(
+                "INSERT INTO project_plugins (project_id, plugin_id, user_id, enabled) \
+                 VALUES ($1, $2, $3, false)",
+            )
+            .bind(graph.project)
+            .bind(plugin)
             .bind(user),
         ];
         for statement in statements {

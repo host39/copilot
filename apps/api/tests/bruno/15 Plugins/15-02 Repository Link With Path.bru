@@ -1,0 +1,36 @@
+meta {
+  name: 15-02 Repository Link With Path
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/api/plugin-sources
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "kind": "repository",
+    "link": {
+      "url": "https://github.com/acme/tools/tree/main"
+    }
+  }
+}
+
+assert {
+  res.status: eq 400
+  res.body.code: eq VALIDATION_ERROR
+  res.body.field: eq url
+}
+
+docs {
+  **Endpoint:** `POST /api/plugin-sources`
+
+  **This test verifies:** a GitHub link is the repository's own.
+}

@@ -103,6 +103,7 @@ Identity comes from rsauth (`atb00ker/rsauth`, a Cargo git dependency): users, s
 - Product idea, requirements, and gaps: [docs/product/](./docs/product/)
 - AI connections, the providers file: [docs/PROVIDERS.md](./docs/PROVIDERS.md), [docs/adr/008-connections-from-a-file.md](./docs/adr/008-connections-from-a-file.md)
 - Memories, search over files and chats, and how an optional feature is built: [docs/adr/009-memories-and-search.md](./docs/adr/009-memories-and-search.md)
+- Plugins, their two JSON files, and how far they are trusted: [docs/adr/006-plugin-marketplace.md](./docs/adr/006-plugin-marketplace.md)
 - Agents and experts, and who may ask whom: [docs/adr/010-specialists-are-projects.md](./docs/adr/010-specialists-are-projects.md)
 - One assistant and its permission boundaries: [docs/adr/007-one-assistant.md](./docs/adr/007-one-assistant.md)
 - OpenAPI and Swagger UI: the `/add-domain` skill

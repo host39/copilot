@@ -25,6 +25,7 @@ fn response(settings: &UserSettings) -> DetailsResponse<SettingsResponse> {
             propose_memories: switches.propose_memories,
             search: switches.search,
             specialists: switches.specialists,
+            plugins: switches.plugins,
         },
     }
 }
@@ -71,6 +72,7 @@ pub async fn update(
         propose_memories: body.propose_memories,
         search: body.search,
         specialists: body.specialists,
+        plugins: body.plugins,
     };
     let settings = state.settings.update(&caller, changes).await?;
     Ok(axum::Json(response(&settings)))
@@ -106,6 +108,7 @@ mod tests {
                 "proposeMemories": false,
                 "search": false,
                 "specialists": false,
+                "plugins": true,
             })
         );
 
@@ -122,6 +125,7 @@ mod tests {
                     "proposeMemories": true,
                     "search": true,
                     "specialists": true,
+                    "plugins": true,
                 })),
             ),
         )
@@ -160,6 +164,7 @@ mod tests {
                 "proposeMemories": true,
                 "search": true,
                 "specialists": true,
+                "plugins": true,
             })
         );
 

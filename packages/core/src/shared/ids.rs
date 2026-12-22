@@ -122,6 +122,14 @@ generated_id!(
     MemoryId
 );
 generated_id!(
+    /// A marketplace or repository of plugins the user added.
+    PluginSourceId
+);
+generated_id!(
+    /// An installed plugin.
+    PluginId
+);
+generated_id!(
     /// A schedule.
     ScheduleId
 );

@@ -104,6 +104,7 @@ describe("apiFetch", () => {
           proposeMemories: false,
           search: false,
           specialists: false,
+          plugins: true,
         },
       })
     );
@@ -129,6 +130,7 @@ describe("apiFetch", () => {
           proposeMemories: false,
           search: false,
           specialists: false,
+          plugins: true,
         },
       })
     );
@@ -146,6 +148,7 @@ describe("apiFetch", () => {
           proposeMemories: false,
           search: false,
           specialists: false,
+          plugins: true,
         },
       })
     );

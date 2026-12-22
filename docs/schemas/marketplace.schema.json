@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Copilot plugin marketplace",
+  "description": "A list of plugin repositories, at any HTTPS link. Copilot ignores fields it does not know.",
+  "type": "object",
+  "required": ["schemaVersion", "repositories"],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "name": {
+      "description": "Shown to the user. The link's host without one.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+    },
+    "repositories": {
+      "type": "array",
+      "maxItems": 100,
+      "items": {
+        "type": "object",
+        "required": ["url"],
+        "properties": {
+          "url": {
+            "description": "https://github.com/<owner>/<name>, or an HTTPS folder of any host.",
+            "type": "string",
+            "format": "uri",
+            "pattern": "^https?://"
+          },
+          "ref": {
+            "description": "A branch, tag, or commit, for a GitHub repository only.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "name": {
+            "description": "Shown instead of the name in the repository's own file.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          }
+        }
+      }
+    }
+  }
+}

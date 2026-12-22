@@ -1,0 +1,16 @@
+[
+  {
+    "kind": "marketplace",
+    "link": {
+      "url": "https://example.com/marketplace.json"
+    }
+  },
+  {
+    "kind": "repository",
+    "link": {
+      "ref": "v1",
+      "url": "https://github.com/acme/plugins"
+    },
+    "name": "Acme"
+  }
+]

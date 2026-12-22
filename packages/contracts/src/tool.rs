@@ -156,6 +156,8 @@ pub struct Features {
     pub retrieval: bool,
     /// `/specialists`, `/projects/{id}/specialist`, and the tools that hand work to them.
     pub specialists: bool,
+    /// Plugins from marketplaces and repositories.
+    pub plugins: bool,
 }
 
 /// How a server's requests authenticate.

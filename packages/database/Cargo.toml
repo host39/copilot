@@ -8,10 +8,11 @@ publish.workspace = true
 license.workspace = true
 
 [features]
-default = ["memory", "retrieval", "specialists"]
+default = ["memory", "retrieval", "specialists", "plugins"]
 memory = ["copilot-core/memory"]
 retrieval = ["copilot-core/retrieval"]
 specialists = ["copilot-core/specialists"]
+plugins = ["copilot-core/plugins"]
 
 [dependencies]
 async-trait = { workspace = true }

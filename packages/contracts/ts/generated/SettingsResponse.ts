@@ -29,4 +29,8 @@ search: boolean,
 /**
  * Whether models may hand work to the user's specialists. Off until the first change.
  */
-specialists: boolean, };
+specialists: boolean, 
+/**
+ * Whether installed plugins apply.
+ */
+plugins: boolean, };

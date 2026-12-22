@@ -1,0 +1,37 @@
+meta {
+  name: 15-03 Repository Leaves Its Folder
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/api/plugin-sources
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "kind": "repository",
+    "link": {
+      "url": "https://github.com/acme/tools",
+      "ref": "../other"
+    }
+  }
+}
+
+assert {
+  res.status: eq 400
+  res.body.code: eq VALIDATION_ERROR
+  res.body.field: eq ref
+}
+
+docs {
+  **Endpoint:** `POST /api/plugin-sources`
+
+  **This test verifies:** a revision cannot climb out of the repository.
+}

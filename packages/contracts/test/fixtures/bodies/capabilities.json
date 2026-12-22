@@ -4,6 +4,7 @@
       "ai": true,
       "features": {
         "memory": true,
+        "plugins": true,
         "retrieval": true,
         "specialists": true
       },

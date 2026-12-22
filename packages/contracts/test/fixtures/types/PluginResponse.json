@@ -1,0 +1,25 @@
+[
+  {
+    "content": "Write short notes.",
+    "digest": "0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f",
+    "plugin": {
+      "createdAt": "2026-11-26T12:01:00.123456Z",
+      "enabled": true,
+      "id": "019abf6c-2f6e-7a51-8c3e-00000000002b",
+      "plugin": {
+        "description": "Writes meeting notes",
+        "key": "meeting-notes",
+        "location": "skills/meeting-notes/SKILL.md",
+        "name": "meeting-notes",
+        "type": "skill",
+        "version": "1.0.0"
+      },
+      "repository": {
+        "ref": "v1",
+        "url": "https://github.com/acme/plugins"
+      },
+      "toolServerId": null,
+      "updatedAt": "2026-11-26T12:02:00.123456Z"
+    }
+  }
+]

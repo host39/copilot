@@ -1,0 +1,26 @@
+meta {
+  name: 15-04 Refresh Unknown Source
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/api/plugin-sources/00000000-0000-4000-8000-000000000000/refresh
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+assert {
+  res.status: eq 404
+  res.body.code: eq ENTITY_NOT_FOUND
+}
+
+docs {
+  **Endpoint:** `POST /api/plugin-sources/{id}/refresh`
+
+  **This test verifies:** only the caller's sources are read again.
+}

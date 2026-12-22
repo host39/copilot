@@ -1,0 +1,36 @@
+meta {
+  name: 15-05 Review Unknown Source
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/api/plugins/review
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "sourceId": "00000000-0000-4000-8000-000000000000",
+    "repository": {
+      "url": "https://github.com/acme/tools"
+    },
+    "key": "notes"
+  }
+}
+
+assert {
+  res.status: eq 404
+  res.body.code: eq ENTITY_NOT_FOUND
+}
+
+docs {
+  **Endpoint:** `POST /api/plugins/review`
+
+  **This test verifies:** a review reads only repositories of the caller's sources.
+}

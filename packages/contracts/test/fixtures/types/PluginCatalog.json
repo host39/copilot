@@ -1,0 +1,30 @@
+[
+  {
+    "errors": [
+      "Plugin 3 has no type."
+    ],
+    "name": "Acme",
+    "plugins": [
+      {
+        "description": "Writes meeting notes",
+        "key": "meeting-notes",
+        "location": "skills/meeting-notes/SKILL.md",
+        "name": "meeting-notes",
+        "type": "skill",
+        "version": "1.0.0"
+      },
+      {
+        "description": "Writes meeting notes",
+        "key": "home",
+        "location": "https://mcp.example.com/mcp",
+        "name": "meeting-notes",
+        "type": "mcp",
+        "version": null
+      }
+    ],
+    "repository": {
+      "ref": "v1",
+      "url": "https://github.com/acme/plugins"
+    }
+  }
+]

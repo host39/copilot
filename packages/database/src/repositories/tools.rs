@@ -61,6 +61,7 @@ const UNSHARE: &[&str] = &[
     "DELETE FROM tool_server_credentials WHERE tool_server_id = $1 AND tool_server_owner_id = $2",
     "DELETE FROM project_tool_servers WHERE tool_server_id = $1 AND user_id <> $2",
     "DELETE FROM chat_tool_servers WHERE tool_server_id = $1 AND user_id <> $2",
+    "DELETE FROM plugins WHERE tool_server_id = $1 AND user_id <> $2",
     "DELETE FROM chat_tool_approvals WHERE tool_server_id = $1 AND user_id <> $2",
     "DELETE FROM oauth_flows WHERE tool_server_id = $1 AND user_id <> $2",
 ];

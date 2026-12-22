@@ -28,6 +28,8 @@ pub struct Features {
     pub retrieval: bool,
     /// `FEATURE_SPECIALISTS` (default `true`).
     pub specialists: bool,
+    /// `FEATURE_PLUGINS` (default `true`).
+    pub plugins: bool,
 }
 
 impl Default for Features {
@@ -37,6 +39,7 @@ impl Default for Features {
             memory: cfg!(feature = "memory"),
             retrieval: cfg!(feature = "retrieval"),
             specialists: cfg!(feature = "specialists"),
+            plugins: cfg!(feature = "plugins"),
         }
     }
 }
@@ -127,6 +130,7 @@ impl AppConfig {
             memory: parser.parse_or("FEATURE_MEMORY", true) && built.memory,
             retrieval: parser.parse_or("FEATURE_RETRIEVAL", true) && built.retrieval,
             specialists: parser.parse_or("FEATURE_SPECIALISTS", true) && built.specialists,
+            plugins: parser.parse_or("FEATURE_PLUGINS", true) && built.plugins,
         };
         let identity = IdentityConfig::parse(env).map_err(|fields| {
             for field in fields {
@@ -367,6 +371,7 @@ mod tests {
                 memory: cfg!(feature = "memory"),
                 retrieval: false,
                 specialists: cfg!(feature = "specialists"),
+                plugins: cfg!(feature = "plugins"),
             }
         );
         assert_eq!(
