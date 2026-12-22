@@ -125,7 +125,7 @@ Identity comes from rsauth (`atb00ker/rsauth`, a Cargo git dependency): users, s
 | `scripts/test-bruno.sh` | Bruno API tests: builds this checkout's API and runs it on its own throwaway database and port (`BRUNO_PORT`, default 3092), so it works next to `make dev`; `BASE_URL=<url>` tests a running server instead |
 | `scripts/ci-scope.sh` | Selects the CI jobs a change needs; `scripts/test-ci-scope.sh` tests it |
 | `scripts/delete-merged-branch` | Deletes a local branch only when its ancestry is in the default branch |
-| `scripts/tests/` | Test runners (`integration.sh`, `smoke.sh`, `e2e.sh`, `test-db.sh`, `footprint.sh`, `native.sh`), `psql.sh` (the local `psql`, else the one in the Postgres container), the Playwright tests (`e2e/`), the Bruno CLI's own workspace (`bruno/`), and the fake model server (`mockllm/`) |
+| `scripts/tests/` | Test runners (`integration.sh`, `smoke.sh`, `e2e.sh`, `test-db.sh`, `footprint.sh`, `light-web.sh`, `native.sh`), `psql.sh` (the local `psql`, else the one in the Postgres container), the Playwright tests (`e2e/`), the Bruno CLI's own workspace (`bruno/`), and the fake model server (`mockllm/`) |
 
 ## Stopping and Cleaning Up
 

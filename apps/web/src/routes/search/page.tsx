@@ -342,7 +342,7 @@ function paletteOptions(input: {
     typed === ""
       ? input.recent.slice(0, RECENT).map((chat) => ({
           key: `recent-${chat.id}`,
-          group: "Recent chats",
+          group: "Recent Chats",
           icon: <LuMessageSquare aria-hidden />,
           label: chatTitle(chat),
           open: () => go(link.chat(chat.id)),

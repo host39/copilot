@@ -405,21 +405,17 @@ pub async fn compact(
     security(("bearerAuth" = [])),
     params(("id" = Uuid, Path, description = "The chat's id")),
     responses(
-        (status = OK, description = "The summary that stands in for the chat's earlier messages, with what writing it cost and how long it took", body = DetailsResponse<HistorySummaryResponse>),
-        (status = NOT_FOUND, description = "The caller has no such chat, or the chat has no summary", body = ErrorResponse)
+        (status = OK, description = "The summary that stands in for the chat's earlier messages, with what writing it cost and how long it took; `null` without one", body = DetailsResponse<Option<HistorySummaryResponse>>),
+        (status = NOT_FOUND, description = "The caller has no such chat", body = ErrorResponse)
     )
 )]
 pub async fn summary(
     State(state): State<AppState>,
     Caller(caller): Caller,
     Id(id): Id,
-) -> Result<axum::Json<DetailsResponse<HistorySummaryResponse>>, HttpError> {
-    let summary = state
-        .chats
-        .summary(&caller, ChatId::new(id))
-        .await?
-        .ok_or_else(|| DomainError::not_found("Summary", id.to_string()))?;
-    let data = serializer::history_summary(&summary);
+) -> Result<axum::Json<DetailsResponse<Option<HistorySummaryResponse>>>, HttpError> {
+    let summary = state.chats.summary(&caller, ChatId::new(id)).await?;
+    let data = summary.as_ref().map(serializer::history_summary);
     Ok(axum::Json(DetailsResponse { data }))
 }
 

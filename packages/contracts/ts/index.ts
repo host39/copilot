@@ -1416,6 +1416,10 @@ export const pluginListBodySchema = listResponseSchema(pluginSummarySchema);
 export const projectPluginListBodySchema = listResponseSchema(projectPluginResponseSchema);
 
 export const historySummaryBodySchema = detailsResponseSchema(historySummaryResponseSchema);
+
+export const chatHistorySummaryBodySchema = detailsResponseSchema(
+  historySummaryResponseSchema.nullable()
+);
 /** `GET /providers` */
 export const providerListBodySchema = listResponseSchema(providerResponseSchema);
 /** `GET /models` */

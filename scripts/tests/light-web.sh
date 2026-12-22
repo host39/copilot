@@ -38,7 +38,7 @@ while IFS='|' read -r feature marker; do
 done <<'MARKERS'
 memory|Let the Model Propose Memories
 memory|No memories apply to this chat.
-retrieval|Access to Other Chats
+retrieval|Search is off for you, so no chat reads another one.
 specialists|Create Expert
 specialists|Say what it is for.
 plugins|Whoever wrote it is telling your models what to do.

@@ -11,16 +11,17 @@
 # image in image.yml.
 set -euo pipefail
 
-# Budgets in bytes, tightened at P6.3: server 22,271,536 and migrate
-# 5,209,888 (the stripped release profile CI builds), first load 152,771 gzip (unchanged since
-# P6.1, so its budget stays), and the image 19,028,360 as `docker image inspect` reports it on
-# the runner, where it equals the compressed layers (other Docker setups report other numbers
-# for the same image). The server budget rose to 26 MiB with sharing (issue #12): the server
-# measured 25,205,504 bytes, 39 KB over the old 24 MiB. The image budget rose to 23 MB with
-# memories, search, specialists, and plugins: together about 1 MB of code, 22,206,636 bytes.
+# Budgets in bytes, tightened at P6.3: server 22,271,536 and migrate 5,209,888 (the stripped
+# release profile CI builds), first load 152,771 gzip, and the image 19,028,360 as
+# `docker image inspect` reports it on the runner, where it equals the compressed layers (other
+# Docker setups report other numbers for the same image). The server budget rose to 26 MiB with
+# sharing (issue #12): the server measured 25,205,504 bytes, 39 KB over the old 24 MiB. The image
+# budget rose to 23 MB with memories, search, specialists, and plugins: together about 1 MB of
+# code, 22,206,636 bytes. The web budget rose from 170 KB to 180 KB with their screens, 176,500
+# bytes: the screens load on demand, but their icons and response schemas are in shared chunks.
 SERVER_MAX=$((26 * 1024 * 1024))
 MIGRATE_MAX=$((6 * 1024 * 1024))
-WEB_FIRST_LOAD_MAX=$((170 * 1000))
+WEB_FIRST_LOAD_MAX=$((180 * 1000))
 IMAGE_MAX=$((23 * 1000 * 1000))
 
 rows=()

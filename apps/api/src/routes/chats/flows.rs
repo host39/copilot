@@ -843,10 +843,10 @@ async fn a_chat_is_summarized_on_request_and_the_summary_can_be_deleted(pool: Db
         let mut events = turn(&app, &token, &chat, "messages", body).await;
         events.until("done").await;
     }
+    let none = ask(Method::GET, &uri, &token).await;
     assert_eq!(
-        ask(Method::GET, &uri, &token).await.status,
-        StatusCode::NOT_FOUND,
-        "none yet"
+        (none.status, &none.body),
+        (StatusCode::OK, &json!({ "data": null }))
     );
 
     let written = ask(Method::POST, &compact, &token).await;
@@ -872,7 +872,7 @@ async fn a_chat_is_summarized_on_request_and_the_summary_can_be_deleted(pool: Db
     let deleted = ask(Method::DELETE, &uri, &token).await;
     assert_eq!(deleted.status, StatusCode::NO_CONTENT);
     assert_eq!(
-        ask(Method::GET, &uri, &token).await.status,
-        StatusCode::NOT_FOUND
+        ask(Method::GET, &uri, &token).await.body["data"],
+        json!(null)
     );
 }

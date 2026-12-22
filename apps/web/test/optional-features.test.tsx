@@ -243,7 +243,7 @@ describe("the requests", () => {
     let calls = serve({ data: saved });
     expect(await updateMemory(MEMORY, { accept: true })).toEqual(saved);
     expect(calls).toEqual([`PATCH /api/memories/${MEMORY} {"accept":true}`]);
-    calls = serve({ items: [{ memory: saved, enabled: false }] });
+    calls = serve({ items: [{ memory: saved, enabled: false }], total: 1 });
     expect((await setChatMemory(CHAT, MEMORY, false))[0]?.enabled).toBe(false);
     expect(calls).toEqual([`PUT /api/chats/${CHAT}/memories/${MEMORY} {"enabled":false}`]);
   });

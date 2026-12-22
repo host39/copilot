@@ -374,7 +374,7 @@ describe("safe output", () => {
       <Markdown>{"<https://example.com>\n\n```js\nconst a = 1;\n```"}</Markdown>
     );
     expect(html).not.toContain("(https://example.com/)");
-    expect(html).toContain('aria-label="Copy code"');
+    expect(html).toContain('aria-label="Copy Code"');
     expect(html).toContain("const a = 1;");
     expect(
       nodeText({

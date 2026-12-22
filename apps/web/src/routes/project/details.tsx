@@ -218,10 +218,12 @@ function Header({ project }: { project: ProjectDetailsResponse }) {
           </span>
           <div className="min-w-0">
             <h1 className="page-title break-words">{project.name}</h1>
-            <p className="text-sm text-muted">{`Default Model ${modelText(project, models.data)}`}</p>
+            {project.defaultModelId ? (
+              <p className="text-sm text-muted">{`Default Model ${modelText(project, models.data)}`}</p>
+            ) : null}
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2 max-sm:flex-row-reverse">
           <Menu
             label="Project Actions"
             items={[

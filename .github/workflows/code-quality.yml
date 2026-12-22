@@ -110,6 +110,10 @@ jobs:
         if: needs.scope.outputs.web == 'true'
         run: bash scripts/tests/footprint.sh web apps/web/dist
 
+      - name: Web build without the optional features
+        if: needs.scope.outputs.web == 'true'
+        run: bash scripts/tests/light-web.sh
+
   # Everything that needs Rust or Postgres.
   rust:
     name: Rust and Postgres
