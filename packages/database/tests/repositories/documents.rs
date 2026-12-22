@@ -69,7 +69,7 @@ async fn reading(store: &PgStore, file: &StoredFile) -> Option<Reading> {
 /// The pages where `file` mentions the valve.
 async fn valve(store: &PgStore, user: UserId, file: FileId) -> Vec<Option<u32>> {
     let found = store.search_files(user, &[file], "valve", 9).await.unwrap();
-    found.iter().map(|passage| passage.page).collect()
+    found.iter().map(|hit| hit.passage.page).collect()
 }
 
 #[sqlx::test(migrations = false)]
@@ -199,8 +199,8 @@ async fn a_word_file_is_found_by_heading_and_so_is_its_copy(pool: DbPool) {
     assert!(store.reuse(&copy).await.unwrap());
     for id in [file.id(), copy.id()] {
         let found = store.search_files(owner, &[id], "hinge", 9).await.unwrap();
-        assert_eq!(found[0].heading.as_deref(), Some("Care"));
-        assert_eq!(found[0].page, None);
+        assert_eq!(found[0].passage.heading.as_deref(), Some("Care"));
+        assert_eq!(found[0].passage.page, None);
         let stored = FileRepository::get(&store, owner, id).await.unwrap();
         let stored = stored.unwrap();
         assert_eq!(Some(stored.token_estimate()), document.token_estimate());

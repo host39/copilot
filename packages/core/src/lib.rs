@@ -37,7 +37,8 @@ pub use crate::domains::conversation::{
 #[cfg(feature = "rag")]
 pub use crate::domains::document::{
     Document, DocumentReader, DocumentRepository, DocumentService, EmbeddingGateway,
-    EmbeddingModel, EmbeddingTarget, NewEmbedding,
+    EmbeddingModel, EmbeddingStatus, EmbeddingTarget, EmbeddingWork, Embeddings, ModelTag,
+    NewEmbedding, VectorRepository,
 };
 pub use crate::domains::file::{
     Capacity, CapacityLevel, DocumentPage, FileKind, FileLimits, FileOwner, FileRepository,
@@ -67,8 +68,8 @@ pub use crate::domains::provider::{
 };
 #[cfg(feature = "retrieval")]
 pub use crate::domains::retrieval::{
-    ChatAccess, ChatAccessMode, ChatFilter, ChatPassage, ChatScope, FilePassage, Piece, ReadFrom,
-    Reader, RetrievalRepository, RetrievalService,
+    ChatAccess, ChatAccessMode, ChatFilter, ChatPassage, ChatScope, FilePassage, Hit,
+    MeaningSearch, Piece, ReadFrom, Reader, RetrievalRepository, RetrievalService,
 };
 pub use crate::domains::schedule::{
     CreatedBy, CronRule, Firing, MODEL_REMOVED, NewSchedule, OnAsk, RUN_DELETED, RUN_FAILED,

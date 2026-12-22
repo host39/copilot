@@ -33,7 +33,7 @@ fn target(server: &MockServer) -> EmbeddingTarget {
 async fn embed(server: &MockServer, texts: usize) -> DomainResult<Vec<Vec<f32>>> {
     let gateway = Gateway::new(clients(Purpose::Providers).expect("clients build"));
     let texts: Vec<String> = (0..texts).map(|text| format!("private {text}")).collect();
-    gateway.embed(&target(server), &texts).await
+    gateway.embed(&target(server), &texts, None).await
 }
 
 /// What a server that always answers `response` leads to for two texts.
@@ -157,10 +157,25 @@ async fn a_service_that_goes_away_is_an_error() {
         BaseUrl::parse("http://127.0.0.1:9", NetworkScope::Private).expect("loopback");
     let gateway = Gateway::new(clients(Purpose::Providers).expect("clients build"));
     let texts = ["private".to_owned()];
-    let asked = gateway.embed(&away, &texts);
+    let asked = gateway.embed(&away, &texts, None);
     let error = tokio::time::timeout(Duration::from_secs(20), asked)
         .await
         .expect("answers")
         .expect_err("nobody listens");
     assert_eq!(error.code(), "PROVIDER_UNREACHABLE");
+}
+
+#[tokio::test]
+async fn a_search_does_not_wait_for_a_slow_service() {
+    let server = MockServer::start().await;
+    let late = data(json!([])).set_delay(Duration::from_secs(5));
+    Mock::given(method("POST"))
+        .respond_with(late)
+        .mount(&server)
+        .await;
+    let gateway = Gateway::new(clients(Purpose::Providers).expect("clients build"));
+    let texts = ["private".to_owned()];
+    let within = Some(Duration::from_millis(50));
+    let error = gateway.embed(&target(&server), &texts, within).await;
+    assert_eq!(error.expect_err("too late").code(), "PROVIDER_TIMEOUT");
 }

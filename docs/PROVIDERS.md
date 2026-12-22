@@ -130,7 +130,11 @@ price = 0.02
 | `query_prefix`, `document_prefix` | No | Text the model expects before a question and before a piece of a document (its model card says so). `{title}` becomes the file's name |
 | `price` | No | US dollars per million tokens (default `0`) |
 
-**The model receives the text of every document** of the users who turn documents on, whatever the `access` of its connection says. A local model keeps it at home.
+**The model receives the text of every document** of the users who turn documents on, whatever the `access` of its connection says. A local model keeps it at home. Project files that are in every prompt are not searched and not sent.
+
+The search needs a Postgres with `pgvector` ([Search by Meaning](./SELF-HOSTING.md#search-by-meaning)). A file that waits for its vectors is found by word meanwhile, and so is every file while the service is down.
+
+**Another model, size, or prefix starts over**, because vectors of two models cannot be compared. When files are waiting for it, the new model gets nothing until an administrator confirms: `GET /api/embedding` says how many files, about how many tokens, and what they cost, and `POST /api/embedding/confirm` starts and deletes the old vectors.
 
 ## Answer Costs
 

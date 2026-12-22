@@ -153,7 +153,7 @@ mod tests {
         // The routes of the spec's HTTP API table; adding one is an interface change.
         let optional = if cfg!(feature = "memory") { 6 } else { 0 }
             + if cfg!(feature = "retrieval") { 6 } else { 0 }
-            + if cfg!(feature = "rag") { 1 } else { 0 }
+            + if cfg!(feature = "rag") { 3 } else { 0 }
             + if cfg!(feature = "specialists") { 3 } else { 0 }
             + if cfg!(feature = "plugins") { 15 } else { 0 };
         assert_eq!(checked, 70 + optional, "every Copilot route of the spec");

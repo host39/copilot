@@ -88,6 +88,27 @@ fn rank(length: i32) -> u8 {
     }
 }
 
+#[cfg(feature = "rag")]
+#[sqlx::test(migrations = false)]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
+async fn the_vector_tables_are_apart(pool: DbPool) {
+    use copilot_database::operations::migrate::{VECTORS_MIGRATOR, VECTORS_SCHEMA};
+
+    fixtures::migrated(&pool).await;
+    let public = fixtures::tables(&pool, "public").await;
+    assert!(!migrate::vectors_ready(&pool).await.expect("read"));
+    for _ in 0..2 {
+        assert!(migrate::vectors(&pool).await.expect("applied"), "pgvector");
+        assert!(migrate::vectors_ready(&pool).await.expect("read"));
+    }
+    let expected = ["_sqlx_migrations", "chunks", "files", "models"];
+    assert_eq!(fixtures::tables(&pool, VECTORS_SCHEMA).await, expected);
+    VECTORS_MIGRATOR.undo(&pool, 0).await.expect("reverts");
+    assert!(!migrate::vectors_ready(&pool).await.expect("read"));
+    assert_eq!(fixtures::tables(&pool, "public").await, public);
+    migrate::run(&pool).await.expect("the others go on");
+}
+
 /// The applied versions in a migration history table, in order.
 async fn history(pool: &DbPool, table: &str) -> Vec<i64> {
     let sql = format!("SELECT version FROM {table} ORDER BY version");

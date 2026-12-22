@@ -1,5 +1,5 @@
 //! What the server's role (`copilot_server`) may do after `migrate` grants it: read and write the
-//! rows of every table in `public` and `auth`, read but never write either migration history,
+//! rows of every table in `public`, `auth`, and `vectors`, read but never write a migration history,
 //! and nothing a superuser or the database owner can.
 
 use copilot_database::DbPool;
@@ -12,6 +12,12 @@ use crate::fixtures::{self, Graph, INSUFFICIENT_PRIVILEGE};
 #[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
 async fn the_server_role_writes_rows_and_nothing_else(pool: DbPool) {
     fixtures::migrated(&pool).await;
+    #[cfg(feature = "rag")]
+    assert!(
+        copilot_database::operations::migrate::vectors(&pool)
+            .await
+            .expect("vector tables")
+    );
     let user = fixtures::user(&pool).await;
     Graph::insert(&pool, user).await;
     let database: String = sqlx::query_scalar("SELECT current_database()")
@@ -39,7 +45,7 @@ async fn the_server_role_writes_rows_and_nothing_else(pool: DbPool) {
     assert_eq!(attributes, (false, false, false, false, false));
 
     let mut tables = Vec::new();
-    for schema in ["public", AUTH_SCHEMA] {
+    for schema in ["public", AUTH_SCHEMA, "vectors"] {
         for table in fixtures::tables(&pool, schema).await {
             tables.push(format!("{schema}.{table}"));
         }

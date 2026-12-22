@@ -6,7 +6,7 @@ use async_trait::async_trait;
 use crate::domains::chat::{MessageStatus, Part, Role};
 use crate::domains::file::StoredFile;
 use crate::domains::retrieval::{
-    ChatAccess, ChatFilter, ChatPassage, ChatScope, FilePassage, Piece, ReadFrom, Reader,
+    ChatAccess, ChatFilter, ChatPassage, ChatScope, FilePassage, Hit, Piece, ReadFrom, Reader,
     RetrievalRepository,
 };
 use crate::shared::errors::DomainResult;
@@ -29,7 +29,7 @@ fn matches(text: &str, query: &str) -> bool {
         .any(|word| text.contains(word))
 }
 
-fn passage(file: &StoredFile, part: u32, piece: &Piece) -> FilePassage {
+pub(crate) fn passage(file: &StoredFile, part: u32, piece: &Piece) -> FilePassage {
     FilePassage {
         file_id: file.id(),
         name: file.name().to_owned(),
@@ -91,7 +91,7 @@ impl RetrievalRepository for MemoryStore {
         files: &[FileId],
         query: &str,
         limit: u32,
-    ) -> DomainResult<Vec<FilePassage>> {
+    ) -> DomainResult<Vec<Hit>> {
         let tables = self.tables();
         let mut found = Vec::new();
         for id in files {
@@ -105,7 +105,11 @@ impl RetrievalRepository for MemoryStore {
             let pieces = tables.file_chunks.get(id).into_iter().flatten();
             for (part, piece) in (1..).zip(pieces) {
                 if matches(&piece.text, query) {
-                    found.push(passage(file, part, piece));
+                    let passage = passage(file, part, piece);
+                    found.push(Hit {
+                        passage,
+                        score: 1.0,
+                    });
                 }
             }
         }

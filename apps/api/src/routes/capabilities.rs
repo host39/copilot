@@ -32,6 +32,14 @@ pub async fn get(
     Caller(caller): Caller,
 ) -> Result<axum::Json<DetailsResponse<CapabilitiesResponse>>, HttpError> {
     let features = state.config.features;
+    #[cfg(feature = "rag")]
+    let embedding_service = state
+        .documents
+        .as_ref()
+        .and_then(|documents| documents.embeddings())
+        .map(|embeddings| embeddings.service().to_owned());
+    #[cfg(not(feature = "rag"))]
+    let embedding_service = None;
     Ok(axum::Json(DetailsResponse {
         data: CapabilitiesResponse {
             ai: state.providers.configured(),
@@ -43,6 +51,7 @@ pub async fn get(
                 specialists: features.specialists,
                 plugins: features.plugins,
             },
+            embedding_service,
         },
     }))
 }

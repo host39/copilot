@@ -69,6 +69,14 @@ pub(crate) struct Tables {
     pub(crate) project_plugins: BTreeMap<(ProjectId, crate::shared::ids::PluginId), bool>,
     #[cfg(feature = "retrieval")]
     pub(crate) file_chunks: BTreeMap<FileId, Vec<crate::domains::retrieval::Piece>>,
+    /// `vectors.models`: the one in use.
+    #[cfg(feature = "rag")]
+    pub(crate) vector_model: Option<crate::domains::document::ModelTag>,
+    #[cfg(feature = "rag")]
+    pub(crate) vectors: BTreeMap<(FileId, u32), Vec<f32>>,
+    /// `vectors.files`.
+    #[cfg(feature = "rag")]
+    pub(crate) vector_files: BTreeSet<FileId>,
     pub(crate) document_pages: BTreeMap<FileId, Vec<DocumentPage>>,
     pub(crate) chat_summaries: HashMap<ChatId, HistorySummary>,
     pub(crate) turn_contexts: BTreeMap<(ChatId, [u8; 32]), (UserId, TurnContext)>,

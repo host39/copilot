@@ -106,13 +106,23 @@ pub async fn live_app_with(db: DbPool, config: AppConfig) -> Router {
 /// call is a new process on the same database: its own run registry and shutdown token. The
 /// models of the config's connections are read once, as at startup.
 pub async fn live(db: DbPool, config: AppConfig) -> App {
+    let adapters = Adapters::create(&config).expect("the outbound clients build");
+    live_with(db, config, adapters).await
+}
+
+/// [`live`] with these adapters, and the vector tables when the config has an embedding model.
+pub async fn live_with(db: DbPool, config: AppConfig, adapters: Adapters) -> App {
     copilot_database::operations::migrate::run(&db)
         .await
         .expect("migrated");
     let identity = Identity::start(db.clone(), &identity_config())
         .await
         .expect("rsauth on Postgres");
-    let adapters = Adapters::create(&config).expect("the outbound clients build");
+    #[cfg(feature = "rag")]
+    if config.providers.embedding.is_some() {
+        let made = copilot_database::operations::migrate::vectors(&db).await;
+        assert!(made.expect("migrated"), "the test server has pgvector");
+    }
     let app = assemble(AppDependencies {
         config,
         db,

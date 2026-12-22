@@ -252,8 +252,14 @@ pub const EMBEDDING_BATCH: usize = 32;
 pub const EMBEDDING_ATTEMPTS: u32 = 3;
 pub const EMBEDDING_WAIT_MAX_SECS: u64 = 20;
 
+/// How long a search waits for the vector of its question. A local service may have to load the
+/// model first.
+pub const EMBEDDING_QUERY_SECS: u64 = 15;
+
 /// What one search gives the model.
 pub const FILE_PASSAGES: u32 = 8;
+/// How many pieces a search by word and one by meaning each give before they are merged.
+pub const FILE_CANDIDATES: u32 = 40;
 pub const CHAT_PASSAGES: u32 = 30;
 /// Longest text of one message in a search result, and of all of them.
 pub const CHAT_PASSAGE_CHARS: usize = 2_000;

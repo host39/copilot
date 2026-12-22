@@ -227,8 +227,16 @@ async fn files_are_indexed_once_and_forgotten_with_the_file(pool: DbPool) {
         .search_files(owner, &ids, "how long is the WARRANTY", 9)
         .await
         .unwrap();
-    assert_eq!(found[0].text, pieces[1].text, "best first");
-    assert_eq!((found[0].part, found[0].name.as_str()), (2, "manual.md"));
+    let best = &found[0].passage;
+    assert_eq!(best.text, pieces[1].text, "best first");
+    assert_eq!((best.part, best.name.as_str()), (2, "manual.md"));
+    let red = search.search_files(owner, &ids, "the the the RED warranties", 9);
+    let red = red.await.unwrap();
+    assert_eq!(
+        red[0].passage.part, 1,
+        "a rare word counts more than a common one"
+    );
+    assert!(red[0].score > 2.0 * red[1].score && red[0].score < 1.0);
     assert_eq!(
         search
             .search_files(owner, &ids, "the", 1)

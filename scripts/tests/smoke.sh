@@ -137,7 +137,7 @@ done
 
 sql "CREATE DATABASE $DB" || fail "could not create the database $DB on $DB_HOST:$DB_PORT"
 created=yes
-DB_NAME="$DB" ENVIRONMENT=local "$BIN/migrate" >"$RUN_DIR/migrate.log" 2>&1 ||
+DB_NAME="$DB" ENVIRONMENT=local FEATURE_RAG=true "$BIN/migrate" >"$RUN_DIR/migrate.log" 2>&1 ||
   fail "migrate (see $RUN_DIR/migrate.log)"
 pass "database $DB migrated"
 
@@ -167,6 +167,7 @@ $access_headers"
 tags = ["team:smoke", "restricted"]'
   connection responses openai "$FAKE/v1"
   connection anthropic custom "$FAKE" 'kind = "anthropic"'
+  printf '[embedding]\nmodel = "openai/fake-embedding"\ndimensions = 768\nprice = 1\n'
 } >"$PROVIDERS"
 
 wait_for() {
@@ -551,6 +552,7 @@ chat anthropic
 request GET /capabilities
 expect 200 "read the capabilities"
 field '.data.features | select(.memory and .retrieval and .rag and .specialists and .plugins)' >/dev/null
+field '.data.embeddingService | select(. == "openai")' >/dev/null
 request PATCH /settings '{"proposeMemories":true,"search":true}'
 expect 200 "turn on proposed memories and search"
 request POST /memories '{"content":"Prefers tea."}'
@@ -664,6 +666,14 @@ field '.items | select(map({(.name): .document}) | add == {
   "manual.pdf": {"state": "ready", "blankPages": 0},
   "broken.pdf": {"state": "failed", "reason": "damaged"},
   "care.docx": {"state": "ready", "blankPages": 0}})' >/dev/null
+# Then the embedding model gets the pieces of the two that have text.
+for _ in $(seq 1 100); do
+  request GET /embedding
+  expect 200 "read the embedding model"
+  jq -e '.data.files == 0' <<<"$body" >/dev/null && break
+  sleep 0.1
+done
+field '.data | select(.confirmed and .files == 0 and .error == null and .model == "openai/fake-embedding")' >/dev/null
 # The fake cites the first passage and a made-up one. Only the first is a source, over each API.
 for model in "$openai_model" "$responses_model" "$anthropic_model"; do
   request POST /chats "{\"modelId\":\"$model\",\"projectId\":\"$machine\"}"

@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-12-22. Built so far: the feature and its switch, reading PDF and Word files, search by word that names the page or heading, and answers that cite those passages ([#62](https://github.com/host39/copilot/issues/62), [#63](https://github.com/host39/copilot/issues/63), [#64](https://github.com/host39/copilot/issues/64)). It adds to [ADR-009](./009-memories-and-search.md), which stays the default, and changes one rule of [ADR-005](./005-copilot-architecture.md) while the feature is on (see "Forwarding only" below).
+Accepted, 2026-12-22. Built so far: the feature and its switch, reading PDF and Word files, search by word that names the page or heading, answers that cite those passages, embeddings from a connection, and search by meaning ([#62](https://github.com/host39/copilot/issues/62) to [#66](https://github.com/host39/copilot/issues/66)). It adds to [ADR-009](./009-memories-and-search.md), which stays the default, and changes one rule of [ADR-005](./005-copilot-architecture.md) while the feature is on (see "Forwarding only" below).
 
 ## Context
 
@@ -59,14 +59,17 @@ Step 1 is useful alone and sends nothing to a new place. With the feature off, n
 - **`pgvector` in the same database.** One dump stays the whole backup, a deleted file takes its vectors with it, and the same `user_id` rule separates users.
 - **The vector tables are the one exception to "every build has the tables".** They have a schema and a migration history of their own. `migrate` applies them only when `FEATURE_RAG` is on and the server offers `pgvector`. Step 2 without them stops the start and names the fix. The Compose file gets a variable for the Postgres image, and the default image does not change.
 - **No vector index.** Every search is limited to the files one chat may read, and comparing all of those is fast enough and exact. An approximate index would filter after searching and could miss results.
-- **Words and meanings together.** Each search takes the best 40 pieces by word and the best 40 by meaning, merges them by rank (reciprocal rank fusion), and returns 8, as today. Names, numbers, and codes need the word half.
-- **Vectors carry the id of their model, size, and prefixes.** A changed `[embedding]` never mixes vectors. Settings shows an administrator how many files need work, the estimated tokens, and the cost, and nothing is sent until they confirm. Search by word works meanwhile.
+- **Half precision.** The numbers are stored as `halfvec` (`pgvector` 0.7 or newer), which takes less than half the space and is several times faster to read.
+- **Words and meanings together.** Each search takes the best 40 pieces by word and the best 40 by meaning, and returns the best 8. Names, numbers, and codes need the word half. A piece's score is the share of the question's words it has, plus how close it is among the closest. Merging by rank, the first plan, failed the quality test (see "Measurements"): a question in other words still shares "the" and "is" with many pieces, and a rank hides how little that says.
+- **Rare words count more.** The share weighs each word by how few pieces of the searched files have it, so "the" counts for almost nothing in any language. This also serves the search by word alone.
+- **Vectors carry the id of their model, size, and prefixes.** A changed `[embedding]` never mixes vectors. When files are waiting for the new model, an administrator sees how many, the estimated tokens, and the cost, and nothing is sent until they confirm, which deletes the old vectors. A model that has nothing to catch up on needs no confirmation. Search by word works meanwhile.
 
 ### When Documents Are Read
 
 - **In the background, after an upload** by a user whose switch is on, and for their existing files when they turn it on. Reading a long file during a search would hold up the answer. ADR-009's index at first search stays for text files without step 2.
 - **Only the outcome is stored on the file:** the size of its text and its empty pages, or the reason it cannot be read. A document without an outcome, of a user whose switch is on, still has to be read, so a restart needs no recovery. One worker takes one file at a time, and users take turns. A failure of the server (no process, no database) is not an outcome and is tried again with growing delays.
-- **A copied file is not read twice.** A forked chat or a second upload of the same bytes by the same user reuses the text and vectors.
+- **A copied file is not read twice.** A forked chat or a second upload of the same bytes by the same user reuses the text, and the vectors too when the name is the same (the model sees the name).
+- **Only files a search reads get vectors.** A project file that is in every prompt is not searched, so it is not sent. It gets its vectors once it is taken out of the prompts.
 - Turning a switch off stops the work and keeps the rows, as for other features. Deleting the file removes them.
 
 ### Answering With Sources
@@ -96,7 +99,25 @@ Three PDFs, 174 pages in all (two research papers and a 142-page tax guide), com
 
 `lopdf` ran table rows together. `pdf_oxide` finds slightly more, for four times the size. All three refused a cut-off file. None was tried on scans, right-to-left text, or forms.
 
-Comparing every vector, with 768 numbers each, one CPU core, and random data in memory: about 20 ms for 5,000 pieces (20 files) and about 160 ms for 50,000 pieces (200 files). These took 202 MB on disk. This ran on Postgres 16 with `pgvector` 0.6.0, so the build repeats it on Postgres 19, for which `pgvector` 1.0.0 publishes an image.
+Comparing every vector, with 768 numbers each, one CPU core, and random data in memory: about 20 ms for 5,000 pieces (20 files) and about 160 ms for 50,000 pieces (200 files). These took 202 MB on disk. This ran on Postgres 16 with `pgvector` 0.6.0. The build repeated it on Postgres 19 with `pgvector` 1.0.0:
+
+| Stored as | 5,000 pieces | 50,000 pieces | Size of 50,000 |
+| --- | --- | --- | --- |
+| `vector` | 18 to 24 ms | 174 to 207 ms | 202 MB |
+| `halfvec` (chosen) | 4 to 5 ms | 35 ms | 79 MB |
+
+The search by word with rare words weighted took 50 to 65 ms for 5,000 pieces and about 480 ms for 50,000, for eight words of which several are in most pieces (made-up text, Postgres 16). The query before it took 1.6 s and 15 s, because it read every piece that had any of the words.
+
+The quality test (`apps/api/src/helpers/search_quality.rs`) asks 14 questions about 12 short files: 6 share a telling word with their file, 8 share none. Numbers are how many questions find their file first, with EmbeddingGemma at 768 dimensions:
+
+| Search | 6 by word | 8 in other words |
+| --- | --- | --- |
+| Words, ranked as before | 3 | 1 |
+| Words, rare ones weighted | 6 | 1 |
+| Words as before and meaning, merged by rank | 4 | 1 |
+| Words, rare ones weighted, and meaning, scores added (chosen) | 6 | 8 |
+
+The set is small and in English, so it shows that the parts work together and not how good the search is on someone's own documents.
 
 ## Consequences
 

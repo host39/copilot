@@ -4,7 +4,7 @@
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use copilot_core::{
-    ChatAccess, ChatFilter, ChatId, ChatPassage, ChatScope, DomainResult, FileId, FilePassage,
+    ChatAccess, ChatFilter, ChatId, ChatPassage, ChatScope, DomainResult, FileId, FilePassage, Hit,
     MessageId, Piece, ProjectId, ReadFrom, Reader, RetrievalRepository, UserId,
 };
 use sqlx::{Postgres, Transaction};
@@ -24,7 +24,7 @@ macro_rules! any_word {
 }
 
 #[derive(sqlx::FromRow)]
-struct FileRow {
+pub(crate) struct FileRow {
     file_id: Uuid,
     name: String,
     part: i32,
@@ -42,6 +42,22 @@ impl From<FileRow> for FilePassage {
             page: uint(row.page),
             heading: row.heading,
             text: row.content,
+        }
+    }
+}
+
+#[derive(sqlx::FromRow)]
+pub(crate) struct HitRow {
+    #[sqlx(flatten)]
+    row: FileRow,
+    score: f32,
+}
+
+impl From<HitRow> for Hit {
+    fn from(HitRow { row, score }: HitRow) -> Self {
+        Self {
+            passage: row.into(),
+            score,
         }
     }
 }
@@ -204,17 +220,32 @@ impl RetrievalRepository for PgStore {
         files: &[FileId],
         query: &str,
         limit: u32,
-    ) -> DomainResult<Vec<FilePassage>> {
-        let rows: Vec<FileRow> = sqlx::query_as(concat!(
-            "WITH q AS (SELECT ",
-            any_word!("$3"),
-            " AS words) SELECT f.id AS file_id, f.name, c.part, c.page, c.heading, c.content \
-             FROM q, file_chunks c JOIN files f ON f.id = c.file_id \
-             WHERE f.user_id = $1 AND f.id = ANY($2) \
-             AND to_tsvector('simple', c.content) @@ q.words \
-             ORDER BY ts_rank_cd(to_tsvector('simple', c.content), q.words) DESC, f.id, c.part \
-             LIMIT $4"
-        ))
+    ) -> DomainResult<Vec<Hit>> {
+        // Each word finds its pieces in the index. Only the best are read, to put those with an
+        // equal share of the words in order.
+        let rows: Vec<HitRow> = sqlx::query_as(
+            "WITH words AS MATERIALIZED (SELECT word, plainto_tsquery('simple', word) AS query \
+             FROM unnest(tsvector_to_array(to_tsvector('simple', $3))) AS word), \
+             pieces AS MATERIALIZED (SELECT c.file_id, c.part \
+             FROM file_chunks c JOIN files f ON f.id = c.file_id \
+             WHERE f.user_id = $1 AND f.id = ANY($2)), \
+             matched AS MATERIALIZED (SELECT w.word, c.file_id, c.part \
+             FROM words w JOIN file_chunks c ON to_tsvector('simple', c.content) @@ w.query \
+             WHERE c.file_id IN (SELECT id FROM files WHERE user_id = $1 AND id = ANY($2))), \
+             weights AS MATERIALIZED (SELECT w.word, ln(1 + ((SELECT count(*) FROM pieces) \
+             - count(m.part) + 0.5) / (count(m.part) + 0.5)) AS weight \
+             FROM words w LEFT JOIN matched m ON m.word = w.word GROUP BY w.word), \
+             best AS (SELECT m.file_id, m.part, \
+             (sum(w.weight) / (SELECT sum(weight) FROM weights))::real AS score \
+             FROM matched m JOIN weights w ON w.word = m.word GROUP BY m.file_id, m.part \
+             ORDER BY score DESC, m.file_id, m.part LIMIT $4 * 5) \
+             SELECT f.id AS file_id, f.name, c.part, c.page, c.heading, c.content, b.score \
+             FROM best b JOIN file_chunks c ON c.file_id = b.file_id AND c.part = b.part \
+             JOIN files f ON f.id = b.file_id \
+             ORDER BY b.score DESC, ts_rank_cd(to_tsvector('simple', c.content), \
+             (SELECT string_agg(query::text, ' | ')::tsquery FROM words)) DESC, f.id, c.part \
+             LIMIT $4",
+        )
         .bind(user.uuid())
         .bind(uuids(files))
         .bind(query)
@@ -222,7 +253,7 @@ impl RetrievalRepository for PgStore {
         .fetch_all(self.pool())
         .await
         .map_err(failed("database.file-chunks.search.failed"))?;
-        Ok(rows.into_iter().map(FilePassage::from).collect())
+        Ok(rows.into_iter().map(Hit::from).collect())
     }
 
     async fn read_file(
@@ -343,6 +374,6 @@ pub(crate) async fn insert_pieces(
     Ok(())
 }
 
-fn uuids(files: &[FileId]) -> Vec<Uuid> {
+pub(crate) fn uuids(files: &[FileId]) -> Vec<Uuid> {
     files.iter().map(|id| id.uuid()).collect()
 }

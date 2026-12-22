@@ -2,6 +2,7 @@
   {
     "data": {
       "ai": true,
+      "embeddingService": "OpenAI",
       "features": {
         "memory": true,
         "plugins": true,

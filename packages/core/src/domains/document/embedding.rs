@@ -1,6 +1,9 @@
 //! The embedding model of the providers file, which turns texts into vectors that say how close
 //! their meanings are.
 
+use sha2::{Digest, Sha256};
+use uuid::Uuid;
+
 use crate::domains::document::ports::EmbeddingTarget;
 use crate::domains::provider::{Connections, ProviderKind};
 use crate::shared::errors::{DomainError, DomainResult};
@@ -23,9 +26,36 @@ pub struct NewEmbedding {
     pub price: f64,
 }
 
+/// Names a model with its size and prefixes. Only vectors with the same tag can be compared.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ModelTag(Uuid);
+
+impl ModelTag {
+    pub fn uuid(self) -> Uuid {
+        self.0
+    }
+
+    fn of(input: &NewEmbedding) -> Self {
+        let mut digest = Sha256::new();
+        for part in [
+            input.model.as_str(),
+            &input.dimensions.to_string(),
+            &input.query_prefix,
+            &input.document_prefix,
+        ] {
+            digest.update(part.len().to_be_bytes());
+            digest.update(part);
+        }
+        let mut bytes = [0; 16];
+        bytes.copy_from_slice(&digest.finalize()[..16]);
+        Self(uuid::Builder::from_custom_bytes(bytes).into_uuid())
+    }
+}
+
 /// The one embedding model of this server.
 #[derive(Clone, Debug)]
 pub struct EmbeddingModel {
+    tag: ModelTag,
     input: NewEmbedding,
     service: String,
     target: EmbeddingTarget,
@@ -62,6 +92,7 @@ impl EmbeddingModel {
             return invalid("price must be US dollars per million tokens, zero or more.");
         }
         Ok(Self {
+            tag: ModelTag::of(&input),
             service: provider.name().to_owned(),
             target: EmbeddingTarget {
                 provider: provider.target(),
@@ -70,6 +101,15 @@ impl EmbeddingModel {
             },
             input,
         })
+    }
+
+    pub fn tag(&self) -> ModelTag {
+        self.tag
+    }
+
+    /// `<connection key>/<model id>`, as in the providers file.
+    pub fn name(&self) -> &str {
+        &self.input.model
     }
 
     pub fn target(&self) -> &EmbeddingTarget {
@@ -93,7 +133,8 @@ impl EmbeddingModel {
     }
 
     /// US dollars for `tokens`.
-    pub fn cost(&self, tokens: u32) -> f64 {
+    pub fn cost(&self, tokens: u64) -> f64 {
+        let tokens = u32::try_from(tokens).unwrap_or(u32::MAX);
         f64::from(tokens) * self.input.price / 1_000_000.0
     }
 }
@@ -130,6 +171,23 @@ mod tests {
         let document = model.document("a.pdf", "Turn it.");
         assert_eq!(document, "title: a.pdf | text: Turn it.");
         assert_eq!(model.cost(2_000_000), 1.0);
+    }
+
+    #[test]
+    fn the_tag_changes_with_what_changes_the_vectors() {
+        let tag = |change: fn(&mut NewEmbedding)| {
+            let mut input = input();
+            change(&mut input);
+            EmbeddingModel::define(input, &connections())
+                .expect("valid")
+                .tag()
+        };
+        let same = tag(|input| input.price = 9.0);
+        assert_eq!(same, tag(|_| {}));
+        assert_ne!(same, tag(|input| input.model = "local/other".to_owned()));
+        assert_ne!(same, tag(|input| input.dimensions = 256));
+        assert_ne!(same, tag(|input| input.query_prefix.clear()));
+        assert_ne!(same, tag(|input| input.document_prefix.clear()));
     }
 
     #[test]
