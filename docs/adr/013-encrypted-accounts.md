@@ -88,10 +88,28 @@ The server keeps the id, kind, version, size and time of a record, and the id of
 ### Limits
 
 - The AI provider, and every tool server that is called, sees what it is sent.
-- The server sees how many records there are, how large they are, and when they change.
+- The server sees the kind and size of each record, how many there are, and when they change ([in full](../encryption.md#what-the-server-can-see-and-do)).
 - A server that withholds records can hide changes. It cannot invent or change any, and a device notices a record that goes back to an older version.
 - Backups of the database from before the switch still have the plaintext, until they expire.
 - Whoever controls an unlocked device can read everything on it.
+- A device that has never seen the account believes the server about whether it is encrypted.
+- Text from a file, a page or a tool can talk a model into calling another tool with private data. A tool therefore asks first, unless the person set it to run without asking.
+
+### Security Review
+
+Reviewed on 2026-12-22 against a server that lies, a lost device with a replaced key, and a tool server that means harm. The device tests in `packages/device/tests/account/lies.rs` play the lying server. All findings are fixed:
+
+| Severity | Finding |
+| --- | --- |
+| High | A server could make a device turn encryption off, or replace its data with plaintext of the server's choice, by naming another phase |
+| High | When the server refused the session, the device sent it the request with its plaintext |
+| Medium | A server could name another person for a known session, which opened an account without encryption |
+| Medium | After signing out, a device forgot that the account was encrypted |
+| Medium | Records sealed with a replaced key were accepted for ever |
+| Medium | A device did not notice a server that was restored from a backup, and stopped sending |
+| Low | A connection to an AI provider kept its key when its address changed |
+| Low | A tool server on the internet could name sign-in addresses in the person's own network |
+| Low | Errors in the app's log could repeat a value that could not be read |
 
 ## Alternatives Considered
 

@@ -11,7 +11,7 @@ use serde_json::{Map, Value, json};
 use url::Url;
 
 use crate::oauth::challenge::Challenge;
-use crate::oauth::http::{Answer, Http};
+use crate::oauth::http::{Answer, Http, Trouble};
 use crate::oauth::trouble;
 
 /// The MCP revision the probe names.
@@ -19,7 +19,19 @@ const PROBE_VERSION: &str = "2026-07-28";
 
 pub(crate) async fn discover(http: &Http<'_>, server: &BaseUrl) -> DomainResult<Discovery> {
     let url = server.url();
-    let challenge = probe(http, url).await?;
+    // A tool server on the internet names only addresses there. Otherwise it could have this side
+    // send requests into its own network.
+    let public = Http {
+        clients: http.clients,
+        network: NetworkScope::Public,
+    };
+    let (http, challenge) = match probe(&public, url).await {
+        Err(Trouble::Blocked(_)) if http.network == NetworkScope::Private => {
+            (http, probe(http, url).await)
+        }
+        challenge => (&public, challenge),
+    };
+    let challenge = challenge.map_err(|error| trouble("probe", error))?;
     let metadata = resource_metadata(http, url, &challenge).await?;
     let issuer = metadata
         .authorization_servers
@@ -45,7 +57,7 @@ pub(crate) async fn discover(http: &Http<'_>, server: &BaseUrl) -> DomainResult<
 
 /// An unauthenticated MCP request, for the server's challenge. Any answer but a `401` with a
 /// `Bearer` challenge means no challenge (the well-known URIs are tried next).
-async fn probe(http: &Http<'_>, url: &Url) -> DomainResult<Challenge> {
+async fn probe(http: &Http<'_>, url: &Url) -> Result<Challenge, Trouble> {
     let body = json!({"jsonrpc": "2.0", "id": 1, "method": "ping"});
     let answer = http
         .send(url, |client| {
@@ -56,8 +68,7 @@ async fn probe(http: &Http<'_>, url: &Url) -> DomainResult<Challenge> {
                 .header("MCP-Protocol-Version", PROBE_VERSION)
                 .body(body.to_string())
         })
-        .await
-        .map_err(|error| trouble("probe", error))?;
+        .await?;
     if answer.status != 401 {
         return Ok(Challenge::default());
     }

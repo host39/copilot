@@ -48,6 +48,25 @@ A plaintext record is the rows of one thing, by table: a chat with its tools, ap
 
 The text that a search made from documents, and its vectors, are not moved. The server makes them again. The text of scanned pages is moved, because reading them costs money.
 
+## What the Server Can See and Do
+
+The server has no key, but it stores and delivers the records. It sees this of an encrypted account:
+
+- The kind of each record (chat, message, project, schedule and so on), its size, how many there are, and when each was made and changed. From that it can tell when a person writes, how long answers are and when schedules run.
+- The size of each file, and that it belongs to the account.
+- The network address of each device, sign-ins and what administrators decide.
+
+It does not see which records belong together, any name, title or text, which AI provider or tool server the account uses, or what goes there.
+
+A server that somebody took over can do this:
+
+- **Withhold or delete records.** A new device cannot notice it. A device that knows a later state fetches everything again and sends back what is newer there, which also repairs a server that was restored from a backup.
+- **Lie about whether the account is encrypted.** A device that knows the account does not turn encryption off, replace its data or send plaintext because the server says so. It shows a message and waits for the person. A device that has never seen the account has only the server's word, so check that Settings, Encryption says it is on before you write there.
+- **Change the plaintext before encryption was turned on**, and keep a copy of it. Encryption protects what is written afterwards.
+- **Serve another web page.** That is why no browser gets the key.
+
+A replaced key opens nothing on a device any more, once everything is sealed with the new one. Until then, whoever has both the old key and the server could still add records.
+
 ## In the App
 
 The window of an app sends every request to the app itself (`packages/device`). The app answers `/app` and, for an unlocked account, everything about the person's own data. The rest goes to the server: sign-in, administration and accounts that are not encrypted.
@@ -60,7 +79,7 @@ The window of an app sends every request to the app itself (`packages/device`). 
 | `POST /app/encryption`, `DELETE /app/encryption` | Turns encryption on or off |
 | `PUT /app/encryption/key` | Replaces the key. Other devices have to unlock again |
 | `POST /app/encryption/unlock` | Unlocks with the passphrase, the recovery key or the sign-in password |
-| `/app/connections` | The account's own connections to AI providers and the models each one offers. A key is never sent back to the page |
+| `/app/connections` | The account's own connections to AI providers and the models each one offers. A key is never sent back to the page, and another address needs it entered again |
 
 - The key stays in the secret store of the system. The database on the device has a key of its own, sealed with the key of the account.
 - The app works without the server. Changes wait and are sent later. When two devices changed the same record, the later change wins, and a deletion always wins.
@@ -74,6 +93,7 @@ The app calls the account's tool servers itself. Those that an administrator sha
 A sign-in with OAuth does not touch the Copilot server, which would see the tokens. The browser comes back to `http://127.0.0.1:47823/oauth/callback/...` on the device, where the app listens only while a sign-in is on its way, for ten minutes at most. No code has to be typed. What follows from this:
 
 - A client that you register by hand needs this address as its redirect URI. The tool server's page shows it after the first attempt.
+- A tool server on the internet can only name sign-in addresses on the internet, not ones in your own network.
 - An authorization server that takes nothing but a client document on the web does not work without such a client.
 - Another program on port 47823 stops the sign-in with a message.
 - Android may stop an app in the background. The page in the browser then loads only when Copilot is open again. This was not tried on a phone.
@@ -91,7 +111,7 @@ With 10,000 messages and 1,000 pages (2,000 pieces, 1,536 numbers each) in the e
 
 ### Schedules
 
-The server cannot run a schedule it cannot read, so an open app does, with the same agents, experts and tools as in a chat. When several devices are open, one takes the run: it saves the schedule with its next time, and the server accepts only one change of a version. All that the server learns is that a record changed.
+The server cannot run a schedule it cannot read, so an open app does, with the same agents, experts and tools as in a chat. When several devices are open, one takes the run: it saves the schedule with its next time, and the server accepts only one change of a version. All that the server learns is that a schedule changed, and when.
 
 - A device takes a run only while it reaches the server and has every change. Without a connection no schedule runs, because another device may have taken the run.
 - A run that is more than an hour late counts as missed. The schedule says what happens then: it runs once as soon as an app is open (the default), however many runs were missed, or it is skipped. The Scheduled list shows a missed run with its time.

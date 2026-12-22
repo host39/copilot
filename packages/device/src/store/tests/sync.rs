@@ -462,6 +462,45 @@ async fn an_old_copy_from_the_server_does_not_replace_a_newer_one() {
     assert_eq!(stored.unwrap().title(), "New");
 }
 
+/// The server lost what came after its last backup.
+#[tokio::test]
+async fn a_restored_backup_gets_everything_back() {
+    let (_folders, first, second, mut server, user) = pair();
+    let old = chat(&first, user).await;
+    sync(&first, &mut server).await;
+    sync(&second, &mut server).await;
+    let backup = (server.version, server.records.clone());
+    title(&first, user, old.id(), "New").await;
+    later().await;
+    let new = chat(&first, user).await;
+    sync(&first, &mut server).await;
+    (server.version, server.records) = backup;
+
+    assert!(server.version < first.standing(KID).await.unwrap().version);
+    first.start_over().await.unwrap();
+    sync(&first, &mut server).await;
+    sync(&second, &mut server).await;
+    let stored = ChatRepository::get(&second, user, old.id()).await.unwrap();
+    assert_eq!(stored.unwrap().title(), "New");
+    let stored = ChatRepository::get(&second, user, new.id()).await.unwrap();
+    assert_eq!(stored, Some(new));
+    assert_eq!(everything(&first).await, everything(&second).await);
+}
+
+#[tokio::test]
+async fn a_replaced_key_is_given_up_when_nothing_needs_it() {
+    let (_folders, first, _, mut server, user) = pair();
+    chat(&first, user).await;
+    sync(&first, &mut server).await;
+    assert!(first.note_resealed(KID).await.unwrap());
+    assert!(first.is_resealed(KID).await.unwrap());
+    assert!(!first.is_resealed("key-2").await.unwrap());
+    assert!(!first.note_resealed("key-2").await.unwrap());
+    push(&first, &mut server, "key-2", 1).await;
+    assert!(first.note_resealed("key-2").await.unwrap());
+    assert!(first.is_resealed("key-2").await.unwrap());
+}
+
 #[tokio::test]
 async fn another_key_sends_everything_again() {
     let (_folders, first, second, mut server, user) = pair();

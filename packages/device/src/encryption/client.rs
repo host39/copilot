@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 use url::Url;
 use uuid::Uuid;
 
-use crate::error::{Answer, DeviceError};
+use crate::error::{Answer, DeviceError, place};
 use crate::remote::{KEY_ID, Remote};
 
 const JSON: &str = "application/json";
@@ -96,7 +96,7 @@ impl Client {
         let (_, body) = self
             .send(Method::GET, path, None, (JSON, Vec::new()))
             .await?;
-        Ok(serde_json::from_slice(&body).map_err(unreadable)?)
+        Ok(serde_json::from_slice(&body).map_err(|error| unreadable(place(&error)))?)
     }
 
     async fn details<T: DeserializeOwned>(&self, path: &str) -> Answer<T> {
@@ -110,7 +110,7 @@ impl Client {
     }
 
     async fn command(&self, method: Method, path: &str, body: &impl Serialize) -> Answer<Bytes> {
-        let body = serde_json::to_vec(body).map_err(unreadable)?;
+        let body = serde_json::to_vec(body).map_err(|error| unreadable(place(&error)))?;
         let (_, body) = self.send(method, path, None, (JSON, body)).await?;
         Ok(body)
     }
@@ -138,7 +138,7 @@ impl Client {
             .filter(|slot| slot["stale"] == json!(true))
             .filter_map(|slot| slot["id"].as_str().map(str::to_owned))
             .collect();
-        let header = serde_json::from_value(vault).map_err(unreadable)?;
+        let header = serde_json::from_value(vault).map_err(|error| unreadable(place(&error)))?;
         Ok(Some(Vault { header, stale }))
     }
 
@@ -197,7 +197,7 @@ impl Client {
         let path = "/api/encryption/records";
         let written = self.command(Method::POST, path, &body).await?;
         let written: DetailsResponse<WrittenSealed> =
-            serde_json::from_slice(&written).map_err(unreadable)?;
+            serde_json::from_slice(&written).map_err(|error| unreadable(place(&error)))?;
         let versions = written.data.versions;
         if versions.len() != count {
             return Err(unreadable("another number of versions").into());

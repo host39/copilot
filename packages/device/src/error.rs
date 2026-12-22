@@ -58,3 +58,9 @@ impl IntoResponse for DeviceError {
         HttpError::status(status, &self.to_string(), code).into_response()
     }
 }
+
+/// Where JSON could not be read. The error itself repeats the value, which must not get into a log.
+pub(crate) fn place(error: &serde_json::Error) -> String {
+    let (kind, line, column) = (error.classify(), error.line(), error.column());
+    format!("{kind:?} at {line}:{column}")
+}

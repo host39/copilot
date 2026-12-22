@@ -24,6 +24,8 @@ const VERSION: &str = "version";
 const COMPLETE: &str = "complete";
 /// This device turns encryption on or off.
 const TASK: &str = "task";
+/// The key that every record of the server was sealed with once.
+const RESEALED: &str = "resealed";
 /// A request holds at most this many records, and starts no other after this many bytes.
 const BATCH: usize = 500;
 const BATCH_BYTES: usize = 4 * 1024 * 1024;
@@ -700,7 +702,7 @@ fn merge(db: &Db<'_>, kind: RecordKind, columns: &str) -> StoreResult<()> {
 
 impl Store {
     /// Whether the account's records are all here and nobody takes them away.
-    pub(super) async fn is_settled(&self) -> DomainResult<bool> {
+    pub async fn is_settled(&self) -> DomainResult<bool> {
         self.read("device.sync.settled.failed", |db| {
             let task: Option<Task> = state(db, TASK)?;
             Ok(task.is_none() && state(db, COMPLETE)?.unwrap_or(false))
@@ -796,6 +798,42 @@ impl Store {
                 complete: state(db, COMPLETE)?.unwrap_or(false),
                 waiting: waiting.unwrap_or_default().unsigned_abs(),
             })
+        })
+        .await
+    }
+
+    /// Whether [`note_resealed`](Self::note_resealed) found nothing of another key.
+    pub async fn is_resealed(&self, kid: &str) -> DomainResult<bool> {
+        let kid = kid.to_owned();
+        self.read("device.sync.resealed.failed", move |db| {
+            Ok(state::<String>(db, RESEALED)? == Some(kid))
+        })
+        .await
+    }
+
+    /// Remembers that nothing is sealed with another key than `kid`, if that is so.
+    pub async fn note_resealed(&self, kid: &str) -> DomainResult<bool> {
+        let kid = kid.to_owned();
+        self.write_quietly("device.sync.resealed.failed", move |db| {
+            let sql = "SELECT EXISTS (SELECT 1 FROM records \
+                 WHERE version > 0 AND key_id IS NOT ?1)";
+            let is_done = !db.value(sql, [&kid])?.unwrap_or(true);
+            if is_done {
+                set_state(db, RESEALED, &kid)?;
+            }
+            Ok(is_done)
+        })
+        .await
+    }
+
+    /// The server has an older state than this device has seen, such as a restored backup. All of
+    /// its records are fetched again, and what is newer here goes back to it.
+    pub async fn start_over(&self) -> DomainResult<()> {
+        self.write_quietly("device.sync.start-over.failed", |db| {
+            db.execute("UPDATE records SET version = 0, dirty = 1", [])?;
+            db.execute("UPDATE file_contents SET sent = 0", [])?;
+            db.execute("DELETE FROM incoming", [])?;
+            set_state(db, VERSION, &0)
         })
         .await
     }
