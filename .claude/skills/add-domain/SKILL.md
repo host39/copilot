@@ -17,7 +17,7 @@ End-to-end workflow for a new business domain: `$ARGUMENTS` (for example `Widget
 - [ ] 4. Domain mod.rs barrel + re-export from core lib.rs
 - [ ] 5. Migration (scaffold + SQL), apply with make migrate
 - [ ] 6. sqlx repository in packages/database
-- [ ] 7. Contract DTOs in packages/contracts (Rust + Zod + fixture samples), make check
+- [ ] 7. Contract DTOs in packages/contracts (Rust + Zod + fixture samples), make contracts
 - [ ] 8. API route with OpenAPI, wired in the composition root
 - [ ] 9. Web API client + page
 - [ ] 10. Colocated tests, Bruno folder; make check
@@ -60,7 +60,7 @@ Method names follow the [DotMCP naming guide](https://github.com/atb00ker/dotmcp
 
 ### 5. Migration
 
-Run `make migrations name=create_<name>s`, then write the SQL in the new `.up.sql` / `.down.sql` files. Follow the `postgres-column-alignment` rule and keep `.down.sql` an exact revert of `.up.sql`. Reference `auth.users (id) ON DELETE CASCADE` from a top-level table, and other owner-scoped rows with composite `(id, user_id)` keys (the spec's Tenant Isolation). Register the table in `packages/database/src/operations/describe/mod.rs` (`SCHEMA_TABLES`) only when the readonly role may read it, omitting sealed columns; unregistered tables stay unreadable. `packages/database/tests/schema` checks the alignment, keys, and readonly grants of every table, so run `make check` with Postgres up.
+Run `make migrations name=create_<name>s`, then write the SQL in the new `.up.sql` / `.down.sql` files. Follow the `postgres-column-alignment` rule and keep `.down.sql` an exact revert of `.up.sql`. Reference `auth.users (id) ON DELETE CASCADE` from a top-level table, and other owner-scoped rows with composite `(id, user_id)` keys (the spec's Tenant Isolation). Register the table in `packages/database/src/operations/describe/mod.rs` (`SCHEMA_TABLES`) only when the readonly role may read it, omitting sealed columns; unregistered tables stay unreadable. `packages/database/tests/schema` checks the alignment, keys, and readonly grants of every table, so run `bash scripts/tests/integration.sh`.
 
 Apply it with `make migrate` (Postgres must be running). Before `1.0.0`, edit or squash migrations freely (the `migrations` rule).
 
@@ -84,7 +84,7 @@ pub struct WidgetDto { pub id: String, pub name: String, pub created_at: String 
 Requests (`CreateWidgetRequest`) and responses get their own types; wrap responses in `ListResponse<T>` / `DetailsResponse<T>` (see `/api-response-patterns`). Then:
 
 - Add samples of each new type (every optional field set at least once, every enum value) and of each new route body to `packages/contracts/tests/fixtures.rs`.
-- `make check` regenerates `packages/contracts/ts/generated/` and the fixtures in `packages/contracts/test/fixtures/`.
+- `make contracts` regenerates `packages/contracts/ts/generated/` and the fixtures in `packages/contracts/test/fixtures/`.
 - Add Zod schemas to `packages/contracts/ts/index.ts` with `satisfies z.ZodType<WidgetDto>` (named `widgetDtoSchema`, body schemas `<name>BodySchema`), and re-export the generated types. `test/fixtures.test.ts` parses every sample with its schema.
 
 Core must **not** depend on contracts; map between entity and DTO in the API.
@@ -119,9 +119,9 @@ The web app only talks to the API over HTTP and only imports `@copilot/contracts
 
 - Core: `#[cfg(test)] mod tests` at the bottom of each entity and service file, using the fakes in `copilot_core::testing` (feature `testing`): add the repository trait's implementation to `MemoryStore` in `packages/core/src/testing/<name>.rs`.
 - API: colocated tests with `crate::helpers::testing::{app_with, get, send}` and `tower::ServiceExt::oneshot`.
-- Database: repository tests use `#[sqlx::test(migrations = false)]` plus `` #[ignore = "runs in the Postgres step of make check"] ``, take a `DbPool`, and start with `copilot_database::operations::migrate::run(&pool).await`, which applies the same migrations as a real install (rsauth's `auth` schema first, from P1.4 on, because Copilot tables reference `auth.users`). `scripts/tests/test-db.sh` points `DATABASE_URL` at the `postgres` maintenance database, so each test gets its own throwaway database and never touches `copilot`. API tests build the app with `crate::helpers::testing::app().await` (rsauth on in-memory fakes; `register(&app, name)` returns a session token) or, with a database, `app_on(pool).await`.
+- Database: repository tests use `#[sqlx::test(migrations = false)]` plus `` #[ignore = "requires Postgres; see the local checks in CLAUDE.md"] ``, take a `DbPool`, and start with `copilot_database::operations::migrate::run(&pool).await`, which applies the same migrations as a real install (rsauth's `auth` schema first, from P1.4 on, because Copilot tables reference `auth.users`). `scripts/tests/test-db.sh` points `DATABASE_URL` at the `postgres` maintenance database, so each test gets its own throwaway database and never touches `copilot`. API tests build the app with `crate::helpers::testing::app().await` (rsauth on in-memory fakes; `register(&app, name)` returns a session token) or, with a database, `app_on(pool).await`.
 - Bruno: a new numbered folder under `apps/api/tests/bruno/` (`/bruno-tests`).
-- Run `make check` yourself; run `make check` with Postgres up (the database tests need no applied migration) and `scripts/tests/test-bruno.sh` (needs the migration applied with `make migrate`). Say so if you could not run them.
+- Run `make check` yourself; with Postgres up, run `bash scripts/tests/test-db.sh` through `scripts/with-env.sh` (the database tests need no applied migration) and `bash scripts/test-bruno.sh`. Say so if you could not run them.
 
 ## Reference: Health Flow (No Domain Layer)
 

@@ -9,7 +9,7 @@ Use these keywords with `pnpm exec undraw-cli list "<keyword>" --json`. Pick the
 | 404 / not found | `page not found`, `404` | `page-not-found.svg` | Yes (`404.svg`) |
 | Server / 5xx error | `server down`, `server error` | `server-down.svg` | No |
 | Network / load failure | `connection lost`, `no signal`, `offline` | `connection-lost.svg` | No |
-| Generic warning / app error | `warning`, `alert`, `something went wrong` | `generic-error.svg` | Yes (`generic_error.svg`) |
+| Generic warning / app error | `warning`, `alert`, `something went wrong` | `generic-error.svg` | Yes (`generic-error.svg`) |
 | Loading / in progress | `loading`, `progress` | `loading.svg` | Yes |
 | Empty list / no data | `empty`, `void`, `no data`, `nothing here` | `empty.svg` | No |
 | No items of a type | feature-specific (e.g. `credit card`) | `<feature>-empty.svg` | No |
@@ -19,7 +19,7 @@ Use these keywords with `pnpm exec undraw-cli list "<keyword>" --json`. Pick the
 | Unauthorized / access denied | `access denied`, `unauthorized` | `access-denied.svg` | No |
 | Search no results | `no results`, `search` | `no-results.svg` | No |
 
-When a scenario-specific file already exists, **reuse it** across pages rather than downloading duplicates. Legacy filenames (`404.svg`, `generic_error.svg`) may remain until a deliberate rename pass.
+When a scenario-specific file already exists, **reuse it** across pages rather than downloading duplicates. Legacy filenames (`404.svg`, `generic-error.svg`) may remain until a deliberate rename pass.
 
 ## Filename Rules
 
@@ -79,14 +79,14 @@ undraw download <id> --color "#3b82f6"
 
 ### Manual Fallback
 
-1. Browse https://undraw.co/illustrations
+1. Browse <https://undraw.co/illustrations>
 2. Download SVG
 3. Replace all `#6c63ff` with brand hex in a text editor
 4. Save to `apps/web/src/assets/images/<scenario>.svg`
 
 ### Mirror CDN (if User Provides)
 
-```
+```text
 https://undraw.oswaldlabs.com/<hex-without-hash>/<illustration-name>.svg
 ```
 
@@ -118,8 +118,8 @@ Walk these files when running Mode B (repo scope):
 ### Error / Status Components
 
 - [ ] `apps/web/src/routes/not-found/page.tsx`: `404.svg`
-- [ ] `apps/web/src/routes/error/page.tsx`: uses `ErrorView` (inherits `generic_error.svg`)
-- [ ] `apps/web/src/components/Error/ErrorView.tsx`: `generic_error.svg`
+- [ ] `apps/web/src/routes/error/page.tsx`: uses `ErrorView` (inherits `generic-error.svg`)
+- [ ] `apps/web/src/components/Error/ErrorView.tsx`: `generic-error.svg`
 - [ ] `apps/web/src/components/Error/ErrorBoundary.tsx`: delegates to `ErrorView`
 - [ ] `apps/web/src/components/Suspense/DefaultLoading.tsx`: `loading.svg`
 
@@ -144,5 +144,5 @@ Recolor any matches. Also spot-check that existing files use `#3b82f6` (or the r
 | File | Used by |
 |------|---------|
 | `404.svg` | `routes/not-found/page.tsx` |
-| `generic_error.svg` | `components/Error/ErrorView.tsx` |
+| `generic-error.svg` | `components/Error/ErrorView.tsx` |
 | `loading.svg` | `components/Suspense/DefaultLoading.tsx` |
