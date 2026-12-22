@@ -108,13 +108,7 @@ export function openSignIn(url: string, target: Pick<Location, "assign"> = windo
  * and `app` is `confirm` for a sign-in a native app started, which the page hands back to it.
  */
 export type SignInResult =
-  | "app"
-  | "confirm"
-  | "signed-in"
-  | "other-account"
-  | "denied"
-  | "expired"
-  | "failed";
+  "app" | "confirm" | "signed-in" | "other-account" | "denied" | "expired" | "failed";
 
 /** What `/oauth/done` says for a `result`; anything unknown reads as failed. */
 export function doneMessage(result: string | null): { title: string; body: string } {

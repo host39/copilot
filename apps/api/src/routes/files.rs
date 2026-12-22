@@ -111,13 +111,11 @@ fn too_large(max_mb: u64) -> HttpError {
 /// A multipart read that failed: the body limit (`413`) or a malformed body (`400`).
 fn unreadable(error: &MultipartError) -> HttpError {
     if error.status() == StatusCode::PAYLOAD_TOO_LARGE {
-        HttpError::Status {
-            status: StatusCode::PAYLOAD_TOO_LARGE,
-            body: Box::new(ErrorResponse::new(
-                "Request body is too large.",
-                "PAYLOAD_TOO_LARGE",
-            )),
-        }
+        HttpError::status(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "Request body is too large.",
+            "PAYLOAD_TOO_LARGE",
+        )
     } else {
         malformed()
     }
@@ -125,13 +123,11 @@ fn unreadable(error: &MultipartError) -> HttpError {
 
 /// A body that fell behind the upload pace (`408`).
 fn too_slow() -> HttpError {
-    HttpError::Status {
-        status: StatusCode::REQUEST_TIMEOUT,
-        body: Box::new(ErrorResponse::new(
-            "The upload was too slow. Try again on a faster connection.",
-            "UPLOAD_TOO_SLOW",
-        )),
-    }
+    HttpError::status(
+        StatusCode::REQUEST_TIMEOUT,
+        "The upload was too slow. Try again on a faster connection.",
+        "UPLOAD_TOO_SLOW",
+    )
 }
 
 /// How fast an upload body must arrive: by any moment, `UPLOAD_GRACE_SECS` after the read
@@ -763,7 +759,7 @@ mod tests {
     }
 
     #[sqlx::test(migrations = false)]
-    #[ignore = "runs in the Postgres step of make check"]
+    #[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
     async fn a_large_file_downloads_whole_in_pieces(pool: DbPool) {
         let app = live_app(pool).await;
         let alice = register(&app, "alice").await;
@@ -797,7 +793,7 @@ mod tests {
     }
 
     #[sqlx::test(migrations = false)]
-    #[ignore = "runs in the Postgres step of make check"]
+    #[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
     async fn files_are_uploaded_read_changed_moved_and_deleted(pool: DbPool) {
         let app = live_app(pool).await;
         let alice = register(&app, "alice").await;
@@ -984,7 +980,7 @@ mod tests {
     }
 
     #[sqlx::test(migrations = false)]
-    #[ignore = "runs in the Postgres step of make check"]
+    #[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
     async fn another_user_gets_404_for_files_and_their_owners(pool: DbPool) {
         let app = live_app(pool).await;
         let alice = register(&app, "alice").await;
@@ -1075,7 +1071,7 @@ mod tests {
     }
 
     #[sqlx::test(migrations = false)]
-    #[ignore = "runs in the Postgres step of make check"]
+    #[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
     async fn uploads_stop_at_the_file_limit_and_the_storage_quota(pool: DbPool) {
         let mut limits = config();
         limits.files.max_upload_mb = 1;

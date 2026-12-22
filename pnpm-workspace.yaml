@@ -6,7 +6,7 @@ packages:
   - packages/contracts
 
 catalog:
-  "@biomejs/biome": 2.6.9
+  "@biomejs/biome": 2.6.11
   "@rstest/core": 0.12.6
   "@tsconfig/node26": ^26.0.2
   "@types/node": ^26.6.11
