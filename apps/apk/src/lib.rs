@@ -5,7 +5,7 @@
 /// Starts the app; the Android activity calls it through the JNI entry point Tauri generates.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    copilot_native::configure(tauri::Builder::default())
+    copilot_native::configure(tauri::Builder::default(), "Copilot for Android")
         .run(tauri::generate_context!())
         .expect("the Tauri runtime starts with the bundled configuration");
 }

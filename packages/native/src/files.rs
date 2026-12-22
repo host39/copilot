@@ -7,10 +7,12 @@
 use std::io::Write;
 
 use percent_encoding::percent_decode_str;
-use tauri::ipc::{InvokeBody, Request};
+use tauri::ipc::Request;
 use tauri::{AppHandle, Runtime};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_fs::{FsExt, OpenOptions};
+
+use crate::ipc::{bytes, header};
 
 /// The request header with the file's suggested name, percent-encoded (`encodeURIComponent`).
 pub const NAME_HEADER: &str = "x-file-name";
@@ -40,14 +42,8 @@ pub async fn save_file<R: Runtime>(
     app: AppHandle<R>,
     request: Request<'_>,
 ) -> Result<bool, String> {
-    let InvokeBody::Raw(bytes) = request.body() else {
-        return Err("The file's bytes are missing.".to_owned());
-    };
-    let header = request
-        .headers()
-        .get(NAME_HEADER)
-        .and_then(|value| value.to_str().ok());
-    let name = file_name(header);
+    let content = bytes(&request)?;
+    let name = file_name(header(&request, NAME_HEADER));
     // The dialog blocks until the user answers, so it waits off the async runtime's threads.
     let dialog = app.clone();
     let picked = tauri::async_runtime::spawn_blocking(move || {
@@ -68,7 +64,8 @@ pub async fn save_file<R: Runtime>(
         .fs()
         .open(path, options)
         .map_err(|error| error.to_string())?;
-    file.write_all(bytes).map_err(|error| error.to_string())?;
+    file.write_all(&content)
+        .map_err(|error| error.to_string())?;
     file.flush().map_err(|error| error.to_string())?;
     Ok(true)
 }
