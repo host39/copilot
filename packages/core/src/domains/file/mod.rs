@@ -18,3 +18,4 @@ pub use crate::domains::file::media::{
 };
 pub use crate::domains::file::ports::FileRepository;
 pub use crate::domains::file::service::{FileLimits, FileService, FileUpdate};
+pub(crate) use crate::domains::file::service::{MEBIBYTE, storage_full};

@@ -49,6 +49,7 @@ import type { DetectApiResponse } from "@contracts/generated/DetectApiResponse";
 import type { ErrorResponse } from "@contracts/generated/ErrorResponse";
 import type { FileResponse } from "@contracts/generated/FileResponse";
 import type { FinishReason } from "@contracts/generated/FinishReason";
+import type { ForkChatRequest } from "@contracts/generated/ForkChatRequest";
 import type { HealthResponse } from "@contracts/generated/HealthResponse";
 import type { KeyState } from "@contracts/generated/KeyState";
 import type { LitellmRouting } from "@contracts/generated/LitellmRouting";
@@ -163,6 +164,7 @@ export type { DetectApiResponse } from "@contracts/generated/DetectApiResponse";
 export type { ErrorResponse } from "@contracts/generated/ErrorResponse";
 export type { FileResponse } from "@contracts/generated/FileResponse";
 export type { FinishReason } from "@contracts/generated/FinishReason";
+export type { ForkChatRequest } from "@contracts/generated/ForkChatRequest";
 export type { HealthResponse } from "@contracts/generated/HealthResponse";
 export type { KeyState } from "@contracts/generated/KeyState";
 export type { ListResponse } from "@contracts/generated/ListResponse";
@@ -1002,6 +1004,7 @@ export const chatResponseSchema = z.object({
   projectId: id.nullable(),
   modelId: id.nullable(),
   scheduleId: id.nullable(),
+  forkedFromId: id.nullable(),
   title: z.string(),
   instructions: z.string(),
   reasoning: reasoningLevelSchema.nullable(),
@@ -1048,6 +1051,10 @@ export const createChatRequestSchema = z.object({
   voiceReplies: z.boolean().optional(),
   tags: tags.optional(),
 }) satisfies z.ZodType<CreateChatRequest>;
+
+export const forkChatRequestSchema = z.object({
+  messageId: id.optional(),
+}) satisfies z.ZodType<ForkChatRequest>;
 
 export const updateChatRequestSchema = z.object({
   title: z.string().optional(),

@@ -3,14 +3,15 @@
 use std::cmp::Reverse;
 
 use async_trait::async_trait;
+use bytes::Bytes;
 use chrono::{DateTime, Utc};
 
 use crate::domains::chat::{
-    ApprovedTool, CallDecision, Chat, ChatCursor, ChatParts, ChatQuery, ChatRepository,
+    ApprovedTool, CallDecision, Chat, ChatCursor, ChatFork, ChatParts, ChatQuery, ChatRepository,
     ChatSummary, ContextHash, INTERRUPTED, Message, MessageParts, MessageRepository, MessageStatus,
     Page, Role, SearchHit, TurnContext, TurnContextRepository,
 };
-use crate::domains::file::FileOwner;
+use crate::domains::file::{FileOwner, FileRepository, StoredFile, StoredFileParts};
 use crate::domains::schedule::{Schedule, ScheduleParts};
 use crate::shared::errors::{DomainError, DomainResult};
 use crate::shared::ids::{ChatId, FileId, MessageId, ToolServerId, UserId};
@@ -88,6 +89,51 @@ impl ChatRepository for MemoryStore {
         tables.check_chat_references(chat)?;
         tables.chats.insert(chat.id(), chat.clone());
         Ok(())
+    }
+
+    async fn insert_fork(&self, fork: &ChatFork, quota: u64) -> DomainResult<bool> {
+        let user = fork.chat.user_id();
+        let copies: Vec<(StoredFile, Bytes)> = {
+            let tables = self.tables();
+            fork.files
+                .iter()
+                .filter_map(|copy| {
+                    let (file, bytes) = tables.files.get(&copy.from)?;
+                    let parts = StoredFileParts {
+                        id: copy.to,
+                        user_id: file.user_id(),
+                        owner: FileOwner::Chat(fork.chat.id()),
+                        name: file.name().to_owned(),
+                        media_type: file.media_type().to_owned(),
+                        size_bytes: file.size_bytes(),
+                        sha256: *file.sha256(),
+                        token_estimate: file.token_estimate(),
+                        page_count: file.page_count(),
+                        included: file.included(),
+                        created_at: file.created_at(),
+                    };
+                    Some((StoredFile::restore(parts), bytes.clone()))
+                })
+                .collect()
+        };
+        let added: u64 = copies.iter().map(|(file, _)| file.size_bytes()).sum();
+        if added > 0 && self.usage(user).await? + added > quota {
+            return Ok(false);
+        }
+        ChatRepository::insert(self, &fork.chat).await?;
+        let mut tables = self.tables();
+        for message in &fork.messages {
+            tables.append_message(user, message)?;
+        }
+        for (file, bytes) in copies {
+            tables.files.insert(file.id(), (file, bytes));
+        }
+        if let Some(context) = &fork.context {
+            let key = (fork.chat.id(), *context.hash.as_bytes());
+            tables.turn_contexts.insert(key, (user, context.clone()));
+        }
+        tables.chats.insert(fork.chat.id(), fork.chat.clone());
+        Ok(true)
     }
 
     async fn approve(
@@ -504,6 +550,14 @@ impl Tables {
         self.turn_contexts.retain(|(chat, _), _| *chat != id);
         self.files
             .retain(|_, (file, _)| file.owner() != FileOwner::Chat(id));
+        for chat in self.chats.values_mut() {
+            if chat.forked_from_id() == Some(id) {
+                *chat = Chat::restore(ChatParts {
+                    forked_from_id: None,
+                    ..chat.to_parts()
+                });
+            }
+        }
         for schedule in self.schedules.values_mut() {
             if schedule.source_chat_id() == Some(id) {
                 *schedule = Schedule::restore(ScheduleParts {

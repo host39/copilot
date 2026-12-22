@@ -33,8 +33,9 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use copilot_contracts::{
     ChatListQuery, ChatResponse, ChatStreamEvent, ChatSummaryResponse, CreateChatRequest,
-    DecisionsRequest, DetailsResponse, ErrorResponse, ListResponse, MessageResponse, PageResponse,
-    ProjectResponse, SendMessageRequest, StreamQuery, ToolOverride, UpdateChatRequest, UserEvent,
+    DecisionsRequest, DetailsResponse, ErrorResponse, ForkChatRequest, ListResponse,
+    MessageResponse, PageResponse, ProjectResponse, SendMessageRequest, StreamQuery, ToolOverride,
+    UpdateChatRequest, UserEvent,
 };
 use copilot_core::shared::constants::{DEFAULT_PAGE_SIZE, SHUTDOWN_DRAIN_SECS};
 use copilot_core::{
@@ -60,6 +61,7 @@ pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(list, create))
         .routes(routes!(get, update, delete))
+        .routes(routes!(fork))
         .routes(routes!(read))
         .routes(routes!(messages, send))
         .routes(routes!(regenerate))
@@ -312,6 +314,34 @@ pub async fn delete(
     // A scheduled run's chat deleted while it waited for approval.
     turns::follow_up(&state, &found, RunOutcome::Ended(RUN_DELETED.to_owned())).await;
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(
+    post,
+    path = "/chats/{id}/fork",
+    operation_id = "chats_fork",
+    tag = "chats",
+    security(("bearerAuth" = [])),
+    params(("id" = Uuid, Path, description = "The chat's id")),
+    request_body = ForkChatRequest,
+    responses(
+        (status = CREATED, description = "The new chat, with a copy of the messages, tool history, and files up to and including `messageId`. An answer that is still streaming is left out, and tool calls that wait for approval are skipped in the copy", body = DetailsResponse<ChatResponse>),
+        (status = BAD_REQUEST, description = "The chat has no messages yet", body = ErrorResponse),
+        (status = NOT_FOUND, description = "The caller has no such chat, or the chat no such message", body = ErrorResponse),
+        (status = UNPROCESSABLE_ENTITY, description = "The copied files do not fit the caller's storage (`STORAGE_FULL`)", body = ErrorResponse)
+    )
+)]
+pub async fn fork(
+    State(state): State<AppState>,
+    Caller(caller): Caller,
+    Id(id): Id,
+    JsonBody(body): JsonBody<ForkChatRequest>,
+) -> Result<(StatusCode, axum::Json<DetailsResponse<ChatResponse>>), HttpError> {
+    let last = body.message_id.map(MessageId::new);
+    let chat = state.chats.fork(&caller, ChatId::new(id), last).await?;
+    changed(&state, caller.user_id, chat.id());
+    let data = serializer::chat(&chat);
+    Ok((StatusCode::CREATED, axum::Json(DetailsResponse { data })))
 }
 
 #[utoipa::path(

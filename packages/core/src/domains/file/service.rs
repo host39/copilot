@@ -23,7 +23,7 @@ use crate::shared::constants::{
 use crate::shared::errors::{DomainError, DomainResult};
 use crate::shared::ids::{FileId, ProjectId};
 
-const MEBIBYTE: u64 = 1024 * 1024;
+pub(crate) const MEBIBYTE: u64 = 1024 * 1024;
 
 /// Upload limits (`MAX_UPLOAD_MB` and `MAX_STORAGE_MB_PER_USER`).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -132,7 +132,7 @@ impl FileService {
         // Fails fast before storing; `create` checks again under the user's lock.
         let used = self.files.usage(actor.user_id).await?;
         if used.saturating_add(size_bytes) > quota {
-            return Err(self.storage_full());
+            return Err(storage_full(self.limits.max_storage_mb));
         }
         let measured = Measured {
             media_type,
@@ -144,20 +144,9 @@ impl FileService {
         let file = StoredFile::create(actor.user_id, owner, name, measured, self.clock.now())?;
         if !self.files.create(&file, bytes, quota).await? {
             // Uploads at once filled the room since `usage`.
-            return Err(self.storage_full());
+            return Err(storage_full(self.limits.max_storage_mb));
         }
         Ok(file)
-    }
-
-    fn storage_full(&self) -> DomainError {
-        DomainError::business_rule(
-            format!(
-                "Your file storage is full ({} MB). Delete files to make room.",
-                self.limits.max_storage_mb
-            ),
-            "STORAGE_FULL",
-        )
-        .with_context("maxStorageMb", self.limits.max_storage_mb)
     }
 
     /// A project's files, oldest first.
@@ -320,6 +309,15 @@ fn not_found(id: FileId) -> DomainError {
 
 fn project_not_found(id: ProjectId) -> DomainError {
     DomainError::not_found("Project", id.to_string())
+}
+
+/// The error of a file that does not fit the user's storage quota (`MAX_STORAGE_MB_PER_USER`).
+pub(crate) fn storage_full(max_storage_mb: u64) -> DomainError {
+    DomainError::business_rule(
+        format!("Your file storage is full ({max_storage_mb} MB). Delete files to make room."),
+        "STORAGE_FULL",
+    )
+    .with_context("maxStorageMb", max_storage_mb)
 }
 
 #[cfg(test)]

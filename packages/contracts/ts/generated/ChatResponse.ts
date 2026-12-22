@@ -15,7 +15,11 @@ modelId: string | null,
 /**
  * The schedule whose run created the chat.
  */
-scheduleId: string | null, title: string, 
+scheduleId: string | null, 
+/**
+ * The chat this one was forked from, while it exists.
+ */
+forkedFromId: string | null, title: string, 
 /**
  * Appended after the project's instructions; the system prompt of a standalone chat.
  */

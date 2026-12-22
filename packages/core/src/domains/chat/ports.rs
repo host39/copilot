@@ -5,6 +5,7 @@ use chrono::{DateTime, Utc};
 
 use crate::domains::chat::context::{ContextHash, TurnContext};
 use crate::domains::chat::entities::{ApprovedTool, Chat};
+use crate::domains::chat::fork::ChatFork;
 use crate::domains::chat::message::{CallDecision, Message};
 use crate::shared::constants::DEFAULT_PAGE_SIZE;
 use crate::shared::errors::DomainResult;
@@ -18,6 +19,10 @@ pub trait ChatRepository: Send + Sync {
     async fn get(&self, user: UserId, id: ChatId) -> DomainResult<Option<Chat>>;
     /// With its `chat_tool_servers` and `chat_tool_approvals` rows, in one transaction.
     async fn insert(&self, chat: &Chat) -> DomainResult<()>;
+    /// The forked chat with its messages, snapshot, and file copies, in one transaction, only
+    /// when the user's files, the copies included, stay within `quota` bytes; `false`, with
+    /// nothing stored, when they do not fit. A source file that is gone is not copied.
+    async fn insert_fork(&self, fork: &ChatFork, quota: u64) -> DomainResult<bool>;
     /// Writes the chat's settings, replaces its `chat_tool_servers` rows, and adds its
     /// `chat_tool_approvals` rows, in one transaction. Approvals only grow here (only deleting a
     /// server removes them), so a chat read before another request approved a tool keeps that

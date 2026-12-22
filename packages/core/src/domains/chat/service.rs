@@ -7,14 +7,19 @@ mod prepare;
 
 use std::sync::Arc;
 
+use futures_util::future::try_join;
+
 use crate::domains::access::Owners;
 use crate::domains::chat::entities::Chat;
+use crate::domains::chat::fork::{ChatFork, forked_history};
 use crate::domains::chat::message::{Message, Role};
 use crate::domains::chat::ports::{
     ChatQuery, ChatRepository, ChatSummary, MessageRepository, Page, SearchHit,
     TurnContextRepository,
 };
-use crate::domains::file::FileRepository;
+use crate::domains::file::{
+    FileLimits, FileOwner, FileRepository, MEBIBYTE, StoredFile, storage_full,
+};
 use crate::domains::project::{Project, ProjectRepository};
 use crate::domains::provider::{ModelRepository, ProviderRepository};
 use crate::domains::schedule::ScheduleRepository;
@@ -25,7 +30,7 @@ use crate::ports::secret_cipher::SecretCipher;
 use crate::shared::actor::Actor;
 use crate::shared::builtin_tool::BuiltinTool;
 use crate::shared::errors::{DomainError, DomainResult};
-use crate::shared::ids::{ChatId, FileId, ModelId, ProjectId, ScheduleId};
+use crate::shared::ids::{ChatId, FileId, MessageId, ModelId, ProjectId, ScheduleId};
 use crate::shared::net::PrivateNetwork;
 use crate::shared::reasoning::ReasoningLevel;
 use crate::shared::tags::Tags;
@@ -129,6 +134,7 @@ pub struct ChatService {
     clock: Arc<dyn Clock>,
     network: PrivateNetwork,
     owners: Owners,
+    max_storage_mb: u64,
 }
 
 impl ChatService {
@@ -147,6 +153,7 @@ impl ChatService {
             clock,
             network,
             owners: Owners::default(),
+            max_storage_mb: FileLimits::default().max_storage_mb,
         }
     }
 
@@ -155,6 +162,13 @@ impl ChatService {
     #[must_use]
     pub fn with_owners(mut self, owners: Owners) -> Self {
         self.owners = owners;
+        self
+    }
+
+    /// The storage quota that the file copies of a fork count against.
+    #[must_use]
+    pub fn with_limits(mut self, limits: FileLimits) -> Self {
+        self.max_storage_mb = limits.max_storage_mb;
         self
     }
 
@@ -207,6 +221,51 @@ impl ChatService {
             .with_tags(tags);
         self.stores.chats.insert(&chat).await?;
         Ok(chat)
+    }
+
+    /// Forks the chat: a new chat with its settings and a copy of its messages, files, and tool
+    /// history up to and including `last` (all of them without it). An answer still streaming
+    /// is left out, and calls that wait for approval are skipped in the copy.
+    pub async fn fork(
+        &self,
+        actor: &Actor,
+        id: ChatId,
+        last: Option<MessageId>,
+    ) -> DomainResult<Chat> {
+        let user = actor.user_id;
+        let source = self.get(actor, id).await?;
+        let (history, files) = try_join(
+            self.stores.messages.history(user, id),
+            self.stores.files.list(user, FileOwner::Chat(id)),
+        )
+        .await?;
+        let history = forked_history(history, last).ok_or_else(|| {
+            DomainError::not_found(
+                "Message",
+                last.map(|message| message.to_string()).unwrap_or_default(),
+            )
+        })?;
+        if history.is_empty() {
+            return Err(DomainError::validation(
+                "This chat has no messages to fork yet.",
+            ));
+        }
+        let answer = history
+            .iter()
+            .rev()
+            .find_map(|message| message.context_hash());
+        let context = match answer {
+            Some(hash) => self.stores.contexts.get(user, id, hash).await?,
+            None => None,
+        };
+        let owned: Vec<FileId> = files.iter().map(StoredFile::id).collect();
+        let now = self.clock.now();
+        let fork = ChatFork::new(source.forked(now), &history, context, &owned, now);
+        let quota = self.max_storage_mb * MEBIBYTE;
+        if !self.stores.chats.insert_fork(&fork, quota).await? {
+            return Err(storage_full(self.max_storage_mb));
+        }
+        Ok(fork.chat)
     }
 
     /// Renames, moves, or changes the chat's settings. It does not count as a change for the
@@ -465,7 +524,7 @@ mod tests {
     use crate::domains::chat::message::{INTERRUPTED, MessageParts, MessageStatus, Part};
     use crate::domains::chat::ports::{ChatCursor, MessageRepository};
     use crate::domains::chat::service::fixture::{self, chat, fixture, model, pause, send, server};
-    use crate::domains::file::FileOwner;
+    use crate::domains::chat::turn::TurnInput;
     use crate::domains::project::{NewProject, ProjectQuery};
     use crate::domains::schedule::{NewSchedule, SchedulePrompt, ScheduleQuery};
     use crate::domains::tool::ToolSelection;
@@ -517,6 +576,121 @@ mod tests {
         );
         assert!(!chat.unread());
         assert_eq!(f.chats.get(&caller, chat.id()).await.unwrap(), chat);
+    }
+
+    #[tokio::test]
+    async fn forks_the_conversation_up_to_a_message_with_its_own_files() {
+        let f = fixture();
+        let caller = actor();
+        let chat = chat(&f, &caller).await;
+        let png = Bytes::from_static(b"\x89PNG\r\n\x1a\n....");
+        let image = f
+            .files
+            .upload(&caller, FileOwner::Chat(chat.id()), "shot.png", png.clone())
+            .await
+            .unwrap();
+        let first = TurnInput::Send {
+            text: "What is this?".to_owned(),
+            file_ids: vec![image.id()],
+            edit_from: None,
+        };
+        f.chats.prepare(&caller, chat.id(), first).await.unwrap();
+        f.clock.advance(Duration::minutes(1));
+        f.chats
+            .prepare(&caller, chat.id(), send("And now?"))
+            .await
+            .unwrap();
+        let history = f.chats.messages(&caller, chat.id()).await.unwrap();
+
+        let fork = f
+            .chats
+            .fork(&caller, chat.id(), Some(history[0].id()))
+            .await
+            .unwrap();
+        assert_eq!(fork.title(), "What is this? (fork)");
+        assert_eq!(fork.model_id(), chat.model_id());
+        assert_eq!(fork.forked_from_id(), Some(chat.id()));
+        assert!(!fork.unread());
+        let copied = f.chats.messages(&caller, fork.id()).await.unwrap();
+        assert_eq!(copied.len(), 1, "up to the chosen message");
+        assert_eq!(copied[0].text_content(), "What is this?");
+        assert_ne!(copied[0].id(), history[0].id());
+        let copy = copied[0].files().next().unwrap();
+        assert_ne!(copy, image.id());
+
+        f.chats.delete(&caller, chat.id()).await.unwrap();
+        assert_eq!(f.files.content(&caller, copy).await.unwrap().1, png);
+        let fork = f.chats.get(&caller, fork.id()).await.unwrap();
+        assert_eq!(fork.forked_from_id(), None);
+    }
+
+    #[tokio::test]
+    async fn a_fork_never_copies_a_pending_call_or_a_streaming_answer() {
+        let f = fixture();
+        let caller = actor();
+        let chat = chat(&f, &caller).await;
+        f.chats
+            .prepare(&caller, chat.id(), send("Search"))
+            .await
+            .unwrap();
+        let paused = pause(&f, &caller, &chat).await;
+        let fork = f.chats.fork(&caller, chat.id(), None).await.unwrap();
+        let copied = f.chats.messages(&caller, fork.id()).await.unwrap();
+        assert_eq!(copied.len(), 3);
+        assert_eq!(copied[1].status(), MessageStatus::Complete);
+        assert_eq!(copied[1].pending_calls().count(), 0);
+        assert_eq!(copied[2].role(), Role::Tool);
+        assert_eq!(copied[2].parts().len(), paused.calls().count());
+        let source = f.chats.messages(&caller, chat.id()).await.unwrap();
+        assert_eq!(source[1].status(), MessageStatus::AwaitingApproval);
+
+        let live = Message::restore(MessageParts {
+            status: MessageStatus::Streaming,
+            parts: Vec::new(),
+            ..paused.to_parts()
+        });
+        MessageRepository::update(f.store.as_ref(), caller.user_id, &live)
+            .await
+            .unwrap();
+        let fork = f.chats.fork(&caller, chat.id(), None).await.unwrap();
+        let copied = f.chats.messages(&caller, fork.id()).await.unwrap();
+        assert_eq!(copied.len(), 1, "only the finished messages");
+    }
+
+    #[tokio::test]
+    async fn refuses_a_fork_of_another_user_an_unknown_message_or_a_full_storage() {
+        let f = fixture();
+        let caller = actor();
+        let chat = chat(&f, &caller).await;
+        let error = f.chats.fork(&caller, chat.id(), None).await.unwrap_err();
+        assert_eq!(error.to_string(), "This chat has no messages to fork yet.");
+        let image = f
+            .files
+            .upload(
+                &caller,
+                FileOwner::Chat(chat.id()),
+                "shot.png",
+                Bytes::from_static(b"\x89PNG\r\n\x1a\n...."),
+            )
+            .await
+            .unwrap();
+        let input = TurnInput::Send {
+            text: String::new(),
+            file_ids: vec![image.id()],
+            edit_from: None,
+        };
+        f.chats.prepare(&caller, chat.id(), input).await.unwrap();
+        let error = f.chats.fork(&actor(), chat.id(), None).await.unwrap_err();
+        assert!(is_not_found(&error, "Chat"));
+        let unknown = Some(MessageId::generate());
+        let error = f.chats.fork(&caller, chat.id(), unknown).await.unwrap_err();
+        assert!(is_not_found(&error, "Message"));
+        let full = f.chats.clone().with_limits(FileLimits {
+            max_storage_mb: 0,
+            ..FileLimits::default()
+        });
+        let error = full.fork(&caller, chat.id(), None).await.unwrap_err();
+        assert_eq!(error.code(), "STORAGE_FULL");
     }
 
     #[tokio::test]

@@ -39,6 +39,8 @@ pub struct ChatResponse {
     pub model_id: Option<Uuid>,
     /// The schedule whose run created the chat.
     pub schedule_id: Option<Uuid>,
+    /// The chat this one was forked from, while it exists.
+    pub forked_from_id: Option<Uuid>,
     pub title: String,
     /// Appended after the project's instructions; the system prompt of a standalone chat.
     pub instructions: String,
@@ -128,6 +130,17 @@ pub struct CreateChatRequest {
     /// 16, repeats dropped). Absent uses the connection's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tags: Option<Vec<String>>,
+}
+
+/// `POST /chats/{id}/fork`: a new chat that starts with a copy of this one.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, optional_fields))]
+#[serde(rename_all = "camelCase")]
+pub struct ForkChatRequest {
+    /// The last message to copy (with the results of its tool calls). Absent copies the whole
+    /// conversation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message_id: Option<Uuid>,
 }
 
 /// `PATCH /chats/{id}`: only the given fields change; `null` clears the nullable ones. Settings
