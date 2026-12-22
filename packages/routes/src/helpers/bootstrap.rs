@@ -163,11 +163,10 @@ pub fn sign_in(config: &AppConfig) -> Option<SignInConfig> {
 
 /// The services' part of the configuration.
 pub fn setup(config: &AppConfig) -> Setup {
+    let cipher = Arc::new(AesCipher::new(config.secret_key.clone()));
     Setup {
         features: config.features,
         limits: config.files,
-        network: config.private_network,
-        cipher: Arc::new(AesCipher::new(config.secret_key.clone())),
         connections: config.providers.connections.clone(),
         #[cfg(feature = "rag")]
         embedding: config.providers.embedding.clone(),
@@ -175,6 +174,7 @@ pub fn setup(config: &AppConfig) -> Setup {
         scans: config.providers.scans.clone(),
         sign_in: sign_in(config),
         stdio_dir: config.stdio_dir.clone().filter(|_| config.stdio_enabled),
+        ..Setup::new(config.private_network, cipher)
     }
 }
 
@@ -198,18 +198,20 @@ pub fn state(dependencies: AppDependencies) -> ServerState {
         memories: store.clone(),
         #[cfg(feature = "retrieval")]
         retrieval: store.clone(),
-        #[cfg(feature = "rag")]
-        documents: store.clone(),
-        #[cfg(feature = "rag")]
-        scans: store.clone(),
-        #[cfg(feature = "rag")]
-        vectors: store.clone(),
         #[cfg(feature = "specialists")]
         specialists: store.clone(),
         #[cfg(feature = "plugins")]
         plugins: store.clone(),
     };
-    let setup = setup(&config);
+    let setup = Setup {
+        #[cfg(feature = "rag")]
+        documents: Some(DocumentStores {
+            documents: store.clone(),
+            scans: store.clone(),
+            vectors: store.clone(),
+        }),
+        ..setup(&config)
+    };
     let cipher: Arc<dyn SecretCipher> = setup.cipher.clone();
     let directory = Arc::new(identity.directory());
     let accounts: Arc<dyn Accounts> = directory.clone();

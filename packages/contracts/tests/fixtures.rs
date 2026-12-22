@@ -19,35 +19,36 @@ use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, Utc};
 use copilot_contracts::{
-    Access, AnswerDetails, AnswerSource, Approval, ApprovalMode, ApprovedTool, Audience, AuthMode,
-    BuiltinTool, CallDecision, Capabilities, CapabilitiesResponse, Capability, Capacity,
-    CapacityLevel, ChatAccess, ChatAccessMode, ChatListQuery, ChatMemoryRequest,
-    ChatMemoryResponse, ChatResponse, ChatStreamEvent, ChatSummaryResponse, CreateChatRequest,
-    CreateMemoryRequest, CreateProjectRequest, CreateScheduleRequest, CreateToolServerRequest,
-    CreatedBy, CredentialMode, Credentials, Decision, DecisionScope, DecisionsRequest,
-    DetailsResponse, DeviceEvent, DeviceLinkQuery, DeviceReply, DeviceStatus, DeviceStop,
-    DocumentFailure, DocumentReading, EmbeddingResponse, EncryptionPhase, EncryptionStatus,
-    ErrorResponse, Features, FileResponse, FinishReason, ForkChatRequest, HealthResponse,
-    HistorySummaryResponse, InstallPluginRequest, KeyState, ListResponse, LitellmRouting,
-    MemoryLevel, MemoryListQuery, MemoryResponse, MemorySource, MessagePartDto, MessageResponse,
-    MessageStatus, ModelGrant, ModelResponse, MoveFileRequest, NewPluginSourceRequest,
-    OAuthClientInput, OAuthConfirmRequest, OAuthStartRequest, OAuthStartResponse, OAuthStatus,
-    OnAsk, PageResponse, PartKind, PassageResponse, PluginCatalog, PluginListing, PluginRef,
-    PluginResponse, PluginReviewResponse, PluginSourceKind, PluginSourceResponse, PluginSummary,
-    PluginType, Preset, ProjectDetailsResponse, ProjectListQuery, ProjectPluginRequest,
-    ProjectPluginResponse, ProjectResponse, ProviderAccessRequest, ProviderAccessResponse,
-    ProviderApi, ProviderKind, ProviderModel, ProviderResponse, ProviderStatus, ReadyResponse,
-    ReasoningLevel, Refusal, ResultContent, ReviewPluginRequest, Role, RunStatus, ScannedPages,
-    ScheduleListQuery, SchedulePreviewRequest, SchedulePreviewResponse, ScheduleResponse,
-    ScheduleRunResponse, SearchHitResponse, SearchQuery, SendMessageRequest, ServerTool,
-    SettingsResponse, SharedTool, SharedToolServerResponse, SignInState, SpecialistRequest,
-    SpecialistResponse, SpecialistTier, StdioInput, StdioPatch, StdioProgram, StreamQuery,
-    ToolChanges, ToolMode, ToolOverride, ToolServerAccessRequest, ToolServerAccessResponse,
-    ToolServerResponse, ToolServerSharing, ToolStatus, ToolTestResponse, Transport,
-    UpdateChatRequest, UpdateFileRequest, UpdateMemoryRequest, UpdatePluginRequest,
-    UpdatePluginSourceRequest, UpdateProjectRequest, UpdateScheduleRequest, UpdateSettingsRequest,
-    UpdateToolServerRequest, UpgradePluginRequest, Usage, UserAccessRequest, UserAccessResponse,
-    UserEvent,
+    Access, AnswerDetails, AnswerSource, AppEncryption, AppEncryptionState, AppStatus, Approval,
+    ApprovalMode, ApprovedTool, Audience, AuthMode, BuiltinTool, CallDecision, Capabilities,
+    CapabilitiesResponse, Capability, Capacity, CapacityLevel, ChatAccess, ChatAccessMode,
+    ChatListQuery, ChatMemoryRequest, ChatMemoryResponse, ChatResponse, ChatStreamEvent,
+    ChatSummaryResponse, ConnectRequest, ConnectionRequest, CreateChatRequest, CreateMemoryRequest,
+    CreateProjectRequest, CreateScheduleRequest, CreateToolServerRequest, CreatedBy,
+    CredentialMode, Credentials, Decision, DecisionScope, DecisionsRequest, DetailsResponse,
+    DeviceEvent, DeviceLinkQuery, DeviceReply, DeviceStatus, DeviceStop, DocumentFailure,
+    DocumentReading, EmbeddingResponse, EncryptionPhase, EncryptionStatus, ErrorResponse, Features,
+    FileResponse, FinishReason, ForkChatRequest, HealthResponse, HistorySummaryResponse,
+    InstallPluginRequest, KeyState, ListResponse, LitellmRouting, MemoryLevel, MemoryListQuery,
+    MemoryResponse, MemorySource, MessagePartDto, MessageResponse, MessageStatus, ModelGrant,
+    ModelResponse, MoveFileRequest, NewKeyRequest, NewPluginSourceRequest, OAuthClientInput,
+    OAuthConfirmRequest, OAuthStartRequest, OAuthStartResponse, OAuthStatus, OnAsk, PageResponse,
+    PartKind, PassageResponse, PluginCatalog, PluginListing, PluginRef, PluginResponse,
+    PluginReviewResponse, PluginSourceKind, PluginSourceResponse, PluginSummary, PluginType,
+    Preset, ProjectDetailsResponse, ProjectListQuery, ProjectPluginRequest, ProjectPluginResponse,
+    ProjectResponse, ProviderAccessRequest, ProviderAccessResponse, ProviderApi, ProviderKind,
+    ProviderModel, ProviderResponse, ProviderStatus, ReadyResponse, ReasoningLevel,
+    RecoveryKeyResponse, Refusal, ResultContent, ReviewPluginRequest, Role, RunStatus,
+    ScannedPages, ScheduleListQuery, SchedulePreviewRequest, SchedulePreviewResponse,
+    ScheduleResponse, ScheduleRunResponse, SearchHitResponse, SearchQuery, SendMessageRequest,
+    ServerTool, SettingsResponse, SharedTool, SharedToolServerResponse, SignInState,
+    SpecialistRequest, SpecialistResponse, SpecialistTier, StdioInput, StdioPatch, StdioProgram,
+    StreamQuery, ToolChanges, ToolMode, ToolOverride, ToolServerAccessRequest,
+    ToolServerAccessResponse, ToolServerResponse, ToolServerSharing, ToolStatus, ToolTestResponse,
+    Transport, UnlockRequest, UnlockWay, UnlockWayKind, UpdateChatRequest, UpdateFileRequest,
+    UpdateMemoryRequest, UpdatePluginRequest, UpdatePluginSourceRequest, UpdateProjectRequest,
+    UpdateScheduleRequest, UpdateSettingsRequest, UpdateToolServerRequest, UpgradePluginRequest,
+    Usage, UserAccessRequest, UserAccessResponse, UserEvent,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -148,6 +149,7 @@ fn export_fixtures() {
     let mut fixtures = Fixtures::new();
     shared(&mut fixtures);
     encryption(&mut fixtures);
+    app(&mut fixtures);
     memories(&mut fixtures);
     specialists(&mut fixtures);
     plugins(&mut fixtures);
@@ -272,6 +274,126 @@ fn encryption(fixtures: &mut Fixtures) {
     fixtures.types("EncryptionStatus", &[on.clone(), off.clone()]);
     let bodies = [on, off].map(|data| DetailsResponse { data });
     fixtures.bodies("encryption", &bodies);
+}
+
+fn app(fixtures: &mut Fixtures) {
+    let connected = AppStatus {
+        server: Some("https://copilot.example.com/".to_owned()),
+    };
+    fixtures.types(
+        "AppStatus",
+        &[connected.clone(), AppStatus { server: None }],
+    );
+    fixtures.bodies("app", &[DetailsResponse { data: connected }]);
+    fixtures.types(
+        "ConnectRequest",
+        &[ConnectRequest {
+            server: "https://copilot.example.com".to_owned(),
+        }],
+    );
+    fixtures.types(
+        "AppEncryptionState",
+        &[
+            AppEncryptionState::Off,
+            AppEncryptionState::Locked,
+            AppEncryptionState::Unproven,
+            AppEncryptionState::Loading,
+            AppEncryptionState::TurningOn,
+            AppEncryptionState::TurningOff,
+            AppEncryptionState::On,
+        ],
+    );
+    let kinds = [
+        UnlockWayKind::Password,
+        UnlockWayKind::Passphrase,
+        UnlockWayKind::RecoveryKey,
+    ];
+    fixtures.types("UnlockWayKind", &kinds);
+    let way = UnlockWay {
+        id: "w1".to_owned(),
+        kind: UnlockWayKind::Password,
+        label: "Sign-In Password".to_owned(),
+        stale: true,
+    };
+    fixtures.types("UnlockWay", std::slice::from_ref(&way));
+    let off = AppEncryption {
+        state: AppEncryptionState::Off,
+        elsewhere: false,
+        problem: None,
+        unsent: 0,
+        remembered: false,
+        ways: Vec::new(),
+    };
+    let on = AppEncryption {
+        state: AppEncryptionState::On,
+        problem: Some("The server cannot be reached.".to_owned()),
+        unsent: 3,
+        remembered: true,
+        ways: vec![way],
+        ..off.clone()
+    };
+    fixtures.types("AppEncryption", &[on.clone(), off.clone()]);
+    let bodies = [on, off].map(|data| DetailsResponse { data });
+    fixtures.bodies("appEncryption", &bodies);
+    let recovery_key = RecoveryKeyResponse {
+        recovery_key: "ABCD-EFGH".to_owned(),
+    };
+    fixtures.types("RecoveryKeyResponse", std::slice::from_ref(&recovery_key));
+    fixtures.bodies("recoveryKey", &[DetailsResponse { data: recovery_key }]);
+    let key = NewKeyRequest {
+        recovery_key: "ABCD-EFGH".to_owned(),
+        export_key: None,
+        passphrase: None,
+    };
+    fixtures.types(
+        "NewKeyRequest",
+        &[
+            key.clone(),
+            NewKeyRequest {
+                export_key: Some("AAAA".to_owned()),
+                passphrase: Some("seven blue whales sing".to_owned()),
+                ..key
+            },
+        ],
+    );
+    let unlock = |kind| UnlockRequest {
+        kind,
+        secret: "seven blue whales sing".to_owned(),
+    };
+    fixtures.types("UnlockRequest", &kinds.map(unlock));
+    let connection = ConnectionRequest {
+        name: "Claude".to_owned(),
+        preset: Preset::Anthropic,
+        kind: None,
+        api: None,
+        base_url: None,
+        api_key: Some(Some("sk-example".to_owned())),
+        headers: BTreeMap::new(),
+        models: Vec::new(),
+    };
+    fixtures.types(
+        "ConnectionRequest",
+        &[
+            connection.clone(),
+            ConnectionRequest {
+                name: "Proxy".to_owned(),
+                preset: Preset::Custom,
+                kind: Some(ProviderKind::OpenAi),
+                api: Some(ProviderApi::ChatCompletions),
+                base_url: Some("https://llm.example.com/v1".to_owned()),
+                api_key: None,
+                headers: BTreeMap::from([
+                    ("X-Team".to_owned(), Some("core".to_owned())),
+                    ("X-Kept".to_owned(), None),
+                ]),
+                models: vec!["small".to_owned()],
+            },
+            ConnectionRequest {
+                api_key: Some(None),
+                ..connection
+            },
+        ],
+    );
 }
 
 fn memories(fixtures: &mut Fixtures) {

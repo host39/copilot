@@ -68,6 +68,29 @@ pub fn clients(purpose: Purpose) -> reqwest::Result<Outbound<Client>> {
     ))
 }
 
+/// The client with which an app reaches the one Copilot server its person chose: any address, also
+/// plain `http` at home. It follows no redirects, so the session goes nowhere else. The caller
+/// limits how long it waits.
+pub fn server_client(name: &'static str) -> reqwest::Result<Client> {
+    crypto::install();
+    roots(Client::builder())
+        .redirect(redirect::Policy::none())
+        .connect_timeout(Duration::from_secs(OUTBOUND_CONNECT_TIMEOUT_SECS))
+        .user_agent(name)
+        .build()
+}
+
+/// The certificates of the system. An Android app cannot read them without Java, so it brings
+/// Mozilla's.
+fn roots(builder: ClientBuilder) -> ClientBuilder {
+    #[cfg(target_os = "android")]
+    let builder = {
+        let roots = webpki_root_certs::TLS_SERVER_ROOT_CERTS.iter();
+        builder.tls_certs_only(roots.filter_map(|der| reqwest::Certificate::from_der(der).ok()))
+    };
+    builder
+}
+
 fn build(policy: Policy, tuning: Tuning) -> reqwest::Result<Client> {
     builder(policy, tuning)
         .https_only(policy.https_only())
@@ -76,7 +99,7 @@ fn build(policy: Policy, tuning: Tuning) -> reqwest::Result<Client> {
 
 /// Everything but the scheme rule, so tests can point a policy at a plain `http` mock server.
 fn builder(policy: Policy, tuning: Tuning) -> ClientBuilder {
-    let builder = Client::builder()
+    let builder = roots(Client::builder())
         .dns_resolver(Resolver::new(policy))
         .connector_layer(PeerCheckLayer::new(policy))
         .redirect(redirect::Policy::none())

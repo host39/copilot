@@ -5,7 +5,7 @@
 //! Rules:
 //!
 //! - The composition root builds the outbound clients once and injects them into the provider and
-//!   MCP adapters; no other crate builds a `reqwest::Client`.
+//!   MCP adapters, and an app its server's client; no other crate builds a `reqwest::Client`.
 //! - reqwest uses `rustls-no-provider`: the ring provider is installed once, before the first
 //!   client is built ([`crypto::install`]), so aws-lc-rs stays out of the tree.
 //! - Passwords and sessions are not here: they come from rsauth.
@@ -17,4 +17,4 @@ pub mod crypto;
 pub mod outbound;
 
 pub use crate::cipher::{AesCipher, FORMAT_VERSION, KEY_LEN, KeyError, SecretKey};
-pub use crate::outbound::{Purpose, clients};
+pub use crate::outbound::{Purpose, clients, server_client};

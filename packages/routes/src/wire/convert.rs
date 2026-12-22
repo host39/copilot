@@ -70,13 +70,13 @@ both_ways!(
     [Off, Low, Medium, High]
 );
 both_ways!(core::BuiltinTool, dto::BuiltinTool, [Schedules, Files]);
-out!(core::ProviderKind, dto::ProviderKind, [OpenAi, Anthropic]);
-out!(
+both_ways!(core::ProviderKind, dto::ProviderKind, [OpenAi, Anthropic]);
+both_ways!(
     core::OpenAiApi,
     dto::ProviderApi,
     [ChatCompletions, Responses]
 );
-out!(
+both_ways!(
     core::Preset,
     dto::Preset,
     [OpenAi, Anthropic, Gemini, OpenRouter, Ollama, Custom]

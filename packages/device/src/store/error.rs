@@ -17,7 +17,7 @@ pub enum StoreError {
 
 impl StoreError {
     /// What the services get: `key` names the operation that failed.
-    pub(super) fn domain(self, key: &'static str) -> DomainError {
+    pub(crate) fn domain(self, key: &'static str) -> DomainError {
         match self {
             Self::Domain(error) => error,
             error => DomainError::internal(key, error),

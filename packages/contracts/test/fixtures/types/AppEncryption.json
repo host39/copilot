@@ -1,0 +1,25 @@
+[
+  {
+    "elsewhere": false,
+    "problem": "The server cannot be reached.",
+    "remembered": true,
+    "state": "on",
+    "unsent": 3,
+    "ways": [
+      {
+        "id": "w1",
+        "kind": "password",
+        "label": "Sign-In Password",
+        "stale": true
+      }
+    ]
+  },
+  {
+    "elsewhere": false,
+    "problem": null,
+    "remembered": false,
+    "state": "off",
+    "unsent": 0,
+    "ways": []
+  }
+]

@@ -21,6 +21,7 @@
 //! This crate must not depend on core, database, adapter, rsauth, or HTTP framework crates.
 
 pub mod access;
+pub mod app;
 pub mod chat;
 pub mod device;
 pub mod embedding;
@@ -47,6 +48,10 @@ pub use crate::access::{
     Access, Audience, CredentialMode, ModelGrant, ProviderAccessRequest, ProviderAccessResponse,
     SharedTool, SharedToolServerResponse, ToolServerAccessRequest, ToolServerAccessResponse,
     ToolServerSharing, UserAccessRequest, UserAccessResponse,
+};
+pub use crate::app::{
+    AppEncryption, AppEncryptionState, AppStatus, ConnectRequest, ConnectionRequest, NewKeyRequest,
+    RecoveryKeyResponse, UnlockRequest, UnlockWay, UnlockWayKind,
 };
 pub use crate::chat::{
     ApprovedTool, CallDecision, ChatAccess, ChatAccessMode, ChatListQuery, ChatResponse,

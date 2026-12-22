@@ -141,9 +141,14 @@ export default {
       name: "device-no-server",
       severity: "error",
       comment:
-        "packages/device runs an encrypted account on its own device: no apps, Postgres, or accounts of the server",
+        "packages/device runs an encrypted account on its own device: no apps, Postgres, or accounts of the server. Its keys and all cryptography are the rsauth facade's",
       from: "copilot-device",
-      to: ["copilot-api", "copilot-database", ...RSAUTH, "sqlx"],
+      to: [
+        "copilot-api",
+        "copilot-database",
+        ...RSAUTH.filter((name) => name !== "rsauth"),
+        "sqlx",
+      ],
     },
     {
       name: "middleware-no-database",
