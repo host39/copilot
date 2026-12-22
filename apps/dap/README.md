@@ -10,7 +10,7 @@ The Linux app: the shared shell ([`packages/native`](../../packages/native/READM
 | `Cargo.toml` | The `copilot-dap` crate (its binary is `copilot-dap`), with its own `Cargo.lock`; outside the root Cargo workspace |
 | `tauri.conf.json` | Name (`Copilot`), identifier (`com.host39.copilot`), version (from `package.json`), the web build it bundles, the window, the Content-Security-Policy, the desktop entry, and the `copilot` scheme |
 | `capabilities/default.json` | Everything the page may ask of the shell (the shell's README, "Security") |
-| `build.rs` | The app manifest: the shell's `save_file` gets permissions like a plugin command (`allow-save-file`), and so do the commands of `src/programs` (`programs:default`) |
+| `build.rs` | The app manifest: the shell's commands get permissions like those of a plugin (`allow-api`, `allow-cancel`, `allow-save-file`), and so do the commands of `src/programs` (`programs:default`) |
 | `src/main.rs` | Registers the single-instance plugin first, then the shell, then turns on the microphone and registers an AppImage for links, and starts the app |
 | `src/links.rs` | `copilot://` links: the window comes forward when a link reaches the running app, and an AppImage registers itself for the scheme, with unit tests |
 | `src/programs/` | The tool servers of this computer: the saved programs (`store.rs`), the running ones (`process.rs`), and the commands and the dialog the page uses them through (`mod.rs`), with unit tests |
