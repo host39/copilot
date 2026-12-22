@@ -223,7 +223,7 @@ const TILES: Record<TileName, (props: TileProps) => ReactNode> = {
 /** The home screen's cards, in the user's order. */
 export function TileList({ names, onHide }: { names: TileName[] } & TileProps) {
   return (
-    <div className="grid gap-4 sm:grid-cols-2">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
       {names.map((name) => {
         const Card = TILES[name];
         return <Card key={name} onHide={onHide} />;

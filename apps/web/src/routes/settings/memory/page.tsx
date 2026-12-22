@@ -43,7 +43,7 @@ export function MemoryRow({ memory, usedIn, busy, onChange, onEdit, onDelete }: 
   const source = memorySource(memory);
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-2 py-2.5 text-sm">
-      <div className="min-w-0 flex-1 basis-64">
+      <div className="min-w-0 flex-1 basis-40">
         <p className="break-words">{memory.content}</p>
         <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted">
           <Badge tone={source.tone}>{source.label}</Badge>

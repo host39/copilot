@@ -132,7 +132,7 @@ export default function ActivityPage() {
       <p className="mt-1 text-sm text-muted">What agents and experts did for you.</p>
       <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1fr)_21rem]">
         <div className="min-w-0 space-y-4">
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-2 gap-3">
             <Select
               label="Who"
               value={filter.who}

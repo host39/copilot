@@ -55,7 +55,7 @@ export function ThemePicker() {
 export function AccentPicker() {
   const [accent, setAccent] = useState<Accent>(readAccent);
   return (
-    <fieldset className="setting-row">
+    <fieldset className="setting-row flex-wrap">
       <legend className="sr-only">Accent Color</legend>
       <span aria-hidden>Accent Color</span>
       <div className="flex flex-wrap gap-2.5">

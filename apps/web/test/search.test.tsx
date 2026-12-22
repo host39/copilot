@@ -165,7 +165,7 @@ describe("the search screen", () => {
       pageParams: [null],
     };
     const html = render("/search", [[keys.chatList({ scheduled: false, pinned: false }), recent]]);
-    expect(html).toContain("Recent chats");
+    expect(html).toContain("Recent Chats");
     expect(html).toContain("Trip plans");
     expect(html).toContain("Actions");
     for (const action of ACTIONS) expect(html).toContain(action.label);

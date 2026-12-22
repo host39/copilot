@@ -26,8 +26,8 @@ function CopyButton({ text }: { text: string }) {
           setTimeout(() => setCopied(false), 1_500);
         });
       }}
-      aria-label={copied ? "Copied" : "Copy code"}
-      title={copied ? "Copied" : "Copy code"}
+      aria-label={copied ? "Copied" : "Copy Code"}
+      title={copied ? "Copied" : "Copy Code"}
       className="absolute top-1.5 right-1.5 flex size-8 items-center justify-center rounded-md bg-canvas/80 text-muted hover:text-fg"
     >
       {copied ? <LuCheck aria-hidden /> : <LuCopy aria-hidden />}

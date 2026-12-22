@@ -15,28 +15,28 @@ type RouteDialogProps = {
 };
 
 const FOCUSABLE =
-  "[data-autofocus], [autofocus], input:not([type=hidden]):not([disabled]), textarea:not([disabled]), select:not([disabled]), a[href], button:not([disabled]), [tabindex]:not([tabindex='-1'])";
+  "input:not([type=hidden]):not([disabled]), textarea:not([disabled]), select:not([disabled]), a[href], button:not([disabled]), [tabindex]:not([tabindex='-1'])";
 
 /**
- * Once a screen's code arrived, puts focus in the dialog when it was lost (the loading screen's
- * buttons it had are gone), as the browser does when a dialog opens.
+ * Once a screen's code arrived, focuses the field it marks, as the browser would have when the
+ * dialog opened, or its first control when focus was lost (the loading screen's buttons are gone).
  */
 function Settle() {
   const mark = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     const dialog = mark.current?.closest("dialog");
-    if (!dialog || dialog.contains(document.activeElement)) return;
-    (
-      dialog.querySelector<HTMLElement>("[data-autofocus]") ??
-      dialog.querySelector<HTMLElement>(FOCUSABLE)
-    )?.focus();
+    const marked = dialog?.querySelector<HTMLElement>("[data-autofocus]");
+    if (marked) marked.focus();
+    else if (dialog && !dialog.contains(document.activeElement)) {
+      dialog.querySelector<HTMLElement>(FOCUSABLE)?.focus();
+    }
   }, []);
   return <span ref={mark} hidden />;
 }
 
 /**
  * The frame of a screen the address opens as a dialog (Settings, Search, Scheduled, New
- * project): a modal `Modal` that stays open while its child routes change, loads their code
+ * Project): a modal `Modal` that stays open while its child routes change, loads their code
  * inside itself, and closes by leaving the address.
  */
 export function RouteDialog({ title, placement = "center", bare = false }: RouteDialogProps) {

@@ -9,6 +9,7 @@ import {
   type ChatSummaryResponse,
   type CreateChatRequest,
   chatBodySchema,
+  chatHistorySummaryBodySchema,
   chatPageBodySchema,
   chatStreamEventSchema,
   type DecisionsRequest,
@@ -23,7 +24,7 @@ import {
   type StreamQuery,
   type UpdateChatRequest,
 } from "@copilot/contracts";
-import { ApiError, apiFetch, apiRequest, apiStream } from "@web/api/client";
+import { apiFetch, apiRequest, apiStream } from "@web/api/client";
 import API from "@web/api/endpoints";
 
 /**
@@ -97,12 +98,7 @@ export async function fetchSummary(
   chatId: string,
   signal?: AbortSignal
 ): Promise<HistorySummaryResponse | null> {
-  try {
-    return (await apiFetch(API.chatSummary(chatId), historySummaryBodySchema, { signal })).data;
-  } catch (error) {
-    if (error instanceof ApiError && error.status === 404) return null;
-    throw error;
-  }
+  return (await apiFetch(API.chatSummary(chatId), chatHistorySummaryBodySchema, { signal })).data;
 }
 
 /** `DELETE /chats/{id}/summary`: the next turn sends as many of the messages as fit. */

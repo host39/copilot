@@ -50,9 +50,9 @@ async function alongTheBottom(page: Page, panel: ReturnType<Page["getByRole"]>) 
   expect(Math.abs(box.y + box.height - size.height)).toBeLessThan(2);
 }
 
-/** The new chat screen's greeting ("Good evening, Ada"). */
+/** The new chat screen's greeting ("Good Evening, Ada"). */
 function greeting(page: Page) {
-  return page.getByRole("heading", { level: 1, name: /^Good (morning|afternoon|evening)/ });
+  return page.getByRole("heading", { level: 1, name: /^Good (Morning|Afternoon|Evening)/ });
 }
 
 /** The model picker and Send share the composer's bottom row, inside the screen. */
@@ -284,9 +284,9 @@ test("a phone picks a project icon from the emoji sheet", async ({ page }) => {
   await expect(icon).toHaveAccessibleName("Icon 🌍");
 
   await dialog.getByRole("textbox", { name: "Name" }).fill("Trips");
-  await dialog.getByRole("button", { name: "Create project" }).tap();
+  await dialog.getByRole("button", { name: "Create Project" }).tap();
   await expect(page).toHaveURL(/\/projects\/[0-9a-f-]+$/);
-  await expect(page.getByRole("heading", { level: 1, name: "🌍 Trips" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Trips" })).toBeVisible();
   await fitsTheScreen(page);
 });
 
@@ -310,7 +310,7 @@ test("the page a native sign-in returns to offers the app link and the code to c
     `copilot://oauth/done?server=${server}&state=${state}#BCDF-GHJK`
   );
   await expect(page.getByText("BCDF-GHJK")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Open the tool server" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Open the Tool Server" })).toHaveCount(0);
   await expect(page).toHaveURL(/\/oauth\/done\?/);
   await fitsTheScreen(page);
 
@@ -324,7 +324,7 @@ test("the page a native sign-in returns to offers the app link and the code to c
   );
   await again.goto(done);
   await expect(again.getByText("BCDF-GHJK")).toBeVisible();
-  await again.getByRole("button", { name: "Copy code" }).tap();
+  await again.getByRole("button", { name: "Copy Code" }).tap();
   await expect(again.getByRole("button", { name: "Copied" })).toBeVisible();
   expect(await again.evaluate(() => navigator.clipboard.readText())).toBe("BCDF-GHJK");
 });
