@@ -4,8 +4,10 @@
 use async_trait::async_trait;
 
 use crate::domains::chat::{MessageStatus, Part, Role};
+use crate::domains::file::StoredFile;
 use crate::domains::retrieval::{
-    ChatAccess, ChatFilter, ChatPassage, ChatScope, FilePassage, Piece, Reader, RetrievalRepository,
+    ChatAccess, ChatFilter, ChatPassage, ChatScope, FilePassage, Piece, ReadFrom, Reader,
+    RetrievalRepository,
 };
 use crate::shared::errors::DomainResult;
 use crate::shared::ids::{ChatId, FileId, UserId};
@@ -25,6 +27,17 @@ fn matches(text: &str, query: &str) -> bool {
         .to_lowercase()
         .split_whitespace()
         .any(|word| text.contains(word))
+}
+
+fn passage(file: &StoredFile, part: u32, piece: &Piece) -> FilePassage {
+    FilePassage {
+        file_id: file.id(),
+        name: file.name().to_owned(),
+        part,
+        page: piece.page,
+        heading: piece.heading.clone(),
+        text: piece.text.clone(),
+    }
 }
 
 #[async_trait]
@@ -92,19 +105,39 @@ impl RetrievalRepository for MemoryStore {
             let pieces = tables.file_chunks.get(id).into_iter().flatten();
             for (part, piece) in (1..).zip(pieces) {
                 if matches(&piece.text, query) {
-                    found.push(FilePassage {
-                        file_id: *id,
-                        name: file.name().to_owned(),
-                        part,
-                        page: piece.page,
-                        heading: piece.heading.clone(),
-                        text: piece.text.clone(),
-                    });
+                    found.push(passage(file, part, piece));
                 }
             }
         }
         found.truncate(limit as usize);
         Ok(found)
+    }
+
+    async fn read_file(
+        &self,
+        user: UserId,
+        file: FileId,
+        start: ReadFrom,
+        limit: u32,
+    ) -> DomainResult<Vec<FilePassage>> {
+        let tables = self.tables();
+        let Some((stored, _)) = tables
+            .files
+            .get(&file)
+            .filter(|(row, _)| row.user_id() == user)
+        else {
+            return Ok(Vec::new());
+        };
+        let pieces = tables.file_chunks.get(&file).into_iter().flatten();
+        Ok((1..)
+            .zip(pieces)
+            .skip_while(|(part, piece)| match start {
+                ReadFrom::Part(from) => *part < from,
+                ReadFrom::Page(page) => piece.page != Some(page),
+            })
+            .take(limit as usize)
+            .map(|(part, piece)| passage(stored, part, piece))
+            .collect())
     }
 
     async fn search_chats(

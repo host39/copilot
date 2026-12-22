@@ -7,8 +7,9 @@ use crate::domains::file::{
     FileKind, FileOwner, FileRepository, MediaType, ReadFailure, Reading, StoredFile,
 };
 use crate::domains::project::ProjectRepository;
+use crate::domains::retrieval::citation::{parse, tag};
 use crate::domains::retrieval::entities::{
-    ChatAccess, ChatAccessMode, ChatFilter, ChatPassage, ChatScope, FilePassage, Reader,
+    ChatAccess, ChatAccessMode, ChatFilter, ChatPassage, ChatScope, FilePassage, ReadFrom, Reader,
     text_pieces,
 };
 use crate::domains::retrieval::ports::RetrievalRepository;
@@ -118,18 +119,77 @@ impl RetrievalService {
         chat: &Chat,
         documents: bool,
     ) -> DomainResult<Vec<StoredFile>> {
+        let mut files = self.all_files(actor, chat).await?;
+        files.retain(|file| {
+            let sent = matches!(file.owner(), FileOwner::Project(_)) && file.included();
+            !sent
+                && match file.media().map(MediaType::kind) {
+                    Some(FileKind::Text) => true,
+                    Some(FileKind::Pdf | FileKind::Word) => documents,
+                    _ => false,
+                }
+        });
+        Ok(files)
+    }
+
+    /// Every file of `chat` and its project.
+    pub(crate) async fn all_files(
+        &self,
+        actor: &Actor,
+        chat: &Chat,
+    ) -> DomainResult<Vec<StoredFile>> {
         let user = actor.user_id;
         let mut files = self.files.list(user, FileOwner::Chat(chat.id())).await?;
         if let Some(project) = chat.project_id() {
-            let project = self.files.list(user, FileOwner::Project(project)).await?;
-            files.extend(project.into_iter().filter(|file| !file.included()));
+            files.extend(self.files.list(user, FileOwner::Project(project)).await?);
         }
-        files.retain(|file| match file.media().map(MediaType::kind) {
-            Some(FileKind::Text) => true,
-            Some(FileKind::Pdf | FileKind::Word) => documents,
-            _ => false,
-        });
         Ok(files)
+    }
+
+    /// One passage of a file, which the user opened from an answer.
+    pub async fn passage(
+        &self,
+        actor: &Actor,
+        file: FileId,
+        part: u32,
+    ) -> DomainResult<FilePassage> {
+        let user = actor.user_id;
+        let start = ReadFrom::Part(part);
+        let found = self.store.read_file(user, file, start, 1).await?;
+        found
+            .into_iter()
+            .find(|passage| passage.part == part)
+            .ok_or_else(|| DomainError::not_found("Passage", format!("{file}/{part}")))
+    }
+
+    /// Reads on in a file of `chat` from the piece of `reference`, or from another page of the
+    /// same file. The second value says whether the file goes on.
+    pub(crate) async fn read_pages(
+        &self,
+        actor: &Actor,
+        chat: &Chat,
+        reference: &str,
+        page: Option<u32>,
+    ) -> DomainResult<(Vec<(StoredFile, FilePassage)>, bool)> {
+        let unknown = || DomainError::validation("ref is not one a search gave.");
+        let (wanted, part) = parse(reference).ok_or_else(unknown)?;
+        let files = self.files(actor, chat, true).await?;
+        let file = files
+            .into_iter()
+            .find(|file| tag(file) == wanted)
+            .ok_or_else(unknown)?;
+        let start = page.map_or(ReadFrom::Part(part), ReadFrom::Page);
+        let mut found = self
+            .store
+            .read_file(actor.user_id, file.id(), start, FILE_PASSAGES + 1)
+            .await?;
+        if found.is_empty() {
+            return Err(DomainError::validation("There is no text at that place."));
+        }
+        let more = found.len() > FILE_PASSAGES as usize;
+        found.truncate(FILE_PASSAGES as usize);
+        let found = found.into_iter().map(|passage| (file.clone(), passage));
+        Ok((found.collect(), more))
     }
 
     /// The best pieces for `query`, and the documents whose text it cannot find. A text file is
@@ -169,6 +229,13 @@ impl RetrievalService {
             .store
             .search_files(user, &ids, query, FILE_PASSAGES)
             .await?;
+        let passages = passages
+            .into_iter()
+            .filter_map(|passage| {
+                let file = files.iter().find(|file| file.id() == passage.file_id)?;
+                Some((file.clone(), passage))
+            })
+            .collect();
         Ok(Found { passages, unread })
     }
 
@@ -208,7 +275,7 @@ impl RetrievalService {
 
 /// What a search of files gives.
 pub(crate) struct Found {
-    pub(crate) passages: Vec<FilePassage>,
+    pub(crate) passages: Vec<(StoredFile, FilePassage)>,
     /// The documents no search can find text in, by name, and why.
     pub(crate) unread: Vec<(String, &'static str)>,
 }

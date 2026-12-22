@@ -19,29 +19,29 @@ use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, Utc};
 use copilot_contracts::{
-    Access, AnswerDetails, Approval, ApprovalMode, ApprovedTool, Audience, AuthMode, BuiltinTool,
-    CallDecision, Capabilities, CapabilitiesResponse, Capability, Capacity, CapacityLevel,
-    ChatAccess, ChatAccessMode, ChatListQuery, ChatMemoryRequest, ChatMemoryResponse, ChatResponse,
-    ChatStreamEvent, ChatSummaryResponse, CreateChatRequest, CreateMemoryRequest,
-    CreateProjectRequest, CreateScheduleRequest, CreateToolServerRequest, CreatedBy,
-    CredentialMode, Credentials, Decision, DecisionScope, DecisionsRequest, DetailsResponse,
-    DeviceEvent, DeviceLinkQuery, DeviceReply, DeviceStatus, DeviceStop, DocumentFailure,
-    DocumentReading, ErrorResponse, Features, FileResponse, FinishReason, ForkChatRequest,
-    HealthResponse, HistorySummaryResponse, InstallPluginRequest, KeyState, ListResponse,
-    LitellmRouting, MemoryLevel, MemoryListQuery, MemoryResponse, MemorySource, MessagePartDto,
-    MessageResponse, MessageStatus, ModelGrant, ModelResponse, MoveFileRequest,
+    Access, AnswerDetails, AnswerSource, Approval, ApprovalMode, ApprovedTool, Audience, AuthMode,
+    BuiltinTool, CallDecision, Capabilities, CapabilitiesResponse, Capability, Capacity,
+    CapacityLevel, ChatAccess, ChatAccessMode, ChatListQuery, ChatMemoryRequest,
+    ChatMemoryResponse, ChatResponse, ChatStreamEvent, ChatSummaryResponse, CreateChatRequest,
+    CreateMemoryRequest, CreateProjectRequest, CreateScheduleRequest, CreateToolServerRequest,
+    CreatedBy, CredentialMode, Credentials, Decision, DecisionScope, DecisionsRequest,
+    DetailsResponse, DeviceEvent, DeviceLinkQuery, DeviceReply, DeviceStatus, DeviceStop,
+    DocumentFailure, DocumentReading, ErrorResponse, Features, FileResponse, FinishReason,
+    ForkChatRequest, HealthResponse, HistorySummaryResponse, InstallPluginRequest, KeyState,
+    ListResponse, LitellmRouting, MemoryLevel, MemoryListQuery, MemoryResponse, MemorySource,
+    MessagePartDto, MessageResponse, MessageStatus, ModelGrant, ModelResponse, MoveFileRequest,
     NewPluginSourceRequest, OAuthClientInput, OAuthConfirmRequest, OAuthStartRequest,
-    OAuthStartResponse, OAuthStatus, OnAsk, PageResponse, PartKind, PluginCatalog, PluginListing,
-    PluginRef, PluginResponse, PluginReviewResponse, PluginSourceKind, PluginSourceResponse,
-    PluginSummary, PluginType, Preset, ProjectDetailsResponse, ProjectListQuery,
-    ProjectPluginRequest, ProjectPluginResponse, ProjectResponse, ProviderAccessRequest,
-    ProviderAccessResponse, ProviderApi, ProviderKind, ProviderModel, ProviderResponse,
-    ProviderStatus, ReadyResponse, ReasoningLevel, Refusal, ResultContent, ReviewPluginRequest,
-    Role, RunStatus, ScheduleListQuery, SchedulePreviewRequest, SchedulePreviewResponse,
-    ScheduleResponse, ScheduleRunResponse, SearchHitResponse, SearchQuery, SendMessageRequest,
-    ServerTool, SettingsResponse, SharedTool, SharedToolServerResponse, SignInState,
-    SpecialistRequest, SpecialistResponse, SpecialistTier, StdioInput, StdioPatch, StdioProgram,
-    StreamQuery, ToolChanges, ToolMode, ToolOverride, ToolServerAccessRequest,
+    OAuthStartResponse, OAuthStatus, OnAsk, PageResponse, PartKind, PassageResponse, PluginCatalog,
+    PluginListing, PluginRef, PluginResponse, PluginReviewResponse, PluginSourceKind,
+    PluginSourceResponse, PluginSummary, PluginType, Preset, ProjectDetailsResponse,
+    ProjectListQuery, ProjectPluginRequest, ProjectPluginResponse, ProjectResponse,
+    ProviderAccessRequest, ProviderAccessResponse, ProviderApi, ProviderKind, ProviderModel,
+    ProviderResponse, ProviderStatus, ReadyResponse, ReasoningLevel, Refusal, ResultContent,
+    ReviewPluginRequest, Role, RunStatus, ScheduleListQuery, SchedulePreviewRequest,
+    SchedulePreviewResponse, ScheduleResponse, ScheduleRunResponse, SearchHitResponse, SearchQuery,
+    SendMessageRequest, ServerTool, SettingsResponse, SharedTool, SharedToolServerResponse,
+    SignInState, SpecialistRequest, SpecialistResponse, SpecialistTier, StdioInput, StdioPatch,
+    StdioProgram, StreamQuery, ToolChanges, ToolMode, ToolOverride, ToolServerAccessRequest,
     ToolServerAccessResponse, ToolServerResponse, ToolServerSharing, ToolStatus, ToolTestResponse,
     Transport, UpdateChatRequest, UpdateFileRequest, UpdateMemoryRequest, UpdatePluginRequest,
     UpdatePluginSourceRequest, UpdateProjectRequest, UpdateScheduleRequest, UpdateSettingsRequest,
@@ -760,6 +760,22 @@ fn files(fixtures: &mut Fixtures) {
         ..file()
     };
     fixtures.types("FileResponse", &[file(), attachment, locked]);
+    let passage = PassageResponse {
+        file_id: id(3),
+        name: "report.pdf".to_owned(),
+        part: 14,
+        page: Some(3),
+        heading: None,
+        text: "The valve closes at 80 degrees.".to_owned(),
+    };
+    let section = PassageResponse {
+        name: "guide.docx".to_owned(),
+        page: None,
+        heading: Some("Care".to_owned()),
+        ..passage.clone()
+    };
+    fixtures.types("PassageResponse", &[passage.clone(), section]);
+    fixtures.bodies("passage", &[DetailsResponse { data: passage }]);
     fixtures.types(
         "DocumentReading",
         &[
@@ -1467,6 +1483,14 @@ fn details() -> AnswerDetails {
         api_base: Some("https://llm.example.com".to_owned()),
         tags: Some(vec!["team:core".to_owned(), "restricted".to_owned()]),
         memories: vec![id(31)],
+        sources: vec![AnswerSource {
+            reference: "1a2b3c4d:14".to_owned(),
+            file_id: id(3),
+            name: "report.pdf".to_owned(),
+            part: 14,
+            page: Some(3),
+            heading: None,
+        }],
         first_token_ms: Some(420),
         total_ms: Some(2_310),
         cost: Some(0.004_15),
@@ -1630,6 +1654,12 @@ fn messages(fixtures: &mut Fixtures) {
         "AnswerDetails",
         &[details(), direct, AnswerDetails::default()],
     );
+    let section = AnswerSource {
+        page: None,
+        heading: Some("Care".to_owned()),
+        ..details().sources[0].clone()
+    };
+    fixtures.types("AnswerSource", &[details().sources[0].clone(), section]);
     fixtures.types(
         "LitellmRouting",
         &[

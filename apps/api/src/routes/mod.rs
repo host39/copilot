@@ -19,6 +19,8 @@ pub mod health;
 pub mod memories;
 pub mod models;
 pub mod oauth;
+#[cfg(feature = "rag")]
+pub mod passages;
 pub mod path;
 #[cfg(feature = "plugins")]
 pub mod plugins;
@@ -85,6 +87,8 @@ pub fn api() -> OpenApiRouter<AppState> {
     let api = api.merge(memories::router());
     #[cfg(feature = "retrieval")]
     let api = api.merge(chat_access::router());
+    #[cfg(feature = "rag")]
+    let api = api.merge(passages::router());
     #[cfg(feature = "specialists")]
     let api = api.merge(specialists::router());
     #[cfg(feature = "plugins")]
@@ -286,6 +290,8 @@ mod tests {
         ("PUT", "/api/projects/{id}/access"),
         #[cfg(feature = "retrieval")]
         ("DELETE", "/api/projects/{id}/access"),
+        #[cfg(feature = "rag")]
+        ("GET", "/api/files/{id}/passages/{part}"),
         #[cfg(feature = "plugins")]
         ("GET", "/api/plugin-sources"),
         #[cfg(feature = "plugins")]

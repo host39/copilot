@@ -10,7 +10,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use serde_json::Value;
 
-use crate::domains::chat::{Chat, RunMode};
+use crate::domains::chat::{Chat, Message, RunMode, Source};
 use crate::domains::conversation::engine::TurnOutcome;
 use crate::domains::settings::UserSettings;
 use crate::domains::tool::ToolSpec;
@@ -78,6 +78,16 @@ pub trait Extension: Send + Sync {
         name: &str,
         arguments: &Value,
     ) -> Option<DomainResult<Value>>;
+
+    /// The passages an answer names, of those its tools gave in `history`.
+    async fn sources(
+        &self,
+        _turn: &ExtensionTurn<'_>,
+        _history: &[Message],
+        _text: &str,
+    ) -> DomainResult<Vec<Source>> {
+        Ok(Vec::new())
+    }
 }
 
 /// The features that are on.
@@ -98,6 +108,19 @@ impl Extensions {
             all.notes.extend(offer.notes);
             all.tools.extend(offer.tools);
             all.memories.extend(offer.memories);
+        }
+        Ok(all)
+    }
+
+    pub async fn sources(
+        &self,
+        turn: &ExtensionTurn<'_>,
+        history: &[Message],
+        text: &str,
+    ) -> DomainResult<Vec<Source>> {
+        let mut all = Vec::new();
+        for extension in &self.0 {
+            all.extend(extension.sources(turn, history, text).await?);
         }
         Ok(all)
     }

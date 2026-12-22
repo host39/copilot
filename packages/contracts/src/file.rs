@@ -34,6 +34,22 @@ pub struct FileResponse {
     pub created_at: DateTime<Utc>,
 }
 
+/// A passage of a file, as search found it.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "camelCase")]
+pub struct PassageResponse {
+    pub file_id: Uuid,
+    pub name: String,
+    /// Its place in the file, from 1.
+    pub part: u32,
+    /// The page of a PDF.
+    pub page: Option<u32>,
+    /// The heading of a Word file it stands under.
+    pub heading: Option<String>,
+    pub text: String,
+}
+
 /// The outcome of reading a document.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]

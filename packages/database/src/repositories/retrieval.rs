@@ -5,7 +5,7 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use copilot_core::{
     ChatAccess, ChatFilter, ChatId, ChatPassage, ChatScope, DomainResult, FileId, FilePassage,
-    MessageId, Piece, ProjectId, Reader, RetrievalRepository, UserId,
+    MessageId, Piece, ProjectId, ReadFrom, Reader, RetrievalRepository, UserId,
 };
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
@@ -31,6 +31,19 @@ struct FileRow {
     page: Option<i32>,
     heading: Option<String>,
     content: String,
+}
+
+impl From<FileRow> for FilePassage {
+    fn from(row: FileRow) -> Self {
+        Self {
+            file_id: FileId::new(row.file_id),
+            name: row.name,
+            part: u32::try_from(row.part).unwrap_or_default(),
+            page: uint(row.page),
+            heading: row.heading,
+            text: row.content,
+        }
+    }
 }
 
 #[derive(sqlx::FromRow)]
@@ -209,17 +222,37 @@ impl RetrievalRepository for PgStore {
         .fetch_all(self.pool())
         .await
         .map_err(failed("database.file-chunks.search.failed"))?;
-        Ok(rows
-            .into_iter()
-            .map(|row| FilePassage {
-                file_id: FileId::new(row.file_id),
-                name: row.name,
-                part: u32::try_from(row.part).unwrap_or_default(),
-                page: uint(row.page),
-                heading: row.heading,
-                text: row.content,
-            })
-            .collect())
+        Ok(rows.into_iter().map(FilePassage::from).collect())
+    }
+
+    async fn read_file(
+        &self,
+        user: UserId,
+        file: FileId,
+        start: ReadFrom,
+        limit: u32,
+    ) -> DomainResult<Vec<FilePassage>> {
+        let (part, page) = match start {
+            ReadFrom::Part(part) => (Some(part), None),
+            ReadFrom::Page(page) => (None, Some(page)),
+        };
+        let rows: Vec<FileRow> = sqlx::query_as(
+            "SELECT f.id AS file_id, f.name, c.part, c.page, c.heading, c.content \
+             FROM file_chunks c JOIN files f ON f.id = c.file_id \
+             WHERE f.user_id = $1 AND f.id = $2 AND c.part >= COALESCE($3, \
+             (SELECT min(first.part) FROM file_chunks first \
+              WHERE first.file_id = $2 AND first.page = $4)) \
+             ORDER BY c.part LIMIT $5",
+        )
+        .bind(user.uuid())
+        .bind(file.uuid())
+        .bind(int(part))
+        .bind(int(page))
+        .bind(i64::from(limit))
+        .fetch_all(self.pool())
+        .await
+        .map_err(failed("database.file-chunks.read.failed"))?;
+        Ok(rows.into_iter().map(FilePassage::from).collect())
     }
 
     async fn search_chats(

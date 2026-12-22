@@ -28,7 +28,7 @@ use tokio_util::sync::CancellationToken;
 use crate::domains::chat::{
     AnswerDetails, Approval, ChatRepositories, FinishReason, HistorySummaryRepository, INTERRUPTED,
     Message, MessageParts, MessageRepository, MessageStatus, Part, PreparedTurn, Role, SKIPPED,
-    ToolCallPart, ToolResultPart, ToolStatus, TurnContextRepository,
+    Source, ToolCallPart, ToolResultPart, ToolStatus, TurnContextRepository,
 };
 use crate::domains::conversation::approval::{Policy, TOOL_OFF, Verdict, decide};
 use crate::domains::conversation::context::{self, ContextInputs};
@@ -596,14 +596,7 @@ impl Run<'_> {
     async fn call(&mut self, call: &ToolCallPart) -> Option<ToolResultPart> {
         let turn = self.turn;
         let Some(server) = call.server_id else {
-            let caller = ExtensionTurn {
-                actor: &turn.actor,
-                chat: &turn.chat,
-                settings: &turn.settings,
-                tools: true,
-                mode: turn.mode,
-                runs: turn.runs.as_deref(),
-            };
+            let caller = extension_turn(turn);
             let engine = self.engine;
             let result = builtin(&engine.schedules, &engine.extensions, &caller, call);
             return or_cancel(self.cancel, result).await;
@@ -835,6 +828,7 @@ impl Run<'_> {
                 rule.and_then(|rule| rule.price.as_ref()),
                 answer.usage.as_ref(),
             );
+            details.sources = self.sources(answer).await;
             if !self.turn.actor.is_admin {
                 // The connection's address and default tags are for administrators.
                 details.hide_connection(self.turn.chat.tags().is_some());
@@ -875,6 +869,27 @@ impl Run<'_> {
         }
         self.history.push(saved.clone());
         Ok(saved)
+    }
+
+    /// The passages the answer names. An answer without them is better than none.
+    async fn sources(&self, answer: &Answer) -> Vec<Source> {
+        let text: Vec<&str> = answer
+            .parts
+            .iter()
+            .filter_map(|part| match part {
+                Part::Text { text, .. } => Some(text.as_str()),
+                _ => None,
+            })
+            .collect();
+        let turn = extension_turn(self.turn);
+        let extensions = &self.engine.extensions;
+        extensions
+            .sources(&turn, &self.history, &text.join("\n"))
+            .await
+            .unwrap_or_else(|error| {
+                tracing::warn!(error = %error, "core.engine.sources.failed");
+                Vec::new()
+            })
     }
 
     /// Names the deployment the proxy served the answer from, when it reported one.
@@ -1042,6 +1057,18 @@ impl Run<'_> {
 
     fn now(&self) -> DateTime<Utc> {
         self.engine.clock.now()
+    }
+}
+
+/// The turn as the features see it.
+fn extension_turn(turn: &PreparedTurn) -> ExtensionTurn<'_> {
+    ExtensionTurn {
+        actor: &turn.actor,
+        chat: &turn.chat,
+        settings: &turn.settings,
+        tools: true,
+        mode: turn.mode,
+        runs: turn.runs.as_deref(),
     }
 }
 

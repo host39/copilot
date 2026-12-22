@@ -237,6 +237,18 @@ impl ToDto for core::AnswerDetails {
             api_base: self.api_base,
             tags: (!self.tags.is_empty()).then_some(self.tags),
             memories: self.memories.iter().map(|id| id.uuid()).collect(),
+            sources: self
+                .sources
+                .into_iter()
+                .map(|source| dto::AnswerSource {
+                    reference: source.reference,
+                    file_id: source.file_id.uuid(),
+                    name: source.name,
+                    part: source.part,
+                    page: source.page,
+                    heading: source.heading,
+                })
+                .collect(),
             first_token_ms: self.first_token_ms,
             total_ms: self.total_ms,
             cost: self.cost,

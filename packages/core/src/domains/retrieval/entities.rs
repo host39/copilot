@@ -111,6 +111,14 @@ pub struct FilePassage {
     pub text: String,
 }
 
+/// Where reading in a file starts.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ReadFrom {
+    Part(u32),
+    /// The first piece of a page.
+    Page(u32),
+}
+
 /// A piece of a file as it is stored for search.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Piece {

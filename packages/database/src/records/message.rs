@@ -1,7 +1,7 @@
 //! `UsageRecord` (`messages.usage`), `DetailsRecord` (`messages.details`), and the
 //! `provider_state` record (`messages.provider_state`).
 
-use copilot_core::{AnswerDetails, MemoryId, ModelId, ProviderId, Routing, Usage};
+use copilot_core::{AnswerDetails, FileId, MemoryId, ModelId, ProviderId, Routing, Source, Usage};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
@@ -29,11 +29,23 @@ pub struct DetailsRecord {
     pub api_base: Option<String>,
     pub tags: Vec<String>,
     pub memories: Vec<Uuid>,
+    pub sources: Vec<SourceRecord>,
     pub first_token_ms: Option<u32>,
     pub total_ms: Option<u32>,
     pub cost: Option<f64>,
     pub cost_estimated: bool,
     pub routing: RoutingRecord,
+}
+
+/// A passage an answer names. The file may be deleted by now.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct SourceRecord {
+    pub reference: String,
+    pub file_id: Uuid,
+    pub name: String,
+    pub part: u32,
+    pub page: Option<u32>,
+    pub heading: Option<String>,
 }
 
 /// LiteLLM's allow-listed routing headers of one answer.
@@ -101,6 +113,18 @@ impl From<&AnswerDetails> for DetailsRecord {
             api_base: details.api_base.clone(),
             tags: details.tags.clone(),
             memories: details.memories.iter().map(|id| id.uuid()).collect(),
+            sources: details
+                .sources
+                .iter()
+                .map(|source| SourceRecord {
+                    reference: source.reference.clone(),
+                    file_id: source.file_id.uuid(),
+                    name: source.name.clone(),
+                    part: source.part,
+                    page: source.page,
+                    heading: source.heading.clone(),
+                })
+                .collect(),
             first_token_ms: details.first_token_ms,
             total_ms: details.total_ms,
             cost: details.cost,
@@ -133,6 +157,18 @@ impl TryFrom<DetailsRecord> for AnswerDetails {
             api_base: record.api_base,
             tags: record.tags,
             memories: record.memories.into_iter().map(MemoryId::new).collect(),
+            sources: record
+                .sources
+                .into_iter()
+                .map(|source| Source {
+                    reference: source.reference,
+                    file_id: FileId::new(source.file_id),
+                    name: source.name,
+                    part: source.part,
+                    page: source.page,
+                    heading: source.heading,
+                })
+                .collect(),
             first_token_ms: record.first_token_ms,
             total_ms: record.total_ms,
             cost: record.cost,
@@ -218,6 +254,7 @@ mod tests {
                 overhead_ms: Some(2.5),
                 ..Routing::default()
             },
+            sources: Vec::new(),
         };
         let json = serde_json::to_value(DetailsRecord::from(&details)).unwrap();
         assert_eq!(json["v"], 1);

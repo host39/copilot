@@ -10,7 +10,7 @@ use url::Url;
 
 use crate::domains::chat::message::Usage;
 use crate::domains::provider::Price;
-use crate::shared::ids::MemoryId;
+use crate::shared::ids::{FileId, MemoryId};
 use crate::shared::tags::Tags;
 use crate::shared::text;
 
@@ -87,6 +87,21 @@ pub struct Served {
     pub routing: Routing,
 }
 
+/// A passage an answer names as what supports it.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Source {
+    /// As the text has it between `[[` and `]]`.
+    pub reference: String,
+    pub file_id: FileId,
+    pub name: String,
+    /// The passage's place in the file, from 1.
+    pub part: u32,
+    /// The page of a PDF.
+    pub page: Option<u32>,
+    /// The heading of a Word file it stands under.
+    pub heading: Option<String>,
+}
+
 /// The details of one answer.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct AnswerDetails {
@@ -101,6 +116,9 @@ pub struct AnswerDetails {
     pub tags: Vec<String>,
     /// The memories the request carried.
     pub memories: Vec<MemoryId>,
+    /// The passages the text names, in order. A reference in the text that is not here is not
+    /// one Copilot gave, and is not shown.
+    pub sources: Vec<Source>,
     /// From sending the request to the first streamed text, reasoning, audio, or tool call, as
     /// Copilot measured it.
     pub first_token_ms: Option<u32>,

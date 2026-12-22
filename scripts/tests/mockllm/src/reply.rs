@@ -87,7 +87,13 @@ pub fn newest<'a>(parts: impl IntoIterator<Item = Option<&'a str>>) -> (String, 
 
 /// Notice prefixes Copilot writes in place of a file the model does not get (`[image "a.png"
 /// omitted: ...]`, `[file "a.txt" was deleted]`, `[file "a.txt" is in the project files]`).
-const NOTICES: [&str; 4] = ["[file \"", "[image \"", "[PDF \"", "[audio \""];
+const NOTICES: [&str; 5] = [
+    "[file \"",
+    "[image \"",
+    "[PDF \"",
+    "[Word file \"",
+    "[audio \"",
+];
 
 /// Whether a text part is one Copilot writes for a file rather than text a person typed: an
 /// inlined text file (`<file name="...">`) or a notice that stands in for a file.
@@ -146,7 +152,13 @@ pub enum Plan {
 /// Decides the answer: tool results first, then `failed`, then the other keywords.
 pub fn plan(turn: &Turn, sequence: u64) -> Plan {
     if let Some(results) = &turn.results {
-        let text = format!("Tool said: {}", results.join("\n"));
+        let results = results.join("\n");
+        let mut text = format!("Tool said: {results}");
+        if let Some(reference) = cited(&results) {
+            text.push_str(&format!(
+                "\n\nIt says so [[{reference}]]. So does this [[00000000:1]]."
+            ));
+        }
         return Plan::Answer {
             reply: reply(turn, vec![Block::Text(text)], Ending::Stop),
             slow: false,
@@ -209,6 +221,12 @@ pub fn plan(turn: &Turn, sequence: u64) -> Plan {
         reply: reply(turn, blocks, ending),
         slow: script.slow,
     }
+}
+
+/// The `ref` of the first passage in Copilot's own search results.
+fn cited(results: &str) -> Option<&str> {
+    let (_, rest) = results.split_once("\"ref\":\"")?;
+    rest.split_once('"').map(|(reference, _)| reference)
 }
 
 fn reply(turn: &Turn, blocks: Vec<Block>, ending: Ending) -> Reply {
