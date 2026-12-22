@@ -34,8 +34,15 @@ const capabilities = {
 describe("responses", () => {
   test("settings", () => {
     expect(
-      settingsBodySchema.parse({ data: { instructions: "", summarizeChats: true } }).data
-        .instructions
+      settingsBodySchema.parse({
+        data: {
+          instructions: "",
+          summarizeChats: true,
+          memories: true,
+          proposeMemories: false,
+          search: false,
+        },
+      }).data.instructions
     ).toBe("");
   });
 

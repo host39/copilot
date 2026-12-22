@@ -1,6 +1,9 @@
 [
   {
     "instructions": "Be brief.",
+    "memories": true,
+    "proposeMemories": true,
+    "search": true,
     "summarizeChats": false
   },
   {}

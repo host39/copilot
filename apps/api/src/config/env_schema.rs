@@ -18,6 +18,26 @@ pub const UPLOAD_MB_MAX: u64 = 1_000;
 /// Largest `MAX_STORAGE_MB_PER_USER` (1 TiB), so the byte count never overflows.
 pub const STORAGE_MB_MAX: u64 = 1_048_576;
 
+/// The optional features this process serves. One the build leaves out (its Cargo feature) is off
+/// whatever its variable says.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Features {
+    /// `FEATURE_MEMORY` (default `true`).
+    pub memory: bool,
+    /// `FEATURE_RETRIEVAL` (default `true`).
+    pub retrieval: bool,
+}
+
+impl Default for Features {
+    /// Every feature of the build.
+    fn default() -> Self {
+        Self {
+            memory: cfg!(feature = "memory"),
+            retrieval: cfg!(feature = "retrieval"),
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct AppConfig {
     pub environment: Environment,
@@ -49,6 +69,7 @@ pub struct AppConfig {
     /// `MCP_STDIO_DIR`: the absolute path under which each stdio server gets its working
     /// directory. Required when `MCP_STDIO_ENABLED` is on.
     pub stdio_dir: Option<PathBuf>,
+    pub features: Features,
     /// rsauth's `AUTH_*` variables.
     pub identity: IdentityConfig,
 }
@@ -98,6 +119,11 @@ impl AppConfig {
         let client_metadata = parser.parse_or("OAUTH_CLIENT_METADATA", true);
         let stdio_enabled = parser.parse_or("MCP_STDIO_ENABLED", false);
         let stdio_dir = parser.optional("MCP_STDIO_DIR").map(PathBuf::from);
+        let built = Features::default();
+        let features = Features {
+            memory: parser.parse_or("FEATURE_MEMORY", true) && built.memory,
+            retrieval: parser.parse_or("FEATURE_RETRIEVAL", true) && built.retrieval,
+        };
         let identity = IdentityConfig::parse(env).map_err(|fields| {
             for field in fields {
                 parser.reject(field);
@@ -144,6 +170,7 @@ impl AppConfig {
             client_metadata,
             stdio_enabled,
             stdio_dir,
+            features,
             identity: identity.expect("finish() fails when an AUTH_* variable is invalid"),
         })
     }
@@ -316,6 +343,30 @@ mod tests {
         assert_eq!(
             invalid(&[local, ("MCP_STDIO_ENABLED", "yes please")]),
             ["MCP_STDIO_ENABLED"]
+        );
+    }
+
+    #[test]
+    fn features_are_those_of_the_build_unless_turned_off() {
+        let local = ("ENVIRONMENT", "local");
+        let config = AppConfig::parse(&env(&[local])).expect("valid");
+        assert_eq!(config.features, Features::default());
+        let on = env(&[
+            local,
+            ("FEATURE_MEMORY", "true"),
+            ("FEATURE_RETRIEVAL", "false"),
+        ]);
+        let config = AppConfig::parse(&on).expect("valid");
+        assert_eq!(
+            config.features,
+            Features {
+                memory: cfg!(feature = "memory"),
+                retrieval: false,
+            }
+        );
+        assert_eq!(
+            invalid(&[local, ("FEATURE_MEMORY", "maybe")]),
+            ["FEATURE_MEMORY"]
         );
     }
 

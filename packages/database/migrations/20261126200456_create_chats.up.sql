@@ -86,7 +86,7 @@ CREATE INDEX chat_tool_approvals_tool_server_id_idx ON chat_tool_approvals (tool
 -- provider-opaque output (never sent to clients), and `text_content` joins the text parts for
 -- search. `context_hash` is set on assistant messages only, and so is `details`, a
 -- `DetailsRecord` of how the answer was served: the requested and served model, the API base,
--- the tags sent, Copilot's timings, the reported or estimated cost, and LiteLLM's allow-listed routing
+-- the tags and memories sent, Copilot's timings, the reported or estimated cost, and LiteLLM's allow-listed routing
 -- headers.
 CREATE TABLE messages (
   seq            bigint      GENERATED ALWAYS AS IDENTITY,
@@ -128,7 +128,7 @@ CREATE INDEX messages_provider_id_idx ON messages (provider_id);
 
 -- Turn snapshots: what the model saw (system prompt, summary, tools, file preamble, window start,
 -- reasoning level), keyed by chat and context hash, so continuations and replays use the
--- same context.
+-- same context. `memories` are the ids of the memories in `system`, which may be deleted by now.
 CREATE TABLE turn_contexts (
   created_at      timestamptz NOT NULL,
   chat_id         uuid        NOT NULL,
@@ -136,6 +136,7 @@ CREATE TABLE turn_contexts (
   window_start_id uuid,
   reasoning       text        CHECK (reasoning IN ('off', 'low', 'medium', 'high')),
   hash            bytea       NOT NULL CHECK (octet_length(hash) = 32),
+  memories        uuid[]      NOT NULL DEFAULT '{}',
   system          text        NOT NULL,
   summary         text,
   tools           jsonb       NOT NULL,

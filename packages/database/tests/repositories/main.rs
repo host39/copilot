@@ -8,8 +8,12 @@
 
 mod chats;
 mod files;
+#[cfg(feature = "memory")]
+mod memories;
 mod projects;
 mod providers;
+#[cfg(feature = "retrieval")]
+mod retrieval;
 mod schedules;
 mod settings;
 mod sharing;

@@ -1,0 +1,21 @@
+[
+  {
+    "chatIds": [],
+    "mode": "none"
+  },
+  {
+    "chatIds": [
+      "019abf6c-2f6e-7a51-8c3e-000000000014",
+      "019abf6c-2f6e-7a51-8c3e-000000000015"
+    ],
+    "mode": "selected"
+  },
+  {
+    "chatIds": [],
+    "mode": "project"
+  },
+  {
+    "chatIds": [],
+    "mode": "account"
+  }
+]

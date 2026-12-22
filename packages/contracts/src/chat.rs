@@ -293,6 +293,31 @@ pub struct SearchHitResponse {
     pub snippet: String,
 }
 
+/// Which other chats of the user a chat may read, when a model looks something up.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "snake_case")]
+pub enum ChatAccessMode {
+    None,
+    /// The chats in `chatIds`.
+    Selected,
+    /// Every chat of its project.
+    Project,
+    /// Every chat of the user.
+    Account,
+}
+
+/// `GET` and `PUT /chats/{id}/access`. Until the user chooses, a chat in a project reads that
+/// project's chats, and any other chat reads all of the user's.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "camelCase")]
+pub struct ChatAccess {
+    pub mode: ChatAccessMode,
+    /// The picked chats, for `selected` only.
+    pub chat_ids: Vec<Uuid>,
+}
+
 /// `GET /chats/{id}/summary` and `POST /chats/{id}/compact`: the summary that stands in for a
 /// chat's earlier messages in requests. The messages stay in the chat.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]

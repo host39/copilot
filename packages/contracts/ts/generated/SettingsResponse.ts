@@ -12,4 +12,17 @@ instructions: string,
  * Whether earlier messages that no longer fit a model's context window are summarized for
  * it. Off, they are left out. On until the first change.
  */
-summarizeChats: boolean, };
+summarizeChats: boolean, 
+/**
+ * Whether chats use the user's memories. On until the first change.
+ */
+memories: boolean, 
+/**
+ * Whether models may propose memories, which wait for the user. Off until the first change.
+ */
+proposeMemories: boolean, 
+/**
+ * Whether models may search the chat's files and the chats it may read. Off until the
+ * first change.
+ */
+search: boolean, };

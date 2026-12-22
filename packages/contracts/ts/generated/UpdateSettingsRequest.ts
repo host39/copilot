@@ -7,4 +7,4 @@ export type UpdateSettingsRequest = {
 /**
  * Surrounding whitespace is trimmed.
  */
-instructions?: string, summarizeChats?: boolean, };
+instructions?: string, summarizeChats?: boolean, memories?: boolean, proposeMemories?: boolean, search?: boolean, };

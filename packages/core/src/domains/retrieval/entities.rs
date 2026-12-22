@@ -1,0 +1,168 @@
+//! Which chats a chat may read, and what a search finds.
+
+use chrono::{DateTime, Utc};
+
+use crate::domains::chat::{Chat, Role};
+use crate::shared::constants::{CHUNK_CHARS, CHUNK_OVERLAP_CHARS};
+use crate::shared::ids::{ChatId, FileId, MessageId, ProjectId};
+use crate::shared::text::text_enum;
+
+/// Which other chats a chat may read.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum ChatAccessMode {
+    None,
+    /// The chats the user picked.
+    Selected,
+    /// Every chat of its project.
+    Project,
+    /// Every chat of the user.
+    Account,
+}
+
+text_enum!(ChatAccessMode {
+    None => "none",
+    Selected => "selected",
+    Project => "project",
+    Account => "account",
+});
+
+/// A chat's access to other chats.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ChatAccess {
+    pub mode: ChatAccessMode,
+    /// The picked chats, for `Selected`.
+    pub chats: Vec<ChatId>,
+}
+
+impl ChatAccess {
+    /// Without a choice of the user, a chat in a project reads the project's chats, and any
+    /// other chat reads all of the user's.
+    pub fn default_for(chat: &Chat) -> Self {
+        Self {
+            mode: match chat.project_id() {
+                Some(_) => ChatAccessMode::Project,
+                None => ChatAccessMode::Account,
+            },
+            chats: Vec::new(),
+        }
+    }
+
+    /// What `chat` may read; `None` for nothing.
+    pub fn scope(self, chat: &Chat) -> Option<ChatScope> {
+        match self.mode {
+            ChatAccessMode::None => None,
+            ChatAccessMode::Selected if self.chats.is_empty() => None,
+            ChatAccessMode::Selected => Some(ChatScope::Chats(self.chats)),
+            // A chat moved out of its project has no project to read.
+            ChatAccessMode::Project => chat.project_id().map(ChatScope::Project),
+            ChatAccessMode::Account => Some(ChatScope::Account),
+        }
+    }
+}
+
+/// The chats a search covers, always of one user and without the searching chat.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum ChatScope {
+    Account,
+    Project(ProjectId),
+    Chats(Vec<ChatId>),
+}
+
+/// What to look for in the chats; the filters combine.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct ChatFilter {
+    /// Messages with any of these words, best first. `None` takes the latest messages.
+    pub query: Option<String>,
+    pub chat: Option<ChatId>,
+    pub after: Option<DateTime<Utc>>,
+    pub before: Option<DateTime<Utc>>,
+}
+
+/// A message a search found.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ChatPassage {
+    pub chat_id: ChatId,
+    pub chat_title: String,
+    pub message_id: MessageId,
+    pub role: Role,
+    pub at: DateTime<Utc>,
+    pub text: String,
+}
+
+/// A piece of a file a search found.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct FilePassage {
+    pub file_id: FileId,
+    pub name: String,
+    /// The piece's place in the file, from 1.
+    pub part: u32,
+    pub text: String,
+}
+
+/// Cuts a text file into the pieces a search finds: at most `CHUNK_CHARS` characters, ending at
+/// a line or a word where one is near, each repeating the end of the one before.
+pub fn chunks(text: &str) -> Vec<String> {
+    let chars: Vec<char> = text.chars().filter(|char| *char != '\0').collect();
+    let mut pieces = Vec::new();
+    let mut start = 0;
+    while start < chars.len() {
+        let limit = (start + CHUNK_CHARS).min(chars.len());
+        let end = if limit == chars.len() {
+            limit
+        } else {
+            // Only the second half is searched, so every step moves on by more than the overlap.
+            let half = start + CHUNK_CHARS / 2;
+            let cut = |found: fn(&char) -> bool| {
+                chars[half..limit]
+                    .iter()
+                    .rposition(found)
+                    .map(|position| half + position + 1)
+            };
+            cut(|char| *char == '\n')
+                .or_else(|| cut(|char| char.is_whitespace()))
+                .unwrap_or(limit)
+        };
+        let piece: String = chars[start..end].iter().collect();
+        let piece = piece.trim();
+        if !piece.is_empty() {
+            pieces.push(piece.to_owned());
+        }
+        if end == chars.len() {
+            break;
+        }
+        start = end - CHUNK_OVERLAP_CHARS;
+    }
+    pieces
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cuts_at_lines_and_repeats_the_end() {
+        assert!(chunks(" \n ").is_empty());
+        assert_eq!(chunks("short"), ["short"]);
+        let line = "A line of forty characters, more or less.\n";
+        let text = line.repeat(200);
+        let pieces = chunks(&text);
+        assert!(pieces.len() > 5);
+        for piece in &pieces {
+            assert!(piece.chars().count() <= CHUNK_CHARS);
+            assert!(piece.ends_with("less."), "{piece}");
+        }
+    }
+
+    #[test]
+    fn cuts_text_without_spaces_and_loses_nothing() {
+        let text: String = (0..5_000u32)
+            .map(|index| char::from_u32(0x4E00 + index).unwrap())
+            .collect();
+        let pieces = chunks(&text);
+        let mut joined: String = pieces[0].clone();
+        for piece in &pieces[1..] {
+            joined.extend(piece.chars().skip(CHUNK_OVERLAP_CHARS));
+        }
+        assert_eq!(joined, text);
+    }
+}

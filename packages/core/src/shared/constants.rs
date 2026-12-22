@@ -208,3 +208,22 @@ pub const DEFAULT_MAX_STORAGE_MB_PER_USER: u64 = 1_024;
 pub const NAME_MAX_CHARS: usize = 100;
 /// Longest file name (display only).
 pub const FILE_NAME_MAX_CHARS: usize = 255;
+
+/// Longest memory, and how many a user, or one project, keeps. Together they bound what the
+/// memories add to a prompt.
+pub const MEMORY_MAX_CHARS: usize = 500;
+pub const MEMORIES_PER_LEVEL: usize = 50;
+/// Proposed memories that may wait for the user, per level.
+pub const PROPOSALS_PER_LEVEL: usize = 20;
+
+/// A searchable piece of a text file, in characters, and how much of it the next piece repeats.
+pub const CHUNK_CHARS: usize = 1_500;
+pub const CHUNK_OVERLAP_CHARS: usize = 200;
+/// What one search gives the model.
+pub const FILE_PASSAGES: u32 = 8;
+pub const CHAT_PASSAGES: u32 = 30;
+/// Longest text of one message in a search result, and of all of them.
+pub const CHAT_PASSAGE_CHARS: usize = 2_000;
+pub const CHAT_RESULT_CHARS: usize = 24_000;
+/// Chats a chat may name as the ones it reads.
+pub const READABLE_CHATS_MAX: usize = 100;

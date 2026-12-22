@@ -148,6 +148,9 @@ describe("the account screen", () => {
     client.setQueryData(keys.settings, {
       instructions: "Answer in English.",
       summarizeChats: true,
+      memories: true,
+      proposeMemories: false,
+      search: false,
     });
     client.setQueryData(keys.sessions, [
       session("a", {

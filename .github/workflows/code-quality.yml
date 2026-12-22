@@ -127,7 +127,9 @@ jobs:
         run: cargo fmt --all --check
 
       - name: Run Clippy
-        run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+        run: |
+          cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+          cargo clippy -p copilot-api --all-targets --no-default-features --locked -- -D warnings
 
       - name: Check Rust import paths
         run: bash scripts/lint.rust.dev.sh
@@ -136,7 +138,9 @@ jobs:
         run: pnpm boundaries
 
       - name: Run unit tests
-        run: cargo test --workspace --locked
+        run: |
+          cargo test --workspace --locked
+          cargo test -q -p copilot-api --no-default-features --locked
 
       - name: Run migrations
         run: make migrate

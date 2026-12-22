@@ -7,10 +7,14 @@ use std::sync::Arc;
 use axum::Router;
 use std::time::Duration;
 
+#[cfg(feature = "memory")]
+use copilot_core::MemoryService;
+#[cfg(feature = "retrieval")]
+use copilot_core::RetrievalService;
 use copilot_core::shared::constants::{SHUTDOWN_DRAIN_SECS, SHUTDOWN_GRACE_SECS};
 use copilot_core::{
     AccessService, Accounts, BoxError, ChatEngine, ChatRepositories, ChatService, Clock,
-    DeploymentService, FileService, LlmGateway, ModelService, Owners, ProjectService,
+    DeploymentService, Extensions, FileService, LlmGateway, ModelService, Owners, ProjectService,
     ProviderService, ScheduleService, SecretCipher, SettingsService, SignInConfig, StdioPolicy,
     SystemClock, ToolAuth, ToolHost, ToolService,
 };
@@ -253,7 +257,7 @@ pub fn wire(
     )
     .with_owners(owners.clone());
     if let Some(sign_in) = sign_in(&config) {
-        tools = tools.with_sign_in(adapters.auth.clone(), store, sign_in);
+        tools = tools.with_sign_in(adapters.auth.clone(), store.clone(), sign_in);
     }
     // Before every start of a stdio server's process, its owner's account is read again.
     let tools = tools.with_stdio(StdioPolicy {
@@ -267,6 +271,38 @@ pub fn wire(
         accounts,
         clock.clone(),
     );
+    #[cfg_attr(
+        not(any(feature = "memory", feature = "retrieval")),
+        expect(unused_mut, reason = "a light build has no extension")
+    )]
+    let mut extensions = Extensions::default();
+    #[cfg(feature = "memory")]
+    let memories = config.features.memory.then(|| {
+        Arc::new(MemoryService::new(
+            store.clone(),
+            stores.projects.clone(),
+            stores.chats.clone(),
+            clock.clone(),
+        ))
+    });
+    #[cfg(feature = "memory")]
+    if let Some(memories) = &memories {
+        extensions = extensions.with(memories.clone());
+    }
+    #[cfg(feature = "retrieval")]
+    let retrieval = config.features.retrieval.then(|| {
+        let service = RetrievalService::new(
+            store.clone(),
+            stores.chats.clone(),
+            stores.files.clone(),
+            clock.clone(),
+        );
+        Arc::new(service.with_worker(Arc::new(BlockingPool)))
+    });
+    #[cfg(feature = "retrieval")]
+    if let Some(retrieval) = &retrieval {
+        extensions = extensions.with(retrieval.clone());
+    }
     let engine = ChatEngine::new(
         adapters.gateway,
         adapters.host,
@@ -276,9 +312,11 @@ pub fn wire(
         files.clone(),
         clock.clone(),
     )
-    .with_deployments(deployments);
-    let chats =
-        ChatService::new(stores, tools.clone(), clock, connections).with_limits(config.files);
+    .with_deployments(deployments)
+    .with_extensions(extensions.clone());
+    let chats = ChatService::new(stores, tools.clone(), clock, connections)
+        .with_limits(config.files)
+        .with_extensions(extensions);
     let runs = RunRegistry::new(shutdown.clone());
 
     AppState {
@@ -294,6 +332,10 @@ pub fn wire(
         tools: Arc::new(tools),
         schedules: Arc::new(schedules),
         access: Arc::new(access),
+        #[cfg(feature = "memory")]
+        memories,
+        #[cfg(feature = "retrieval")]
+        retrieval,
         engine: Arc::new(engine),
         runs: Arc::new(runs),
         compactions: Arc::default(),

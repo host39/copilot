@@ -28,6 +28,10 @@ apiBase: string | null,
  */
 tags: Array<string> | null, 
 /**
+ * The ids of the memories the request carried; some may be deleted by now.
+ */
+memories: Array<string>, 
+/**
  * Milliseconds from sending the request to the first streamed text, reasoning, audio, or
  * tool call, measured by Copilot.
  */

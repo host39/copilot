@@ -1,0 +1,33 @@
+meta {
+  name: 13-08 Set Access
+  type: http
+  seq: 9
+}
+
+put {
+  url: {{baseUrl}}/api/chats/{{memoryChatId}}/access
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "mode": "none",
+    "chatIds": []
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.data.mode: eq none
+}
+
+docs {
+  **Endpoint:** `PUT /api/chats/{id}/access`
+
+  **This test verifies:** the user can keep a chat to itself.
+}

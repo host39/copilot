@@ -196,6 +196,9 @@ async fn deleting_a_chat_removes_its_rows_and_keeps_its_schedules(pool: DbPool) 
         "chat_summaries",
         "turn_contexts",
         "chat_tool_approvals",
+        "chat_memories_off",
+        "chat_access",
+        "chat_access_chats",
         "files",
     ] {
         assert_eq!(
@@ -207,6 +210,18 @@ async fn deleting_a_chat_removes_its_rows_and_keeps_its_schedules(pool: DbPool) 
     assert_eq!(
         fixtures::count(&pool, "file_contents", "file_id = $1", g.chat_file).await,
         0
+    );
+    for table in ["file_indexes", "file_chunks"] {
+        assert_eq!(
+            fixtures::count(&pool, table, "file_id = $1", g.chat_file).await,
+            0,
+            "{table}"
+        );
+    }
+    // The chat that proposed a memory: the memory stays and forgets it.
+    assert_eq!(
+        reference(&pool, "memories", "chat_id", g.memory).await,
+        None
     );
     assert!(exists(&pool, "schedules", g.schedule).await);
     assert!(exists(&pool, "files", g.project_file).await);
@@ -223,6 +238,7 @@ async fn deleting_a_project_removes_its_chats_files_and_schedules(pool: DbPool) 
 
     assert!(!exists(&pool, "chats", g.chat).await);
     assert!(!exists(&pool, "schedules", g.schedule).await);
+    assert!(!exists(&pool, "memories", g.memory).await);
     assert!(!exists(&pool, "files", g.project_file).await);
     assert!(
         !exists(&pool, "files", g.chat_file).await,

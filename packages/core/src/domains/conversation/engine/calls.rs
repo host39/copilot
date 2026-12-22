@@ -1,13 +1,14 @@
-//! Tool call results: the built-in schedule tools, and MCP output converted to a stored result.
+//! Tool call results: the built-in tools, and MCP output converted to a stored result.
 
 use bytes::Bytes;
 use serde_json::{Map, Value, json};
 
 use crate::domains::chat::{ResultContent, ToolCallPart, ToolResultPart, ToolStatus};
 use crate::domains::conversation::approval::UNKNOWN_TOOL;
+use crate::domains::conversation::extension::{ExtensionTurn, Extensions};
 use crate::domains::file::{FileOwner, FileService, StoredFile};
 use crate::domains::schedule::{
-    Schedule, SchedulePrompt, ScheduleService, ScheduleTool, ToolOrigin, cancel_target,
+    Schedule, SchedulePrompt, ScheduleService, ScheduleTool, cancel_target,
 };
 use crate::ports::tool_host::{ToolContent, ToolOutput};
 use crate::shared::actor::Actor;
@@ -44,13 +45,15 @@ pub(crate) fn failed(call: &ToolCallPart, text: &str) -> ToolResultPart {
     }
 }
 
-/// Runs a built-in schedule tool for the calling chat. The result is JSON for the model.
+/// Runs a built-in tool, of a schedule or of an optional feature, for the calling chat. The result is JSON for the model.
 pub(crate) async fn builtin(
     schedules: &ScheduleService,
-    actor: &Actor,
-    origin: &ToolOrigin,
+    extensions: &Extensions,
+    turn: &ExtensionTurn<'_>,
     call: &ToolCallPart,
 ) -> ToolResultPart {
+    let actor = turn.actor;
+    let origin = &turn.chat.origin();
     let arguments = call
         .arguments
         .clone()
@@ -76,7 +79,10 @@ pub(crate) async fn builtin(
                 }),
             Err(error) => Err(error),
         },
-        None => Err(DomainError::validation(UNKNOWN_TOOL)),
+        None => extensions
+            .call(turn, &call.tool_name, &arguments)
+            .await
+            .unwrap_or_else(|| Err(DomainError::validation(UNKNOWN_TOOL))),
     };
     match outcome {
         Ok(value) => ToolResultPart {

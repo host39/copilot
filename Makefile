@@ -70,9 +70,11 @@ check:
 	cargo test -q -p copilot-contracts export_bindings
 	cargo test -q -p copilot-contracts --test fixtures
 	cargo clippy --workspace --all-targets --all-features -- -D warnings
+	cargo clippy -p copilot-api --all-targets --no-default-features -- -D warnings
 	bash scripts/lint.rust.dev.sh
 	pnpm type-check
 	cargo test --workspace
+	cargo test -q -p copilot-api --no-default-features
 	pnpm test
 	pnpm boundaries
 	bash scripts/tests/native.sh

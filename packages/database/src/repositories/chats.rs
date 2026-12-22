@@ -9,9 +9,10 @@ use chrono::{DateTime, Utc};
 use copilot_core::{
     AnswerDetails, ApprovedTool, BuiltinTool, CallDecision, Chat, ChatCursor, ChatFork, ChatId,
     ChatParts, ChatQuery, ChatRepository, ChatSummary, ContextHash, DomainError, DomainResult,
-    FileId, INTERRUPTED, Message, MessageId, MessageParts, MessageRepository, ModelId, Page, Part,
-    ProjectId, ProviderId, ReasoningLevel, ScheduleId, SearchHit, ServerOverride, SnapshotFile,
-    SnapshotTool, Tags, ToolServerId, TurnContext, TurnContextRepository, Usage, UserId,
+    FileId, INTERRUPTED, MemoryId, Message, MessageId, MessageParts, MessageRepository, ModelId,
+    Page, Part, ProjectId, ProviderId, ReasoningLevel, ScheduleId, SearchHit, ServerOverride,
+    SnapshotFile, SnapshotTool, Tags, ToolServerId, TurnContext, TurnContextRepository, Usage,
+    UserId,
 };
 use serde_json::Value;
 use sqlx::{Postgres, Transaction};
@@ -23,6 +24,17 @@ use crate::records::{
 };
 use crate::repositories::files::lock_storage;
 use crate::repositories::store::{PgStore, failed, invalid, json, record, text};
+
+/// Copies a chat's choices for the optional features to its fork: `$1` the fork, `$2` the chat,
+/// `$3` the user.
+const FORKED_CHOICES: [&str; 3] = [
+    "INSERT INTO chat_memories_off (chat_id, memory_id, user_id) \
+     SELECT $1, memory_id, user_id FROM chat_memories_off WHERE chat_id = $2 AND user_id = $3",
+    "INSERT INTO chat_access (chat_id, user_id, mode) \
+     SELECT $1, user_id, mode FROM chat_access WHERE chat_id = $2 AND user_id = $3",
+    "INSERT INTO chat_access_chats (chat_id, readable_id, user_id) \
+     SELECT $1, readable_id, user_id FROM chat_access_chats WHERE chat_id = $2 AND user_id = $3",
+];
 
 const CHAT_COLUMNS: &str = "c.created_at, c.updated_at, c.last_read_at, c.id, c.user_id, \
      c.project_id, c.model_id, c.schedule_id, c.forked_from_id, c.pinned, c.voice_replies, c.title, \
@@ -371,6 +383,16 @@ impl ChatRepository for PgStore {
             .execute(&mut *tx)
             .await
             .map_err(failed(key))?;
+        }
+        // What the user turned off or narrowed for the chat holds for its copy.
+        for statement in FORKED_CHOICES {
+            sqlx::query(statement)
+                .bind(chat.id().uuid())
+                .bind(chat.forked_from_id().map(ChatId::uuid))
+                .bind(user.uuid())
+                .execute(&mut *tx)
+                .await
+                .map_err(failed(key))?;
         }
         tx.commit().await.map_err(failed(key))?;
         Ok(true)
@@ -947,6 +969,7 @@ struct ContextRow {
     window_start_id: Option<Uuid>,
     reasoning: Option<String>,
     hash: Vec<u8>,
+    memories: Vec<Uuid>,
     system: String,
     summary: Option<String>,
     tools: Value,
@@ -967,6 +990,7 @@ impl TryFrom<ContextRow> for TurnContext {
                 source: None,
             })?,
             system: row.system,
+            memories: row.memories.into_iter().map(MemoryId::new).collect(),
             summary: row.summary,
             tools: tools
                 .into_iter()
@@ -1005,8 +1029,8 @@ where
         context.files.iter().map(SnapshotFileRecord::from).collect();
     sqlx::query(
         "INSERT INTO turn_contexts (created_at, chat_id, user_id, window_start_id, \
-         reasoning, hash, system, summary, tools, files) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) \
+         reasoning, hash, memories, system, summary, tools, files) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) \
          ON CONFLICT (chat_id, hash) DO NOTHING",
     )
     .bind(now)
@@ -1015,6 +1039,13 @@ where
     .bind(context.window_start_id.map(MessageId::uuid))
     .bind(context.reasoning.map(ReasoningLevel::as_str))
     .bind(context.hash.as_bytes().to_vec())
+    .bind(
+        context
+            .memories
+            .iter()
+            .map(|id| id.uuid())
+            .collect::<Vec<Uuid>>(),
+    )
     .bind(&context.system)
     .bind(&context.summary)
     .bind(json(tools))
@@ -1039,8 +1070,8 @@ impl TurnContextRepository for PgStore {
         hash: &ContextHash,
     ) -> DomainResult<Option<TurnContext>> {
         let row: Option<ContextRow> = sqlx::query_as(
-            "SELECT window_start_id, reasoning, hash, system, summary, tools, files FROM turn_contexts \
-             WHERE chat_id = $1 AND user_id = $2 AND hash = $3",
+            "SELECT window_start_id, reasoning, hash, memories, system, summary, tools, files \
+             FROM turn_contexts WHERE chat_id = $1 AND user_id = $2 AND hash = $3",
         )
         .bind(chat.uuid())
         .bind(user.uuid())

@@ -1,0 +1,30 @@
+[
+  {
+    "enabled": false,
+    "memory": {
+      "accepted": true,
+      "chatId": "019abf6c-2f6e-7a51-8c3e-000000000014",
+      "content": "Vegetarian.",
+      "createdAt": "2026-11-26T12:01:00.123456Z",
+      "enabled": true,
+      "id": "019abf6c-2f6e-7a51-8c3e-00000000001f",
+      "projectId": "019abf6c-2f6e-7a51-8c3e-000000000008",
+      "source": "model",
+      "updatedAt": "2026-11-26T12:02:00.123456Z"
+    }
+  },
+  {
+    "enabled": true,
+    "memory": {
+      "accepted": true,
+      "chatId": null,
+      "content": "Vegetarian.",
+      "createdAt": "2026-11-26T12:01:00.123456Z",
+      "enabled": false,
+      "id": "019abf6c-2f6e-7a51-8c3e-00000000001f",
+      "projectId": null,
+      "source": "user",
+      "updatedAt": "2026-11-26T12:02:00.123456Z"
+    }
+  }
+]

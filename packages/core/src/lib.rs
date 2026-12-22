@@ -31,11 +31,17 @@ pub use crate::domains::chat::{
     skipped_results,
 };
 pub use crate::domains::conversation::{
-    ChatEngine, Compaction, CompactionTrigger, ContextInputs, Draft, TurnEvent, TurnOutcome,
+    ChatEngine, Compaction, CompactionTrigger, ContextInputs, Draft, Extension, ExtensionTurn,
+    Extensions, Offer, TurnEvent, TurnOutcome,
 };
 pub use crate::domains::file::{
     Capacity, CapacityLevel, FileKind, FileLimits, FileOwner, FileRepository, FileService,
     FileUpdate, Measured, MediaType, OCTET_STREAM, StoredFile, StoredFileParts, served_type,
+};
+#[cfg(feature = "memory")]
+pub use crate::domains::memory::{
+    ChatMemory, Memory, MemoryParts, MemoryQuery, MemoryRepository, MemoryService, MemorySource,
+    MemoryUpdate, NewMemory,
 };
 pub use crate::domains::project::{
     NewProject, Project, ProjectParts, ProjectQuery, ProjectRepository, ProjectService,
@@ -48,6 +54,11 @@ pub use crate::domains::provider::{
     Preset, Price, Provider, ProviderDetails, ProviderHeaders, ProviderKind, ProviderRepository,
     ProviderService, ProviderStatus, reasoning_off_with_tools,
 };
+#[cfg(feature = "retrieval")]
+pub use crate::domains::retrieval::{
+    ChatAccess, ChatAccessMode, ChatFilter, ChatPassage, ChatScope, FilePassage,
+    RetrievalRepository, RetrievalService,
+};
 pub use crate::domains::schedule::{
     CreatedBy, CronRule, Firing, MODEL_REMOVED, NewSchedule, OnAsk, RUN_DELETED, RUN_FAILED,
     RUN_INTERRUPTED, RUN_TIMED_OUT, RunOutcome, RunRecord, RunStatus, START_FAILED, Schedule,
@@ -55,7 +66,7 @@ pub use crate::domains::schedule::{
     ScheduleService, ScheduleTool, ScheduleUpdate, ToolOrigin, cancel_target,
 };
 pub use crate::domains::settings::{
-    SettingsRepository, SettingsService, SettingsUpdate, UserSettings,
+    SettingsRepository, SettingsService, SettingsUpdate, Switches, UserSettings,
 };
 pub use crate::domains::tool::{
     ALIAS_MAX_CHARS, ApprovalMode, AuthMode, CLIENT_ID_REQUIRED, CLIENT_ISSUER_CHANGED,
@@ -96,8 +107,8 @@ pub use crate::shared::caps::{CapError, cap_events, read_capped};
 pub use crate::shared::constants::DEFAULT_PAGE_SIZE;
 pub use crate::shared::errors::{BoxError, Context, DomainError, DomainResult};
 pub use crate::shared::ids::{
-    CallId, ChatId, FileId, MessageId, ModelId, ProjectId, ProviderId, ScheduleId, ToolServerId,
-    UserId,
+    CallId, ChatId, FileId, MemoryId, MessageId, ModelId, ProjectId, ProviderId, ScheduleId,
+    ToolServerId, UserId,
 };
 pub use crate::shared::net::{
     AddressClass, Blocked, NetworkScope, Outbound, PrivateNetwork, classify, is_allowed,

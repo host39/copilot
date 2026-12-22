@@ -102,6 +102,15 @@ out!(
     [SignedIn, Expired, NeedsSignIn]
 );
 
+#[cfg(feature = "memory")]
+out!(core::MemorySource, dto::MemorySource, [User, Model]);
+#[cfg(feature = "retrieval")]
+both_ways!(
+    core::ChatAccessMode,
+    dto::ChatAccessMode,
+    [None, Selected, Project, Account]
+);
+
 impl ToDto for core::AuthMode {
     type Dto = dto::AuthMode;
     fn to_dto(self) -> dto::AuthMode {
@@ -212,6 +221,7 @@ impl ToDto for core::AnswerDetails {
             served_model: self.served_model,
             api_base: self.api_base,
             tags: (!self.tags.is_empty()).then_some(self.tags),
+            memories: self.memories.iter().map(|id| id.uuid()).collect(),
             first_token_ms: self.first_token_ms,
             total_ms: self.total_ms,
             cost: self.cost,

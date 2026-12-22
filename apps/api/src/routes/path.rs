@@ -36,21 +36,49 @@ impl<S: Send + Sync> FromRequestParts<S> for MessageIds {
     type Rejection = HttpError;
 
     async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
-        let invalid = |field: &str| {
-            HttpError::Domain(
-                DomainError::validation("The id in the path is not valid.").with_field(field),
-            )
-        };
-        let Ok(Path((chat, message))) =
-            Path::<(String, String)>::from_request_parts(parts, state).await
-        else {
-            return Err(invalid("id"));
-        };
-        Ok(Self {
-            chat: chat.parse().map_err(|_| invalid("id"))?,
-            message: message.parse().map_err(|_| invalid("messageId"))?,
-        })
+        let (chat, message) = pair(parts, state, "messageId").await?;
+        Ok(Self { chat, message })
     }
+}
+
+/// The `{id}` and `{memoryId}` of a chat's memory. A value that is not a UUID is a `400`
+/// (`VALIDATION_ERROR`, field `id` or `memoryId`).
+#[cfg(feature = "memory")]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct MemoryIds {
+    pub chat: Uuid,
+    pub memory: Uuid,
+}
+
+#[cfg(feature = "memory")]
+impl<S: Send + Sync> FromRequestParts<S> for MemoryIds {
+    type Rejection = HttpError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
+        let (chat, memory) = pair(parts, state, "memoryId").await?;
+        Ok(Self { chat, memory })
+    }
+}
+
+/// The `{id}` and the second id, `{<second>}`, of a route.
+async fn pair<S: Send + Sync>(
+    parts: &mut Parts,
+    state: &S,
+    second: &str,
+) -> Result<(Uuid, Uuid), HttpError> {
+    let invalid = |field: &str| {
+        HttpError::Domain(
+            DomainError::validation("The id in the path is not valid.").with_field(field),
+        )
+    };
+    let Ok(Path((first, other))) = Path::<(String, String)>::from_request_parts(parts, state).await
+    else {
+        return Err(invalid("id"));
+    };
+    Ok((
+        first.parse().map_err(|_| invalid("id"))?,
+        other.parse().map_err(|_| invalid(second))?,
+    ))
 }
 
 /// The query string of a route, read into `T`. A value that does not fit is a `400`

@@ -17,6 +17,7 @@ use crate::domains::chat::ports::{
     SearchHit, TurnContextRepository,
 };
 use crate::domains::chat::summary::HistorySummary;
+use crate::domains::conversation::Extensions;
 use crate::domains::file::{
     FileLimits, FileOwner, FileRepository, MEBIBYTE, StoredFile, storage_full,
 };
@@ -131,6 +132,8 @@ pub struct ChatService {
     clock: Arc<dyn Clock>,
     connections: Connections,
     max_storage_mb: u64,
+    /// The optional features that are on.
+    extensions: Extensions,
 }
 
 impl ChatService {
@@ -147,7 +150,15 @@ impl ChatService {
             clock,
             connections,
             max_storage_mb: FileLimits::default().max_storage_mb,
+            extensions: Extensions::default(),
         }
+    }
+
+    /// The optional features that add to turns.
+    #[must_use]
+    pub fn with_extensions(mut self, extensions: Extensions) -> Self {
+        self.extensions = extensions;
+        self
     }
 
     /// The storage quota that the file copies of a fork count against.

@@ -1,0 +1,33 @@
+meta {
+  name: 13-01 Empty Memory
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/api/memories
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "content": " "
+  }
+}
+
+assert {
+  res.status: eq 400
+  res.body.code: eq VALIDATION_ERROR
+  res.body.field: eq content
+}
+
+docs {
+  **Endpoint:** `POST /api/memories`
+
+  **This test verifies:** a memory needs text.
+}

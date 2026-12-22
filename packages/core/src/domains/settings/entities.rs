@@ -5,24 +5,51 @@ use chrono::{DateTime, Utc};
 use crate::shared::ids::UserId;
 use crate::shared::text;
 
+/// What the user turned on and off.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Switches {
+    /// Whether earlier messages that no longer fit the model's context window are summarized
+    /// for it, instead of left out.
+    pub summarize_chats: bool,
+    /// Whether models read the user's memories.
+    pub memories: bool,
+    /// Whether models may propose memories.
+    pub propose_memories: bool,
+    /// Whether models may search the user's files and other chats.
+    pub search: bool,
+}
+
+impl Default for Switches {
+    /// A new user's: the switches that give models another tool are off, because a tool in
+    /// every request costs tokens and confuses small models.
+    fn default() -> Self {
+        Self {
+            summarize_chats: true,
+            memories: true,
+            propose_memories: false,
+            search: false,
+        }
+    }
+}
+
 /// A user's personal settings (`user_settings`): the personal instructions that apply to every
-/// chat of the user, and whether long chats are summarized. Accounts and passwords are rsauth's.
+/// chat of the user, and the switches. Accounts and passwords are rsauth's.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct UserSettings {
     user_id: UserId,
     instructions: String,
-    summarize_chats: bool,
+    switches: Switches,
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
 }
 
 impl UserSettings {
-    /// Settings of a user who never saved any: empty instructions, and long chats summarized.
+    /// Settings of a user who never saved any: empty instructions, and the default switches.
     pub fn empty(user_id: UserId, now: DateTime<Utc>) -> Self {
         Self {
             user_id,
             instructions: String::new(),
-            summarize_chats: true,
+            switches: Switches::default(),
             created_at: now,
             updated_at: now,
         }
@@ -32,14 +59,14 @@ impl UserSettings {
     pub fn restore(
         user_id: UserId,
         instructions: String,
-        summarize_chats: bool,
+        switches: Switches,
         created_at: DateTime<Utc>,
         updated_at: DateTime<Utc>,
     ) -> Self {
         Self {
             user_id,
             instructions,
-            summarize_chats,
+            switches,
             created_at,
             updated_at,
         }
@@ -53,10 +80,9 @@ impl UserSettings {
         self
     }
 
-    /// A copy that summarizes long chats, or leaves their earliest messages out.
     #[must_use]
-    pub fn with_summarize_chats(mut self, on: bool, now: DateTime<Utc>) -> Self {
-        self.summarize_chats = on;
+    pub fn with_switches(mut self, switches: Switches, now: DateTime<Utc>) -> Self {
+        self.switches = switches;
         self.updated_at = now;
         self
     }
@@ -69,10 +95,8 @@ impl UserSettings {
         &self.instructions
     }
 
-    /// Whether earlier messages that no longer fit the model's context window are summarized
-    /// for it, instead of left out.
-    pub fn summarize_chats(&self) -> bool {
-        self.summarize_chats
+    pub fn switches(&self) -> Switches {
+        self.switches
     }
 
     pub fn created_at(&self) -> DateTime<Utc> {

@@ -1,0 +1,26 @@
+meta {
+  name: 13-03 Other User List Memories
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{baseUrl}}/api/memories
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{otherToken}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.total: eq 0
+}
+
+docs {
+  **Endpoint:** `GET /api/memories`
+
+  **This test verifies:** another user never reads the caller's memories.
+}

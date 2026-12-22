@@ -1,0 +1,26 @@
+meta {
+  name: 13-10 Other User Access
+  type: http
+  seq: 11
+}
+
+get {
+  url: {{baseUrl}}/api/chats/{{memoryChatId}}/access
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{otherToken}}
+}
+
+assert {
+  res.status: eq 404
+  res.body.code: eq ENTITY_NOT_FOUND
+}
+
+docs {
+  **Endpoint:** `GET /api/chats/{id}/access`
+
+  **This test verifies:** another user does not learn about the chat.
+}

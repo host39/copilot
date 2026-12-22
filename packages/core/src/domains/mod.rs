@@ -5,8 +5,12 @@ pub mod access;
 pub mod chat;
 pub mod conversation;
 pub mod file;
+#[cfg(feature = "memory")]
+pub mod memory;
 pub mod project;
 pub mod provider;
+#[cfg(feature = "retrieval")]
+pub mod retrieval;
 pub mod schedule;
 pub mod settings;
 pub mod tool;

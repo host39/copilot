@@ -196,8 +196,24 @@ describe("account", () => {
   });
 
   test("reads and saves the personal instructions", async () => {
-    serve(() => json({ data: { instructions: "Be brief.", summarizeChats: true } }));
-    expect(await fetchSettings()).toEqual({ instructions: "Be brief.", summarizeChats: true });
+    serve(() =>
+      json({
+        data: {
+          instructions: "Be brief.",
+          summarizeChats: true,
+          memories: true,
+          proposeMemories: false,
+          search: false,
+        },
+      })
+    );
+    expect(await fetchSettings()).toEqual({
+      instructions: "Be brief.",
+      summarizeChats: true,
+      memories: true,
+      proposeMemories: false,
+      search: false,
+    });
     calls = [];
     await updateSettings({ instructions: "Be brief." });
     expect(sent()).toEqual({

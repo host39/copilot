@@ -20,12 +20,18 @@ pub const INSUFFICIENT_PRIVILEGE: &str = "42501";
 
 /// Every table Copilot's migrations create in `public`, sorted (the spec's Data Model).
 pub const TABLES: &[&str] = &[
+    "chat_access",
+    "chat_access_chats",
+    "chat_memories_off",
     "chat_summaries",
     "chat_tool_approvals",
     "chat_tool_servers",
     "chats",
+    "file_chunks",
     "file_contents",
+    "file_indexes",
     "files",
+    "memories",
     "messages",
     "model_grants",
     "models",
@@ -42,9 +48,12 @@ pub const TABLES: &[&str] = &[
     "user_settings",
 ];
 
-/// Tables without an owner: connections belong to the instance, and a file's bytes to its file.
+/// Tables without an owner: connections belong to the instance, and a file's bytes and index to
+/// its file.
 pub const UNOWNED: &[&str] = &[
+    "file_chunks",
     "file_contents",
+    "file_indexes",
     "models",
     "provider_deployments",
     "providers",
@@ -100,6 +109,8 @@ pub struct Graph {
     pub reply: Uuid,
     pub project_file: Uuid,
     pub chat_file: Uuid,
+    /// Of the project, proposed in `chat`, and turned off there.
+    pub memory: Uuid,
 }
 
 impl Graph {
@@ -107,7 +118,8 @@ impl Graph {
     /// progress), a project that uses both, a schedule in
     /// the project, two chats (one started by the schedule, one standalone that created it) with
     /// tool overrides, an approval, messages, and a turn snapshot, a project file and a chat
-    /// file with their bytes, and the user's settings.
+    /// file with their bytes, a search index of the chat file, a memory, access from the chat to
+    /// the standalone one, and the user's settings.
     pub async fn insert(pool: &DbPool, user: Uuid) -> Self {
         let graph = Self {
             user,
@@ -121,6 +133,7 @@ impl Graph {
             reply: Uuid::now_v7(),
             project_file: Uuid::now_v7(),
             chat_file: Uuid::now_v7(),
+            memory: Uuid::now_v7(),
         };
         let statements = [
             sqlx::query(
@@ -256,6 +269,36 @@ impl Graph {
                 .bind(Some(graph.chat)),
             content(graph.project_file),
             content(graph.chat_file),
+            sqlx::query("INSERT INTO file_indexes (created_at, file_id) VALUES (now(), $1)")
+                .bind(graph.chat_file),
+            sqlx::query("INSERT INTO file_chunks (file_id, part, content) VALUES ($1, 1, 'Hi')")
+                .bind(graph.chat_file),
+            sqlx::query(
+                "INSERT INTO memories (created_at, updated_at, id, user_id, project_id, chat_id, \
+                 accepted, enabled, source, content) \
+                 VALUES (now(), now(), $1, $2, $3, $4, true, true, 'model', 'Vegetarian.')",
+            )
+            .bind(graph.memory)
+            .bind(user)
+            .bind(graph.project)
+            .bind(graph.chat),
+            sqlx::query(
+                "INSERT INTO chat_memories_off (chat_id, memory_id, user_id) VALUES ($1, $2, $3)",
+            )
+            .bind(graph.chat)
+            .bind(graph.memory)
+            .bind(user),
+            sqlx::query(
+                "INSERT INTO chat_access (chat_id, user_id, mode) VALUES ($1, $2, 'selected')",
+            )
+            .bind(graph.chat)
+            .bind(user),
+            sqlx::query(
+                "INSERT INTO chat_access_chats (chat_id, readable_id, user_id) VALUES ($1, $2, $3)",
+            )
+            .bind(graph.chat)
+            .bind(graph.standalone)
+            .bind(user),
         ];
         for statement in statements {
             statement.execute(pool).await.expect("fixture row inserted");

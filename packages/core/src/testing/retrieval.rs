@@ -1,0 +1,157 @@
+//! In-memory `RetrievalRepository`. A word matches when the text contains it, in any case; the
+//! ranking is the database's to test.
+
+use async_trait::async_trait;
+
+use crate::domains::chat::{MessageStatus, Part, Role};
+use crate::domains::retrieval::{
+    ChatAccess, ChatFilter, ChatPassage, ChatScope, FilePassage, RetrievalRepository,
+};
+use crate::shared::errors::DomainResult;
+use crate::shared::ids::{ChatId, FileId, UserId};
+use crate::testing::store::MemoryStore;
+
+fn matches(text: &str, query: &str) -> bool {
+    let text = text.to_lowercase();
+    query
+        .to_lowercase()
+        .split_whitespace()
+        .any(|word| text.contains(word))
+}
+
+#[async_trait]
+impl RetrievalRepository for MemoryStore {
+    async fn access(&self, user: UserId, chat: ChatId) -> DomainResult<Option<ChatAccess>> {
+        let tables = self.tables();
+        let owned = tables
+            .chats
+            .get(&chat)
+            .is_some_and(|row| row.user_id() == user);
+        Ok(tables.chat_access.get(&chat).filter(|_| owned).cloned())
+    }
+
+    async fn set_access(
+        &self,
+        user: UserId,
+        chat: ChatId,
+        access: Option<&ChatAccess>,
+    ) -> DomainResult<bool> {
+        let mut tables = self.tables();
+        let picked = access.map(|access| access.chats.as_slice());
+        let owned = picked.unwrap_or_default().iter().chain([&chat]).all(|id| {
+            tables
+                .chats
+                .get(id)
+                .is_some_and(|row| row.user_id() == user)
+        });
+        if owned {
+            match access {
+                Some(access) => tables.chat_access.insert(chat, access.clone()),
+                None => tables.chat_access.remove(&chat),
+            };
+        }
+        Ok(owned)
+    }
+
+    async fn unindexed(&self, _user: UserId, files: &[FileId]) -> DomainResult<Vec<FileId>> {
+        let tables = self.tables();
+        Ok(files
+            .iter()
+            .filter(|id| !tables.file_chunks.contains_key(id))
+            .copied()
+            .collect())
+    }
+
+    async fn index(&self, _user: UserId, file: FileId, pieces: &[String]) -> DomainResult<()> {
+        self.tables().file_chunks.insert(file, pieces.to_vec());
+        Ok(())
+    }
+
+    async fn search_files(
+        &self,
+        user: UserId,
+        files: &[FileId],
+        query: &str,
+        limit: u32,
+    ) -> DomainResult<Vec<FilePassage>> {
+        let tables = self.tables();
+        let mut found = Vec::new();
+        for id in files {
+            let Some((file, _)) = tables
+                .files
+                .get(id)
+                .filter(|(row, _)| row.user_id() == user)
+            else {
+                continue;
+            };
+            let pieces = tables.file_chunks.get(id).into_iter().flatten();
+            for (part, text) in (1..).zip(pieces) {
+                if matches(text, query) {
+                    found.push(FilePassage {
+                        file_id: *id,
+                        name: file.name().to_owned(),
+                        part,
+                        text: text.clone(),
+                    });
+                }
+            }
+        }
+        found.truncate(limit as usize);
+        Ok(found)
+    }
+
+    async fn search_chats(
+        &self,
+        user: UserId,
+        reader: ChatId,
+        scope: &ChatScope,
+        filter: &ChatFilter,
+        limit: u32,
+    ) -> DomainResult<Vec<ChatPassage>> {
+        let tables = self.tables();
+        Ok(tables
+            .messages
+            .values()
+            .rev()
+            .filter_map(|message| {
+                let chat = tables.chats.get(&message.chat_id())?;
+                let in_scope = match scope {
+                    ChatScope::Account => true,
+                    ChatScope::Project(id) => chat.project_id() == Some(*id),
+                    ChatScope::Chats(ids) => ids.contains(&chat.id()),
+                };
+                let text: Vec<&str> = message
+                    .parts()
+                    .iter()
+                    .filter_map(|part| match part {
+                        Part::Text { text } => Some(text.as_str()),
+                        _ => None,
+                    })
+                    .collect();
+                let text = text.join("\n");
+                let found = in_scope
+                    && chat.user_id() == user
+                    && chat.id() != reader
+                    && message.role() != Role::Tool
+                    && message.status() == MessageStatus::Complete
+                    && !text.is_empty()
+                    && filter.chat.is_none_or(|id| id == chat.id())
+                    && filter.after.is_none_or(|at| message.created_at() >= at)
+                    && filter.before.is_none_or(|at| message.created_at() < at)
+                    && filter
+                        .query
+                        .as_ref()
+                        .is_none_or(|query| matches(&text, query));
+                found.then(|| ChatPassage {
+                    chat_id: chat.id(),
+                    chat_title: chat.title().to_owned(),
+                    message_id: message.id(),
+                    role: message.role(),
+                    at: message.created_at(),
+                    text,
+                })
+            })
+            .take(limit as usize)
+            .collect())
+    }
+}

@@ -1,0 +1,26 @@
+meta {
+  name: 13-07 Default Access
+  type: http
+  seq: 8
+}
+
+get {
+  url: {{baseUrl}}/api/chats/{{memoryChatId}}/access
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.data.mode: eq account
+}
+
+docs {
+  **Endpoint:** `GET /api/chats/{id}/access`
+
+  **This test verifies:** a chat outside a project may read all of the user's chats.
+}

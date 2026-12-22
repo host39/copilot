@@ -18,7 +18,7 @@ use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 use tower::ServiceExt;
 
-use crate::config::AppConfig;
+use crate::config::{AppConfig, Features};
 use crate::helpers::auth::Identity;
 use crate::helpers::auth::testing::{SETUP_TOKEN, config as identity_config, identity};
 use crate::helpers::bootstrap::Adapters;
@@ -51,6 +51,7 @@ pub fn config() -> AppConfig {
         client_metadata: true,
         stdio_enabled: false,
         stdio_dir: None,
+        features: Features::default(),
         identity: identity_config(),
     }
 }

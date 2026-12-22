@@ -1,0 +1,39 @@
+-- create_retrieval: the `retrieval` domain. Every build has the tables; a build without the
+-- feature never writes them. Columns follow .claude/rules/postgres-column-alignment.md.
+
+-- Which other chats a chat may read, once the user chose. Without a row a chat reads the chats
+-- of its project, or all of the user's outside one.
+CREATE TABLE chat_access (
+  chat_id uuid PRIMARY KEY,
+  user_id uuid NOT NULL,
+  mode    text NOT NULL CHECK (mode IN ('none', 'selected', 'project', 'account')),
+  FOREIGN KEY (chat_id, user_id) REFERENCES chats (id, user_id) ON DELETE CASCADE
+);
+
+-- The chats a `selected` chat reads.
+CREATE TABLE chat_access_chats (
+  chat_id     uuid NOT NULL,
+  readable_id uuid NOT NULL,
+  user_id     uuid NOT NULL,
+  PRIMARY KEY (chat_id, readable_id),
+  FOREIGN KEY (chat_id, user_id) REFERENCES chats (id, user_id) ON DELETE CASCADE,
+  FOREIGN KEY (readable_id, user_id) REFERENCES chats (id, user_id) ON DELETE CASCADE
+);
+
+CREATE INDEX chat_access_chats_readable_id_idx ON chat_access_chats (readable_id);
+
+-- Text files a search has read, each cut into the pieces it finds. Files never change.
+CREATE TABLE file_indexes (
+  created_at timestamptz NOT NULL,
+  file_id    uuid        PRIMARY KEY REFERENCES files (id) ON DELETE CASCADE
+);
+
+CREATE TABLE file_chunks (
+  part    integer NOT NULL CHECK (part > 0),
+  file_id uuid    NOT NULL REFERENCES files (id) ON DELETE CASCADE,
+  content text    NOT NULL,
+  PRIMARY KEY (file_id, part)
+);
+
+CREATE INDEX file_chunks_content_idx ON file_chunks
+  USING gin (to_tsvector('simple', content));

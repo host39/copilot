@@ -16,6 +16,9 @@
       "overheadMs": 12.5,
       "routedTo": "GPT-5 (EU)"
     },
+    "memories": [
+      "019abf6c-2f6e-7a51-8c3e-00000000001f"
+    ],
     "requestedModel": "gpt-5",
     "servedModel": "gpt-5-2026-08-07",
     "tags": [
@@ -30,6 +33,7 @@
     "costEstimated": true,
     "firstTokenMs": 380,
     "litellm": null,
+    "memories": [],
     "requestedModel": "gpt-5",
     "servedModel": "gpt-5-2026-08-07",
     "tags": null,
@@ -41,6 +45,7 @@
     "costEstimated": false,
     "firstTokenMs": null,
     "litellm": null,
+    "memories": [],
     "requestedModel": null,
     "servedModel": null,
     "tags": null,

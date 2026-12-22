@@ -26,7 +26,7 @@ use crate::domains::file::{FileLimits, FileOwner, FileRepository};
 use crate::domains::project::{NewProject, ProjectService};
 use crate::domains::provider::{Connections, DeploymentService, NewProvider, OpenAiApi, Preset};
 use crate::domains::schedule::{CreatedBy, NewSchedule, OnAsk, ScheduleQuery};
-use crate::domains::settings::{SettingsRepository, UserSettings};
+use crate::domains::settings::{SettingsRepository, Switches, UserSettings};
 use crate::domains::tool::{
     ApprovalMode, Location, NewToolServer, ServerOverride, ToolMode, ToolServer,
     ToolServerRepository, ToolServerUpdate,
@@ -3114,8 +3114,13 @@ async fn a_failed_summary_leaves_the_earliest_messages_out() {
 async fn no_summary_is_written_while_the_user_has_them_off() {
     let f = fixture();
     let chat = filled_chat(&f).await;
-    let settings = UserSettings::empty(f.caller.user_id, f.clock.now())
-        .with_summarize_chats(false, f.clock.now());
+    let settings = UserSettings::empty(f.caller.user_id, f.clock.now()).with_switches(
+        Switches {
+            summarize_chats: false,
+            ..Switches::default()
+        },
+        f.clock.now(),
+    );
     SettingsRepository::save(f.store.as_ref(), &settings)
         .await
         .unwrap();

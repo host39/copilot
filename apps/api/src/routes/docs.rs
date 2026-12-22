@@ -179,7 +179,9 @@ mod tests {
             }
         }
         // The routes of the spec's HTTP API table; adding one is an interface change.
-        assert_eq!(checked, 68, "every Copilot route of the spec");
+        let optional = if cfg!(feature = "memory") { 6 } else { 0 }
+            + if cfg!(feature = "retrieval") { 3 } else { 0 };
+        assert_eq!(checked, 68 + optional, "every Copilot route of the spec");
     }
 
     #[tokio::test]

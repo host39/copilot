@@ -1,10 +1,18 @@
 [
   {
     "ai": true,
+    "features": {
+      "memory": true,
+      "retrieval": true
+    },
     "stdioServers": true
   },
   {
     "ai": false,
+    "features": {
+      "memory": false,
+      "retrieval": false
+    },
     "stdioServers": false
   }
 ]
