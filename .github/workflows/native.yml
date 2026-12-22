@@ -211,7 +211,11 @@ jobs:
             ls -1 "$ANDROID_HOME/ndk"
             exit 1
           fi
-          echo "NDK_HOME=$ndk" | tee -a "$GITHUB_ENV"
+          # Tauri names the NDK's other tools to the build of OpenSSL, but not this one.
+          {
+            echo "NDK_HOME=$ndk"
+            echo "RANLIB_aarch64_linux_android=$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ranlib"
+          } | tee -a "$GITHUB_ENV"
 
       # rustup ships with the runner, so no third-party action sets up Rust.
       - name: Setup Rust

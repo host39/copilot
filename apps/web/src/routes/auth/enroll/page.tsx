@@ -1,6 +1,6 @@
 import { newPasswordSchema } from "@copilot/contracts";
 import { useQueryClient } from "@tanstack/react-query";
-import { enroll } from "@web/api/routes/auth";
+import { enroll } from "@web/api/routes/password";
 import { useSignIn } from "@web/auth/session";
 import { AuthCard } from "@web/components/Auth/AuthCard";
 import { SubmitButton } from "@web/components/Auth/SubmitButton";

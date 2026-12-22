@@ -1,4 +1,4 @@
-import { register } from "@web/api/routes/auth";
+import { register } from "@web/api/routes/password";
 import { useSetupStatus, useSignIn, useToken } from "@web/auth/session";
 import { AccountFields, accountInput, accountSchema } from "@web/components/Auth/AccountFields";
 import { AuthCard } from "@web/components/Auth/AuthCard";

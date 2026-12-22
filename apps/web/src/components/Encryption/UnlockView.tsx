@@ -1,8 +1,8 @@
 import type { AppEncryption, UnlockWayKind } from "@copilot/contracts";
 import { useMutation } from "@tanstack/react-query";
 import { describeError } from "@web/api/errors";
-import { type ExportKeys, takeExportKeys } from "@web/api/routes/auth";
 import { unlock } from "@web/api/routes/encryption";
+import { type ExportKeys, takeExportKeys } from "@web/auth/export-keys";
 import { useUser } from "@web/auth/session";
 import { AuthCard } from "@web/components/Auth/AuthCard";
 import { SubmitButton } from "@web/components/Auth/SubmitButton";
