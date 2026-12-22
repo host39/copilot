@@ -14,9 +14,10 @@ path = "src/bin/server.rs"
 
 # Optional features of the product: a build without one has none of its code (docs/ENV.md).
 [features]
-default = ["memory", "retrieval"]
+default = ["memory", "retrieval", "specialists"]
 memory = ["copilot-core/memory", "copilot-database/memory"]
 retrieval = ["copilot-core/retrieval", "copilot-database/retrieval"]
+specialists = ["copilot-core/specialists", "copilot-database/specialists"]
 
 [dependencies]
 async-trait = { workspace = true }

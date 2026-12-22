@@ -1,0 +1,33 @@
+meta {
+  name: 14-09 Set Project Access
+  type: http
+  seq: 10
+}
+
+put {
+  url: {{baseUrl}}/api/projects/{{agentProjectId}}/access
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "mode": "account",
+    "chatIds": []
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.data.mode: eq account
+}
+
+docs {
+  **Endpoint:** `PUT /api/projects/{id}/access`
+
+  **This test verifies:** the user can let a project's chats read all of the user's chats.
+}

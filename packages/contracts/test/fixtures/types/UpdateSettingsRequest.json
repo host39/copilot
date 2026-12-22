@@ -4,6 +4,7 @@
     "memories": true,
     "proposeMemories": true,
     "search": true,
+    "specialists": true,
     "summarizeChats": false
   },
   {}

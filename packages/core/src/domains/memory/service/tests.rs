@@ -77,6 +77,7 @@ fn turn<'a>(
         settings,
         tools: true,
         mode,
+        runs: None,
     }
 }
 

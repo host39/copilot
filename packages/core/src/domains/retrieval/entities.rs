@@ -7,6 +7,13 @@ use crate::shared::constants::{CHUNK_CHARS, CHUNK_OVERLAP_CHARS};
 use crate::shared::ids::{ChatId, FileId, MessageId, ProjectId};
 use crate::shared::text::text_enum;
 
+/// Whose access it is: a chat's own, or what a project's chats have until one has its own.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub enum Reader {
+    Chat(ChatId),
+    Project(ProjectId),
+}
+
 /// Which other chats a chat may read.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum ChatAccessMode {
@@ -35,11 +42,11 @@ pub struct ChatAccess {
 }
 
 impl ChatAccess {
-    /// Without a choice of the user, a chat in a project reads the project's chats, and any
+    /// Without a choice of the user, a chat in `project` reads the project's chats, and any
     /// other chat reads all of the user's.
-    pub fn default_for(chat: &Chat) -> Self {
+    pub fn default_in(project: Option<ProjectId>) -> Self {
         Self {
-            mode: match chat.project_id() {
+            mode: match project {
                 Some(_) => ChatAccessMode::Project,
                 None => ChatAccessMode::Account,
             },

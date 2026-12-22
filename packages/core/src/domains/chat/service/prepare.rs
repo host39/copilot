@@ -21,6 +21,8 @@ use crate::domains::chat::summary::HistorySummary;
 use crate::domains::chat::turn::{
     MODEL_UNAVAILABLE, PreparedTurn, RunMode, ScheduledTurn, TurnInput,
 };
+#[cfg(feature = "specialists")]
+use crate::domains::conversation::Delegation;
 use crate::domains::conversation::context::{self, ContextInputs, references};
 use crate::domains::conversation::{Compaction, CompactionTrigger, ExtensionTurn, Offer};
 use crate::domains::file::{FileKind, FileOwner, MediaType, StoredFile};
@@ -38,6 +40,9 @@ use crate::shared::tags::Tags;
 
 /// Code of a decision on a message that does not wait for one.
 const NOT_AWAITING_APPROVAL: &str = "NOT_AWAITING_APPROVAL";
+/// Code of a task for a chat that waits for a decision.
+#[cfg(feature = "specialists")]
+const AWAITING_APPROVAL: &str = "AWAITING_APPROVAL";
 /// Code of a Retry when the turn's last answer did not fail.
 const NOTHING_TO_RETRY: &str = "NOTHING_TO_RETRY";
 /// Code of a compaction asked for while the user has summaries off.
@@ -288,6 +293,43 @@ impl ChatService {
         self.stores.messages.append(user, &prompt).await?;
         let turn = self.finish(&actor, chat, loaded, staged, mode).await?;
         Ok(ScheduledTurn::Ready(Box::new(turn)))
+    }
+
+    /// Saves a task as the next message of its chat, a new one for a new task, and prepares the
+    /// answer. The specialist gets its project's settings, never those of the chat that asked. A
+    /// chat that waits for the user's approval takes no task: it would skip the approval.
+    #[cfg(feature = "specialists")]
+    pub async fn prepare_delegated(
+        &self,
+        actor: &Actor,
+        delegation: Delegation,
+    ) -> DomainResult<PreparedTurn> {
+        let Delegation {
+            chat,
+            new,
+            task,
+            mode,
+        } = delegation;
+        let user = actor.user_id;
+        let loaded = self.load(actor, &chat).await?;
+        if paused(&loaded.history).is_some() {
+            return Err(DomainError::business_rule(
+                "That chat waits for the user's approval. Tell the user.",
+                AWAITING_APPROVAL,
+            ));
+        }
+        let part = Part::Text { text: task };
+        let message = Message::user(user, chat.id(), vec![part], self.clock.now());
+        let mut planned = loaded.history.clone();
+        planned.push(message.clone());
+        let staged = self
+            .stage(actor, &chat, &loaded, mode, &planned, None)
+            .await?;
+        if new {
+            self.stores.chats.insert(&chat).await?;
+        }
+        self.stores.messages.append(user, &message).await?;
+        self.finish(actor, chat, loaded, staged, mode).await
     }
 
     async fn send(
@@ -618,6 +660,7 @@ impl ChatService {
                 settings: &loaded.settings,
                 tools: loaded.capabilities.tools,
                 mode,
+                runs: None,
             };
             self.extensions.offer(&turn).await?
         } else {
@@ -703,6 +746,7 @@ impl ChatService {
             history,
             summary: loaded.summary,
             context: staged.context,
+            runs: None,
         })
     }
 

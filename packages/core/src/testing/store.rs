@@ -55,7 +55,10 @@ pub(crate) struct Tables {
     #[cfg(feature = "memory")]
     pub(crate) memories_off: BTreeSet<(ChatId, crate::shared::ids::MemoryId)>,
     #[cfg(feature = "retrieval")]
-    pub(crate) chat_access: BTreeMap<ChatId, crate::domains::retrieval::ChatAccess>,
+    pub(crate) chat_access:
+        BTreeMap<crate::domains::retrieval::Reader, crate::domains::retrieval::ChatAccess>,
+    #[cfg(feature = "specialists")]
+    pub(crate) specialists: BTreeMap<ProjectId, crate::domains::specialist::Specialist>,
     #[cfg(feature = "retrieval")]
     pub(crate) file_chunks: BTreeMap<FileId, Vec<String>>,
     pub(crate) chat_summaries: HashMap<ChatId, HistorySummary>,
@@ -161,6 +164,8 @@ impl Tables {
     /// attachments), files, and schedules.
     pub(crate) fn delete_project(&mut self, id: ProjectId) {
         self.projects.remove(&id);
+        #[cfg(feature = "specialists")]
+        self.delete_specialist(id);
         let chats: Vec<ChatId> = self
             .chats
             .values()

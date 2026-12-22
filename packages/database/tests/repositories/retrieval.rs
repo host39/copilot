@@ -2,7 +2,7 @@ use bytes::Bytes;
 use copilot_core::{
     Chat, ChatAccess, ChatAccessMode, ChatFilter, ChatFork, ChatId, ChatPassage, ChatRepository,
     ChatScope, FileOwner, FileRepository, Measured, MediaType, Message, MessageRepository, Part,
-    Project, ProjectRepository, RetrievalRepository, StoredFile, UserId,
+    Project, ProjectRepository, Reader, RetrievalRepository, StoredFile, UserId,
 };
 use copilot_database::{DbPool, PgStore};
 
@@ -103,11 +103,17 @@ async fn access_is_saved_for_own_chats_and_copied_to_a_fork(pool: DbPool) {
         chats,
     };
 
-    assert_eq!(search.access(owner, reader.id()).await.unwrap(), None);
+    assert_eq!(
+        search
+            .access(owner, Reader::Chat(reader.id()))
+            .await
+            .unwrap(),
+        None
+    );
     let chosen = access(vec![picked.id()]);
     assert!(
         search
-            .set_access(owner, reader.id(), Some(&chosen))
+            .set_access(owner, Reader::Chat(reader.id()), Some(&chosen))
             .await
             .unwrap()
     );
@@ -115,17 +121,26 @@ async fn access_is_saved_for_own_chats_and_copied_to_a_fork(pool: DbPool) {
     for (user, refused) in [(owner, &refused), (other, &access(Vec::new()))] {
         assert!(
             !search
-                .set_access(user, reader.id(), Some(refused))
+                .set_access(user, Reader::Chat(reader.id()), Some(refused))
                 .await
                 .unwrap()
         );
     }
     assert_eq!(
-        search.access(owner, reader.id()).await.unwrap(),
+        search
+            .access(owner, Reader::Chat(reader.id()))
+            .await
+            .unwrap(),
         Some(chosen.clone()),
         "a refused choice changes nothing"
     );
-    assert_eq!(search.access(other, reader.id()).await.unwrap(), None);
+    assert_eq!(
+        search
+            .access(other, Reader::Chat(reader.id()))
+            .await
+            .unwrap(),
+        None
+    );
 
     let fork = reader.forked(at(4));
     let copy = ChatFork {
@@ -136,13 +151,24 @@ async fn access_is_saved_for_own_chats_and_copied_to_a_fork(pool: DbPool) {
     };
     assert!(store.insert_fork(&copy, u64::MAX).await.unwrap());
     assert_eq!(
-        search.access(owner, fork.id()).await.unwrap(),
+        search.access(owner, Reader::Chat(fork.id())).await.unwrap(),
         Some(chosen),
         "a fork reads no more than its chat"
     );
 
-    assert!(search.set_access(owner, reader.id(), None).await.unwrap());
-    assert_eq!(search.access(owner, reader.id()).await.unwrap(), None);
+    assert!(
+        search
+            .set_access(owner, Reader::Chat(reader.id()), None)
+            .await
+            .unwrap()
+    );
+    assert_eq!(
+        search
+            .access(owner, Reader::Chat(reader.id()))
+            .await
+            .unwrap(),
+        None
+    );
 }
 
 #[sqlx::test(migrations = false)]
@@ -226,4 +252,44 @@ async fn files_are_indexed_once_and_forgotten_with_the_file(pool: DbPool) {
             .unwrap()
             .is_empty()
     );
+}
+
+#[sqlx::test(migrations = false)]
+#[ignore = "runs in the Postgres step of make check"]
+async fn a_projects_access_is_kept_apart_from_its_chats(pool: DbPool) {
+    let store = store(pool).await;
+    let search: &dyn RetrievalRepository = &store;
+    let owner = user(&store).await;
+    let other = user(&store).await;
+    let picked = chat(&store, owner, "Hello", 1).await;
+    let foreign = chat(&store, other, "Hello", 2).await;
+    let project = Project::create(owner, "Coordinator", at(0)).unwrap();
+    ProjectRepository::insert(&store, &project).await.unwrap();
+    let reader = Reader::Project(project.id());
+    let access = |chats: Vec<ChatId>| ChatAccess {
+        mode: ChatAccessMode::Selected,
+        chats,
+    };
+    let chosen = access(vec![picked.id()]);
+    let set = async |user, access: Option<ChatAccess>| {
+        search
+            .set_access(user, reader, access.as_ref())
+            .await
+            .unwrap()
+    };
+
+    assert!(set(owner, Some(chosen.clone())).await);
+    assert!(!set(owner, Some(access(vec![foreign.id()]))).await);
+    assert!(!set(other, Some(access(Vec::new()))).await);
+    let saved = search.access(owner, reader).await.unwrap();
+    assert_eq!(saved, Some(chosen));
+    assert_eq!(search.access(other, reader).await.unwrap(), None);
+
+    ChatRepository::delete(&store, owner, picked.id())
+        .await
+        .unwrap();
+    let left = search.access(owner, reader).await.unwrap();
+    assert_eq!(left, Some(access(Vec::new())), "a deleted chat goes");
+    assert!(set(owner, None).await);
+    assert_eq!(search.access(owner, reader).await.unwrap(), None);
 }

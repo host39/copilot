@@ -6,6 +6,8 @@ pub mod runs;
 pub mod scheduler;
 pub mod serve;
 pub mod slots;
+#[cfg(feature = "specialists")]
+pub mod specialists;
 pub mod streams;
 pub mod turns;
 pub mod worker;

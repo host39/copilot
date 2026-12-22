@@ -17,6 +17,8 @@ pub struct Switches {
     pub propose_memories: bool,
     /// Whether models may search the user's files and other chats.
     pub search: bool,
+    /// Whether models may hand work to the user's specialists.
+    pub specialists: bool,
 }
 
 impl Default for Switches {
@@ -28,6 +30,7 @@ impl Default for Switches {
             memories: true,
             propose_memories: false,
             search: false,
+            specialists: false,
         }
     }
 }

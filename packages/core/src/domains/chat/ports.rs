@@ -132,8 +132,8 @@ pub struct ChatQuery {
     /// The runs of one schedule.
     pub schedule: Option<ScheduleId>,
     pub pinned: Option<bool>,
-    /// Only chats created by a schedule run (`Some(true)`, the Scheduled list) or only the
-    /// others (`Some(false)`, Recent chats).
+    /// Only chats created by a schedule run (`Some(true)`, the Scheduled list) or only those the
+    /// user started (`Some(false)`, Recent chats), which leaves out specialists' chats too.
     pub scheduled: Option<bool>,
     /// Continue after this chat (the `next` of the previous page).
     pub cursor: Option<ChatCursor>,

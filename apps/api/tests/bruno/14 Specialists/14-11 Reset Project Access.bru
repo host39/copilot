@@ -1,0 +1,26 @@
+meta {
+  name: 14-11 Reset Project Access
+  type: http
+  seq: 12
+}
+
+delete {
+  url: {{baseUrl}}/api/projects/{{agentProjectId}}/access
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.data.mode: eq project
+}
+
+docs {
+  **Endpoint:** `DELETE /api/projects/{id}/access`
+
+  **This test verifies:** the default applies again.
+}

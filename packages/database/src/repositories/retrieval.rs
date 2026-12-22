@@ -1,11 +1,11 @@
-//! `RetrievalRepository` on Postgres (`chat_access`, `chat_access_chats`, `file_indexes`,
-//! `file_chunks`, and the text index of `messages`).
+//! `RetrievalRepository` on Postgres (`chat_access` and `project_access` with their
+//! `_chats`, `file_indexes`, `file_chunks`, and the text index of `messages`).
 
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use copilot_core::{
     ChatAccess, ChatFilter, ChatId, ChatPassage, ChatScope, DomainResult, FileId, FilePassage,
-    MessageId, ProjectId, RetrievalRepository, UserId,
+    MessageId, ProjectId, Reader, RetrievalRepository, UserId,
 };
 use uuid::Uuid;
 
@@ -40,19 +40,39 @@ struct ChatRow {
     text_content: String,
 }
 
+/// Where a reader's access is stored.
+struct Table {
+    name: &'static str,
+    /// The column of the reader's id, in the table and in its `_chats`.
+    id: &'static str,
+    reader: Uuid,
+}
+
+impl Table {
+    fn of(reader: Reader) -> Self {
+        let (name, id, reader) = match reader {
+            Reader::Chat(chat) => ("chat_access", "chat_id", chat.uuid()),
+            Reader::Project(project) => ("project_access", "project_id", project.uuid()),
+        };
+        Self { name, id, reader }
+    }
+}
+
 #[async_trait]
 impl RetrievalRepository for PgStore {
-    async fn access(&self, user: UserId, chat: ChatId) -> DomainResult<Option<ChatAccess>> {
-        let row: Option<(String, Vec<Uuid>)> = sqlx::query_as(
-            "SELECT a.mode, ARRAY(SELECT c.readable_id FROM chat_access_chats c \
-             WHERE c.chat_id = a.chat_id ORDER BY c.readable_id) \
-             FROM chat_access a WHERE a.chat_id = $1 AND a.user_id = $2",
-        )
-        .bind(chat.uuid())
-        .bind(user.uuid())
-        .fetch_optional(self.pool())
-        .await
-        .map_err(failed("database.chat-access.get.failed"))?;
+    async fn access(&self, user: UserId, reader: Reader) -> DomainResult<Option<ChatAccess>> {
+        let Table { name, id, reader } = Table::of(reader);
+        let sql = format!(
+            "SELECT a.mode, ARRAY(SELECT c.readable_id FROM {name}_chats c \
+             WHERE c.{id} = a.{id} ORDER BY c.readable_id) \
+             FROM {name} a WHERE a.{id} = $1 AND a.user_id = $2"
+        );
+        let row: Option<(String, Vec<Uuid>)> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+            .bind(reader)
+            .bind(user.uuid())
+            .fetch_optional(self.pool())
+            .await
+            .map_err(failed("database.chat-access.get.failed"))?;
         row.map(|(mode, chats)| {
             Ok(ChatAccess {
                 mode: text(&mode, "database.chat-access.mode.invalid")?,
@@ -65,58 +85,62 @@ impl RetrievalRepository for PgStore {
     async fn set_access(
         &self,
         user: UserId,
-        chat: ChatId,
+        reader: Reader,
         access: Option<&ChatAccess>,
     ) -> DomainResult<bool> {
         let key = "database.chat-access.set.failed";
+        let Table { name, id, reader } = Table::of(reader);
         let picked: Vec<Uuid> = access
             .iter()
             .flat_map(|access| &access.chats)
             .map(|id| id.uuid())
             .collect();
         let mut tx = self.pool().begin().await.map_err(failed(key))?;
-        // Locked, so no named chat is deleted before the rows that name it are written.
-        let mut named = picked.clone();
-        named.push(chat.uuid());
-        let owned: Vec<Uuid> = sqlx::query_scalar(
-            "SELECT id FROM chats WHERE user_id = $1 AND id = ANY($2) ORDER BY id FOR KEY SHARE",
-        )
-        .bind(user.uuid())
-        .bind(&named)
-        .fetch_all(&mut *tx)
-        .await
-        .map_err(failed(key))?;
-        if !named.iter().all(|id| owned.contains(id)) {
-            return Ok(false);
+        // Locked, so nothing named here is deleted before the rows that name it are written.
+        let owner = if id == "chat_id" { "chats" } else { "projects" };
+        for (table, ids) in [(owner, &vec![reader]), ("chats", &picked)] {
+            let sql = format!(
+                "SELECT id FROM {table} WHERE user_id = $1 AND id = ANY($2) \
+                 ORDER BY id FOR KEY SHARE"
+            );
+            let owned: Vec<Uuid> = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+                .bind(user.uuid())
+                .bind(ids)
+                .fetch_all(&mut *tx)
+                .await
+                .map_err(failed(key))?;
+            if !ids.iter().all(|id| owned.contains(id)) {
+                return Ok(false);
+            }
         }
-        for statement in [
-            "DELETE FROM chat_access_chats WHERE chat_id = $1",
-            "DELETE FROM chat_access WHERE chat_id = $1",
-        ] {
-            sqlx::query(statement)
-                .bind(chat.uuid())
+        for table in [format!("{name}_chats"), name.to_owned()] {
+            let sql = format!("DELETE FROM {table} WHERE {id} = $1");
+            sqlx::query(sqlx::AssertSqlSafe(sql))
+                .bind(reader)
                 .execute(&mut *tx)
                 .await
                 .map_err(failed(key))?;
         }
         if let Some(access) = access {
-            sqlx::query("INSERT INTO chat_access (chat_id, user_id, mode) VALUES ($1, $2, $3)")
-                .bind(chat.uuid())
+            let sql = format!("INSERT INTO {name} ({id}, user_id, mode) VALUES ($1, $2, $3)");
+            sqlx::query(sqlx::AssertSqlSafe(sql))
+                .bind(reader)
                 .bind(user.uuid())
                 .bind(access.mode.as_str())
                 .execute(&mut *tx)
                 .await
                 .map_err(failed(key))?;
-            sqlx::query(
-                "INSERT INTO chat_access_chats (chat_id, readable_id, user_id) \
-                 SELECT $1, readable_id, $2 FROM UNNEST($3::uuid[]) AS readable_id",
-            )
-            .bind(chat.uuid())
-            .bind(user.uuid())
-            .bind(&picked)
-            .execute(&mut *tx)
-            .await
-            .map_err(failed(key))?;
+            let sql = format!(
+                "INSERT INTO {name}_chats ({id}, readable_id, user_id) \
+                 SELECT $1, readable_id, $2 FROM UNNEST($3::uuid[]) AS readable_id"
+            );
+            sqlx::query(sqlx::AssertSqlSafe(sql))
+                .bind(reader)
+                .bind(user.uuid())
+                .bind(&picked)
+                .execute(&mut *tx)
+                .await
+                .map_err(failed(key))?;
         }
         tx.commit().await.map_err(failed(key))?;
         Ok(true)

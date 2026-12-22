@@ -61,6 +61,7 @@ const chat: ChatResponse = {
   modelId: MODEL,
   scheduleId: null,
   forkedFromId: null,
+  callerChatId: null,
   title: "Trip plans",
   instructions: "",
   reasoning: null,

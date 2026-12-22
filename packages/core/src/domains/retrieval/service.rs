@@ -4,8 +4,9 @@ use std::sync::Arc;
 
 use crate::domains::chat::{Chat, ChatRepository};
 use crate::domains::file::{FileKind, FileOwner, FileRepository, StoredFile};
+use crate::domains::project::ProjectRepository;
 use crate::domains::retrieval::entities::{
-    ChatAccess, ChatAccessMode, ChatFilter, ChatPassage, ChatScope, FilePassage, chunks,
+    ChatAccess, ChatAccessMode, ChatFilter, ChatPassage, ChatScope, FilePassage, Reader, chunks,
 };
 use crate::domains::retrieval::ports::RetrievalRepository;
 use crate::ports::clock::Clock;
@@ -20,6 +21,7 @@ use crate::shared::ids::{ChatId, FileId};
 pub struct RetrievalService {
     store: Arc<dyn RetrievalRepository>,
     chats: Arc<dyn ChatRepository>,
+    projects: Arc<dyn ProjectRepository>,
     files: Arc<dyn FileRepository>,
     pub(crate) clock: Arc<dyn Clock>,
     worker: Arc<dyn Worker>,
@@ -29,12 +31,14 @@ impl RetrievalService {
     pub fn new(
         store: Arc<dyn RetrievalRepository>,
         chats: Arc<dyn ChatRepository>,
+        projects: Arc<dyn ProjectRepository>,
         files: Arc<dyn FileRepository>,
         clock: Arc<dyn Clock>,
     ) -> Self {
         Self {
             store,
             chats,
+            projects,
             files,
             clock,
             worker: Arc::new(InlineWorker),
@@ -48,26 +52,35 @@ impl RetrievalService {
         self
     }
 
-    /// Which other chats `id` may read: the user's choice, else the default.
-    pub async fn access(&self, actor: &Actor, id: ChatId) -> DomainResult<ChatAccess> {
-        let chat = self
-            .chats
-            .get(actor.user_id, id)
-            .await?
-            .ok_or_else(|| DomainError::not_found("Chat", id.to_string()))?;
-        self.access_of(actor, &chat).await
+    /// Which other chats `reader` may read: the user's choice, else its project's, else the
+    /// default.
+    pub async fn access(&self, actor: &Actor, reader: Reader) -> DomainResult<ChatAccess> {
+        let user = actor.user_id;
+        match reader {
+            Reader::Chat(id) => {
+                let chat = self.chats.get(user, id).await?;
+                let chat = chat.ok_or_else(|| not_found(reader))?;
+                self.access_of(actor, &chat).await
+            }
+            Reader::Project(id) => {
+                let project = self.projects.get(user, id).await?;
+                project.ok_or_else(|| not_found(reader))?;
+                let saved = self.store.access(user, reader).await?;
+                Ok(saved.unwrap_or_else(|| ChatAccess::default_in(Some(id))))
+            }
+        }
     }
 
     /// Saves the user's choice; `None` goes back to the default.
     pub async fn set_access(
         &self,
         actor: &Actor,
-        id: ChatId,
+        reader: Reader,
         access: Option<ChatAccess>,
     ) -> DomainResult<ChatAccess> {
         let access = access.map(|access| match access.mode {
             ChatAccessMode::Selected => ChatAccess {
-                chats: unique(access.chats, id),
+                chats: unique(access.chats, reader),
                 ..access
             },
             _ => ChatAccess {
@@ -86,12 +99,12 @@ impl RetrievalService {
         }
         if !self
             .store
-            .set_access(actor.user_id, id, access.as_ref())
+            .set_access(actor.user_id, reader, access.as_ref())
             .await?
         {
-            return Err(DomainError::not_found("Chat", id.to_string()));
+            return Err(not_found(reader));
         }
-        self.access(actor, id).await
+        self.access(actor, reader).await
     }
 
     /// The text files `chat` can search: its own, and the project files that are not already in
@@ -166,17 +179,29 @@ impl RetrievalService {
     }
 
     async fn access_of(&self, actor: &Actor, chat: &Chat) -> DomainResult<ChatAccess> {
-        let saved = self.store.access(actor.user_id, chat.id()).await?;
-        Ok(saved.unwrap_or_else(|| ChatAccess::default_for(chat)))
+        let user = actor.user_id;
+        let mut saved = self.store.access(user, Reader::Chat(chat.id())).await?;
+        if let (None, Some(project)) = (&saved, chat.project_id()) {
+            saved = self.store.access(user, Reader::Project(project)).await?;
+        }
+        Ok(saved.unwrap_or_else(|| ChatAccess::default_in(chat.project_id())))
     }
 }
 
 /// The picked chats once each, without the chat itself.
-fn unique(mut chats: Vec<ChatId>, own: ChatId) -> Vec<ChatId> {
+fn unique(mut chats: Vec<ChatId>, reader: Reader) -> Vec<ChatId> {
     chats.sort_unstable();
     chats.dedup();
-    chats.retain(|id| *id != own);
+    chats.retain(|id| Reader::Chat(*id) != reader);
     chats
+}
+
+/// The error of a picked chat that is not the user's too: it says no more than that.
+fn not_found(reader: Reader) -> DomainError {
+    match reader {
+        Reader::Chat(id) => DomainError::not_found("Chat", id.to_string()),
+        Reader::Project(id) => DomainError::not_found("Project", id.to_string()),
+    }
 }
 
 #[cfg(test)]

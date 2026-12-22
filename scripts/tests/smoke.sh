@@ -25,7 +25,9 @@
 #      after the chat moved to another model (the reasoning must not follow it);
 #   5. the same text flow over an Anthropic connection to the fake server;
 #   6. a written memory goes with a turn, `search_chats` finds an earlier chat, and a proposed
-#      memory waits.
+#      memory waits;
+#   7. a chat hands a task to an expert, whose tool call waits in the expert's own chat; once
+#      approved there, the chat that asked reads the answer.
 #
 # Both servers stop and the database is dropped when the script exits (SMOKE_KEEP=1 keeps the
 # database and prints its name as `scripts.smoke.kept <name>`; scripts/tests/check-upgrade.sh keeps it
@@ -552,7 +554,7 @@ chat anthropic
 
 request GET /capabilities
 expect 200 "read the capabilities"
-field '.data.features | select(.memory and .retrieval)' >/dev/null
+field '.data.features | select(.memory and .retrieval and .specialists)' >/dev/null
 request PATCH /settings '{"proposeMemories":true,"search":true}'
 expect 200 "turn on proposed memories and search"
 request POST /memories '{"content":"Prefers tea."}'
@@ -575,5 +577,40 @@ request GET "/memories?accepted=false"
 expect 200 "list the proposed memories"
 field '.items | select(length == 1) | .[0] | select(.content == "Lives in Lisbon." and .source == "model")' >/dev/null
 pass "memory: a proposed one waits for the user"
+
+# --- 7. Specialists ---------------------------------------------------------------------------
+
+request PATCH /settings '{"specialists":true}'
+expect 200 "turn on specialists"
+request POST /projects "{\"name\":\"Echo expert\",\"defaultModelId\":\"$openai_model\",\"toolServerIds\":[\"$server\"]}"
+expect 201 "create the expert's project"
+expert="$(field .data.id)"
+request PUT "/projects/$expert/specialist" '{"tier":"expert","purpose":"Repeats things."}'
+expect 200 "make the project an expert"
+request POST /chats "{\"modelId\":\"$openai_model\"}"
+expect 201 "create a chat that asks the expert"
+asking_chat="$(field .data.id)"
+
+task='tool echo {"text":"from the expert"}'
+arguments="$(jq -cn --arg task "$task" '{specialist: "Echo expert", task: $task}')"
+stream "/chats/$asking_chat/messages" "$(jq -cn --arg text "tool ask_specialist $arguments" '{text: $text}')"
+[[ "$(text)" == *waiting_for_approval* ]] || fail "the expert should wait for approval: $(text)"
+request GET "/chats?projectId=$expert"
+expect 200 "list the expert's chats"
+expert_chat="$(field '.items | select(length == 1) | .[0].id')"
+request GET "/chats/$expert_chat"
+expect 200 "read the expert's chat"
+[[ "$(field .data.callerChatId)" == "$asking_chat" ]] || fail "the expert's chat names its caller: $body"
+request GET "/chats/$expert_chat/messages"
+expect 200 "read the expert's messages"
+message="$(field '.items[-1] | select(.status == "awaiting_approval") | .id')"
+call="$(field '.items[-1].parts[] | select(.type == "toolCall") | .callId')"
+stream "/chats/$expert_chat/messages/$message/decisions" "{\"decisions\":[{\"callId\":\"$call\",\"decision\":\"approve\"}]}"
+[[ "$(text)" == "Tool said: from the expert" ]] || fail "the approved expert streamed $(text)"
+
+arguments="$(jq -cn --arg id "$expert_chat" '{chat_id: $id}')"
+stream "/chats/$asking_chat/messages" "$(jq -cn --arg text "tool specialist_answer $arguments" '{text: $text}')"
+[[ "$(text)" == *answered* && "$(text)" == *"from the expert"* ]] || fail "the expert's answer: $(text)"
+pass "specialists: a routed tool call waits for the user, and its answer comes back"
 
 pass "all steps"

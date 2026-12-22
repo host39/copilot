@@ -1,12 +1,13 @@
 //! What `ChatService::prepare` hands to the conversation engine.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use crate::domains::chat::context::TurnContext;
 use crate::domains::chat::entities::Chat;
 use crate::domains::chat::message::{CallDecision, Message};
 use crate::domains::chat::summary::HistorySummary;
-use crate::domains::conversation::Offer;
+use crate::domains::conversation::{ChatRuns, Offer};
 use crate::domains::file::StoredFile;
 use crate::domains::project::Project;
 use crate::domains::provider::{Capabilities, Model, Provider};
@@ -88,6 +89,8 @@ pub struct PreparedTurn {
     pub summary: Option<HistorySummary>,
     /// The turn's snapshot: built for this turn, or the paused turn's for a decision.
     pub context: TurnContext,
+    /// How its tools run other chats; the API sets it when it starts the run.
+    pub runs: Option<Arc<dyn ChatRuns>>,
 }
 
 /// What starting a scheduled run gave (`ChatService::prepare_scheduled`).

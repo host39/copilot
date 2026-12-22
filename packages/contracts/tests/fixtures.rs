@@ -35,12 +35,12 @@ use copilot_contracts::{
     Refusal, ResultContent, Role, RunStatus, ScheduleListQuery, SchedulePreviewRequest,
     SchedulePreviewResponse, ScheduleResponse, ScheduleRunResponse, SearchHitResponse, SearchQuery,
     SendMessageRequest, ServerTool, SettingsResponse, SharedTool, SharedToolServerResponse,
-    SignInState, StdioInput, StdioPatch, StdioProgram, StreamQuery, ToolChanges, ToolMode,
-    ToolOverride, ToolServerAccessRequest, ToolServerAccessResponse, ToolServerResponse,
-    ToolServerSharing, ToolStatus, ToolTestResponse, Transport, UpdateChatRequest,
-    UpdateFileRequest, UpdateMemoryRequest, UpdateProjectRequest, UpdateScheduleRequest,
-    UpdateSettingsRequest, UpdateToolServerRequest, Usage, UserAccessRequest, UserAccessResponse,
-    UserEvent,
+    SignInState, SpecialistRequest, SpecialistResponse, SpecialistTier, StdioInput, StdioPatch,
+    StdioProgram, StreamQuery, ToolChanges, ToolMode, ToolOverride, ToolServerAccessRequest,
+    ToolServerAccessResponse, ToolServerResponse, ToolServerSharing, ToolStatus, ToolTestResponse,
+    Transport, UpdateChatRequest, UpdateFileRequest, UpdateMemoryRequest, UpdateProjectRequest,
+    UpdateScheduleRequest, UpdateSettingsRequest, UpdateToolServerRequest, Usage,
+    UserAccessRequest, UserAccessResponse, UserEvent,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -141,6 +141,7 @@ fn export_fixtures() {
     let mut fixtures = Fixtures::new();
     shared(&mut fixtures);
     memories(&mut fixtures);
+    specialists(&mut fixtures);
     chat_access(&mut fixtures);
     providers(&mut fixtures);
     models(&mut fixtures);
@@ -203,6 +204,7 @@ fn shared(fixtures: &mut Fixtures) {
         memories: true,
         propose_memories: false,
         search: false,
+        specialists: false,
     };
     fixtures.types("SettingsResponse", std::slice::from_ref(&settings));
     fixtures.types(
@@ -214,6 +216,7 @@ fn shared(fixtures: &mut Fixtures) {
                 memories: Some(true),
                 propose_memories: Some(true),
                 search: Some(true),
+                specialists: Some(true),
             },
             UpdateSettingsRequest::default(),
         ],
@@ -322,6 +325,42 @@ fn memories(fixtures: &mut Fixtures) {
             items: applied.to_vec(),
         }],
     );
+}
+
+fn specialists(fixtures: &mut Fixtures) {
+    let tiers = [SpecialistTier::Agent, SpecialistTier::Expert];
+    fixtures.types("SpecialistTier", &tiers);
+    let agent = SpecialistResponse {
+        project_id: id(4),
+        name: "Health".to_owned(),
+        tier: SpecialistTier::Agent,
+        parent_id: None,
+        purpose: "Meals and workouts".to_owned(),
+        created_at: at(1),
+        updated_at: at(2),
+    };
+    let expert = SpecialistResponse {
+        project_id: id(8),
+        name: "Meals".to_owned(),
+        tier: SpecialistTier::Expert,
+        parent_id: Some(id(4)),
+        purpose: "Reads the food log".to_owned(),
+        ..agent.clone()
+    };
+    let requests = [&agent, &expert].map(|specialist| SpecialistRequest {
+        tier: specialist.tier,
+        parent_id: specialist.parent_id,
+        purpose: specialist.purpose.clone(),
+    });
+    fixtures.types("SpecialistRequest", &requests);
+    let both = [agent.clone(), expert];
+    fixtures.types("SpecialistResponse", &both);
+    fixtures.bodies("specialist", &[DetailsResponse { data: agent }]);
+    let list = ListResponse {
+        total: 2,
+        items: both.to_vec(),
+    };
+    fixtures.bodies("specialistList", &[list]);
 }
 
 fn chat_access(fixtures: &mut Fixtures) {
@@ -843,11 +882,13 @@ fn tool_servers(fixtures: &mut Fixtures) {
         features: Features {
             memory: true,
             retrieval: true,
+            specialists: true,
         },
     };
     let off = Features {
         memory: false,
         retrieval: false,
+        specialists: false,
     };
     fixtures.types("Features", &[capabilities.features, off]);
     fixtures.types(
@@ -1405,6 +1446,7 @@ fn chat() -> ChatResponse {
         model_id: Some(id(2)),
         schedule_id: Some(id(8)),
         forked_from_id: Some(id(7)),
+        caller_chat_id: Some(id(9)),
         title: "Weather in Berlin".to_owned(),
         instructions: "Use Celsius.".to_owned(),
         reasoning: Some(ReasoningLevel::Medium),
@@ -1447,6 +1489,7 @@ fn chats(fixtures: &mut Fixtures) {
         model_id: None,
         schedule_id: None,
         forked_from_id: None,
+        caller_chat_id: None,
         title: String::new(),
         instructions: String::new(),
         reasoning: None,

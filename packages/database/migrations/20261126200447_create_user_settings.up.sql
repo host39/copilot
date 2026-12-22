@@ -11,5 +11,6 @@ CREATE TABLE user_settings (
   memories         boolean     NOT NULL DEFAULT true,
   propose_memories boolean     NOT NULL DEFAULT false,
   search           boolean     NOT NULL DEFAULT false,
+  specialists      boolean     NOT NULL DEFAULT false,
   instructions     text        NOT NULL DEFAULT ''
 );

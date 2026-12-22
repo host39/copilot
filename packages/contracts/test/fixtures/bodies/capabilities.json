@@ -4,7 +4,8 @@
       "ai": true,
       "features": {
         "memory": true,
-        "retrieval": true
+        "retrieval": true,
+        "specialists": true
       },
       "stdioServers": true
     }

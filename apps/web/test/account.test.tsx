@@ -151,6 +151,7 @@ describe("the account screen", () => {
       memories: true,
       proposeMemories: false,
       search: false,
+      specialists: false,
     });
     client.setQueryData(keys.sessions, [
       session("a", {

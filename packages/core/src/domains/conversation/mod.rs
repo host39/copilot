@@ -22,4 +22,6 @@ pub use crate::domains::conversation::context::{
 pub use crate::domains::conversation::draft::Draft;
 pub use crate::domains::conversation::engine::{ChatEngine, TurnOutcome};
 pub use crate::domains::conversation::events::TurnEvent;
-pub use crate::domains::conversation::extension::{Extension, ExtensionTurn, Extensions, Offer};
+pub use crate::domains::conversation::extension::{
+    ChatRuns, Delegation, Extension, ExtensionTurn, Extensions, Offer,
+};

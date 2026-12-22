@@ -342,6 +342,7 @@ mod tests {
         config.features = Features {
             memory: false,
             retrieval: false,
+            specialists: false,
         };
         let db = copilot_database::create_pool(&config.db);
         let app = app_with(config, db).await;
@@ -349,7 +350,7 @@ mod tests {
         let capabilities = call(&app, Method::GET, "/api/capabilities", &alice, None).await;
         assert_eq!(
             capabilities.body["data"]["features"],
-            json!({ "memory": false, "retrieval": false })
+            json!({ "memory": false, "retrieval": false, "specialists": false })
         );
         let list = call(&app, Method::GET, "/api/memories", &alice, None).await;
         assert_eq!(list.status, StatusCode::UNPROCESSABLE_ENTITY);

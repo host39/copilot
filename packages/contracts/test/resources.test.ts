@@ -41,6 +41,7 @@ describe("responses", () => {
           memories: true,
           proposeMemories: false,
           search: false,
+          specialists: false,
         },
       }).data.instructions
     ).toBe("");

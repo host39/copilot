@@ -5,11 +5,19 @@ use async_trait::async_trait;
 
 use crate::domains::chat::{MessageStatus, Part, Role};
 use crate::domains::retrieval::{
-    ChatAccess, ChatFilter, ChatPassage, ChatScope, FilePassage, RetrievalRepository,
+    ChatAccess, ChatFilter, ChatPassage, ChatScope, FilePassage, Reader, RetrievalRepository,
 };
 use crate::shared::errors::DomainResult;
 use crate::shared::ids::{ChatId, FileId, UserId};
-use crate::testing::store::MemoryStore;
+use crate::testing::store::{MemoryStore, Tables};
+
+fn owns(tables: &Tables, user: UserId, reader: Reader) -> bool {
+    match reader {
+        Reader::Chat(id) => tables.chats.get(&id).map(|row| row.user_id()),
+        Reader::Project(id) => tables.projects.get(&id).map(|row| row.user_id()),
+    }
+    .is_some_and(|owner| owner == user)
+}
 
 fn matches(text: &str, query: &str) -> bool {
     let text = text.to_lowercase();
@@ -21,33 +29,30 @@ fn matches(text: &str, query: &str) -> bool {
 
 #[async_trait]
 impl RetrievalRepository for MemoryStore {
-    async fn access(&self, user: UserId, chat: ChatId) -> DomainResult<Option<ChatAccess>> {
+    async fn access(&self, user: UserId, reader: Reader) -> DomainResult<Option<ChatAccess>> {
         let tables = self.tables();
-        let owned = tables
-            .chats
-            .get(&chat)
-            .is_some_and(|row| row.user_id() == user);
-        Ok(tables.chat_access.get(&chat).filter(|_| owned).cloned())
+        let owned = owns(&tables, user, reader);
+        Ok(tables.chat_access.get(&reader).filter(|_| owned).cloned())
     }
 
     async fn set_access(
         &self,
         user: UserId,
-        chat: ChatId,
+        reader: Reader,
         access: Option<&ChatAccess>,
     ) -> DomainResult<bool> {
         let mut tables = self.tables();
         let picked = access.map(|access| access.chats.as_slice());
-        let owned = picked.unwrap_or_default().iter().chain([&chat]).all(|id| {
-            tables
-                .chats
-                .get(id)
-                .is_some_and(|row| row.user_id() == user)
-        });
+        let owned = picked
+            .unwrap_or_default()
+            .iter()
+            .map(|id| Reader::Chat(*id))
+            .chain([reader])
+            .all(|reader| owns(&tables, user, reader));
         if owned {
             match access {
-                Some(access) => tables.chat_access.insert(chat, access.clone()),
-                None => tables.chat_access.remove(&chat),
+                Some(access) => tables.chat_access.insert(reader, access.clone()),
+                None => tables.chat_access.remove(&reader),
             };
         }
         Ok(owned)

@@ -37,8 +37,8 @@ const FORKED_CHOICES: [&str; 3] = [
 ];
 
 const CHAT_COLUMNS: &str = "c.created_at, c.updated_at, c.last_read_at, c.id, c.user_id, \
-     c.project_id, c.model_id, c.schedule_id, c.forked_from_id, c.pinned, c.voice_replies, c.title, \
-     c.instructions, c.reasoning, c.builtin_tools, c.tags, \
+     c.project_id, c.model_id, c.schedule_id, c.forked_from_id, c.caller_chat_id, c.pinned, \
+     c.voice_replies, c.title, c.instructions, c.reasoning, c.builtin_tools, c.tags, \
      ARRAY(SELECT s.tool_server_id FROM chat_tool_servers s WHERE s.chat_id = c.id \
        ORDER BY s.tool_server_id) AS override_ids, \
      ARRAY(SELECT s.enabled FROM chat_tool_servers s WHERE s.chat_id = c.id \
@@ -78,6 +78,7 @@ struct ChatRow {
     model_id: Option<Uuid>,
     schedule_id: Option<Uuid>,
     forked_from_id: Option<Uuid>,
+    caller_chat_id: Option<Uuid>,
     pinned: bool,
     voice_replies: bool,
     title: String,
@@ -111,6 +112,7 @@ impl TryFrom<ChatRow> for Chat {
             model_id: row.model_id.map(ModelId::new),
             schedule_id: row.schedule_id.map(ScheduleId::new),
             forked_from_id: row.forked_from_id.map(ChatId::new),
+            caller_chat_id: row.caller_chat_id.map(ChatId::new),
             title: row.title,
             instructions: row.instructions,
             reasoning: reasoning(row.reasoning.as_deref(), "database.chats.reasoning.invalid")?,
@@ -228,9 +230,9 @@ async fn insert_chat(
 ) -> DomainResult<()> {
     sqlx::query(
         "INSERT INTO chats (created_at, updated_at, last_read_at, id, user_id, project_id, \
-         model_id, schedule_id, forked_from_id, pinned, voice_replies, title, instructions, \
-         reasoning, builtin_tools, tags) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)",
+         model_id, schedule_id, forked_from_id, caller_chat_id, pinned, voice_replies, title, \
+         instructions, reasoning, builtin_tools, tags) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)",
     )
     .bind(chat.created_at())
     .bind(chat.updated_at())
@@ -241,6 +243,7 @@ async fn insert_chat(
     .bind(chat.model_id().map(ModelId::uuid))
     .bind(chat.schedule_id().map(ScheduleId::uuid))
     .bind(chat.forked_from_id().map(ChatId::uuid))
+    .bind(chat.caller_chat_id().map(ChatId::uuid))
     .bind(chat.pinned())
     .bind(chat.voice_replies())
     .bind(chat.title())
@@ -263,7 +266,8 @@ impl ChatRepository for PgStore {
              AND ($2::uuid IS NULL OR c.project_id = $2) \
              AND ($3::uuid IS NULL OR c.schedule_id = $3) \
              AND ($4::boolean IS NULL OR c.pinned = $4) \
-             AND ($5::boolean IS NULL OR (c.schedule_id IS NOT NULL) = $5) \
+             AND ($5::boolean IS NULL OR CASE WHEN $5 THEN c.schedule_id IS NOT NULL \
+               ELSE c.schedule_id IS NULL AND c.caller_chat_id IS NULL END) \
              AND ($6::timestamptz IS NULL OR (c.updated_at, c.id) < ($6, $7::uuid)) \
              ORDER BY c.updated_at DESC, c.id DESC LIMIT $8"
         );

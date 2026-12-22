@@ -4,6 +4,8 @@ use std::sync::Arc;
 use copilot_core::MemoryService;
 #[cfg(feature = "retrieval")]
 use copilot_core::RetrievalService;
+#[cfg(feature = "specialists")]
+use copilot_core::SpecialistService;
 use copilot_core::{
     AccessService, ChatEngine, ChatService, FileService, ModelService, ProjectService,
     ProviderService, ScheduleService, SettingsService, ToolService,
@@ -43,6 +45,9 @@ pub struct AppState {
     /// `None` while `FEATURE_RETRIEVAL` is off.
     #[cfg(feature = "retrieval")]
     pub retrieval: Option<Arc<RetrievalService>>,
+    /// `None` while `FEATURE_SPECIALISTS` is off.
+    #[cfg(feature = "specialists")]
+    pub specialists: Option<Arc<SpecialistService>>,
     /// Runs turns: the model, tool calls, and approvals.
     pub engine: Arc<ChatEngine>,
     /// The chats that are answering now: one run per chat, a few per user.

@@ -16,6 +16,7 @@ pub struct SettingsUpdate {
     pub memories: Option<bool>,
     pub propose_memories: Option<bool>,
     pub search: Option<bool>,
+    pub specialists: Option<bool>,
 }
 
 /// The caller's personal settings. Account, session, and user administration operations are
@@ -59,6 +60,7 @@ impl SettingsService {
                 memories: changes.memories.unwrap_or(saved.memories),
                 propose_memories: changes.propose_memories.unwrap_or(saved.propose_memories),
                 search: changes.search.unwrap_or(saved.search),
+                specialists: changes.specialists.unwrap_or(saved.specialists),
             },
             now,
         );

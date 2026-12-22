@@ -36,11 +36,14 @@ pub const TABLES: &[&str] = &[
     "model_grants",
     "models",
     "oauth_flows",
+    "project_access",
+    "project_access_chats",
     "project_tool_servers",
     "projects",
     "provider_deployments",
     "providers",
     "schedules",
+    "specialists",
     "tool_server_credentials",
     "tool_server_grants",
     "tool_servers",
@@ -298,6 +301,24 @@ impl Graph {
             )
             .bind(graph.chat)
             .bind(graph.standalone)
+            .bind(user),
+            sqlx::query(
+                "INSERT INTO project_access (project_id, user_id, mode) VALUES ($1, $2, 'selected')",
+            )
+            .bind(graph.project)
+            .bind(user),
+            sqlx::query(
+                "INSERT INTO project_access_chats (project_id, readable_id, user_id) \
+                 VALUES ($1, $2, $3)",
+            )
+            .bind(graph.project)
+            .bind(graph.standalone)
+            .bind(user),
+            sqlx::query(
+                "INSERT INTO specialists (created_at, updated_at, project_id, user_id, tier, purpose) \
+                 VALUES (now(), now(), $1, $2, 'agent', 'Knows things')",
+            )
+            .bind(graph.project)
             .bind(user),
         ];
         for statement in statements {

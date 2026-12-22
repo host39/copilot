@@ -38,6 +38,7 @@ pub struct Chat {
     model_id: Option<ModelId>,
     schedule_id: Option<ScheduleId>,
     forked_from_id: Option<ChatId>,
+    caller_chat_id: Option<ChatId>,
     title: String,
     instructions: String,
     reasoning: Option<ReasoningLevel>,
@@ -62,6 +63,7 @@ pub struct ChatParts {
     pub model_id: Option<ModelId>,
     pub schedule_id: Option<ScheduleId>,
     pub forked_from_id: Option<ChatId>,
+    pub caller_chat_id: Option<ChatId>,
     pub title: String,
     pub instructions: String,
     pub reasoning: Option<ReasoningLevel>,
@@ -87,6 +89,7 @@ impl Chat {
             model_id: None,
             schedule_id: None,
             forked_from_id: None,
+            caller_chat_id: None,
             title: String::new(),
             instructions: String::new(),
             reasoning: None,
@@ -120,6 +123,19 @@ impl Chat {
         }
     }
 
+    /// The new chat in which a specialist (`project`) works on a task this chat gave it, unread.
+    /// It takes nothing from this chat but the model, when the project has none of its own.
+    pub fn delegated(&self, project: &Project, task: &str, now: DateTime<Utc>) -> Self {
+        Self {
+            project_id: Some(project.id()),
+            model_id: project.default_model_id().or(self.model_id),
+            caller_chat_id: Some(self.id),
+            title: title(task),
+            last_read_at: None,
+            ..Self::create(self.user_id, now)
+        }
+    }
+
     /// A new chat with this chat's project, model, and settings, titled "<title> (fork)". Not
     /// kept: the pin, the schedule that created it (a fork is never one of its runs), and the
     /// tools approved for this chat, which the user approves again.
@@ -135,6 +151,7 @@ impl Chat {
             id: ChatId::generate(),
             schedule_id: None,
             forked_from_id: Some(self.id),
+            caller_chat_id: None,
             title,
             approved_tools: Vec::new(),
             pinned: false,
@@ -154,6 +171,7 @@ impl Chat {
             model_id: parts.model_id,
             schedule_id: parts.schedule_id,
             forked_from_id: parts.forked_from_id,
+            caller_chat_id: parts.caller_chat_id,
             title: parts.title,
             instructions: parts.instructions,
             reasoning: parts.reasoning,
@@ -178,6 +196,7 @@ impl Chat {
             model_id: self.model_id,
             schedule_id: self.schedule_id,
             forked_from_id: self.forked_from_id,
+            caller_chat_id: self.caller_chat_id,
             title: self.title.clone(),
             instructions: self.instructions.clone(),
             reasoning: self.reasoning,
@@ -361,6 +380,11 @@ impl Chat {
     /// The chat this one was forked from, while it exists.
     pub fn forked_from_id(&self) -> Option<ChatId> {
         self.forked_from_id
+    }
+
+    /// The chat that gave a specialist this one's task, while it exists.
+    pub fn caller_chat_id(&self) -> Option<ChatId> {
+        self.caller_chat_id
     }
 
     /// Empty until the first user message.

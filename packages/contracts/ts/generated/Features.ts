@@ -9,6 +9,10 @@ export type Features = {
  */
 memory: boolean, 
 /**
- * Search over files and chats for models, and `/chats/{id}/access`.
+ * Search over files and chats for models, `/chats/{id}/access`, and `/projects/{id}/access`.
  */
-retrieval: boolean, };
+retrieval: boolean, 
+/**
+ * `/specialists`, `/projects/{id}/specialist`, and the tools that hand work to them.
+ */
+specialists: boolean, };

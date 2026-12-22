@@ -227,3 +227,11 @@ pub const CHAT_PASSAGE_CHARS: usize = 2_000;
 pub const CHAT_RESULT_CHARS: usize = 24_000;
 /// Chats a chat may name as the ones it reads.
 pub const READABLE_CHATS_MAX: usize = 100;
+/// Specialists per user: a turn that may ask them lists each one.
+pub const SPECIALISTS_MAX: usize = 50;
+/// Longest text that says what a specialist is for.
+pub const SPECIALIST_PURPOSE_MAX_CHARS: usize = 300;
+/// Longest answer of a specialist that goes back to the chat that asked; its own chat keeps all.
+pub const SPECIALIST_ANSWER_CHARS: usize = 24_000;
+/// Longest wait for a specialist's answer; past it the specialist is stopped.
+pub const SPECIALIST_RUN_MAX_SECS: u64 = 15 * 60;

@@ -13,6 +13,8 @@ use tokio::task::JoinHandle;
 use crate::config::AppState;
 use crate::helpers::compactions;
 use crate::helpers::runs::Reservation;
+#[cfg(feature = "specialists")]
+use crate::helpers::specialists::SpecialistRuns;
 
 /// Starts the prepared turn in its reserved slot ([`Reservation::start`]: streams may attach
 /// from now on) and runs it on a task of its own, and returns that task: its output is how the
@@ -26,6 +28,11 @@ pub fn launch(
     reservation: Reservation,
     turn: PreparedTurn,
 ) -> JoinHandle<Option<TurnOutcome>> {
+    #[cfg(feature = "specialists")]
+    let turn = PreparedTurn {
+        runs: Some(Arc::new(SpecialistRuns(state.clone()))),
+        ..turn
+    };
     let engine = Arc::clone(&state.engine);
     let chat = turn.chat.id();
     // A turn the owner runs in a scheduled run's chat (after it paused for approval) records how

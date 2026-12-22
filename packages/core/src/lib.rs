@@ -31,8 +31,8 @@ pub use crate::domains::chat::{
     skipped_results,
 };
 pub use crate::domains::conversation::{
-    ChatEngine, Compaction, CompactionTrigger, ContextInputs, Draft, Extension, ExtensionTurn,
-    Extensions, Offer, TurnEvent, TurnOutcome,
+    ChatEngine, ChatRuns, Compaction, CompactionTrigger, ContextInputs, Delegation, Draft,
+    Extension, ExtensionTurn, Extensions, Offer, TurnEvent, TurnOutcome,
 };
 pub use crate::domains::file::{
     Capacity, CapacityLevel, FileKind, FileLimits, FileOwner, FileRepository, FileService,
@@ -56,7 +56,7 @@ pub use crate::domains::provider::{
 };
 #[cfg(feature = "retrieval")]
 pub use crate::domains::retrieval::{
-    ChatAccess, ChatAccessMode, ChatFilter, ChatPassage, ChatScope, FilePassage,
+    ChatAccess, ChatAccessMode, ChatFilter, ChatPassage, ChatScope, FilePassage, Reader,
     RetrievalRepository, RetrievalService,
 };
 pub use crate::domains::schedule::{
@@ -67,6 +67,10 @@ pub use crate::domains::schedule::{
 };
 pub use crate::domains::settings::{
     SettingsRepository, SettingsService, SettingsUpdate, Switches, UserSettings,
+};
+#[cfg(feature = "specialists")]
+pub use crate::domains::specialist::{
+    NewRole, Specialist, SpecialistRepository, SpecialistService, Tier,
 };
 pub use crate::domains::tool::{
     ALIAS_MAX_CHARS, ApprovalMode, AuthMode, CLIENT_ID_REQUIRED, CLIENT_ISSUER_CHANGED,

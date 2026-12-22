@@ -19,6 +19,8 @@ mod retrieval;
 mod schedule;
 mod settings;
 mod sink;
+#[cfg(feature = "specialists")]
+mod specialist;
 mod store;
 mod tool;
 mod tool_auth;

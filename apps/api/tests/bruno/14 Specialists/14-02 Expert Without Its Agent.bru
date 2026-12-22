@@ -1,0 +1,33 @@
+meta {
+  name: 14-02 Expert Without Its Agent
+  type: http
+  seq: 3
+}
+
+put {
+  url: {{baseUrl}}/api/projects/{{expertProjectId}}/specialist
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "tier": "expert",
+    "parentId": "{{agentProjectId}}",
+    "purpose": "Reads the food log"
+  }
+}
+
+assert {
+  res.status: eq 400
+}
+
+docs {
+  **Endpoint:** `PUT /api/projects/{id}/specialist`
+
+  **This test verifies:** an expert's parent must be an agent.
+}

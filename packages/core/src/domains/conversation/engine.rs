@@ -602,6 +602,7 @@ impl Run<'_> {
                 settings: &turn.settings,
                 tools: true,
                 mode: turn.mode,
+                runs: turn.runs.as_deref(),
             };
             let engine = self.engine;
             let result = builtin(&engine.schedules, &engine.extensions, &caller, call);
@@ -994,6 +995,7 @@ impl Run<'_> {
             servers: &self.servers,
             approved: self.turn.chat.approved_tools(),
             mode: self.turn.mode,
+            extensions: &self.engine.extensions,
         }
     }
 

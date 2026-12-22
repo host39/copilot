@@ -41,6 +41,8 @@ pub struct ChatResponse {
     pub schedule_id: Option<Uuid>,
     /// The chat this one was forked from, while it exists.
     pub forked_from_id: Option<Uuid>,
+    /// The chat that gave a specialist this one's task, while it exists.
+    pub caller_chat_id: Option<Uuid>,
     pub title: String,
     /// Appended after the project's instructions; the system prompt of a standalone chat.
     pub instructions: String,
@@ -307,8 +309,9 @@ pub enum ChatAccessMode {
     Account,
 }
 
-/// `GET` and `PUT /chats/{id}/access`. Until the user chooses, a chat in a project reads that
-/// project's chats, and any other chat reads all of the user's.
+/// `GET` and `PUT /chats/{id}/access` and `/projects/{id}/access`. Until the user chooses for a
+/// chat, it has its project's choice; without one it reads that project's chats, or all of the
+/// user's outside a project.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "camelCase")]

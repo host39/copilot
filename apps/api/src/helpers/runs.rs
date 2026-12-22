@@ -111,12 +111,23 @@ struct Runs {
     closing: Option<Instant>,
 }
 
+/// What started a run.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Kind {
+    /// The user, who has at most `MAX_ACTIVE_RUNS_PER_USER` of these.
+    Chat,
+    /// A schedule, in one of the scheduled-run slots.
+    Scheduled,
+    /// A tool call of another run, which waits for it.
+    #[cfg(feature = "specialists")]
+    Delegated,
+}
+
 #[derive(Debug)]
 struct Entry {
     owner: UserId,
     run: Uuid,
-    /// A scheduled run: not counted against its owner's `MAX_ACTIVE_RUNS_PER_USER`.
-    scheduled: bool,
+    kind: Kind,
     /// The run's own token (a child of the shutdown token).
     cancel: CancellationToken,
     /// Cancelled when the slot is released.
@@ -151,7 +162,7 @@ impl RunRegistry {
         let active = runs
             .entries
             .values()
-            .filter(|entry| entry.owner == owner && !entry.scheduled)
+            .filter(|entry| entry.owner == owner && entry.kind == Kind::Chat)
             .count();
         if active >= self.max_per_user {
             return Err(DomainError::business_rule(
@@ -159,7 +170,21 @@ impl RunRegistry {
                 TOO_MANY_RUNS,
             ));
         }
-        Ok(self.insert(&mut runs, owner, chat, None))
+        Ok(self.insert(&mut runs, owner, chat, Kind::Chat, None))
+    }
+
+    /// Reserves `chat` for a task a run of `owner` gave a specialist. The run that asked waits
+    /// for it, so it does not count against the owner's `MAX_ACTIVE_RUNS_PER_USER`: a request
+    /// has at most one agent and one expert at work under it.
+    #[cfg(feature = "specialists")]
+    pub fn reserve_delegated(
+        self: &Arc<Self>,
+        owner: UserId,
+        chat: ChatId,
+    ) -> DomainResult<Reservation> {
+        let mut runs = self.lock();
+        open(&runs, chat)?;
+        Ok(self.insert(&mut runs, owner, chat, Kind::Delegated, None))
     }
 
     /// A free scheduled-run slot, held until the run it reserves ends; `None` while
@@ -177,7 +202,7 @@ impl RunRegistry {
             .lock()
             .entries
             .values()
-            .filter(|entry| entry.scheduled)
+            .filter(|entry| entry.kind == Kind::Scheduled)
             .map(|entry| entry.owner)
             .collect();
         owners.sort_unstable_by_key(|owner| owner.uuid());
@@ -194,7 +219,7 @@ impl RunRegistry {
         if runs
             .entries
             .values()
-            .any(|entry| entry.scheduled && entry.owner == owner)
+            .any(|entry| entry.kind == Kind::Scheduled && entry.owner == owner)
         {
             return Err(DomainError::business_rule(
                 "One of your schedules is running. Try again when it finishes.",
@@ -209,7 +234,7 @@ impl RunRegistry {
                 SCHEDULER_BUSY,
             )
         })?;
-        Ok(self.insert(&mut runs, owner, chat, Some(slot)))
+        Ok(self.insert(&mut runs, owner, chat, Kind::Scheduled, Some(slot)))
     }
 
     /// Reserves the new `chat` of a scheduled run of `owner` in `slot`. Not counted against the
@@ -223,7 +248,7 @@ impl RunRegistry {
     ) -> DomainResult<Reservation> {
         let mut runs = self.lock();
         open(&runs, chat)?;
-        Ok(self.insert(&mut runs, owner, chat, Some(slot)))
+        Ok(self.insert(&mut runs, owner, chat, Kind::Scheduled, Some(slot)))
     }
 
     /// Adds the run of `chat` (checked by [`open`]) and its reservation.
@@ -232,6 +257,7 @@ impl RunRegistry {
         runs: &mut Runs,
         owner: UserId,
         chat: ChatId,
+        kind: Kind,
         slot: Option<Slot>,
     ) -> Reservation {
         let run = Uuid::now_v7();
@@ -248,7 +274,7 @@ impl RunRegistry {
             Entry {
                 owner,
                 run,
-                scheduled: slot.is_some(),
+                kind,
                 cancel: cancel.clone(),
                 released: CancellationToken::new(),
                 state: Arc::clone(&sink.state),
@@ -1865,5 +1891,22 @@ mod tests {
         assert_eq!(registry.watchers.users(), 2);
         drop(kept);
         assert_eq!(registry.watchers.users(), 1);
+    }
+
+    #[cfg(feature = "specialists")]
+    #[tokio::test]
+    async fn a_specialists_run_leaves_the_users_own_runs_alone() {
+        let registry = Arc::new(RunRegistry::with_limit(CancellationToken::new(), 1));
+        let user = UserId::new(Uuid::now_v7());
+        let chat = ChatId::generate();
+        let asking = registry.reserve(user, ChatId::generate()).unwrap();
+        let asked = registry.reserve_delegated(user, chat).unwrap();
+        let twice = registry.reserve_delegated(user, chat).unwrap_err();
+        assert_eq!(twice.code(), CHAT_BUSY);
+        drop(asking);
+        assert!(registry.reserve(user, ChatId::generate()).is_ok());
+        assert!(registry.holders().is_empty(), "no scheduled-run slot");
+        drop(asked);
+        assert!(!registry.is_running(chat));
     }
 }
