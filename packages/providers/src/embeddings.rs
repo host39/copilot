@@ -25,7 +25,8 @@ const HALF_MAX: f32 = 65_504.0;
 struct Request<'a> {
     model: &'a str,
     input: &'a [String],
-    dimensions: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    dimensions: Option<u32>,
     encoding_format: &'static str,
 }
 
@@ -110,11 +111,13 @@ impl Gateway {
                     attempt += 1;
                 }
                 StatusCode::BAD_REQUEST => {
-                    return Err(DomainError::upstream(
+                    let message = if target.dimensions.is_some() {
                         "The embedding model refused the request. Check dimensions under \
-                         [embedding] in the providers file.",
-                        PROVIDER_HTTP,
-                    ));
+                         [embedding] in the providers file."
+                    } else {
+                        "The embedding model refused the request."
+                    };
+                    return Err(DomainError::upstream(message, PROVIDER_HTTP));
                 }
                 StatusCode::NOT_FOUND => {
                     return Err(DomainError::upstream(
@@ -128,9 +131,9 @@ impl Gateway {
     }
 }
 
-/// The vectors in the order of the texts: one for each, all of the right length. A service may
+/// The vectors in the order of the texts: one for each, all of the right length, or of the same. A service may
 /// leave `dimensions` out of account, and vectors of another length cannot be compared.
-fn in_order(reply: Reply, texts: usize, dimensions: u32) -> DomainResult<Vec<Vec<f32>>> {
+fn in_order(reply: Reply, texts: usize, dimensions: Option<u32>) -> DomainResult<Vec<Vec<f32>>> {
     let mut items = reply.data;
     items.sort_by_key(|item| item.index);
     let whole = items.len() == texts
@@ -141,10 +144,15 @@ fn in_order(reply: Reply, texts: usize, dimensions: u32) -> DomainResult<Vec<Vec
     if !whole {
         return Err(bad_response());
     }
-    let wrong = items
-        .iter()
-        .map(|item| item.embedding.len())
-        .find(|length| u32::try_from(*length) != Ok(dimensions));
+    let mut lengths = items.iter().map(|item| item.embedding.len());
+    let Some(dimensions) = dimensions else {
+        let first = lengths.next();
+        if lengths.any(|length| Some(length) != first) {
+            return Err(bad_response());
+        }
+        return Ok(items.into_iter().map(|item| item.embedding).collect());
+    };
+    let wrong = lengths.find(|length| u32::try_from(*length) != Ok(dimensions));
     if let Some(length) = wrong {
         return Err(DomainError::upstream(
             format!(

@@ -198,7 +198,7 @@ impl EmbeddingEntry {
     fn define(self, connections: &Connections) -> Result<EmbeddingModel, ProvidersError> {
         let input = NewEmbedding {
             model: self.model,
-            dimensions: self.dimensions,
+            dimensions: Some(self.dimensions),
             query_prefix: self.query_prefix,
             document_prefix: self.document_prefix,
             price: self.price,
@@ -440,7 +440,7 @@ mod tests {
         };
         let found = read("dimensions = 768\nquery_prefix = \"query: \"\nprice = 1").expect("valid");
         let model = found.embedding.expect("a model");
-        assert_eq!(model.target().dimensions, 768);
+        assert_eq!(model.target().dimensions, Some(768));
         assert_eq!(model.query("a"), "query: a");
         assert_eq!(
             read("").expect_err("no size"),

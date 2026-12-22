@@ -33,6 +33,9 @@ const SIGN_IN: [&str; 3] = [
     "oauth_refreshable",
 ];
 
+/// The table with the text of scanned pages.
+const SCANS: &str = "file_scans";
+
 /// The rows of a record by table, without the record's id.
 pub type Tables = BTreeMap<String, Vec<Fields>>;
 
@@ -366,6 +369,24 @@ fn later_sign_in(db: &Db<'_>, staged: &Staged) -> StoreResult<Option<Fields>> {
     Ok(Some(later))
 }
 
+/// Two devices had pages of the same scan read. Each was paid for, so all of them count, whichever
+/// change wins.
+fn both_scans(db: &Db<'_>, staged: &Staged) -> StoreResult<Vec<Fields>> {
+    if staged.kind != RecordKind::File || staged.deleted {
+        return Ok(Vec::new());
+    }
+    let here = tables(db, staged.kind, staged.id)?.unwrap_or_default();
+    let rows = [here, staged_tables(db, staged)?]
+        .into_iter()
+        .filter_map(|mut tables| tables.remove(SCANS))
+        .flatten()
+        .map(|mut row| {
+            row.insert("file_id".to_owned(), staged.id.to_string().into());
+            row
+        });
+    Ok(rows.collect())
+}
+
 /// Notes that the record here is the staged one.
 fn accept(db: &Db<'_>, staged: &Staged) -> StoreResult<()> {
     db.execute(
@@ -478,10 +499,12 @@ fn arrived(db: &Db<'_>, mut staged: Vec<Staged>) -> StoreResult<Vec<Staged>> {
 fn settle(db: &Db<'_>) -> StoreResult<()> {
     let mut accepted = Vec::new();
     let mut sign_ins = Vec::new();
+    let mut scans = Vec::new();
     for item in staged(db)? {
         let known = known(db, item.kind, item.id)?;
         if known.as_ref().is_some_and(|known| known.dirty) {
             sign_ins.extend(later_sign_in(db, &item)?);
+            scans.extend(both_scans(db, &item)?);
         }
         match known {
             Some(known) if item.version <= known.version && item.kid.is_some() => {
@@ -525,6 +548,15 @@ fn settle(db: &Db<'_>) -> StoreResult<()> {
             &sign_in,
             &SIGN_IN,
         )?;
+    }
+    for scan in scans {
+        let id = scan.get("file_id").and_then(Value::as_str);
+        let id = id.and_then(|id| id.parse().ok());
+        if let Some(id) = id
+            && is_live(db, RecordKind::File, id)?
+        {
+            db.insert_new(SCANS, &scan)?;
+        }
     }
     if accepted.is_empty() {
         return Ok(());

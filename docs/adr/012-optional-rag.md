@@ -32,7 +32,7 @@ Step 1 is useful alone and sends nothing to a new place. With the feature off, n
 
 - **Formats:** PDF and DOCX first. Text, Markdown, HTML, and code already work as text.
 - **PDF text comes from the `pdf-extract` crate**, page by page (see "Measurements"). DOCX is a zip of XML and needs only a zip and an XML reader.
-- **Each document is read in a child process.** The server starts itself with a `read-document` command, an empty environment, a memory limit, and a time limit, and passes the bytes over stdin. A crafted file can then crash or stall only that child. A page with no text is counted and reported, never guessed.
+- **Each document is read in a child process.** The server starts itself with a `read-document` command, an empty environment, a memory limit, and a time limit, and passes the bytes over stdin. A crafted file can then crash or stall only that child. A page with no text is counted and reported, never guessed. The apps do the same for an [encrypted account](../encryption.md#documents).
 - **The text is stored by page and cut into the same pieces as today**, never across pages, so every piece has a page number. A DOCX has no fixed pages and uses its headings instead.
 - **A model that cannot take PDFs gets the text** in place of today's notice, within the same limits as a text file. Models that take PDFs still get the original.
 - **Scanned pages are a separate choice** (see "Scanned Pages"). Without it, the file's row says how many pages have no text.

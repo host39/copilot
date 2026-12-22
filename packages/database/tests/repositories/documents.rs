@@ -311,33 +311,37 @@ async fn scanned_pages_are_read_one_by_one_and_go_after_the_others(pool: DbPool)
     let pieces = [piece(&page)];
     store.finish_scan(&file, &page, &pieces, 77).await.unwrap();
     assert_eq!(next(1).await, Some((file.id(), 3)));
+    let known = async || {
+        let known = store.known_scan(None).await.unwrap();
+        known.map(|(file, page, text)| (file.id(), page, text))
+    };
+    let theirs = user(&store).await;
+    turn(&store, theirs, true).await;
+    let theirs = pdf(&store, &chat(&store, theirs).await, 1, 9).await;
+    store.finish(&theirs, &Ok(half_scanned())).await.unwrap();
+    assert_eq!(known().await, None, "another user");
     let copy = pdf(&store, &chats, 1, 9).await;
-    assert_eq!(
-        store.known_scan(&copy, 1).await.unwrap().as_deref(),
-        Some("A scanned valve.")
-    );
-    assert_eq!(
-        store.known_scan(&copy, 2).await.unwrap(),
-        None,
-        "not from a scan"
-    );
-    sqlx::query("INSERT INTO file_scans (file_id, page, content) VALUES ($1, 2, 'Brought back.')")
+    store.finish(&copy, &Ok(half_scanned())).await.unwrap();
+    let text = "A scanned valve.".to_owned();
+    assert_eq!(known().await, Some((copy.id(), 1, text)));
+    for file in [&theirs, &copy] {
+        FileRepository::delete(&store, file.user_id(), file.id())
+            .await
+            .unwrap();
+    }
+    sqlx::query("INSERT INTO file_scans (file_id, page, content) VALUES ($1, 3, 'Brought back.')")
         .bind(file.id().uuid())
         .execute(store.pool())
         .await
         .unwrap();
+    let text = "Brought back.".to_owned();
     assert_eq!(
-        store.known_scan(&file, 2).await.unwrap().as_deref(),
-        Some("Brought back."),
+        known().await,
+        Some((file.id(), 3, text)),
         "from an account that was encrypted"
     );
+    let copy = pdf(&store, &chats, 1, 9).await;
     assert!(store.reuse(&copy).await.unwrap());
-    let theirs = pdf(&store, &chat(&store, user(&store).await).await, 1, 9).await;
-    assert_eq!(
-        store.known_scan(&theirs, 1).await.unwrap(),
-        None,
-        "another user"
-    );
 
     store
         .finish_scan(&file, &scanned(3, ""), &[], 77)

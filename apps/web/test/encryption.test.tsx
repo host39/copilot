@@ -3,6 +3,7 @@
 
 import type {
   AppEncryption,
+  BackgroundModelsResponse,
   ConnectionResponse,
   ProviderResponse,
   UserResponse,
@@ -19,6 +20,7 @@ import { encryptionQuery, isMoving, useManages } from "@web/hooks/useEncryption"
 import path from "@web/routes/path";
 import { type ConnectionForm, toRequest } from "@web/routes/settings/connection/form";
 import ConnectionPage from "@web/routes/settings/connection/page";
+import { toModels } from "@web/routes/settings/connections/background-models";
 import ConnectionsPage from "@web/routes/settings/connections/page";
 import EncryptionPage from "@web/routes/settings/encryption/page";
 import { settingsSections } from "@web/routes/settings/layout";
@@ -81,19 +83,21 @@ function native(): void {
 type Seed = {
   encryption?: AppEncryption;
   connections?: ConnectionResponse[];
+  models?: BackgroundModelsResponse;
   role?: UserResponse["role"];
   url?: string;
 };
 
 function render(
   page: ReactNode,
-  { encryption, connections, role = "user", url = "/" }: Seed
+  { encryption, connections, models, role = "user", url = "/" }: Seed
 ): string {
   const client = new QueryClient();
   setToken("token");
   client.setQueryData(["auth", "me", "token"], { ...ada, role });
   if (encryption) client.setQueryData(keys.encryption, encryption);
   if (connections) client.setQueryData(keys.connections, connections);
+  if (models) client.setQueryData(keys.backgroundModels, models);
   return renderToString(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[url]}>
@@ -304,5 +308,32 @@ describe("AI connections", () => {
     expect(page).toContain('value="X-Team"');
     expect(page).toContain("Leave it empty to keep the stored key.");
     expect(page).toContain("small\nlarge");
+  });
+});
+
+describe("the models for documents", () => {
+  const { key: connectionId } = provider;
+  const search = { connectionId, model: "words", queryPrefix: "query: ", documentPrefix: "" };
+
+  const page = (models: BackgroundModelsResponse) =>
+    render(<ConnectionsPage />, { connections: [connection], models });
+
+  test("are off at first, and then say how far this device is", () => {
+    const none = { models: { search: null, scans: null }, files: 0, error: null };
+    expect(page(none)).toContain("Scanned Pages");
+    expect(page(none)).not.toContain('name="searchModel"');
+    const some = page({ ...none, models: { search, scans: null }, files: 2, error: "No answer." });
+    expect(some).toContain('value="words"');
+    expect(some).toContain("2 files left to prepare on this device.");
+    expect(some).toContain("No answer.");
+  });
+
+  test("a prefix keeps its space, and no connection means off", () => {
+    const form = new FormData();
+    form.set("searchConnection", connectionId);
+    form.set("searchModel", " words ");
+    form.set("queryPrefix", "query: ");
+    form.set("scansConnection", "");
+    expect(toModels(form)).toEqual({ search, scans: null });
   });
 });

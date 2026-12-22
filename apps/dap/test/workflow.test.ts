@@ -62,6 +62,8 @@ describe("app workflow triggers", () => {
         expect.arrayContaining([
           "apps/dap/**",
           "apps/apk/**",
+          "packages/device/**",
+          "packages/documents/**",
           "packages/native/**",
           "apps/web/**",
           ".github/workflows/native.yml",

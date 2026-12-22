@@ -1,5 +1,6 @@
 //! The whole way of an encrypted account: two apps, and the real server between them.
 
+mod documents;
 mod server;
 mod tools;
 

@@ -23,7 +23,7 @@ use std::sync::Arc;
 use axum::Router;
 use axum::body::{Body, Bytes};
 use axum::http::{Request, Response};
-use copilot_core::{BoxError, SystemClock};
+use copilot_core::{BoxError, DocumentReader, SystemClock};
 use copilot_middleware::{method_not_allowed, not_found};
 use tokio::sync::RwLock;
 use tower::ServiceExt;
@@ -43,6 +43,8 @@ pub struct Options {
     pub name: &'static str,
     /// Where the key of an encrypted account stays between two starts.
     pub secrets: Arc<dyn SecretStore>,
+    /// Reads documents, in a process of its own.
+    pub reader: Arc<dyn DocumentReader>,
 }
 
 #[derive(Clone)]
@@ -66,7 +68,8 @@ impl Device {
         let file = JsonFile::new(options.folder.join("app.json"));
         let remote = Arc::new(Remote::new(options.name)?);
         let clock = Arc::new(SystemClock);
-        let encryption = Encryption::new(Arc::clone(&remote), options.secrets, accounts, clock);
+        let (secrets, reader) = (options.secrets, options.reader);
+        let encryption = Encryption::new(Arc::clone(&remote), secrets, reader, accounts, clock);
         let state = Arc::new(State {
             remote,
             encryption: Arc::new(encryption),

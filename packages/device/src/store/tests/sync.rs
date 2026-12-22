@@ -2,6 +2,8 @@
 
 use std::collections::BTreeMap;
 
+use rusqlite::params;
+
 use super::*;
 use crate::store::{Content, Incoming, Outgoing, Task};
 
@@ -241,6 +243,35 @@ async fn the_newer_tokens_stay_whichever_change_of_a_tool_server_wins() {
         sync(&first, &mut server).await;
         assert_eq!(server.version, version, "nothing is sent back");
     }
+}
+
+#[tokio::test]
+async fn pages_that_two_devices_had_read_are_all_kept() {
+    let (_folders, first, second, mut server, user) = pair();
+    let chat = chat(&first, user).await;
+    let file = file(&first, user, FileOwner::Chat(chat.id()), b"scan").await;
+    sync(&first, &mut server).await;
+    sync(&second, &mut server).await;
+    for (store, page) in [(&first, 1), (&second, 2)] {
+        let id = file.id().to_string();
+        let scan = move |db: &Db<'_>| {
+            let sql = "INSERT INTO file_scans (file_id, page, content) VALUES (?1, ?2, 'Text')";
+            db.execute(sql, params![id, page])
+        };
+        store.write("test", scan).await.unwrap();
+        later().await;
+    }
+    for store in [&first, &second, &first, &second] {
+        sync(store, &mut server).await;
+    }
+    for store in [&first, &second] {
+        let sql = "SELECT page FROM file_scans ORDER BY page";
+        let pages: Vec<u32> = store.read("test", |db| db.values(sql, [])).await.unwrap();
+        assert_eq!(pages, [1, 2]);
+    }
+    let version = server.version;
+    sync(&first, &mut server).await;
+    assert_eq!(server.version, version, "nothing is sent back");
 }
 
 #[tokio::test]

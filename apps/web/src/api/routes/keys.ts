@@ -19,6 +19,8 @@ export const keys = {
   encryption: ["encryption"] as const,
   /** The AI connections of an encrypted account. */
   connections: ["connections"] as const,
+  /** The models that work on the documents of an encrypted account. */
+  backgroundModels: ["background-models"] as const,
   /** What the server lets the caller do (`GET /capabilities`). */
   capabilities: ["capabilities"] as const,
 

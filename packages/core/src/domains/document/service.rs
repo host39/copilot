@@ -98,7 +98,7 @@ impl DocumentService {
         let file = self.get(actor, id).await?;
         let Some(scans) = &self.scans else {
             return Err(DomainError::validation(
-                "This server has no model that reads scanned pages.",
+                "No model is set up that reads scanned pages.",
             ));
         };
         scans.request(&file).await?;

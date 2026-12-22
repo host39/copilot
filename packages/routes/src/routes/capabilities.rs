@@ -6,6 +6,8 @@
 
 use axum::extract::State;
 use copilot_contracts::{CapabilitiesResponse, DetailsResponse, Features};
+#[cfg(feature = "rag")]
+use copilot_core::{Embeddings, Scans};
 use copilot_middleware::HttpError;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
@@ -37,13 +39,13 @@ pub async fn get(
         .documents
         .as_ref()
         .and_then(|documents| documents.embeddings())
-        .map(|embeddings| embeddings.service().to_owned());
+        .and_then(Embeddings::service);
     #[cfg(feature = "rag")]
     let scan_service = state
         .documents
         .as_ref()
         .and_then(|documents| documents.service().scans())
-        .map(|scans| scans.service().to_owned());
+        .and_then(Scans::service);
     #[cfg(not(feature = "rag"))]
     let (embedding_service, scan_service) = (None, None);
     Ok(axum::Json(DetailsResponse {

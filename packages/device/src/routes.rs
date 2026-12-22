@@ -11,9 +11,9 @@ use axum::response::IntoResponse;
 use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use copilot_contracts::{
-    AppEncryption, AppEncryptionState, AppStatus, ConnectRequest, ConnectionRequest,
-    ConnectionResponse, DetailsResponse, ListResponse, NewKeyRequest, RecoveryKeyResponse,
-    UnlockRequest,
+    AppEncryption, AppEncryptionState, AppStatus, BackgroundModels, BackgroundModelsResponse,
+    ConnectRequest, ConnectionRequest, ConnectionResponse, DetailsResponse, ListResponse,
+    NewKeyRequest, RecoveryKeyResponse, UnlockRequest,
 };
 use copilot_core::DomainError;
 use copilot_middleware::JsonBody;
@@ -49,6 +49,10 @@ pub fn router() -> Router<Arc<State>> {
         .route("/encryption/believe-off", post(believe_off))
         .route("/encryption/ways", put(add_way))
         .route("/encryption/ways/{id}", delete(remove_way))
+        .route(
+            "/background-models",
+            get(background_models).put(save_background_models),
+        )
         .route("/connections", get(connections).post(add_connection))
         .route(
             "/connections/{key}",
@@ -244,6 +248,25 @@ async fn delete_connection(
 ) -> Done {
     let local = state.encryption.local(&session.server, &session.token);
     local.await?.delete_connection(id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn background_models(
+    Shared(state): Shared<Arc<State>>,
+    session: Session,
+) -> Result<Json<DetailsResponse<BackgroundModelsResponse>>, DeviceError> {
+    let local = state.encryption.local(&session.server, &session.token);
+    let data = local.await?.background_models().await?;
+    Ok(Json(DetailsResponse { data }))
+}
+
+async fn save_background_models(
+    Shared(state): Shared<Arc<State>>,
+    session: Session,
+    JsonBody(body): JsonBody<BackgroundModels>,
+) -> Done {
+    let local = state.encryption.local(&session.server, &session.token);
+    local.await?.save_background_models(body).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

@@ -17,7 +17,7 @@ fn model(id: &str) -> ModelTag {
     let connections = Connections::new(vec![local], None).unwrap();
     let input = NewEmbedding {
         model: format!("local/{id}"),
-        dimensions: 3,
+        dimensions: Some(3),
         query_prefix: String::new(),
         document_prefix: String::new(),
         price: 0.0,

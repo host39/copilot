@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
+use uuid::Uuid;
 
 use crate::provider::{Preset, ProviderApi, ProviderKind, ProviderResponse};
 use crate::shared::redacted;
@@ -155,6 +156,56 @@ pub struct ConnectionResponse {
     pub provider: ProviderResponse,
     /// The ids of the models that the person chose. Empty offers every model of the provider.
     pub models: Vec<String>,
+}
+
+/// `PUT /app/background-models`: what works on documents besides the model of a chat. Texts and
+/// pictures of them go to the connection that has the model.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "camelCase")]
+pub struct BackgroundModels {
+    /// Finds passages by their meaning. `null`: by words only.
+    pub search: Option<SearchModelChoice>,
+    /// Reads the pages without text. `null`: nobody does.
+    pub scans: Option<ModelChoice>,
+}
+
+/// A model that gives vectors for texts.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "camelCase")]
+pub struct SearchModelChoice {
+    pub connection_id: Uuid,
+    /// The id that the provider gives it.
+    pub model: String,
+    /// What the model expects before a question. Many expect nothing.
+    #[serde(default)]
+    pub query_prefix: String,
+    /// What the model expects before a passage. `{title}` becomes the name of the file.
+    #[serde(default)]
+    pub document_prefix: String,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "camelCase")]
+pub struct ModelChoice {
+    pub connection_id: Uuid,
+    /// The id that the provider gives it.
+    pub model: String,
+}
+
+/// `GET /app/background-models`.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "camelCase")]
+pub struct BackgroundModelsResponse {
+    pub models: BackgroundModels,
+    /// How many files this device has not given to the model for the search yet.
+    #[cfg_attr(test, ts(type = "number"))]
+    pub files: u64,
+    /// Why that model did not answer last time.
+    pub error: Option<String>,
 }
 
 macro_rules! hide {

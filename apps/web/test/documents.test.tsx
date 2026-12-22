@@ -218,7 +218,6 @@ describe("the embedding model", () => {
   const waiting: EmbeddingResponse = {
     service: "Example AI",
     model: "example/embedding",
-    dimensions: 768,
     confirmed: false,
     files: 3,
     tokens: 12_000,

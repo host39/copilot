@@ -34,7 +34,7 @@ struct AccessRow {
 }
 
 #[derive(Deserialize)]
-struct PassageRow {
+pub(super) struct PassageRow {
     file_id: Uuid,
     name: String,
     part: u32,
@@ -44,7 +44,8 @@ struct PassageRow {
     scanned: bool,
 }
 
-const PASSAGE: &str = "SELECT c.*, f.name FROM file_chunks c JOIN files f ON f.id = c.file_id";
+pub(super) const PASSAGE: &str =
+    "SELECT c.*, f.name FROM file_chunks c JOIN files f ON f.id = c.file_id";
 
 impl From<PassageRow> for FilePassage {
     fn from(row: PassageRow) -> Self {
@@ -77,7 +78,8 @@ struct Match {
 }
 
 /// The pieces of `files` with any word of `query`, best first. The score is the share of the
-/// words, where one that few pieces have counts more. The text index decides between equals.
+/// words, where one that few pieces have counts more. The text index decides between equals, and
+/// then the file and the part, so that every device answers the same.
 fn best(db: &Db<'_>, files: &str, query: &str, limit: usize) -> StoreResult<Vec<(i64, f64)>> {
     const MATCHED: &str = "FROM chunk_words w JOIN file_chunks c ON c.no = w.rowid \
          WHERE chunk_words MATCH ?1 AND c.file_id IN (SELECT value FROM json_each(?2))";
@@ -99,7 +101,8 @@ fn best(db: &Db<'_>, files: &str, query: &str, limit: usize) -> StoreResult<Vec<
             *scores.entry(no).or_default() += weight;
         }
     }
-    let sql = format!("SELECT c.no, bm25(chunk_words) AS rank {MATCHED}");
+    let sql =
+        format!("SELECT c.no, bm25(chunk_words) AS rank {MATCHED} ORDER BY c.file_id, c.part");
     let mut found: Vec<Match> = db.all(&sql, [&words.join(" OR "), files])?;
     let score = |found: &Match| scores.get(&found.no).copied().unwrap_or_default() / total;
     found.sort_by(|one, other| {
@@ -107,15 +110,32 @@ fn best(db: &Db<'_>, files: &str, query: &str, limit: usize) -> StoreResult<Vec<
             .partial_cmp(&score(one))
             .unwrap_or(Ordering::Equal)
             .then(one.rank.partial_cmp(&other.rank).unwrap_or(Ordering::Equal))
-            .then(one.no.cmp(&other.no))
     });
     found.truncate(limit);
     Ok(found.iter().map(|found| (found.no, score(found))).collect())
 }
 
-/// Stores pieces of a file, in order.
-fn insert_pieces(db: &Db<'_>, file: &str, pieces: &[Piece]) -> StoreResult<()> {
-    for (part, piece) in (1_u32..).zip(pieces) {
+/// The passages with these numbers, in the same order.
+pub(super) fn hits(db: &Db<'_>, found: Vec<(i64, f64)>) -> StoreResult<Vec<Hit>> {
+    let mut hits = Vec::with_capacity(found.len());
+    for (no, score) in found {
+        let passage: Option<PassageRow> = db.one(&format!("{PASSAGE} WHERE c.no = ?1"), [no])?;
+        hits.extend(passage.map(|passage| Hit {
+            passage: passage.into(),
+            score: score as f32,
+        }));
+    }
+    Ok(hits)
+}
+
+/// Stores pieces of a file, in order, after its first `after` ones.
+pub(super) fn insert_pieces(
+    db: &Db<'_>,
+    file: &str,
+    after: u32,
+    pieces: &[Piece],
+) -> StoreResult<()> {
+    for (part, piece) in (after + 1..).zip(pieces) {
         db.execute(
             "INSERT INTO file_chunks (file_id, part, page, heading, content, scanned) \
              VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
@@ -213,7 +233,7 @@ impl RetrievalRepository for Store {
             let sql = "INSERT INTO file_indexes (file_id) SELECT id FROM files WHERE id = ?1 \
                  ON CONFLICT DO NOTHING";
             if db.execute(sql, [&file])? > 0 {
-                insert_pieces(db, &file, &pieces)?;
+                insert_pieces(db, &file, 0, &pieces)?;
             }
             Ok(())
         })
@@ -229,16 +249,8 @@ impl RetrievalRepository for Store {
     ) -> DomainResult<Vec<Hit>> {
         let (files, query) = (list(files), query.to_owned());
         self.read("device.file-chunks.search.failed", move |db| {
-            let mut hits = Vec::new();
-            for (no, score) in best(db, &files, &query, limit as usize)? {
-                let passage: Option<PassageRow> =
-                    db.one(&format!("{PASSAGE} WHERE c.no = ?1"), [no])?;
-                hits.extend(passage.map(|passage| Hit {
-                    passage: passage.into(),
-                    score: score as f32,
-                }));
-            }
-            Ok(hits)
+            let found = best(db, &files, &query, limit as usize)?;
+            hits(db, found)
         })
         .await
     }

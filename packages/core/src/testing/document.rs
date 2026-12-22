@@ -177,23 +177,29 @@ impl ScanRepository for MemoryStore {
         }))
     }
 
-    async fn known_scan(&self, file: &StoredFile, page: u32) -> DomainResult<Option<String>> {
+    async fn known_scan(
+        &self,
+        _last: Option<UserId>,
+    ) -> DomainResult<Option<(StoredFile, u32, String)>> {
         let tables = self.tables();
-        let mut others = tables
-            .files
-            .values()
-            .map(|(other, _)| other)
-            .filter(|other| {
-                other.id() != file.id()
-                    && other.user_id() == file.user_id()
-                    && other.sha256() == file.sha256()
-            });
-        Ok(others.find_map(|other| {
-            let mut pages = tables.document_pages.get(&other.id())?.iter();
-            pages
-                .find(|known| known.page == page && known.scanned)
-                .map(|known| known.text.clone())
-        }))
+        let files = || tables.files.values().map(|(file, _)| file);
+        let pages = |file: &StoredFile| {
+            let pages = tables.document_pages.get(&file.id());
+            pages.map(Vec::as_slice).unwrap_or_default()
+        };
+        let open = files().filter(|file| {
+            matches!(file.reading(), Some(Reading::Ready { unscanned_pages, .. }) if unscanned_pages > 0)
+        });
+        Ok(open
+            .flat_map(|file| {
+                let same = files().filter(move |other| {
+                    other.user_id() == file.user_id() && other.sha256() == file.sha256()
+                });
+                let known = same.flat_map(pages).filter(|page| page.scanned);
+                known.map(move |page| (file, page))
+            })
+            .find(|(file, page)| pages(file).iter().all(|other| other.page != page.page))
+            .map(|(file, page)| (file.clone(), page.page, page.text.clone())))
     }
 
     async fn finish_scan(

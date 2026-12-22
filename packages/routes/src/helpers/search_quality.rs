@@ -134,7 +134,7 @@ fn setup() -> (AppConfig, Adapters, bool) {
                 "words".to_owned()
             }
         ),
-        dimensions: 768,
+        dimensions: Some(768),
         query_prefix: var("EMBEDDING_QUERY_PREFIX"),
         document_prefix: var("EMBEDDING_DOCUMENT_PREFIX"),
         price: 0.0,

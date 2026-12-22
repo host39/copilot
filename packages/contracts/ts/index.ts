@@ -25,6 +25,8 @@ import type { ApprovedTool } from "@contracts/generated/ApprovedTool";
 import type { AppStatus } from "@contracts/generated/AppStatus";
 import type { Audience } from "@contracts/generated/Audience";
 import type { AuthMode } from "@contracts/generated/AuthMode";
+import type { BackgroundModels } from "@contracts/generated/BackgroundModels";
+import type { BackgroundModelsResponse } from "@contracts/generated/BackgroundModelsResponse";
 import type { BuiltinTool } from "@contracts/generated/BuiltinTool";
 import type { CallDecision } from "@contracts/generated/CallDecision";
 import type { Capabilities } from "@contracts/generated/Capabilities";
@@ -81,6 +83,7 @@ import type { MemorySource } from "@contracts/generated/MemorySource";
 import type { MessagePartDto } from "@contracts/generated/MessagePartDto";
 import type { MessageResponse } from "@contracts/generated/MessageResponse";
 import type { MessageStatus } from "@contracts/generated/MessageStatus";
+import type { ModelChoice } from "@contracts/generated/ModelChoice";
 import type { ModelGrant } from "@contracts/generated/ModelGrant";
 import type { ModelResponse } from "@contracts/generated/ModelResponse";
 import type { MoveFileRequest } from "@contracts/generated/MoveFileRequest";
@@ -131,6 +134,7 @@ import type { SchedulePreviewResponse } from "@contracts/generated/SchedulePrevi
 import type { ScheduleResponse } from "@contracts/generated/ScheduleResponse";
 import type { ScheduleRunResponse } from "@contracts/generated/ScheduleRunResponse";
 import type { SearchHitResponse } from "@contracts/generated/SearchHitResponse";
+import type { SearchModelChoice } from "@contracts/generated/SearchModelChoice";
 import type { SearchQuery } from "@contracts/generated/SearchQuery";
 import type { SendMessageRequest } from "@contracts/generated/SendMessageRequest";
 import type { ServerTool } from "@contracts/generated/ServerTool";
@@ -185,6 +189,8 @@ export type { ApprovedTool } from "@contracts/generated/ApprovedTool";
 export type { AppStatus } from "@contracts/generated/AppStatus";
 export type { Audience } from "@contracts/generated/Audience";
 export type { AuthMode } from "@contracts/generated/AuthMode";
+export type { BackgroundModels } from "@contracts/generated/BackgroundModels";
+export type { BackgroundModelsResponse } from "@contracts/generated/BackgroundModelsResponse";
 export type { BuiltinTool } from "@contracts/generated/BuiltinTool";
 export type { CallDecision } from "@contracts/generated/CallDecision";
 export type { Capabilities } from "@contracts/generated/Capabilities";
@@ -241,6 +247,7 @@ export type { MemorySource } from "@contracts/generated/MemorySource";
 export type { MessagePartDto } from "@contracts/generated/MessagePartDto";
 export type { MessageResponse } from "@contracts/generated/MessageResponse";
 export type { MessageStatus } from "@contracts/generated/MessageStatus";
+export type { ModelChoice } from "@contracts/generated/ModelChoice";
 export type { ModelGrant } from "@contracts/generated/ModelGrant";
 export type { ModelResponse } from "@contracts/generated/ModelResponse";
 export type { MoveFileRequest } from "@contracts/generated/MoveFileRequest";
@@ -291,6 +298,7 @@ export type { SchedulePreviewResponse } from "@contracts/generated/SchedulePrevi
 export type { ScheduleResponse } from "@contracts/generated/ScheduleResponse";
 export type { ScheduleRunResponse } from "@contracts/generated/ScheduleRunResponse";
 export type { SearchHitResponse } from "@contracts/generated/SearchHitResponse";
+export type { SearchModelChoice } from "@contracts/generated/SearchModelChoice";
 export type { SearchQuery } from "@contracts/generated/SearchQuery";
 export type { SendMessageRequest } from "@contracts/generated/SendMessageRequest";
 export type { ServerTool } from "@contracts/generated/ServerTool";
@@ -619,6 +627,28 @@ export const connectionResponseSchema = z.object({
   provider: providerResponseSchema,
   models: z.array(z.string()),
 }) satisfies z.ZodType<ConnectionResponse>;
+
+export const modelChoiceSchema = z.object({
+  connectionId: z.string(),
+  model: z.string(),
+}) satisfies z.ZodType<ModelChoice>;
+
+export const searchModelChoiceSchema = z.object({
+  ...modelChoiceSchema.shape,
+  queryPrefix: z.string(),
+  documentPrefix: z.string(),
+}) satisfies z.ZodType<SearchModelChoice>;
+
+export const backgroundModelsSchema = z.object({
+  search: searchModelChoiceSchema.nullable(),
+  scans: modelChoiceSchema.nullable(),
+}) satisfies z.ZodType<BackgroundModels>;
+
+export const backgroundModelsResponseSchema = z.object({
+  models: backgroundModelsSchema,
+  files: count,
+  error: z.string().nullable(),
+}) satisfies z.ZodType<BackgroundModelsResponse>;
 
 // Models
 
@@ -964,7 +994,6 @@ export const capabilitiesResponseSchema = z.object({
 export const embeddingResponseSchema = z.object({
   service: z.string(),
   model: z.string(),
-  dimensions: count,
   confirmed: z.boolean(),
   files: count,
   tokens: count,
@@ -1628,6 +1657,7 @@ export const settingsBodySchema = detailsResponseSchema(settingsResponseSchema);
 export const encryptionBodySchema = detailsResponseSchema(encryptionStatusSchema);
 export const appBodySchema = detailsResponseSchema(appStatusSchema);
 export const appEncryptionBodySchema = detailsResponseSchema(appEncryptionSchema);
+export const backgroundModelsBodySchema = detailsResponseSchema(backgroundModelsResponseSchema);
 export const connectionListBodySchema = listResponseSchema(connectionResponseSchema);
 export const recoveryKeyBodySchema = detailsResponseSchema(recoveryKeyResponseSchema);
 

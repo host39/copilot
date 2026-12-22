@@ -26,7 +26,7 @@ fn target(server: &MockServer) -> EmbeddingTarget {
             network: NetworkScope::Private,
         },
         model: "gemma".to_owned(),
-        dimensions: 2,
+        dimensions: Some(2),
     }
 }
 

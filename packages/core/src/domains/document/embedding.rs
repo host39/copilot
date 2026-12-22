@@ -19,7 +19,8 @@ const TITLE: &str = "{title}";
 pub struct NewEmbedding {
     /// `<connection key>/<model id>`.
     pub model: String,
-    pub dimensions: u32,
+    /// `None` takes the vectors as the model gives them.
+    pub dimensions: Option<u32>,
     pub query_prefix: String,
     pub document_prefix: String,
     /// US dollars per million tokens.
@@ -36,10 +37,12 @@ impl ModelTag {
     }
 
     fn of(input: &NewEmbedding) -> Self {
+        let dimensions = input.dimensions.map(|count| count.to_string());
+        let dimensions = dimensions.unwrap_or_default();
         let mut digest = Sha256::new();
         for part in [
             input.model.as_str(),
-            &input.dimensions.to_string(),
+            &dimensions,
             &input.query_prefix,
             &input.document_prefix,
         ] {
@@ -52,7 +55,7 @@ impl ModelTag {
     }
 }
 
-/// The one embedding model of this server.
+/// The one embedding model in use.
 #[derive(Clone, Debug)]
 pub struct EmbeddingModel {
     tag: ModelTag,
@@ -72,7 +75,8 @@ impl EmbeddingModel {
         if provider.kind() == ProviderKind::Anthropic {
             return invalid("model cannot be on an anthropic connection, which has no embeddings.");
         }
-        if !(1..=DIMENSIONS_MAX).contains(&input.dimensions) {
+        let mut dimensions = input.dimensions.iter();
+        if !dimensions.all(|count| (1..=DIMENSIONS_MAX).contains(count)) {
             return invalid("dimensions must be from 1 to 4096.");
         }
         for (prefix, message) in [
@@ -150,7 +154,7 @@ mod tests {
     fn input() -> NewEmbedding {
         NewEmbedding {
             model: "local/library/gemma:300m".to_owned(),
-            dimensions: 768,
+            dimensions: Some(768),
             query_prefix: "query: ".to_owned(),
             document_prefix: "title: {title} | text: ".to_owned(),
             price: 0.5,
@@ -180,7 +184,7 @@ mod tests {
         let same = tag(|input| input.price = 9.0);
         assert_eq!(same, tag(|_| {}));
         assert_ne!(same, tag(|input| input.model = "local/other".to_owned()));
-        assert_ne!(same, tag(|input| input.dimensions = 256));
+        assert_ne!(same, tag(|input| input.dimensions = Some(256)));
         assert_ne!(same, tag(|input| input.query_prefix.clear()));
         assert_ne!(same, tag(|input| input.document_prefix.clear()));
     }
@@ -193,8 +197,8 @@ mod tests {
             ("model must", |input| input.model = "local/".to_owned()),
             ("model must", |input| input.model = "other/gemma".to_owned()),
             ("model cannot", |input| input.model = "claude/x".to_owned()),
-            ("dimensions", |input| input.dimensions = 0),
-            ("dimensions", |input| input.dimensions = 4_097),
+            ("dimensions", |input| input.dimensions = Some(0)),
+            ("dimensions", |input| input.dimensions = Some(4_097)),
             ("query_prefix", |input| input.query_prefix = "a".repeat(501)),
             ("price", |input| input.price = -1.0),
             ("price", |input| input.price = f64::NAN),

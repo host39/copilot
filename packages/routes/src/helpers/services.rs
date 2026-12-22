@@ -274,20 +274,16 @@ pub fn wire(
     #[cfg(feature = "rag")]
     let reading = setup.documents.filter(|_| features.rag);
     #[cfg(feature = "rag")]
-    let embeddings = reading
-        .clone()
-        .zip(setup.embedding)
-        .map(|(reading, model)| {
-            let (vectors, index) = (reading.vectors, storage.retrieval.clone());
-            let embeddings = Embeddings::new(
-                model,
-                vectors,
-                index,
-                stores.files.clone(),
-                adapters.embedder,
-            );
-            Arc::new(embeddings.with_worker(Arc::new(BlockingPool)))
-        });
+    let embeddings = reading.clone().map(|reading| {
+        let embeddings = Embeddings::new(
+            setup.embedding,
+            reading.vectors,
+            storage.retrieval.clone(),
+            stores.files.clone(),
+            adapters.embedder,
+        );
+        Arc::new(embeddings.with_worker(Arc::new(BlockingPool)))
+    });
     #[cfg(feature = "retrieval")]
     let retrieval = features.retrieval.then(|| {
         let service = RetrievalService::new(
@@ -317,16 +313,16 @@ pub fn wire(
             adapters.reader.clone(),
         );
         let service = service.with_worker(Arc::new(BlockingPool));
-        let scans = setup.scans.map(|model| {
-            Arc::new(Scans::new(
-                model,
-                reading.scans,
-                stores.files.clone(),
-                adapters.reader.clone(),
-                adapters.gateway.clone(),
-            ))
-        });
-        let service = service.with_embeddings(embeddings).with_scans(scans);
+        let scans = Scans::new(
+            setup.scans,
+            reading.scans,
+            stores.files.clone(),
+            adapters.reader.clone(),
+            adapters.gateway.clone(),
+        );
+        let service = service
+            .with_embeddings(embeddings)
+            .with_scans(Some(Arc::new(scans)));
         Arc::new(Documents::new(service))
     });
     #[cfg(feature = "specialists")]

@@ -43,6 +43,23 @@ impl Store {
         .await
     }
 
+    /// Writes these definitions, of connections that are there.
+    pub async fn change_connections(&self, changed: Vec<(Uuid, Definition)>) -> DomainResult<()> {
+        let now = time(self.clock.now());
+        self.write("device.connections.change.failed", move |db| {
+            for (id, definition) in changed {
+                let row = fields(serde_json::json!({
+                    "updated_at": now,
+                    "id": id,
+                    "definition": definition,
+                }))?;
+                db.update("connections", "id", &row, &["updated_at", "definition"])?;
+            }
+            Ok(())
+        })
+        .await
+    }
+
     /// `false` when it is not there.
     pub async fn delete_connection(&self, id: Uuid) -> DomainResult<bool> {
         self.write("device.connections.delete.failed", move |db| {

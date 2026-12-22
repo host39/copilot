@@ -54,9 +54,12 @@ pub trait ScanRepository: Send + Sync {
         last: Option<UserId>,
         most: u32,
     ) -> DomainResult<Option<(StoredFile, u32)>>;
-    /// What a model read before from this page of another file of the same user with the same
-    /// bytes.
-    async fn known_scan(&self, file: &StoredFile, page: u32) -> DomainResult<Option<String>>;
+    /// A page without text of the next user after `last` that a model has read before, with its
+    /// text: in another file of the user with the same bytes, or while the account was encrypted.
+    async fn known_scan(
+        &self,
+        last: Option<UserId>,
+    ) -> DomainResult<Option<(StoredFile, u32, String)>>;
     /// Stores what came of a page, empty for nothing, unless the file was deleted meanwhile. The
     /// `pieces` go after the file's others, so an answer's references stay right. `text_bytes` is
     /// the size of the document's text with this page.
@@ -74,8 +77,8 @@ pub trait ScanRepository: Send + Sync {
 /// Turns texts into vectors through a connection of the providers file.
 #[async_trait]
 pub trait EmbeddingGateway: Send + Sync {
-    /// One vector for each of `texts`, in their order, each `target.dimensions` long. An answer
-    /// that is anything else is an error. With `within`, somebody waits: it takes no longer.
+    /// One vector for each of `texts`, in their order, each `target.dimensions` long, or
+    /// all equally long without it. An answer that is anything else is an error. With `within`, somebody waits: it takes no longer.
     async fn embed(
         &self,
         target: &EmbeddingTarget,
@@ -89,7 +92,7 @@ pub trait EmbeddingGateway: Send + Sync {
 pub struct EmbeddingTarget {
     pub provider: ProviderTarget,
     pub model: String,
-    pub dimensions: u32,
+    pub dimensions: Option<u32>,
 }
 
 /// The vectors of the files' pieces. The background work covers the text files and documents of

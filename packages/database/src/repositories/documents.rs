@@ -185,21 +185,33 @@ impl ScanRepository for PgStore {
         Ok(file.map(|file| (file, u32::try_from(page).unwrap_or_default())))
     }
 
-    async fn known_scan(&self, file: &StoredFile, page: u32) -> DomainResult<Option<String>> {
-        sqlx::query_scalar(
-            "SELECT p.content FROM files f JOIN ( \
-               SELECT file_id, page, content FROM document_pages WHERE scanned AND file_id <> $3 \
-               UNION ALL SELECT file_id, page, content FROM file_scans \
-             ) p ON p.file_id = f.id \
-             WHERE f.user_id = $1 AND f.sha256 = $2 AND p.page = $4 ORDER BY f.id LIMIT 1",
-        )
-        .bind(file.user_id().uuid())
-        .bind(file.sha256().as_slice())
-        .bind(file.id().uuid())
-        .bind(int(Some(page)))
+    async fn known_scan(
+        &self,
+        last: Option<UserId>,
+    ) -> DomainResult<Option<(StoredFile, u32, String)>> {
+        let row: Option<(Uuid, Uuid, i32, String)> = sqlx::query_as(concat!(
+            "SELECT f.id, f.user_id, p.page, p.content FROM files f \
+             JOIN user_settings s ON s.user_id = f.user_id AND s.documents \
+             JOIN files same ON same.user_id = f.user_id AND same.sha256 = f.sha256 \
+             JOIN LATERAL ( \
+               SELECT page, content FROM document_pages WHERE file_id = same.id AND scanned \
+               UNION ALL SELECT page, content FROM file_scans WHERE file_id = same.id \
+             ) p ON true \
+             WHERE f.unscanned_pages > 0 AND NOT EXISTS (SELECT 1 FROM document_pages d \
+             WHERE d.file_id = f.id AND d.page = p.page) AND ",
+            changeable!("f"),
+            " ORDER BY COALESCE(f.user_id <= $1, false), f.user_id, f.created_at, f.id, p.page, \
+             same.id LIMIT 1"
+        ))
+        .bind(last.map(UserId::uuid))
         .fetch_optional(self.pool())
         .await
-        .map_err(failed("database.scans.known.failed"))
+        .map_err(failed("database.scans.known.failed"))?;
+        let Some((id, user, page, text)) = row else {
+            return Ok(None);
+        };
+        let file = FileRepository::get(self, UserId::new(user), FileId::new(id)).await?;
+        Ok(file.map(|file| (file, u32::try_from(page).unwrap_or_default(), text)))
     }
 
     async fn finish_scan(

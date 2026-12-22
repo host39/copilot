@@ -4,6 +4,9 @@
 import {
   type AppEncryption,
   appEncryptionBodySchema,
+  type BackgroundModels,
+  type BackgroundModelsResponse,
+  backgroundModelsBodySchema,
   type ConnectionRequest,
   type ConnectionResponse,
   connectionListBodySchema,
@@ -74,3 +77,14 @@ export const saveConnection = (body: ConnectionRequest, connectionId?: string) =
 
 export const deleteConnection = (connectionId: string) =>
   change("DELETE", API.appConnection(connectionId));
+
+/** The models that work on the account's documents, and how far this device is with them. */
+export async function fetchBackgroundModels(
+  signal?: AbortSignal
+): Promise<BackgroundModelsResponse> {
+  const options = { root: true, signal };
+  return (await apiFetch(API.appBackgroundModels, backgroundModelsBodySchema, options)).data;
+}
+
+export const saveBackgroundModels = (body: BackgroundModels) =>
+  change("PUT", API.appBackgroundModels, body);

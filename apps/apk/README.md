@@ -12,6 +12,7 @@ The Android app: the shared shell ([`packages/native`](../../packages/native/REA
 | `capabilities/default.json` | Everything the page may ask of the shell (the shell's README, "Security") |
 | `build.rs` | The app manifest: the shell's commands get permissions like those of a plugin (`allow-api`, `allow-cancel`, `allow-save-file`) |
 | `src/lib.rs` | The Android entry point: starts the shell |
+| `scripts/reader.sh` | Builds the program that reads documents (`packages/documents`) into the APK as `libreader.so`, because Android starts programs only from there. Pass `x86_64` for an emulator |
 | `gen/android/` | The Android Studio project from `tauri android init`, committed because it is customized (see [Android Project](#android-project)) |
 | `test/config.test.ts` | Identifier, CSP, capability scopes, Android signing, insets, permissions, backup, and the intent filter |
 | `test/workflow.test.ts` | The CI workflow's Android job |
@@ -28,12 +29,13 @@ Android's version code is derived from the version (`major * 1000000 + minor * 1
 
 ## Android Project
 
-The committed project differs from what `tauri android init` writes in four places. Re-apply them after regenerating it (the deep-link plugin's intent filter is not one of them: its build writes the block between the `DEEP LINK PLUGIN` comments in `AndroidManifest.xml` from `tauri.conf.json` on every Android build, and the committed block is what it writes, so a build leaves the project unchanged):
+The committed project differs from what `tauri android init` writes in five places. Re-apply them after regenerating it (the deep-link plugin's intent filter is not one of them: its build writes the block between the `DEEP LINK PLUGIN` comments in `AndroidManifest.xml` from `tauri.conf.json` on every Android build, and the committed block is what it writes, so a build leaves the project unchanged):
 
 1. `app/build.gradle.kts`: the `release` build type is signed with the release keystore when `ANDROID_KEYSTORE_PATH` is set (CI sets it on tags; see [Release Signing](#release-signing)), and with the SDK's debug key otherwise. A debug-signed APK installs by sideloading; app stores refuse it. Each machine (and each CI runner) has its own debug key, so a debug-signed APK built elsewhere cannot update an installed one in place: uninstall first, which also forgets the stored server and session.
 2. `MainActivity.kt` pads the WebView's parent by the system bar, display cutout, and keyboard insets. Android 15 and later draw apps edge to edge, and the WebView does not offset the page by itself.
 3. `AndroidManifest.xml` declares `RECORD_AUDIO` and `MODIFY_AUDIO_SETTINGS` and a microphone feature that is not required (the shell's README, "Microphone").
 4. `AndroidManifest.xml` turns off backup and device-to-device transfer: `android:allowBackup="false"` and `android:fullBackupContent="false"` (Android 11 and older), and `android:dataExtractionRules="@xml/data_extraction_rules"` (Android 12 and later), whose `res/xml/data_extraction_rules.xml` excludes every domain from `cloud-backup` and `device-transfer`. The WebView keeps its `localStorage` in the app's data folder, and that holds the session token and the server address; a backup restored on another phone would carry a token that still works. After a phone change, connect and sign in again.
+5. `app/build.gradle.kts`: `jniLibs.useLegacyPackaging = true`, so that Android installs `libreader.so` as a file that the app can start.
 
 ## Release Signing
 

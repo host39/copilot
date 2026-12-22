@@ -15,7 +15,7 @@ use axum::http::{HeaderValue, Request, Response};
 use copilot_contracts::{
     AppEncryption, AppEncryptionState, EncryptionPhase, NewKeyRequest, UnlockRequest, UnlockWay,
 };
-use copilot_core::{Clock, DomainError, UserId};
+use copilot_core::{Clock, DocumentReader, DomainError, UserId};
 use rsauth::base64url;
 use rsauth::vault::{
     Envelope, Header, Keys, OsRandom, RecoveryKey, SlotKind, Standing, VaultError, new_id, standing,
@@ -44,6 +44,7 @@ const PERSON: &str = "person";
 pub struct Encryption {
     remote: Arc<Remote>,
     secrets: Arc<dyn SecretStore>,
+    reader: Arc<dyn DocumentReader>,
     folder: PathBuf,
     clock: Arc<dyn Clock>,
     /// One change of the state at a time.
@@ -106,12 +107,14 @@ impl Encryption {
     pub fn new(
         remote: Arc<Remote>,
         secrets: Arc<dyn SecretStore>,
+        reader: Arc<dyn DocumentReader>,
         folder: PathBuf,
         clock: Arc<dyn Clock>,
     ) -> Self {
         Self {
             remote,
             secrets,
+            reader,
             folder,
             clock,
             turn: Mutex::default(),
@@ -323,7 +326,8 @@ impl Encryption {
             client: account.client.clone(),
             ring: ring.clone(),
         }));
-        let local = Local::open(user, store.clone(), Arc::clone(&self.clock)).await;
+        let reader = Arc::clone(&self.reader);
+        let local = Local::open(user, store.clone(), Arc::clone(&self.clock), reader).await;
         let local = local.map_err(|error| DomainError::internal("device.open.failed", error))?;
         let local = Arc::new(local);
         let sync = Sync {

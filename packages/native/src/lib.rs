@@ -6,7 +6,8 @@
 //! (`navigation.rs`), may use the microphone and nothing else (`microphone.rs`), and saves
 //! downloads through the system's save dialog (`files.rs`). `copilot://` links (a tool server
 //! sign-in handed back by the browser) reach the page through the deep-link plugin. The key of an
-//! encrypted account stays in the secret store of the system (`secrets.rs`).
+//! encrypted account stays in the secret store of the system (`secrets.rs`), and its documents are
+//! read in a process of their own (`reader.rs`).
 //!
 //! Each app starts its own `tauri::Builder` (the desktop app registers the single-instance plugin
 //! on it first), passes it through [`configure`], and runs it with its own `tauri.conf.json` and
@@ -17,6 +18,7 @@ mod files;
 mod ipc;
 mod microphone;
 mod navigation;
+mod reader;
 mod secrets;
 
 use std::sync::Arc;
@@ -25,6 +27,8 @@ use copilot_device::{Device, Options};
 use tauri::plugin::{Builder, TauriPlugin};
 use tauri::webview::PageLoadEvent;
 use tauri::{Manager, Wry};
+
+pub use crate::reader::read_document;
 
 use crate::api::Requests;
 use crate::secrets::SystemSecrets;
@@ -56,6 +60,7 @@ fn device(name: &'static str) -> TauriPlugin<Wry> {
                 folder,
                 name,
                 secrets: Arc::new(SystemSecrets::new()),
+                reader: Arc::new(reader::reader()?),
             };
             // Its tasks run on the runtime of the app.
             let device = tauri::async_runtime::block_on(async { Device::open(options) });
