@@ -26,6 +26,8 @@ const capabilities = {
   tools: true,
   audioIn: false,
   audioOut: false,
+  imageOut: false,
+  imageOnly: false,
   reasoning: true,
   reasoningLevels: ["low", "medium", "high"],
   defaultReasoning: null,

@@ -1,14 +1,14 @@
 // The conversation's rules, apart from rendering: which answer the actions belong to, what its end
 // offers (Continue, Retry), what an edit deletes, and when an answer's decisions are complete.
 
-import type { CallDecision, MessagePartDto } from "@copilot/contracts";
-import type { ToolCall, ViewMessage } from "@web/routes/chat/stream";
+import type { CallDecision } from "@copilot/contracts";
+import type { ToolCall, ViewMessage, ViewPart } from "@web/routes/chat/stream";
 
 /** What a recording in a user message is called. */
 export const VOICE_MESSAGE = "Voice Message";
 
 /** The text of a message's text parts. */
-export function messageText(parts: MessagePartDto[]): string {
+export function messageText(parts: ViewPart[]): string {
   return parts.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n\n");
 }
 

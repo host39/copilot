@@ -17,6 +17,8 @@ pub enum Capability {
     Tools,
     AudioIn,
     AudioOut,
+    ImageOut,
+    ImageOnly,
     Reasoning,
 }
 
@@ -30,6 +32,10 @@ pub struct Capabilities {
     pub tools: bool,
     pub audio_in: bool,
     pub audio_out: bool,
+    /// Its answers may hold images.
+    pub image_out: bool,
+    /// It only draws: the message is the prompt and its images are what to change.
+    pub image_only: bool,
     pub reasoning: bool,
     /// Levels the picker offers; empty unless `reasoning`.
     pub reasoning_levels: Vec<ReasoningLevel>,
@@ -73,6 +79,8 @@ mod tests {
             Capability::Tools,
             Capability::AudioIn,
             Capability::AudioOut,
+            Capability::ImageOut,
+            Capability::ImageOnly,
             Capability::Reasoning,
         ];
         let capabilities = serde_json::to_value(Capabilities {
@@ -81,6 +89,8 @@ mod tests {
             tools: false,
             audio_in: false,
             audio_out: false,
+            image_out: false,
+            image_only: false,
             reasoning: false,
             reasoning_levels: Vec::new(),
             default_reasoning: None,

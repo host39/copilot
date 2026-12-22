@@ -3,4 +3,4 @@
 /**
  * A capability flag. The names match the fields of [`Capabilities`].
  */
-export type Capability = "vision" | "pdf" | "tools" | "audioIn" | "audioOut" | "reasoning";
+export type Capability = "vision" | "pdf" | "tools" | "audioIn" | "audioOut" | "imageOut" | "imageOnly" | "reasoning";

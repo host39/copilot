@@ -1154,7 +1154,7 @@ mod tests {
             .iter()
             .map(|tool| tool.alias.as_str())
             .collect();
-        assert_eq!(snapshot_aliases, ["github__search"]);
+        assert_eq!(snapshot_aliases, ["create_file", "github__search"]);
         assert_eq!(
             turn.servers
                 .iter()

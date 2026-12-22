@@ -290,7 +290,7 @@ fn display(output: &[CoreContent]) -> (Vec<ResultContent>, bool) {
                 left -= text.len();
                 shown.push(content.to_dto());
             }
-            CoreContent::Image { .. } => shown.push(content.to_dto()),
+            CoreContent::Image { .. } | CoreContent::File { .. } => shown.push(content.to_dto()),
         }
     }
     (shown, cut)

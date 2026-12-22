@@ -20,16 +20,22 @@ pub enum Capability {
     Tools,
     AudioIn,
     AudioOut,
+    /// Draws images, in an answer or as the whole of it.
+    ImageOut,
+    /// Only draws: every answer is made by the provider's Images API from the message's text.
+    ImageOnly,
     Reasoning,
 }
 
 impl Capability {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 8] = [
         Self::Vision,
         Self::Pdf,
         Self::Tools,
         Self::AudioIn,
         Self::AudioOut,
+        Self::ImageOut,
+        Self::ImageOnly,
         Self::Reasoning,
     ];
 
@@ -40,6 +46,8 @@ impl Capability {
             Self::Tools => "tools",
             Self::AudioIn => "audio_in",
             Self::AudioOut => "audio_out",
+            Self::ImageOut => "image_out",
+            Self::ImageOnly => "image_only",
             Self::Reasoning => "reasoning",
         }
     }
@@ -52,6 +60,8 @@ impl Capability {
             Self::Tools => "Tool use",
             Self::AudioIn => "Audio input",
             Self::AudioOut => "Audio output",
+            Self::ImageOut => "Image output",
+            Self::ImageOnly => "Images only",
             Self::Reasoning => "Reasoning",
         }
     }
@@ -71,6 +81,8 @@ pub struct Capabilities {
     pub tools: bool,
     pub audio_in: bool,
     pub audio_out: bool,
+    pub image_out: bool,
+    pub image_only: bool,
     pub reasoning: bool,
     /// Levels the picker offers; empty unless `reasoning`.
     pub reasoning_levels: Vec<ReasoningLevel>,
@@ -86,13 +98,17 @@ impl Capabilities {
     pub fn defaults(preset: Preset, remote: &RemoteModel) -> Self {
         let reported = &remote.reported;
         let gemini = preset == Preset::Gemini;
+        let image_only = reported.image_only.unwrap_or(false);
         let pdf_default = gemini || matches!(preset, Preset::OpenAi | Preset::OpenRouter);
         Self {
-            vision: reported.vision.unwrap_or(gemini),
+            // Google's Images API takes no pictures to change.
+            vision: reported.vision.unwrap_or(gemini != image_only),
             pdf: reported.pdf.unwrap_or(pdf_default),
             tools: reported.tools.unwrap_or(true),
             audio_in: reported.audio_in.unwrap_or(false),
             audio_out: reported.audio_out.unwrap_or(false),
+            image_out: reported.image_out.unwrap_or(false),
+            image_only,
             reasoning: reported.reasoning.unwrap_or(gemini),
             reasoning_levels: reported.reasoning_levels.clone().unwrap_or_default(),
             default_reasoning: reported.default_reasoning,
@@ -127,6 +143,8 @@ impl Capabilities {
             Capability::Tools => self.tools,
             Capability::AudioIn => self.audio_in,
             Capability::AudioOut => self.audio_out,
+            Capability::ImageOut => self.image_out,
+            Capability::ImageOnly => self.image_only,
             Capability::Reasoning => self.reasoning,
         }
     }
@@ -138,14 +156,22 @@ impl Capabilities {
             Capability::Tools => &mut self.tools,
             Capability::AudioIn => &mut self.audio_in,
             Capability::AudioOut => &mut self.audio_out,
+            Capability::ImageOut => &mut self.image_out,
+            Capability::ImageOnly => &mut self.image_only,
             Capability::Reasoning => &mut self.reasoning,
         };
         *slot = value;
     }
 
-    /// Reasoning levels follow the flag: sorted and unique while on (every level when none were
+    /// A model that only draws has nothing else to say or call. Reasoning levels follow the flag: sorted and unique while on (every level when none were
     /// reported), empty while off. A default outside the levels is dropped.
     fn normalized(mut self) -> Self {
+        if self.image_only {
+            self.image_out = true;
+            self.tools = false;
+            self.audio_out = false;
+            self.reasoning = false;
+        }
         if self.reasoning {
             if self.reasoning_levels.is_empty() {
                 self.reasoning_levels = ReasoningLevel::ALL.to_vec();
@@ -175,6 +201,8 @@ pub struct CapabilityOverrides {
     pub tools: Option<bool>,
     pub audio_in: Option<bool>,
     pub audio_out: Option<bool>,
+    pub image_out: Option<bool>,
+    pub image_only: Option<bool>,
     pub reasoning: Option<bool>,
 }
 
@@ -186,6 +214,8 @@ impl CapabilityOverrides {
             Capability::Tools => self.tools,
             Capability::AudioIn => self.audio_in,
             Capability::AudioOut => self.audio_out,
+            Capability::ImageOut => self.image_out,
+            Capability::ImageOnly => self.image_only,
             Capability::Reasoning => self.reasoning,
         }
     }
@@ -215,7 +245,8 @@ pub struct Locks(Vec<Lock>);
 
 impl Locks {
     /// `audio_in` and `audio_out` on `anthropic` connections and on connections that use the
-    /// Responses API (it takes and returns no audio yet); `tools` on `gpt-6*` models under the
+    /// Responses API (it takes and returns no audio yet); `image_out` and `image_only` on
+    /// `anthropic` connections; `tools` on `gpt-6*` models under the
     /// `openai` preset while it uses Chat Completions (tool calling there needs Responses).
     pub fn new(
         kind: ProviderKind,
@@ -241,6 +272,14 @@ impl Locks {
                 capability: Capability::AudioOut,
                 reason,
             });
+        }
+        if kind == ProviderKind::Anthropic {
+            for capability in [Capability::ImageOut, Capability::ImageOnly] {
+                locks.push(Lock {
+                    capability,
+                    reason: "Claude models do not return images.",
+                });
+            }
         }
         if preset == Preset::OpenAi
             && api == Some(OpenAiApi::ChatCompletions)

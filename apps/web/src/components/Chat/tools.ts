@@ -81,12 +81,29 @@ export function setServer(
   return inherited === on ? rest : [...rest, { serverId, enabled: on }];
 }
 
+/** The built-in tools the assistant may offer, as the tools menu and a project list them. */
+export const BUILTIN: { name: BuiltinTool; label: string; hint: string }[] = [
+  {
+    name: "files",
+    label: "Files",
+    hint: "Lets the assistant write a text file, such as Markdown, CSV, or code, for you to download.",
+  },
+  {
+    name: "schedules",
+    label: "Schedules",
+    hint: "Lets the assistant schedule prompts, list them, and cancel them. Scheduling and cancelling always ask first.",
+  },
+];
+
+/** What a chat outside a project uses until it chooses for itself, as the server decides. */
+const DEFAULT_BUILTIN: BuiltinTool[] = ["files"];
+
 /** The built-in tools a chat uses: its own list, else its project's (`null` follows the project). */
 export function builtinOn(
   own: BuiltinTool[] | null,
   project: ProjectTools | null | undefined
 ): BuiltinTool[] {
-  return own ?? project?.builtinTools ?? [];
+  return own ?? project?.builtinTools ?? DEFAULT_BUILTIN;
 }
 
 /** The chat's built-in tools after turning `tool` on or off. */

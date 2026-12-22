@@ -3,4 +3,4 @@
 /**
  * A tool set built into Copilot, enabled per project or per chat.
  */
-export type BuiltinTool = "schedules";
+export type BuiltinTool = "schedules" | "files";

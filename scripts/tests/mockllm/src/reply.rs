@@ -1,6 +1,7 @@
 //! What the fake model answers, before either wire format renders it: the request read into a
 //! [`Turn`], and the [`Plan`] for it.
 
+use crate::model;
 use crate::script::Script;
 
 /// The sample rate of spoken replies (PCM16 mono), as OpenAI streams them.
@@ -11,6 +12,9 @@ const TONE_HZ: f64 = 440.0;
 const TONE_MS: u32 = 1_000;
 /// The transcript of the tone, streamed in pieces with it.
 pub const TONE_TRANSCRIPT: &str = "Here is a short tone.";
+
+/// The one picture the fake draws, a PNG.
+pub const DRAWING: &[u8] = include_bytes!("../assets/drawing.png");
 
 /// The request, read the same way for both wire formats.
 #[derive(Clone, Debug, Default)]
@@ -28,6 +32,8 @@ pub struct Turn {
     pub reasoning: bool,
     /// The request asks for spoken output.
     pub audio: bool,
+    /// The request leaves out what a model needs to draw (the Responses API's tool).
+    pub no_images: bool,
     /// Characters of request text, for the usage counts.
     pub input_chars: usize,
     /// The request's `x-litellm-tags` header, as received.
@@ -116,6 +122,8 @@ pub enum Block {
         pcm: Vec<u8>,
         transcript: String,
     },
+    /// The [`DRAWING`].
+    Image,
 }
 
 /// How a reply ends.
@@ -200,6 +208,14 @@ pub fn plan(turn: &Turn, sequence: u64) -> Plan {
             )
         });
         Ending::Stop
+    } else if script.draw && !turn.no_images && model(&turn.model).is_some_and(|model| model.draws)
+    {
+        blocks.extend([
+            Block::Text("Here is your picture.".to_owned()),
+            Block::Image,
+            Block::Text("Tell me what to change.".to_owned()),
+        ]);
+        Ending::Stop
     } else if script.long {
         blocks.push(Block::Text(long_text()));
         Ending::Stop
@@ -236,6 +252,7 @@ fn reply(turn: &Turn, blocks: Vec<Block>, ending: Ending) -> Reply {
             Block::Reasoning(text) | Block::Text(text) => text.len(),
             Block::Call { arguments, .. } => arguments.len(),
             Block::Audio { transcript, .. } => transcript.len(),
+            Block::Image => 1_024,
         })
         .sum();
     Reply {

@@ -321,12 +321,12 @@ impl Chat {
         }
     }
 
-    /// The chat's built-in tools, else the project's, else none.
+    /// The chat's built-in tools, else the project's, else the ones that are on by default.
     pub fn effective_builtin_tools(&self, project: Option<&Project>) -> Vec<BuiltinTool> {
         match (&self.builtin_tools, project) {
             (Some(tools), _) => tools.clone(),
             (None, Some(project)) => project.builtin_tools().to_vec(),
-            (None, None) => Vec::new(),
+            (None, None) => BuiltinTool::DEFAULT.to_vec(),
         }
     }
 
@@ -532,7 +532,7 @@ mod tests {
             chat.effective_builtin_tools(Some(&project)),
             [BuiltinTool::Schedules]
         );
-        assert!(chat.effective_builtin_tools(None).is_empty());
+        assert_eq!(chat.effective_builtin_tools(None), [BuiltinTool::Files]);
         assert_eq!(
             chat.effective_reasoning(Some(&project)),
             Some(ReasoningLevel::High)

@@ -19,6 +19,7 @@ import { fetchSchedules } from "@web/api/routes/schedules";
 import { fetchToolServers } from "@web/api/routes/tool-servers";
 import { Badge } from "@web/components/Badge/Badge";
 import Button from "@web/components/Button/Button";
+import { BUILTIN } from "@web/components/Chat/tools";
 import { useModalBusy, useModalDirty } from "@web/components/Dialog/Modal";
 import { FormAlert } from "@web/components/Form/FormAlert";
 import { Select } from "@web/components/Form/Select";
@@ -173,14 +174,6 @@ function ModelForm({ project, onDone }: FormProps<ProjectDetailsResponse>) {
     </form>
   );
 }
-
-const BUILTIN: { name: BuiltinTool; label: string; hint: string }[] = [
-  {
-    name: "schedules",
-    label: "Schedules",
-    hint: "Lets the assistant schedule prompts, list them, and cancel them. Scheduling and cancelling always ask first.",
-  },
-];
 
 function ToolsForm({ project, onDone }: FormProps) {
   const servers = useQuery({

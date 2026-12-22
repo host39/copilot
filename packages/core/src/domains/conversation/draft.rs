@@ -13,7 +13,7 @@ use uuid::Uuid;
 use crate::domains::chat::{Rendering, Role};
 use crate::domains::file::{FileKind, MediaType};
 use crate::domains::tool::ToolSpec;
-use crate::ports::llm_gateway::{AudioOut, LlmMessage, LlmPart, LlmRequest};
+use crate::ports::llm_gateway::{AudioOut, ImageOut, LlmMessage, LlmPart, LlmRequest};
 use crate::ports::tool_host::ToolContent;
 use crate::shared::constants::BYTES_PER_TOKEN;
 use crate::shared::ids::FileId;
@@ -30,6 +30,7 @@ pub struct Draft {
     pub(crate) reasoning: Option<ReasoningLevel>,
     pub(crate) can_reason: bool,
     pub(crate) audio_out: Option<AudioOut>,
+    pub(crate) image_out: Option<ImageOut>,
     pub(crate) cache_breakpoints: bool,
 }
 
@@ -70,6 +71,7 @@ impl Draft {
             reasoning: self.reasoning,
             can_reason: self.can_reason,
             audio_out: self.audio_out.clone(),
+            image_out: self.image_out,
             cache_breakpoints: self.cache_breakpoints,
         }
     }

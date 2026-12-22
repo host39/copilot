@@ -2,6 +2,7 @@
 //!
 //! - A part the model cannot read becomes a notice (`[image "a.png" omitted: ...]`).
 //! - An attachment that is also an included project file, or that was deleted, becomes a notice.
+//! - Images an answer drew go with the user message after it.
 //! - Assistant audio becomes its transcript; reasoning never goes back as text.
 //! - A call whose alias the request does not offer (or every call, when the request has no
 //!   tools) becomes text on both sides: `[called <tool> with <arguments>]` and
@@ -71,6 +72,9 @@ struct Lowering<'a> {
     open: Vec<CallId>,
     /// The history index of that assistant message.
     open_source: usize,
+    /// The images of earlier answers, which the next user message carries: no protocol takes
+    /// images in an answer.
+    drawn: Vec<DraftPart>,
 }
 
 pub(crate) fn lower(inputs: &ContextInputs<'_>, plan: &Plan<'_>) -> Vec<DraftMessage> {
@@ -81,6 +85,7 @@ pub(crate) fn lower(inputs: &ContextInputs<'_>, plan: &Plan<'_>) -> Vec<DraftMes
         forms: HashMap::new(),
         open: Vec::new(),
         open_source: 0,
+        drawn: Vec::new(),
     };
     let start = plan.start.min(inputs.history.len());
     for (index, message) in inputs.history.iter().enumerate().skip(start) {
@@ -97,6 +102,15 @@ pub(crate) fn lower(inputs: &ContextInputs<'_>, plan: &Plan<'_>) -> Vec<DraftMes
         }
     }
     lowering.close();
+    // Only a turn that goes on with tool results has images and no user message after them.
+    if lowering
+        .out
+        .last()
+        .is_some_and(|message| message.role != Role::Assistant)
+    {
+        let drawn = std::mem::take(&mut lowering.drawn);
+        lowering.push(Role::User, drawn, None, plan.current);
+    }
     lowering.finish()
 }
 
@@ -112,7 +126,7 @@ impl Lowering<'_> {
 
     fn user(&mut self, index: usize, message: &Message) {
         let fixed = self.current(index);
-        let mut parts = Vec::new();
+        let mut parts = std::mem::take(&mut self.drawn);
         for part in message.parts() {
             match part {
                 Part::Text { text } if !text.is_empty() => {
@@ -143,6 +157,7 @@ impl Lowering<'_> {
             message.status(),
             MessageStatus::Cancelled | MessageStatus::Error
         );
+        let capabilities = self.inputs.capabilities;
         let mut parts = Vec::new();
         for part in message.parts() {
             match part {
@@ -154,6 +169,13 @@ impl Lowering<'_> {
                     ..
                 } if !text.is_empty() => {
                     parts.push(DraftPart::Ready(LlmPart::Text(text.clone())));
+                }
+                // A model that only draws is told nothing of an image it cannot take.
+                Part::File { file_id, name, .. }
+                    if capabilities.vision || !capabilities.image_only =>
+                {
+                    let file = self.attachment(*file_id, name, self.current(index));
+                    self.drawn.push(DraftPart::File(file));
                 }
                 Part::ToolCall(call) => {
                     if unfinished && !call.complete {
@@ -244,7 +266,7 @@ impl Lowering<'_> {
                     result
                         .content
                         .iter()
-                        .map(|item| self.result_content(item, fixed))
+                        .filter_map(|item| self.result_content(item, fixed))
                         .collect(),
                 ),
                 None => (
@@ -280,8 +302,10 @@ impl Lowering<'_> {
         self.push(role, structured, None, source);
     }
 
-    fn result_content(&self, item: &ResultContent, fixed: bool) -> DraftContent {
-        match item {
+    /// `None` for a file the tool made: the text of the result names it.
+    fn result_content(&self, item: &ResultContent, fixed: bool) -> Option<DraftContent> {
+        Some(match item {
+            ResultContent::File { .. } => return None,
             ResultContent::Text(text) => DraftContent::Ready(ToolContent::Text(text.clone())),
             ResultContent::Image { file_id } => {
                 let file = self.inputs.files.get(file_id);
@@ -292,7 +316,7 @@ impl Lowering<'_> {
                 };
                 DraftContent::Image(file_ref(*file_id, file, "image", rendering, fixed))
             }
-        }
+        })
     }
 
     /// An attachment by what the model can read.

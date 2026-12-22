@@ -41,6 +41,8 @@ export const keys = {
   usersPage: (offset: number) => ["admin", "users", "page", offset] as const,
   user: (userId: string) => ["admin", "users", userId] as const,
 
+  fileContent: (fileId: string) => ["files", fileId, "content"] as const,
+
   projects: ["projects"] as const,
   projectList: (query: ProjectListQuery) => ["projects", "list", query] as const,
   project: (projectId: string) => ["projects", projectId] as const,

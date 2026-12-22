@@ -9,14 +9,20 @@ pub enum BuiltinTool {
     /// `schedule_prompt`, `list_schedules`, and `cancel_schedule`; off by default, offered only
     /// to interactive runs.
     Schedules,
+    /// `create_file`; on by default.
+    Files,
 }
 
 impl BuiltinTool {
-    pub const ALL: [Self; 1] = [Self::Schedules];
+    pub const ALL: [Self; 2] = [Self::Schedules, Self::Files];
+
+    /// The groups of a new project, and of a chat outside projects that has no choice of its own.
+    pub const DEFAULT: [Self; 1] = [Self::Files];
 
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Schedules => "schedules",
+            Self::Files => "files",
         }
     }
 

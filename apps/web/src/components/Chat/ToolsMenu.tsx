@@ -5,7 +5,7 @@ import type {
   ToolServerResponse,
 } from "@copilot/contracts";
 import { Badge } from "@web/components/Badge/Badge";
-import { builtinOn, serverRows, setBuiltin, setServer } from "@web/components/Chat/tools";
+import { BUILTIN, builtinOn, serverRows, setBuiltin, setServer } from "@web/components/Chat/tools";
 import path, { link } from "@web/routes/path";
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { LuPlug, LuPlus, LuTriangleAlert } from "react-icons/lu";
@@ -29,7 +29,7 @@ type ToolsMenuProps = {
 
 /**
  * The composer's tools button (a plug) and its menu: the tool servers and the built-in
- * Schedules tools with checkboxes, the project's servers checked and labeled "from project"
+ * tools with checkboxes, the project's servers checked and labeled "from project"
  * (unchecking one stores a chat override), and "Add tool server..." last. The button shows a
  * warning badge while the model cannot call the tools that are on.
  */
@@ -136,20 +136,25 @@ export function ToolsMenu({
               ) : null}
             </div>
           ))}
-          <label className="flex min-h-10 cursor-pointer items-center gap-3 rounded-md px-3 text-sm hover:bg-raised">
-            <input
-              type="checkbox"
-              checked={builtin.includes("schedules")}
-              onChange={(event) =>
-                onChange({
-                  ...choice,
-                  builtinTools: setBuiltin(builtin, "schedules", event.target.checked),
-                })
-              }
-            />
-            <span className="min-w-0 flex-1">Schedules</span>
-            <span className="text-xs text-muted">Built-in</span>
-          </label>
+          {BUILTIN.map((tool) => (
+            <label
+              key={tool.name}
+              className="flex min-h-10 cursor-pointer items-center gap-3 rounded-md px-3 text-sm hover:bg-raised"
+            >
+              <input
+                type="checkbox"
+                checked={builtin.includes(tool.name)}
+                onChange={(event) =>
+                  onChange({
+                    ...choice,
+                    builtinTools: setBuiltin(builtin, tool.name, event.target.checked),
+                  })
+                }
+              />
+              <span className="min-w-0 flex-1">{tool.label}</span>
+              <span className="text-xs text-muted">Built-in</span>
+            </label>
+          ))}
           <div className="my-1 h-px bg-line" />
           <Link
             to={path.toolServerNew}

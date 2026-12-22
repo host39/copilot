@@ -4,6 +4,8 @@
       "audioIn": false,
       "audioOut": false,
       "defaultReasoning": "medium",
+      "imageOnly": false,
+      "imageOut": false,
       "pdf": false,
       "reasoning": true,
       "reasoningLevels": [
@@ -31,6 +33,8 @@
       "audioIn": false,
       "audioOut": false,
       "defaultReasoning": "medium",
+      "imageOnly": false,
+      "imageOut": false,
       "pdf": false,
       "reasoning": true,
       "reasoningLevels": [

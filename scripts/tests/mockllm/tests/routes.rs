@@ -48,7 +48,7 @@ async fn chat_only_has_no_responses_api() {
     )
     .await;
     assert_eq!(list.status, StatusCode::OK, "{}", list.body);
-    assert_eq!(list.json()["data"].as_array().map(Vec::len), Some(3));
+    assert_eq!(list.json()["data"].as_array().map(Vec::len), Some(5));
 
     let chat = json!({
         "model": "fake-chat",

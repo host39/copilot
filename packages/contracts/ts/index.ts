@@ -365,7 +365,7 @@ export const reasoningLevelSchema = z.enum([
   "high",
 ]) satisfies z.ZodType<ReasoningLevel>;
 
-export const builtinToolSchema = z.enum(["schedules"]) satisfies z.ZodType<BuiltinTool>;
+export const builtinToolSchema = z.enum(["schedules", "files"]) satisfies z.ZodType<BuiltinTool>;
 
 export const keyStateSchema = z.enum([
   "missing",
@@ -512,6 +512,8 @@ export const capabilitySchema = z.enum([
   "tools",
   "audioIn",
   "audioOut",
+  "imageOut",
+  "imageOnly",
   "reasoning",
 ]) satisfies z.ZodType<Capability>;
 
@@ -521,6 +523,8 @@ export const capabilitiesSchema = z.object({
   tools: z.boolean(),
   audioIn: z.boolean(),
   audioOut: z.boolean(),
+  imageOut: z.boolean(),
+  imageOnly: z.boolean(),
   reasoning: z.boolean(),
   reasoningLevels: z.array(reasoningLevelSchema),
   defaultReasoning: reasoningLevelSchema.nullable(),
@@ -1195,6 +1199,7 @@ export const answerDetailsSchema = z.object({
 export const resultContentSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("text"), text: z.string() }),
   z.object({ type: z.literal("image"), fileId: id }),
+  z.object({ type: z.literal("file"), fileId: id, name: z.string() }),
 ]) satisfies z.ZodType<ResultContent>;
 
 export const messagePartSchema = z.discriminatedUnion("type", [
@@ -1396,6 +1401,7 @@ export const partKindSchema = z.enum([
   "reasoning",
   "toolCall",
   "audio",
+  "image",
 ]) satisfies z.ZodType<PartKind>;
 
 export const refusalSchema = z.object({

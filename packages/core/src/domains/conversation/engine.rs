@@ -34,7 +34,7 @@ use crate::domains::conversation::approval::{Policy, TOOL_OFF, Verdict, decide};
 use crate::domains::conversation::context::{self, ContextInputs};
 use crate::domains::conversation::draft::audio_format;
 use crate::domains::conversation::engine::answer::{Answer, Ceiling};
-use crate::domains::conversation::engine::calls::{builtin, convert, failed, human};
+use crate::domains::conversation::engine::calls::{builtin, convert, failed, human, save_image};
 use crate::domains::conversation::events::TurnEvent;
 use crate::domains::conversation::extension::{ExtensionTurn, Extensions};
 use crate::domains::file::{FileOwner, FileService, MediaType, StoredFile, duration_ms, wav};
@@ -73,6 +73,8 @@ pub const REFUSED: &str = "The model declined to answer.";
 pub const RUN_STOPPED: &str = "The run was stopped.";
 /// The name of the chat file that holds a spoken reply.
 pub const SPOKEN_REPLY: &str = "spoken-reply.wav";
+/// The name, before the extension, of the chat file that holds an image the model drew.
+const DRAWN_IMAGE: &str = "image";
 
 /// Runs prepared turns. Cheap to clone; the API spawns one run per reserved slot.
 #[derive(Clone)]
@@ -598,7 +600,13 @@ impl Run<'_> {
         let Some(server) = call.server_id else {
             let caller = extension_turn(turn);
             let engine = self.engine;
-            let result = builtin(&engine.schedules, &engine.extensions, &caller, call);
+            let result = builtin(
+                &engine.schedules,
+                &engine.files,
+                &engine.extensions,
+                &caller,
+                call,
+            );
             return or_cancel(self.cancel, result).await;
         };
         self.open().await;
@@ -809,7 +817,7 @@ impl Run<'_> {
         Ok(())
     }
 
-    /// Saves the streamed answer with its final status, and its spoken audio first.
+    /// Saves the streamed answer with its final status, and its images and spoken audio first.
     async fn save(
         &mut self,
         started: &Message,
@@ -834,7 +842,7 @@ impl Run<'_> {
                 details.hide_connection(self.turn.chat.tags().is_some());
             }
         }
-        let mut parts = answer.parts.clone();
+        let mut parts = self.drawn(answer).await;
         if let Some(audio) = self.speech(started, answer).await {
             parts.push(audio);
         }
@@ -900,6 +908,40 @@ impl Run<'_> {
         };
         let name = deployments.routed(&self.turn.target.provider, id).await;
         details.route(name);
+    }
+
+    /// The answer's parts with every image it drew saved as a chat file, on every exit. An image
+    /// that could not be saved leaves a notice, and one that never came leaves nothing.
+    async fn drawn(&mut self, answer: &Answer) -> Vec<Part> {
+        let turn = self.turn;
+        let mut parts = Vec::with_capacity(answer.parts.len());
+        for (position, part) in answer.parts.iter().enumerate() {
+            let data = match answer.images().get(&position) {
+                None => {
+                    parts.push(part.clone());
+                    continue;
+                }
+                Some(None) => continue,
+                Some(Some(data)) => data.clone(),
+            };
+            let files = &self.engine.files;
+            let saved = save_image(files, &turn.actor, turn.chat.id(), DRAWN_IMAGE, data).await;
+            parts.push(match saved {
+                Ok(file) => {
+                    let part = Part::File {
+                        file_id: file.id(),
+                        name: file.name().to_owned(),
+                        media_type: file.media_type().to_owned(),
+                    };
+                    self.files.insert(file.id(), file);
+                    part
+                }
+                Err(reason) => Part::Text {
+                    text: format!("[image omitted: {reason}]"),
+                },
+            });
+        }
+        parts
     }
 
     /// Saves what the answer spoke, on every exit, as a 24 kHz mono WAV chat file (the upload

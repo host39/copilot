@@ -18,7 +18,7 @@ use reqwest::header::{ACCEPT, AUTHORIZATION, HeaderValue};
 use crate::http::{bearer, client};
 use crate::responses::decode::{Decoder, Flow};
 use crate::served;
-use crate::sse::{events, is_json, json_reply};
+use crate::sse::{event_limit, events, is_json, json_reply};
 
 /// Streams one answer. The request body is built before connecting, so a request the adapter
 /// cannot send fails without reaching the provider.
@@ -49,7 +49,11 @@ pub(crate) async fn stream(
             .map(|served| Ok(LlmEvent::Served(Box::new(served))))
             .into_iter()
             .collect(),
-        events: events(provider.provider_id, response.bytes_stream()),
+        events: events(
+            provider.provider_id,
+            event_limit(&request),
+            response.bytes_stream(),
+        ),
         decoder: Decoder::new(provider.provider_id),
         done: false,
     };

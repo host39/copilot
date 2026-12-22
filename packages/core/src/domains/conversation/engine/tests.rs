@@ -32,7 +32,8 @@ use crate::domains::tool::{
     ToolServerRepository, ToolServerUpdate,
 };
 use crate::ports::llm_gateway::{
-    AudioOut, Deployment, LlmMessage, LlmPart, PartKind, RemoteModel, ReportedCapabilities,
+    AudioOut, Deployment, ImageOut, LlmMessage, LlmPart, PartKind, RemoteModel,
+    ReportedCapabilities,
 };
 use crate::ports::tool_host::{TOOL_UNKNOWN, ToolContent, ToolListing, ToolOutput};
 use crate::shared::actor::Actor;
@@ -557,7 +558,7 @@ async fn runs_a_tool_loop() {
         .iter()
         .map(|tool| tool.alias.as_str())
         .collect();
-    assert_eq!(aliases, ["github__delete", "github__search"]);
+    assert_eq!(aliases, ["create_file", "github__delete", "github__search"]);
     assert_eq!(
         request_roles(&requests[1]),
         [Role::User, Role::Assistant, Role::Tool]
@@ -1182,6 +1183,221 @@ async fn tool_images_are_saved_and_long_text_is_truncated() {
     );
 }
 
+/// A chat with a model that takes and draws images, beside text or (`only`) nothing else.
+async fn drawing_chat(f: &Fixture, only: bool) -> Chat {
+    let reported = ReportedCapabilities {
+        vision: Some(true),
+        image_out: Some(true),
+        image_only: Some(only),
+        ..ReportedCapabilities::default()
+    };
+    f.chat_with(reported, NewChat::default()).await
+}
+
+fn drawn(index: u32) -> LlmEvent {
+    LlmEvent::Image {
+        index,
+        data: Bytes::from_static(PNG),
+    }
+}
+
+/// The chat file of an answer's one image.
+async fn picture(f: &Fixture, answer: &Message) -> StoredFile {
+    let found = answer.parts().iter().find_map(|part| match part {
+        Part::File { file_id, .. } => Some(*file_id),
+        _ => None,
+    });
+    FileRepository::get(f.store.as_ref(), f.caller.user_id, found.unwrap())
+        .await
+        .unwrap()
+        .unwrap()
+}
+
+#[tokio::test]
+async fn drawn_images_are_saved_in_place_and_go_with_the_next_message() {
+    let f = fixture();
+    let chat = drawing_chat(&f, false).await;
+    f.gateway.push_events(vec![
+        LlmEvent::TextDelta {
+            index: 0,
+            text: "Here:".to_owned(),
+        },
+        LlmEvent::PartStarted {
+            index: 1,
+            kind: PartKind::Image,
+        },
+        drawn(1),
+        LlmEvent::TextDelta {
+            index: 2,
+            text: "A cat.".to_owned(),
+        },
+        finished(),
+    ]);
+    let (outcome, events) = f.send(&chat, "Draw a cat").await;
+    assert_eq!(outcome.status, MessageStatus::Complete);
+
+    let answer = f.history(&chat).await[1].clone();
+    let file = picture(&f, &answer).await;
+    assert_eq!(
+        answer.parts(),
+        [
+            text_part("Here:"),
+            Part::File {
+                file_id: file.id(),
+                name: "image.png".to_owned(),
+                media_type: "image/png".to_owned(),
+            },
+            text_part("A cat."),
+        ]
+    );
+    assert_eq!(file.owner(), FileOwner::Chat(chat.id()));
+    assert_eq!(
+        kinds(&events),
+        [
+            "message.started",
+            "part.started",
+            "text.delta",
+            "part.started",
+            "part.started",
+            "text.delta",
+            "message.finished",
+            "done"
+        ]
+    );
+    assert!(matches!(
+        &events[3],
+        TurnEvent::PartStarted {
+            index: 1,
+            kind: PartKind::Image,
+            ..
+        }
+    ));
+
+    f.gateway.push_events(text_reply("Blue it is"));
+    f.send(&chat, "Make it blue").await;
+    let requests = f.gateway.requests();
+    assert_eq!(requests[0].image_out, Some(ImageOut::InAnswer));
+    let last = requests[1].messages.last().unwrap();
+    assert_eq!(last.role, Role::User);
+    assert!(
+        matches!(&last.parts[..], [LlmPart::Image { data, .. }, LlmPart::Text(text)]
+            if data.as_ref() == PNG && text == "Make it blue"),
+        "{:?}",
+        last.parts
+    );
+}
+
+#[tokio::test]
+async fn a_model_that_only_draws_gets_no_tools() {
+    let f = fixture();
+    let chat = drawing_chat(&f, true).await;
+    f.gateway.push_events(vec![drawn(0), finished()]);
+    f.send(&chat, "A cat").await;
+    let request = &f.gateway.requests()[0];
+    assert_eq!(request.image_out, Some(ImageOut::Only));
+    assert!(request.tools.is_empty());
+    let answer = f.history(&chat).await[1].clone();
+    assert_eq!(answer.parts().len(), 1);
+    picture(&f, &answer).await;
+}
+
+#[tokio::test]
+async fn an_image_that_never_came_leaves_nothing_and_a_bad_one_a_notice() {
+    let f = fixture();
+    let chat = drawing_chat(&f, false).await;
+    f.gateway.push_events(vec![
+        LlmEvent::PartStarted {
+            index: 0,
+            kind: PartKind::Image,
+        },
+        LlmEvent::Image {
+            index: 1,
+            data: Bytes::from_static(b"<svg/>"),
+        },
+        finished(),
+    ]);
+    f.send(&chat, "Draw").await;
+    let answer = f.history(&chat).await[1].clone();
+    let [Part::Text { text }] = answer.parts() else {
+        panic!("one notice, got {:?}", answer.parts());
+    };
+    assert!(text.starts_with("[image omitted: "), "{text}");
+}
+
+#[tokio::test]
+async fn create_file_hands_the_user_a_chat_file() {
+    let f = fixture();
+    let chat = f.chat(NewChat::default()).await;
+    f.gateway.push_events(call_reply(&[(
+        "create_file",
+        r##"{"name":"notes.md","content":"# Notes"}"##,
+    )]));
+    f.gateway.push_events(text_reply("There you go"));
+    let (outcome, _) = f.send(&chat, "Write notes").await;
+    assert_eq!(outcome.status, MessageStatus::Complete);
+
+    let result = results(&f.history(&chat).await[2]).remove(0);
+    assert_eq!(result.status, ToolStatus::Ok);
+    let [
+        ResultContent::Text(_),
+        ResultContent::File { file_id, name },
+    ] = &result.content[..]
+    else {
+        panic!("unexpected content {:?}", result.content);
+    };
+    assert_eq!(name, "notes.md");
+    let file = FileRepository::get(f.store.as_ref(), f.caller.user_id, *file_id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(file.owner(), FileOwner::Chat(chat.id()));
+    assert_eq!(file.size_bytes(), 7);
+    let LlmPart::ToolResult { content, .. } = &f.gateway.requests()[1].messages[2].parts[0] else {
+        panic!("a tool result");
+    };
+    assert_eq!(content.len(), 1, "the model gets the text of the result");
+}
+
+#[tokio::test]
+async fn create_file_writes_text_formats_only() {
+    let f = fixture();
+    let chat = f.chat(NewChat::default()).await;
+    f.gateway.push_events(call_reply(&[(
+        "create_file",
+        r#"{"name":"report.pdf","content":"Hello"}"#,
+    )]));
+    f.gateway.push_events(text_reply("Sorry"));
+    f.send(&chat, "Write a PDF").await;
+    let result = results(&f.history(&chat).await[2]).remove(0);
+    assert_eq!(result.status, ToolStatus::Error);
+    assert!(matches!(&result.content[..], [ResultContent::Text(_)]));
+}
+
+#[tokio::test]
+async fn files_alone_never_turn_reasoning_off() {
+    let f = fixture();
+    let reported = ReportedCapabilities {
+        reasoning: Some(true),
+        ..ReportedCapabilities::default()
+    };
+    let remote = RemoteModel {
+        reported,
+        ..remote_model("gpt-5.5")
+    };
+    let model = own_model(&f.store, &f.connections, &f.caller, remote).await;
+    let new = NewChat {
+        model_id: Some(model),
+        reasoning: Some(ReasoningLevel::High),
+        ..NewChat::default()
+    };
+    let chat = f.chats.create(&f.caller, new).await.unwrap();
+    f.gateway.push_events(text_reply("Hi"));
+    f.send(&chat, "Hello").await;
+    let request = &f.gateway.requests()[0];
+    assert!(request.tools.is_empty());
+    assert_eq!(request.reasoning, Some(ReasoningLevel::High));
+}
+
 #[tokio::test]
 async fn schedule_tools_list_without_asking_and_create_after_approval() {
     let f = fixture();
@@ -1264,7 +1480,7 @@ async fn unattended_runs_deny_or_pause_ask_tools() {
             &f.caller,
             NewProject {
                 name: "Work".to_owned(),
-                builtin_tools: vec![BuiltinTool::Schedules],
+                builtin_tools: Some(vec![BuiltinTool::Schedules]),
                 tool_server_ids: vec![server.id()],
                 ..NewProject::default()
             },

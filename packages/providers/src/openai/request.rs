@@ -89,6 +89,9 @@ pub(crate) fn body(target: &ModelTarget, request: &LlmRequest) -> DomainResult<V
             "audio".to_owned(),
             json!({ "voice": audio.voice, "format": audio.format }),
         );
+    } else if request.image_out.is_some() && dialect == Dialect::OpenRouter {
+        // Other servers draw without being asked for it, and may refuse the setting.
+        body.insert("modalities".to_owned(), json!(["image", "text"]));
     }
     Ok(Value::Object(body))
 }

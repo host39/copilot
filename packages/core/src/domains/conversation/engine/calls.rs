@@ -6,7 +6,7 @@ use serde_json::{Map, Value, json};
 use crate::domains::chat::{ResultContent, ToolCallPart, ToolResultPart, ToolStatus};
 use crate::domains::conversation::approval::UNKNOWN_TOOL;
 use crate::domains::conversation::extension::{ExtensionTurn, Extensions};
-use crate::domains::file::{FileOwner, FileService, StoredFile};
+use crate::domains::file::{CREATE_FILE, FileOwner, FileService, MediaType, StoredFile};
 use crate::domains::schedule::{
     Schedule, SchedulePrompt, ScheduleService, ScheduleTool, cancel_target,
 };
@@ -18,6 +18,9 @@ use crate::shared::ids::ChatId;
 
 /// The text of a failure the user should not see the details of.
 pub(crate) const FAILED: &str = "Something went wrong while answering. Try again.";
+
+/// The name, before the extension, of the chat file that holds an image a tool returned.
+const TOOL_IMAGE: &str = "tool-image";
 
 /// A human-readable message for `error`. Internal errors read as [`FAILED`] and are logged here
 /// with their dotted key and source, because the run's outcome and events only carry the text.
@@ -45,9 +48,11 @@ pub(crate) fn failed(call: &ToolCallPart, text: &str) -> ToolResultPart {
     }
 }
 
-/// Runs a built-in tool, of a schedule or of an optional feature, for the calling chat. The result is JSON for the model.
+/// Runs a built-in tool, of a schedule, of files, or of an optional feature, for the calling chat.
+/// The result is JSON for the model, and after it the file the tool made.
 pub(crate) async fn builtin(
     schedules: &ScheduleService,
+    files: &FileService,
     extensions: &Extensions,
     turn: &ExtensionTurn<'_>,
     call: &ToolCallPart,
@@ -58,6 +63,7 @@ pub(crate) async fn builtin(
         .arguments
         .clone()
         .unwrap_or_else(|| Value::Object(Map::new()));
+    let mut made = None;
     let outcome: DomainResult<Value> = match ScheduleTool::find(&call.tool_name) {
         Some(ScheduleTool::Prompt) => match SchedulePrompt::parse(&arguments) {
             Ok(input) => schedules
@@ -79,6 +85,17 @@ pub(crate) async fn builtin(
                 }),
             Err(error) => Err(error),
         },
+        None if call.tool_name == CREATE_FILE => files
+            .create_text(actor, turn.chat.id(), &arguments)
+            .await
+            .map(|file| {
+                let created = json!({ "created": file.name() });
+                made = Some(ResultContent::File {
+                    file_id: file.id(),
+                    name: file.name().to_owned(),
+                });
+                created
+            }),
         None => extensions
             .call(turn, &call.tool_name, &arguments)
             .await
@@ -89,7 +106,9 @@ pub(crate) async fn builtin(
             call_id: call.id,
             status: ToolStatus::Ok,
             is_error: false,
-            content: vec![ResultContent::Text(value.to_string())],
+            content: std::iter::once(ResultContent::Text(value.to_string()))
+                .chain(made)
+                .collect(),
             truncated: false,
         },
         Err(error) => failed(call, &human(&error)),
@@ -125,8 +144,8 @@ pub(crate) async fn convert(
     for item in output.content {
         match item {
             ToolContent::Text(text) => texts.push(text),
-            ToolContent::Image { media_type, data } => {
-                match save(files, actor, chat, &media_type, data).await {
+            ToolContent::Image { data, .. } => {
+                match save_image(files, actor, chat, TOOL_IMAGE, data).await {
                     Ok(file) => {
                         texts
                             .content
@@ -168,28 +187,19 @@ pub(crate) async fn convert(
     (result, saved)
 }
 
-/// Saves a result image as an attachment of the chat.
-async fn save(
+/// Saves an image as a chat file; the error is why it could not be, for a notice in its place.
+pub(crate) async fn save_image(
     files: &FileService,
     actor: &Actor,
     chat: ChatId,
-    media_type: &str,
+    stem: &str,
     data: Bytes,
 ) -> Result<StoredFile, String> {
-    let extension = match media_type.trim().to_ascii_lowercase().as_str() {
-        "image/png" => "png",
-        "image/jpeg" | "image/jpg" => "jpg",
-        "image/webp" => "webp",
-        "image/gif" => "gif",
-        _ => return Err("this image type is not supported".to_owned()),
+    let Some(name) = MediaType::image_name(stem, &data) else {
+        return Err("this image type is not supported".to_owned());
     };
     files
-        .upload(
-            actor,
-            FileOwner::Chat(chat),
-            &format!("tool-image.{extension}"),
-            data,
-        )
+        .upload(actor, FileOwner::Chat(chat), &name, data)
         .await
         .map_err(|error| human(&error))
 }

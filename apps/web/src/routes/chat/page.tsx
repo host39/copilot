@@ -1,6 +1,5 @@
 import type {
   ChatResponse,
-  MessageResponse,
   ModelResponse,
   ProjectResponse,
   SharedToolServerResponse,
@@ -77,7 +76,7 @@ import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 export type ChatState = { text: string; files?: Attached[] };
 
 /** The files of a sent message (attachments and recordings), to send again with an edit. */
-export function messageFiles(message: Pick<MessageResponse, "parts">): Attached[] {
+export function messageFiles(message: Pick<ViewMessage, "parts">): Attached[] {
   return message.parts.flatMap((part) => {
     if (part.type === "file") {
       return [{ fileId: part.fileId, name: part.name, mediaType: part.mediaType }];
@@ -164,8 +163,16 @@ function useScroll(
       bottom.current = nearBottom(element);
       setAway(!bottom.current);
     };
+    // An image that finished loading made the conversation longer.
+    const follow = () => {
+      if (bottom.current) element.scrollTo({ top: element.scrollHeight });
+    };
     element.addEventListener("scroll", track, { passive: true });
-    return () => element.removeEventListener("scroll", track);
+    element.addEventListener("load", follow, { capture: true });
+    return () => {
+      element.removeEventListener("scroll", track);
+      element.removeEventListener("load", follow, { capture: true });
+    };
   }, [scroller]);
   useEffect(() => {
     if (count === 0) return;

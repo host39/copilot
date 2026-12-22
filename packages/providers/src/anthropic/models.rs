@@ -110,6 +110,8 @@ fn model(item: &Value) -> Option<RemoteModel> {
         pdf: flag(&["pdf_input"]),
         audio_in: Some(false),
         audio_out: Some(false),
+        image_out: None,
+        image_only: None,
         reasoning: adaptive,
         ..ReportedCapabilities::default()
     };
@@ -228,6 +230,8 @@ mod tests {
                     tools: None,
                     audio_in: Some(false),
                     audio_out: Some(false),
+                    image_out: None,
+                    image_only: None,
                     reasoning: Some(true),
                     reasoning_levels: Some(vec![
                         ReasoningLevel::Low,

@@ -280,15 +280,16 @@ models="$body"
 pass "the connections of the providers file are read, and the one Cloudflare Access refuses says why"
 
 # connect <connection id> <api>: checks the connection's API (`messages` for Anthropic) and the
-# capabilities of its three models, and sets $model to fake-chat's id.
+# capabilities of its models (openai lists three in the file, the others all five), and sets $model to fake-chat's id.
 model=""
 connect() {
-  local key="$1" api="$2" provider
+  local key="$1" api="$2" provider count=5
+  [[ "$key" == openai ]] && count=3
   provider="$(jq -er --arg key "$key" --arg api "$api" \
     '.items[] | select(.key == $key and (.api // "messages") == $api) | .id' <<<"$connections")" ||
     fail "$key should use $api: $connections"
   body="$(jq -c --arg provider "$provider" '{items: [.items[] | select(.providerId == $provider)]}' <<<"$models")"
-  [[ "$(field '.items | length')" == 3 ]] || fail "$key should offer three models: $body"
+  [[ "$(field '.items | length')" == "$count" ]] || fail "$key should offer $count models: $body"
   model="$(field '.items[] | select(.remoteId == "fake-chat") | .id')"
   field '.items[] | select(.remoteId == "fake-reasoner") | .capabilities | select(.reasoning)' >/dev/null
   if [[ "$api" == chat_completions ]]; then
@@ -297,7 +298,7 @@ connect() {
     # Neither the Responses API nor Anthropic takes audio, whatever the list reports.
     field '.items[] | select(.remoteId == "fake-audio") | .capabilities | select((.audioIn or .audioOut) | not)' >/dev/null
   fi
-  pass "$key ($api): three models with their capabilities"
+  pass "$key ($api): $count models with their capabilities"
 }
 
 # chat <kind>: a chat on $model (its id in $chat_id); "hello", then "failed 403", then the saved
@@ -547,7 +548,48 @@ connect anthropic messages
 anthropic_model="$model"
 chat anthropic
 
-# --- 6. Memories and search -------------------------------------------------------------------
+# --- 6. Images and files ----------------------------------------------------------------------
+
+# draw <connection id> <model>: draws, then asks for a change, and checks the saved picture.
+draw() {
+  local key="$1" remote="$2" drawing file
+  drawing="$(jq -er --arg key "$key" --arg remote "$remote" --argjson connections "$connections" \
+    '($connections.items[] | select(.key == $key) | .id) as $provider
+      | .items[] | select(.providerId == $provider and .remoteId == $remote) | .id' <<<"$models")" ||
+    fail "$key should offer $remote"
+  request POST /chats "{\"modelId\":\"$drawing\"}"
+  expect 201 "create a chat that draws"
+  chat_id="$(field .data.id)"
+  for prompt in "draw a hill" "draw it at night"; do
+    stream "/chats/$chat_id/messages" "{\"text\":\"$prompt\"}"
+    check "$key: $remote answers \"$prompt\"" '
+      any(.[]; .type == "part.started" and .kind == "image")
+      and any(.[]; .type == "message.finished" and .status == "complete")'
+  done
+  request GET "/chats/$chat_id/messages"
+  expect 200 "read the drawn messages"
+  file="$(field '[.items[] | select(.role == "assistant") | .parts[]
+    | select(.type == "file" and .mediaType == "image/png")] | select(length == 2) | .[1].fileId')"
+  curl -sSf -H "authorization: Bearer $token" "$API/api/files/$file/content" |
+    cmp -s - scripts/tests/mockllm/assets/drawing.png || fail "$key: the saved picture differs"
+  pass "$key: the pictures of $remote are saved as files of the chat"
+}
+draw compatible fake-artist
+draw responses fake-artist
+draw responses fake-image
+grep -c 'mockllm.images.drawn' "$RUN_DIR/mockllm.log" | grep -qx 2 ||
+  fail "the image-only model should use the Images API"
+
+# Files is on by default and asks nothing.
+request POST /chats "{\"modelId\":\"$responses_model\"}"
+expect 201 "create a chat that writes a file"
+stream "/chats/$(field .data.id)/messages" \
+  '{"text":"tool create_file {\"name\":\"notes.md\",\"content\":\"# Notes\"}"}'
+check "files: the model hands over a file it wrote" '
+  any(.[]; .type == "tool.finished" and .status == "ok"
+    and any(.output[]; .type == "file" and .name == "notes.md"))'
+
+# --- 7. Memories and search -------------------------------------------------------------------
 
 request GET /capabilities
 expect 200 "read the capabilities"
@@ -576,7 +618,7 @@ expect 200 "list the proposed memories"
 field '.items | select(length == 1) | .[0] | select(.content == "Lives in Lisbon." and .source == "model")' >/dev/null
 pass "memory: a proposed one waits for the user"
 
-# --- 7. Documents -----------------------------------------------------------------------------
+# --- 8. Documents -----------------------------------------------------------------------------
 
 # A PDF of two pages, one cut in half, and a Word file. The server reads each in a process of its
 # own.
@@ -715,7 +757,7 @@ request GET "$passage"
 expect 404 "the passage of a deleted file"
 pass "documents: the page of a PDF and the heading of a Word file are found and cited, and a damaged file is named"
 
-# --- 8. Specialists ---------------------------------------------------------------------------
+# --- 9. Specialists ---------------------------------------------------------------------------
 
 request PATCH /settings '{"specialists":true}'
 expect 200 "turn on specialists"
@@ -750,7 +792,7 @@ stream "/chats/$asking_chat/messages" "$(jq -cn --arg text "tool specialist_answ
 [[ "$(text)" == *answered* && "$(text)" == *"from the expert"* ]] || fail "the expert's answer: $(text)"
 pass "specialists: a routed tool call waits for the user, and its answer comes back"
 
-# --- 9. Plugins -------------------------------------------------------------------------------
+# --- 10. Plugins -------------------------------------------------------------------------------
 
 request POST /plugin-sources "{\"kind\":\"marketplace\",\"link\":{\"url\":\"$FAKE/plugins/marketplace.json\"}}"
 expect 201 "add a marketplace"

@@ -20,7 +20,7 @@ use crate::domains::conversation::extension::Offer;
 use crate::domains::conversation::hash::{HashInput, hash};
 use crate::domains::conversation::lowering::{Plan, file_ref, lower, readable, summary_block};
 use crate::domains::conversation::replay::ReplayContext;
-use crate::domains::file::{FileKind, StoredFile, largest};
+use crate::domains::file::{FileKind, StoredFile, create_file_spec, largest};
 use crate::domains::project::Project;
 use crate::domains::provider::{
     Capabilities, Dialect, Model, OpenAiApi, Preset, Provider, reasoning_off_with_tools,
@@ -28,7 +28,7 @@ use crate::domains::provider::{
 use crate::domains::schedule::{Schedule, ScheduleTool};
 use crate::domains::settings::UserSettings;
 use crate::domains::tool::{EffectiveTools, ToolSpec};
-use crate::ports::llm_gateway::AudioOut;
+use crate::ports::llm_gateway::{AudioOut, ImageOut};
 use crate::shared::builtin_tool::BuiltinTool;
 use crate::shared::constants::{
     AUDIO_OUT_FORMAT, AUDIO_OUT_VOICE, COMPACT_KEEP_PERCENT, COMPACT_SOFT_PERCENT,
@@ -99,6 +99,10 @@ pub fn build(inputs: &ContextInputs<'_>) -> DomainResult<TurnContext> {
 /// The summary with the index of the first message it does not cover, when it can stand in for
 /// messages before the current turn.
 fn summarized<'a>(inputs: &ContextInputs<'a>) -> Option<(&'a HistorySummary, usize)> {
+    // A model that only draws reads the last message alone.
+    if inputs.capabilities.image_only {
+        return None;
+    }
     let summary = inputs.summary?;
     let end = summary.end(inputs.history)?;
     (end <= current_turn(inputs.history)).then_some((summary, end))
@@ -209,6 +213,11 @@ pub fn request(inputs: &ContextInputs<'_>, context: &TurnContext) -> DomainResul
             voice: AUDIO_OUT_VOICE.to_owned(),
             format: AUDIO_OUT_FORMAT.to_owned(),
         });
+    let image_out = if inputs.capabilities.image_only {
+        Some(ImageOut::Only)
+    } else {
+        inputs.capabilities.image_out.then_some(ImageOut::InAnswer)
+    };
     Ok(Draft {
         model: inputs.model.remote_id().to_owned(),
         system: context.system.clone(),
@@ -220,11 +229,13 @@ pub fn request(inputs: &ContextInputs<'_>, context: &TurnContext) -> DomainResul
         reasoning: reasoning(inputs, sends_tools, context.reasoning),
         can_reason: inputs.capabilities.reasoning,
         audio_out,
+        image_out,
         cache_breakpoints: dialect == Dialect::Anthropic,
     })
 }
 
-/// Every file the history names: attachments, audio clips, and tool result images.
+/// Every file of the history a request may send: attachments, drawn images, audio clips, and tool
+/// result images.
 pub fn references(history: &[Message]) -> Vec<FileId> {
     let mut seen = HashSet::new();
     let mut ids = Vec::new();
@@ -237,7 +248,7 @@ pub fn references(history: &[Message]) -> Vec<FileId> {
                     .iter()
                     .filter_map(|item| match item {
                         ResultContent::Image { file_id } => Some(*file_id),
-                        ResultContent::Text(_) => None,
+                        ResultContent::Text(_) | ResultContent::File { .. } => None,
                     })
                     .collect(),
                 _ => Vec::new(),
@@ -290,7 +301,8 @@ fn system(inputs: &ContextInputs<'_>, schedules: bool) -> String {
 }
 
 /// The tools of a new snapshot, sorted by alias: the server tools, the optional features' tools,
-/// and the built-in schedule tools when the chat turned them on and the run is interactive. None without tool use.
+/// and the built-in tools the chat has on (the schedule tools only while the run is interactive).
+/// None without tool use.
 fn snapshot_tools(inputs: &ContextInputs<'_>) -> Vec<SnapshotTool> {
     if !inputs.capabilities.tools {
         return Vec::new();
@@ -307,12 +319,8 @@ fn snapshot_tools(inputs: &ContextInputs<'_>) -> Vec<SnapshotTool> {
             input_schema: tool.input_schema.clone(),
         })
         .collect();
-    let schedules = inputs.mode == RunMode::Interactive
-        && inputs
-            .chat
-            .effective_builtin_tools(inputs.project)
-            .contains(&BuiltinTool::Schedules);
-    if schedules {
+    let groups = inputs.chat.effective_builtin_tools(inputs.project);
+    if inputs.mode == RunMode::Interactive && groups.contains(&BuiltinTool::Schedules) {
         tools.extend(
             ScheduleTool::ALL
                 .into_iter()
@@ -320,6 +328,10 @@ fn snapshot_tools(inputs: &ContextInputs<'_>) -> Vec<SnapshotTool> {
         );
     }
     tools.extend(inputs.offer.tools.iter().map(builtin));
+    // Files is on by default, so on its own it must not cost the model its reasoning.
+    if groups.contains(&BuiltinTool::Files) && !(tools.is_empty() && tools_stop_reasoning(inputs)) {
+        tools.push(builtin(&create_file_spec()));
+    }
     tools.sort_by(|left, right| left.alias.cmp(&right.alias));
     tools
 }
@@ -348,14 +360,17 @@ fn reasoning(
     if !inputs.capabilities.reasoning {
         return None;
     }
-    let provider = inputs.provider;
-    if sends_tools
-        && reasoning_off_with_tools(provider.preset(), provider.api(), inputs.model.remote_id())
-    {
+    if sends_tools && tools_stop_reasoning(inputs) {
         return Some(ReasoningLevel::Off);
     }
     let levels = &inputs.capabilities.reasoning_levels;
     level.filter(|level| levels.is_empty() || levels.contains(level))
+}
+
+fn tools_stop_reasoning(inputs: &ContextInputs<'_>) -> bool {
+    let provider = inputs.provider;
+    inputs.capabilities.reasoning
+        && reasoning_off_with_tools(provider.preset(), provider.api(), inputs.model.remote_id())
 }
 
 /// Whether provider state replays only to the model that wrote it: Gemini's thought signatures
@@ -378,11 +393,13 @@ fn current_turn(history: &[Message]) -> usize {
         .unwrap_or(0)
 }
 
-/// The included project files as this model reads them; a request never carries project audio.
+/// The included project files as this model reads them; a request never carries project audio,
+/// and one to a model that only draws carries no project file.
 fn project_files(inputs: &ContextInputs<'_>) -> Vec<SnapshotFile> {
     inputs
         .project_files
         .iter()
+        .filter(|_| !inputs.capabilities.image_only)
         .filter(|file| {
             file.media()
                 .is_none_or(|media| media.kind() != FileKind::Audio)

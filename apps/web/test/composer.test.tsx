@@ -32,6 +32,8 @@ const capabilities: Capabilities = {
   tools: true,
   audioIn: false,
   audioOut: false,
+  imageOut: false,
+  imageOnly: false,
   reasoning: false,
   reasoningLevels: [],
   defaultReasoning: null,

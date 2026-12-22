@@ -63,6 +63,7 @@ fn request() -> LlmRequest {
         reasoning: None,
         can_reason: false,
         audio_out: None,
+        image_out: None,
         cache_breakpoints: false,
     }
 }

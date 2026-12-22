@@ -283,3 +283,22 @@ async fn counts_attachments_and_ignores_copilots_file_notices() {
         "You said: look (with 1 attachment)"
     );
 }
+
+#[tokio::test]
+async fn draw_needs_the_image_generation_tool() {
+    let mut body = json!({ "model": "fake-artist", "stream": true, "input": "draw a hill" });
+    let plain = streamed(&responses(body.clone()).await);
+    assert!(joined(&plain, "response.output_text.delta").starts_with("You said:"));
+    body["tools"] = json!([{ "type": "image_generation" }]);
+    let events = streamed(&responses(body).await);
+    let image = events
+        .iter()
+        .filter(|event| event["type"] == "response.output_item.done")
+        .find(|event| event["item"]["type"] == "image_generation_call")
+        .expect("an image");
+    assert!(
+        image["item"]["result"]
+            .as_str()
+            .is_some_and(|data| data.starts_with("iVBOR"))
+    );
+}

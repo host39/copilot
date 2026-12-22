@@ -157,8 +157,17 @@ pub(crate) fn refusal(target: &ProviderTarget, response: &Response) -> Option<Do
 
 /// Reads a whole body of at most [`RESPONSE_MAX_BYTES`].
 pub(crate) async fn body(target: &ProviderTarget, response: Response) -> DomainResult<Vec<u8>> {
+    body_within(target, response, RESPONSE_MAX_BYTES).await
+}
+
+/// Reads a whole body of at most `limit` bytes.
+pub(crate) async fn body_within(
+    target: &ProviderTarget,
+    response: Response,
+    limit: usize,
+) -> DomainResult<Vec<u8>> {
     let declared = response.content_length();
-    read_capped(declared, response.bytes_stream(), RESPONSE_MAX_BYTES)
+    read_capped(declared, response.bytes_stream(), limit)
         .await
         .map(|bytes| bytes.to_vec())
         .map_err(|error| {

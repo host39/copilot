@@ -1,10 +1,13 @@
-//! Server-sent events from a provider response, each event capped at
-//! [`RESPONSE_MAX_BYTES`](crate::http::RESPONSE_MAX_BYTES) before the parser buffers it, and
+//! Server-sent events from a provider response, each event capped
+//! ([`event_limit`]) before the parser buffers it, and
 //! what every streamed answer shares: the error of a provider that ended it with an error, and
 //! the check for a JSON reply to a streamed request.
 
 use bytes::Bytes;
-use copilot_core::{CapError, DomainError, DomainResult, ProviderId, ProviderTarget, cap_events};
+use copilot_core::shared::constants::IMAGE_RESPONSE_MAX_BYTES;
+use copilot_core::{
+    CapError, DomainError, DomainResult, LlmRequest, ProviderId, ProviderTarget, cap_events,
+};
 use futures_util::stream::{BoxStream, Stream, StreamExt};
 use reqwest::Response;
 use reqwest::header::CONTENT_TYPE;
@@ -68,16 +71,29 @@ pub(crate) async fn json_reply(provider: &ProviderTarget, response: Response) ->
     }
 }
 
+/// The largest event of an answer to `request`: an image comes whole in one.
+pub(crate) fn event_limit(request: &LlmRequest) -> usize {
+    if request.image_out.is_some() {
+        IMAGE_RESPONSE_MAX_BYTES
+    } else {
+        RESPONSE_MAX_BYTES
+    }
+}
+
 /// Decodes `bytes` (LF, CRLF, or CR line endings; comments skipped; a cut-off last event
 /// dropped). The first failure is the last item: a broken connection, an event over the cap, or
 /// text that is not UTF-8.
-pub(crate) fn events<S>(provider: ProviderId, bytes: S) -> BoxStream<'static, DomainResult<Sse>>
+pub(crate) fn events<S>(
+    provider: ProviderId,
+    limit: usize,
+    bytes: S,
+) -> BoxStream<'static, DomainResult<Sse>>
 where
     S: Stream<Item = Result<Bytes, reqwest::Error>> + Send + 'static,
 {
     // Errors drop their URL first, so neither the log nor a client ever sees it.
     let bytes = bytes.map(|chunk| chunk.map_err(reqwest::Error::without_url));
-    SseByteStream::new(cap_events(bytes, RESPONSE_MAX_BYTES))
+    SseByteStream::new(cap_events(bytes, limit))
         .map(move |item| item.map_err(|error| broken(provider, &error)))
         .boxed()
 }

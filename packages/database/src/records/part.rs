@@ -74,6 +74,11 @@ pub enum ContentRecord {
     Image {
         file_id: Uuid,
     },
+    /// A file the tool made for the user, saved as a chat file.
+    File {
+        file_id: Uuid,
+        name: String,
+    },
 }
 
 impl From<&Part> for PartRecord {
@@ -231,6 +236,10 @@ impl From<&ResultContent> for ContentRecord {
             ResultContent::Image { file_id } => Self::Image {
                 file_id: file_id.uuid(),
             },
+            ResultContent::File { file_id, name } => Self::File {
+                file_id: file_id.uuid(),
+                name: name.clone(),
+            },
         }
     }
 }
@@ -241,6 +250,10 @@ impl From<ContentRecord> for ResultContent {
             ContentRecord::Text { text } => Self::Text(text),
             ContentRecord::Image { file_id } => Self::Image {
                 file_id: FileId::new(file_id),
+            },
+            ContentRecord::File { file_id, name } => Self::File {
+                file_id: FileId::new(file_id),
+                name,
             },
         }
     }

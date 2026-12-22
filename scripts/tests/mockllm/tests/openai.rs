@@ -56,7 +56,19 @@ async fn lists_the_models_with_their_capabilities() {
         .iter()
         .filter_map(|model| model["id"].as_str())
         .collect();
-    assert_eq!(ids, ["fake-chat", "fake-reasoner", "fake-audio"]);
+    assert_eq!(
+        ids,
+        [
+            "fake-chat",
+            "fake-reasoner",
+            "fake-audio",
+            "fake-artist",
+            "fake-image"
+        ]
+    );
+    let outputs = |index: usize| &body["data"][index]["architecture"]["output_modalities"];
+    assert_eq!(*outputs(3), json!(["text", "image"]));
+    assert_eq!(*outputs(4), json!(["image"]));
     let audio = &body["data"][2];
     assert_eq!(
         audio["architecture"]["input_modalities"],
@@ -531,4 +543,62 @@ async fn embeds_texts_in_the_size_asked_for() {
     assert_eq!(unknown.status, StatusCode::NOT_FOUND);
     let empty = ask(KEY, json!({"model": "fake-embedding", "input": []})).await;
     assert_eq!(empty.status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn draw_streams_a_picture_between_two_texts() {
+    let mut request = user("please draw a hill");
+    let plain = openai(request.clone()).await.chunks();
+    assert!(joined(&plain, "content").starts_with("You said:"));
+    request["model"] = json!("fake-artist");
+    let chunks = openai(request.clone()).await.chunks();
+    let urls: Vec<&str> = chunks
+        .iter()
+        .filter_map(|chunk| {
+            chunk
+                .pointer("/choices/0/delta/images/0/image_url/url")?
+                .as_str()
+        })
+        .collect();
+    assert_eq!(urls.len(), 1);
+    assert!(urls[0].starts_with("data:image/png;base64,iVBOR"));
+    request["model"] = json!("fake-image");
+    assert_eq!(openai(request).await.status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn the_images_api_draws_and_edits() {
+    let post = |path: &str, kind: &str, body: String| {
+        Request::post(path)
+            .header("authorization", format!("Bearer {KEY}"))
+            .header("content-type", kind)
+            .body(Body::from(body))
+            .expect("a request")
+    };
+    let generate = |model: &str, prompt: &str| {
+        let body = json!({ "model": model, "prompt": prompt }).to_string();
+        post("/v1/images/generations", "application/json", body)
+    };
+    let drawn = send(generate("fake-image", "a hill")).await.json();
+    let encoded = drawn["data"][0]["b64_json"].as_str().expect("an image");
+    assert!(encoded.starts_with("iVBOR"));
+    let failed = send(generate("fake-image", "failed 429")).await;
+    assert_eq!(failed.status, StatusCode::TOO_MANY_REQUESTS);
+    let chat = send(generate("fake-chat", "a hill")).await;
+    assert_eq!(chat.status, StatusCode::BAD_REQUEST);
+
+    let form = |image: &str| {
+        let text = |name: &str, value: &str| {
+            format!("--b\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n")
+        };
+        let (model, prompt) = (text("model", "fake-image"), text("prompt", "at night"));
+        post(
+            "/v1/images/edits",
+            "multipart/form-data; boundary=b",
+            format!("{model}{prompt}{image}--b--\r\n"),
+        )
+    };
+    let image = "--b\r\nContent-Disposition: form-data; name=\"image[]\"; filename=\"a.png\"\r\n\r\nPNG\r\n";
+    assert_eq!(send(form(image)).await.status, StatusCode::OK);
+    assert_eq!(send(form("")).await.status, StatusCode::BAD_REQUEST);
 }

@@ -8,7 +8,7 @@
 //!   `tool_calls` answer each of its calls, and a `tool` message answers a call of the assistant
 //!   message before its run (`400` otherwise, naming the ids that got no answer).
 //! - **Streams** are data-only SSE chunks: `reasoning_content`, `content`, `tool_calls` with
-//!   argument fragments, and `audio` deltas, then the finish reason, a usage chunk when
+//!   argument fragments, `images`, and `audio` deltas, then the finish reason, a usage chunk when
 //!   `stream_options.include_usage` asks for one, and `[DONE]`. `midstream error` ends with an
 //!   `error` chunk instead.
 //! - `fake-reasoner` reasons unless `reasoning_effort` (or `reasoning.effort`) is `none`;
@@ -26,7 +26,7 @@ use base64::engine::general_purpose::STANDARD;
 use serde_json::{Map, Value, json};
 
 use crate::http::{now, pieces, stream, with_id};
-use crate::reply::{Block, Ending, Plan, Reply, Turn, chunks, newest, plan, wav};
+use crate::reply::{Block, DRAWING, Ending, Plan, Reply, Turn, chunks, newest, plan, wav};
 use crate::{AppState, CONTEXT_WINDOW, MAX_OUTPUT_TOKENS, MODELS, model};
 
 /// The header that carries a request id.
@@ -53,6 +53,14 @@ pub(crate) fn models(state: &AppState, headers: &HeaderMap) -> Response {
             if model.audio {
                 input = vec!["text", "audio"];
                 output.push("audio");
+            }
+            if model.draws {
+                output.push("image");
+            }
+            if model.draws_only {
+                input = vec!["text", "image"];
+                output = vec!["image"];
+                parameters.clear();
             }
             if model.reasoning {
                 parameters.push("reasoning");
@@ -97,7 +105,8 @@ fn answer(state: &AppState, headers: &HeaderMap, body: &[u8], sequence: u64) -> 
         .get("model")
         .and_then(Value::as_str)
         .unwrap_or_default();
-    if model(name).is_none() {
+    // Only the Images API takes a model that does nothing but draw.
+    if model(name).is_none_or(|model| model.draws_only) {
         return error(
             StatusCode::NOT_FOUND,
             &format!("The model `{name}` does not exist or you do not have access to it."),
@@ -339,6 +348,7 @@ fn events(reply: &Reply, id: &str, model: &str, usage: bool) -> Vec<Event> {
                     out.push(chunk(json!({ "content": piece }), None));
                 }
             }
+            Block::Image => out.push(chunk(json!({ "images": [picture()] }), None)),
             Block::Call {
                 id,
                 name,
@@ -413,6 +423,12 @@ fn events(reply: &Reply, id: &str, model: &str, usage: bool) -> Vec<Event> {
     out
 }
 
+/// The picture as OpenRouter and LiteLLM send it.
+fn picture() -> Value {
+    let url = format!("data:image/png;base64,{}", STANDARD.encode(DRAWING));
+    json!({ "type": "image_url", "image_url": { "url": url } })
+}
+
 /// The non-streamed `chat.completion` of `reply`; `format` is the requested audio format.
 fn document(reply: &Reply, id: &str, model: &str, format: &str) -> Response {
     if reply.ending == Ending::Error {
@@ -473,6 +489,9 @@ fn document(reply: &Reply, id: &str, model: &str, format: &str) -> Response {
                         "expires_at": created + 3_600,
                     }),
                 );
+            }
+            Block::Image => {
+                message.insert("images".to_owned(), json!([picture()]));
             }
             Block::Text(_) => {}
         }

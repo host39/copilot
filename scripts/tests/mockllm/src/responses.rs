@@ -29,11 +29,13 @@ use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::sse::Event;
 use axum::response::{IntoResponse, Response};
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
 
 use crate::http::{now, pieces, stream, with_id};
 use crate::openai::{error, failure, refusal};
-use crate::reply::{Block, Ending, Plan, Reply, Turn, chunks, newest, plan, signature};
+use crate::reply::{Block, DRAWING, Ending, Plan, Reply, Turn, chunks, newest, plan, signature};
 use crate::{AppState, MODELS, model};
 
 /// The header that carries a request id.
@@ -174,6 +176,7 @@ fn turn(request: &Value) -> Result<Turn, (StatusCode, String)> {
             .and_then(Value::as_str)
             .unwrap_or_default()
             .to_owned(),
+        no_images: !offers_images(request),
         input_chars: request
             .get("instructions")
             .and_then(Value::as_str)
@@ -217,6 +220,14 @@ fn turn(request: &Value) -> Result<Turn, (StatusCode, String)> {
         .collect();
     turn.reasoning = request.pointer("/reasoning/effort").and_then(Value::as_str) != Some("none");
     Ok(turn)
+}
+
+/// Whether the request offers OpenAI's own drawing tool, without which no model draws here.
+fn offers_images(request: &Value) -> bool {
+    request
+        .get("tools")
+        .and_then(Value::as_array)
+        .is_some_and(|tools| tools.iter().any(|tool| kind(tool) == "image_generation"))
 }
 
 /// A replayed reasoning item must carry the `encrypted_content` this server gave it, for the
@@ -368,6 +379,13 @@ impl Items {
                     "summary": [{ "type": "summary_text", "text": text }],
                     "encrypted_content": encrypt(model, text),
                 }),
+                Block::Image => json!({
+                    "id": format!("ig_fake_{sequence}_{index}"),
+                    "type": "image_generation_call",
+                    "status": "completed",
+                    "output_format": "png",
+                    "result": STANDARD.encode(DRAWING),
+                }),
                 Block::Text(text)
                 | Block::Audio {
                     transcript: text, ..
@@ -492,6 +510,15 @@ fn events(reply: &Reply, items: &Items, sequence: u64, model: &str) -> Vec<Event
                 if reply.ending == Ending::Error {
                     break;
                 }
+            }
+            Block::Image => {
+                started["result"] = Value::Null;
+                push(
+                    json!({ "type": "response.output_item.added", "output_index": output, "item": started }),
+                );
+                push(
+                    json!({ "type": "response.image_generation_call.generating", "item_id": id, "output_index": output }),
+                );
             }
             Block::Call { arguments, .. } => {
                 started["arguments"] = json!("");

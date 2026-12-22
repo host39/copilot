@@ -2,10 +2,11 @@
 //! deltas, whole items from servers that skip deltas, refusals, replay state, usage, every
 //! terminal event, and failures.
 
-use copilot_core::Served;
+use copilot_core::{Served, Usage};
 use serde_json::json;
 
 use super::*;
+use crate::served::usage as read_usage;
 
 /// Feeds `events` (each an event's data JSON; the SSE name is its `type`).
 fn decode(events: &[Value]) -> Out {

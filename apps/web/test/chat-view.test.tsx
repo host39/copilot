@@ -96,6 +96,8 @@ const capabilities = {
   tools: true,
   audioIn: false,
   audioOut: false,
+  imageOut: false,
+  imageOnly: false,
   reasoning: false,
   reasoningLevels: [],
   defaultReasoning: null,
@@ -460,7 +462,7 @@ describe("saved messages", () => {
     expect(html).toContain("Done");
     expect(html).toContain("&quot;query&quot;: &quot;trains&quot;");
     expect(html).toContain("The result is shortened here.");
-    expect(html).toContain("Image 1");
+    expect(html).toContain("Loading image...");
     expect(html).toContain("<strong>8:15</strong>");
     expect(html).toContain("Stopped.");
     expect(html).not.toContain('id="message-0196f6a4-7c1e-7d2a-9b3c-4d5e6f708502"');

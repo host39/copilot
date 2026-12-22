@@ -3,8 +3,9 @@
 //! It speaks both wire formats Copilot's adapters use, on one port:
 //!
 //! - **OpenAI-compatible** (base URL `http://127.0.0.1:4010/v1`): `GET /v1/models`,
-//!   `POST /v1/chat/completions`, `POST /v1/embeddings`, and the Responses API's `POST /v1/responses` (stateless, as
-//!   with `store: false`), streamed or not, with `Authorization: Bearer <key>`.
+//!   `POST /v1/chat/completions`, `POST /v1/embeddings`, the Images API (`images`), and the
+//!   Responses API's `POST /v1/responses` (stateless, as with `store: false`), streamed or not,
+//!   with `Authorization: Bearer <key>`.
 //! - **Anthropic** (base URL `http://127.0.0.1:4010`): `GET /v1/models` and `POST /v1/messages`,
 //!   streamed or not, with `x-api-key: <key>` and `anthropic-version`.
 //! - **MCP** at `/mcp` (Streamable HTTP, both protocol eras) with the tools `echo` and `add`.
@@ -23,6 +24,7 @@ pub mod anthropic;
 mod config;
 mod embeddings;
 mod http;
+mod images;
 pub mod litellm;
 pub mod mcp;
 pub mod openai;
@@ -60,27 +62,53 @@ pub struct Model {
     pub reasoning: bool,
     /// Reports audio input and output (OpenRouter's modalities; Anthropic has no audio).
     pub audio: bool,
+    /// Reports image output, and draws on the `draw` keyword.
+    pub draws: bool,
+    /// Reports nothing but image output: only the Images API takes it.
+    pub draws_only: bool,
 }
 
 /// Every model both formats list.
-pub const MODELS: [Model; 3] = [
+pub const MODELS: [Model; 5] = [
     Model {
         id: "fake-chat",
         name: "Fake Chat",
         reasoning: false,
         audio: false,
+        draws: false,
+        draws_only: false,
     },
     Model {
         id: "fake-reasoner",
         name: "Fake Reasoner",
         reasoning: true,
         audio: false,
+        draws: false,
+        draws_only: false,
     },
     Model {
         id: "fake-audio",
         name: "Fake Audio",
         reasoning: false,
         audio: true,
+        draws: false,
+        draws_only: false,
+    },
+    Model {
+        id: "fake-artist",
+        name: "Fake Artist",
+        reasoning: false,
+        audio: false,
+        draws: true,
+        draws_only: false,
+    },
+    Model {
+        id: "fake-image",
+        name: "Fake Image",
+        reasoning: false,
+        audio: false,
+        draws: true,
+        draws_only: true,
     },
 ];
 
@@ -147,6 +175,8 @@ fn model_routes() -> Router<AppState> {
         .route("/v1/chat/completions", post(openai::complete))
         .route("/v1/responses", post(responses::respond))
         .route("/v1/embeddings", post(embeddings::embed))
+        .route("/v1/images/generations", post(images::generate))
+        .route("/v1/images/edits", post(images::edit))
         .route("/v1/messages", post(anthropic::messages))
 }
 

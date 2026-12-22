@@ -22,19 +22,24 @@ import type {
  */
 export type ViewMessage = Pick<
   MessageResponse,
-  "id" | "role" | "status" | "finishReason" | "parts" | "usage" | "details" | "error"
->;
+  "id" | "role" | "status" | "finishReason" | "usage" | "details" | "error"
+> & { parts: ViewPart[] };
+
+/** A message's part on screen. */
+export type ViewPart = MessagePartDto | DrawingPart;
 
 export type ToolCall = Extract<MessagePartDto, { type: "toolCall" }>;
 export type ToolResult = Extract<MessagePartDto, { type: "toolResult" }>;
 type TextPart = Extract<MessagePartDto, { type: "text" | "reasoning" }>;
+/** An image the model is drawing: the saved message holds it as a file. */
+type DrawingPart = { type: "drawing" };
 
-/** A text or reasoning part at its place in the message. */
-type Slot = { index: number; part: TextPart };
+/** A text or reasoning part, or an image being drawn, at its place in the message. */
+type Slot = { index: number; part: TextPart | DrawingPart };
 
 /** A message the run is writing. */
 export type RunMessage = Omit<ViewMessage, "parts"> & {
-  /** Text and reasoning parts, by their place in the message. */
+  /** Text, reasoning, and images being drawn, by their place in the message. */
   slots: Slot[];
   /** An answer's tool calls, or a tool message's results, in the order they came. */
   tools: (ToolCall | ToolResult)[];
@@ -102,9 +107,10 @@ function update(
 }
 
 /** The message with a part of `kind` at `index` (kept when it is there already). */
-function slot(message: RunMessage, index: number, kind: TextPart["type"]): RunMessage {
+function slot(message: RunMessage, index: number, kind: Slot["part"]["type"]): RunMessage {
   if (message.slots.some((item) => item.index === index)) return message;
-  const slots = [...message.slots, { index, part: { type: kind, text: "" } }];
+  const part = kind === "drawing" ? { type: kind } : { type: kind, text: "" };
+  const slots = [...message.slots, { index, part }];
   return { ...message, slots: slots.sort((a, b) => a.index - b.index) };
 }
 
@@ -118,7 +124,9 @@ function append(
   return {
     ...placed,
     slots: placed.slots.map((item) =>
-      item.index === index ? { index, part: { ...item.part, text: item.part.text + text } } : item
+      item.index === index && item.part.type !== "drawing"
+        ? { index, part: { ...item.part, text: item.part.text + text } }
+        : item
     ),
   };
 }
@@ -160,7 +168,9 @@ export function apply(run: Run, event: ChatStreamEvent): Run {
       // speaker as it arrives (`useTurn`), and the saved message holds it as an audio part.
       const kind = event.kind;
       return update(next, event.messageId, "assistant", (message) =>
-        kind === "text" || kind === "reasoning" ? slot(message, event.index, kind) : message
+        kind === "text" || kind === "reasoning" || kind === "image"
+          ? slot(message, event.index, kind === "image" ? "drawing" : kind)
+          : message
       );
     }
     case "text.delta":
@@ -278,11 +288,11 @@ export function receive(
 }
 
 /**
- * A run message's parts in their order: text and reasoning at their places, tool calls filling
+ * A run message's parts in their order: text, reasoning, and images at their places, tool calls filling
  * the places between them (an answer's calls are never announced by place), then the rest.
  */
-function layout(message: RunMessage): MessagePartDto[] {
-  const parts: MessagePartDto[] = [];
+function layout(message: RunMessage): ViewPart[] {
+  const parts: ViewPart[] = [];
   const queue = [...message.tools];
   let position = 0;
   for (const item of message.slots) {

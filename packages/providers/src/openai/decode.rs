@@ -12,6 +12,7 @@
 //!   reason. A `stop` finish with calls reports `tool_calls`. On the Gemini dialect extra call
 //!   fields (thought signatures) are kept for replay.
 //! - **Spoken replies** (`delta.audio`) report their PCM bytes and transcript pieces.
+//! - **Images** (`delta.images`, OpenRouter and LiteLLM) come whole, each a part of its own.
 //! - **Served.** A chunk's `model` (the model that answered, which a gateway may have changed)
 //!   is reported when it is new, and a usage chunk's `cost` (LiteLLM, OpenRouter) after its
 //!   counts.
@@ -34,6 +35,7 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use crate::http::{PROVIDER_BAD_RESPONSE, bad_response};
+use crate::images::decode_url;
 use crate::openai::calls::{Calls, Fragment};
 use crate::openai::replay::{REASONING, REASONING_CONTENT, ReplayState};
 use crate::served::ModelName;
@@ -117,6 +119,8 @@ struct Delta {
     tool_calls: Option<Value>,
     #[serde(default)]
     audio: Option<Value>,
+    #[serde(default)]
+    images: Option<Value>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -284,6 +288,11 @@ impl Decoder {
         if let Some(audio) = delta.audio {
             self.audio(&audio, out)?;
         }
+        if let Some(Value::Array(images)) = delta.images {
+            for image in &images {
+                self.image(image, out)?;
+            }
+        }
         Ok(())
     }
 
@@ -336,6 +345,23 @@ impl Decoder {
                 transcript,
             }));
         }
+        Ok(())
+    }
+
+    /// A whole image (`image_url.url`, a `data:` URL). A link is refused: Copilot reaches no address
+    /// a provider names.
+    fn image(&mut self, image: &Value, out: &mut Out) -> DomainResult<()> {
+        let url = image
+            .get("image_url")
+            .and_then(|image| image.get("url"))
+            .and_then(Value::as_str);
+        let data = url.and_then(decode_url).ok_or_else(|| {
+            tracing::warn!(provider_id = %self.provider, "provider.stream.image-invalid");
+            bad_response()
+        })?;
+        self.run = None;
+        let index = self.allocate();
+        out.push(Ok(LlmEvent::Image { index, data }));
         Ok(())
     }
 

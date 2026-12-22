@@ -12,7 +12,7 @@ use crate::domains::chat::{
 use crate::domains::conversation::{
     ChatEngine, ChatRuns, Delegation, ExtensionTurn, Extensions, TurnOutcome,
 };
-use crate::domains::file::{FileLimits, FileService};
+use crate::domains::file::{CREATE_FILE, FileLimits, FileService};
 use crate::domains::project::NewProject;
 use crate::domains::schedule::ScheduleService;
 use crate::domains::settings::{Switches, UserSettings};
@@ -339,12 +339,16 @@ async fn a_request_goes_through_an_agent_to_its_expert_and_back() {
         [
             ASK_SPECIALIST,
             CHANGE_SPECIALIST,
+            CREATE_FILE,
             CREATE_SPECIALIST,
             SPECIALIST_ANSWER
         ]
     );
-    assert_eq!(offered(&requests[1]), [ASK_SPECIALIST, SPECIALIST_ANSWER]);
-    assert_eq!(offered(&requests[2]), ["home__light"]);
+    assert_eq!(
+        offered(&requests[1]),
+        [ASK_SPECIALIST, CREATE_FILE, SPECIALIST_ANSWER]
+    );
+    assert_eq!(offered(&requests[2]), [CREATE_FILE, "home__light"]);
     assert!(requests[2].system.contains("You are Meals."));
     assert!(requests[2].system.contains(SPECIALIST_NOTE));
     assert!(

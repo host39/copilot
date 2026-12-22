@@ -173,7 +173,7 @@ fn shared(fixtures: &mut Fixtures) {
             ReasoningLevel::High,
         ],
     );
-    fixtures.types("BuiltinTool", &[BuiltinTool::Schedules]);
+    fixtures.types("BuiltinTool", &[BuiltinTool::Schedules, BuiltinTool::Files]);
     fixtures.types(
         "KeyState",
         &[KeyState::Missing, KeyState::Set, KeyState::Unreadable],
@@ -665,6 +665,8 @@ fn capabilities(reasoning: bool) -> Capabilities {
         tools: true,
         audio_in: false,
         audio_out: false,
+        image_out: false,
+        image_only: false,
         reasoning,
         reasoning_levels: if reasoning {
             vec![
@@ -705,6 +707,8 @@ fn models(fixtures: &mut Fixtures) {
             Capability::Tools,
             Capability::AudioIn,
             Capability::AudioOut,
+            Capability::ImageOut,
+            Capability::ImageOnly,
             Capability::Reasoning,
         ],
     );
@@ -1701,6 +1705,10 @@ fn messages(fixtures: &mut Fixtures) {
                 text: "Done.".to_owned(),
             },
             ResultContent::Image { file_id: id(13) },
+            ResultContent::File {
+                file_id: id(14),
+                name: "notes.md".to_owned(),
+            },
         ],
     );
     fixtures.types("MessagePartDto", &parts());
@@ -2038,6 +2046,7 @@ fn events(fixtures: &mut Fixtures) {
             PartKind::Reasoning,
             PartKind::ToolCall,
             PartKind::Audio,
+            PartKind::Image,
         ],
     );
     let refusal = Refusal {

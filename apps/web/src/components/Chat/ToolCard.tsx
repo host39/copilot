@@ -1,7 +1,7 @@
 import type { CallDecision, ToolStatus } from "@copilot/contracts";
 import { Badge, type BadgeTone } from "@web/components/Badge/Badge";
 import Button from "@web/components/Button/Button";
-import { FileChip } from "@web/components/Chat/FileChip";
+import { FileView } from "@web/components/Chat/FileView";
 import { choose, readyDecisions } from "@web/components/Chat/messages";
 import { ScheduleProposal } from "@web/components/Schedule/Proposal";
 import type { ToolCall, ToolResult } from "@web/routes/chat/stream";
@@ -42,7 +42,7 @@ export function callStatus(call: ToolCall, result: ToolResult | undefined, runni
   return { label: "No Result", tone: "neutral" as const };
 }
 
-/** A tool result's text; images show as files instead. */
+/** A tool result's text; its images and files show under the calls instead. */
 export function resultText(result: ToolResult): string {
   return result.content.flatMap((item) => (item.type === "text" ? [item.text] : [])).join("\n");
 }
@@ -124,7 +124,6 @@ export function ToolCard({ call, result, running = false, ...names }: ToolCardPr
   const status = callStatus(call, result, running);
   const { title, source } = toolLabel(call, names);
   const text = result ? resultText(result) : "";
-  const images = result?.content.flatMap((item) => (item.type === "image" ? [item] : [])) ?? [];
   return (
     <details className="rounded-md border border-line bg-canvas text-sm">
       <summary className="flex min-h-9 cursor-pointer items-center gap-2 px-2.5 py-1.5 pointer-coarse:min-h-10">
@@ -145,9 +144,6 @@ export function ToolCard({ call, result, running = false, ...names }: ToolCardPr
             {text ? (
               <pre className="max-h-64 overflow-auto text-xs whitespace-pre-wrap">{text}</pre>
             ) : null}
-            {images.map((image, index) => (
-              <FileChip key={image.fileId} fileId={image.fileId} name={`Image ${index + 1}`} />
-            ))}
             {result.truncated ? (
               <p className="text-xs text-muted">The result is shortened here.</p>
             ) : null}
@@ -166,6 +162,24 @@ type ToolGroupProps = ToolNames & {
   running?: boolean;
 };
 
+/** The images and files the calls returned, which stay in sight while the calls are folded. */
+function Returned({ calls, results }: Pick<ToolGroupProps, "calls" | "results">) {
+  const items = calls.flatMap((call) =>
+    (results.get(call.callId)?.content ?? []).flatMap((item) => {
+      if (item.type === "image") return [{ fileId: item.fileId, name: "Image", image: true }];
+      return item.type === "file" ? [{ fileId: item.fileId, name: item.name, image: false }] : [];
+    })
+  );
+  if (items.length === 0) return null;
+  return (
+    <div className="flex flex-wrap gap-2">
+      {items.map((item) => (
+        <FileView key={item.fileId} {...item} />
+      ))}
+    </div>
+  );
+}
+
 /**
  * Consecutive tool calls folded into one muted line ("Used echo, used add"); a tap shows each
  * call's card with its arguments and result.
@@ -174,30 +188,33 @@ export function ToolGroup({ calls, results, running = false, ...names }: ToolGro
   const busy = running && calls.some((call) => !results.has(call.callId));
   const waiting = calls.some((call) => !results.has(call.callId) && call.approval === "pending");
   return (
-    <details className="group/tools">
-      <summary className="activity-line">
-        {busy && !waiting ? (
-          <LuLoaderCircle aria-hidden className="size-4 shrink-0 animate-spin" />
-        ) : null}
-        {waiting ? <LuBell aria-hidden className="size-4 shrink-0 text-warn" /> : null}
-        <span className="truncate">{activityLabel(calls, results, running, names)}</span>
-        <LuChevronRight
-          aria-hidden
-          className="size-4 shrink-0 transition-transform group-open/tools:rotate-90"
-        />
-      </summary>
-      <div className="mt-1 mb-2 space-y-1.5 border-l border-line pl-3">
-        {calls.map((call) => (
-          <ToolCard
-            key={call.callId}
-            call={call}
-            result={results.get(call.callId)}
-            running={running}
-            {...names}
+    <>
+      <details className="group/tools">
+        <summary className="activity-line">
+          {busy && !waiting ? (
+            <LuLoaderCircle aria-hidden className="size-4 shrink-0 animate-spin" />
+          ) : null}
+          {waiting ? <LuBell aria-hidden className="size-4 shrink-0 text-warn" /> : null}
+          <span className="truncate">{activityLabel(calls, results, running, names)}</span>
+          <LuChevronRight
+            aria-hidden
+            className="size-4 shrink-0 transition-transform group-open/tools:rotate-90"
           />
-        ))}
-      </div>
-    </details>
+        </summary>
+        <div className="mt-1 mb-2 space-y-1.5 border-l border-line pl-3">
+          {calls.map((call) => (
+            <ToolCard
+              key={call.callId}
+              call={call}
+              result={results.get(call.callId)}
+              running={running}
+              {...names}
+            />
+          ))}
+        </div>
+      </details>
+      <Returned calls={calls} results={results} />
+    </>
   );
 }
 

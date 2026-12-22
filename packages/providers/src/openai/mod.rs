@@ -22,7 +22,7 @@ use reqwest::header::{ACCEPT, AUTHORIZATION, HeaderValue};
 use crate::http::{bearer, client};
 use crate::openai::decode::{Decoder, Flow};
 use crate::served;
-use crate::sse::{events, is_json, json_reply};
+use crate::sse::{event_limit, events, is_json, json_reply};
 
 /// The connection's models, with what the provider reports about each.
 pub(crate) async fn models(
@@ -69,7 +69,11 @@ pub(crate) async fn stream(
             .map(|served| Ok(LlmEvent::Served(Box::new(served))))
             .into_iter()
             .collect(),
-        events: events(provider.provider_id, response.bytes_stream()),
+        events: events(
+            provider.provider_id,
+            event_limit(&request),
+            response.bytes_stream(),
+        ),
         decoder: Decoder::new(provider.provider_id, target.dialect),
         done: false,
     };

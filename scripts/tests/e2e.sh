@@ -133,7 +133,7 @@ name = "Fake OpenAI"
 preset = "openai"
 base_url = "$FAKE/v1"
 api_key = "$FAKE_KEY"
-models = [{ id = "fake-chat" }]
+models = [{ id = "fake-chat" }, { id = "fake-artist" }]
 EOF
 wait_for() {
   local url="$1" pid="$2"

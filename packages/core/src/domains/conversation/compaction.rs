@@ -73,6 +73,10 @@ impl Compaction {
         target: &ModelTarget,
         trigger: CompactionTrigger,
     ) -> Option<Self> {
+        // A model that only draws cannot write a summary.
+        if inputs.capabilities.image_only {
+            return None;
+        }
         let range = foldable(inputs, trigger)?;
         let folded = &inputs.history[range];
         let through = folded.last()?.id();
@@ -150,6 +154,7 @@ impl Compaction {
             reasoning: self.reasoning,
             can_reason: self.can_reason,
             audio_out: None,
+            image_out: None,
             cache_breakpoints: false,
         }
     }
@@ -221,6 +226,7 @@ fn answered(result: &ToolResultPart) -> String {
         .map(|item| match item {
             ResultContent::Text(text) => text.as_str(),
             ResultContent::Image { .. } => "[image]",
+            ResultContent::File { name, .. } => name.as_str(),
         })
         .collect();
     let text = cut(&texts.join("\n"), SUMMARY_TOOL_MAX_CHARS);

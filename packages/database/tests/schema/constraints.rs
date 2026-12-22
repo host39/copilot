@@ -577,7 +577,7 @@ async fn checks_reject_values_core_cannot_read(pool: DbPool) {
             g.tool_server
         ),
         format!(
-            "UPDATE projects SET builtin_tools = '{{schedules}}' WHERE id = '{}'",
+            "UPDATE projects SET builtin_tools = '{{schedules,files}}' WHERE id = '{}'",
             g.project
         ),
         format!(
@@ -635,7 +635,7 @@ async fn columns_default_as_specified(pool: DbPool) {
         ("projects", "pinned", g.project, "false"),
         ("projects", "icon", g.project, ""),
         ("projects", "instructions", g.project, ""),
-        ("projects", "builtin_tools::text", g.project, "{}"),
+        ("projects", "builtin_tools::text", g.project, "{files}"),
         ("projects", "coalesce(reasoning, 'null')", g.project, "null"),
         ("schedules", "enabled", g.schedule, "true"),
         ("schedules", "consecutive_failures", g.schedule, "0"),

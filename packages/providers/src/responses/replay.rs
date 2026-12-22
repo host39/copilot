@@ -3,8 +3,9 @@
 //!
 //! The Responses API is used statelessly (`store: false`), so the next request carries the
 //! answer's items again: `reasoning` items with their `encrypted_content`, `message` items (their
-//! `phase` included), and `function_call` items. Only these three types are kept; Copilot asks
-//! for no built-in tools, so nothing else should appear. A reasoning item without
+//! `phase` included), and `function_call` items. Only these three types are kept. An answer that
+//! drew an image keeps none: the API would look the image up by its id, and the reasoning before it
+//! cannot go without it, so the answer is rebuilt from its parts. A reasoning item without
 //! `encrypted_content` cannot be sent back statelessly (the API would look it up by id), so it is
 //! dropped, and then the other items lose their `id` too: an item id that points at a reasoning
 //! item the request does not carry is refused.
@@ -18,12 +19,18 @@ use serde_json::{Map, Value, json};
 
 /// The marker of a Responses state.
 const API: &str = "responses";
+/// The output item of an image the model drew.
+pub(crate) const IMAGE_CALL: &str = "image_generation_call";
 /// The output item types an answer replays.
 const KEPT: [&str; 3] = ["message", "reasoning", "function_call"];
 
 /// The stored state of `items` (finished output items in output order), or `None` when none is
 /// worth keeping.
 pub(crate) fn state(items: Vec<Value>) -> Option<Value> {
+    let drew = |item: &Value| item.get("type").and_then(Value::as_str) == Some(IMAGE_CALL);
+    if items.iter().any(drew) {
+        return None;
+    }
     let mut kept: Vec<Map<String, Value>> = items
         .into_iter()
         .filter_map(|item| match item {
