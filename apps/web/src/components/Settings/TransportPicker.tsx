@@ -6,10 +6,10 @@ type TransportPickerProps = {
 };
 
 const OPTIONS: { value: Transport; label: string; hint: string }[] = [
-  { value: "http", label: "Remote server", hint: "An MCP server at an http or https address." },
+  { value: "http", label: "Remote Server", hint: "An MCP server at an http or https address." },
   {
     value: "stdio",
-    label: "Program on this server",
+    label: "Program on This Server",
     hint: "stdio: Copilot starts the program for each chat and talks to it over stdin and stdout.",
   },
 ];

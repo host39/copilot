@@ -1,5 +1,5 @@
 // Every screen's path. The route table in `routes/index.tsx` maps each one to its page; links use
-// `link` to fill in ids. This list is frozen with Phase 1: later steps fill in the pages.
+// `link` to fill in ids.
 
 const path = {
   /** New chat (the default screen). */
@@ -11,10 +11,22 @@ const path = {
   schedule: "/scheduled/:scheduleId",
   projects: "/projects",
   projectNew: "/projects/new",
+  agentNew: "/agents/new",
   project: "/projects/:projectId",
+  /** What specialists did. */
+  activity: "/activity",
 
   settings: "/settings",
   account: "/settings/account",
+  appearance: "/settings/appearance",
+  homeSettings: "/settings/home",
+  instructions: "/settings/instructions",
+  memory: "/settings/memory",
+  features: "/settings/features",
+  plugins: "/settings/plugins",
+  pluginBrowse: "/settings/plugins/browse",
+  pluginSources: "/settings/plugins/sources",
+  devices: "/settings/devices",
   providers: "/settings/providers",
   provider: "/settings/providers/:providerId",
   toolServers: "/settings/tools",

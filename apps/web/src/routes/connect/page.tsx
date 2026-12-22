@@ -69,7 +69,7 @@ export default function ConnectPage() {
       >
         <FormAlert>{alert}</FormAlert>
         <TextField
-          label="Server address"
+          label="Server Address"
           name="url"
           type="url"
           inputMode="url"
@@ -95,7 +95,7 @@ export default function ConnectPage() {
             </p>
             <label className="mt-3 flex items-center gap-2">
               <input type="checkbox" name="insecure" className="size-4" />
-              Connect without encryption
+              Connect Without Encryption
             </label>
           </div>
         ) : null}

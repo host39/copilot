@@ -100,6 +100,20 @@ async fn a_specialists_chat_names_the_one_that_asked(pool: DbPool) {
     assert_eq!(recent.len(), 1, "only the chat the user started");
     assert_eq!(recent[0].chat.id(), asking.id());
 
+    let activity = async |delegated| {
+        let query = ChatQuery {
+            delegated: Some(delegated),
+            ..ChatQuery::default()
+        };
+        let page = chats.list(owner, query).await.unwrap();
+        page.items
+            .iter()
+            .map(|item| item.chat.id())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(activity(true).await, vec![asked.id()]);
+    assert_eq!(activity(false).await, vec![asking.id()]);
+
     chats.delete(owner, asking.id()).await.unwrap();
     let left = chats.get(owner, asked.id()).await.unwrap().unwrap();
     assert_eq!(left.caller_chat_id(), None);

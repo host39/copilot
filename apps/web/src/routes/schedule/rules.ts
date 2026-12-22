@@ -32,12 +32,12 @@ export const NAME_MAX_CHARS = 100;
 export type Preset = "hourly" | "daily" | "weekdays" | "weekly" | "monthly" | "custom";
 
 export const PRESETS: readonly { value: Preset; label: string }[] = [
-  { value: "hourly", label: "Every hour" },
-  { value: "daily", label: "Every day at" },
-  { value: "weekdays", label: "Weekdays at" },
-  { value: "weekly", label: "Weekly on" },
-  { value: "monthly", label: "Monthly on day" },
-  { value: "custom", label: "Custom cron" },
+  { value: "hourly", label: "Every Hour" },
+  { value: "daily", label: "Every Day At" },
+  { value: "weekdays", label: "Weekdays At" },
+  { value: "weekly", label: "Weekly On" },
+  { value: "monthly", label: "Monthly on Day" },
+  { value: "custom", label: "Custom Cron" },
 ];
 
 /** Day names by cron number (0 is Sunday). */
@@ -237,7 +237,7 @@ export type ScheduleValues = {
   projectId: string | null;
 };
 
-/** A new schedule's form: the device's time zone, a daily rule, and "Deny and continue". */
+/** A new schedule's form: the device's time zone, a daily rule, and "Deny and Continue". */
 export function blankValues(timezone = deviceZone()): ScheduleValues {
   return {
     name: "",
@@ -403,13 +403,13 @@ export function scheduleStatus(
   if (!schedule.enabled) return { label: "Off", tone: "neutral", detail: null };
   switch (schedule.lastStatus) {
     case "ok":
-      return { label: "Last run ok", tone: "ok", detail: null };
+      return { label: "Last Run OK", tone: "ok", detail: null };
     case "error":
-      return { label: "Last run failed", tone: "danger", detail: schedule.lastError };
+      return { label: "Last Run Failed", tone: "danger", detail: schedule.lastError };
     case "awaiting_approval":
-      return { label: "Awaiting approval", tone: "warn", detail: null };
+      return { label: "Awaiting Approval", tone: "warn", detail: null };
     default:
-      return { label: "Not run yet", tone: "neutral", detail: null };
+      return { label: "Not Run Yet", tone: "neutral", detail: null };
   }
 }
 

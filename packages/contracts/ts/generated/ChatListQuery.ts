@@ -13,6 +13,10 @@ scheduleId?: string, pinned?: boolean,
  */
 scheduled?: boolean, 
 /**
+ * `true`: only chats specialists answer tasks in (the Activity page); `false`: only the others.
+ */
+delegated?: boolean, 
+/**
  * The `next` of the previous page.
  */
 cursor?: string, 

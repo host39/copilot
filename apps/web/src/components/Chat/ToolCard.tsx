@@ -7,14 +7,7 @@ import { ScheduleProposal } from "@web/components/Schedule/Proposal";
 import type { ToolCall, ToolResult } from "@web/routes/chat/stream";
 import { readProposal, type ScheduleContext } from "@web/routes/schedule/rules";
 import { useEffect, useId, useRef, useState } from "react";
-import {
-  LuCheck,
-  LuCheckCheck,
-  LuChevronRight,
-  LuLoaderCircle,
-  LuShieldQuestion,
-  LuX,
-} from "react-icons/lu";
+import { LuBell, LuChevronRight, LuLoaderCircle } from "react-icons/lu";
 
 /**
  * How the cards name tools: titles from the stream, server names from the settings, and what a
@@ -34,7 +27,7 @@ const STATUS_MAP: Record<ToolStatus, { label: string; tone: BadgeTone }> = {
   error: { label: "Failed", tone: "danger" },
   denied: { label: "Denied", tone: "warn" },
   cancelled: { label: "Cancelled", tone: "neutral" },
-  timeout: { label: "Timed out", tone: "danger" },
+  timeout: { label: "Timed Out", tone: "danger" },
 };
 
 /**
@@ -43,10 +36,10 @@ const STATUS_MAP: Record<ToolStatus, { label: string; tone: BadgeTone }> = {
  */
 export function callStatus(call: ToolCall, result: ToolResult | undefined, running = false) {
   if (result) return STATUS_MAP[result.status];
-  if (call.approval === "pending") return { label: "Needs approval", tone: "warn" as const };
+  if (call.approval === "pending") return { label: "Needs Approval", tone: "warn" as const };
   if (call.approval === "denied") return STATUS_MAP.denied;
   if (running) return { label: "Running", tone: "neutral" as const };
-  return { label: "No result", tone: "neutral" as const };
+  return { label: "No Result", tone: "neutral" as const };
 }
 
 /** A tool result's text; images show as files instead. */
@@ -63,7 +56,7 @@ export function argumentText(value: unknown): string {
 export function toolLabel(call: ToolCall, names: ToolNames): { title: string; source: string } {
   const title = names.titles?.[call.callId] || call.toolName;
   if (call.serverId === null) return { title, source: "Built-in" };
-  return { title, source: names.servers?.get(call.serverId) ?? "Tool server" };
+  return { title, source: names.servers?.get(call.serverId) ?? "Tool Server" };
 }
 
 /** One call in a group's summary line: "used echo", "echo failed", "running add". */
@@ -186,7 +179,7 @@ export function ToolGroup({ calls, results, running = false, ...names }: ToolGro
         {busy && !waiting ? (
           <LuLoaderCircle aria-hidden className="size-4 shrink-0 animate-spin" />
         ) : null}
-        {waiting ? <LuShieldQuestion aria-hidden className="size-4 shrink-0 text-warn" /> : null}
+        {waiting ? <LuBell aria-hidden className="size-4 shrink-0 text-warn" /> : null}
         <span className="truncate">{activityLabel(calls, results, running, names)}</span>
         <LuChevronRight
           aria-hidden
@@ -211,8 +204,8 @@ export function ToolGroup({ calls, results, running = false, ...names }: ToolGro
 type Choice = "once" | "chat" | "deny";
 
 const CHOICE_LABEL: Record<Choice, string> = {
-  once: "Approved once",
-  chat: "Approved for this chat",
+  once: "Approved Once",
+  chat: "Approved for This Chat",
   deny: "Denied",
 };
 
@@ -234,18 +227,22 @@ function ApprovalCard({
   const { title, source } = toolLabel(call, names);
   const proposal = readProposal(call);
   return (
-    <li className="space-y-2 rounded-md border border-line bg-surface p-3 text-sm">
-      <p className="flex items-center gap-2">
-        <LuShieldQuestion aria-hidden className="size-4 shrink-0 text-warn" />
-        <span className="font-medium">{title}</span>
-        <span className="text-xs text-muted">{source}</span>
+    <li className="space-y-2 rounded-lg border border-attention bg-canvas p-3.5 text-sm">
+      <p className="flex items-center gap-2 font-semibold">
+        <LuBell aria-hidden className="size-4 shrink-0 text-warn" />
+        Needs Approval
       </p>
       {proposal ? (
         <ScheduleProposal proposal={proposal} context={names.schedule} />
       ) : (
         <>
-          <p className="text-muted">The model wants to run this tool.</p>
-          <Arguments call={call} />
+          <p className="break-words">
+            Run <strong>{title}</strong>
+            {call.serverId === null ? null : ` on ${source}`}, with
+          </p>
+          <pre className="max-h-64 overflow-auto text-xs whitespace-pre-wrap">
+            {argumentText(call.arguments)}
+          </pre>
         </>
       )}
       {choice ? (
@@ -264,7 +261,7 @@ function ApprovalCard({
       ) : (
         <>
           <label htmlFor={id} className="field-label">
-            Reason for denying (optional)
+            Reason for Denying (Optional)
           </label>
           <input
             id={id}
@@ -275,17 +272,14 @@ function ApprovalCard({
           />
           <div className="flex flex-wrap gap-2">
             <Button disabled={busy} onClick={() => onChoose("once", "")}>
-              <LuCheck aria-hidden />
               Approve
             </Button>
             {call.serverId !== null ? (
               <Button variant="secondary" disabled={busy} onClick={() => onChoose("chat", "")}>
-                <LuCheckCheck aria-hidden />
                 Approve for This Chat
               </Button>
             ) : null}
             <Button variant="secondary" disabled={busy} onClick={() => onChoose("deny", reason)}>
-              <LuX aria-hidden />
               Deny
             </Button>
           </div>
@@ -352,7 +346,7 @@ export function ApprovalPanel({ calls, onDecide, ...names }: ApprovalPanelProps)
 
   const decided = calls.filter((call) => choices[call.callId]).length;
   return (
-    <section ref={panel} aria-label="Tool approvals" className="space-y-2">
+    <section ref={panel} aria-label="Tool Approvals" className="space-y-2">
       <p role="alert" className="sr-only">
         {approvalNote(calls, names)}
       </p>

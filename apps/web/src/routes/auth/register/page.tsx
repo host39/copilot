@@ -27,7 +27,7 @@ export default function RegisterPage() {
     <>
       Have an account?{" "}
       <Link to={path.login} className="text-link">
-        Sign in
+        Sign In
       </Link>
     </>
   );

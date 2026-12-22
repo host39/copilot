@@ -164,12 +164,16 @@ export type { CapabilitiesResponse } from "@contracts/generated/CapabilitiesResp
 export type { Capability } from "@contracts/generated/Capability";
 export type { Capacity } from "@contracts/generated/Capacity";
 export type { CapacityLevel } from "@contracts/generated/CapacityLevel";
+export type { ChatAccess } from "@contracts/generated/ChatAccess";
+export type { ChatAccessMode } from "@contracts/generated/ChatAccessMode";
 export type { ChatListQuery } from "@contracts/generated/ChatListQuery";
+export type { ChatMemoryResponse } from "@contracts/generated/ChatMemoryResponse";
 export type { ChatResponse } from "@contracts/generated/ChatResponse";
 export type { ChatStreamEvent } from "@contracts/generated/ChatStreamEvent";
 export type { ChatSummaryResponse } from "@contracts/generated/ChatSummaryResponse";
 export type { CreateChatRequest } from "@contracts/generated/CreateChatRequest";
 export type { CreatedBy } from "@contracts/generated/CreatedBy";
+export type { CreateMemoryRequest } from "@contracts/generated/CreateMemoryRequest";
 export type { CreateProjectRequest } from "@contracts/generated/CreateProjectRequest";
 export type { CreateScheduleRequest } from "@contracts/generated/CreateScheduleRequest";
 export type { CreateToolServerRequest } from "@contracts/generated/CreateToolServerRequest";
@@ -180,20 +184,26 @@ export type { DecisionScope } from "@contracts/generated/DecisionScope";
 export type { DecisionsRequest } from "@contracts/generated/DecisionsRequest";
 export type { DetailsResponse } from "@contracts/generated/DetailsResponse";
 export type { ErrorResponse } from "@contracts/generated/ErrorResponse";
+export type { Features } from "@contracts/generated/Features";
 export type { FileResponse } from "@contracts/generated/FileResponse";
 export type { FinishReason } from "@contracts/generated/FinishReason";
 export type { ForkChatRequest } from "@contracts/generated/ForkChatRequest";
 export type { HealthResponse } from "@contracts/generated/HealthResponse";
 export type { HistorySummaryResponse } from "@contracts/generated/HistorySummaryResponse";
+export type { InstallPluginRequest } from "@contracts/generated/InstallPluginRequest";
 export type { KeyState } from "@contracts/generated/KeyState";
 export type { ListResponse } from "@contracts/generated/ListResponse";
 export type { LitellmRouting } from "@contracts/generated/LitellmRouting";
+export type { MemoryListQuery } from "@contracts/generated/MemoryListQuery";
+export type { MemoryResponse } from "@contracts/generated/MemoryResponse";
+export type { MemorySource } from "@contracts/generated/MemorySource";
 export type { MessagePartDto } from "@contracts/generated/MessagePartDto";
 export type { MessageResponse } from "@contracts/generated/MessageResponse";
 export type { MessageStatus } from "@contracts/generated/MessageStatus";
 export type { ModelGrant } from "@contracts/generated/ModelGrant";
 export type { ModelResponse } from "@contracts/generated/ModelResponse";
 export type { MoveFileRequest } from "@contracts/generated/MoveFileRequest";
+export type { NewPluginSourceRequest } from "@contracts/generated/NewPluginSourceRequest";
 export type { OAuthClientInput } from "@contracts/generated/OAuthClientInput";
 export type { OAuthConfirmRequest } from "@contracts/generated/OAuthConfirmRequest";
 export type { OAuthStartRequest } from "@contracts/generated/OAuthStartRequest";
@@ -202,9 +212,19 @@ export type { OAuthStatus } from "@contracts/generated/OAuthStatus";
 export type { OnAsk } from "@contracts/generated/OnAsk";
 export type { PageResponse } from "@contracts/generated/PageResponse";
 export type { PartKind } from "@contracts/generated/PartKind";
+export type { PluginCatalog } from "@contracts/generated/PluginCatalog";
+export type { PluginListing } from "@contracts/generated/PluginListing";
+export type { PluginRef } from "@contracts/generated/PluginRef";
+export type { PluginResponse } from "@contracts/generated/PluginResponse";
+export type { PluginReviewResponse } from "@contracts/generated/PluginReviewResponse";
+export type { PluginSourceKind } from "@contracts/generated/PluginSourceKind";
+export type { PluginSourceResponse } from "@contracts/generated/PluginSourceResponse";
+export type { PluginSummary } from "@contracts/generated/PluginSummary";
+export type { PluginType } from "@contracts/generated/PluginType";
 export type { Preset } from "@contracts/generated/Preset";
 export type { ProjectDetailsResponse } from "@contracts/generated/ProjectDetailsResponse";
 export type { ProjectListQuery } from "@contracts/generated/ProjectListQuery";
+export type { ProjectPluginResponse } from "@contracts/generated/ProjectPluginResponse";
 export type { ProjectResponse } from "@contracts/generated/ProjectResponse";
 export type { ProviderAccessRequest } from "@contracts/generated/ProviderAccessRequest";
 export type { ProviderAccessResponse } from "@contracts/generated/ProviderAccessResponse";
@@ -217,6 +237,7 @@ export type { ReadyResponse } from "@contracts/generated/ReadyResponse";
 export type { ReasoningLevel } from "@contracts/generated/ReasoningLevel";
 export type { Refusal } from "@contracts/generated/Refusal";
 export type { ResultContent } from "@contracts/generated/ResultContent";
+export type { ReviewPluginRequest } from "@contracts/generated/ReviewPluginRequest";
 export type { Role } from "@contracts/generated/Role";
 export type { RunStatus } from "@contracts/generated/RunStatus";
 export type { ScheduleListQuery } from "@contracts/generated/ScheduleListQuery";
@@ -232,6 +253,9 @@ export type { SettingsResponse } from "@contracts/generated/SettingsResponse";
 export type { SharedTool } from "@contracts/generated/SharedTool";
 export type { SharedToolServerResponse } from "@contracts/generated/SharedToolServerResponse";
 export type { SignInState } from "@contracts/generated/SignInState";
+export type { SpecialistRequest } from "@contracts/generated/SpecialistRequest";
+export type { SpecialistResponse } from "@contracts/generated/SpecialistResponse";
+export type { SpecialistTier } from "@contracts/generated/SpecialistTier";
 export type { StdioInput } from "@contracts/generated/StdioInput";
 export type { StdioPatch } from "@contracts/generated/StdioPatch";
 export type { StdioProgram } from "@contracts/generated/StdioProgram";
@@ -248,6 +272,7 @@ export type { ToolTestResponse } from "@contracts/generated/ToolTestResponse";
 export type { Transport } from "@contracts/generated/Transport";
 export type { UpdateChatRequest } from "@contracts/generated/UpdateChatRequest";
 export type { UpdateFileRequest } from "@contracts/generated/UpdateFileRequest";
+export type { UpdateMemoryRequest } from "@contracts/generated/UpdateMemoryRequest";
 export type { UpdateProjectRequest } from "@contracts/generated/UpdateProjectRequest";
 export type { UpdateScheduleRequest } from "@contracts/generated/UpdateScheduleRequest";
 export type { UpdateSettingsRequest } from "@contracts/generated/UpdateSettingsRequest";
@@ -1154,6 +1179,7 @@ export const chatSummaryResponseSchema = z.object({
   projectId: id.nullable(),
   modelId: id.nullable(),
   scheduleId: id.nullable(),
+  callerChatId: id.nullable(),
   title: z.string(),
   pinned: z.boolean(),
   unread: z.boolean(),
@@ -1179,6 +1205,7 @@ export const chatListQuerySchema = z.object({
   scheduleId: id.optional(),
   pinned: z.boolean().optional(),
   scheduled: z.boolean().optional(),
+  delegated: z.boolean().optional(),
   cursor: z.string().optional(),
   limit: count.optional(),
 }) satisfies z.ZodType<ChatListQuery>;

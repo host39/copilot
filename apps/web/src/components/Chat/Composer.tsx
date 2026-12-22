@@ -56,9 +56,7 @@ type ComposerProps = {
   context?: ReactNode;
   /** The model picker, at the right of the bottom row beside Send. */
   model?: ReactNode;
-  /** The context meter's text ("Context: 26 of 128K (0%)"), under the box. */
-  meter?: string | null;
-  /** "Speak replies", shown for models with `audioOut`. */
+  /** "Speak Replies", shown for models with `audioOut`. */
   speak?: { on: boolean; onChange: (on: boolean) => void };
   /**
    * Where the unsent text and files are kept while the user looks elsewhere (`draftKey`): they
@@ -135,15 +133,6 @@ function NoteLine({ note }: { note: MicNote | null }) {
   );
 }
 
-/** The line under the box: the context meter. */
-function Fineprint({ meter }: { meter?: string | null }) {
-  return (
-    <div className="flex min-h-5 items-center justify-center px-2 text-xs text-muted sm:justify-end">
-      {meter ? <p className="tabular-nums">{meter}</p> : null}
-    </div>
-  );
-}
-
 const ROUND_BUTTON =
   "flex size-8 shrink-0 pointer-coarse:size-10 items-center justify-center rounded-md transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 
@@ -199,8 +188,7 @@ function SendButton({
  * The message box: an auto-growing text area over a row with attach (`+`, always shown; a file
  * the model cannot read gets a warning chip), the tools, the request settings, voice, and on the
  * right the model picker
- * and Send, which becomes Stop while an answer is written. Under the box a line holds the
- * disclaimer and the context meter. With a
+ * and Send, which becomes Stop while an answer is written. With a
  * mouse or trackpad Enter sends and Shift+Enter adds a line; on touch screens Enter adds a line.
  * Models with `audioIn` get the microphone: a recording replaces the field with its timer, Cancel,
  * and Stop, and its clip becomes an attached WAV file with a player to hear it before sending.
@@ -220,7 +208,6 @@ export function Composer({
   settings,
   context,
   model,
-  meter,
   speak,
   draft,
 }: ComposerProps) {
@@ -383,7 +370,7 @@ export function Composer({
       <NoteLine note={recorder.note} />
       <div className="composer-box">
         {list.length > 0 ? (
-          <ul aria-label="Attached files" className="flex flex-wrap gap-1.5 px-2 pt-2">
+          <ul aria-label="Attached Files" className="flex flex-wrap gap-1.5 px-2 pt-2">
             {list.map((item) => (
               <Chip
                 key={item.key}
@@ -461,8 +448,8 @@ export function Composer({
                 type="button"
                 onClick={() => picker.current?.click()}
                 disabled={disabled}
-                aria-label="Attach files"
-                title="Attach files"
+                aria-label="Attach Files"
+                title="Attach Files"
                 className="icon-button"
               >
                 <LuPlus aria-hidden className="size-[1.125rem]" />
@@ -494,7 +481,6 @@ export function Composer({
           </div>
         </div>
       </div>
-      <Fineprint meter={meter} />
     </div>
   );
 }

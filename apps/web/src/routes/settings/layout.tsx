@@ -1,20 +1,48 @@
+import type { Features } from "@copilot/contracts";
 import { isAdmin, useUser } from "@web/auth/session";
 import { DialogClose, DialogHeader } from "@web/components/Dialog/Modal";
 import { PageLoading } from "@web/components/Suspense/PageLoading";
+import { useFeatures } from "@web/hooks/useFeatures";
 import path from "@web/routes/path";
 import { Suspense } from "react";
 import type { IconType } from "react-icons";
-import { LuChevronRight, LuPlug, LuServer, LuUserRound, LuUsers } from "react-icons/lu";
+import {
+  LuBlocks,
+  LuBrain,
+  LuChevronRight,
+  LuHouse,
+  LuLaptop,
+  LuPalette,
+  LuPlug,
+  LuScrollText,
+  LuServer,
+  LuToggleRight,
+  LuUserRound,
+  LuUsers,
+} from "react-icons/lu";
 import { Link, Outlet, useLocation } from "react-router-dom";
 
 type SettingsSection = { to: string; label: string; icon: IconType };
 
-/** Settings' sections, for this user (Providers and Users are for administrators). */
-export function settingsSections(admin: boolean): SettingsSection[] {
+/**
+ * Settings' sections, for this user (Providers and Users are for administrators) and what the
+ * server has on.
+ */
+export function settingsSections(
+  admin: boolean,
+  features: Pick<Features, "memory" | "plugins">
+): SettingsSection[] {
   return [
     { to: path.account, label: "Account", icon: LuUserRound },
+    { to: path.appearance, label: "Appearance", icon: LuPalette },
+    { to: path.homeSettings, label: "Home", icon: LuHouse },
+    { to: path.instructions, label: "Personal Instructions", icon: LuScrollText },
+    ...(features.memory ? [{ to: path.memory, label: "Memory", icon: LuBrain }] : []),
+    { to: path.features, label: "Features", icon: LuToggleRight },
+    ...(features.plugins ? [{ to: path.plugins, label: "Plugins", icon: LuBlocks }] : []),
     ...(admin ? [{ to: path.providers, label: "Providers", icon: LuPlug }] : []),
-    { to: path.toolServers, label: "Tool servers", icon: LuServer },
+    { to: path.toolServers, label: "Tool Servers", icon: LuServer },
+    { to: path.devices, label: "Devices", icon: LuLaptop },
     ...(admin ? [{ to: path.users, label: "Users", icon: LuUsers }] : []),
   ];
 }
@@ -37,7 +65,7 @@ export function currentSection(sections: SettingsSection[], pathname: string): s
 export default function SettingsLayout() {
   const user = useUser();
   const { pathname } = useLocation();
-  const sections = settingsSections(isAdmin(user));
+  const sections = settingsSections(isAdmin(user), useFeatures());
   const current = currentSection(sections, pathname);
   const list = pathname.replace(/\/+$/, "") === path.settings;
 

@@ -23,6 +23,24 @@ const API = {
   projects: "/projects",
   project: (projectId: string) => `/projects/${id(projectId)}`,
   projectFiles: (projectId: string) => `/projects/${id(projectId)}/files`,
+  projectAccess: (projectId: string) => `/projects/${id(projectId)}/access`,
+  projectSpecialist: (projectId: string) => `/projects/${id(projectId)}/specialist`,
+  projectPlugins: (projectId: string) => `/projects/${id(projectId)}/plugins`,
+  projectPlugin: (projectId: string, pluginId: string) =>
+    `/projects/${id(projectId)}/plugins/${id(pluginId)}`,
+
+  specialists: "/specialists",
+
+  memories: "/memories",
+  memory: (memoryId: string) => `/memories/${id(memoryId)}`,
+
+  pluginSources: "/plugin-sources",
+  pluginSource: (sourceId: string) => `/plugin-sources/${id(sourceId)}`,
+  pluginSourceRefresh: (sourceId: string) => `/plugin-sources/${id(sourceId)}/refresh`,
+  plugins: "/plugins",
+  pluginReview: "/plugins/review",
+  plugin: (pluginId: string) => `/plugins/${id(pluginId)}`,
+  pluginUpgrade: (pluginId: string) => `/plugins/${id(pluginId)}/upgrade`,
 
   file: (fileId: string) => `/files/${id(fileId)}`,
   fileMove: (fileId: string) => `/files/${id(fileId)}/move`,
@@ -39,6 +57,12 @@ const API = {
     `/chats/${id(chatId)}/messages/${id(messageId)}/decisions`,
   chatStream: (chatId: string) => `/chats/${id(chatId)}/stream`,
   chatStop: (chatId: string) => `/chats/${id(chatId)}/stop`,
+  chatFork: (chatId: string) => `/chats/${id(chatId)}/fork`,
+  chatSummary: (chatId: string) => `/chats/${id(chatId)}/summary`,
+  chatCompact: (chatId: string) => `/chats/${id(chatId)}/compact`,
+  chatAccess: (chatId: string) => `/chats/${id(chatId)}/access`,
+  chatMemories: (chatId: string) => `/chats/${id(chatId)}/memories`,
+  chatMemory: (chatId: string, memoryId: string) => `/chats/${id(chatId)}/memories/${id(memoryId)}`,
   chatSaveAsProject: (chatId: string) => `/chats/${id(chatId)}/save-as-project`,
   chatSaveInstructions: (chatId: string) => `/chats/${id(chatId)}/save-instructions`,
 

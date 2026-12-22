@@ -7,10 +7,13 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { keys } from "@web/api/routes/keys";
 import { clearToken, setToken } from "@web/auth/token";
 import { fieldErrors } from "@web/forms";
-import { deviceName, sortSessions } from "@web/routes/settings/account/devices";
 import AccountPage from "@web/routes/settings/account/page";
 import { passwordSchema } from "@web/routes/settings/account/password";
+import { deviceName, sortSessions } from "@web/routes/settings/devices/devices";
+import DevicesPage from "@web/routes/settings/devices/page";
 import { ago, plural, shortTokens } from "@web/routes/settings/format";
+import InstructionsPage from "@web/routes/settings/instructions/page";
+import type { ReactNode } from "react";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 
@@ -140,8 +143,8 @@ describe("formatting", () => {
   });
 });
 
-describe("the account screen", () => {
-  function render(): string {
+describe("the account, instructions, and devices screens", () => {
+  function render(page: ReactNode): string {
     const client = new QueryClient();
     setToken("token");
     client.setQueryData(["auth", "me", "token"], user);
@@ -167,33 +170,27 @@ describe("the account screen", () => {
     ]);
     return renderToString(
       <QueryClientProvider client={client}>
-        <MemoryRouter>
-          <AccountPage />
-        </MemoryRouter>
+        <MemoryRouter>{page}</MemoryRouter>
       </QueryClientProvider>
     );
   }
 
-  test("shows the profile, password, instructions, appearance, and devices", () => {
-    const html = render();
-    for (const heading of [
-      "Profile",
-      "Password",
-      "Personal Instructions",
-      "Appearance",
-      "Devices",
-    ]) {
-      expect(html).toContain(`>${heading}</h3>`);
-    }
+  test("shows the profile and the password", () => {
+    const html = render(<AccountPage />);
+    expect(html).toContain(">Profile</h3>");
+    expect(html).toContain(">Password</h3>");
     expect(html).toContain('value="Ada"');
     expect(html).toContain("@ada");
-    expect(html).toContain("Answer in English.");
+  });
+
+  test("the personal instructions have their own page", () => {
+    expect(render(<InstructionsPage />)).toContain("Answer in English.");
   });
 
   test("lists the devices with this one marked and offers to sign out the others", () => {
-    const html = render();
+    const html = render(<DevicesPage />);
     expect(html).toContain("Firefox on Linux");
-    expect(html).toContain("This device");
+    expect(html).toContain("This Device");
     expect(html).toContain("Chrome on Android");
     expect(html).toContain("192.0.2.10");
     expect(html).toContain("Sign Out Other Devices");
@@ -201,7 +198,7 @@ describe("the account screen", () => {
 
   test("password fields use the password manager's autocomplete", () => {
     // HTML attribute names ignore case; React writes `autoComplete`.
-    const html = render().toLowerCase();
+    const html = render(<AccountPage />).toLowerCase();
     expect(html).toContain('autocomplete="current-password"');
     expect(html.match(/autocomplete="new-password"/g)).toHaveLength(2);
   });

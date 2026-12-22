@@ -89,7 +89,7 @@ describe("the list", () => {
     expect(html).toContain("OpenAI (own server) · 2 models");
     expect(html).toContain(`href="/settings/providers/${ID}"`);
     expect(html).toContain(">Everyone<");
-    expect(html).toContain(">Selected users<");
+    expect(html).toContain(">Selected Users<");
     expect(html.match(/>Not working</g)).toHaveLength(1);
     expect(html).not.toContain("Add Provider");
   });
@@ -106,7 +106,7 @@ describe("one connection", () => {
       { label: "Type", value: "OpenAI (own server)" },
       { label: "Address", value: "https://llm.example.com/v1" },
       { label: "API key", value: "Set" },
-      { label: "Last checked", value: "Not yet" },
+      { label: "Last Checked", value: "Not yet" },
     ]);
   });
 

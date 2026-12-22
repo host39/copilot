@@ -23,7 +23,7 @@ function Row({ project }: { project: ProjectResponse }) {
             {project.pinned ? <Badge>Pinned</Badge> : null}
           </p>
           <p className="truncate text-sm text-muted">
-            {project.instructions.trim() || "No instructions"}
+            {project.instructions.trim() || "No Instructions"}
           </p>
         </div>
         <span className="hidden shrink-0 text-xs text-muted sm:inline">
@@ -63,7 +63,7 @@ export default function ProjectsPage() {
           {list.length === 0 ? (
             <div className="empty-state">
               <LuFolders aria-hidden className="size-5 text-muted" />
-              <p className="text-sm font-medium">No projects yet</p>
+              <p className="text-sm font-medium">No Projects Yet</p>
               <p className="text-sm text-muted">
                 A project keeps a set of files and instructions for many chats. One without files
                 works as a reusable prompt.

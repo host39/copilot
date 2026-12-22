@@ -94,11 +94,11 @@ const FULL_ON_PHONES =
 
 const PLACEMENT_CLASS_MAP: Record<Placement, string> = {
   center:
-    "m-auto max-h-[min(40rem,calc(100dvh-2rem))] w-[min(32rem,calc(100vw-2rem))] rounded-md border",
-  large: `m-auto max-h-[min(48rem,calc(100dvh-4rem))] w-[min(44rem,calc(100vw-2rem))] rounded-md border ${FULL_ON_PHONES}`,
+    "m-auto max-h-[min(40rem,calc(100dvh-2rem))] w-[min(32rem,calc(100vw-2rem))] rounded-lg border",
+  large: `m-auto max-h-[min(48rem,calc(100dvh-4rem))] w-[min(44rem,calc(100vw-2rem))] rounded-lg border ${FULL_ON_PHONES}`,
   // Up to `md` it fills the screen: its side list and content then take turns.
-  wide: "m-auto h-[min(44rem,calc(100dvh-4rem))] max-h-none w-[min(64rem,calc(100vw-4rem))] max-w-none rounded-md border max-md:m-0 max-md:h-dvh max-md:w-full max-md:rounded-none max-md:border-0",
-  palette: `mx-auto mt-[12dvh] mb-auto max-h-[min(32rem,76dvh)] w-[min(40rem,calc(100vw-2rem))] rounded-md border ${FULL_ON_PHONES}`,
+  wide: "m-auto h-[min(44rem,calc(100dvh-4rem))] max-h-none w-[min(64rem,calc(100vw-4rem))] max-w-none rounded-lg border max-md:m-0 max-md:h-dvh max-md:w-full max-md:rounded-none max-md:border-0",
+  palette: `mx-auto mt-[12dvh] mb-auto max-h-[min(32rem,76dvh)] w-[min(40rem,calc(100vw-2rem))] rounded-lg border ${FULL_ON_PHONES}`,
   side: "my-0 mr-0 ml-auto h-dvh max-h-none w-[min(28rem,100vw)] max-w-none border-l",
 };
 
@@ -238,7 +238,7 @@ export function Modal({
       }}
       onPointerDown={backdrop.onPointerDown}
       onClick={backdrop.onClick}
-      className={`border-line bg-canvas p-0 text-fg shadow-md backdrop:bg-black/40 ${PLACEMENT_CLASS_MAP[placement]}`}
+      className={`border-line bg-canvas p-0 text-fg shadow-xl ${PLACEMENT_CLASS_MAP[placement]}`}
     >
       {open ? (
         <ModalContext.Provider value={state}>
@@ -300,7 +300,7 @@ export function DialogHeader({
       ) : null}
       <h1
         id={modal?.titleId}
-        className={`min-w-0 flex-1 truncate text-[0.9375rem] font-semibold tracking-tight ${back ? "pl-1" : "pl-2"}`}
+        className={`min-w-0 flex-1 truncate text-lg font-semibold ${back ? "pl-1" : "pl-2"}`}
       >
         {title}
       </h1>

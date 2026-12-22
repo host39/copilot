@@ -537,16 +537,16 @@ describe("the schedule form", () => {
 describe("the Scheduled list", () => {
   test("says where each schedule stands, a pause with its reason", () => {
     expect(scheduleStatus(schedule)).toEqual({
-      label: "Not run yet",
+      label: "Not Run Yet",
       tone: "neutral",
       detail: null,
     });
-    expect(scheduleStatus({ ...schedule, lastStatus: "ok" }).label).toBe("Last run ok");
+    expect(scheduleStatus({ ...schedule, lastStatus: "ok" }).label).toBe("Last Run OK");
     expect(
       scheduleStatus({ ...schedule, lastStatus: "error", lastError: "The key was rejected." })
-    ).toEqual({ label: "Last run failed", tone: "danger", detail: "The key was rejected." });
+    ).toEqual({ label: "Last Run Failed", tone: "danger", detail: "The key was rejected." });
     expect(scheduleStatus({ ...schedule, lastStatus: "awaiting_approval" }).label).toBe(
-      "Awaiting approval"
+      "Awaiting Approval"
     );
     expect(scheduleStatus({ ...schedule, enabled: false }).label).toBe("Off");
     expect(
@@ -728,7 +728,7 @@ describe("the schedule screens", () => {
     expect(html).toContain("Morning news");
     expect(html).toContain("Standalone · At 07:00 on Monday through Friday");
     expect(html).toContain("📚 Research");
-    expect(html).toContain("By assistant");
+    expect(html).toContain("By Assistant");
     expect(html).toContain("Paused");
     expect(html).toContain("Failed 3 times in a row");
     expect(html).toContain("No next run");
@@ -749,7 +749,7 @@ describe("the schedule screens", () => {
       [keys.projectList({}), [project]],
     ]);
     expect(html).toContain("New Schedule");
-    expect(html).toContain("Every day at");
+    expect(html).toContain("Every Day At");
     expect(html).toContain('value="09:00"');
     expect(html).toContain(`value="${deviceZone()}" selected=""`);
     expect(html).toContain(`value="${MODEL}" selected=""`);
@@ -770,8 +770,8 @@ describe("the schedule screens", () => {
     ]);
     expect(html).toContain(`value="${PROJECT}" selected=""`);
     expect(html).toContain(`value="${OTHER_MODEL}" selected=""`);
-    expect(html).toContain("Deny and continue");
-    expect(html).toContain("Pause until I approve");
+    expect(html).toContain("Deny and Continue");
+    expect(html).toContain("Pause Until I Approve");
     expect(html).toContain("Tools that ask: Weather: history.");
   });
 
@@ -782,8 +782,8 @@ describe("the schedule screens", () => {
       [keys.projectList({}), []],
     ]);
     expect(html).toContain("Morning news");
-    expect(html).toContain("By assistant");
-    expect(html).toContain("Weekdays at");
+    expect(html).toContain("By Assistant");
+    expect(html).toContain("Weekdays At");
     expect(html).toContain('value="07:00"');
     expect(html).toContain('value="Europe/Berlin" selected=""');
     expect(html).toContain("Runs");

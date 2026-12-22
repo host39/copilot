@@ -74,8 +74,8 @@ function Level({
 }
 
 /**
- * The chat's reasoning level (for a model that reasons) and its LiteLLM tags: "Use the connection's tags" (shown read-only), "Use these tags" (a tag
- * field, which starts from the connection's), or "Send no tags". Each change is stored at once
+ * The chat's reasoning level (for a model that reasons) and its LiteLLM tags: "Use the Connection's Tags" (shown read-only), "Use These Tags" (a tag
+ * field, which starts from the connection's), or "Send No Tags". Each change is stored at once
  * (`onChange`), and applies from the next message.
  */
 export default function RequestPanel({
@@ -144,7 +144,7 @@ export default function RequestPanel({
   return (
     <div ref={box}>
       <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-2.5">
-        <h2 className="text-sm font-semibold">Request settings</h2>
+        <h2 className="text-sm font-semibold">Request Settings</h2>
         <button
           type="button"
           onClick={onClose}
@@ -186,7 +186,7 @@ export default function RequestPanel({
           <legend className="mb-2 p-0">
             <span className="flex items-center gap-1 text-xs font-medium tracking-wide text-muted uppercase">
               LiteLLM tags
-              <InfoTooltip label="About LiteLLM tags">
+              <InfoTooltip label="About LiteLLM Tags">
                 <p>Under Use these tags, press Enter or type a comma to add a tag.</p>
               </InfoTooltip>
             </span>
@@ -196,16 +196,16 @@ export default function RequestPanel({
             value="connection"
             mode={mode}
             onPick={pick}
-            label="Use the connection's tags"
+            label="Use the Connection's Tags"
             detail={connectionTags}
           />
-          <Choice name={name} value="own" mode={mode} onPick={pick} label="Use these tags" />
+          <Choice name={name} value="own" mode={mode} onPick={pick} label="Use These Tags" />
           {mode === "own" ? (
             <div className="rounded-md border border-line bg-surface p-3">
-              <TagEditor label="Chat tags" hideLabel value={list} onChange={edit} />
+              <TagEditor label="Chat Tags" hideLabel value={list} onChange={edit} />
             </div>
           ) : null}
-          <Choice name={name} value="none" mode={mode} onPick={pick} label="Send no tags" />
+          <Choice name={name} value="none" mode={mode} onPick={pick} label="Send No Tags" />
         </fieldset>
       </div>
     </div>

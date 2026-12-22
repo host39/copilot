@@ -49,8 +49,8 @@ export function SidebarButton() {
     <button
       type="button"
       onClick={shell.toggleSidebar}
-      aria-label="Open sidebar"
-      title={withHint("Open sidebar", "sidebar")}
+      aria-label="Open Sidebar"
+      title={withHint("Open Sidebar", "sidebar")}
       aria-controls="sidebar"
       aria-expanded={false}
       className="icon-button hidden lg:flex"
@@ -72,7 +72,7 @@ export function MenuButton() {
       <button
         type="button"
         onClick={shell.openMenu}
-        aria-label="Open menu"
+        aria-label="Open Menu"
         aria-controls="drawer"
         className="icon-button text-fg lg:hidden"
       >

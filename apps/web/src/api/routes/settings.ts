@@ -1,4 +1,5 @@
-// The caller's personal instructions (`/settings`), sent with every chat.
+// The caller's settings (`/settings`: personal instructions and the switches of the optional
+// features) and what the server offers (`/capabilities`).
 
 import {
   type SettingsResponse,

@@ -149,7 +149,11 @@ export async function watchEvents({
 /** Cached answers to refresh: a key and its children, or that key alone (`exact`). */
 export type Stale = { queryKey: readonly unknown[]; exact?: boolean };
 
-const LISTS: Stale[] = [{ queryKey: [...keys.chats, "list"] }, { queryKey: keys.runs }];
+const LISTS: Stale[] = [
+  { queryKey: [...keys.chats, "list"] },
+  { queryKey: keys.runs },
+  { queryKey: keys.activity },
+];
 
 /**
  * The cached answers an event makes stale. A chat's messages are its page's business (the page
@@ -158,7 +162,12 @@ const LISTS: Stale[] = [{ queryKey: [...keys.chats, "list"] }, { queryKey: keys.
 export function staleKeys(event: UserEvent): Stale[] {
   switch (event.type) {
     case "chat.updated":
-      return [...LISTS, { queryKey: keys.chat(event.chatId), exact: true }];
+      return [
+        ...LISTS,
+        { queryKey: keys.chat(event.chatId), exact: true },
+        // Summarized in the background.
+        { queryKey: keys.chatSummary(event.chatId) },
+      ];
     case "run.started":
     case "run.finished":
     case "approval.pending":

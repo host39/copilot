@@ -4,73 +4,62 @@ import { describeError } from "@web/api/errors";
 import { fetchChats } from "@web/api/routes/chats";
 import { keys } from "@web/api/routes/keys";
 import { fetchProjects } from "@web/api/routes/projects";
-import { useSignOut, useUser } from "@web/auth/session";
+import { fetchSpecialists } from "@web/api/routes/specialists";
+import { isAdmin, useSignOut, useUser } from "@web/auth/session";
 import { ChatRow } from "@web/components/Chats/ChatRow";
 import { useChatPages } from "@web/components/Chats/pages";
 import { ShellContext } from "@web/components/Layout/Shell";
 import { Menu } from "@web/components/Menu/Menu";
 import { ariaKeys, KeyHint } from "@web/components/Shortcuts/Keys";
-import { groupByDay, unreadBadge } from "@web/components/Sidebar/groups";
+import { countBadge, projectLists } from "@web/components/Sidebar/groups";
 import { RowMenu } from "@web/components/Sidebar/RowMenu";
+import { useFeatures } from "@web/hooks/useFeatures";
 import { newChatLink } from "@web/routes/home/draft";
 import path, { link } from "@web/routes/path";
-import { type ShortcutId, withHint } from "@web/shortcuts";
+import { withHint } from "@web/shortcuts";
 import { readItem, writeItem } from "@web/storage";
 import { type ReactNode, useContext, useId, useState } from "react";
 import {
-  LuCalendarClock,
   LuChevronDown,
+  LuClock,
   LuFolder,
-  LuFolders,
   LuKeyboard,
   LuLogOut,
   LuPanelLeftClose,
   LuPlus,
   LuSearch,
   LuSettings,
-  LuSquarePen,
+  LuSparkles,
 } from "react-icons/lu";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 
 /** The sidebar shows the 5 most recently updated projects after the pinned ones. */
 const RECENT_PROJECTS = 5;
-/** Schedule runs read for the Scheduled entry's unread count. */
-const RUNS_READ = 100;
+/** Schedule runs and specialists' chats read for the counts of their entries. */
+const COUNTED = 100;
 
 function Item({
   to,
   icon,
   badge,
-  hint,
+  note,
   children,
 }: {
   to: string;
   icon: ReactNode;
   badge?: string | null;
-  /** The shortcut that opens it, shown at the right with a mouse or trackpad. */
-  hint?: ShortcutId;
+  /** What the badge counts, for screen readers ("unread"). */
+  note?: string;
   children: ReactNode;
 }) {
   return (
-    <NavLink
-      to={to}
-      end
-      className="group/item nav-item"
-      aria-keyshortcuts={hint ? ariaKeys(hint) : undefined}
-    >
-      <span className="text-muted" aria-hidden>
-        {icon}
-      </span>
+    <NavLink to={to} end className="nav-item">
+      <span aria-hidden>{icon}</span>
       <span className="min-w-0 flex-1 truncate">{children}</span>
-      {hint ? (
-        <span className="opacity-0 transition-opacity group-hover/item:opacity-100 group-focus-visible/item:opacity-100">
-          <KeyHint id={hint} />
-        </span>
-      ) : null}
       {badge ? (
         <span className="count-badge">
           {badge}
-          <span className="sr-only"> unread</span>
+          <span className="sr-only">{` ${note}`}</span>
         </span>
       ) : null}
     </NavLink>
@@ -106,13 +95,13 @@ function Section({
               writeItem(foldKey(title), open ? "1" : "0");
               setOpen(!open);
             }}
-            className="group/fold flex min-h-8 items-center gap-1 rounded-md text-xs font-medium text-muted hover:text-fg focus-visible:outline-2 focus-visible:outline-accent pointer-coarse:min-h-10"
+            className="group/fold flex min-h-8 items-center gap-1 rounded-md text-xs font-semibold text-muted hover:text-fg focus-visible:outline-2 focus-visible:outline-accent pointer-coarse:min-h-10"
           >
-            {title}
             <LuChevronDown
               aria-hidden
-              className={`size-3.5 transition-transform ${open ? "" : "-rotate-90"}`}
+              className={`size-3 transition-transform ${open ? "" : "-rotate-90"}`}
             />
+            {title}
           </button>
         </h2>
         {action ? <div className="absolute top-1/2 right-1 -translate-y-1/2">{action}</div> : null}
@@ -132,19 +121,20 @@ function ChatItem({ chat }: { chat: Parameters<typeof RowMenu>[0]["chat"] }) {
   );
 }
 
-function ProjectRow({ project }: { project: ProjectResponse }) {
+/** A project or an agent, with a `+` for a new chat in it. */
+function ProjectRow({ project, icon }: { project: ProjectResponse; icon: ReactNode }) {
   return (
     <li className="group/row relative">
       <NavLink to={link.project(project.id)} className="nav-item pr-10">
         <span aria-hidden className="flex w-4 justify-center text-muted">
-          {project.icon || <LuFolder />}
+          {project.icon || icon}
         </span>
         <span className="truncate">{project.name}</span>
       </NavLink>
       <Link
         to={newChatLink(project.id)}
-        aria-label={`New chat in ${project.name}`}
-        title={`New chat in ${project.name}`}
+        aria-label={`New Chat in ${project.name}`}
+        title={`New Chat in ${project.name}`}
         // With a mouse it shows on hover or focus; touch screens always show it.
         className="row-action absolute top-1/2 right-1 -translate-y-1/2 pointer-fine:opacity-0 pointer-fine:group-hover/row:opacity-100 pointer-fine:focus-visible:opacity-100"
       >
@@ -154,42 +144,62 @@ function ProjectRow({ project }: { project: ProjectResponse }) {
   );
 }
 
-function Projects() {
-  const pinned = useQuery({
-    queryKey: keys.projectList({ pinned: true }),
-    queryFn: ({ signal }) => fetchProjects({ pinned: true }, signal),
+/** The `+` of a section's heading. */
+function AddLink({ to, label }: { to: string; label: string }) {
+  return (
+    <Link to={to} aria-label={label} title={label} className="row-action">
+      <LuPlus aria-hidden />
+    </Link>
+  );
+}
+
+/** Projects (pinned, then the most recent), and agents, which are projects with a role. */
+function Projects({ specialists }: { specialists: boolean }) {
+  const all = useQuery({
+    queryKey: keys.projectList({}),
+    queryFn: ({ signal }) => fetchProjects({}, signal),
   });
-  const recent = useQuery({
-    queryKey: keys.projectList({ pinned: false, limit: RECENT_PROJECTS }),
-    queryFn: ({ signal }) => fetchProjects({ pinned: false, limit: RECENT_PROJECTS }, signal),
+  const roles = useQuery({
+    queryKey: keys.specialists,
+    queryFn: ({ signal }) => fetchSpecialists(signal),
+    enabled: specialists,
   });
-  const list = [...(pinned.data ?? []), ...(recent.data ?? [])];
+  const { projects, agents, more } = projectLists(
+    all.data ?? [],
+    specialists ? (roles.data ?? []) : [],
+    RECENT_PROJECTS
+  );
 
   return (
-    <Section
-      title="Projects"
-      action={
-        <Link
-          to={path.projectNew}
-          aria-label="New project"
-          title="New project"
-          className="row-action"
-        >
-          <LuPlus aria-hidden />
-        </Link>
-      }
-    >
-      {list.length > 0 ? (
+    <>
+      <Section title="Projects" action={<AddLink to={path.projectNew} label="New Project" />}>
         <ul>
-          {list.map((project) => (
-            <ProjectRow key={project.id} project={project} />
+          {projects.map((project) => (
+            <ProjectRow key={project.id} project={project} icon={<LuFolder />} />
           ))}
         </ul>
+        {more ? (
+          <NavLink to={path.projects} end className="nav-item text-muted">
+            All Projects
+          </NavLink>
+        ) : null}
+        {all.isSuccess && projects.length === 0 ? (
+          <p className="px-2.5 py-1 text-sm text-muted">No projects yet.</p>
+        ) : null}
+      </Section>
+      {specialists ? (
+        <Section title="Agents" action={<AddLink to={path.agentNew} label="New Agent" />}>
+          <ul>
+            {agents.map((project) => (
+              <ProjectRow key={project.id} project={project} icon={<LuSparkles />} />
+            ))}
+          </ul>
+          {roles.isSuccess && agents.length === 0 ? (
+            <p className="px-2.5 py-1 text-sm text-muted">No agents yet.</p>
+          ) : null}
+        </Section>
       ) : null}
-      {list.length === 0 ? (
-        <p className="px-2.5 py-1 text-sm text-muted">No projects yet.</p>
-      ) : null}
-    </Section>
+    </>
   );
 }
 
@@ -209,7 +219,6 @@ function Pinned() {
 
 function Recent() {
   const pages = useChatPages({ scheduled: false, pinned: false });
-  const groups = groupByDay(pages.chats, new Date());
 
   return (
     <Section title="Recents">
@@ -218,19 +227,14 @@ function Recent() {
           {describeError(pages.error).message}
         </p>
       ) : null}
-      {pages.isSuccess && groups.length === 0 ? (
+      {pages.isSuccess && pages.chats.length === 0 ? (
         <p className="px-3 py-2 text-sm text-muted">No chats yet.</p>
       ) : null}
-      {groups.map((group) => (
-        <div key={group.day} className="mb-1">
-          <h3 className="px-2.5 pt-2 pb-0.5 text-[0.6875rem] text-muted/80">{group.label}</h3>
-          <ul>
-            {group.chats.map((chat) => (
-              <ChatItem key={chat.id} chat={chat} />
-            ))}
-          </ul>
-        </div>
-      ))}
+      <ul>
+        {pages.chats.map((chat) => (
+          <ChatItem key={chat.id} chat={chat} />
+        ))}
+      </ul>
       {pages.hasNextPage ? (
         <button
           type="button"
@@ -253,8 +257,8 @@ function CloseButton() {
     <button
       type="button"
       onClick={shell.toggleSidebar}
-      aria-label="Close sidebar"
-      title={withHint("Close sidebar", "sidebar")}
+      aria-label="Close Sidebar"
+      title={withHint("Close Sidebar", "sidebar")}
       aria-controls="sidebar"
       aria-expanded
       className="icon-button hidden lg:flex"
@@ -276,7 +280,7 @@ export function initials(name: string): string {
 
 /**
  * The account row at the bottom: avatar and name, and a `...` menu with Settings, Keyboard
- * shortcuts, and Sign out.
+ * Shortcuts, and Sign Out.
  */
 function Account() {
   const user = useUser();
@@ -284,16 +288,18 @@ function Account() {
   const navigate = useNavigate();
   const shell = useContext(ShellContext);
   return (
-    <div className="flex min-h-11 items-center gap-2.5 pl-1.5">
+    <div className="flex min-h-12 items-center gap-2.5 pl-1.5">
       <span
         aria-hidden
-        className="flex size-7 shrink-0 items-center justify-center rounded-full bg-accent/15 text-xs font-semibold text-accent"
+        className="flex size-[1.875rem] shrink-0 items-center justify-center rounded-full bg-accent text-xs font-semibold text-on-accent"
       >
         {initials(user.displayName)}
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-medium">{user.displayName}</span>
-        <span className="block truncate text-xs text-muted">@{user.username}</span>
+        <span className="block truncate text-xs text-muted">
+          {isAdmin(user) ? "Administrator" : `@${user.username}`}
+        </span>
       </span>
       <Menu
         label="Account"
@@ -308,15 +314,16 @@ function Account() {
           },
           {
             key: "shortcuts",
-            label: "Keyboard shortcuts",
+            label: "Keyboard Shortcuts",
             icon: <LuKeyboard />,
             hint: "help",
             onSelect: () => shell?.openShortcuts(),
           },
           {
             key: "sign-out",
-            label: "Sign out",
+            label: "Sign Out",
             icon: <LuLogOut />,
+            tone: "danger",
             onSelect: () => void signOut(),
           },
         ]}
@@ -326,48 +333,73 @@ function Account() {
 }
 
 /**
- * The sidebar: New chat, Search, Projects, and Scheduled with its unread count; then folding
- * lists of projects (pinned, then the 5 most recent, each with a `+` for a new chat in it), pinned
- * chats, and recent chats grouped by day (schedule runs stay under Scheduled), each chat with a
- * `...` menu; and the account row with Settings, Keyboard shortcuts, and Sign out at the bottom.
+ * The sidebar: New Chat, Search, Scheduled with its unread count, and Activity with what waits for
+ * the user; then folding lists of projects, agents, pinned chats, and recent chats (schedule runs
+ * stay under Scheduled, specialists' chats under Activity); and the account row at the bottom.
  */
 export function Sidebar() {
+  const { specialists } = useFeatures();
   const runs = useQuery({
     queryKey: keys.runs,
-    queryFn: ({ signal }) => fetchChats({ scheduled: true, limit: RUNS_READ }, signal),
+    queryFn: ({ signal }) => fetchChats({ scheduled: true, limit: COUNTED }, signal),
+  });
+  const activity = useQuery({
+    queryKey: keys.activity,
+    queryFn: ({ signal }) => fetchChats({ delegated: true, limit: COUNTED }, signal),
+    enabled: specialists,
   });
 
   return (
     <nav aria-label="Main" className="flex h-full flex-col bg-surface">
-      <div className="flex min-h-11 items-center gap-2 pr-1 pl-4 pointer-coarse:min-h-13">
-        <img src="/icons/icon.svg" alt="" className="size-6" />
-        <span className="flex-1 font-semibold tracking-tight">Copilot</span>
+      <div className="flex min-h-15 items-center gap-2.5 pr-3 pl-5">
+        <img src="/icons/icon.svg" alt="" className="size-7 rounded-md" />
+        <span className="flex-1 font-display text-xl font-semibold">Copilot</span>
         <CloseButton />
       </div>
-      <div className="px-2 pb-1">
-        <Item to={path.home} icon={<LuSquarePen />} hint="newChat">
-          New chat
-        </Item>
-        <Item to={path.search} icon={<LuSearch />} hint="search">
-          Search
-        </Item>
-        <Item to={path.projects} icon={<LuFolders />}>
-          Projects
-        </Item>
+      <div className="space-y-0.5 px-3 pb-1">
+        <Link
+          to={path.home}
+          aria-keyshortcuts={ariaKeys("newChat")}
+          className="button-link w-full justify-start pointer-coarse:min-h-11"
+        >
+          <LuPlus aria-hidden />
+          <span className="flex-1">New Chat</span>
+          <KeyHint id="newChat" />
+        </Link>
+        <Link
+          to={path.search}
+          aria-keyshortcuts={ariaKeys("search")}
+          className="button-quiet my-1.5 w-full justify-start text-muted pointer-coarse:min-h-11"
+        >
+          <LuSearch aria-hidden />
+          <span className="flex-1">Search</span>
+          <KeyHint id="search" />
+        </Link>
         <Item
           to={path.scheduled}
-          icon={<LuCalendarClock />}
-          badge={unreadBadge(runs.data?.items ?? [])}
+          icon={<LuClock />}
+          badge={countBadge(runs.data?.items ?? [], (chat) => chat.unread)}
+          note="unread"
         >
           Scheduled
         </Item>
+        {specialists ? (
+          <Item
+            to={path.activity}
+            icon={<LuSparkles />}
+            badge={countBadge(activity.data?.items ?? [], (chat) => chat.awaitingApproval)}
+            note="waiting for you"
+          >
+            Activity
+          </Item>
+        ) : null}
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
-        <Projects />
+      <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
+        <Projects specialists={specialists} />
         <Pinned />
         <Recent />
       </div>
-      <div className="border-t border-line px-2 py-1.5">
+      <div className="mx-3 border-t border-line py-1.5">
         <Account />
       </div>
     </nav>

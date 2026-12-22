@@ -80,11 +80,11 @@ export function needsSetup(
 export function signInBadge(state: SignInState): { label: string; tone: BadgeTone } {
   switch (state) {
     case "signed_in":
-      return { label: "Signed in", tone: "ok" };
+      return { label: "Signed In", tone: "ok" };
     case "expired":
       return { label: "Expired: sign in again", tone: "warn" };
     default:
-      return { label: "Needs sign-in", tone: "warn" };
+      return { label: "Needs Sign-In", tone: "warn" };
   }
 }
 
@@ -115,17 +115,17 @@ export function doneMessage(result: string | null): { title: string; body: strin
   switch (result) {
     case "app":
       return {
-        title: "Back to the Copilot app",
+        title: "Back to the Copilot App",
         body: "Copilot should open and finish signing in by itself. If it does not open, press Open Copilot, or enter this code where the app asks for it. Enter it only in your own Copilot: if someone sent you the link that brought you here, close this page.",
       };
     case "confirm":
       return {
-        title: "Finish signing in",
+        title: "Finish Signing In",
         body: "Enter this code on the tool server's page in Copilot (in the app, where it asks for the code from the browser). Enter it only in your own Copilot: if someone sent you the link that brought you here, close this page.",
       };
     case "signed-in":
       return {
-        title: "Signed in",
+        title: "Signed In",
         body: "The tool server is signed in. You can close this window and go back to Copilot.",
       };
     case "other-account":

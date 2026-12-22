@@ -2,7 +2,12 @@
 // stale: invalidating `providers` also refreshes every connection's access, and
 // invalidating `chats` refreshes the sidebar's lists together with every open chat.
 
-import type { ChatListQuery, ProjectListQuery, ScheduleListQuery } from "@copilot/contracts";
+import type {
+  ChatListQuery,
+  MemoryListQuery,
+  ProjectListQuery,
+  ScheduleListQuery,
+} from "@copilot/contracts";
 
 /** The filters of a chat list (`GET /chats` without its cursor). */
 export type ChatFilter = Omit<ChatListQuery, "cursor">;
@@ -38,16 +43,34 @@ export const keys = {
   projectList: (query: ProjectListQuery) => ["projects", "list", query] as const,
   project: (projectId: string) => ["projects", projectId] as const,
   projectFiles: (projectId: string) => ["projects", projectId, "files"] as const,
+  projectAccess: (projectId: string) => ["projects", projectId, "access"] as const,
+  projectPlugins: (projectId: string) => ["projects", projectId, "plugins"] as const,
+
+  /** The projects with a role; a project's name is in each. */
+  specialists: ["specialists"] as const,
+
+  memories: ["memories"] as const,
+  memoryList: (query: MemoryListQuery) => ["memories", "list", query] as const,
+  /** The memories of one chat, stale with every other memory. */
+  chatMemories: (chatId: string) => ["memories", "chat", chatId] as const,
+
+  plugins: ["plugins"] as const,
+  plugin: (pluginId: string) => ["plugins", pluginId] as const,
+  pluginSources: ["plugin-sources"] as const,
 
   chats: ["chats"] as const,
-  /** The pages of one chat list (an infinite query). Chat ids are UUIDs, never `list`, `runs`, or `latest`. */
+  /** The pages of one chat list (an infinite query). Chat ids are UUIDs, never `list`, `runs`, `activity`, or `latest`. */
   chatList: (filter: ChatFilter) => ["chats", "list", filter] as const,
   /** The latest schedule runs, for the sidebar's unread count. */
   runs: ["chats", "runs"] as const,
+  /** The latest chats specialists answer tasks in, for the sidebar's unread count. */
+  activity: ["chats", "activity"] as const,
   /** The most recently updated chat, whose model a new chat starts with. */
   latestChat: ["chats", "latest"] as const,
   chat: (chatId: string) => ["chats", chatId] as const,
   chatMessages: (chatId: string) => ["chats", chatId, "messages"] as const,
+  chatSummary: (chatId: string) => ["chats", chatId, "summary"] as const,
+  chatAccess: (chatId: string) => ["chats", chatId, "access"] as const,
 
   search: (text: string) => ["search", text] as const,
 

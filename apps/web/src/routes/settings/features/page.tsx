@@ -1,0 +1,123 @@
+import type { Features, SettingsResponse } from "@copilot/contracts";
+import { useQuery } from "@tanstack/react-query";
+import { describeError } from "@web/api/errors";
+import { keys } from "@web/api/routes/keys";
+import { fetchCapabilities } from "@web/api/routes/tool-servers";
+import { FormAlert } from "@web/components/Form/FormAlert";
+import { Switch } from "@web/components/Form/Switch";
+import { QueryState } from "@web/components/Settings/QueryState";
+import { SettingsPage } from "@web/components/Settings/SettingsPage";
+import { builtFeatures } from "@web/hooks/useFeatures";
+import { useSettingsQuery, useSwitches } from "@web/hooks/useSwitches";
+import { LuLock } from "react-icons/lu";
+
+type Feature = {
+  setting: "search" | "memories" | "specialists" | "plugins" | "summarizeChats";
+  /** What the server must have on; missing for what every server has. */
+  needs?: keyof Features;
+  label: string;
+  hint: string;
+};
+
+export const FEATURES: Feature[] = [
+  {
+    setting: "search",
+    needs: "retrieval",
+    label: "Search in Files and Chats",
+    hint: "Models look things up in a chat's files and in the chats it may read.",
+  },
+  {
+    setting: "memories",
+    needs: "memory",
+    label: "Memory",
+    hint: "Chats know the memories you keep.",
+  },
+  {
+    setting: "specialists",
+    needs: "specialists",
+    label: "Agents and Experts",
+    hint: "The assistant hands work to the agents and experts you set up.",
+  },
+  {
+    setting: "plugins",
+    needs: "plugins",
+    label: "Plugins",
+    hint: "The plugins you installed apply to your chats.",
+  },
+  {
+    setting: "summarizeChats",
+    label: "Summarize Long Chats",
+    hint: "Earlier messages that no longer fit a model are summarized for it, not left out.",
+  },
+];
+
+/** The switches, those the server has off locked. */
+export function FeatureList({
+  settings,
+  features,
+  busy,
+  onChange,
+}: {
+  settings: SettingsResponse;
+  features: Features;
+  busy: boolean;
+  onChange: (body: Partial<SettingsResponse>) => void;
+}) {
+  return (
+    <ul className="divide-y divide-line border-y border-line">
+      {FEATURES.map((feature) => {
+        const locked = feature.needs !== undefined && !features[feature.needs];
+        return (
+          <li key={feature.setting} className="py-3">
+            <Switch
+              label={feature.label}
+              hint={
+                locked ? (
+                  <span className="inline-flex items-center gap-1">
+                    <LuLock aria-hidden />
+                    Turned Off by the Operator
+                  </span>
+                ) : (
+                  feature.hint
+                )
+              }
+              checked={!locked && settings[feature.setting]}
+              disabled={locked || busy}
+              onChange={(event) => onChange({ [feature.setting]: event.target.checked })}
+            />
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** Settings, Features: what the server allows, and what the user wants of it. */
+export default function FeaturesPage() {
+  const settings = useSettingsQuery();
+  const capabilities = useQuery({
+    queryKey: keys.capabilities,
+    queryFn: ({ signal }) => fetchCapabilities(signal),
+  });
+  const save = useSwitches();
+  return (
+    <SettingsPage
+      title="Features"
+      description="The operator sets what this server allows. You can turn features off for yourself."
+    >
+      <QueryState query={settings}>
+        <QueryState query={capabilities}>
+          <FormAlert>{save.error ? describeError(save.error).message : null}</FormAlert>
+          {settings.data ? (
+            <FeatureList
+              settings={settings.data}
+              features={builtFeatures(capabilities.data?.features)}
+              busy={save.isPending}
+              onChange={(body) => save.mutate(body)}
+            />
+          ) : null}
+        </QueryState>
+      </QueryState>
+    </SettingsPage>
+  );
+}

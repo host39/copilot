@@ -1,4 +1,4 @@
-import type { CallDecision } from "@copilot/contracts";
+import type { CallDecision, HistorySummaryResponse } from "@copilot/contracts";
 import { isAdmin, useUser } from "@web/auth/session";
 import { copyText } from "@web/clipboard";
 import Button from "@web/components/Button/Button";
@@ -15,9 +15,12 @@ import {
   messageText,
   VOICE_MESSAGE,
 } from "@web/components/Chat/messages";
+import { SummaryCard } from "@web/components/Chat/Summary";
 import { ApprovalPanel, ToolGroup, type ToolNames } from "@web/components/Chat/ToolCard";
+import { type Used, usedIn, usedNothing } from "@web/components/Chat/used";
 import { AudioPart } from "@web/components/Chat/Voice";
 import { ConfirmDialog } from "@web/components/Dialog/ConfirmDialog";
+import { Menu, type MenuItem } from "@web/components/Menu/Menu";
 import { toolResults } from "@web/routes/chat/settings";
 import {
   DRAFT_ID,
@@ -26,13 +29,19 @@ import {
   type ToolResult,
   type ViewMessage,
 } from "@web/routes/chat/stream";
-import path from "@web/routes/path";
+import path, { link } from "@web/routes/path";
 import { messageAnchor } from "@web/routes/search/highlight";
+import { plural } from "@web/routes/settings/format";
 import { memo, type ReactNode, useId, useState } from "react";
 import {
+  LuBrain,
   LuCheck,
   LuChevronRight,
   LuCopy,
+  LuEllipsis,
+  LuFileText,
+  LuGitFork,
+  LuMessageSquare,
   LuPencil,
   LuRefreshCw,
   LuRotateCcw,
@@ -52,6 +61,14 @@ export type ListActions = {
   decide: (messageId: string, decisions: CallDecision[]) => Promise<boolean>;
 };
 
+/** What an answer's menu offers besides Copy, running turn or not. */
+export type AnswerMenu = {
+  /** Starts a new chat with a copy of this one up to the answer. */
+  fork: (messageId: string) => void;
+  /** Opens a new memory with the answer's text; missing while memory is off. */
+  remember?: (text: string) => void;
+};
+
 type MessageListProps = ToolNames & {
   messages: ViewMessage[];
   /** Messages a run is writing now. */
@@ -62,6 +79,13 @@ type MessageListProps = ToolNames & {
   windowStartId?: string | null;
   /** `undefined` while a turn runs. */
   actions?: ListActions;
+  menu?: AnswerMenu;
+  /** What stands in for the earlier messages in requests, if anything. */
+  summary?: HistorySummaryResponse | null;
+  /** The chat, while memory is on: answers show the memories they used. */
+  memoryChatId?: string;
+  /** The message to open at (a search result's), which a summary must not hide. */
+  target?: string;
 };
 
 /** A user message's text: a soft rounded bubble at the right, as typed. */
@@ -213,7 +237,7 @@ function Assistant({
           case "audio":
             return (
               <div key={key} className="space-y-1">
-                <AudioPart fileId={part.fileId} label="Spoken reply" durationMs={part.durationMs} />
+                <AudioPart fileId={part.fileId} label="Spoken Reply" durationMs={part.durationMs} />
                 {/* The transcript is the answer's text; it shows here only when there is none. */}
                 {part.transcript && !hasText ? <Text text={part.transcript} /> : null}
               </div>
@@ -299,7 +323,7 @@ function User({
       >
         <UserFiles message={message} />
         <label htmlFor={id} className="sr-only">
-          Edit message
+          Edit Message
         </label>
         <textarea
           id={id}
@@ -426,6 +450,101 @@ function Ending({ message, actions }: { message: ViewMessage; actions?: ListActi
   }
 }
 
+/** The files, chats, and memories an answer used, as chips under it. */
+function UsedRow({ used }: { used: Used }) {
+  if (usedNothing(used)) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 text-xs">
+      <span className="text-muted">Used</span>
+      {used.memories.length > 0 ? (
+        <Link to={path.memory} className="chip">
+          <LuBrain aria-hidden className="shrink-0 text-muted" />
+          {plural(used.memories.length, "Memory", "Memories")}
+        </Link>
+      ) : null}
+      {used.files.map((name) => (
+        <span key={name} className="chip hover:bg-canvas">
+          <LuFileText aria-hidden className="shrink-0 text-muted" />
+          <span className="truncate">{name}</span>
+        </span>
+      ))}
+      {used.chats.map((chat) => (
+        <Link key={chat.id} to={link.chat(chat.id)} className="chip">
+          <LuMessageSquare aria-hidden className="shrink-0 text-muted" />
+          <span className="truncate">{chat.title}</span>
+        </Link>
+      ))}
+    </div>
+  );
+}
+
+/** The calls of the last answer that wait for a decision. */
+function Approvals({
+  message,
+  calls,
+  actions,
+  names,
+}: {
+  message: ViewMessage;
+  calls: ToolCall[];
+  actions: ListActions;
+  names: ToolNames;
+}) {
+  if (calls.length === 0) return null;
+  return (
+    <ApprovalPanel
+      calls={calls}
+      onDecide={(decisions) => actions.decide(message.id, decisions)}
+      {...names}
+    />
+  );
+}
+
+/** Copy and Regenerate, on the answer that ends a turn. */
+function TurnActions({ text, onRegenerate }: { text: string; onRegenerate?: () => void }) {
+  return (
+    <>
+      {text ? <CopyAction text={text} /> : null}
+      <Action label="Regenerate" onClick={() => onRegenerate?.()} disabled={!onRegenerate}>
+        <LuRefreshCw aria-hidden />
+      </Action>
+    </>
+  );
+}
+
+/** An answer's `...` menu. */
+function MoreActions({ id, text, menu }: { id: string; text: string; menu: AnswerMenu }) {
+  const { fork, remember } = menu;
+  const items: MenuItem[] = [
+    { key: "fork", label: "Fork From Here", icon: <LuGitFork />, onSelect: () => fork(id) },
+    ...(remember && text
+      ? [
+          {
+            key: "remember",
+            label: "Remember This",
+            icon: <LuBrain />,
+            onSelect: () => remember(text),
+          },
+        ]
+      : []),
+  ];
+  return (
+    <Menu
+      label="More Actions"
+      items={items}
+      align="start"
+      side="above"
+      trigger={
+        <>
+          <span className="sr-only">More Actions</span>
+          <LuEllipsis aria-hidden />
+        </>
+      }
+      buttonClass="quiet-button"
+    />
+  );
+}
+
 type RowProps = {
   message: ViewMessage;
   /** Every message on screen, for what an edit deletes. */
@@ -443,6 +562,8 @@ type RowProps = {
   /** Earlier messages were left out of the model's context. */
   divider: boolean;
   actions?: ListActions;
+  menu?: AnswerMenu;
+  memoryChatId?: string;
 };
 
 /**
@@ -461,7 +582,12 @@ function Answer({
   question,
   actions,
   own,
+  menu,
+  memoryChatId,
+  used,
 }: Omit<RowProps, "messages" | "last" | "divider"> & {
+  /** What the whole turn used, on the answer that ends it. */
+  used: Used | null;
   /** The user message this answer's turn began with. */
   question?: ViewMessage;
   /** The actions, when this is the last answer and no turn runs. */
@@ -484,25 +610,16 @@ function Answer({
         running={running}
         names={names}
       />
-      {own && pending.length > 0 ? (
-        <ApprovalPanel
-          calls={pending}
-          onDecide={(decisions) => own.decide(message.id, decisions)}
-          {...names}
-        />
-      ) : null}
+      {own ? <Approvals message={message} calls={pending} actions={own} names={names} /> : null}
       <Ending message={message} actions={own} />
-      {redo || written ? (
+      {used ? <UsedRow used={used} /> : null}
+      {written ? (
         <div className="-ml-1.5 flex min-w-0 items-center gap-0.5">
           {redo ? (
-            <>
-              {text ? <CopyAction text={text} /> : null}
-              <Action label="Regenerate" onClick={regenerate} disabled={actions === undefined}>
-                <LuRefreshCw aria-hidden />
-              </Action>
-            </>
+            <TurnActions text={text} onRegenerate={actions ? regenerate : undefined} />
           ) : null}
-          {written ? <AnswerInfo message={message} shortcut={latest} /> : null}
+          <AnswerInfo message={message} shortcut={latest} chatId={memoryChatId} />
+          {redo && menu ? <MoreActions id={message.id} text={text} menu={menu} /> : null}
         </div>
       ) : null}
     </>
@@ -511,16 +628,21 @@ function Answer({
 
 function Row({ message, messages, last, divider, actions, ...rest }: RowProps) {
   const draft = message.id === DRAFT_ID;
+  const at = messages.indexOf(message);
   const question = messages
-    .slice(0, messages.indexOf(message))
+    .slice(0, at)
     .reverse()
     .find((earlier) => earlier.role === "user");
+  const used =
+    rest.final && !rest.writing && message.role === "assistant"
+      ? usedIn(messages.slice(question ? messages.indexOf(question) : 0, at + 1), rest.results)
+      : null;
   return (
     <li id={draft ? undefined : messageAnchor(message.id)} className="scroll-mt-4 space-y-2">
       {divider ? (
         <p className="flex items-center gap-3 text-xs text-muted">
           <span aria-hidden className="h-px flex-1 bg-line" />
-          Earlier messages not sent
+          Earlier Messages Not Sent
           <span aria-hidden className="h-px flex-1 bg-line" />
         </p>
       ) : null}
@@ -536,6 +658,7 @@ function Row({ message, messages, last, divider, actions, ...rest }: RowProps) {
           question={question}
           actions={actions}
           own={last ? actions : undefined}
+          used={used}
           {...rest}
         />
       )}
@@ -549,7 +672,8 @@ function Row({ message, messages, last, divider, actions, ...rest }: RowProps) {
  * with reasoning folded into a line, consecutive tool calls folded into one line that opens
  * their cards with the results (tool messages show inside the calls they answer), approval cards, error banners with Retry, and Continue after a limit.
  * Each user message offers Edit, and the answer that ends each turn Copy and Regenerate (Regenerate waits while a turn runs);
- * every written answer has its details button (how it was served).
+ * every written answer has its details button (how it was served). The answer that ends a turn lists
+ * what the turn used, and a summarized chat starts with its summary in place of the messages it covers.
  */
 export function MessageList({
   messages,
@@ -557,6 +681,10 @@ export function MessageList({
   running = false,
   windowStartId = null,
   actions,
+  menu,
+  summary = null,
+  memoryChatId,
+  target = "",
   titles,
   servers,
   schedule,
@@ -571,24 +699,44 @@ export function MessageList({
     );
   const names: ToolNames = { titles, servers, schedule };
   const shown = messages.filter((message) => message.role !== "tool");
+  // The summary covers whole turns, so its last message may be a tool's, which does not show.
+  const through = summary
+    ? messages.findIndex((message) => message.id === summary.throughMessageId)
+    : -1;
+  const covered = messages.slice(0, through + 1).filter((message) => message.role !== "tool");
+  const [chosen, setChosen] = useState<boolean | null>(null);
+  const originals = chosen ?? covered.some((message) => messageAnchor(message.id) === target);
+  const hidden = originals ? 0 : covered.length;
   return (
     <ol className="space-y-4">
-      {shown.map((message, index) => (
-        <Row
-          key={message.id}
-          message={message}
-          messages={messages}
-          results={results}
-          names={names}
-          last={message.id === last?.id}
-          final={shown[index + 1]?.role !== "assistant"}
-          latest={message.id === latest?.id}
-          writing={writing?.has(message.id) ?? false}
-          running={running}
-          divider={message.id === windowStartId && index > 0}
-          actions={actions}
+      {summary && covered.length > 0 ? (
+        <SummaryCard
+          summary={summary}
+          count={covered.length}
+          open={originals}
+          onToggle={() => setChosen(!originals)}
         />
-      ))}
+      ) : null}
+      {shown.map((message, index) =>
+        index < hidden ? null : (
+          <Row
+            key={message.id}
+            message={message}
+            messages={messages}
+            results={results}
+            names={names}
+            last={message.id === last?.id}
+            final={shown[index + 1]?.role !== "assistant"}
+            latest={message.id === latest?.id}
+            writing={writing?.has(message.id) ?? false}
+            running={running}
+            divider={message.id === windowStartId && index > covered.length}
+            actions={actions}
+            menu={menu}
+            memoryChatId={memoryChatId}
+          />
+        )
+      )}
     </ol>
   );
 }

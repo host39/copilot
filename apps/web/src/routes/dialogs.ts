@@ -1,12 +1,11 @@
-// The screens that open as dialogs over a page (Settings, Search, Scheduled, New project) while
-// keeping their own addresses: a link, a reload, or back and forward open them as before. The
-// shell remembers the page they opened over and shows it behind them; opened by their address
-// alone, they show over the new chat screen. Pure functions, so tests check every rule without a
-// browser.
+// The screens that open as dialogs over a page (Settings, Search, Scheduled, New Project, New Agent)
+// while keeping their own addresses: a link, a reload, or back and forward open them as before. The
+// shell remembers the page they opened over and shows it behind them; opened by their address alone,
+// they show over the new chat screen. Pure functions, so tests check every rule without a browser.
 
 import path from "@web/routes/path";
 
-export type DialogName = "settings" | "search" | "scheduled" | "project";
+export type DialogName = "settings" | "search" | "scheduled" | "project" | "agent";
 
 /** Whether `pathname` is `base` or below it. */
 function within(pathname: string, base: string): boolean {
@@ -18,6 +17,7 @@ export function dialogAt(pathname: string): DialogName | null {
   const at = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
   if (at === path.search) return "search";
   if (at === path.projectNew) return "project";
+  if (at === path.agentNew) return "agent";
   if (within(at, path.settings)) return "settings";
   if (within(at, path.scheduled)) return "scheduled";
   return null;

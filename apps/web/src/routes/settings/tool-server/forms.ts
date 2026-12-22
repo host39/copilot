@@ -72,7 +72,7 @@ export function credentialsProblem(
   return undefined;
 }
 
-/** The message when `Token or headers` has neither. */
+/** The message when `Token or Headers` has neither. */
 export const NO_CREDENTIALS = "Enter a bearer token or at least one header.";
 
 /**

@@ -12,6 +12,8 @@ import {
   chatPageBodySchema,
   chatStreamEventSchema,
   type DecisionsRequest,
+  type HistorySummaryResponse,
+  historySummaryBodySchema,
   type MessageResponse,
   messageListBodySchema,
   type PageResponse,
@@ -21,7 +23,7 @@ import {
   type StreamQuery,
   type UpdateChatRequest,
 } from "@copilot/contracts";
-import { apiFetch, apiRequest, apiStream } from "@web/api/client";
+import { ApiError, apiFetch, apiRequest, apiStream } from "@web/api/client";
 import API from "@web/api/endpoints";
 
 /**
@@ -78,6 +80,39 @@ export async function saveAsProject(chatId: string): Promise<ProjectResponse> {
  */
 export async function saveInstructions(chatId: string): Promise<ProjectResponse> {
   return (await apiFetch(API.chatSaveInstructions(chatId), projectBodySchema, { method: "POST" }))
+    .data;
+}
+
+/**
+ * `POST /chats/{id}/fork`: a new chat that starts with a copy of this one, up to and including
+ * `messageId` (the whole conversation without one).
+ */
+export async function forkChat(chatId: string, messageId?: string): Promise<ChatResponse> {
+  const body = messageId ? { messageId } : {};
+  return (await apiFetch(API.chatFork(chatId), chatBodySchema, { method: "POST", body })).data;
+}
+
+/** `GET /chats/{id}/summary`: what stands in for the earlier messages, `null` without one. */
+export async function fetchSummary(
+  chatId: string,
+  signal?: AbortSignal
+): Promise<HistorySummaryResponse | null> {
+  try {
+    return (await apiFetch(API.chatSummary(chatId), historySummaryBodySchema, { signal })).data;
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null;
+    throw error;
+  }
+}
+
+/** `DELETE /chats/{id}/summary`: the next turn sends as many of the messages as fit. */
+export async function deleteSummary(chatId: string): Promise<void> {
+  await apiRequest(API.chatSummary(chatId), { method: "DELETE" });
+}
+
+/** `POST /chats/{id}/compact`: folds everything before the last turn into the summary. */
+export async function compactChat(chatId: string): Promise<HistorySummaryResponse> {
+  return (await apiFetch(API.chatCompact(chatId), historySummaryBodySchema, { method: "POST" }))
     .data;
 }
 

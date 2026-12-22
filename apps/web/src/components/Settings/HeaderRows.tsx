@@ -16,14 +16,14 @@ type HeaderRowsProps = {
 
 const TEXT = {
   headers: {
-    legend: "Custom headers (optional)",
+    legend: "Custom Headers (Optional)",
     hint: "Sent with every request to this server, for example an API key header.",
     noun: "Header",
     add: "Add Header",
     placeholder: "X-Api-Key",
   },
   variables: {
-    legend: "Environment variables (optional)",
+    legend: "Environment Variables (Optional)",
     hint: "The program's whole environment: it gets these and nothing else, so set what it needs, such as an API key. Stored encrypted; values are never shown again.",
     noun: "Variable",
     add: "Add Variable",

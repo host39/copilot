@@ -136,7 +136,7 @@ export function AppShell({ pages, dialogs }: AppShellProps) {
         writeItem(COLLAPSED_KEY, next ? "1" : "0");
         setCollapsed(next);
         // The pressed button goes with the change: focus lands on the one that undoes it.
-        requestAnimationFrame(() => focusToggle(next ? "Open sidebar" : "Close sidebar"));
+        requestAnimationFrame(() => focusToggle(next ? "Open Sidebar" : "Close Sidebar"));
       },
       openShortcuts: () => setShortcuts(true),
     }),
@@ -189,7 +189,7 @@ export function AppShell({ pages, dialogs }: AppShellProps) {
       <div className="flex h-dvh bg-canvas text-fg">
         <aside
           id="sidebar"
-          className={`hidden w-72 shrink-0 border-r border-line xl:w-80 ${collapsed ? "" : "lg:block"}`}
+          className={`hidden w-66 shrink-0 border-r border-line ${collapsed ? "" : "lg:block"}`}
         >
           <Sidebar />
         </aside>
@@ -203,14 +203,14 @@ export function AppShell({ pages, dialogs }: AppShellProps) {
           onClick={(event) => {
             if (event.target === event.currentTarget) drawer.current?.close();
           }}
-          className="m-0 h-dvh max-h-none w-[min(20rem,85vw)] max-w-none border-r border-line bg-surface p-0 text-fg backdrop:bg-black/40 lg:hidden"
+          className="m-0 h-dvh max-h-none w-[min(20rem,85vw)] max-w-none border-r border-line bg-surface p-0 text-fg backdrop:bg-scrim lg:hidden"
         >
           <div className="relative h-full">
             <button
               type="button"
               onClick={() => drawer.current?.close()}
-              aria-label="Close menu"
-              className="absolute top-1.5 right-2 z-10 icon-button"
+              aria-label="Close Menu"
+              className="absolute top-3 right-2 z-10 icon-button"
             >
               <LuX aria-hidden />
             </button>
@@ -226,15 +226,15 @@ export function AppShell({ pages, dialogs }: AppShellProps) {
             <button
               type="button"
               onClick={shell.openMenu}
-              aria-label="Open menu"
+              aria-label="Open Menu"
               aria-controls="drawer"
               aria-expanded={open}
               className="icon-button text-fg lg:hidden"
             >
               <LuMenu aria-hidden className="size-5" />
             </button>
-            <img src="/icons/icon.svg" alt="" className="size-6" />
-            <span className="font-semibold tracking-tight">Copilot</span>
+            <img src="/icons/icon.svg" alt="" className="size-6 rounded-md" />
+            <span className="font-display text-lg font-semibold">Copilot</span>
           </header>
           <main className="min-h-0 flex-1 overflow-y-auto">
             <TitleContext value={!layers.dialog}>

@@ -82,7 +82,7 @@ export function ModelPicker({
         aria-haspopup="dialog"
         aria-keyshortcuts={shortcut ? ariaKeys("model") : undefined}
         title={
-          shortcut ? withHint("Choose a model", "model") : compact ? "Choose a model" : undefined
+          shortcut ? withHint("Choose a Model", "model") : compact ? "Choose a Model" : undefined
         }
         className={
           compact

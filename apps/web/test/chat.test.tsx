@@ -268,23 +268,23 @@ describe("the chat screens", () => {
       [["models"], [model(MODEL, "GPT"), model("0196f6a4-7c1e-7d2a-9b3c-4d5e6f708102", "Other")]],
     ]);
     expect(html).toContain("<title>Copilot | New Chat</title>");
-    expect(html).toMatch(/<h1[^>]*>Good (morning|afternoon|evening)/);
+    expect(html).toMatch(/<h1[^>]*>Good (Morning|Afternoon|Evening)/);
     expect(html).toContain('placeholder="How can I help you today?"');
     // The model picker sits in the composer's bottom row, before Send.
     const box = html.slice(html.indexOf('class="composer-box"'));
     expect(box).toContain("Model: </span>");
     expect(box).toContain(">GPT</span>");
     expect(box.indexOf(">GPT</span>")).toBeLessThan(box.indexOf('aria-label="Send"'));
-    expect(html).toContain("No project");
+    expect(html).toContain("No Project");
   });
 
   test("the greeting follows the time of day and names the user", () => {
     const at = (hour: number) => new Date(2026, 10, 30, hour, 30);
-    expect(greeting(at(4), "Ada")).toBe("Good evening, Ada");
-    expect(greeting(at(5), "Ada")).toBe("Good morning, Ada");
-    expect(greeting(at(12), "Ada")).toBe("Good afternoon, Ada");
-    expect(greeting(at(18), "Ada")).toBe("Good evening, Ada");
-    expect(greeting(at(9), "  ")).toBe("Good morning");
+    expect(greeting(at(4), "Ada")).toBe("Good Evening, Ada");
+    expect(greeting(at(5), "Ada")).toBe("Good Morning, Ada");
+    expect(greeting(at(12), "Ada")).toBe("Good Afternoon, Ada");
+    expect(greeting(at(18), "Ada")).toBe("Good Evening, Ada");
+    expect(greeting(at(9), "  ")).toBe("Good Morning");
   });
 
   test("without models it points administrators to the provider settings", () => {

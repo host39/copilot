@@ -23,8 +23,8 @@ export function MicButton({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      aria-label="Record a voice message"
-      title="Record a voice message"
+      aria-label="Record a Voice Message"
+      title="Record a Voice Message"
       className="icon-button"
     >
       <LuMic aria-hidden />
@@ -79,7 +79,7 @@ export function RecordingBar({
         ref={cancelButton}
         type="button"
         onClick={onCancel}
-        aria-label="Cancel recording"
+        aria-label="Cancel Recording"
         title="Cancel"
         className="flex size-8 shrink-0 items-center justify-center rounded-md text-muted hover:bg-raised hover:text-fg"
       >
@@ -102,7 +102,7 @@ export function RecordingBar({
         type="button"
         onClick={onStop}
         disabled={!recording}
-        aria-label="Stop recording"
+        aria-label="Stop Recording"
         title="Stop"
         className="flex size-8 shrink-0 items-center justify-center rounded-md text-danger hover:bg-raised disabled:opacity-60"
       >
@@ -112,7 +112,7 @@ export function RecordingBar({
   );
 }
 
-/** "Speak replies", shown only for models with `audioOut`: the chat's answers come with audio. */
+/** "Speak Replies", shown only for models with `audioOut`: the chat's answers come with audio. */
 export function SpeakToggle({
   on,
   onChange,
@@ -128,8 +128,8 @@ export function SpeakToggle({
       onClick={() => onChange(!on)}
       disabled={disabled}
       aria-pressed={on}
-      aria-label="Speak replies"
-      title={on ? "Speak replies: on" : "Speak replies: off"}
+      aria-label="Speak Replies"
+      title={on ? "Speak Replies, On" : "Speak Replies, Off"}
       className={`icon-button ${on ? "text-accent" : ""}`}
     >
       {on ? <LuVolume2 aria-hidden /> : <LuVolumeX aria-hidden />}

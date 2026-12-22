@@ -73,7 +73,7 @@ async function pickerBesideSend(page: Page) {
 
 /** The visible drawer button (the shell's, or a page's own top bar). */
 function menuButton(page: Page) {
-  return page.getByRole("button", { name: "Open menu" }).filter({ visible: true }).first();
+  return page.getByRole("button", { name: "Open Menu" }).filter({ visible: true }).first();
 }
 
 async function signIn(page: Page) {
@@ -81,7 +81,7 @@ async function signIn(page: Page) {
   await expect(page).toHaveURL(/\/login/);
   await page.getByRole("textbox", { name: "Username" }).fill(username);
   await page.getByRole("textbox", { name: "Password" }).fill(password);
-  await page.getByRole("button", { name: "Sign in" }).tap();
+  await page.getByRole("button", { name: "Sign In" }).tap();
   await expect(greeting(page)).toBeVisible();
 }
 
@@ -102,7 +102,7 @@ test("a phone signs in, chats, approves a tool call, and closes dialogs with bac
   await expect(drawer).not.toBeVisible();
   await menuButton(page).tap();
   await expect(drawer).toBeVisible();
-  await expect(drawer.getByRole("link", { name: "New chat" })).toBeVisible();
+  await expect(drawer.getByRole("link", { name: "New Chat" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(drawer).not.toBeVisible();
 
@@ -120,11 +120,11 @@ test("a phone signs in, chats, approves a tool call, and closes dialogs with bac
   await expect(page).toHaveURL(/\/settings\/providers$/);
   await expect(settings.getByRole("heading", { name: "Providers" })).toBeVisible();
   // The list makes room for the section on a phone.
-  await expect(settings.getByRole("link", { name: "Tool servers" })).not.toBeVisible();
+  await expect(settings.getByRole("link", { name: "Tool Servers" })).not.toBeVisible();
   await fitsTheScreen(page);
   await settings.getByRole("link", { name: "Back to Settings" }).tap();
   await expect(page).toHaveURL(/\/settings$/);
-  await expect(settings.getByRole("link", { name: "Tool servers" })).toBeVisible();
+  await expect(settings.getByRole("link", { name: "Tool Servers" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(settings).not.toBeVisible();
   await expect(greeting(page)).toBeVisible();
@@ -135,8 +135,8 @@ test("a phone signs in, chats, approves a tool call, and closes dialogs with bac
   const palette = page.getByRole("dialog", { name: "Search" });
   await expect(palette).toBeVisible();
   await fillsTheScreen(page, palette);
-  await expect(palette.getByRole("combobox", { name: "Search chats" })).toBeFocused();
-  await expect(palette.getByRole("option", { name: /New chat/ })).toBeVisible();
+  await expect(palette.getByRole("combobox", { name: "Search Chats" })).toBeFocused();
+  await expect(palette.getByRole("option", { name: /New Chat/ })).toBeVisible();
   await palette.getByRole("button", { name: "Close" }).tap();
   await expect(palette).not.toBeVisible();
   await expect(page).not.toHaveURL(/\/search/);
@@ -177,7 +177,7 @@ test("a phone signs in, chats, approves a tool call, and closes dialogs with bac
   await composer.tap();
   await composer.fill('tool echo {"text": "from the phone"}');
   await page.getByRole("button", { name: "Send" }).tap();
-  const approvals = page.getByRole("region", { name: "Tool approvals" });
+  const approvals = page.getByRole("region", { name: "Tool Approvals" });
   await expect(approvals).toBeVisible();
   await expect(page).toHaveTitle(/^\(!\)/);
   await approvals.getByRole("button", { name: "Approve", exact: true }).tap();
@@ -187,14 +187,14 @@ test("a phone signs in, chats, approves a tool call, and closes dialogs with bac
 
   // A written answer has a details button, and a tap on it opens how it was served as a sheet
   // along the bottom; a close request (back) closes it.
-  const info = page.getByRole("button", { name: "Answer details" }).last();
+  const info = page.getByRole("button", { name: "Answer Details" }).last();
   await info.tap();
-  const details = page.getByRole("dialog", { name: "Answer details" });
+  const details = page.getByRole("dialog", { name: "Answer Details" });
   await expect(details).toBeVisible();
   await expect(details.getByText("Routing")).toBeVisible();
   await expect(details.getByText("Speed and Cost")).toBeVisible();
   // The fake is no LiteLLM proxy: no cost, and the hint says where one comes from.
-  await expect(details.getByText("Not reported")).toBeVisible();
+  await expect(details.getByText("Not Reported")).toBeVisible();
   await alongTheBottom(page, details);
   await fitsTheScreen(page);
   await page.keyboard.press("Escape");
@@ -202,14 +202,14 @@ test("a phone signs in, chats, approves a tool call, and closes dialogs with bac
 
   // The request settings give the chat its own LiteLLM tags; the next answer request carries
   // them (the fake's `tags` keyword answers with the x-litellm-tags header it got).
-  await page.getByRole("button", { name: "Request settings", exact: true }).tap();
-  const request = page.getByRole("dialog", { name: "Request settings" });
+  await page.getByRole("button", { name: "Request Settings", exact: true }).tap();
+  const request = page.getByRole("dialog", { name: "Request Settings" });
   await expect(request).toBeVisible();
   await alongTheBottom(page, request);
   // The radio itself is visually hidden inside its card: a person taps the card's label.
-  await request.getByText("Use these tags", { exact: true }).tap();
-  await expect(request.getByRole("radio", { name: "Use these tags" })).toBeChecked();
-  const tagField = request.getByRole("textbox", { name: "Chat tags" });
+  await request.getByText("Use These Tags", { exact: true }).tap();
+  await expect(request.getByRole("radio", { name: "Use These Tags" })).toBeChecked();
+  const tagField = request.getByRole("textbox", { name: "Chat Tags" });
   await tagField.tap();
   await tagField.pressSequentially("no spaces");
   await tagField.press("Enter");
@@ -221,7 +221,7 @@ test("a phone signs in, chats, approves a tool call, and closes dialogs with bac
   await fitsTheScreen(page);
   await page.keyboard.press("Escape");
   await expect(request).not.toBeVisible();
-  await expect(page.getByRole("button", { name: "Request settings (1 chat tag)" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Request Settings (1 Chat Tag)" })).toBeVisible();
   await composer.tap();
   await composer.fill("tags");
   await page.getByRole("button", { name: "Send" }).tap();
@@ -237,7 +237,7 @@ test("a phone signs in, chats, approves a tool call, and closes dialogs with bac
 
   // The chat is in the drawer's list, and following it closes the drawer.
   await menuButton(page).tap();
-  await drawer.getByRole("link", { name: "New chat" }).tap();
+  await drawer.getByRole("link", { name: "New Chat" }).tap();
   await expect(drawer).not.toBeVisible();
   await expect(greeting(page)).toBeVisible();
 });
@@ -255,7 +255,7 @@ test("a phone picks a project icon from the emoji sheet", async ({ page }) => {
   await expect(icon).toHaveAccessibleName("Icon none, choose one");
 
   await icon.tap();
-  const picker = page.getByRole("dialog", { name: "Choose an icon" });
+  const picker = page.getByRole("dialog", { name: "Choose an Icon" });
   await expect(picker).toBeVisible();
   const box = await picker.boundingBox();
   const size = page.viewportSize();
@@ -269,8 +269,8 @@ test("a phone picks a project icon from the emoji sheet", async ({ page }) => {
   const option = await picker.getByRole("option").first().boundingBox();
   expect(option?.height ?? 0).toBeGreaterThanOrEqual(40);
   await fitsTheScreen(page);
-  await picker.getByRole("searchbox", { name: "Search emoji" }).tap();
-  await picker.getByRole("searchbox", { name: "Search emoji" }).fill("rocket");
+  await picker.getByRole("searchbox", { name: "Search Emoji" }).tap();
+  await picker.getByRole("searchbox", { name: "Search Emoji" }).fill("rocket");
   await expect(picker.getByRole("option")).toHaveCount(1);
   await picker.getByRole("option", { name: "🚀" }).tap();
   await expect(picker).not.toBeVisible();
@@ -304,7 +304,7 @@ test("the page a native sign-in returns to offers the app link and the code to c
   const state = "ZTJlLW5hdGl2ZS1saW5rLXN0YXRl";
   const done = `/oauth/done?result=confirm&server=${server}&link=${state}#BCDF-GHJK`;
   await page.goto(done);
-  await expect(page.getByRole("heading", { name: "Back to the Copilot app" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Back to the Copilot App" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Open Copilot" })).toHaveAttribute(
     "href",
     `copilot://oauth/done?server=${server}&state=${state}#BCDF-GHJK`

@@ -22,12 +22,12 @@ import { useId, useState } from "react";
 const CREDENTIALS: { value: CredentialMode; label: string; hint: string }[] = [
   {
     value: "per_user",
-    label: "Each user enters their own",
+    label: "Each User Enters Their Own",
     hint: "Every user stores their own token or headers. Saving removes the ones stored on this server.",
   },
   {
     value: "shared",
-    label: "Use these credentials for everyone",
+    label: "Use These Credentials for Everyone",
     hint: "Everyone's requests carry the token and headers stored on this server. Users never see them.",
   },
 ];

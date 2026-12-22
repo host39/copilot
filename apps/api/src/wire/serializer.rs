@@ -80,6 +80,7 @@ pub fn summary(row: &ChatSummary) -> ChatSummaryResponse {
         project_id: chat.project_id().map(|id| id.uuid()),
         model_id: chat.model_id().map(|id| id.uuid()),
         schedule_id: chat.schedule_id().map(|id| id.uuid()),
+        caller_chat_id: chat.caller_chat_id().map(|id| id.uuid()),
         title: chat.title().to_owned(),
         pinned: chat.pinned(),
         unread: row.unread,

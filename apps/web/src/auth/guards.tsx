@@ -35,7 +35,7 @@ export function RequireSession() {
     case "unreachable":
       return (
         <ErrorView
-          title="Cannot reach the server"
+          title="Cannot Reach the Server"
           description="Check your connection, then try again."
           details={isNative() ? <ServerLink /> : undefined}
           onRetry={session.retry}

@@ -5,4 +5,12 @@ import { defineConfig } from "@rstest/core";
 // compiles JSX the way the app build does.
 export default defineConfig({
   plugins: [pluginReact()],
+  source: {
+    define: {
+      BUILD_MEMORY: "true",
+      BUILD_RETRIEVAL: "true",
+      BUILD_SPECIALISTS: "true",
+      BUILD_PLUGINS: "true",
+    },
+  },
 });

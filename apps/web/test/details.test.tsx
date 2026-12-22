@@ -1,4 +1,4 @@
-// Answer details and LiteLLM tags: the formats (durations, costs, token counts),
+// Answer Details and LiteLLM tags: the formats (durations, costs, token counts),
 // which rows the details show, the tag rule mirror and the three-way choice, where a pop-over
 // goes, and how the info button, the details, the request settings, and the tag field render.
 
@@ -187,7 +187,7 @@ describe("the details rows", () => {
     expect(view.callId).toBeNull();
     expect(view.tags).toEqual([]);
     expect(labels(view.speed)).toEqual(["First Token", "Total", "Tokens In", "Tokens Out", "Cost"]);
-    expect(view.speed.at(-1)).toEqual({ label: "Cost", value: "Not reported", hint: COST_HINT });
+    expect(view.speed.at(-1)).toEqual({ label: "Cost", value: "Not Reported", hint: COST_HINT });
   });
 
   test("a cost worked out from the configured prices says so", () => {
@@ -225,7 +225,7 @@ describe("the details rows", () => {
       />
     );
     expect(none).toContain("None");
-    expect(none).toContain("Not reported");
+    expect(none).toContain("Not Reported");
     expect(none).toContain(COST_HINT);
     const empty = render(
       <DetailsPanel
@@ -264,7 +264,7 @@ describe("the conversation", () => {
 
   test("a written answer has its details button and no stats line, a writing one has neither", () => {
     const html = render(<MessageList messages={[question, answer()]} />);
-    expect(html).toContain('aria-label="Answer details"');
+    expect(html).toContain('aria-label="Answer Details"');
     expect(html).toContain('aria-expanded="false"');
     // The numbers are in the details, not under the answer.
     expect(html).not.toContain("11.10s");
@@ -276,7 +276,7 @@ describe("the conversation", () => {
         running
       />
     );
-    expect(writing).not.toContain("Answer details");
+    expect(writing).not.toContain("Answer Details");
     expect(writing).not.toContain("to first token");
   });
 
@@ -284,12 +284,12 @@ describe("the conversation", () => {
     const html = render(
       <MessageList messages={[question, answer({ details: null, usage: null })]} />
     );
-    expect(html).toContain('aria-label="Answer details"');
+    expect(html).toContain('aria-label="Answer Details"');
   });
 
   test("the info button starts closed and names its pop-over", () => {
     const html = render(<AnswerInfo message={{ usage, details }} shortcut={false} />);
-    expect(html).toContain('aria-label="Answer details"');
+    expect(html).toContain('aria-label="Answer Details"');
     expect(html).toContain('role="dialog"');
     // The details load only when they open.
     expect(html).not.toContain("Routing");
@@ -351,7 +351,7 @@ describe("LiteLLM tags", () => {
   });
 
   test("the settings button names the chat's choice and marks its own tags", () => {
-    expect(settingsLabel(null)).toBe("Request settings");
+    expect(settingsLabel(null)).toBe("Request Settings");
     expect(settingsLabel([])).toBe("Request settings (no tags sent)");
     expect(settingsLabel(["a"])).toBe("Request settings (1 chat tag)");
     expect(settingsLabel(["a", "b"])).toBe("Request settings (2 chat tags)");
@@ -379,7 +379,7 @@ describe("LiteLLM tags", () => {
         onChange={() => undefined}
       />
     );
-    expect(plainButton).toContain('aria-label="Request settings"');
+    expect(plainButton).toContain('aria-label="Request Settings"');
     expect(plainButton).not.toContain("rounded-full");
   });
 
@@ -396,9 +396,9 @@ describe("LiteLLM tags", () => {
         onClose={() => undefined}
       />
     );
-    expect(html).toContain("Use the connection&#x27;s tags");
-    expect(html).toContain("Use these tags");
-    expect(html).toContain("Send no tags");
+    expect(html).toContain("Use the Connection&#x27;s Tags");
+    expect(html).toContain("Use These Tags");
+    expect(html).toContain("Send No Tags");
     expect(html).toContain('checked="" value="own"');
     expect(html).toContain('<li class="tag-chip">restricted');
   });

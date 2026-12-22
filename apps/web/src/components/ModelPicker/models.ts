@@ -31,8 +31,8 @@ export const CAPABILITY_LABELS: readonly { name: Capability; label: string }[] =
   { name: "vision", label: "Images" },
   { name: "pdf", label: "PDFs" },
   { name: "tools", label: "Tools" },
-  { name: "audioIn", label: "Audio input" },
-  { name: "audioOut", label: "Audio replies" },
+  { name: "audioIn", label: "Audio Input" },
+  { name: "audioOut", label: "Audio Replies" },
   { name: "reasoning", label: "Reasoning" },
 ];
 

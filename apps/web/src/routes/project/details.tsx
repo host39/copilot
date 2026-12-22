@@ -1,11 +1,11 @@
-import type { ProjectDetailsResponse } from "@copilot/contracts";
+import type { ChatSummaryResponse, ProjectDetailsResponse } from "@copilot/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { describeError } from "@web/api/errors";
 import { keys } from "@web/api/routes/keys";
+import { fetchModels } from "@web/api/routes/models";
 import { deleteProject, fetchProject, updateProject } from "@web/api/routes/projects";
 import Button from "@web/components/Button/Button";
-import { StartChat } from "@web/components/Chat/StartChat";
-import { ChatRow } from "@web/components/Chats/ChatRow";
+import { ChatDots, chatTitle } from "@web/components/Chats/ChatRow";
 import { useChatPages } from "@web/components/Chats/pages";
 import { ConfirmDialog } from "@web/components/Dialog/ConfirmDialog";
 import { Modal, useModalBusy, useModalDirty } from "@web/components/Dialog/Modal";
@@ -13,31 +13,54 @@ import { IconField } from "@web/components/EmojiPicker/IconField";
 import { FormAlert } from "@web/components/Form/FormAlert";
 import { TextField } from "@web/components/Form/TextField";
 import { PageTitle } from "@web/components/Layout/PageTitle";
-import { FilePanel } from "@web/components/Project/FilePanel";
+import { Menu } from "@web/components/Menu/Menu";
 import { QueryState } from "@web/components/Settings/QueryState";
+import { useFeatures } from "@web/hooks/useFeatures";
 import { useSubmit } from "@web/hooks/useSubmit";
-import path from "@web/routes/path";
-import { identitySchema, NAME_MAX_CHARS, projectLabel } from "@web/routes/project/forms";
+import { newChatLink } from "@web/routes/home/draft";
+import path, { link } from "@web/routes/path";
+import { identitySchema, NAME_MAX_CHARS } from "@web/routes/project/forms";
 import {
-  InstructionsPanel,
-  ModelPanel,
-  SchedulesPanel,
-  ToolsPanel,
+  FilesTile,
+  InstructionsTile,
+  ModelTile,
+  modelText,
+  SchedulesTile,
+  ToolsTile,
 } from "@web/routes/project/panels";
 import { ago } from "@web/routes/settings/format";
-import { type ReactNode, useId, useState } from "react";
-import { LuArrowLeft, LuPencil, LuPin, LuPinOff, LuTrash2 } from "react-icons/lu";
+import { lazy, Suspense, useState } from "react";
+import { LuArrowLeft, LuFolder, LuPencil, LuPin, LuPinOff, LuPlus, LuTrash2 } from "react-icons/lu";
 import { Link, useNavigate } from "react-router-dom";
 
-function Panel({ title, children }: { title: string; children: ReactNode }) {
-  const id = useId();
+const ProjectRole = BUILD_SPECIALISTS
+  ? lazy(() => import("@web/components/Specialists/ProjectRole"))
+  : null;
+const ProjectMemories = BUILD_MEMORY
+  ? lazy(() => import("@web/components/Memory/ProjectMemories"))
+  : null;
+const ProjectAccess = BUILD_RETRIEVAL
+  ? lazy(() => import("@web/components/Access/ProjectAccess"))
+  : null;
+const ProjectPlugins = BUILD_PLUGINS
+  ? lazy(() => import("@web/components/Plugins/ProjectPlugins"))
+  : null;
+
+/** The project's cards, those of a feature only while the server has it on. */
+function Tiles({ project }: { project: ProjectDetailsResponse }) {
+  const features = useFeatures();
   return (
-    <section aria-labelledby={id} className="p-4">
-      <h2 id={id} className="mb-2.5 text-sm font-semibold">
-        {title}
-      </h2>
-      {children}
-    </section>
+    <Suspense fallback={null}>
+      {features.specialists && ProjectRole ? <ProjectRole project={project} /> : null}
+      <InstructionsTile project={project} />
+      <FilesTile project={project} />
+      {features.memory && ProjectMemories ? <ProjectMemories project={project} /> : null}
+      <ToolsTile project={project} />
+      <ModelTile project={project} />
+      {features.retrieval && ProjectAccess ? <ProjectAccess project={project} /> : null}
+      {features.plugins && ProjectPlugins ? <ProjectPlugins project={project} /> : null}
+      <SchedulesTile project={project} />
+    </Suspense>
   );
 }
 
@@ -94,23 +117,63 @@ function RenameForm({ project, onDone }: { project: ProjectDetailsResponse; onDo
 
 function Chats({ project }: { project: ProjectDetailsResponse }) {
   const pages = useChatPages({ projectId: project.id });
+  const models = useQuery({ queryKey: keys.models, queryFn: ({ signal }) => fetchModels(signal) });
+  const modelName = (chat: ChatSummaryResponse) =>
+    chat.scheduleId
+      ? "Scheduled"
+      : (models.data?.find((model) => model.id === chat.modelId)?.displayName ?? "");
   return (
     <section aria-labelledby="project-chats" className="space-y-3">
-      <h2 id="project-chats" className="text-sm font-semibold">
+      <h2 id="project-chats" className="sr-only">
         Chats
       </h2>
       <FormAlert>{pages.isError ? describeError(pages.error).message : null}</FormAlert>
       {pages.isSuccess && pages.chats.length === 0 ? (
-        <p className="text-sm text-muted">No chats in this project yet.</p>
+        <div className="empty-state text-sm">
+          <p className="font-medium">No Chats Yet</p>
+          <Link to={newChatLink(project.id)} className="text-link">
+            Start a Chat
+          </Link>
+        </div>
       ) : null}
       {pages.chats.length > 0 ? (
-        <ul className="list-panel">
-          {pages.chats.map((chat) => (
-            <li key={chat.id}>
-              <ChatRow chat={chat} variant="list" detail={ago(chat.updatedAt)} />
-            </li>
-          ))}
-        </ul>
+        <table className="w-full table-fixed text-left text-sm">
+          <thead className="border-b border-line text-xs text-muted">
+            <tr>
+              <th scope="col" className="px-2.5 py-2 font-semibold">
+                Chat
+              </th>
+              <th scope="col" className="hidden w-44 px-2.5 py-2 font-semibold sm:table-cell">
+                Model
+              </th>
+              <th scope="col" className="w-32 px-2.5 py-2 text-right font-semibold">
+                Last Message
+              </th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-line">
+            {pages.chats.map((chat) => (
+              <tr key={chat.id} className="relative hover:bg-raised">
+                <td className="px-2.5 py-2.5">
+                  <span className="flex items-center gap-2">
+                    <Link
+                      to={link.chat(chat.id)}
+                      // The whole row is the link.
+                      className="min-w-0 truncate font-medium after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-accent"
+                    >
+                      {chatTitle(chat)}
+                    </Link>
+                    <ChatDots chat={chat} />
+                  </span>
+                </td>
+                <td className="hidden truncate px-2.5 py-2.5 text-muted sm:table-cell">
+                  {modelName(chat)}
+                </td>
+                <td className="px-2.5 py-2.5 text-right text-muted">{ago(chat.updatedAt)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       ) : null}
       {pages.hasNextPage ? (
         <Button
@@ -125,10 +188,11 @@ function Chats({ project }: { project: ProjectDetailsResponse }) {
   );
 }
 
-/** The heading with Pin, Rename, and Delete. */
+/** The heading with the default model, a menu (Pin, Rename, Delete), and New Chat in Project. */
 function Header({ project }: { project: ProjectDetailsResponse }) {
   const client = useQueryClient();
   const navigate = useNavigate();
+  const models = useQuery({ queryKey: keys.models, queryFn: ({ signal }) => fetchModels(signal) });
   const [renaming, setRenaming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const pin = useMutation({
@@ -147,40 +211,48 @@ function Header({ project }: { project: ProjectDetailsResponse }) {
 
   return (
     <>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <h1 className="page-title min-w-0 break-words">{projectLabel(project)}</h1>
-        <div className="flex shrink-0 items-center">
-          <button
-            type="button"
-            className="icon-button"
-            onClick={() => pin.mutate(!project.pinned)}
-            disabled={pin.isPending}
-            aria-label={project.pinned ? "Unpin project" : "Pin project"}
-            title={project.pinned ? "Unpin" : "Pin to the sidebar"}
-          >
-            {project.pinned ? <LuPinOff aria-hidden /> : <LuPin aria-hidden />}
-          </button>
-          <button
-            type="button"
-            className="icon-button"
-            onClick={() => setRenaming(true)}
-            aria-label="Rename project"
-            title="Rename"
-          >
-            <LuPencil aria-hidden />
-          </button>
-          <button
-            type="button"
-            className="icon-button hover:text-danger"
-            onClick={() => {
-              remove.reset();
-              setDeleting(true);
-            }}
-            aria-label="Delete project"
-            title="Delete"
-          >
-            <LuTrash2 aria-hidden />
-          </button>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <span aria-hidden className="flex size-11 shrink-0 items-center justify-center text-3xl">
+            {project.icon || <LuFolder className="text-muted" />}
+          </span>
+          <div className="min-w-0">
+            <h1 className="page-title break-words">{project.name}</h1>
+            <p className="text-sm text-muted">{`Default Model ${modelText(project, models.data)}`}</p>
+          </div>
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          <Menu
+            label="Project Actions"
+            items={[
+              {
+                key: "pin",
+                label: project.pinned ? "Unpin" : "Pin to the Sidebar",
+                icon: project.pinned ? <LuPinOff /> : <LuPin />,
+                onSelect: () => pin.mutate(!project.pinned),
+              },
+              {
+                key: "rename",
+                label: "Rename",
+                icon: <LuPencil />,
+                onSelect: () => setRenaming(true),
+              },
+              {
+                key: "delete",
+                label: "Delete",
+                icon: <LuTrash2 />,
+                tone: "danger",
+                onSelect: () => {
+                  remove.reset();
+                  setDeleting(true);
+                },
+              },
+            ]}
+          />
+          <Link to={newChatLink(project.id)} className="button-link">
+            <LuPlus aria-hidden />
+            New Chat in Project
+          </Link>
         </div>
       </div>
       <FormAlert>{pin.error ? describeError(pin.error).message : null}</FormAlert>
@@ -209,7 +281,7 @@ type Tab = "chats" | "project";
 
 const TABS: readonly [Tab, string][] = [
   ["chats", "Chats"],
-  ["project", "Instructions and files"],
+  ["project", "Details"],
 ];
 
 /**
@@ -233,9 +305,8 @@ export function nextTab<T>(key: string, current: T, tabs: readonly T[]): T | und
 }
 
 /**
- * A project: its name and icon, a composer that starts a chat in it, its chats, and a side panel
- * (a tab on phones) with instructions, files and the capacity bar, the default model, tools, and
- * schedules.
+ * A project: its name and icon, its chats, and beside them (a tab on phones) a card for each thing
+ * its chats share: instructions, files, tools, the default model, and what optional features add.
  */
 export function ProjectDetails({ id }: { id: string }) {
   const project = useQuery({
@@ -253,7 +324,7 @@ export function ProjectDetails({ id }: { id: string }) {
         <LuArrowLeft aria-hidden />
         Projects
       </Link>
-      <QueryState query={project} back={{ to: path.projects, label: "All projects" }}>
+      <QueryState query={project} back={{ to: path.projects, label: "All Projects" }}>
         {data ? (
           <>
             <Header project={data} />
@@ -295,32 +366,17 @@ export function ProjectDetails({ id }: { id: string }) {
                 id="project-panel-chats"
                 role="tabpanel"
                 aria-labelledby="project-tab-chats"
-                className={`${shown("chats")} min-w-0 space-y-6 lg:block`}
+                className={`${shown("chats")} min-w-0 lg:block`}
               >
-                <StartChat project={data} placeholder={`Start a chat in ${data.name}`} />
                 <Chats project={data} />
               </div>
               <aside
                 id="project-panel-project"
                 role="tabpanel"
                 aria-labelledby="project-tab-project"
-                className={`${shown("project")} min-w-0 divide-y divide-line rounded-md border border-line lg:block lg:self-start`}
+                className={`${shown("project")} min-w-0 space-y-3 lg:block`}
               >
-                <Panel title="Instructions">
-                  <InstructionsPanel project={data} />
-                </Panel>
-                <Panel title="Files">
-                  <FilePanel project={data} />
-                </Panel>
-                <Panel title="Default Model">
-                  <ModelPanel project={data} />
-                </Panel>
-                <Panel title="Tools">
-                  <ToolsPanel project={data} />
-                </Panel>
-                <Panel title="Schedules">
-                  <SchedulesPanel project={data} />
-                </Panel>
+                <Tiles project={data} />
               </aside>
             </div>
           </>

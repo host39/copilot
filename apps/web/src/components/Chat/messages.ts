@@ -5,7 +5,7 @@ import type { CallDecision, MessagePartDto } from "@copilot/contracts";
 import type { ToolCall, ViewMessage } from "@web/routes/chat/stream";
 
 /** What a recording in a user message is called. */
-export const VOICE_MESSAGE = "Voice message";
+export const VOICE_MESSAGE = "Voice Message";
 
 /** The text of a message's text parts. */
 export function messageText(parts: MessagePartDto[]): string {

@@ -9,7 +9,13 @@ import type {
 } from "@copilot/contracts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { describeError } from "@web/api/errors";
-import { fetchChat, fetchMessages, markRead, updateChat } from "@web/api/routes/chats";
+import {
+  fetchChat,
+  fetchMessages,
+  fetchSummary,
+  markRead,
+  updateChat,
+} from "@web/api/routes/chats";
 import { deleteFile, uploadFile } from "@web/api/routes/files";
 import { keys } from "@web/api/routes/keys";
 import { fetchModels } from "@web/api/routes/models";
@@ -18,23 +24,27 @@ import { fetchToolServers } from "@web/api/routes/tool-servers";
 import { copyText } from "@web/clipboard";
 import { Composer, type Picked, type Upload } from "@web/components/Chat/Composer";
 import { draftKey } from "@web/components/Chat/drafts";
-import { type ListActions, MessageList } from "@web/components/Chat/MessageList";
+import { type AnswerMenu, type ListActions, MessageList } from "@web/components/Chat/MessageList";
 import { lastAnswer, messageText, VOICE_MESSAGE } from "@web/components/Chat/messages";
 import { RequestSettings } from "@web/components/Chat/RequestSettings";
 import { ToolsMenu } from "@web/components/Chat/ToolsMenu";
 import { TOOLS_OFF_NOTE, toolsWarning } from "@web/components/Chat/tools";
 import { chatTitle } from "@web/components/Chats/ChatRow";
+import { Modal } from "@web/components/Dialog/Modal";
 import { FormAlert } from "@web/components/Form/FormAlert";
 import { PageTitle } from "@web/components/Layout/PageTitle";
 import { MenuButton, useOwnHeader } from "@web/components/Layout/Shell";
+import { memoryDraft } from "@web/components/Memory/memories";
 import { ModelPicker } from "@web/components/ModelPicker/ModelPicker";
 import { popoverOpen } from "@web/components/Popover/anchored";
 import { QueryState } from "@web/components/Settings/QueryState";
+import { PageLoading } from "@web/components/Suspense/PageLoading";
+import { useFeatures } from "@web/hooks/useFeatures";
 import { useSharedToolServers } from "@web/hooks/useSharedToolServers";
 import { useShortcuts } from "@web/hooks/useShortcuts";
 import { useSpeaker } from "@web/hooks/useSpeaker";
 import { useChatSaved } from "@web/routes/chat/dialogs";
-import { ChatHeader } from "@web/routes/chat/header";
+import { ChatHeader, useFork } from "@web/routes/chat/header";
 import { contextUse, modelNotice, toolsOn } from "@web/routes/chat/settings";
 import {
   pendingCalls,
@@ -44,20 +54,22 @@ import {
   type ViewMessage,
 } from "@web/routes/chat/stream";
 import { type Attached, type Phase, useTurn } from "@web/routes/chat/turn";
-import path from "@web/routes/path";
+import { chatUsage } from "@web/routes/chat/usage";
+import path, { link } from "@web/routes/path";
 import { scheduleContext } from "@web/routes/schedule/rules";
-import { shortTokens } from "@web/routes/settings/format";
 import {
+  lazy,
   type ReactNode,
   type RefObject,
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
-import { LuArrowDown } from "react-icons/lu";
-import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { LuArrowDown, LuCornerDownRight } from "react-icons/lu";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 
 /** What the new chat screen hands over: the first message, sent once on arrival. */
 export type ChatState = { text: string; files?: Attached[] };
@@ -192,8 +204,8 @@ function JumpButton({ shown, onClick }: { shown: boolean; onClick: () => void })
     <button
       type="button"
       onClick={onClick}
-      aria-label="Jump to latest"
-      title="Jump to latest"
+      aria-label="Jump to Latest"
+      title="Jump to Latest"
       className="absolute bottom-3 left-1/2 flex size-10 -translate-x-1/2 items-center justify-center rounded-md border border-line bg-canvas text-fg shadow-sm hover:bg-raised"
     >
       <LuArrowDown aria-hidden />
@@ -360,10 +372,63 @@ function ChatModel({ chat, models }: { chat: ChatResponse; models: ModelResponse
   );
 }
 
-/** The context meter's words, or `null` while it is unknown. */
-export function meterText(meter: ReturnType<typeof contextUse>): string | null {
-  if (!meter) return null;
-  return `Context: ${shortTokens(meter.used)} of ${shortTokens(meter.window)} (${meter.percent}%)`;
+const MemoryForm = BUILD_MEMORY ? lazy(() => import("@web/components/Memory/MemoryForm")) : null;
+
+/** A new memory that starts with an answer's text (its menu's Remember This). */
+function Remember({
+  text,
+  projectId,
+  onClose,
+}: {
+  text: string | null;
+  projectId: string | null;
+  onClose: () => void;
+}) {
+  if (!MemoryForm) return null;
+  return (
+    <Modal open={text !== null} title="Remember This" onClose={onClose}>
+      <Suspense fallback={<PageLoading />}>
+        <MemoryForm draft={text ?? ""} projectId={projectId} onDone={onClose} />
+      </Suspense>
+    </Modal>
+  );
+}
+
+/** What the menu of an answer does; Remember This only while memory is on. */
+function answerMenu(
+  fork: (messageId: string) => void,
+  remember: (text: string) => void,
+  memory: boolean
+): AnswerMenu {
+  return memory ? { fork, remember: (text) => remember(memoryDraft(text)) } : { fork };
+}
+
+/** What the line of errors above the composer says: the turn's, else a failed load's or fork's. */
+function footerAlert(turn: string | null, ...errors: unknown[]): string | null {
+  const error = errors.find((item) => item !== null);
+  return turn ?? (error === undefined ? null : describeError(error).message);
+}
+
+/** Where a chat came from: the one it was forked from, or the one that gave a specialist its task. */
+function Origin({ chat }: { chat: ChatResponse }) {
+  const from = chat.forkedFromId ?? chat.callerChatId;
+  const origin = useQuery({
+    queryKey: keys.chat(from ?? ""),
+    queryFn: ({ signal }) => fetchChat(from ?? "", signal),
+    enabled: from !== null,
+  });
+  if (!from || !origin.data) return null;
+  return (
+    <p className="mb-4 flex items-center gap-2 rounded-lg border border-line bg-surface px-3.5 py-2 text-sm">
+      <LuCornerDownRight aria-hidden className="shrink-0 text-muted" />
+      <span className="min-w-0 truncate">
+        {chat.forkedFromId ? "Forked From " : "Task From "}
+        <Link to={link.chat(from)} className="text-link">
+          {chatTitle(origin.data)}
+        </Link>
+      </span>
+    </p>
+  );
 }
 
 /** The message field, with the turn's failure and what keeps the chat from answering. */
@@ -372,7 +437,6 @@ function Footer({
   notice,
   unreachable,
   phase,
-  meter,
   model,
   chatId,
   send,
@@ -392,7 +456,6 @@ function Footer({
   /** Tool servers the turn could not reach (its answer has none of their tools). */
   unreachable: string | null;
   phase: Phase;
-  meter: ReturnType<typeof contextUse>;
   model: ModelResponse | undefined;
   chatId: string;
   send: (text: string, files: Picked[]) => Promise<boolean>;
@@ -436,7 +499,6 @@ function Footer({
         tools={tools}
         settings={settings}
         model={picker}
-        meter={meterText(meter)}
         placeholder="Reply"
         speak={speak}
         draft={draftKey({ chatId })}
@@ -461,6 +523,13 @@ function ChatView({ chatId }: { chatId: string }) {
     queryKey: keys.chatMessages(chatId),
     queryFn: ({ signal }) => fetchMessages(chatId, signal),
   });
+  const summary = useQuery({
+    queryKey: keys.chatSummary(chatId),
+    queryFn: ({ signal }) => fetchSummary(chatId, signal),
+  });
+  const features = useFeatures();
+  const fork = useFork(chatId);
+  const [remembering, setRemembering] = useState<string | null>(null);
   const models = useQuery({ queryKey: keys.models, queryFn: ({ signal }) => fetchModels(signal) });
   const servers = useQuery({
     queryKey: keys.toolServers,
@@ -506,7 +575,17 @@ function ChatView({ chatId }: { chatId: string }) {
     <section className="flex h-full flex-col">
       <TabTitle chat={data} shown={shown} />
       {data ? (
-        <ChatHeader chat={data} project={project.data ?? null} />
+        <ChatHeader
+          chat={data}
+          project={project.data ?? null}
+          usage={{
+            chatId,
+            meter: contextUse(shown, model),
+            usage: chatUsage(shown, summary.data),
+            summary: summary.data ?? null,
+            running,
+          }}
+        />
       ) : (
         <header className="flex min-h-11 items-center border-b border-line px-2 pointer-coarse:min-h-13">
           <MenuButton />
@@ -515,7 +594,8 @@ function ChatView({ chatId }: { chatId: string }) {
       <div className="relative flex min-h-0 flex-1 flex-col">
         <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto">
           <div className="chat-column pt-5 pb-8">
-            <QueryState query={chat} back={{ to: path.home, label: "New chat" }}>
+            <QueryState query={chat} back={{ to: path.home, label: "New Chat" }}>
+              {data ? <Origin chat={data} /> : null}
               <QueryState query={conversation}>
                 <MessageList
                   messages={shown}
@@ -523,6 +603,10 @@ function ChatView({ chatId }: { chatId: string }) {
                   running={running}
                   windowStartId={turn.windowStartId}
                   actions={actions}
+                  menu={answerMenu(fork.mutate, setRemembering, features.memory)}
+                  summary={summary.data}
+                  memoryChatId={features.memory ? chatId : undefined}
+                  target={location.hash.slice(1)}
                   titles={turn.run?.titles}
                   servers={names}
                   schedule={scheduleContext(model, project.data, servers.data)}
@@ -535,11 +619,10 @@ function ChatView({ chatId }: { chatId: string }) {
       </div>
       {data ? (
         <Footer
-          alert={turn.alert ?? (problem ? describeError(problem).message : null)}
+          alert={footerAlert(turn.alert, problem, fork.error)}
           notice={notice}
           unreachable={unreachableNote(turn.run)}
           phase={turn.phase}
-          meter={contextUse(shown, model)}
           model={model}
           chatId={chatId}
           send={(text, files) => {
@@ -590,6 +673,7 @@ function ChatView({ chatId }: { chatId: string }) {
           }}
         />
       ) : null}
+      <Remember text={remembering} projectId={projectId} onClose={() => setRemembering(null)} />
     </section>
   );
 }

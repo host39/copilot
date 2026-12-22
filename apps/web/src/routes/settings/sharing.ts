@@ -16,7 +16,7 @@ export type Share = "private" | "everyone" | "selected";
 export const SHARES: { value: Share; label: string; hint: string }[] = [
   { value: "private", label: "Private", hint: "Only administrators who manage it." },
   { value: "everyone", label: "Everyone", hint: "Every user can use it." },
-  { value: "selected", label: "Selected users", hint: "Only the users you choose." },
+  { value: "selected", label: "Selected Users", hint: "Only the users you choose." },
 ];
 
 /** The choice an answer's audience shows (`null`: not shared). */

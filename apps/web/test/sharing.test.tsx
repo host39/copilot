@@ -349,19 +349,19 @@ describe("the Access sections", () => {
   test("a token server offers each user's own credentials or the shared ones", () => {
     const html = tools("per_user", "everyone");
     expect(radio(html, "per_user")).toBe(true);
-    expect(html).toContain("Each user enters their own");
-    expect(html).toContain("Use these credentials for everyone");
+    expect(html).toContain("Each User Enters Their Own");
+    expect(html).toContain("Use These Credentials for Everyone");
     expect(radio(tools("shared", "everyone"), "shared")).toBe(true);
   });
 
   test("a private server shows no credentials choice", () => {
-    expect(tools("per_user", null)).not.toContain("Each user enters their own");
+    expect(tools("per_user", null)).not.toContain("Each User Enters Their Own");
   });
 
   test("an OAuth server explains that every user signs in with their own account", () => {
     const html = tools("per_user", "everyone", { authMode: "oauth" });
     expect(html).toContain("Every user signs in with their own account");
-    expect(html).not.toContain("Each user enters their own");
+    expect(html).not.toContain("Each User Enters Their Own");
   });
 
   test("selected users are picked by checkbox", () => {
@@ -475,7 +475,7 @@ describe("what a regular user sees", () => {
     expect(html).toContain("Shared with You");
     expect(html).toContain(`href="/settings/tools/${DOCS}"`);
     expect(html).toContain("Needs your credentials");
-    expect(html).toContain("Needs sign-in");
+    expect(html).toContain("Needs Sign-In");
     expect(html).not.toContain("add-tool-server-secret");
   });
 
@@ -532,7 +532,7 @@ describe("what a regular user sees", () => {
     expect(html).toContain("Your Sign-In");
     expect(html).toContain("Sign In Again");
     expect(html).toContain("Sign Out");
-    expect(html).toContain("Signed in");
+    expect(html).toContain("Signed In");
     expect(html).not.toContain('name="clientId"');
     expect(html).not.toContain("Redirect URI");
     expect(open(given(DOCS, "Docs", { authMode: "oauth", signIn: "needs_sign_in" }))).not.toContain(

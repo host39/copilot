@@ -58,7 +58,7 @@ export default function SetupPage() {
           {form.alert ?? (setup.isError ? "The server cannot be reached." : null)}
         </FormAlert>
         <TextField
-          label="Setup token"
+          label="Setup Token"
           name="setupToken"
           autoComplete="off"
           autoCapitalize="none"

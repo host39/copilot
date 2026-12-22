@@ -13,8 +13,19 @@ const apiTarget = process.env.API_PROXY_TARGET || "http://localhost:3000";
 const tauriHost = process.env.TAURI_DEV_HOST;
 const tauri = Boolean(process.env.TAURI_ENV_PLATFORM);
 
+// The optional features the bundle is built with: `FEATURE_MEMORY=false pnpm build` leaves the
+// memory screens out, and the other three work the same way. The names are the server's own switches
+// (docs/ENV.md, Optional Features); `src/env.d.ts` declares the constants.
+const features = Object.fromEntries(
+  ["MEMORY", "RETRIEVAL", "SPECIALISTS", "PLUGINS"].map((name) => [
+    `BUILD_${name}`,
+    JSON.stringify(process.env[`FEATURE_${name}`]?.toLowerCase() !== "false"),
+  ])
+);
+
 export default defineConfig({
   plugins: [pluginReact()],
+  source: { define: features },
   html: {
     title: "Copilot",
     template: "./index.html",
@@ -31,7 +42,7 @@ export default defineConfig({
       },
       "theme-color-dark": {
         name: "theme-color",
-        content: "#1b1c1f",
+        content: "#0f1b33",
         media: "(prefers-color-scheme: dark)",
       },
     },
@@ -45,6 +56,8 @@ export default defineConfig({
       { tag: "link", attrs: { rel: "apple-touch-icon", href: "/icons/apple-touch-icon.png" } },
     ],
   },
+  // Fonts stay files: the Content Security Policy allows none in a data: address.
+  output: { dataUriLimit: { font: 0 } },
   server: {
     port: 4000,
     strictPort: tauri,

@@ -73,6 +73,8 @@ pub struct ChatSummaryResponse {
     pub project_id: Option<Uuid>,
     pub model_id: Option<Uuid>,
     pub schedule_id: Option<Uuid>,
+    /// The chat that gave a specialist this one's task, while it exists.
+    pub caller_chat_id: Option<Uuid>,
     pub title: String,
     pub pinned: bool,
     /// Changed since the user last opened it.
@@ -99,6 +101,9 @@ pub struct ChatListQuery {
     /// `true`: only schedule runs (the Scheduled list); `false`: only the others (Recent chats).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scheduled: Option<bool>,
+    /// `true`: only chats specialists answer tasks in (the Activity page); `false`: only the others.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delegated: Option<bool>,
     /// The `next` of the previous page.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cursor: Option<String>,

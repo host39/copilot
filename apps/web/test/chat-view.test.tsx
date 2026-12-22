@@ -31,7 +31,7 @@ import { ATTENTION_MARK, pageTitle } from "@web/components/Layout/PageTitle";
 import { Menu } from "@web/components/Menu/Menu";
 import { ModelPicker, Sheet } from "@web/components/ModelPicker/ModelPicker";
 import { InstructionsForm, MoveForm } from "@web/routes/chat/dialogs";
-import ChatPage, { meterText } from "@web/routes/chat/page";
+import ChatPage from "@web/routes/chat/page";
 import {
   contextUse,
   insertInstructions,
@@ -256,25 +256,35 @@ describe("chat settings", () => {
     expect(toolsOn({ ...chat, builtinTools: [] }, schedules)).toBe(false);
   });
 
+  const NO_FEATURES = { memory: false, retrieval: false };
+
+  test("the menu offers memories and access while the server has them on", () => {
+    const actions = menuActions(chat, { memory: true, retrieval: true });
+    expect(actions).toContain("memories");
+    expect(actions).toContain("access");
+  });
+
   test("the menu offers save as project alone, and save instructions in a project", () => {
-    expect(menuActions(chat)).toEqual([
+    expect(menuActions(chat, NO_FEATURES)).toEqual([
       "instructions",
       "move",
       "pin",
       "schedule",
+      "fork",
       "save-as-project",
       "delete",
     ]);
-    expect(menuActions({ projectId: PROJECT, instructions: "Be brief." })).toEqual([
+    expect(menuActions({ projectId: PROJECT, instructions: "Be brief." }, NO_FEATURES)).toEqual([
       "project",
       "instructions",
       "move",
       "pin",
       "schedule",
+      "fork",
       "save-instructions",
       "delete",
     ]);
-    expect(menuActions({ projectId: PROJECT, instructions: " " })).not.toContain(
+    expect(menuActions({ projectId: PROJECT, instructions: " " }, NO_FEATURES)).not.toContain(
       "save-instructions"
     );
   });
@@ -403,11 +413,11 @@ describe("saved messages", () => {
 
   test("tool calls read their result's status, else their approval", () => {
     expect(callStatus(call, result).label).toBe("Done");
-    expect(callStatus({ ...call, approval: "pending" }, undefined).label).toBe("Needs approval");
+    expect(callStatus({ ...call, approval: "pending" }, undefined).label).toBe("Needs Approval");
     expect(callStatus({ ...call, approval: "denied" }, undefined).label).toBe("Denied");
-    expect(callStatus(call, { ...result, status: "timeout" }).label).toBe("Timed out");
+    expect(callStatus(call, { ...result, status: "timeout" }).label).toBe("Timed Out");
     expect(callStatus(call, undefined, true).label).toBe("Running");
-    expect(callStatus(call, undefined).label).toBe("No result");
+    expect(callStatus(call, undefined).label).toBe("No Result");
     expect(resultText(result)).toBe("3 results");
     const messages = [
       message("0196f6a4-7c1e-7d2a-9b3c-4d5e6f708501", "assistant", [call]),
@@ -637,7 +647,7 @@ describe("the chat view", () => {
     expect(html).toContain("From Travel");
     expect(html).toContain("Plan cheap trips.");
     expect(html).toContain("Use trains.");
-    expect(html).toContain("Insert from project...");
+    expect(html).toContain("Insert From Project");
     expect(html).toContain(`<option value="${OTHER}">Style</option>`);
     expect(html).not.toContain(`<option value="${PROJECT}">`);
     expect(html).toContain("Save to Project");
@@ -648,7 +658,7 @@ describe("the chat view", () => {
       <MoveForm chat={{ ...chat, projectId: PROJECT }} onDone={() => undefined} />,
       [[keys.projectList({}), [project]]]
     );
-    expect(html).toContain("No project");
+    expect(html).toContain("No Project");
     expect(html).toContain("✈️ Travel");
     expect(html).toContain(`checked="" value="${PROJECT}"`);
   });
@@ -675,7 +685,7 @@ describe("the chat view", () => {
     expect(header).toContain(`href="/projects/${PROJECT}"`);
     expect(header).toContain("✈️ Travel");
     expect(header.indexOf("✈️ Travel")).toBeLessThan(header.indexOf("Trip plans"));
-    expect(header).toMatch(/<h1[^>]*>.*Chat actions: <\/span><span class="truncate">Trip plans/);
+    expect(header).toMatch(/<h1[^>]*>.*Chat Actions: <\/span><span class="truncate">Trip plans/);
     // The model picker is not in the top bar; it sits in the composer, before Send.
     expect(header).not.toContain("Model: </span>");
     const footer = html.slice(html.indexOf('class="composer-box"'));
@@ -687,18 +697,11 @@ describe("the chat view", () => {
     // The tab names the chat; phones get New chat (in the chat's project) in the header.
     expect(html).toContain("<title>Copilot | Trip plans</title>");
     expect(html).toMatch(
-      /aria-label="New chat" title="New chat \(Ctrl\+Shift\+O\)" class="[^"]*lg:hidden"/
+      /aria-label="New Chat" title="New Chat \(Ctrl\+Shift\+O\)" class="[^"]*lg:hidden"/
     );
     expect(html).toContain(`href="/?project=${PROJECT}"`);
     // The composer's picker is cut short so the row's buttons keep their room on phones.
     expect(footer).toContain("max-w-44");
-  });
-
-  test("the meter reads the context used of the window", () => {
-    expect(meterText({ used: 26_000, window: 128_000, percent: 20 })).toBe(
-      "Context: 26K of 128K (20%)"
-    );
-    expect(meterText(null)).toBeNull();
   });
 
   test("the tab marks a chat that waits for an approval", () => {
@@ -724,7 +727,7 @@ describe("the chat view", () => {
     expect(html).toMatch(/<textarea[^>]*disabled=""/);
     // The field is off, but the picker beside Send stays usable to choose one.
     expect(html).toMatch(
-      /<button type="button" aria-haspopup="dialog" aria-keyshortcuts="Control\+Shift\+M" title="Choose a model \(Ctrl\+Shift\+M\)" class="[^"]*">/
+      /<button type="button" aria-haspopup="dialog" aria-keyshortcuts="Control\+Shift\+M" title="Choose a Model \(Ctrl\+Shift\+M\)" class="[^"]*">/
     );
   });
 });

@@ -82,14 +82,14 @@ export type Action = {
 };
 
 export const ACTIONS: readonly Action[] = [
-  { id: "new-chat", label: "New chat", icon: LuSquarePen, to: path.home, hint: "newChat" },
-  { id: "new-project", label: "New project", icon: LuFolderPlus, to: path.projectNew },
+  { id: "new-chat", label: "New Chat", icon: LuSquarePen, to: path.home, hint: "newChat" },
+  { id: "new-project", label: "New Project", icon: LuFolderPlus, to: path.projectNew },
   { id: "projects", label: "Projects", icon: LuFolders, to: path.projects },
   { id: "scheduled", label: "Scheduled", icon: LuCalendarClock, to: path.scheduled },
   { id: "settings", label: "Settings", icon: LuSettings, to: path.settings, hint: "settings" },
   {
     id: "shortcuts",
-    label: "Keyboard shortcuts",
+    label: "Keyboard Shortcuts",
     icon: LuKeyboard,
     run: "shortcuts",
     hint: "help",
@@ -230,7 +230,7 @@ export default function SearchPage() {
           <LuSearch aria-hidden className="size-[1.125rem] shrink-0 text-muted" />
         )}
         <label htmlFor="search" className="sr-only">
-          Search chats
+          Search Chats
         </label>
         <input
           id="search"
@@ -376,7 +376,7 @@ function groups(options: Option[]): { name: string; items: { option: Option; ind
 
 /** A search result: the chat, and the matching words of its title or message. */
 function hitOption(hit: SearchHitResponse, words: string[], go: (to: string) => void): Option {
-  const title = hit.chatTitle.trim() || "New chat";
+  const title = hit.chatTitle.trim() || "New Chat";
   return {
     key: `${hit.chatId}-${hit.messageId ?? "title"}`,
     group: "Chats",

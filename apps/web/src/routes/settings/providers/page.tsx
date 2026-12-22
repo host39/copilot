@@ -22,7 +22,7 @@ function Row({ provider }: { provider: ProviderResponse }) {
             {provider.audience === "everyone" ? (
               <Badge tone="accent">Everyone</Badge>
             ) : (
-              <Badge>Selected users</Badge>
+              <Badge>Selected Users</Badge>
             )}
             {provider.status?.error ? <Badge tone="danger">Not working</Badge> : null}
           </p>

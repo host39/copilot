@@ -25,13 +25,13 @@ export function useScheduleSaved() {
   };
 }
 
-/** "By assistant" for a schedule the assistant created with the `schedule_prompt` tool. */
+/** "By Assistant" for a schedule the assistant created with the `schedule_prompt` tool. */
 export function AssistantBadge({ schedule }: { schedule: Pick<ScheduleResponse, "createdBy"> }) {
   if (schedule.createdBy !== "assistant") return null;
   return (
     <Badge tone="accent">
       <LuBot aria-hidden />
-      By assistant
+      By Assistant
     </Badge>
   );
 }
