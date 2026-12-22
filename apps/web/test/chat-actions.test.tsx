@@ -2,11 +2,12 @@
 // Regenerate, Copy), edits and what they delete, approval decisions, tool cards, the turn's
 // helpers, and the conversation as rendered.
 
-import type { ChatStreamEvent, MessageResponse } from "@copilot/contracts";
-import { describe, expect, test } from "@rstest/core";
+import type { ChatStreamEvent, MessageResponse, UserResponse } from "@copilot/contracts";
+import { afterEach, describe, expect, test } from "@rstest/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ApiError, NETWORK_ERROR } from "@web/api/client";
 import { backoff } from "@web/api/retry";
+import { clearToken, setToken } from "@web/auth/token";
 import { type ListActions, MessageList } from "@web/components/Chat/MessageList";
 import {
   CONTINUE_TEXT,
@@ -101,9 +102,25 @@ const actions: ListActions = {
   decide: async () => true,
 };
 
+const admin: UserResponse = {
+  id: "0195d6a4-1b2c-7d3e-8f40-123456789abc",
+  username: "ada",
+  displayName: "Ada",
+  role: "administrator",
+  disabled: false,
+  pending: false,
+  createdAt: "2026-11-26T10:00:00Z",
+  updatedAt: "2026-11-26T10:00:00Z",
+};
+
+afterEach(clearToken);
+
 function render(node: ReactNode): string {
+  const client = new QueryClient();
+  setToken("token");
+  client.setQueryData(["auth", "me", "token"], admin);
   return renderToString(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={client}>
       <MemoryRouter>{node}</MemoryRouter>
     </QueryClientProvider>
   ).replaceAll("<!-- -->", "");

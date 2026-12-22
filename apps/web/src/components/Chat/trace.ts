@@ -28,8 +28,11 @@ export type DetailsView = {
   callId: Row | null;
 };
 
-/** Says where a reported cost comes from when there is none. */
-export const COST_HINT = "LiteLLM reports cost when pricing is set for the model.";
+/** Says where a cost comes from when there is none. */
+export const COST_HINT = "Costs show when the providers file has prices for the model.";
+
+/** Marks a cost worked out from the providers file's prices, not reported by a gateway. */
+export const ESTIMATE_HINT = "Estimated from the prices in the providers file.";
 
 /** What the pop-over says when an answer has neither details nor usage. */
 export const NO_DETAILS = "No details were recorded for this answer.";
@@ -65,7 +68,11 @@ export function detailsView({ usage, details }: Served): DetailsView {
     speed.push(
       details.cost === null
         ? { label: "Cost", value: "Not reported", hint: COST_HINT }
-        : { label: "Cost", value: cost(details.cost) }
+        : {
+            label: "Cost",
+            value: cost(details.cost),
+            ...(details.costEstimated ? { hint: ESTIMATE_HINT } : {}),
+          }
     );
   }
 

@@ -7,7 +7,8 @@
 # Without COPILOT_IMAGE, `up -d --build` builds the image from this checkout as copilot:local.
 #
 # Keep the three secrets (for example in deploy/.env, which compose reads): a new SECRET_KEY
-# makes every stored provider key unreadable. Install and upgrade are the same command:
+# makes every stored tool server credential unreadable. The AI connections come from
+# PROVIDERS_FILE and their keys from providers.env next to this file (docs/PROVIDERS.md). Install and upgrade are the same command:
 # `migrate` connects as the database owner (`copilot`), applies rsauth's `auth`
 # migrations, then Copilot's, and grants the server's role (`copilot_server`, password
 # DB_SERVER_PASSWORD) the rows of every table and nothing more; the server starts only after
@@ -59,8 +60,16 @@ services:
 
   copilot:
     image: ${COPILOT_IMAGE:-copilot:local}
+    # The provider keys the providers file names with { env = "..." }.
+    env_file:
+      - path: providers.env
+        required: false
+    volumes:
+      # The default has no connection, so Copilot starts without AI.
+      - ${PROVIDERS_FILE:-../apps/api/providers.sample.toml}:/etc/copilot/providers.toml:ro
     environment:
       <<: *database
+      PROVIDERS_FILE: /etc/copilot/providers.toml
       DB_USER: copilot_server
       DB_PASSWORD: ${DB_SERVER_PASSWORD:?set DB_SERVER_PASSWORD}
       SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY (openssl rand -base64 32)}

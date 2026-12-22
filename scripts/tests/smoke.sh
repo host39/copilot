@@ -5,19 +5,18 @@
 # starts mockllm and the API on ports of their own, and drives the API the way a person would:
 #
 #   1. register the first account with the setup token;
-#   2. add an OpenAI-compatible connection (the `openai` preset on Chat Completions, with the
-#      fake's base URL) to the fake server, refresh its models, enable fake-chat, chat "hello" (streamed "You said:
-#      hello" with usage), then "failed 403" (a PROVIDER_AUTH error), and read the saved
-#      messages back; a `custom` connection to the fake's server without the Responses API
-#      (`/chat-only`) is detected as Chat Completions, and its "hello" completes without usage
-#      (none was asked); a `custom` connection to the fake's gateway behind Cloudflare Access
-#      (`/access`) sends its custom headers on every request, is detected as Responses, and
-#      answers; without the headers its test fails; a `custom` connection to the fake's LiteLLM
-#      proxy (`/litellm`) with default tags sends them as `x-litellm-tags` (the fake's `tags`
-#      keyword echoes them), a chat's own tags replace them (`[]` sends none), a custom
-#      `x-litellm-tags` header is refused, and each answer keeps its details (requested and
-#      served model, tags, timings, the streamed cost it asked for, LiteLLM's routing headers,
-#      cached tokens);
+#   2. the connections of the providers file this script writes, all to the fake server, are read
+#      at startup. An OpenAI-compatible one (the `openai` preset on Chat Completions, with the
+#      fake's base URL): chat "hello" (streamed "You said: hello" with usage and the cost
+#      estimated from the file's price), then "failed 403" (a PROVIDER_AUTH error), and read the
+#      saved messages back; a `custom` connection's "hello" completes without usage (none was
+#      asked); a `custom` connection to the fake's gateway behind Cloudflare Access (`/access`)
+#      sends its custom headers on every request, and the same one without them says why it does
+#      not work; a `custom` connection to the fake's LiteLLM proxy (`/litellm`) with default tags
+#      sends them as `x-litellm-tags` (the fake's `tags` keyword echoes them), a chat's own tags
+#      replace them (`[]` sends none), and each answer keeps its details (requested and served
+#      model, tags, timings, the streamed cost it asked for, LiteLLM's routing headers, cached
+#      tokens);
 #   3. add the fake MCP server as a tool server, Test it, ask for `tool echo {...}`, approve the
 #      call, and check the result and "Tool said: ..."; then the same over stdio, with
 #      `mockllm --stdio` as a stdio tool server that the API starts for the Test and the run;
@@ -34,8 +33,8 @@
 # localhost:5432 and postgres/postgres); SMOKE_API_PORT (3091) and SMOKE_FAKE_PORT (4091);
 # SMOKE_BIN_DIR, a folder with prebuilt `server`, `migrate`, and `mockllm` binaries (CI),
 # otherwise this checkout's debug builds; SMOKE_SECRET_KEY and SMOKE_FAKE_KEY, the server's
-# SECRET_KEY and the fake server's key (random otherwise), so a kept database's sealed keys can be
-# opened again. Needs curl, jq, and psql.
+# SECRET_KEY and the fake server's key (random otherwise), and SMOKE_PROVIDERS_FILE, where the
+# providers file goes, so a server can continue with a kept database. Needs curl, jq, and psql.
 #
 # Usage: bash scripts/tests/smoke.sh   (part of `make check`, with Postgres up)
 set -euo pipefail
@@ -63,6 +62,7 @@ FAKE="http://127.0.0.1:$FAKE_PORT"
 FAKE_KEY="${SMOKE_FAKE_KEY:-smoke-key-$(head -c 8 /dev/urandom | od -An -tx1 | tr -d ' \n')}"
 SECRET_KEY_VALUE="${SMOKE_SECRET_KEY:-$(head -c 32 /dev/urandom | base64 | tr -d '\n')}"
 SETUP_TOKEN="smoke-setup-$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+PROVIDERS="${SMOKE_PROVIDERS_FILE:-$RUN_DIR/providers.toml}"
 DB="copilot_smoke_$(head -c 6 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 
 fail() {
@@ -146,14 +146,29 @@ MOCKLLM_PORT="$FAKE_PORT" MOCKLLM_KEY="$FAKE_KEY" MOCKLLM_CHUNK_MS=5 \
   "$BIN/mockllm" >"$RUN_DIR/mockllm.log" 2>&1 &
 fake_pid=$!
 
-env -u WEB_DIR -u CORS_ALLOWED_ORIGINS \
-  ENVIRONMENT=local HOST=127.0.0.1 PORT="$API_PORT" LOG_LEVEL=info \
-  DB_HOST="$DB_HOST" DB_PORT="$DB_PORT" DB_USER="$DB_USER" DB_PASSWORD="$DB_PASSWORD" DB_NAME="$DB" \
-  SECRET_KEY="$SECRET_KEY_VALUE" \
-  ALLOW_PRIVATE_NETWORK=all AUTH_REGISTRATION_OPEN=false AUTH_SETUP_TOKEN="$SETUP_TOKEN" \
-  MCP_STDIO_ENABLED=true MCP_STDIO_DIR="$RUN_DIR/mcp-stdio" \
-  "$BIN/server" >"$RUN_DIR/api.log" 2>&1 &
-api_pid=$!
+# connection <id> <preset> <base URL> [more TOML lines]: one connection of the providers file.
+connection() {
+  printf '[[connection]]\nid = "%s"\npreset = "%s"\nbase_url = "%s"\napi_key = { env = "SMOKE_FAKE_KEY" }\n%s\n\n' \
+    "$1" "$2" "$3" "${4:-}"
+}
+access_headers='headers = { "CF-Access-Client-Id" = "fake-access-id", "CF-Access-Client-Secret" = "fake-access-secret" }'
+{
+  echo 'default_model = "openai/fake-chat"'
+  connection openai openai "$FAKE/v1" 'api = "chat_completions"
+models = [
+  { id = "fake-chat", price = { input = 2, output = 8 } },
+  { id = "fake-audio" },
+  { id = "fake-reasoner" },
+]'
+  connection compatible custom "$FAKE/chat-only/v1" 'api = "chat_completions"'
+  connection access custom "$FAKE/access/v1" "api = \"responses\"
+$access_headers"
+  connection access-refused custom "$FAKE/access/v1" 'api = "responses"'
+  connection litellm custom "$FAKE/litellm/v1" 'api = "chat_completions"
+tags = ["team:smoke", "restricted"]'
+  connection responses openai "$FAKE/v1"
+  connection anthropic custom "$FAKE" 'kind = "anthropic"'
+} >"$PROVIDERS"
 
 wait_for() {
   local url="$1" pid="$2"
@@ -164,7 +179,17 @@ wait_for() {
   done
   return 1
 }
+# The API reads the models right after it starts, so the fake server comes first.
 wait_for "$FAKE/health" "$fake_pid" || fail "mockllm did not start on $FAKE"
+
+env -u WEB_DIR -u CORS_ALLOWED_ORIGINS \
+  ENVIRONMENT=local HOST=127.0.0.1 PORT="$API_PORT" LOG_LEVEL=info \
+  DB_HOST="$DB_HOST" DB_PORT="$DB_PORT" DB_USER="$DB_USER" DB_PASSWORD="$DB_PASSWORD" DB_NAME="$DB" \
+  SECRET_KEY="$SECRET_KEY_VALUE" PROVIDERS_FILE="$PROVIDERS" SMOKE_FAKE_KEY="$FAKE_KEY" \
+  ALLOW_PRIVATE_NETWORK=all AUTH_REGISTRATION_OPEN=false AUTH_SETUP_TOKEN="$SETUP_TOKEN" \
+  MCP_STDIO_ENABLED=true MCP_STDIO_DIR="$RUN_DIR/mcp-stdio" \
+  "$BIN/server" >"$RUN_DIR/api.log" 2>&1 &
+api_pid=$!
 wait_for "$API/health/ready" "$api_pid" || fail "the API did not get ready on $API"
 pass "mockllm on $FAKE and the API on $API"
 
@@ -232,52 +257,58 @@ expect 201 "register with the setup token"
 token="$(field .data.token)"
 pass "registered the administrator with the setup token"
 
-# connect <kind> <preset> <name> <base URL> [api]: adds a connection (on `api` when given),
-# refreshes it, enables fake-chat, and sets $model to fake-chat's id, $connected_api to the API it
-# uses (`messages` for Anthropic), and $connected_provider to the connection's id.
+# The connections of the providers file, once each was read.
+for _ in $(seq 1 50); do
+  request GET /providers
+  expect 200 "list the connections"
+  jq -e '.items | length == 7 and all(.status != null)' >/dev/null <<<"$body" && break
+  sleep 0.2
+done
+connections="$body"
+jq -e '.items | length == 7 and all(.status != null) and all(.hasApiKey)' >/dev/null <<<"$connections" ||
+  fail "the connections should be read soon after the start: $connections"
+[[ "$connections" != *"$FAKE_KEY"* && "$connections" != *fake-access-secret* ]] ||
+  fail "a key or a header value came back"
+jq -e '[.items[] | select(.status.error != null) | [.key, .status.error]]
+  == [["access-refused", "The provider rejected its API key."]]' >/dev/null <<<"$connections" ||
+  fail "only the connection without its Access headers should fail: $connections"
+jq -e '.items[] | select(.key == "access") | .headerNames == ["CF-Access-Client-Id", "CF-Access-Client-Secret"]' \
+  >/dev/null <<<"$connections" || fail "the header names should come back: $connections"
+request GET /models
+expect 200 "list the models"
+models="$body"
+pass "the connections of the providers file are read, and the one Cloudflare Access refuses says why"
+
+# connect <connection id> <api>: checks the connection's API (`messages` for Anthropic) and the
+# capabilities of its three models, and sets $model to fake-chat's id.
 model=""
-connected_api=""
-connected_provider=""
 connect() {
-  local kind="$1" preset="$2" name="$3" base="$4" api="${5:-}" provider choice=""
-  [[ -n "$api" ]] && choice=",\"api\":\"$api\""
-  request POST /providers \
-    "{\"kind\":\"$kind\",\"preset\":\"$preset\",\"name\":\"$name\",\"baseUrl\":\"$base\",\"apiKey\":\"$FAKE_KEY\"$choice}"
-  expect 201 "add the $kind connection"
-  [[ -z "$api" || "$(field .data.api)" == "$api" ]] || fail "the connection should use $api: $body"
-  api="$(jq -r '.data.api // "messages"' <<<"$body")"
-  connected_api="$api"
-  provider="$(field .data.id)"
-  connected_provider="$provider"
-  request POST "/providers/$provider/refresh"
-  expect 200 "refresh the $kind models"
-  [[ "$(field .data.added)" == 3 ]] || fail "$kind refresh should add three models: $body"
-  request GET "/providers/$provider/models"
-  expect 200 "list the $kind models"
+  local key="$1" api="$2" provider
+  provider="$(jq -er --arg key "$key" --arg api "$api" \
+    '.items[] | select(.key == $key and (.api // "messages") == $api) | .id' <<<"$connections")" ||
+    fail "$key should use $api: $connections"
+  body="$(jq -c --arg provider "$provider" '{items: [.items[] | select(.providerId == $provider)]}' <<<"$models")"
+  [[ "$(field '.items | length')" == 3 ]] || fail "$key should offer three models: $body"
   model="$(field '.items[] | select(.remoteId == "fake-chat") | .id')"
+  field '.items[] | select(.remoteId == "fake-reasoner") | .capabilities | select(.reasoning)' >/dev/null
   if [[ "$api" == chat_completions ]]; then
     field '.items[] | select(.remoteId == "fake-audio") | .capabilities | select(.audioIn and .audioOut)' >/dev/null
-    field '.items[] | select(.remoteId == "fake-reasoner") | .capabilities | select(.reasoning)' >/dev/null
-  elif [[ "$api" == responses ]]; then
-    # The Responses API takes no audio: the flags are locked off whatever the list reports.
-    field '.items[] | select(.remoteId == "fake-audio") | select((.capabilities.audioIn or .capabilities.audioOut) | not) | .locks[] | select(.capability == "audioIn")' >/dev/null
-    field '.items[] | select(.remoteId == "fake-reasoner") | .capabilities | select(.reasoning)' >/dev/null
   else
+    # Neither the Responses API nor Anthropic takes audio, whatever the list reports.
     field '.items[] | select(.remoteId == "fake-audio") | .capabilities | select((.audioIn or .audioOut) | not)' >/dev/null
-    field '.items[] | select(.remoteId == "fake-reasoner") | .capabilities | select(.reasoning)' >/dev/null
   fi
-  request PATCH "/models/$model" '{"enabled":true}'
-  expect 200 "enable fake-chat ($kind)"
-  [[ "$(field .data.enabled)" == true ]] || fail "fake-chat should be enabled: $body"
-  pass "$kind connection ($preset preset, $api): three models with their capabilities, fake-chat enabled"
+  pass "$key ($api): three models with their capabilities"
 }
 
-# chat <kind>: a chat on $model; "hello", then "failed 403", then the saved messages.
+# chat <kind>: a chat on $model (its id in $chat_id); "hello", then "failed 403", then the saved
+# messages.
+chat_id=""
 chat() {
   local kind="$1" id
   request POST /chats "{\"modelId\":\"$model\"}"
   expect 201 "create a $kind chat"
   id="$(field .data.id)"
+  chat_id="$id"
 
   stream "/chats/$id/messages" '{"text":"hello"}'
   [[ "$(text)" == "You said: hello" ]] || fail "$kind hello: streamed $(text)"
@@ -305,21 +336,20 @@ chat() {
 
 # The `openai` preset with the fake's base URL on Chat Completions, so Copilot asks for streamed
 # usage (`stream_options.include_usage`) and the fake sends it, as OpenAI does.
-connect openai openai "Fake OpenAI" "$FAKE/v1" chat_completions
+connect openai chat_completions
 openai_model="$model"
+jq -e --arg id "$model" '[.items[] | select(.isDefault) | .id] == [$id]' >/dev/null <<<"$models" ||
+  fail "default_model should name openai's fake-chat: $models"
 chat openai
+request GET "/chats/$chat_id/messages"
+expect 200 "read the priced answer"
+jq -e '.items[1] | .details.costEstimated
+  and (.details.cost - (.usage.inputTokens * 2 + .usage.outputTokens * 8) / 1e6 | fabs) < 1e-9' \
+  >/dev/null <<<"$body" || fail "the cost should follow the file's price: $body"
+pass "openai: the answer's cost is estimated from the providers file's price"
 
-# A `custom` connection asks for no usage, so the fake sends none: the reply still completes. The
-# fake's `/chat-only` server has no Responses API, so Copilot detects Chat Completions.
-connect openai custom "Fake compatible" "$FAKE/chat-only/v1"
-[[ "$connected_api" == chat_completions ]] ||
-  fail "a server without the Responses API should be detected as Chat Completions"
-compatible_provider="$connected_provider"
-request POST "/providers/$compatible_provider/detect-api"
-expect 200 "detect the API again"
-[[ "$(field .data.api)" == chat_completions && "$(field .data.detected)" == true ]] ||
-  fail "detect again should find Chat Completions: $body"
-pass "custom: the probe finds no Responses API on /chat-only, at creation and again"
+# A `custom` connection asks for no usage, so the fake sends none: the reply still completes.
+connect compatible chat_completions
 request POST /chats "{\"modelId\":\"$model\"}"
 expect 201 "create a custom chat"
 stream "/chats/$(field .data.id)/messages" '{"text":"hello"}'
@@ -329,57 +359,19 @@ check "custom: hello completes without usage (none was asked for)" '
     and ((.usage.outputTokens // 0) == 0))
   and (map(.type) | last == "done")'
 
-# A gateway behind Cloudflare Access answers 403 without its service token headers: the custom
-# headers must reach the model list, the probe, and the answers, and never come back.
-access_headers='{"CF-Access-Client-Id":"fake-access-id","CF-Access-Client-Secret":"fake-access-secret"}'
-request POST /providers \
-  "{\"kind\":\"openai\",\"preset\":\"custom\",\"name\":\"Fake Access\",\"baseUrl\":\"$FAKE/access/v1\",\"apiKey\":\"$FAKE_KEY\",\"headers\":$access_headers}"
-expect 201 "add the connection behind Cloudflare Access"
-[[ "$body" != *fake-access-secret* ]] || fail "a header value came back: $body"
-[[ "$(field '.data.headerNames | join(",")')" == "CF-Access-Client-Id,CF-Access-Client-Secret" ]] ||
-  fail "the header names should come back: $body"
-[[ "$(field .data.api)" == responses ]] ||
-  fail "the probe with the headers should find the Responses API: $body"
-access_provider="$(field .data.id)"
-request POST "/providers/$access_provider/refresh"
-expect 200 "refresh the models behind Cloudflare Access"
-request GET "/providers/$access_provider/models"
-expect 200 "list the models behind Cloudflare Access"
-model="$(field '.items[] | select(.remoteId == "fake-chat") | .id')"
+# A gateway behind Cloudflare Access answers 403 without its service token headers.
+connect access responses
 request POST /chats "{\"modelId\":\"$model\"}"
 expect 201 "create a chat behind Cloudflare Access"
 stream "/chats/$(field .data.id)/messages" '{"text":"hello"}'
 [[ "$(text)" == "You said: hello" ]] || fail "access hello: streamed $(text)"
-pass "custom headers: the gateway behind Cloudflare Access lists its models and answers on Responses"
-request PATCH "/providers/$access_provider" '{"headers":{}}'
-expect 200 "remove the custom headers"
-[[ "$(field .data.headers)" == missing ]] || fail "the headers should be gone: $body"
-request POST "/providers/$access_provider/refresh"
-expect 502 "refresh without the custom headers"
-[[ "$(field .code)" == PROVIDER_AUTH ]] || fail "Access should refuse the list: $body"
-pass "custom headers: without them Cloudflare Access refuses the connection"
+pass "custom headers: the gateway behind Cloudflare Access lists its models and answers"
 
 # A LiteLLM proxy: the connection's default tags go out as `x-litellm-tags` on every answer, a
 # chat's own tags replace them, and each answer keeps how it was served. The streamed answer's
 # cost (the body's, not the header's 0.0001) comes only because Copilot asks an own server for it
 # (`x-litellm-include-cost-in-streaming-usage: true`).
-request POST /providers \
-  "{\"kind\":\"openai\",\"preset\":\"custom\",\"name\":\"Fake LiteLLM\",\"baseUrl\":\"$FAKE/litellm/v1\",\"apiKey\":\"$FAKE_KEY\",\"api\":\"chat_completions\",\"tags\":[\"team:smoke\",\"restricted\",\"team:smoke\"]}"
-expect 201 "add the LiteLLM connection with default tags"
-[[ "$(field '.data.tags | join(",")')" == "team:smoke,restricted" ]] ||
-  fail "the tags should come back checked and once each: $body"
-litellm_provider="$(field .data.id)"
-request PATCH "/providers/$litellm_provider" '{"headers":{"X-LiteLLM-Tags":"sneaky"}}'
-expect 400 "a custom x-litellm-tags header"
-[[ "$(field .field)" == headers ]] || fail "the refusal should name headers: $body"
-request PATCH "/providers/$litellm_provider" '{"tags":["no spaces allowed"]}'
-expect 400 "a tag with spaces"
-[[ "$(field .field)" == tags ]] || fail "the refusal should name tags: $body"
-request POST "/providers/$litellm_provider/refresh"
-expect 200 "refresh the LiteLLM models"
-request GET "/providers/$litellm_provider/models"
-expect 200 "list the LiteLLM models"
-model="$(field '.items[] | select(.remoteId == "fake-chat") | .id')"
+connect litellm chat_completions
 request POST /chats "{\"modelId\":\"$model\"}"
 expect 201 "create a LiteLLM chat"
 [[ "$(jq -r '.data.tags == null' <<<"$body")" == true ]] ||
@@ -393,7 +385,7 @@ check "litellm: the connection's tags reach the proxy and the answer keeps how i
     and .details.servedModel == "upstream/fake-chat"
     and (.details.apiBase | test("^http://127\\.0\\.0\\.1:[0-9]+$"))
     and .details.tags == ["team:smoke", "restricted"]
-    and .details.cost > 0 and .details.cost != 0.0001
+    and .details.cost > 0 and .details.cost != 0.0001 and (.details.costEstimated | not)
     and .details.firstTokenMs != null and .details.totalMs >= .details.firstTokenMs
     and .details.litellm.modelId == "mockllm-deployment-1"
     and .details.litellm.modelApiBase == "https://upstream.mockllm.invalid"
@@ -493,8 +485,7 @@ pass "stdio: the answer after the tool is Tool said: over stdio, and the process
 # The `openai` preset without a chosen API uses Responses: typed events, usage in the terminal
 # event, and stateless replay. The fake refuses a replayed reasoning item whose encrypted content
 # it did not give, so the tool round below also checks that Copilot sends it back verbatim.
-connect openai openai "Fake OpenAI Responses" "$FAKE/v1"
-[[ "$connected_api" == responses ]] || fail "the openai preset should default to the Responses API"
+connect responses responses
 responses_model="$model"
 chat responses
 
@@ -530,11 +521,9 @@ pass "responses: the encrypted reasoning went back verbatim (Tool said: over res
 # items (encrypted reasoning from fake-chat) must not reach fake-audio, which the fake refuses as
 # OpenAI does ("Reasoning input items can only be provided to a reasoning ... model"), so the
 # answer goes back rebuilt from its parts.
-request GET "/providers/$connected_provider/models"
-expect 200 "list the responses models"
-audio_model="$(field '.items[] | select(.remoteId == "fake-audio") | .id')"
-request PATCH "/models/$audio_model" '{"enabled":true}'
-expect 200 "enable fake-audio (responses)"
+audio_model="$(jq -er --arg id "$responses_model" \
+  '(.items[] | select(.id == $id) | .providerId) as $provider
+    | .items[] | select(.providerId == $provider and .remoteId == "fake-audio") | .id' <<<"$models")"
 request POST /chats "{\"modelId\":\"$responses_model\",\"toolOverrides\":[{\"serverId\":\"$server\",\"enabled\":true}]}"
 expect 201 "create a responses chat that switches models"
 switch_chat="$(field .data.id)"
@@ -554,7 +543,7 @@ pass "responses: a model switch sends the paused answer rebuilt, without the oth
 
 # --- 5. Anthropic -----------------------------------------------------------------------------
 
-connect anthropic custom "Fake Anthropic" "$FAKE"
+connect anthropic messages
 chat anthropic
 
 pass "all steps"

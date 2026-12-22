@@ -7,15 +7,14 @@
 #    itself (the release being made is not its own predecessor). Its `server`, `migrate`, and
 #    `mockllm` are built in a temporary git worktree (target directory `<target>/upgrade`), and
 #    its own scripts/tests/smoke.sh runs on them with SMOKE_KEEP=1: a fresh database migrated by that
-#    release and filled through its API (the administrator, its provider connections with
-#    sealed keys, chats with answers and an error, its tool servers, an approved tool call). The
+#    release and filled through its API (the administrator, chats with answers and an error, its tool servers, an approved tool call). The
 #    database is kept.
 # 2. This commit's `migrate` runs on that database: the upgrade. Every migration of this commit
 #    must then be applied.
-# 3. This commit's mockllm and server start on it with the same fake key and SECRET_KEY, and the
-#    checks run over HTTP: the administrator signs in with the old password; the chats, their
-#    messages, the connections (keys still readable), and the tool servers are there; and a new
-#    turn in an old chat streams an answer through the old connection.
+# 3. This commit's mockllm and server start on it with the same fake key, SECRET_KEY, and providers
+#    file, and the checks run over HTTP: the administrator signs in with the old password; the chats, their
+#    messages, the models, and the tool servers are there; and a new
+#    turn in an old chat streams an answer on its old model.
 #
 # Before the first release tag there is nothing to upgrade from: step 1 then uses this commit's
 # code, so the check proves the harness and that `migrate` runs twice cleanly, and passes with a
@@ -26,7 +25,7 @@
 # this commit's prebuilt `server`, `migrate`, and `mockllm` (CI's release build), otherwise
 # debug builds; UPGRADE_API_PORT (3094), and the ports of the seeding smoke run
 # (UPGRADE_SEED_API_PORT 3093, UPGRADE_FAKE_PORT 4093; the fake server keeps that port in step 3,
-# because the stored connections name it). Needs the full git history with tags (in CI,
+# because the providers file and the tool server name it). Needs the full git history with tags (in CI,
 # actions/checkout with `fetch-depth: 0`), curl, jq, and psql.
 #
 # Usage: bash scripts/tests/check-upgrade.sh   (part of `make check`, with Postgres up)
@@ -56,6 +55,7 @@ TARGET="${CARGO_TARGET_DIR:-target}"
 [[ "$TARGET" == /* ]] || TARGET="$ROOT/$TARGET"
 RUN_DIR="$TARGET/upgrade-check"
 mkdir -p "$RUN_DIR"
+PROVIDERS="$RUN_DIR/providers.toml"
 
 fail() {
   echo "scripts.upgrade.failed $*" >&2
@@ -169,15 +169,14 @@ fi
 
 # The release's own smoke test writes the data and keeps the database.
 SMOKE_KEEP=1 SMOKE_BIN_DIR="$seed_bin" SMOKE_SECRET_KEY="$SECRET" SMOKE_FAKE_KEY="$FAKE_KEY" \
-  SMOKE_API_PORT="$SEED_API_PORT" SMOKE_FAKE_PORT="$FAKE_PORT" SMOKE_ENV_LOADED=1 \
+  SMOKE_PROVIDERS_FILE="$PROVIDERS" SMOKE_API_PORT="$SEED_API_PORT" SMOKE_FAKE_PORT="$FAKE_PORT" SMOKE_ENV_LOADED=1 \
   bash "$seed_root/scripts/tests/smoke.sh" >"$RUN_DIR/seed.log" 2>&1 || fail "the seeding smoke run (see $RUN_DIR/seed.log)"
 db="$(sed -n 's/^scripts\.smoke\.kept //p' "$RUN_DIR/seed.log" | tail -n 1)"
 [[ "$db" =~ ^copilot_smoke_[0-9a-f]+$ ]] || fail "the seeding smoke run kept no database (see $RUN_DIR/seed.log)"
-# The connections and tool servers that release's smoke test made (a later smoke test may add
-# more).
-connections="$(sql "SELECT count(*) FROM providers" "$db")"
+# What that release's smoke test made (a later smoke test may add more).
+models="$(sql "SELECT count(*) FROM models" "$db")"
 servers="$(sql "SELECT count(*) FROM tool_servers" "$db")"
-pass "the ${previous:-current} release wrote its data to $db ($connections connections, $servers tool servers)"
+pass "the ${previous:-current} release wrote its data to $db ($models models, $servers tool servers)"
 
 # --- 2. The upgrade ---------------------------------------------------------------------------
 
@@ -201,7 +200,7 @@ fake_pid=$!
 env -u WEB_DIR -u CORS_ALLOWED_ORIGINS \
   ENVIRONMENT=local HOST=127.0.0.1 PORT="$API_PORT" LOG_LEVEL=info \
   DB_HOST="$DB_HOST" DB_PORT="$DB_PORT" DB_USER="$DB_USER" DB_PASSWORD="$DB_PASSWORD" DB_NAME="$db" \
-  SECRET_KEY="$SECRET" ALLOW_PRIVATE_NETWORK=all AUTH_REGISTRATION_OPEN=false \
+  SECRET_KEY="$SECRET" PROVIDERS_FILE="$PROVIDERS" SMOKE_FAKE_KEY="$FAKE_KEY" ALLOW_PRIVATE_NETWORK=all AUTH_REGISTRATION_OPEN=false \
   "$BIN/server" >"$RUN_DIR/api.log" 2>&1 &
 api_pid=$!
 
@@ -250,24 +249,20 @@ done
 [[ -n "$long" ]] || fail "no chat with both turns of the smoke run"
 pass "every chat reads with its messages"
 
-request GET /providers
-providers="$(jq -r '.items[].id' <<<"$body")"
-[[ "$(wc -l <<<"$providers")" == "$connections" ]] || fail "the $connections connections should remain: $body"
-for provider in $providers; do
-  request GET "/providers/$provider"
-  jq -e '.data.key == "set"' >/dev/null <<<"$body" || fail "a stored key no longer opens: $body"
-done
+request GET /models
+jq -e --argjson models "$models" '.items | length == $models' >/dev/null <<<"$body" ||
+  fail "the $models models should remain: $body"
 request GET /tool-servers
 jq -e --argjson servers "$servers" '.items | length == $servers' >/dev/null <<<"$body" ||
   fail "the $servers tool servers should remain: $body"
-pass "connections (keys readable) and the tool servers remain"
+pass "the models and the tool servers remain"
 
 code="$(curl -sS -N --max-time 60 -o "$RUN_DIR/stream" -w '%{http_code}' -X POST "$API/api/chats/$long/messages" \
   -H "authorization: Bearer $token" -H 'content-type: application/json' --data '{"text":"hello again"}')"
 [[ "$code" == 200 ]] || fail "a new turn in an old chat: HTTP $code: $(cat "$RUN_DIR/stream")"
 reply="$(sed -n 's/^data: \{0,1\}//p' "$RUN_DIR/stream" | jq -rs '[.[] | select(.type == "text.delta") | .text] | join("")')"
 [[ "$reply" == "You said: hello again" ]] || fail "a new turn in an old chat streamed: $reply"
-pass "a new turn in an old chat streams through the old connection"
+pass "a new turn in an old chat streams on its old model"
 
 if [[ -n "$previous" ]]; then
   pass "$previous upgrades to $(git rev-parse --short HEAD)"

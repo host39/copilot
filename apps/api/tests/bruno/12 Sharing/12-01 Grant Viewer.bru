@@ -1,0 +1,33 @@
+meta {
+  name: 12-01 Grant Viewer
+  type: http
+  seq: 2
+}
+
+put {
+  url: {{baseUrl}}/api/providers/{{lockedId}}/access
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "grants": [{ "userId": "{{viewerId}}", "modelIds": ["{{sharedModelId}}"] }]
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.data.audience: eq selected
+  res.body.data.grants[0].userId: eq {{viewerId}}
+}
+
+docs {
+  **Endpoint:** `PUT /api/providers/{id}/access`
+
+  **This test verifies:** the administrator grants the viewer one model of the connection for selected users.
+}

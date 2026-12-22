@@ -26,11 +26,11 @@ export default function SetupPage() {
   const navigate = useNavigate();
   const form = useSubmit(schema, register, (response) => {
     signIn(response);
-    navigate(path.welcome, { replace: true });
+    navigate(path.home, { replace: true });
   });
 
   if (setup.isPending) return <PageLoading />;
-  // Once signed in here the screen is on its way to the first-run setup: no other redirect.
+  // Once signed in here the screen is on its way to the new chat: no other redirect.
   if (setup.data && !setup.data.needsSetup && !signedIn)
     return <Navigate to={path.login} replace />;
 

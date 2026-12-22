@@ -43,7 +43,7 @@ This starts Postgres, the API on <http://localhost:3000>, and the web dev server
 
 ## 5. Create the First Account
 
-While no account exists, the API prints a setup token in its log (look for `rsauth.setup.token-issued` in the `make dev` output; it changes at every start). Open <http://localhost:4000>, create the administrator account with that token, and follow the setup.
+While no account exists, the API prints a setup token in its log (look for `rsauth.setup.token-issued` in the `make dev` output; it changes at every start). Open <http://localhost:4000>, create the administrator account with that token.
 
 ## 6. Try It without an API Key
 
@@ -53,14 +53,21 @@ In a second terminal, start the fake model and tool server on port 4010:
 make mockllm
 ```
 
-Then, in the app's setup or in Settings:
+Then add it to `apps/api/providers.toml` (which `make setup` created) and restart `make dev`:
 
-- Add an **OpenAI-compatible** connection with the base URL `http://127.0.0.1:4010/v1` and the key `fake-key` (or an **Anthropic-compatible** one with `http://127.0.0.1:4010`).
-- Optionally add a tool server at `http://127.0.0.1:4010/mcp` (tools `echo` and `add`).
+```toml
+[[connection]]
+id = "fake"
+preset = "custom"
+base_url = "http://127.0.0.1:4010/v1"
+api_key = "fake-key"
+```
+
+Optionally add a tool server in Settings at `http://127.0.0.1:4010/mcp` (tools `echo` and `add`).
 
 Send `hello` for a streamed echo, `think` for reasoning, `tool echo {"text": "hi"}` for a tool call to approve, or `failed 429` for a provider error. Every keyword is in [scripts/tests/mockllm/README.md](../scripts/tests/mockllm/README.md).
 
-To use a real model instead, add a connection with your provider's key (OpenAI, Anthropic, Gemini, OpenRouter) or an Ollama address.
+To use a real model instead, add its connection to the same file ([AI Connections](./PROVIDERS.md)).
 
 ## 7. Try the Linux App (Optional)
 

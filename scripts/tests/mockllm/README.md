@@ -14,14 +14,25 @@ make mockllm       # http://127.0.0.1:4010, key "fake-key"
 
 ## Connect Copilot
 
-In Settings, Providers, add one connection per format (or both):
+Add one connection per format (or both) to `apps/api/providers.toml` and restart the API:
 
-| Kind | Preset | Base URL | API key |
-| --- | --- | --- | --- |
-| OpenAI-compatible | OpenAI with Use my own server, the `custom` preset (or the OpenAI preset, to have Copilot ask for streamed usage on Chat Completions; the OpenAI preset uses the Responses API unless its API is set to Chat Completions). Copilot finds the Responses API here; use `http://127.0.0.1:4010/chat-only/v1` for a server without it | `http://127.0.0.1:4010/v1` | `fake-key` |
-| Anthropic | Anthropic with Use my own server (the `custom` preset) | `http://127.0.0.1:4010` | `fake-key` |
+```toml
+[[connection]]
+id = "fake"
+preset = "custom"
+api = "responses"
+base_url = "http://127.0.0.1:4010/v1"
+api_key = "fake-key"
 
-The server is on loopback, so the connection must be allowed to reach private addresses: with the default `ALLOW_PRIVATE_NETWORK=admins` that works for connections the administrator (the first account) owns; set `ALLOW_PRIVATE_NETWORK=all` to let every account use it. Saving the connection lists three models, enabled automatically:
+[[connection]]
+id = "fake-claude"
+preset = "custom"
+kind = "anthropic"
+base_url = "http://127.0.0.1:4010"
+api_key = "fake-key"
+```
+
+Leave `api` out to use Chat Completions. The server is on loopback, so `ALLOW_PRIVATE_NETWORK` must not be `none`. Each connection lists three models:
 
 | Model | OpenAI-compatible reports | Anthropic reports |
 | --- | --- | --- |
@@ -31,7 +42,7 @@ The server is on loopback, so the connection must be allowed to reach private ad
 
 Three more mounts serve the same models for checks of their own.
 
-- `/chat-only` (base URL `http://127.0.0.1:4010/chat-only/v1`): the model list and Chat Completions without the Responses API, so `POST /chat-only/v1/responses` answers `404` and Copilot detects Chat Completions.
+- `/chat-only` (base URL `http://127.0.0.1:4010/chat-only/v1`): the model list and Chat Completions without the Responses API, so `POST /chat-only/v1/responses` answers `404`.
 - `/access` (base URL `http://127.0.0.1:4010/access/v1`, or `http://127.0.0.1:4010/access` for the Anthropic format): every model route behind a stand-in for Cloudflare Access, which answers `403` unless the request carries the custom headers `CF-Access-Client-Id: fake-access-id` and `CF-Access-Client-Secret: fake-access-secret`.
 - `/litellm` (base URL `http://127.0.0.1:4010/litellm/v1`, or `http://127.0.0.1:4010/litellm` for the Anthropic format): every model route answered as a [LiteLLM proxy](https://docs.litellm.ai/docs/proxy/response_headers) answers. A successful answer carries `x-litellm-call-id` (`litellm-<request id>`), `x-litellm-model-id: mockllm-deployment-1`, `x-litellm-model-api-base: https://upstream.mockllm.invalid/v1`, `x-litellm-model-group` (the requested model), `x-litellm-attempted-fallbacks: 1`, `x-litellm-attempted-retries: 0`, `x-litellm-overhead-duration-ms`, `x-litellm-response-duration-ms`, `x-litellm-response-cost: 0.0001`, `x-litellm-version`, and the request's `x-litellm-tags` echoed back. Its body names the upstream's model (`upstream/<requested>`, so the served model differs from the requested one), and its usage reports cached tokens (half the prompt, rounded up; on the Anthropic format `cache_read_input_tokens` equal to `input_tokens`) and, on the OpenAI-compatible formats, a `cost` of 1 dollar per million prompt tokens and 4 per million output tokens, which differs from the header's. Streamed Chat Completions always end with usage there, as with LiteLLM's `always_include_stream_usage` (`general_settings`). A whole answer always reports its `usage.cost`; a streamed one only when the request sends `x-litellm-include-cost-in-streaming-usage: true`, as a real proxy without `include_cost_in_streaming_usage: true` under `litellm_settings` answers. Copilot sends that header with every answer request to an own server (the `custom` preset), never to a hosted provider. A real proxy may also send no `x-litellm-response-cost` on a stream, and Copilot never estimates a cost. `GET /litellm/v1/model/info` lists the deployments, so `mockllm-deployment-1` is named `Mock Routed Model`. Failures pass through without the LiteLLM headers.
 
@@ -64,7 +75,7 @@ The fake refuses what the real APIs refuse, so a client bug shows up here rather
 
 - A missing or wrong key: `401` (`Authorization: Bearer` for the OpenAI-compatible format, `x-api-key` for Anthropic's).
 - A model it does not list: `404`.
-- Responses (`POST /v1/responses`, stateless as with `store: false`): a body without `model`, such as the empty object Copilot probes with (`400`, as OpenAI validates the body first), `previous_response_id` (`404`, nothing is stored), a replayed `reasoning` item without `encrypted_content` (`404`, "Items are not persisted when `store` is set to false") or with one this server did not give for its summary and the request's model (`400`; a model without reasoning answers OpenAI's "Reasoning input items can only be provided to a reasoning or computer use model"), a `function_call` without its `function_call_output` in the same input, and an output without a call before it: `400`. Each request that replays verified reasoning logs `mockllm.responses.reasoning-replayed`.
+- Responses (`POST /v1/responses`, stateless as with `store: false`): a body without `model` (`400`, as OpenAI validates the body first), `previous_response_id` (`404`, nothing is stored), a replayed `reasoning` item without `encrypted_content` (`404`, "Items are not persisted when `store` is set to false") or with one this server did not give for its summary and the request's model (`400`; a model without reasoning answers OpenAI's "Reasoning input items can only be provided to a reasoning or computer use model"), a `function_call` without its `function_call_output` in the same input, and an output without a call before it: `400`. Each request that replays verified reasoning logs `mockllm.responses.reasoning-replayed`.
 - OpenAI-compatible: an assistant message with `tool_calls` that is not followed by `tool` messages answering each call (the message lists the ids that got no answer), and a `tool` message that answers no call of the assistant message before its run of `tool` messages: `400`.
 - Anthropic: a missing `anthropic-version` header or `max_tokens`, a conversation that ends with an assistant message (prefill), a `tool_use` whose `tool_result` is not at the start of the next message, a `tool_result` that answers no `tool_use` of the message before it, and a replayed `thinking` block whose signature is not the one this server gave it: `400`.
 

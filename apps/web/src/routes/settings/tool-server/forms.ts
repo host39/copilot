@@ -16,9 +16,11 @@ import { describeError } from "@web/api/errors";
 import { createToolServer, testToolServer } from "@web/api/routes/tool-servers";
 import { isHttp } from "@web/forms";
 import { type HeaderRow, headerMap, headerProblem } from "@web/routes/settings/headers";
-import { NAME_MAX_CHARS } from "@web/routes/settings/providers/presets";
 import { environment, parseArgs, programProblem } from "@web/routes/settings/tool-server/stdio";
 import { z } from "zod";
+
+/** Longest tool server name the server accepts (`NAME_MAX_CHARS`). */
+const NAME_MAX_CHARS = 100;
 
 /** Headers the MCP client sets itself (compared in lowercase), plus every `mcp-*` name. */
 const RESERVED = new Set([

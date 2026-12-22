@@ -236,6 +236,7 @@ describe("every event", () => {
       firstTokenMs: 1_230,
       totalMs: 11_100,
       cost: 0.0012,
+      costEstimated: false,
       litellm: {
         callId: "litellm-req_1",
         modelId: "deployment-1",

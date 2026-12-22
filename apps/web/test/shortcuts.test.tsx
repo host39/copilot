@@ -428,12 +428,8 @@ describe("dialogs with their own addresses", () => {
 });
 
 describe("Settings' sections", () => {
-  test("Users is for administrators; the address picks the section", () => {
-    expect(settingsSections(false).map((item) => item.label)).toEqual([
-      "Account",
-      "Providers",
-      "Tool servers",
-    ]);
+  test("Providers and Users are for administrators; the address picks the section", () => {
+    expect(settingsSections(false).map((item) => item.label)).toEqual(["Account", "Tool servers"]);
     const sections = settingsSections(true);
     expect(sections.map((item) => item.label)).toContain("Users");
     expect(currentSection(sections, "/settings")).toBe(path.account);

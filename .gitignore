@@ -9,6 +9,8 @@ out
 # env files
 .env
 .env*.local
+providers.env
+providers.toml
 
 # database dumps (deploy/backup.sh writes them to backups/)
 backups/

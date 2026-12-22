@@ -2,7 +2,7 @@
 // progress. Pure functions, so tests check every rule without a browser.
 
 import type { Capacity, CapacityLevel, FileResponse } from "@copilot/contracts";
-import { shortTokens } from "@web/routes/settings/provider/models";
+import { shortTokens } from "@web/routes/settings/format";
 
 /** Past this share of the context window, uploads warn (core's `CONTEXT_WARN_RATIO`). */
 export const WARN_RATIO = 0.8;
@@ -82,7 +82,7 @@ export function capacityNote(
   switch (capacity.level) {
     case "unknown":
       return hasModel
-        ? "The default model's context window is unknown. Set it in Settings, Providers, to see how much fits."
+        ? "The default model's context window is unknown. An administrator can set it in the server's providers file to see how much fits."
         : "Choose a default model to see how much of its context window the files fill.";
     case "warn":
       return "The included files fill more than 80% of the default model's context window.";

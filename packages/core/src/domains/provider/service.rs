@@ -90,6 +90,8 @@ impl ProviderService {
                     error = %error,
                     "core.providers.refresh.failed"
                 );
+            } else {
+                tracing::info!(connection = provider.key(), "core.providers.refreshed");
             }
             let status = ProviderStatus {
                 checked_at: self.clock.now(),

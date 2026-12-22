@@ -2,16 +2,23 @@
 // which rows the details show, the tag rule mirror and the three-way choice, where a pop-over
 // goes, and how the info button, the details, the request settings, and the tag field render.
 
-import type { AnswerDetails, Usage } from "@copilot/contracts";
-import { describe, expect, test } from "@rstest/core";
+import type { AnswerDetails, Usage, UserResponse } from "@copilot/contracts";
+import { afterEach, describe, expect, test } from "@rstest/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { clearToken, setToken } from "@web/auth/token";
 import { AnswerInfo } from "@web/components/Chat/AnswerInfo";
 import DetailsPanel from "@web/components/Chat/DetailsPanel";
 import { cost, duration, tokens } from "@web/components/Chat/details";
 import { MessageList } from "@web/components/Chat/MessageList";
 import RequestPanel from "@web/components/Chat/RequestPanel";
 import { RequestSettings, settingsLabel } from "@web/components/Chat/RequestSettings";
-import { COST_HINT, detailsView, isEmpty, NO_DETAILS } from "@web/components/Chat/trace";
+import {
+  COST_HINT,
+  detailsView,
+  ESTIMATE_HINT,
+  isEmpty,
+  NO_DETAILS,
+} from "@web/components/Chat/trace";
 import { position } from "@web/components/Popover/anchored";
 import { TagEditor } from "@web/components/Tags/TagEditor";
 import {
@@ -48,6 +55,7 @@ const details: AnswerDetails = {
   firstTokenMs: 1_234,
   totalMs: 11_100,
   cost: 0.0012,
+  costEstimated: false,
   litellm: {
     callId: "litellm-req_1",
     modelId: "deployment-1",
@@ -71,12 +79,29 @@ const plain: AnswerDetails = {
   firstTokenMs: 420,
   totalMs: 2_000,
   cost: null,
+  costEstimated: false,
   litellm: null,
 };
 
+const admin: UserResponse = {
+  id: "0195d6a4-1b2c-7d3e-8f40-123456789abc",
+  username: "ada",
+  displayName: "Ada",
+  role: "administrator",
+  disabled: false,
+  pending: false,
+  createdAt: "2026-11-26T10:00:00Z",
+  updatedAt: "2026-11-26T10:00:00Z",
+};
+
+afterEach(clearToken);
+
 function render(node: ReactNode): string {
+  const client = new QueryClient();
+  setToken("token");
+  client.setQueryData(["auth", "me", "token"], admin);
   return renderToString(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={client}>
       <MemoryRouter>{node}</MemoryRouter>
     </QueryClientProvider>
   );
@@ -161,6 +186,13 @@ describe("the details rows", () => {
     expect(view.tags).toEqual([]);
     expect(labels(view.speed)).toEqual(["First Token", "Total", "Tokens In", "Tokens Out", "Cost"]);
     expect(view.speed.at(-1)).toEqual({ label: "Cost", value: "Not reported", hint: COST_HINT });
+  });
+
+  test("a cost worked out from the configured prices says so", () => {
+    const row = (costEstimated: boolean) =>
+      detailsView({ usage, details: { ...plain, cost: 0.0012, costEstimated } }).speed.at(-1);
+    expect(row(true)).toEqual({ label: "Cost", value: "$0.0012", hint: ESTIMATE_HINT });
+    expect(row(false)).toEqual({ label: "Cost", value: "$0.0012" });
   });
 
   test("an answer saved before details shows its usage, else nothing", () => {

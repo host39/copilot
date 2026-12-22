@@ -5,6 +5,7 @@ import type { ModelResponse, ReasoningLevel } from "@copilot/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { keys } from "@web/api/routes/keys";
 import { fetchProviders } from "@web/api/routes/providers";
+import { isAdmin, useUser } from "@web/auth/session";
 import { fitLevel, levelLabel, reasoningLevels } from "@web/components/ModelPicker/models";
 import { TagEditor } from "@web/components/Tags/TagEditor";
 import { type TagMode, tagMode, tagsLine, tagsValue } from "@web/components/Tags/tags";
@@ -98,9 +99,12 @@ export default function RequestPanel({
   toolsOn: boolean;
   onClose: () => void;
 }) {
+  // Only administrators may see a connection's tags.
+  const admin = isAdmin(useUser());
   const providers = useQuery({
     queryKey: keys.providers,
     queryFn: ({ signal }) => fetchProviders(signal),
+    enabled: admin,
   });
   const connection = providers.data?.find((item) => item.id === providerId);
   const [mode, setMode] = useState(() => tagMode(tags));
@@ -131,9 +135,11 @@ export default function RequestPanel({
     onChange(tagsValue("own", next));
   }
 
-  const connectionTags = providers.isPending
-    ? "Loading..."
-    : `${connection ? `${connection.name}: ` : ""}${tagsLine(connection?.tags)}`;
+  const connectionTags = !admin
+    ? undefined
+    : providers.isPending
+      ? "Loading..."
+      : `${connection ? `${connection.name}: ` : ""}${tagsLine(connection?.tags)}`;
 
   return (
     <div ref={box}>

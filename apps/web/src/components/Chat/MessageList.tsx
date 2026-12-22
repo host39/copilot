@@ -1,4 +1,5 @@
 import type { CallDecision } from "@copilot/contracts";
+import { isAdmin, useUser } from "@web/auth/session";
 import { copyText } from "@web/clipboard";
 import Button from "@web/components/Button/Button";
 import { AnswerInfo } from "@web/components/Chat/AnswerInfo";
@@ -363,12 +364,13 @@ function User({
   );
 }
 
-/** A failed answer: the error, a link to the provider settings for a rejected key, and Retry. */
+/** A failed answer: the error, for administrators a link to the provider settings on a rejected key, and Retry. */
 function ErrorBanner({ error, onRetry }: { error: string; onRetry?: () => void }) {
+  const admin = isAdmin(useUser());
   return (
     <div role="alert" className="form-alert flex flex-wrap items-center gap-x-3 gap-y-2">
       <span className="min-w-0 flex-1">{error}</span>
-      {keyRejected(error) ? (
+      {admin && keyRejected(error) ? (
         <Link to={path.providers} className="text-link">
           Provider Settings
         </Link>

@@ -46,7 +46,7 @@ import {
 import { type Attached, type Phase, useTurn } from "@web/routes/chat/turn";
 import path from "@web/routes/path";
 import { scheduleContext } from "@web/routes/schedule/rules";
-import { shortTokens } from "@web/routes/settings/provider/models";
+import { shortTokens } from "@web/routes/settings/format";
 import {
   type ReactNode,
   type RefObject,

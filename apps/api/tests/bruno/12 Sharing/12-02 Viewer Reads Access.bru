@@ -1,0 +1,25 @@
+meta {
+  name: 12-02 Viewer Reads Access
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/api/providers/{{lockedId}}/access
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{viewerToken}}
+}
+
+assert {
+  res.status: eq 403
+}
+
+docs {
+  **Endpoint:** `GET /api/providers/{id}/access` as the viewer
+
+  **This test verifies:** only administrators see who may use a connection.
+}

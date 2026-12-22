@@ -1,4 +1,4 @@
-// Custom request headers that Settings forms send (tool servers and provider connections): the
+// Custom request headers that Settings forms send for tool servers: the
 // rows the header editor holds, the server's rules for names and values, and the map a request
 // carries. Each form passes the names its server sets itself.
 
@@ -78,36 +78,4 @@ export function headerMap(rows: readonly HeaderRow[]): Record<string, string> {
     if (name !== "") headers[name] = row.value.trim();
   }
   return headers;
-}
-
-/**
- * Headers a provider adapter sets itself (core's `ProviderHeaders::reserved`): the key headers,
- * the Anthropic API version, LiteLLM's tags (`x-litellm-tags`, from the connection's or the
- * chat's tags) and its request for the streamed cost (`x-litellm-include-cost-in-streaming-usage`,
- * sent to own servers), and what HTTP and the request body decide.
- */
-const PROVIDER_RESERVED = new Set([
-  "accept",
-  "accept-encoding",
-  "anthropic-version",
-  "authorization",
-  "connection",
-  "content-encoding",
-  "content-length",
-  "content-type",
-  "host",
-  "keep-alive",
-  "proxy-authorization",
-  "te",
-  "transfer-encoding",
-  "upgrade",
-  "x-api-key",
-  "x-goog-api-key",
-  "x-litellm-include-cost-in-streaming-usage",
-  "x-litellm-tags",
-]);
-
-/** Whether a provider adapter sets the (lowercase) header name itself. */
-export function providerReserved(lower: string): boolean {
-  return PROVIDER_RESERVED.has(lower);
 }

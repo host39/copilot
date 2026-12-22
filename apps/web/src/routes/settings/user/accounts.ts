@@ -11,7 +11,7 @@ import type { BadgeTone } from "@web/components/Badge/Badge";
 
 /** Every role with what it means in Copilot v1 (`manager` acts as a plain user). */
 export const ROLES: readonly { value: UserRole; label: string; hint: string }[] = [
-  { value: "user", label: "User", hint: "Chats, projects, providers, and tools of their own." },
+  { value: "user", label: "User", hint: "Chats, projects, and tools of their own." },
   { value: "manager", label: "Manager", hint: "The same as a user for now." },
   { value: "administrator", label: "Administrator", hint: "Also manages every account." },
 ];

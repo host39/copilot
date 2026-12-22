@@ -9,11 +9,11 @@ import { Link, Outlet, useLocation } from "react-router-dom";
 
 type SettingsSection = { to: string; label: string; icon: IconType };
 
-/** Settings' sections, for this user (Users is for administrators). */
+/** Settings' sections, for this user (Providers and Users are for administrators). */
 export function settingsSections(admin: boolean): SettingsSection[] {
   return [
     { to: path.account, label: "Account", icon: LuUserRound },
-    { to: path.providers, label: "Providers", icon: LuPlug },
+    ...(admin ? [{ to: path.providers, label: "Providers", icon: LuPlug }] : []),
     { to: path.toolServers, label: "Tool servers", icon: LuServer },
     ...(admin ? [{ to: path.users, label: "Users", icon: LuUsers }] : []),
   ];

@@ -1,0 +1,33 @@
+meta {
+  name: 04-02 List Models
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/api/models
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{otherToken}}
+}
+
+assert {
+  res.status: eq 200
+}
+
+tests {
+  test("only the open connection's models, one of them the default", function () {
+    expect(res.body.items.every((model) => model.providerId === bru.getVar("gatewayId"))).to.equal(true);
+    const defaults = res.body.items.filter((model) => model.isDefault).map((model) => model.id);
+    expect(defaults).to.eql([bru.getVar("gatewayModelId")]);
+  });
+}
+
+docs {
+  **Endpoint:** `GET /api/models` as user B
+
+  **This test verifies:** everyone may use the models of a connection open to everyone, one of them the default, and nobody those of a connection for selected users without a grant.
+}

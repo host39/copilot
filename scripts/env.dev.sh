@@ -4,6 +4,7 @@
 #
 #   apps/api/.env.sample  -> apps/api/.env.local
 #   apps/web/.env.example -> apps/web/.env.local
+#   apps/api/providers.sample.toml -> apps/api/providers.toml
 #
 # `make setup` and CI run it.
 #
@@ -15,9 +16,11 @@ cd "$ROOT"
 
 API_ENV="apps/api/.env.local"
 WEB_ENV="apps/web/.env.local"
+PROVIDERS="apps/api/providers.toml"
 
 [[ -f "$API_ENV" ]] || cp apps/api/.env.sample "$API_ENV"
 [[ -f "$WEB_ENV" ]] || cp apps/web/.env.example "$WEB_ENV"
+[[ -f "$PROVIDERS" ]] || cp apps/api/providers.sample.toml "$PROVIDERS"
 
 # 32 random bytes in standard base64, like `openssl rand -base64 32`.
 key="$(head -c 32 /dev/urandom | base64 | tr -d '\n')"

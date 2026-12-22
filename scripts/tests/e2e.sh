@@ -4,11 +4,11 @@
 #
 # It creates a database (copilot_e2e_<random>), migrates it, starts mockllm and the server (with
 # WEB_DIR pointing at the built bundle, as in the image), and prepares over HTTP what a person
-# would have set up before picking up their phone: the administrator account, an
-# OpenAI-compatible connection to the fake server (the `openai` preset, so the Responses API)
-# with only fake-chat on, and the fake MCP server as a tool server that asks before each call. Then `pnpm --filter @copilot/e2e e2e` runs the
-# tests in scripts/tests/e2e/tests against it, and everything stops and the database is dropped
-# (E2E_KEEP=1 keeps the database).
+# would have set up before picking up their phone: the administrator account, a
+# providers file with a connection to the fake server (the `openai` preset, so the Responses API)
+# that offers only fake-chat, and the fake MCP server as a tool server that asks before each
+# call. Then `pnpm --filter @copilot/e2e e2e` runs the tests in scripts/tests/e2e/tests against
+# it, and everything stops and the database is dropped (E2E_KEEP=1 keeps the database).
 #
 # Settings: DB_HOST, DB_PORT, DB_USER, DB_PASSWORD (the shell, then apps/api/.env.local, then
 # localhost:5432 and postgres/postgres); E2E_API_PORT (3095) and E2E_FAKE_PORT (4095);
@@ -126,14 +126,15 @@ DB_NAME="$DB" ENVIRONMENT=local "$BIN/migrate" >"$RUN_DIR/migrate.log" 2>&1 ||
 MOCKLLM_PORT="$FAKE_PORT" MOCKLLM_KEY="$FAKE_KEY" MOCKLLM_CHUNK_MS=5 \
   "$BIN/mockllm" >"$RUN_DIR/mockllm.log" 2>&1 &
 fake_pid=$!
-env -u CORS_ALLOWED_ORIGINS \
-  ENVIRONMENT=local HOST=127.0.0.1 PORT="$API_PORT" LOG_LEVEL=info WEB_DIR="$WEB" \
-  DB_HOST="$DB_HOST" DB_PORT="$DB_PORT" DB_USER="$DB_USER" DB_PASSWORD="$DB_PASSWORD" DB_NAME="$DB" \
-  SECRET_KEY="$(head -c 32 /dev/urandom | base64 | tr -d '\n')" \
-  ALLOW_PRIVATE_NETWORK=admins AUTH_REGISTRATION_OPEN=false AUTH_SETUP_TOKEN="$SETUP_TOKEN" \
-  "$BIN/server" >"$RUN_DIR/api.log" 2>&1 &
-api_pid=$!
-
+cat >"$RUN_DIR/providers.toml" <<EOF
+[[connection]]
+id = "openai"
+name = "Fake OpenAI"
+preset = "openai"
+base_url = "$FAKE/v1"
+api_key = "$FAKE_KEY"
+models = [{ id = "fake-chat" }]
+EOF
 wait_for() {
   local url="$1" pid="$2"
   for _ in $(seq 1 100); do
@@ -143,7 +144,16 @@ wait_for() {
   done
   return 1
 }
+# The server reads the models right after it starts, so the fake server comes first.
 wait_for "$FAKE/health" "$fake_pid" || fail "mockllm did not start on $FAKE"
+env -u CORS_ALLOWED_ORIGINS \
+  ENVIRONMENT=local HOST=127.0.0.1 PORT="$API_PORT" LOG_LEVEL=info WEB_DIR="$WEB" \
+  DB_HOST="$DB_HOST" DB_PORT="$DB_PORT" DB_USER="$DB_USER" DB_PASSWORD="$DB_PASSWORD" DB_NAME="$DB" \
+  SECRET_KEY="$(head -c 32 /dev/urandom | base64 | tr -d '\n')" \
+  PROVIDERS_FILE="$RUN_DIR/providers.toml" \
+  ALLOW_PRIVATE_NETWORK=admins AUTH_REGISTRATION_OPEN=false AUTH_SETUP_TOKEN="$SETUP_TOKEN" \
+  "$BIN/server" >"$RUN_DIR/api.log" 2>&1 &
+api_pid=$!
 wait_for "$API/health/ready" "$api_pid" || fail "the server did not get ready on $API"
 
 # --- What the person set up before (over HTTP) --------------------------------------------------
@@ -163,15 +173,6 @@ request() {
 request POST /auth/register \
   "{\"username\":\"phone\",\"password\":\"$PASSWORD\",\"displayName\":\"Phone\",\"setupToken\":\"$SETUP_TOKEN\"}"
 token="$(jq -er .data.token <<<"$body")"
-request POST /providers \
-  "{\"kind\":\"openai\",\"preset\":\"openai\",\"name\":\"Fake OpenAI\",\"baseUrl\":\"$FAKE/v1\",\"apiKey\":\"$FAKE_KEY\"}"
-provider="$(jq -er .data.id <<<"$body")"
-request POST "/providers/$provider/refresh"
-request GET "/providers/$provider/models"
-# Only fake-chat stays on, so the new chat screen picks it.
-for model in $(jq -r '.items[] | select(.remoteId != "fake-chat") | .id' <<<"$body"); do
-  request PATCH "/models/$model" '{"enabled":false}'
-done
 request POST /tool-servers "{\"name\":\"Fake tools\",\"url\":\"$FAKE/mcp\",\"approval\":\"ask\"}"
 server="$(jq -er .data.id <<<"$body")"
 request POST "/tool-servers/$server/test"

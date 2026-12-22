@@ -1,0 +1,31 @@
+meta {
+  name: 04-03 Administrator Needs A Grant
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{baseUrl}}/api/models
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+assert {
+  res.status: eq 200
+}
+
+tests {
+  test("without a grant the connection's models are missing", function () {
+    expect(res.body.items.some((model) => model.providerId === bru.getVar("lockedId"))).to.equal(false);
+  });
+}
+
+docs {
+  **Endpoint:** `GET /api/models`
+
+  **This test verifies:** an administrator is granted the models of a connection for selected users like anyone else.
+}

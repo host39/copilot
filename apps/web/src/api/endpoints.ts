@@ -16,14 +16,9 @@ const API = {
   capabilities: "/capabilities",
 
   providers: "/providers",
-  provider: (providerId: string) => `/providers/${id(providerId)}`,
-  providerRefresh: (providerId: string) => `/providers/${id(providerId)}/refresh`,
-  providerDetectApi: (providerId: string) => `/providers/${id(providerId)}/detect-api`,
-  providerModels: (providerId: string) => `/providers/${id(providerId)}/models`,
   providerAccess: (providerId: string) => `/providers/${id(providerId)}/access`,
 
   models: "/models",
-  model: (modelId: string) => `/models/${id(modelId)}`,
 
   projects: "/projects",
   project: (projectId: string) => `/projects/${id(projectId)}`,
@@ -58,7 +53,6 @@ const API = {
   toolServerSignOut: (serverId: string) => `/tool-servers/${id(serverId)}/oauth`,
   toolServerAccess: (serverId: string) => `/tool-servers/${id(serverId)}/access`,
 
-  sharedProviders: "/shared/providers",
   sharedToolServers: "/shared/tool-servers",
   sharedToolServer: (serverId: string) => `/shared/tool-servers/${id(serverId)}`,
   sharedCredentials: (serverId: string) => `/shared/tool-servers/${id(serverId)}/credentials`,

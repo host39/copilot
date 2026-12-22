@@ -93,7 +93,7 @@ What only a real device shows. Note each result (pass, or what happened, with th
 
 ### Setup
 
-1. **Server.** On a computer on the same network as the phone, set `HOST=0.0.0.0` in `apps/api/.env.local`, then run `make dev-api` and, in another terminal, `make mockllm`. Sign in as the administrator (the first account) and add the fake server in Settings, Providers: OpenAI-compatible, Custom, base URL `http://127.0.0.1:4010/v1`, key `fake-key`. Its `fake-audio` model takes and returns audio (`scripts/tests/mockllm/README.md`); a real OpenAI-compatible audio model works too.
+1. **Server.** On a computer on the same network as the phone, set `HOST=0.0.0.0` in `apps/api/.env.local`, add the fake server to `apps/api/providers.toml` (`scripts/tests/mockllm/README.md`, without `api`), then run `make dev-api` and, in another terminal, `make mockllm`. Its `fake-audio` model takes and returns audio (`scripts/tests/mockllm/README.md`); a real OpenAI-compatible audio model works too.
 2. **Builds.** Download `Copilot_<version>_amd64.deb`, `Copilot_<version>_amd64.AppImage`, and `Copilot_<version>_arm64.apk` from the latest green "Apps" run of a **push** to `main`, a `v*` tag, or one of your own `claude/...` branches (Actions, Apps, filter by Event `push` and the branch, the run, Artifacts), never from a pull request's run, or build them (`pnpm --filter @copilot/deb tauri:build`, `pnpm --filter @copilot/apk tauri:build`). Runs for pull requests from forks upload no bundles, but filtering by event and branch makes sure the files came from code in this repository.
 3. **Install.**
    - `.deb`: `sudo apt install ./Copilot_<version>_amd64.deb`, then start Copilot from the app menu.

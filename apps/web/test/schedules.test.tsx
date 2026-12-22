@@ -160,25 +160,11 @@ function model(id: string, displayName: string, extra: Partial<ModelResponse> = 
     preset: "custom",
     remoteId: displayName.toLowerCase(),
     displayName,
-    enabled: true,
-    available: true,
     contextWindow: null,
     maxOutputTokens: null,
     capabilities,
-    detected: capabilities,
-    overrides: {
-      vision: null,
-      pdf: null,
-      tools: null,
-      audioIn: null,
-      audioOut: null,
-      reasoning: null,
-    },
-    locks: [],
     reasoningOffWithTools: false,
-    shared: false,
-    createdAt: AT,
-    updatedAt: AT,
+    isDefault: false,
     ...extra,
   };
 }
@@ -539,8 +525,9 @@ describe("the schedule form", () => {
     });
     expect(projectValues(project, "UTC").modelId).toBe(OTHER_MODEL);
     expect(
-      startValues({ models: [model(MODEL, "Off", { enabled: false }), model(OTHER_MODEL, "On")] })
-        .modelId
+      startValues({
+        models: [model(MODEL, "First"), model(OTHER_MODEL, "Main", { isDefault: true })],
+      }).modelId
     ).toBe(OTHER_MODEL);
     expect(startValues({ models: [] }).modelId).toBe("");
     expect(startValues({ models: [] }).timezone).toBe(deviceZone());

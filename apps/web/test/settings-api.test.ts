@@ -1,4 +1,4 @@
-// The request helpers of the Settings screens and the first-run setup: each one's method, path,
+// The request helpers of the Settings screens: each one's method, path,
 // query, and body, and how it reads the answer.
 
 import { afterEach, describe, expect, test } from "@rstest/core";
@@ -10,16 +10,8 @@ import {
   revokeSession,
   updateProfile,
 } from "@web/api/routes/auth";
-import { updateModel } from "@web/api/routes/models";
-import {
-  createProvider,
-  deleteProvider,
-  fetchProvider,
-  fetchProviderModels,
-  fetchProviders,
-  refreshProvider,
-  updateProvider,
-} from "@web/api/routes/providers";
+import { fetchModels } from "@web/api/routes/models";
+import { fetchProviders } from "@web/api/routes/providers";
 import { fetchSettings, updateSettings } from "@web/api/routes/settings";
 import {
   createToolServer,
@@ -101,31 +93,18 @@ const session = {
 
 const provider = {
   id: ID,
+  key: "main",
+  name: "OpenAI",
   kind: "openai",
   preset: "openai",
   api: "responses",
-  name: "OpenAI",
   baseUrl: "https://api.openai.com/v1",
-  enabled: true,
-  key: "set",
+  hasApiKey: true,
   headerNames: [],
-  headers: "missing",
   tags: [],
-  shared: null,
-  access: "owner",
-  createdAt: AT,
-  updatedAt: AT,
-};
-
-const capabilities = {
-  vision: false,
-  pdf: false,
-  tools: true,
-  audioIn: false,
-  audioOut: false,
-  reasoning: false,
-  reasoningLevels: [],
-  defaultReasoning: null,
+  audience: "everyone",
+  status: { checkedAt: AT, error: null },
+  models: [{ id: MODEL, remoteId: "gpt", displayName: "GPT", available: true }],
 };
 
 const model = {
@@ -136,25 +115,20 @@ const model = {
   preset: "openai",
   remoteId: "gpt",
   displayName: "GPT",
-  enabled: true,
-  available: true,
-  contextWindow: null,
+  contextWindow: 128_000,
   maxOutputTokens: null,
-  capabilities,
-  detected: capabilities,
-  overrides: {
-    vision: null,
-    pdf: null,
-    tools: null,
-    audioIn: null,
-    audioOut: null,
-    reasoning: null,
+  capabilities: {
+    vision: true,
+    pdf: true,
+    tools: true,
+    audioIn: false,
+    audioOut: false,
+    reasoning: false,
+    reasoningLevels: [],
+    defaultReasoning: null,
   },
-  locks: [],
   reasoningOffWithTools: false,
-  shared: false,
-  createdAt: AT,
-  updatedAt: AT,
+  isDefault: true,
 };
 
 const server = {
@@ -235,59 +209,15 @@ describe("account", () => {
 });
 
 describe("providers", () => {
-  test("lists connections and reads one with its usage", async () => {
+  test("lists the connections and the models the caller may use", async () => {
     serve(() => json({ items: [provider], total: 1 }));
-    expect((await fetchProviders())[0]?.name).toBe("OpenAI");
+    expect((await fetchProviders())[0]?.models[0]?.remoteId).toBe("gpt");
     expect(sent().url).toBe("/api/providers");
 
     calls = [];
-    serve(() => json({ data: { ...provider, usage: { chats: 2, projects: 1, schedules: 0 } } }));
-    expect((await fetchProvider(ID)).usage.chats).toBe(2);
-    expect(sent().url).toBe(`/api/providers/${ID}`);
-  });
-
-  test("creates, updates, refreshes, and deletes a connection", async () => {
-    serve(() => json({ data: provider }, 201));
-    await createProvider({ kind: "openai", preset: "openai", name: "OpenAI", apiKey: "sk-1" });
-    expect(sent()).toEqual({
-      url: "/api/providers",
-      method: "POST",
-      body: { kind: "openai", preset: "openai", name: "OpenAI", apiKey: "sk-1" },
-    });
-
-    calls = [];
-    serve(() => json({ data: provider }));
-    await updateProvider(ID, { name: "Work" });
-    expect(sent()).toEqual({
-      url: `/api/providers/${ID}`,
-      method: "PATCH",
-      body: { name: "Work" },
-    });
-
-    calls = [];
-    serve(() => json({ data: { added: 3, updated: 0, unavailable: 0, enabled: 3 } }));
-    expect((await refreshProvider(ID)).added).toBe(3);
-    expect(sent()).toMatchObject({ url: `/api/providers/${ID}/refresh`, method: "POST" });
-
-    calls = [];
-    serve(empty);
-    await deleteProvider(ID);
-    expect(sent()).toMatchObject({ url: `/api/providers/${ID}`, method: "DELETE" });
-  });
-
-  test("lists a connection's models and changes one", async () => {
     serve(() => json({ items: [model], total: 1 }));
-    expect((await fetchProviderModels(ID))[0]?.remoteId).toBe("gpt");
-    expect(sent().url).toBe(`/api/providers/${ID}/models`);
-
-    calls = [];
-    serve(() => json({ data: { ...model, contextWindow: null } }));
-    await updateModel(MODEL, { enabled: false, contextWindow: null });
-    expect(sent()).toEqual({
-      url: `/api/models/${MODEL}`,
-      method: "PATCH",
-      body: { enabled: false, contextWindow: null },
-    });
+    expect((await fetchModels())[0]?.isDefault).toBe(true);
+    expect(sent().url).toBe("/api/models");
   });
 });
 
