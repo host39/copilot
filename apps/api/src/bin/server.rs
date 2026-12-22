@@ -11,7 +11,7 @@ use copilot_api::helpers::auth::opaque_setup;
 use copilot_api::helpers::bootstrap::{ApiContext, drain};
 use copilot_api::helpers::serve::serve as run;
 use copilot_core::BoxError;
-use copilot_core::shared::constants::HEADER_READ_TIMEOUT_SECS;
+use copilot_core::shared::constants::{HEADER_READ_TIMEOUT_SECS, SHUTDOWN_LIMIT_SECS};
 use tokio::net::TcpListener;
 use tokio_util::sync::CancellationToken;
 
@@ -89,6 +89,7 @@ async fn serve(context: ApiContext) -> Result<(), BoxError> {
         listener,
         context.app.clone(),
         header_timeout,
+        Duration::from_secs(SHUTDOWN_LIMIT_SECS),
         shutdown(signalled),
     )
     .await;

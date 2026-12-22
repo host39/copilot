@@ -10,7 +10,7 @@ use crate::operations::migrate::AUTH_SCHEMA;
 #[cfg(feature = "rag")]
 use crate::operations::migrate::{VECTORS_SCHEMA, vectors_ready};
 use crate::operations::readonly::GrantError;
-use crate::operations::readonly::grant::quote;
+use crate::operations::readonly::grant::{quote, set_password};
 use crate::types::DbPool;
 
 /// The server's role. `DB_USER` of the server names it; `DB_SERVER_PASSWORD` of `migrate` sets
@@ -23,8 +23,7 @@ const HISTORY: [&str; 2] = ["public._sqlx_migrations", "auth._sqlx_migrations"];
 
 /// Statements that create or update the role and its grants on the tables that exist now. Run
 /// them after every migration, so tables a migration adds are granted too.
-pub fn statements(database: &str, password: &str) -> Result<Vec<String>, GrantError> {
-    let escaped_password = password.replace('\'', "''");
+pub fn statements(database: &str) -> Result<Vec<String>, GrantError> {
     let quoted_database = quote(database)?;
     let role = SERVER_ROLE;
     let mut statements = vec![
@@ -33,7 +32,7 @@ pub fn statements(database: &str, password: &str) -> Result<Vec<String>, GrantEr
         ),
         format!(
             "ALTER USER {role} WITH NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION \
-             NOBYPASSRLS PASSWORD '{escaped_password}';"
+             NOBYPASSRLS;"
         ),
         format!("GRANT CONNECT ON DATABASE {quoted_database} TO {role};"),
     ];
@@ -63,17 +62,20 @@ pub async fn grant(pool: &DbPool, database: &str, password: &str) -> Result<(), 
         not(feature = "rag"),
         expect(unused_mut, reason = "a light build has no other schema")
     )]
-    let mut statements = statements(database, password)?;
+    let mut statements = statements(database)?;
     #[cfg(feature = "rag")]
     if vectors_ready(pool).await? {
         statements.extend(rows(VECTORS_SCHEMA));
         statements.push(read_only("vectors._sqlx_migrations"));
     }
+    let mut transaction = pool.begin().await?;
     for statement in statements {
         sqlx::raw_sql(AssertSqlSafe(statement))
-            .execute(pool)
+            .execute(&mut *transaction)
             .await?;
     }
+    set_password(&mut transaction, SERVER_ROLE, password).await?;
+    transaction.commit().await?;
     Ok(())
 }
 
@@ -81,23 +83,23 @@ pub async fn grant(pool: &DbPool, database: &str, password: &str) -> Result<(), 
 mod tests {
     use super::*;
 
-    fn sql(password: &str) -> String {
-        statements("copilot", password).expect("valid").join("\n")
+    fn sql() -> String {
+        statements("copilot").expect("valid").join("\n")
     }
 
     #[test]
     fn the_role_has_no_attribute_beyond_login() {
-        let sql = sql("secret");
+        let sql = sql();
         assert!(sql.contains("CREATE USER copilot_server;"));
         assert!(sql.contains(
             "ALTER USER copilot_server WITH NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION \
-             NOBYPASSRLS PASSWORD 'secret';"
+             NOBYPASSRLS;"
         ));
     }
 
     #[test]
     fn rows_only_in_both_schemas_and_never_the_migration_history() {
-        let sql = sql("secret");
+        let sql = sql();
         for schema in ["public", "auth"] {
             assert!(sql.contains(&format!(
                 "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA {schema} TO \
@@ -115,8 +117,7 @@ mod tests {
     }
 
     #[test]
-    fn escapes_quotes_and_refuses_odd_database_names() {
-        assert!(sql("pa'ss").contains("PASSWORD 'pa''ss'"));
-        assert!(statements("copilot; DROP", "secret").is_err());
+    fn refuses_odd_database_names() {
+        assert!(statements("copilot; DROP").is_err());
     }
 }

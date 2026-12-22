@@ -207,6 +207,9 @@ pub const RUN_BUFFER_MAX_BYTES: usize = 32 * 1_024 * 1_024;
 /// its chat or project) waits up to `SHUTDOWN_DRAIN_SECS` for it to save too.
 pub const SHUTDOWN_GRACE_SECS: u64 = 5;
 pub const SHUTDOWN_DRAIN_SECS: u64 = 10;
+/// Then open connections, such as a slow download, are dropped so they cannot keep the process
+/// alive.
+pub const SHUTDOWN_LIMIT_SECS: u64 = SHUTDOWN_GRACE_SECS + SHUTDOWN_DRAIN_SECS + 5;
 
 /// Defaults of `MAX_UPLOAD_MB` and `MAX_STORAGE_MB_PER_USER` (read by `AppConfig::parse`).
 pub const DEFAULT_MAX_UPLOAD_MB: u64 = 25;
