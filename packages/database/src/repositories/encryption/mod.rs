@@ -11,10 +11,11 @@ use copilot_core::{
     DomainResult, Outcome, Phase, PlainRecord, RecordKind, RecordPage as Page, SealedChange,
     SealedFile, SealedRecord, SealedRepository, SealedState, UserId,
 };
+use copilot_records::values::text;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-use crate::repositories::store::{PgStore, failed, text};
+use crate::repositories::store::{PgStore, failed};
 
 const WRITE: &str = "database.encryption.write.failed";
 const PHASE: &str = "database.encryption.phase.failed";

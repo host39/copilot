@@ -1,104 +1,14 @@
 //! `PluginRepository` on Postgres (`plugin_sources`, `plugins`, `project_plugins`).
 
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
 use copilot_core::{
-    Catalog, DomainResult, Listed, Plugin, PluginId, PluginRepository, PluginSource,
-    PluginSourceId, ProjectId, ProjectPlugin, Repository, ToolServerId, UserId,
+    Catalog, DomainResult, Plugin, PluginId, PluginRepository, PluginSource, PluginSourceId,
+    ProjectId, ProjectPlugin, ToolServerId, UserId,
 };
+use copilot_records::rows::{PluginRow, SourceRow};
 use serde_json::Value;
-use uuid::Uuid;
 
-use crate::repositories::store::{PgStore, failed, text};
-
-#[derive(sqlx::FromRow)]
-struct SourceRow {
-    created_at: DateTime<Utc>,
-    updated_at: DateTime<Utc>,
-    id: Uuid,
-    user_id: Uuid,
-    kind: String,
-    url: String,
-    revision: Option<String>,
-    name: String,
-    error: Option<String>,
-    catalogs: Value,
-}
-
-impl TryFrom<SourceRow> for PluginSource {
-    type Error = copilot_core::DomainError;
-
-    fn try_from(row: SourceRow) -> DomainResult<Self> {
-        let catalogs = row.catalogs.as_array().into_iter().flatten();
-        Ok(Self {
-            id: PluginSourceId::new(row.id),
-            user_id: UserId::new(row.user_id),
-            kind: text(&row.kind, "database.plugin-sources.kind.invalid")?,
-            repository: Repository {
-                url: row.url,
-                revision: row.revision,
-            },
-            name: row.name,
-            catalogs: catalogs
-                .map(Catalog::from_json)
-                .collect::<DomainResult<_>>()?,
-            error: row.error,
-            created_at: row.created_at,
-            updated_at: row.updated_at,
-        })
-    }
-}
-
-#[derive(sqlx::FromRow)]
-struct PluginRow {
-    created_at: DateTime<Utc>,
-    updated_at: DateTime<Utc>,
-    id: Uuid,
-    user_id: Uuid,
-    tool_server_id: Option<Uuid>,
-    enabled: bool,
-    kind: String,
-    url: String,
-    revision: Option<String>,
-    key: String,
-    name: String,
-    description: String,
-    version: Option<String>,
-    location: String,
-    content: String,
-    choice: Option<bool>,
-}
-
-impl TryFrom<PluginRow> for ProjectPlugin {
-    type Error = copilot_core::DomainError;
-
-    fn try_from(row: PluginRow) -> DomainResult<Self> {
-        Ok(Self {
-            plugin: Plugin {
-                id: PluginId::new(row.id),
-                user_id: UserId::new(row.user_id),
-                repository: Repository {
-                    url: row.url,
-                    revision: row.revision,
-                },
-                listed: Listed {
-                    key: row.key,
-                    kind: text(&row.kind, "database.plugins.kind.invalid")?,
-                    name: row.name,
-                    description: row.description,
-                    version: row.version,
-                    location: row.location,
-                },
-                content: row.content,
-                tool_server_id: row.tool_server_id.map(ToolServerId::new),
-                enabled: row.enabled,
-                created_at: row.created_at,
-                updated_at: row.updated_at,
-            },
-            choice: row.choice,
-        })
-    }
-}
+use crate::repositories::store::{PgStore, failed};
 
 #[async_trait]
 impl PluginRepository for PgStore {

@@ -22,6 +22,7 @@ copilot-logger = { path = "packages/logger" }
 copilot-mcp = { path = "packages/mcp" }
 copilot-middleware = { path = "packages/middleware" }
 copilot-providers = { path = "packages/providers", default-features = false }
+copilot-records = { path = "packages/records" }
 copilot-routes = { path = "packages/routes", default-features = false }
 copilot-security = { path = "packages/security" }
 

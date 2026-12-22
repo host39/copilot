@@ -9,21 +9,19 @@
 //! writes a sign-in: a settings write keeps the stored one unless it leaves `oauth` or changes
 //! the URL, so it never undoes a sign-in or a refresh that ran meanwhile.
 
-use std::collections::BTreeMap;
-
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use copilot_core::{
-    Audience, AuthMode, BaseUrl, ClientConfig, CredentialMode, DomainError, DomainResult, Location,
-    SignIn, SignInFlow, SignInRepository, Slug, StdioCommand, ToolCache, ToolListing, ToolServer,
-    ToolServerId, ToolServerParts, ToolServerRepository, Transport, UserId,
+    Audience, BaseUrl, CredentialMode, DomainError, DomainResult, Location, SignIn, SignInFlow,
+    SignInRepository, ToolCache, ToolListing, ToolServer, ToolServerId, ToolServerRepository,
+    UserId,
 };
-use serde_json::Value;
-use sqlx::types::Json;
+use copilot_records::rows::{FlowRow, ServerRow};
+use copilot_records::values::text;
+use copilot_records::{ToolCacheRecord, modes};
 use uuid::Uuid;
 
-use crate::records::{ToolCacheRecord, modes, to_modes};
-use crate::repositories::store::{PgStore, failed, invalid, json, record, text};
+use crate::repositories::store::{PgStore, failed, json};
 
 const COLUMNS: &str = "created_at, updated_at, tools_fetched_at, oauth_expires_at, id, user_id, \
      enabled, tools_review_required, oauth_refreshable, name, slug, url, approval, headers_sealed, \
@@ -81,38 +79,6 @@ fn same_place(url: usize, program: usize) -> String {
     )
 }
 
-#[derive(sqlx::FromRow)]
-struct ServerRow {
-    created_at: DateTime<Utc>,
-    updated_at: DateTime<Utc>,
-    tools_fetched_at: Option<DateTime<Utc>>,
-    oauth_expires_at: Option<DateTime<Utc>>,
-    id: Uuid,
-    user_id: Uuid,
-    enabled: bool,
-    tools_review_required: bool,
-    oauth_refreshable: bool,
-    name: String,
-    slug: String,
-    url: Option<String>,
-    approval: String,
-    headers_sealed: Option<Vec<u8>>,
-    protocol_version: Option<String>,
-    tool_modes: Json<BTreeMap<String, String>>,
-    tools_cached: Option<Value>,
-    auth_mode: String,
-    oauth_client_id: Option<String>,
-    oauth_client_secret_sealed: Option<Vec<u8>>,
-    oauth_tokens_sealed: Option<Vec<u8>>,
-    transport: String,
-    command: Option<String>,
-    env_sealed: Option<Vec<u8>>,
-    cwd: Option<String>,
-    args: Option<Vec<String>>,
-    oauth_client_issuer: Option<String>,
-    device: Option<String>,
-}
-
 /// A server as one user sees it: [`ServerRow`] with its sharing and that user's own credentials.
 #[derive(sqlx::FromRow)]
 struct ViewRow {
@@ -154,87 +120,6 @@ impl TryFrom<ViewRow> for ToolServer {
             });
         }
         Ok(ToolServer::restore(parts))
-    }
-}
-
-impl ServerRow {
-    /// The URL, the program, or the computer; the `tool_servers_transport_check_columns`
-    /// constraint keeps them apart.
-    fn location(&mut self) -> DomainResult<Location> {
-        let transport =
-            text::<Transport>(&self.transport, "database.tool-servers.transport.invalid")?;
-        let invalid = || DomainError::Internal {
-            key: "database.tool-servers.location.invalid".to_owned(),
-            source: None,
-        };
-        match transport {
-            Transport::Http => {
-                let url = self.url.take().ok_or_else(invalid)?;
-                Ok(Location::Http(BaseUrl::restore(&url)?))
-            }
-            Transport::Stdio => Ok(Location::Stdio(StdioCommand {
-                command: self.command.take().ok_or_else(invalid)?,
-                args: self.args.take().ok_or_else(invalid)?,
-                env_sealed: self.env_sealed.take(),
-                cwd: self.cwd.take().ok_or_else(invalid)?,
-            })),
-            Transport::Device => {
-                let device = self.device.take().ok_or_else(invalid)?;
-                Ok(Location::Device(device))
-            }
-        }
-    }
-}
-
-impl TryFrom<ServerRow> for ToolServer {
-    type Error = DomainError;
-
-    fn try_from(mut row: ServerRow) -> DomainResult<Self> {
-        let location = row.location()?;
-        let cache = match (row.tools_cached, row.tools_fetched_at) {
-            (Some(cached), Some(fetched_at)) => {
-                let cached: ToolCacheRecord =
-                    record(cached, "database.tool-servers.tools-cached.invalid")?;
-                Some(
-                    cached
-                        .to_cache(fetched_at)
-                        .map_err(invalid("database.tool-servers.tools-cached.invalid"))?,
-                )
-            }
-            _ => None,
-        };
-        Ok(Self::restore(ToolServerParts {
-            id: ToolServerId::new(row.id),
-            user_id: UserId::new(row.user_id),
-            name: row.name,
-            slug: Slug::restore(row.slug),
-            location,
-            headers_sealed: row.headers_sealed,
-            auth: text::<AuthMode>(&row.auth_mode, "database.tool-servers.auth-mode.invalid")?,
-            client: row.oauth_client_id.map(|id| ClientConfig {
-                id,
-                secret_sealed: row.oauth_client_secret_sealed,
-                issuer: row.oauth_client_issuer,
-            }),
-            sign_in: row.oauth_tokens_sealed.map(|sealed| SignIn {
-                sealed,
-                expires_at: row.oauth_expires_at,
-                refreshable: row.oauth_refreshable,
-            }),
-            approval: text(&row.approval, "database.tool-servers.approval.invalid")?,
-            tool_modes: to_modes(row.tool_modes.0)
-                .map_err(invalid("database.tool-servers.tool-modes.invalid"))?,
-            enabled: row.enabled,
-            protocol_version: row.protocol_version,
-            cache,
-            review_required: row.tools_review_required,
-            audience: None,
-            credentials: CredentialMode::default(),
-            viewer: None,
-            own_headers: None,
-            created_at: row.created_at,
-            updated_at: row.updated_at,
-        }))
     }
 }
 
@@ -656,37 +541,8 @@ impl ToolServerRepository for PgStore {
     }
 }
 
-#[derive(sqlx::FromRow)]
-struct FlowRow {
-    created_at: DateTime<Utc>,
-    expires_at: DateTime<Utc>,
-    id: Uuid,
-    user_id: Uuid,
-    tool_server_id: Uuid,
-    state_hash: Vec<u8>,
-    sealed: Vec<u8>,
-    confirm_hash: Option<Vec<u8>>,
-    attempts: i32,
-}
-
 const FLOW_COLUMNS: &str = "created_at, expires_at, id, user_id, tool_server_id, state_hash, sealed, confirm_hash, \
      attempts";
-
-impl From<FlowRow> for SignInFlow {
-    fn from(row: FlowRow) -> Self {
-        Self {
-            id: row.id,
-            user_id: UserId::new(row.user_id),
-            server_id: ToolServerId::new(row.tool_server_id),
-            state_hash: row.state_hash,
-            sealed: row.sealed,
-            confirm_hash: row.confirm_hash,
-            attempts: u32::try_from(row.attempts).unwrap_or_default(),
-            created_at: row.created_at,
-            expires_at: row.expires_at,
-        }
-    }
-}
 
 #[async_trait]
 impl SignInRepository for PgStore {

@@ -9,11 +9,11 @@ license.workspace = true
 
 [features]
 default = ["memory", "retrieval", "rag", "specialists", "plugins"]
-memory = ["copilot-core/memory"]
+memory = ["copilot-core/memory", "copilot-records/memory"]
 retrieval = ["copilot-core/retrieval"]
 rag = ["retrieval", "copilot-core/rag"]
-specialists = ["copilot-core/specialists"]
-plugins = ["copilot-core/plugins"]
+specialists = ["copilot-core/specialists", "copilot-records/specialists"]
+plugins = ["copilot-core/plugins", "copilot-records/plugins"]
 
 [dependencies]
 async-trait = { workspace = true }
@@ -21,9 +21,10 @@ bytes = { workspace = true }
 chrono = { workspace = true }
 copilot-core = { workspace = true }
 copilot-logger = { workspace = true }
+# The rows of the tables and the versioned JSON in their `jsonb` columns.
+copilot-records = { workspace = true, features = ["sqlx"] }
 # The `auth` schema migrations only, which run before Copilot's (no HTTP or hashing crates).
 rsauth = { workspace = true, features = ["migrate"] }
-# The versioned JSON records of the `jsonb` columns (`records`).
 serde = { workspace = true }
 serde_json = { workspace = true }
 sqlx = { workspace = true, features = [

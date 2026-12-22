@@ -33,6 +33,7 @@ const PRODUCT = [
   "copilot-database",
   "copilot-logger",
   "copilot-middleware",
+  "copilot-records",
   "copilot-routes",
   ...ADAPTERS,
 ];
@@ -114,6 +115,24 @@ export default {
         ...RSAUTH.filter((crate) => crate !== "rsauth"),
         "axum",
         "tower-http",
+        "utoipa",
+      ],
+    },
+    {
+      name: "records-core-only",
+      severity: "error",
+      comment:
+        "packages/records maps rows to core entities for any database: no repositories, apps, adapters, or rsauth",
+      from: "copilot-records",
+      to: [
+        "copilot-api",
+        "copilot-contracts",
+        "copilot-database",
+        "copilot-middleware",
+        "copilot-routes",
+        ...ADAPTERS,
+        ...RSAUTH,
+        "axum",
         "utoipa",
       ],
     },

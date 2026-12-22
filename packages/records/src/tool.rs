@@ -9,7 +9,7 @@ use copilot_core::{RemoteTool, ToolCache, ToolMode};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::records::{RecordError, VERSION, check, parse};
+use crate::{RecordError, VERSION, check, parse};
 
 /// The last `tools/list` result with the server's `ttlMs`. The time it was fetched is the
 /// `tools_fetched_at` column.

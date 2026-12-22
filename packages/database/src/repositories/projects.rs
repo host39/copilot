@@ -3,73 +3,21 @@
 //! project owner's.
 
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
 use copilot_core::{
-    BuiltinTool, ChatId, DomainError, DomainResult, FileId, ModelId, Project, ProjectId,
-    ProjectParts, ProjectQuery, ProjectRepository, ReasoningLevel, ToolServerId, UserId,
+    ChatId, DomainResult, FileId, ModelId, Project, ProjectId, ProjectQuery, ProjectRepository,
+    ReasoningLevel, UserId,
 };
+use copilot_records::rows::ProjectRow;
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
-use crate::repositories::store::{PgStore, failed, text};
+use crate::repositories::store::{PgStore, failed};
 
 const PROJECT_COLUMNS: &str = "p.created_at, p.updated_at, p.id, p.user_id, \
      p.default_model_id, p.pinned, p.name, p.icon, p.instructions, p.reasoning, \
      p.builtin_tools, \
      ARRAY(SELECT s.tool_server_id FROM project_tool_servers s WHERE s.project_id = p.id \
        ORDER BY s.tool_server_id) AS tool_server_ids";
-
-/// A project with the ids of the tool servers it enables.
-#[derive(sqlx::FromRow)]
-struct ProjectRow {
-    created_at: DateTime<Utc>,
-    updated_at: DateTime<Utc>,
-    id: Uuid,
-    user_id: Uuid,
-    default_model_id: Option<Uuid>,
-    pinned: bool,
-    name: String,
-    icon: String,
-    instructions: String,
-    reasoning: Option<String>,
-    builtin_tools: Vec<String>,
-    tool_server_ids: Vec<Uuid>,
-}
-
-impl TryFrom<ProjectRow> for Project {
-    type Error = DomainError;
-
-    fn try_from(row: ProjectRow) -> DomainResult<Self> {
-        let builtin_tools = row
-            .builtin_tools
-            .iter()
-            .map(|tool| text::<BuiltinTool>(tool, "database.projects.builtin-tools.invalid"))
-            .collect::<DomainResult<Vec<_>>>()?;
-        let reasoning = row
-            .reasoning
-            .as_deref()
-            .map(|level| text::<ReasoningLevel>(level, "database.projects.reasoning.invalid"))
-            .transpose()?;
-        Ok(Self::restore(ProjectParts {
-            id: ProjectId::new(row.id),
-            user_id: UserId::new(row.user_id),
-            name: row.name,
-            icon: row.icon,
-            instructions: row.instructions,
-            default_model_id: row.default_model_id.map(ModelId::new),
-            reasoning,
-            builtin_tools,
-            tool_server_ids: row
-                .tool_server_ids
-                .into_iter()
-                .map(ToolServerId::new)
-                .collect(),
-            pinned: row.pinned,
-            created_at: row.created_at,
-            updated_at: row.updated_at,
-        }))
-    }
-}
 
 /// The project's built-in tools as stored (`text[]`).
 fn builtin_tools(project: &Project) -> Vec<&'static str> {

@@ -1,26 +1,11 @@
 //! `HistorySummaryRepository` on Postgres (`chat_summaries`).
 
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
-use copilot_core::{
-    ChatId, DomainResult, HistorySummary, HistorySummaryRepository, MessageId, UserId,
-};
-use uuid::Uuid;
+use copilot_core::{ChatId, DomainResult, HistorySummary, HistorySummaryRepository, UserId};
+use copilot_records::rows::SummaryRow;
+use copilot_records::values::long;
 
 use crate::repositories::store::{PgStore, failed};
-
-#[derive(sqlx::FromRow)]
-struct SummaryRow {
-    source_tokens: i64,
-    tokens: i64,
-    input_tokens: Option<i64>,
-    output_tokens: Option<i64>,
-    duration_ms: i64,
-    created_at: DateTime<Utc>,
-    through_message_id: Uuid,
-    model: String,
-    summary: String,
-}
 
 #[async_trait]
 impl HistorySummaryRepository for PgStore {
@@ -35,19 +20,7 @@ impl HistorySummaryRepository for PgStore {
         .fetch_optional(self.pool())
         .await
         .map_err(failed("database.chat-summaries.get.failed"))?;
-        Ok(row.map(|row| HistorySummary {
-            chat_id: chat,
-            user_id: user,
-            through: MessageId::new(row.through_message_id),
-            text: row.summary,
-            model: row.model,
-            tokens: row.tokens.unsigned_abs(),
-            source_tokens: row.source_tokens.unsigned_abs(),
-            input_tokens: row.input_tokens.map(i64::unsigned_abs),
-            output_tokens: row.output_tokens.map(i64::unsigned_abs),
-            duration_ms: row.duration_ms.unsigned_abs(),
-            created_at: row.created_at,
-        }))
+        Ok(row.map(|row| row.summary(user, chat)))
     }
 
     async fn save(&self, summary: &HistorySummary) -> DomainResult<bool> {
@@ -64,11 +37,11 @@ impl HistorySummaryRepository for PgStore {
              created_at = EXCLUDED.created_at, through_message_id = EXCLUDED.through_message_id, \
              model = EXCLUDED.model, summary = EXCLUDED.summary",
         )
-        .bind(stored(summary.source_tokens))
-        .bind(stored(summary.tokens))
-        .bind(summary.input_tokens.map(stored))
-        .bind(summary.output_tokens.map(stored))
-        .bind(stored(summary.duration_ms))
+        .bind(long(summary.source_tokens))
+        .bind(long(summary.tokens))
+        .bind(summary.input_tokens.map(long))
+        .bind(summary.output_tokens.map(long))
+        .bind(long(summary.duration_ms))
         .bind(summary.created_at)
         .bind(summary.chat_id.uuid())
         .bind(summary.user_id.uuid())
@@ -90,8 +63,4 @@ impl HistorySummaryRepository for PgStore {
             .map_err(failed("database.chat-summaries.delete.failed"))?;
         Ok(done.rows_affected() > 0)
     }
-}
-
-fn stored(count: u64) -> i64 {
-    i64::try_from(count).unwrap_or(i64::MAX)
 }

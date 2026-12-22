@@ -3,7 +3,7 @@
 use copilot_core::{Capabilities, ReasoningLevel};
 use serde::{Deserialize, Serialize};
 
-use crate::records::{RecordError, VERSION, check, parse};
+use crate::{RecordError, VERSION, check, parse};
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct CapabilitiesRecord {

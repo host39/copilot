@@ -1,57 +1,23 @@
 //! `MemoryRepository` on Postgres (`memories`, `chat_memories_off`).
 
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
 use copilot_core::{
-    ChatId, ChatMemory, DomainError, DomainResult, Memory, MemoryId, MemoryParts, MemoryQuery,
-    MemoryRepository, ProjectId, UserId,
+    ChatId, ChatMemory, DomainResult, Memory, MemoryId, MemoryQuery, MemoryRepository, ProjectId,
+    UserId,
 };
+use copilot_records::rows::MemoryRow;
 use sqlx::{Postgres, Transaction};
-use uuid::Uuid;
 
-use crate::repositories::store::{PgStore, failed, text};
+use crate::repositories::store::{PgStore, failed};
 
 const COLUMNS: &str = "m.created_at, m.updated_at, m.id, m.user_id, m.project_id, m.chat_id, \
      m.accepted, m.enabled, m.source, m.content";
-
-#[derive(sqlx::FromRow)]
-struct MemoryRow {
-    created_at: DateTime<Utc>,
-    updated_at: DateTime<Utc>,
-    id: Uuid,
-    user_id: Uuid,
-    project_id: Option<Uuid>,
-    chat_id: Option<Uuid>,
-    accepted: bool,
-    enabled: bool,
-    source: String,
-    content: String,
-}
 
 #[derive(sqlx::FromRow)]
 struct ChatMemoryRow {
     #[sqlx(flatten)]
     memory: MemoryRow,
     on_here: bool,
-}
-
-impl TryFrom<MemoryRow> for Memory {
-    type Error = DomainError;
-
-    fn try_from(row: MemoryRow) -> DomainResult<Self> {
-        Ok(Self::restore(MemoryParts {
-            id: MemoryId::new(row.id),
-            user_id: UserId::new(row.user_id),
-            project_id: row.project_id.map(ProjectId::new),
-            chat_id: row.chat_id.map(ChatId::new),
-            content: row.content,
-            source: text(&row.source, "database.memories.source.invalid")?,
-            accepted: row.accepted,
-            enabled: row.enabled,
-            created_at: row.created_at,
-            updated_at: row.updated_at,
-        }))
-    }
 }
 
 #[async_trait]

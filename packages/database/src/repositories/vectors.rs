@@ -8,7 +8,7 @@ use copilot_core::{
 };
 use uuid::Uuid;
 
-use crate::repositories::retrieval::{FileRow, HitRow, uuids};
+use crate::repositories::retrieval::{HitRow, PassageRow, uuids};
 use crate::repositories::store::{PgStore, failed};
 
 /// The files a search reads (`RetrievalService::files`) of users who have documents on, `f`.
@@ -177,7 +177,7 @@ impl VectorRepository for PgStore {
         file: &StoredFile,
         limit: usize,
     ) -> DomainResult<Vec<FilePassage>> {
-        let rows: Vec<FileRow> = sqlx::query_as(
+        let rows: Vec<PassageRow> = sqlx::query_as(
             "SELECT f.id AS file_id, f.name, c.part, c.page, c.heading, c.content, c.scanned \
              FROM file_chunks c JOIN files f ON f.id = c.file_id \
              WHERE f.id = $1 AND f.user_id = $2 AND NOT EXISTS (SELECT 1 FROM vectors.chunks v \

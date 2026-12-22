@@ -6,12 +6,13 @@ use copilot_core::{
     Document, DocumentPage, DocumentRepository, DomainResult, FileId, FileRepository, Piece,
     ReadFailure, Reading, ScanRepository, StoredFile, UserId,
 };
+use copilot_records::values::int;
 use uuid::Uuid;
 
 use crate::repositories::encryption::changeable;
 use crate::repositories::files::copy_documents;
 use crate::repositories::retrieval::insert_pieces;
-use crate::repositories::store::{PgStore, failed, int};
+use crate::repositories::store::{PgStore, failed};
 
 /// The predicate of the index `files_unread_idx`.
 macro_rules! unread {

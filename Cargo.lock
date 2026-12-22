@@ -566,6 +566,7 @@ dependencies = [
  "chrono",
  "copilot-core",
  "copilot-logger",
+ "copilot-records",
  "rsauth",
  "serde",
  "serde_json",
@@ -663,6 +664,19 @@ dependencies = [
  "tracing",
  "uuid",
  "wiremock",
+]
+
+[[package]]
+name = "copilot-records"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "copilot-core",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "thiserror",
+ "uuid",
 ]
 
 [[package]]

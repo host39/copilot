@@ -3,93 +3,19 @@
 
 use async_trait::async_trait;
 use bytes::Bytes;
-use chrono::{DateTime, Utc};
 use copilot_core::{
-    ChatId, DocumentPage, DomainError, DomainResult, FileId, FileOwner, FileRepository, ProjectId,
-    Reading, StoredFile, StoredFileParts, UserId,
+    DocumentPage, DomainError, DomainResult, FileId, FileOwner, FileRepository, ProjectId,
+    StoredFile, UserId,
 };
+use copilot_records::rows::FileRow;
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
-use crate::repositories::store::{PgStore, failed, text, uint};
+use crate::repositories::store::{PgStore, failed};
 
 const FILE_COLUMNS: &str = "created_at, size_bytes, text_bytes, token_estimate, page_count, blank_pages, \
      unscanned_pages, id, user_id, project_id, chat_id, included, scan_requested, name, \
      media_type, read_failure, sha256";
-
-#[derive(sqlx::FromRow)]
-struct FileRow {
-    created_at: DateTime<Utc>,
-    size_bytes: i64,
-    text_bytes: Option<i64>,
-    token_estimate: i32,
-    page_count: Option<i32>,
-    blank_pages: Option<i32>,
-    unscanned_pages: Option<i32>,
-    id: Uuid,
-    user_id: Uuid,
-    project_id: Option<Uuid>,
-    chat_id: Option<Uuid>,
-    included: bool,
-    scan_requested: bool,
-    name: String,
-    media_type: String,
-    read_failure: Option<String>,
-    sha256: Vec<u8>,
-}
-
-/// A stored value the `CHECK` constraints should have refused.
-fn corrupt(key: &'static str) -> DomainError {
-    DomainError::Internal {
-        key: key.to_owned(),
-        source: None,
-    }
-}
-
-impl TryFrom<FileRow> for StoredFile {
-    type Error = DomainError;
-
-    fn try_from(row: FileRow) -> DomainResult<Self> {
-        let owner = match (row.project_id, row.chat_id) {
-            (Some(project), None) => FileOwner::Project(ProjectId::new(project)),
-            (None, Some(chat)) => FileOwner::Chat(ChatId::new(chat)),
-            _ => return Err(corrupt("database.files.owner.invalid")),
-        };
-        let sha256 = <[u8; 32]>::try_from(row.sha256.as_slice())
-            .map_err(|_| corrupt("database.files.sha256.invalid"))?;
-        let reading = match (row.text_bytes, row.read_failure) {
-            (Some(bytes), None) => Some(Reading::Ready {
-                text_bytes: u64::try_from(bytes)
-                    .map_err(|_| corrupt("database.files.text-bytes.invalid"))?,
-                blank_pages: uint(row.blank_pages).unwrap_or_default(),
-                unscanned_pages: uint(row.unscanned_pages).unwrap_or_default(),
-                scan_requested: row.scan_requested,
-            }),
-            (None, Some(failure)) => Some(Reading::Failed(text(
-                &failure,
-                "database.files.read-failure.invalid",
-            )?)),
-            (None, None) => None,
-            (Some(_), Some(_)) => return Err(corrupt("database.files.reading.invalid")),
-        };
-        Ok(Self::restore(StoredFileParts {
-            id: FileId::new(row.id),
-            user_id: UserId::new(row.user_id),
-            owner,
-            name: row.name,
-            media_type: row.media_type,
-            size_bytes: u64::try_from(row.size_bytes)
-                .map_err(|_| corrupt("database.files.size-bytes.invalid"))?,
-            sha256,
-            token_estimate: uint(Some(row.token_estimate))
-                .ok_or_else(|| corrupt("database.files.token-estimate.invalid"))?,
-            page_count: uint(row.page_count),
-            included: row.included,
-            reading,
-            created_at: row.created_at,
-        }))
-    }
-}
 
 /// The `project_id` and `chat_id` columns of an owner.
 fn columns(owner: FileOwner) -> (Option<Uuid>, Option<Uuid>) {
