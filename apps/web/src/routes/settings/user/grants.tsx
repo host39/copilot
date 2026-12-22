@@ -1,14 +1,13 @@
 import type {
-  ModelResponse,
   ProviderResponse,
   ToolServerResponse,
   UserAccessResponse,
   UserResponse,
 } from "@copilot/contracts";
-import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { describeError } from "@web/api/errors";
 import { keys } from "@web/api/routes/keys";
-import { fetchProviderModels, fetchProviders } from "@web/api/routes/providers";
+import { fetchProviders } from "@web/api/routes/providers";
 import { fetchUserAccess, saveUserAccess } from "@web/api/routes/sharing";
 import { fetchToolServers } from "@web/api/routes/tool-servers";
 import { Badge } from "@web/components/Badge/Badge";
@@ -23,37 +22,34 @@ import { useState } from "react";
 
 const EVERYONE = "Shared with everyone";
 
-/** A shared connection: its enabled models, one switch each (locked on when shared with everyone). */
+/** A connection's models, one switch each (locked on when everyone may use it). */
 function ConnectionSwitches({
   provider,
-  models,
   on,
   onChange,
 }: {
   provider: ProviderResponse;
-  models: ModelResponse[];
   on: ReadonlySet<string>;
   onChange: (id: string, on: boolean) => void;
 }) {
-  const audience = provider.shared?.audience ?? "selected";
-  const enabled = models.filter((model) => model.enabled);
+  const { audience, models } = provider;
   return (
     <div className="space-y-2">
       <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
         <span className="break-words">{provider.name}</span>
-        {audience === "everyone" ? <Badge tone="accent">{EVERYONE}</Badge> : null}
+        {audience === "everyone" ? <Badge tone="accent">Everyone</Badge> : null}
       </p>
-      {enabled.length === 0 ? (
-        <p className="text-sm text-muted">No model is turned on.</p>
+      {models.length === 0 ? (
+        <p className="text-sm text-muted">It has no models yet.</p>
       ) : (
         <ul className="switch-list">
-          {enabled.map((model) => {
+          {models.map((model) => {
             const state = switchState(audience, on.has(model.id));
             return (
               <li key={model.id} className="py-2.5">
                 <Switch
                   label={model.displayName}
-                  hint={state.locked ? EVERYONE : undefined}
+                  hint={state.locked ? "Open to everyone" : undefined}
                   checked={state.on}
                   disabled={state.locked}
                   onChange={(event) => onChange(model.id, event.target.checked)}
@@ -71,13 +67,11 @@ function GrantsForm({
   user,
   access,
   providers,
-  models,
   servers,
 }: {
   user: UserResponse;
   access: UserAccessResponse;
   providers: ProviderResponse[];
-  models: Map<string, ModelResponse[]>;
   servers: ToolServerResponse[];
 }) {
   const client = useQueryClient();
@@ -94,10 +88,10 @@ function GrantsForm({
     });
     setNotice(undefined);
   };
-  // Only items shared with selected users take grants; everyone's need none.
+  // Only what is limited to selected users takes grants.
   const knownModels = providers
-    .filter((provider) => provider.shared?.audience === "selected")
-    .flatMap((provider) => (models.get(provider.id) ?? []).map((model) => model.id));
+    .filter((provider) => provider.audience === "selected")
+    .flatMap((provider) => provider.models.map((model) => model.id));
   const knownServers = servers
     .filter((server) => server.shared?.audience === "selected")
     .map((server) => server.id);
@@ -111,7 +105,6 @@ function GrantsForm({
       // The form keeps its place, so it takes over what the server stored.
       setOn(new Set([...saved.modelIds, ...saved.toolServerIds]));
       void client.invalidateQueries({ queryKey: keys.models });
-      void client.invalidateQueries({ queryKey: keys.sharedProviders });
       void client.invalidateQueries({ queryKey: keys.sharedToolServers });
       setNotice(`Access saved for ${user.displayName}.`);
     },
@@ -121,20 +114,14 @@ function GrantsForm({
     <>
       <Section
         title="Model Access"
-        description="The models of shared connections this user may use. Turn on models of a connection shared with selected users; a connection shared with everyone is always on."
+        description="The models this user may use. A connection limited to selected users is granted model by model; one open to everyone is always on."
       >
         {providers.length === 0 ? (
-          <p className="text-sm text-muted">No connection is shared yet. Share one on its page.</p>
+          <p className="text-sm text-muted">The server has no AI connections yet.</p>
         ) : (
           <div className="space-y-5">
             {providers.map((provider) => (
-              <ConnectionSwitches
-                key={provider.id}
-                provider={provider}
-                models={models.get(provider.id) ?? []}
-                on={on}
-                onChange={flip}
-              />
+              <ConnectionSwitches key={provider.id} provider={provider} on={on} onChange={flip} />
             ))}
           </div>
         )}
@@ -186,8 +173,8 @@ function GrantsForm({
 }
 
 /**
- * Model and tool server access of one user (administrators): a switch per enabled model of every
- * shared connection and per shared tool server, saved together and replacing the user's grants.
+ * Model and tool server access of one user (administrators): a switch per model of every
+ * connection and per shared tool server, saved together and replacing the user's grants.
  */
 export function UserGrants({ user }: { user: UserResponse }) {
   const providers = useQuery({
@@ -202,19 +189,9 @@ export function UserGrants({ user }: { user: UserResponse }) {
     queryKey: keys.userAccess(user.id),
     queryFn: ({ signal }) => fetchUserAccess(user.id, signal),
   });
-  const shared = (providers.data ?? []).filter((provider) => provider.shared !== null);
-  const modelQueries = useQueries({
-    queries: shared.map((provider) => ({
-      queryKey: keys.providerModels(provider.id),
-      queryFn: ({ signal }: { signal: AbortSignal }) => fetchProviderModels(provider.id, signal),
-    })),
-  });
-  const models = new Map(
-    shared.map((provider, index) => [provider.id, modelQueries[index]?.data ?? []])
-  );
   const sharedServers = (servers.data ?? []).filter((server) => server.shared !== null);
   // One state for everything the switches need: the first failure, else loading, else ready.
-  const all = [providers, servers, access, ...modelQueries];
+  const all = [providers, servers, access];
   const failed = all.find((query) => query.isError);
   const query = {
     isPending: failed === undefined && all.some((item) => item.isPending),
@@ -230,8 +207,7 @@ export function UserGrants({ user }: { user: UserResponse }) {
           key={user.id}
           user={user}
           access={access.data}
-          providers={shared}
-          models={models}
+          providers={providers.data ?? []}
           servers={sharedServers}
         />
       ) : null}

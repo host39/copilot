@@ -1,0 +1,33 @@
+meta {
+  name: 04-05 No Connections Over The API
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/api/providers
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "kind": "openai",
+    "preset": "openai",
+    "name": "Mine"
+  }
+}
+
+assert {
+  res.status: eq 405
+}
+
+docs {
+  **Endpoint:** `POST /api/providers`
+
+  **This test verifies:** connections come only from the providers file.
+}

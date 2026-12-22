@@ -1,0 +1,32 @@
+meta {
+  name: 12-13 Viewer Picker After Revoke
+  type: http
+  seq: 14
+}
+
+get {
+  url: {{baseUrl}}/api/models
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{viewerToken}}
+}
+
+assert {
+  res.status: eq 200
+}
+
+tests {
+  test("none of the connection for selected users", function () {
+    const granted = res.body.items.filter((model) => model.providerId === bru.getVar("lockedId"));
+    expect(granted.map((model) => model.id)).to.eql([]);
+  });
+}
+
+docs {
+  **Endpoint:** `GET /api/models` as the viewer
+
+  **This test verifies:** a revoked model leaves the picker.
+}

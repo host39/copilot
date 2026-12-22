@@ -18,10 +18,11 @@
 # the server's AUTH_SETUP_TOKEN in the shell or the env file when its database has no account
 # yet.
 #
-# The sharing tests (folder "12 Sharing") chat with the fake model server (scripts/tests/mockllm),
-# which this script starts on BRUNO_MOCK_PORT (default 4092) unless something answers there
-# already, and passes to the collection as `mockUrl` and `mockKey`. The connection to it is on
-# loopback, so the run's account must be the administrator (ALLOW_PRIVATE_NETWORK=admins).
+# The provider and sharing tests (folders "04 Providers" and "12 Sharing") chat with the fake model
+# server (scripts/tests/mockllm), which this script starts on BRUNO_MOCK_PORT (default 4092) unless
+# something answers there already. The server it starts gets a providers file with the two
+# connections to it that those folders expect ($RUN_DIR/providers.toml); a server at BASE_URL needs
+# them in its own.
 #
 # Usage: bash scripts/tests/test-bruno.sh                                  (part of `make check`, with Postgres up)
 #        BASE_URL=http://localhost:3001 bash scripts/tests/test-bruno.sh
@@ -54,6 +55,48 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# The fake model server for the provider and sharing tests.
+mock_url="http://127.0.0.1:${BRUNO_MOCK_PORT:-4092}"
+mock_key="${BRUNO_MOCK_KEY:-bruno-fake-key}"
+if ! curl -sf "$mock_url/health" >/dev/null; then
+  cargo build -q -p mockllm
+  MOCKLLM_PORT="${BRUNO_MOCK_PORT:-4092}" MOCKLLM_KEY="$mock_key" MOCKLLM_CHUNK_MS=5 \
+    "${CARGO_TARGET_DIR:-target}/debug/mockllm" >"$RUN_DIR/mockllm.log" 2>&1 &
+  mock_pid=$!
+  for _ in $(seq 1 50); do
+    curl -sf "$mock_url/health" >/dev/null && break
+    sleep 0.2
+  done
+  if ! curl -sf "$mock_url/health" >/dev/null; then
+    echo "scripts.test-bruno.mockllm-not-ready $mock_url" >&2
+    tail -n 20 "$RUN_DIR/mockllm.log" >&2 || true
+    exit 1
+  fi
+fi
+
+cat >"$RUN_DIR/providers.toml" <<EOF
+default_model = "gateway/fake-chat"
+
+[[connection]]
+id = "gateway"
+name = "Bruno Gateway"
+preset = "custom"
+api = "chat_completions"
+base_url = "$mock_url/v1"
+api_key = "$mock_key"
+tags = ["team:shared"]
+
+[[connection]]
+id = "locked"
+name = "Bruno Locked Gateway"
+preset = "custom"
+api = "chat_completions"
+base_url = "$mock_url/v1"
+api_key = "$mock_key"
+tags = ["team:shared"]
+access = "selected"
+EOF
+
 if [[ -n "${BASE_URL:-}" ]]; then
   if ! up "$BASE_URL"; then
     echo "scripts.test-bruno.not-reachable $BASE_URL (start the API there, or unset BASE_URL to start one)" >&2
@@ -81,6 +124,8 @@ else
   # stdio tool servers on, with their directories in this run's folder (the stdio tests).
   export MCP_STDIO_ENABLED=true
   export MCP_STDIO_DIR="$ROOT/$RUN_DIR/mcp-stdio"
+
+  export PROVIDERS_FILE="$ROOT/$RUN_DIR/providers.toml"
 
   # A database of its own: the collection's first account must be the administrator.
   # shellcheck disable=SC2016
@@ -117,25 +162,11 @@ else
     tail -n 20 "$RUN_DIR/api.log" >&2 || true
     exit 1
   fi
-fi
-
-# The fake model server for the sharing tests.
-mock_url="http://127.0.0.1:${BRUNO_MOCK_PORT:-4092}"
-mock_key="${BRUNO_MOCK_KEY:-bruno-fake-key}"
-if ! curl -sf "$mock_url/health" >/dev/null; then
-  cargo build -q -p mockllm
-  MOCKLLM_PORT="${BRUNO_MOCK_PORT:-4092}" MOCKLLM_KEY="$mock_key" MOCKLLM_CHUNK_MS=5 \
-    "${CARGO_TARGET_DIR:-target}/debug/mockllm" >"$RUN_DIR/mockllm.log" 2>&1 &
-  mock_pid=$!
+  # The connections' models are read right after the start.
   for _ in $(seq 1 50); do
-    curl -sf "$mock_url/health" >/dev/null && break
+    [[ "$(grep -c 'core.providers.refreshed' "$RUN_DIR/api.log")" -ge 2 ]] && break
     sleep 0.2
   done
-  if ! curl -sf "$mock_url/health" >/dev/null; then
-    echo "scripts.test-bruno.mockllm-not-ready $mock_url" >&2
-    tail -n 20 "$RUN_DIR/mockllm.log" >&2 || true
-    exit 1
-  fi
 fi
 
 setup_token="${AUTH_SETUP_TOKEN:-}"

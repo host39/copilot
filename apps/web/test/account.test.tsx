@@ -10,7 +10,7 @@ import { fieldErrors } from "@web/forms";
 import { deviceName, sortSessions } from "@web/routes/settings/account/devices";
 import AccountPage from "@web/routes/settings/account/page";
 import { passwordSchema } from "@web/routes/settings/account/password";
-import { ago, plural } from "@web/routes/settings/format";
+import { ago, plural, shortTokens } from "@web/routes/settings/format";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 
@@ -200,4 +200,11 @@ describe("the account screen", () => {
     expect(html).toContain('autocomplete="current-password"');
     expect(html.match(/autocomplete="new-password"/g)).toHaveLength(2);
   });
+});
+
+test("token counts read short", () => {
+  expect(shortTokens(950)).toBe("950");
+  expect(shortTokens(128_000)).toBe("128K");
+  expect(shortTokens(1_000_000)).toBe("1M");
+  expect(shortTokens(1_500_000)).toBe("1.5M");
 });

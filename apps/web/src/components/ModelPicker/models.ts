@@ -1,34 +1,20 @@
-// What the model picker shows: enabled, available models grouped by connection, their capability
+// What the model picker shows: the caller's models grouped by connection, their capability
 // flags, the reasoning levels each offers, and which model a new chat starts with.
 
 import type { Capability, ModelResponse, ReasoningLevel } from "@copilot/contracts";
-import { shortTokens } from "@web/routes/settings/provider/models";
+import { shortTokens } from "@web/routes/settings/format";
 import { readItem, writeItem } from "@web/storage";
 
 export type ModelGroup = {
   providerId: string;
   provider: string;
   models: ModelResponse[];
-  /** The one group of models other users' connections share with the caller. */
-  shared?: true;
 };
 
-/** The name of the group of shared models. */
-export const SHARED_GROUP = "Shared";
-
-/** Whether a chat can use `model` now: turned on, and still listed by its provider. */
-export function usable(model: ModelResponse): boolean {
-  return model.enabled && model.available;
-}
-
-/**
- * Usable models grouped by connection, in the order the server sent them (by name). Models of
- * connections shared with the caller come last, together in one "Shared" group.
- */
+/** The models grouped by connection, in the order the server sent them. */
 export function groupModels(models: ModelResponse[]): ModelGroup[] {
   const groups = new Map<string, ModelGroup>();
-  const usableModels = models.filter(usable);
-  for (const model of usableModels.filter((item) => !item.shared)) {
+  for (const model of models) {
     const group = groups.get(model.providerId) ?? {
       providerId: model.providerId,
       provider: model.providerName,
@@ -37,12 +23,7 @@ export function groupModels(models: ModelResponse[]): ModelGroup[] {
     group.models.push(model);
     groups.set(model.providerId, group);
   }
-  const shared = usableModels.filter((model) => model.shared);
-  const last: ModelGroup[] =
-    shared.length > 0
-      ? [{ providerId: "shared", provider: SHARED_GROUP, models: shared, shared: true }]
-      : [];
-  return [...groups.values(), ...last];
+  return [...groups.values()];
 }
 
 /** The capability flags the picker shows, in display order, with short labels. */
@@ -98,24 +79,24 @@ export function fitLevel(model: ModelResponse | undefined, level: ReasoningLevel
 }
 
 /**
- * The first of `candidates` that names a usable model, else the first usable model. The new chat
+ * The first of `candidates` that names a model of the list, else the instance's default, else the
+ * first. The new chat
  * screen passes the project's default model, then the model of the most recently updated chat.
  */
 export function startModel(
   models: ModelResponse[],
   ...candidates: (string | null | undefined)[]
 ): ModelResponse | undefined {
-  const list = models.filter(usable);
   for (const id of candidates) {
-    const found = id ? list.find((model) => model.id === id) : undefined;
+    const found = id ? models.find((model) => model.id === id) : undefined;
     if (found) return found;
   }
-  return list[0];
+  return models.find((model) => model.isDefault) ?? models[0];
 }
 
 const RECENT_KEY = "copilot.recentModels";
 const RECENT_LIMIT = 3;
-/** Below this many usable models a "Recent" list saves no scrolling. */
+/** Below this many models a "Recent" list saves no scrolling. */
 const RECENT_MIN = 4;
 
 /** The ids of the models this browser picked last, newest first. */
@@ -134,12 +115,11 @@ export function remember(id: string): void {
   writeItem(RECENT_KEY, JSON.stringify(next));
 }
 
-/** The usable models among `ids`, in order, at most a few; none when there are few models. */
+/** The models among `ids`, in order, at most a few; none when there are few models. */
 export function recentModels(models: ModelResponse[], ids: string[]): ModelResponse[] {
-  const list = models.filter(usable);
-  if (list.length < RECENT_MIN) return [];
+  if (models.length < RECENT_MIN) return [];
   return ids
-    .map((id) => list.find((model) => model.id === id))
+    .map((id) => models.find((model) => model.id === id))
     .filter((model): model is ModelResponse => model !== undefined)
     .slice(0, RECENT_LIMIT);
 }

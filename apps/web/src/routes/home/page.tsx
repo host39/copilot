@@ -8,10 +8,9 @@ import { PageTitle } from "@web/components/Layout/PageTitle";
 import { Menu } from "@web/components/Menu/Menu";
 import { PROJECT_PARAM } from "@web/routes/home/draft";
 import { greeting } from "@web/routes/home/greeting";
-import type { StartState } from "@web/routes/welcome/setup";
 import { useState } from "react";
 import { LuChevronDown, LuFolder, LuFolderX } from "react-icons/lu";
-import { useLocation, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 
 /**
  * New chat: the default screen, a greeting over the composer (centered on wide screens, the
@@ -25,8 +24,6 @@ export default function HomePage() {
     queryKey: keys.projectList({}),
     queryFn: ({ signal }) => fetchProjects({}, signal),
   });
-  // The first-run setup opens this screen with the model it turned on.
-  const setup = useLocation().state as StartState | null;
   const project = projects.data?.find((item) => item.id === projectId) ?? null;
   const user = useUser();
   // The time of day when the screen opened; it does not change under the user's eyes.
@@ -91,7 +88,6 @@ export default function HomePage() {
       <StartChat
         key={project?.id ?? "standalone"}
         project={project}
-        preferred={setup?.modelId}
         placeholder={project ? `Start a chat in ${project.name}` : "How can I help you today?"}
         extra={choose}
         draft={draftKey({ projectId: null })}

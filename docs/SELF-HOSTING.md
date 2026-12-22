@@ -39,7 +39,13 @@ docker compose -f deploy/compose.yml logs copilot | grep rsauth.setup.token-issu
 
 `--no-build` makes a mistyped `COPILOT_IMAGE` fail instead of quietly building that name from the checkout. To build from source instead (any commit, or a machine the image does not support), leave `COPILOT_IMAGE` out of `deploy/.env` and run `docker compose -f deploy/compose.yml up -d --build`; the image is then `copilot:local`.
 
-Open <http://127.0.0.1:3000> on the same machine: the setup screen creates the administrator account with the setup token from the log. Then the first-run setup asks for a provider ([Adding Providers](../README.md#adding-providers)).
+Open <http://127.0.0.1:3000> on the same machine: the setup screen creates the administrator account with the setup token from the log. Copilot has no AI until you add a connection:
+
+1. Copy `apps/api/providers.sample.toml` to `deploy/providers.toml` and enable the connections you want ([AI Connections](./PROVIDERS.md)). The server reads it as the image's nonroot user, so make it readable (`chmod 644 deploy/providers.toml`) and keep keys out of it.
+2. Put the keys it names in `deploy/providers.env`, one `NAME=value` per line, readable by its owner only.
+3. Add `PROVIDERS_FILE=./providers.toml` to `deploy/.env` (the path is relative to `deploy/`) and run `up -d` again.
+
+After a later change to `providers.toml`, run `docker compose -f deploy/compose.yml restart copilot`; after a change to `providers.env`, run `up -d`.
 
 For access from other machines, put a [reverse proxy with TLS](#reverse-proxy-with-tls) in front; the server publishes its port on the host's loopback only. Browsers allow the microphone only on `https` origins (and `localhost`), so voice input needs the proxy too.
 
@@ -65,12 +71,13 @@ The compose file fixes `ENVIRONMENT=production` (JSON logs) and `DB_SSL=false` (
 
 | Secret | Used by | If it is lost or changed |
 | --- | --- | --- |
-| `SECRET_KEY` | The server: seals provider API keys and headers, and tool server headers (AES-256-GCM) | Every stored key becomes unreadable; the app shows "Key must be re-entered" on each provider and tool server, and nothing else is lost. There is no key rotation: keep this value with your backups |
+| `SECRET_KEY` | The server: seals tool server headers and sign-ins (AES-256-GCM) | Every stored secret becomes unreadable; the app asks for it again on each tool server, and nothing else is lost. There is no key rotation: keep this value with your backups |
 | `DB_PASSWORD` | Postgres and `migrate`: the database owner, which owns the schema | Postgres sets it only when it creates the volume. To change it later, run `ALTER ROLE copilot PASSWORD '...'` in `psql` first, then update `deploy/.env` |
 | `DB_SERVER_PASSWORD` | The server's role `copilot_server`: reads and writes rows only (no DDL, no superuser, no roles) | `migrate` sets the role's password on every `up`, so changing it in `deploy/.env` and running `up -d` rotates it |
+| Provider keys (`deploy/providers.env`) | The server: requests to the model providers | Change the key there and run `up -d` |
 | `AUTH_SETUP_TOKEN` | The first registration only | Irrelevant once an account exists |
 
-Keep `deploy/.env` readable by its owner only (`umask 077` above), out of version control (`.gitignore` covers `.env`), and in your password manager or secret store. The server never holds the owner's password, and it never logs keys, tokens, or passwords (the one exception is a generated setup token, logged while no account exists so you can create the first one).
+Keep `deploy/.env` and `deploy/providers.env` readable by their owner only (`umask 077` above), out of version control (`.gitignore` covers both), and in your password manager or secret store. The server never holds the owner's password, and it never logs keys, tokens, or passwords (the one exception is a generated setup token, logged while no account exists so you can create the first one).
 
 ## First Start
 
@@ -80,7 +87,7 @@ The first registration creates the administrator and needs the setup token. Eith
 docker compose -f deploy/compose.yml logs copilot | grep rsauth.setup.token-issued
 ```
 
-The administrator manages people in Settings, Users (add, disable, reset a password, unlock, change the role) and is the only one whose provider connections may reach private addresses by default. Every person has their own provider connections, projects, chats, files, tool servers, and schedules; nobody sees another person's data.
+The administrator manages people in Settings, Users (add, disable, reset a password, unlock, change the role) decides who may use a connection with `access = "selected"`, and is the only one whose tool servers may reach private addresses by default. Every person has their own projects, chats, files, tool servers, and schedules; nobody sees another person's data.
 
 ## Reverse Proxy with TLS
 
@@ -147,8 +154,8 @@ Provider connections and tool servers make outbound requests from the server, so
 
 | Value | Who may connect to private addresses |
 | --- | --- |
-| `none` | Nobody: only public `https` endpoints |
-| `admins` (default) | Connections and tool servers an administrator owns |
+| `none` | Nobody, the providers file included: only public `https` endpoints |
+| `admins` (default) | The connections of the providers file, and tool servers an administrator owns |
 | `all` | Everyone. Only when you trust every account: any of them can then make the server send requests into your network |
 
 Plain `http` is allowed only to private addresses (a name that resolves to a public address fails instead of sending a key in the clear). Link-local and cloud metadata addresses (`169.254.0.0/16`, `fe80::/10`, `100.100.100.200`, and the like) are always blocked, redirects are never followed, and failed requests never echo the response body or the resolved address. Checks run on the resolved address of every connection, so DNS rebinding does not get around them.
@@ -177,7 +184,7 @@ An Ollama connection (the `ollama` preset) needs a URL the server container can 
 - **Ollama on another machine of your network.** Use its address, for example `http://192.168.1.20:11434/v1`, and make Ollama listen there (`OLLAMA_HOST=0.0.0.0`) behind your firewall.
 - **Ollama on the Docker host.** The host is the compose gateway as seen from the server: `http://172.31.239.1:11434/v1`. Ollama listens on the host's loopback by default, so set `OLLAMA_HOST` to an address the containers can reach and keep it closed to other machines with your firewall.
 
-With the default `admins`, the administrator adds the Ollama connection; other people add their own only with `ALLOW_PRIVATE_NETWORK=all`. Ollama needs no API key. The same rules apply to tool servers on your network (for example an MCP server at `http://mcp.lan:8000/mcp`).
+Ollama needs no API key. Tool servers on your network (for example an MCP server at `http://mcp.lan:8000/mcp`) follow the table above.
 
 ## Local (stdio) MCP Servers
 
@@ -355,11 +362,11 @@ docker compose -f deploy/compose.yml logs migrate copilot
 
 Built from source, step 2 is `git pull` (or the checkout) followed by `docker compose -f deploy/compose.yml build`, and step 4 is `up -d`.
 
-Stopping lets answers being written finish or save what they have (the compose file gives the server 20 seconds). When a migration fails, `up` reports the error and the server stays stopped: that migration rolls back, the ones before it stay applied, and `docker compose logs migrate` says which one failed (`database.migrate.auth.failed` or `database.migrate.copilot.failed`). The new server also refuses to start while rsauth's migrations are missing (`Auth schema is out of date: run migrations`). `migrate` never reverts anything; to go back to an older version, restore the dump taken before the upgrade and start the older image (or build the older tag). Running `up` again with nothing new to apply is safe: CI starts the stack twice and checks that the second `migrate` changes nothing. CI also upgrades a database written by the previous release (its own smoke test, on its own binaries) with the new `migrate` and checks that the new server signs its administrator in, reads every chat, still opens the stored keys, and answers a new turn (`scripts/tests/check-upgrade.sh`).
+Stopping lets answers being written finish or save what they have (the compose file gives the server 20 seconds). When a migration fails, `up` reports the error and the server stays stopped: that migration rolls back, the ones before it stay applied, and `docker compose logs migrate` says which one failed (`database.migrate.auth.failed` or `database.migrate.copilot.failed`). The new server also refuses to start while rsauth's migrations are missing (`Auth schema is out of date: run migrations`). `migrate` never reverts anything; to go back to an older version, restore the dump taken before the upgrade and start the older image (or build the older tag). Running `up` again with nothing new to apply is safe: CI starts the stack twice and checks that the second `migrate` changes nothing. CI also upgrades a database written by the previous release (its own smoke test, on its own binaries) with the new `migrate` and checks that the new server signs its administrator in, reads every chat, and answers a new turn (`scripts/tests/check-upgrade.sh`).
 
 ## Backups
 
-One `pg_dump` of the `copilot` database is the whole backup, because file bytes live in Postgres. Keep `SECRET_KEY` with it, or the stored provider keys and headers and tool server headers cannot be read after a restore. A dump is consistent without stopping the server.
+One `pg_dump` of the `copilot` database is the whole backup, because file bytes live in Postgres. Keep `SECRET_KEY` with it, or the stored tool server headers and sign-ins cannot be read after a restore, and keep `deploy/providers.toml` and `deploy/providers.env`, which hold the AI connections. A dump is consistent without stopping the server.
 
 [`deploy/backup.sh`](../deploy/backup.sh) writes one dump (`copilot-<UTC time>.dump`, readable by its owner only) into `backups/` next to `deploy/`, or into the directory you pass, checks it with `pg_restore --list` before keeping it, and deletes dumps older than `BACKUP_KEEP_DAYS` (14) days, never the newest one:
 

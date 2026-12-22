@@ -1,0 +1,49 @@
+meta {
+  name: 04-00 List Providers
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/api/providers
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+script:post-response {
+  if (res.status === 200) {
+    const open = res.body.items.find((provider) => provider.key === "gateway");
+    const locked = res.body.items.find((provider) => provider.key === "locked");
+    bru.setVar("gatewayId", open.id);
+    bru.setVar("lockedId", locked.id);
+    bru.setVar("gatewayModelId", open.models.find((model) => model.remoteId === "fake-chat").id);
+    bru.setVar("sharedModelId", locked.models.find((model) => model.remoteId === "fake-chat").id);
+    bru.setVar("ungrantedModelId", locked.models.find((model) => model.remoteId !== "fake-chat").id);
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.total: eq 2
+}
+
+tests {
+  test("each has a key, a status, and models, and shows no secret", function () {
+    for (const provider of res.body.items) {
+      expect(provider.hasApiKey).to.equal(true);
+      expect(provider.status.error).to.equal(null);
+      expect(provider.models.length).to.be.at.least(2);
+    }
+    expect(JSON.stringify(res.body)).to.not.contain(bru.getEnvVar("mockKey"));
+  });
+}
+
+docs {
+  **Endpoint:** `GET /api/providers`
+
+  **This test verifies:** the administrator sees both connections of the providers file with their models and how reading them went, and never the key.
+}

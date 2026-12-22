@@ -16,7 +16,6 @@ const path = {
   settings: "/settings",
   account: "/settings/account",
   providers: "/settings/providers",
-  providerNew: "/settings/providers/new",
   provider: "/settings/providers/:providerId",
   toolServers: "/settings/tools",
   toolServerNew: "/settings/tools/new",
@@ -31,8 +30,6 @@ const path = {
   register: "/register",
   /** Create the first (administrator) account with the setup token. */
   setup: "/setup",
-  /** First-run provider setup, after the first sign-in. */
-  welcome: "/welcome",
   /** Native builds: choose the server. */
   connect: "/connect",
   /** Where a tool server's OAuth sign-in comes back to; needs no session. */

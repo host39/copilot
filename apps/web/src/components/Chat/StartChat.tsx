@@ -19,19 +19,18 @@ import { TOOLS_OFF_NOTE, toolsWarning } from "@web/components/Chat/tools";
 import { FormAlert } from "@web/components/Form/FormAlert";
 import { ModelPicker } from "@web/components/ModelPicker/ModelPicker";
 import { fitLevel, startModel } from "@web/components/ModelPicker/models";
+import { NoModels } from "@web/components/ModelPicker/NoModels";
 import { useSharedToolServers } from "@web/hooks/useSharedToolServers";
 import type { ChatState } from "@web/routes/chat/page";
 import { toolsOn } from "@web/routes/chat/settings";
 import type { Attached } from "@web/routes/chat/turn";
-import path, { link } from "@web/routes/path";
+import { link } from "@web/routes/path";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 
 type StartChatProps = {
   /** The project the new chat goes into. */
   project?: ProjectResponse | null;
-  /** A model to start with before the usual defaults (the first-run setup's). */
-  preferred?: string;
   placeholder?: string;
   /** In the composer's row after the tools (the new chat screen's project choice). */
   extra?: ReactNode;
@@ -112,14 +111,14 @@ export function retryBody(
 
 /**
  * The new chat draft: a model (the project's default, else the model of the most recently updated
- * chat, else the first enabled one), its reasoning level, the tools (the project's, with the
+ * chat, else the instance's default), its reasoning level, the tools (the project's, with the
  * draft's changes on top), and the LiteLLM tags (the connection's unless the request settings
  * choose others). The first send creates the chat with
  * the draft, uploads the attached files to it, and opens it, which sends the message, so empty
  * chats never exist. When an upload fails, sending again reuses the chat and the files already
  * uploaded, with the draft's current choices; leaving without a successful send deletes it.
  */
-export function StartChat({ project, preferred, placeholder, extra, draft }: StartChatProps) {
+export function StartChat({ project, placeholder, extra, draft }: StartChatProps) {
   const models = useQuery({ queryKey: keys.models, queryFn: ({ signal }) => fetchModels(signal) });
   const latest = useQuery({
     queryKey: keys.latestChat,
@@ -171,7 +170,6 @@ export function StartChat({ project, preferred, placeholder, extra, draft }: Sta
   const model = startModel(
     list,
     choice?.modelId,
-    preferred,
     project?.defaultModelId,
     latest.data?.items[0]?.modelId
   );
@@ -213,19 +211,7 @@ export function StartChat({ project, preferred, placeholder, extra, draft }: Sta
   }
 
   if (models.isSuccess && list.length === 0) {
-    return (
-      <p className="text-sm text-muted">
-        No models yet.{" "}
-        <Link to={path.welcome} className="text-link">
-          Add a Provider
-        </Link>{" "}
-        or turn on models in{" "}
-        <Link to={path.providers} className="text-link">
-          Settings
-        </Link>{" "}
-        to start a chat.
-      </p>
-    );
+    return <NoModels />;
   }
 
   return (

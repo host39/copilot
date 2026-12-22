@@ -1,4 +1,4 @@
-// Shared connections and tool servers. Regular users read what is shared with them (`/shared/*`)
+// Who may use what. Regular users read the tool servers shared with them (`/shared/*`)
 // and keep their own credentials for it, which only they can read; administrators manage who may
 // use what (`/providers/{id}/access`, `/tool-servers/{id}/access`, `/users/{id}/access`).
 
@@ -11,9 +11,7 @@ import {
   type ProviderAccessRequest,
   type ProviderAccessResponse,
   providerAccessBodySchema,
-  type SharedProviderResponse,
   type SharedToolServerResponse,
-  sharedProviderListBodySchema,
   sharedToolServerBodySchema,
   sharedToolServerListBodySchema,
   type ToolServerAccessRequest,
@@ -27,13 +25,6 @@ import {
 import { ApiError, apiFetch, apiRequest } from "@web/api/client";
 import API from "@web/api/endpoints";
 import { confirmSignIn, fetchToolServer } from "@web/api/routes/tool-servers";
-
-/** `GET /shared/providers`: the connections shared with the caller, with their granted models. */
-export async function fetchSharedProviders(
-  signal?: AbortSignal
-): Promise<SharedProviderResponse[]> {
-  return (await apiFetch(API.sharedProviders, sharedProviderListBodySchema, { signal })).items;
-}
 
 /** `GET /shared/tool-servers`: the tool servers shared with the caller. */
 export async function fetchSharedToolServers(
@@ -110,7 +101,7 @@ export async function fetchProviderAccess(
     .data;
 }
 
-/** `PUT /providers/{id}/access`: shares, changes grants, or unshares (`audience` `null`). */
+/** `PUT /providers/{id}/access`: replaces the grants of a `selected` connection. */
 export async function saveProviderAccess(
   providerId: string,
   body: ProviderAccessRequest

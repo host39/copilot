@@ -1,12 +1,12 @@
 // Sharing connections and tool servers: what the Access sections send, the user page's grant
-// switches (and the locked "everyone" case), the read-only pages of what is shared with a regular
-// user, the model picker's Shared group, the tools menu's rows, and the requests of the user's own
+// switches (and the locked "everyone" case), the read-only pages of the tool servers shared with a
+// regular user, the tools menu's rows, and the requests of the user's own
 // credentials and sign-in.
 
 import type {
-  ModelResponse,
+  ModelGrant,
+  ProviderModel,
   ProviderResponse,
-  SharedProviderResponse,
   SharedToolServerResponse,
   ToolServerResponse,
   UserResponse,
@@ -25,11 +25,8 @@ import {
 } from "@web/api/routes/sharing";
 import { clearToken, setToken } from "@web/auth/token";
 import { serverRows } from "@web/components/Chat/tools";
-import { Sheet } from "@web/components/ModelPicker/ModelPicker";
-import { groupModels } from "@web/components/ModelPicker/models";
 import path from "@web/routes/path";
 import { ProviderAccess } from "@web/routes/settings/provider/access";
-import ProvidersPage from "@web/routes/settings/providers/page";
 import {
   accessChanged,
   providerAccessBody,
@@ -60,7 +57,6 @@ const ALL = "0196f6a4-7c1e-7d2a-9b3c-0000000000a2";
 const M1 = "0196f6a4-7c1e-7d2a-9b3c-0000000000b1";
 const M2 = "0196f6a4-7c1e-7d2a-9b3c-0000000000b2";
 const M3 = "0196f6a4-7c1e-7d2a-9b3c-0000000000b3";
-const OFF = "0196f6a4-7c1e-7d2a-9b3c-0000000000b4";
 const DOCS = "0196f6a4-7c1e-7d2a-9b3c-0000000000c1";
 const OPEN = "0196f6a4-7c1e-7d2a-9b3c-0000000000c2";
 
@@ -87,67 +83,24 @@ function provider(
 ): ProviderResponse {
   return {
     id,
+    key: name.toLowerCase(),
+    name,
     kind: "openai",
     preset: "openai",
     api: "responses",
-    name,
-    baseUrl: "https://secret.example.com/v1",
-    enabled: true,
-    key: "set",
-    headerNames: ["X-Secret-Header"],
-    headers: "set",
-    tags: ["team:secret-tag"],
-    shared: null,
-    access: "owner",
-    createdAt: AT,
-    updatedAt: AT,
+    baseUrl: "https://llm.example.com/v1",
+    hasApiKey: true,
+    headerNames: ["X-Team"],
+    tags: ["team:a"],
+    audience: "selected",
+    status: { checkedAt: AT, error: null },
+    models: [],
     ...extra,
   };
 }
 
-const capabilities = {
-  vision: false,
-  pdf: false,
-  tools: true,
-  audioIn: false,
-  audioOut: false,
-  reasoning: false,
-  reasoningLevels: [],
-  defaultReasoning: null,
-};
-
-const none = {
-  vision: null,
-  pdf: null,
-  tools: null,
-  audioIn: null,
-  audioOut: null,
-  reasoning: null,
-};
-
-function model(id: string, name: string, extra: Partial<ModelResponse> = {}): ModelResponse {
-  return {
-    id,
-    providerId: TEAM,
-    providerName: "Team",
-    kind: "openai",
-    preset: "openai",
-    remoteId: name,
-    displayName: name,
-    enabled: true,
-    available: true,
-    contextWindow: null,
-    maxOutputTokens: null,
-    capabilities,
-    detected: capabilities,
-    overrides: none,
-    locks: [],
-    reasoningOffWithTools: false,
-    shared: false,
-    createdAt: AT,
-    updatedAt: AT,
-    ...extra,
-  };
+function model(id: string, displayName: string): ProviderModel {
+  return { id, remoteId: displayName.toLowerCase(), displayName, available: true };
 }
 
 function server(
@@ -284,25 +237,12 @@ describe("the access section's state", () => {
     expect(toAudience("selected")).toBe("selected");
   });
 
-  test("a connection sends no grants unless it is shared with selected users", () => {
-    const grants = { [GRACE]: [M1] };
-    expect(providerAccessBody("private", grants, [M1])).toEqual({ audience: null, grants: [] });
-    expect(providerAccessBody("everyone", grants, [M1])).toEqual({
-      audience: "everyone",
-      grants: [],
-    });
-  });
-
-  test("selected users send their models, sorted, without empty or unknown ones", () => {
-    const body = providerAccessBody(
-      "selected",
-      { [HOPPER]: [M2, M1], [GRACE]: [], [ADMIN]: ["not-a-model"] },
-      [M1, M2]
-    );
-    expect(body).toEqual({
-      audience: "selected",
-      grants: [{ userId: HOPPER, modelIds: [M1, M2] }],
-    });
+  test("a connection sends each user's models, sorted, without empty or unknown ones", () => {
+    const body = providerAccessBody({ [HOPPER]: [M2, M1], [GRACE]: [], [ADMIN]: ["not-a-model"] }, [
+      M1,
+      M2,
+    ]);
+    expect(body).toEqual({ grants: [{ userId: HOPPER, modelIds: [M1, M2] }] });
   });
 
   test("grants toggle per user and a user left with none disappears", () => {
@@ -335,8 +275,8 @@ describe("the access section's state", () => {
   });
 
   test("saving puts the body on the item's access route", async () => {
-    serve(() => json({ data: { audience: null, grants: [] } }));
-    await saveProviderAccess(TEAM, { audience: null, grants: [] });
+    serve(() => json({ data: { audience: "selected", grants: [] } }));
+    await saveProviderAccess(TEAM, { grants: [] });
     serve(() => json({ data: { audience: "selected", credentials: "shared", userIds: [GRACE] } }));
     await saveToolServerAccess(DOCS, {
       audience: "selected",
@@ -344,7 +284,7 @@ describe("the access section's state", () => {
       userIds: [GRACE],
     });
     expect(calls).toEqual([
-      { url: `/api/providers/${TEAM}/access`, method: "PUT", body: { audience: null, grants: [] } },
+      { url: `/api/providers/${TEAM}/access`, method: "PUT", body: { grants: [] } },
       {
         url: `/api/tool-servers/${DOCS}/access`,
         method: "PUT",
@@ -359,52 +299,38 @@ describe("the Access sections", () => {
     keys.usersAll,
     [account(ADMIN), account(GRACE), account(HOPPER, { disabled: true })],
   ];
-  const models: Seed = [
-    keys.providerModels(TEAM),
-    [model(M1, "Fast"), model(M2, "Smart"), model(OFF, "Retired", { enabled: false })],
-  ];
-
-  function connection(access: {
-    audience: "everyone" | "selected" | null;
-    grants: { userId: string; modelIds: string[] }[];
-  }) {
+  function connection(extra: Partial<ProviderResponse>, grants: ModelGrant[] = []) {
+    const models = [model(M1, "Fast"), model(M2, "Smart")];
     return render(
       "/",
       account(ADMIN),
-      [[keys.providerAccess(TEAM), access], models, users],
-      <ProviderAccess provider={provider(TEAM, "Team")} />
+      [[keys.providerAccess(TEAM), { audience: "selected", grants }], users],
+      <ProviderAccess provider={provider(TEAM, "Team", { models, ...extra })} />
     );
   }
 
-  test("a private connection offers the three choices with Private on", () => {
-    const html = connection({ audience: null, grants: [] });
-    expect(html).toContain(">Private<");
-    expect(html).toContain(">Everyone<");
-    expect(html).toContain(">Selected users<");
-    expect(radio(html, "private")).toBe(true);
-    expect(html).not.toContain("models</span>");
-  });
-
-  test("selected users list the enabled models per user, with the granted ones checked", () => {
-    const html = connection({ audience: "selected", grants: [{ userId: GRACE, modelIds: [M1] }] });
-    expect(radio(html, "selected")).toBe(true);
+  test("a connection for selected users lists its models per user, the granted ones checked", () => {
+    const html = connection({}, [{ userId: GRACE, modelIds: [M1] }]);
     expect(html).toContain("1 of 2 models");
     expect(html).toContain("0 of 2 models");
+    expect(html).toContain("@ada");
     expect(html).toContain("@grace");
-    // A disabled account cannot be granted anything; a disabled model is not offered.
+    // A disabled account cannot be granted anything.
     expect(html).not.toContain("@hopper");
-    expect(html).not.toContain("Retired");
-    // Ada has none; Grace has Fast, which is the first of her two boxes.
     expect(html.match(/type="checkbox"[^>]*checked=""/g)).toHaveLength(1);
     expect(checkbox(html.slice(html.indexOf("Grace")), "Fast")).toContain('checked=""');
     expect(checkbox(html.slice(html.indexOf("Grace")), "Smart")).not.toContain('checked=""');
   });
 
-  test("everyone shows no user list", () => {
-    const html = connection({ audience: "everyone", grants: [] });
-    expect(radio(html, "everyone")).toBe(true);
+  test("a connection for everyone has nothing to choose", () => {
+    const html = connection({ audience: "everyone" });
+    expect(html).toContain("Every user can use every model");
     expect(html).not.toContain("@grace");
-    expect(html).toContain("Shared</span>");
+    expect(html).not.toContain("Save Access");
+  });
+
+  test("a connection without models has nothing to grant yet", () => {
+    expect(connection({ models: [] })).toContain("once the server has read them");
   });
 
   function tools(
@@ -446,20 +372,14 @@ describe("the Access sections", () => {
 });
 
 describe("the user page's switches", () => {
-  const everyone = provider(ALL, "Company", { shared: { audience: "everyone" } });
-  const selected = provider(TEAM, "Team", { shared: { audience: "selected" } });
-  const priv = provider("0196f6a4-7c1e-7d2a-9b3c-0000000000a3", "Mine");
+  const everyone = provider(ALL, "Company", {
+    audience: "everyone",
+    models: [model(M3, "Company Chat")],
+  });
+  const selected = provider(TEAM, "Team", { models: [model(M1, "Fast"), model(M2, "Smart")] });
 
   const seeds = (modelIds: string[], toolServerIds: string[]): Seed[] => [
-    [keys.providers, [everyone, selected, priv]],
-    [
-      keys.providerModels(ALL),
-      [model(M3, "Company Chat", { providerId: ALL, providerName: "Company", shared: true })],
-    ],
-    [
-      keys.providerModels(TEAM),
-      [model(M1, "Fast"), model(M2, "Smart"), model(OFF, "Retired", { enabled: false })],
-    ],
+    [keys.providers, [everyone, selected]],
     [
       keys.toolServers,
       [
@@ -479,7 +399,7 @@ describe("the user page's switches", () => {
       <UserGrants user={account(GRACE)} />
     );
 
-  test("lists every shared connection and tool server, never a private one", () => {
+  test("lists every connection and shared tool server, never a private one", () => {
     const html = page([], []);
     expect(html).toContain("Model Access");
     expect(html).toContain("Tool Server Access");
@@ -487,7 +407,6 @@ describe("the user page's switches", () => {
       expect(html).toContain(label);
     }
     expect(html).not.toContain(">Mine<");
-    expect(html).not.toContain("Retired");
   });
 
   test("a switch follows the user's grants", () => {
@@ -533,55 +452,6 @@ describe("the user page's switches", () => {
 
 describe("what a regular user sees", () => {
   const grace = account(GRACE);
-  const shared: SharedProviderResponse = {
-    id: TEAM,
-    name: "Team",
-    kind: "openai",
-    preset: "openai",
-    models: [
-      { id: M1, displayName: "Fast" },
-      { id: M2, displayName: "Smart" },
-    ],
-  };
-
-  test("a shared connection lists its name, type, and models and nothing to edit", () => {
-    const html = render(
-      path.providers,
-      grace,
-      [
-        [keys.providers, []],
-        [keys.sharedProviders, [shared]],
-      ],
-      <ProvidersPage />
-    );
-    expect(html).toContain("Shared with You");
-    expect(html).toContain("Shared by your administrator");
-    expect(html).toContain("Team");
-    expect(html).toContain("OpenAI");
-    expect(html).toContain("2 models");
-    expect(html).toContain("Fast");
-    expect(html).not.toContain(`href="/settings/providers/${TEAM}"`);
-    for (const secret of ["secret", "Custom Headers", "LiteLLM", "apiKey", "baseUrl", "<input"]) {
-      expect(html).not.toContain(secret);
-    }
-  });
-
-  test("administrators see shared connections in their own list, not the group", () => {
-    const html = render(
-      path.providers,
-      account(ADMIN),
-      [
-        [
-          keys.providers,
-          [provider(TEAM, "Team", { shared: { audience: "everyone" }, access: "admin" })],
-        ],
-      ],
-      <ProvidersPage />
-    );
-    expect(html).toContain(">Shared<");
-    expect(html).not.toContain("Shared with You");
-  });
-
   test("shared tool servers list with what still needs the user", () => {
     const html = render(
       path.toolServers,
@@ -724,59 +594,6 @@ describe("the user's own credentials and sign-in", () => {
     serve(() => json({ error: { code: "NOT_FOUND", message: "No." } }, 404));
     await expect(confirmAnySignIn(DOCS, "ABCD-EFGH")).rejects.toBeInstanceOf(ApiError);
     expect(calls).toHaveLength(1);
-  });
-});
-
-describe("the model picker's Shared group", () => {
-  const own = model(M1, "Fast");
-  const theirs = model(M3, "Company Chat", {
-    providerId: ALL,
-    providerName: "Company",
-    shared: true,
-  });
-
-  test("shared models come last, together, in one group", () => {
-    const other = model(M2, "Smart", {
-      providerId: "0196f6a4-7c1e-7d2a-9b3c-0000000000a9",
-      providerName: "Other",
-    });
-    const groups = groupModels([
-      theirs,
-      own,
-      other,
-      model(OFF, "Off", { shared: true, enabled: false }),
-    ]);
-    expect(
-      groups.map((group) => [group.provider, group.models.map((item) => item.displayName)])
-    ).toEqual([
-      ["Team", ["Fast"]],
-      ["Other", ["Smart"]],
-      ["Shared", ["Company Chat"]],
-    ]);
-    expect(groups.map((group) => group.shared)).toEqual([undefined, undefined, true]);
-  });
-
-  test("no group appears without shared models", () => {
-    expect(groupModels([own]).some((group) => group.shared)).toBe(false);
-  });
-
-  test("the sheet marks shared models with a badge and names their connection", () => {
-    const html = renderToString(
-      <MemoryRouter>
-        <Sheet
-          models={[own, theirs]}
-          initial={{ modelId: M1, reasoning: null }}
-          onCancel={() => undefined}
-          onPick={async () => undefined}
-        />
-      </MemoryRouter>
-    );
-    expect(html).toContain(">Shared</legend>");
-    expect(html.indexOf(">Team</legend>")).toBeLessThan(html.indexOf(">Shared</legend>"));
-    expect(html).toContain("Company Chat");
-    expect(html).toContain("Company · ");
-    // The group names it, so the model carries no badge of its own.
-    expect(html.match(/>Shared<\/span>/g)).toBeNull();
   });
 });
 

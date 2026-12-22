@@ -167,25 +167,11 @@ function model(id: string, displayName: string, extra: Partial<ModelResponse> = 
     preset: "custom",
     remoteId: displayName.toLowerCase(),
     displayName,
-    enabled: true,
-    available: true,
     contextWindow: null,
     maxOutputTokens: null,
     capabilities,
-    detected: capabilities,
-    overrides: {
-      vision: null,
-      pdf: null,
-      tools: null,
-      audioIn: null,
-      audioOut: null,
-      reasoning: null,
-    },
-    locks: [],
     reasoningOffWithTools: false,
-    shared: false,
-    createdAt: AT,
-    updatedAt: AT,
+    isDefault: false,
     ...extra,
   };
 }
@@ -672,11 +658,10 @@ describe("the model picker's rules", () => {
     },
   });
 
-  test("groups usable models by connection", () => {
+  test("groups models by connection", () => {
     const groups = groupModels([
       model(MODEL, "GPT"),
       thinking,
-      model("0196f6a4-7c1e-7d2a-9b3c-4d5e6f708103", "Old", { available: false }),
       model("0196f6a4-7c1e-7d2a-9b3c-4d5e6f708104", "Second"),
     ]);
     expect(groups.map((group) => [group.provider, group.models.map((m) => m.displayName)])).toEqual(
@@ -687,10 +672,10 @@ describe("the model picker's rules", () => {
     );
   });
 
-  test("recent models keep the order of the picks, skip unusable ones, and need a long list", () => {
+  test("recent models keep the order of the picks, skip models that are gone, and need a long list", () => {
     const ids = ["1", "2", "3", "4", "5"].map((n) => `0196f6a4-7c1e-7d2a-9b3c-4d5e6f70810${n}`);
     const all = ids.map((id, at) => model(id, `M${at}`));
-    const gone = all.map((item) => (item.id === ids[1] ? { ...item, available: false } : item));
+    const gone = all.filter((item) => item.id !== ids[1]);
     const names = (list: ReturnType<typeof recentModels>) => list.map((item) => item.displayName);
     expect(names(recentModels(gone, [ids[2], ids[1], ids[0], ids[3]]))).toEqual(["M2", "M0", "M3"]);
     expect(names(recentModels(gone, ["unknown"]))).toEqual([]);

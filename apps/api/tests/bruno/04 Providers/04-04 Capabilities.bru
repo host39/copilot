@@ -1,0 +1,26 @@
+meta {
+  name: 04-04 Capabilities
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{baseUrl}}/api/capabilities
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{otherToken}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.data.ai: eq true
+}
+
+docs {
+  **Endpoint:** `GET /api/capabilities` as user B
+
+  **This test verifies:** the server says that it has AI.
+}

@@ -18,7 +18,7 @@ export default function RegisterPage() {
   const navigate = useNavigate();
   const form = useSubmit(registerRequestSchema, register, (response) => {
     signIn(response);
-    navigate(path.welcome, { replace: true });
+    navigate(path.home, { replace: true });
   });
 
   if (setup.isPending) return <PageLoading />;

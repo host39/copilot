@@ -1,0 +1,31 @@
+meta {
+  name: 12-03 Viewer Changes Access
+  type: http
+  seq: 4
+}
+
+put {
+  url: {{baseUrl}}/api/providers/{{lockedId}}/access
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{viewerToken}}
+}
+
+body:json {
+  {
+    "grants": []
+  }
+}
+
+assert {
+  res.status: eq 403
+}
+
+docs {
+  **Endpoint:** `PUT /api/providers/{id}/access` as the viewer
+
+  **This test verifies:** the viewer cannot grant models.
+}

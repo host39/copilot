@@ -1,4 +1,4 @@
-// What sharing a connection or tool server asks of the server, and how the screens read the
+// What giving access to a connection or tool server asks of the server, and how the screens read the
 // answers. Pure functions, so tests check every rule without a browser.
 
 import type {
@@ -10,7 +10,7 @@ import type {
   UserAccessRequest,
 } from "@copilot/contracts";
 
-/** Who may use an item: its owner alone, everyone, or the users picked for it. */
+/** Who may use a tool server: its owner alone, everyone, or the users picked for it. */
 export type Share = "private" | "everyone" | "selected";
 
 export const SHARES: { value: Share; label: string; hint: string }[] = [
@@ -54,21 +54,19 @@ export function setGrants(grants: Grants, userId: string, modelIds: string[]): G
 }
 
 /**
- * The body of `PUT /providers/{id}/access`. Only "selected users" carries grants (the server
- * refuses them without an audience), and only for models of the connection (`known`).
+ * The body of `PUT /providers/{id}/access`: the models of the connection (`known`) each user may
+ * use, without users who have none.
  */
 export function providerAccessBody(
-  share: Share,
   grants: Grants,
   known: readonly string[]
 ): ProviderAccessRequest {
-  if (share !== "selected") return { audience: toAudience(share), grants: [] };
   const list: ModelGrant[] = [];
   for (const userId of Object.keys(grants).sort()) {
     const modelIds = grants[userId].filter((id) => known.includes(id)).sort();
     if (modelIds.length > 0) list.push({ userId, modelIds });
   }
-  return { audience: "selected", grants: list };
+  return { grants: list };
 }
 
 /** The body of `PUT /tool-servers/{id}/access`; only "selected users" carries users. */
@@ -93,8 +91,8 @@ export function accessChanged(a: unknown, b: unknown): boolean {
 export type Switched = { on: boolean; locked: boolean };
 
 /**
- * A switch of the user's page: a connection shared with everyone (or a tool server shared with
- * everyone) is on and locked; otherwise it follows the user's grants.
+ * A switch of the user's page: a connection or tool server open to
+ * everyone is on and locked; otherwise it follows the user's grants.
  */
 export function switchState(audience: Audience, granted: boolean): Switched {
   return audience === "everyone" ? { on: true, locked: true } : { on: granted, locked: false };

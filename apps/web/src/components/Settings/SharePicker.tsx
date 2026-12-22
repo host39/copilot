@@ -7,7 +7,7 @@ type SharePickerProps = {
   disabled?: boolean;
 };
 
-/** Who may use a connection or tool server: private, everyone, or selected users. */
+/** Who may use a tool server: private, everyone, or selected users. */
 export function SharePicker({ value, onChange, disabled = false }: SharePickerProps) {
   const name = useId();
   return (

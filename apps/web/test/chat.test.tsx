@@ -119,25 +119,11 @@ function model(id: string, displayName: string): ModelResponse {
     preset: "custom",
     remoteId: displayName.toLowerCase(),
     displayName,
-    enabled: true,
-    available: true,
     contextWindow: null,
     maxOutputTokens: null,
     capabilities,
-    detected: capabilities,
-    overrides: {
-      vision: null,
-      pdf: null,
-      tools: null,
-      audioIn: null,
-      audioOut: null,
-      reasoning: null,
-    },
-    locks: [],
     reasoningOffWithTools: false,
-    shared: false,
-    createdAt: AT,
-    updatedAt: AT,
+    isDefault: false,
   };
 }
 
@@ -300,11 +286,9 @@ describe("the chat screens", () => {
     expect(greeting(at(9), "  ")).toBe("Good morning");
   });
 
-  test("without models it points to the first-run setup and the provider settings", () => {
+  test("without models it points administrators to the provider settings", () => {
     const html = render(path.home, [[["models"], []]]);
     expect(html).toContain("No models yet");
-    expect(html).toContain(`href="${path.welcome}"`);
-    expect(html).toContain("Add a Provider");
     expect(html).toContain(`href="${path.providers}"`);
   });
 

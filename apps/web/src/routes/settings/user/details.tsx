@@ -259,7 +259,7 @@ function Remove({ user }: { user: UserResponse }) {
         }}
       >
         <p>
-          {`${user.displayName}'s chats, projects, files, schedules, providers, and tool servers are deleted with the account. This cannot be undone.`}
+          {`${user.displayName}'s chats, projects, files, schedules, and tool servers are deleted with the account. This cannot be undone.`}
         </p>
         <p>To keep their data, disable the account instead.</p>
       </ConfirmDialog>

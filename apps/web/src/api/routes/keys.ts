@@ -1,5 +1,5 @@
 // TanStack Query keys. Keys are prefixes of each other where one change makes several answers
-// stale: invalidating `providers` also refreshes every connection's details and model list, and
+// stale: invalidating `providers` also refreshes every connection's access, and
 // invalidating `chats` refreshes the sidebar's lists together with every open chat.
 
 import type { ChatListQuery, ProjectListQuery, ScheduleListQuery } from "@copilot/contracts";
@@ -14,8 +14,6 @@ export const keys = {
   capabilities: ["capabilities"] as const,
 
   providers: ["providers"] as const,
-  provider: (providerId: string) => ["providers", providerId] as const,
-  providerModels: (providerId: string) => ["providers", providerId, "models"] as const,
   providerAccess: (providerId: string) => ["providers", providerId, "access"] as const,
   /** The model picker (`GET /models`). */
   models: ["models"] as const,
@@ -24,7 +22,6 @@ export const keys = {
   toolServer: (serverId: string) => ["tool-servers", serverId] as const,
 
   /** What is shared with the caller (regular users). */
-  sharedProviders: ["shared", "providers"] as const,
   sharedToolServers: ["shared", "tool-servers"] as const,
   sharedToolServer: (serverId: string) => ["shared", "tool-servers", serverId] as const,
   toolServerAccess: (serverId: string) => ["tool-servers", serverId, "access"] as const,

@@ -46,9 +46,9 @@ export function editWarning(count: number): string | null {
     : `${count} later messages will be deleted.`;
 }
 
-/** Whether an error is a rejected key, which links to the provider settings. */
+/** Whether an error is a rejected key, which links administrators to the provider settings. */
 export function keyRejected(error: string): boolean {
-  return error.startsWith("Key rejected");
+  return error === "The provider rejected its API key.";
 }
 
 /**

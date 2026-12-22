@@ -1,0 +1,32 @@
+meta {
+  name: 12-04 Viewer Picker
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{baseUrl}}/api/models
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{viewerToken}}
+}
+
+assert {
+  res.status: eq 200
+}
+
+tests {
+  test("exactly the granted model of the connection for selected users", function () {
+    const granted = res.body.items.filter((model) => model.providerId === bru.getVar("lockedId"));
+    expect(granted.map((model) => model.id)).to.eql([bru.getVar("sharedModelId")]);
+  });
+}
+
+docs {
+  **Endpoint:** `GET /api/models` as the viewer
+
+  **This test verifies:** the viewer's picker holds exactly the granted model of that connection.
+}

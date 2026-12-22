@@ -1,0 +1,25 @@
+meta {
+  name: 12-11 Viewer Reads Grants
+  type: http
+  seq: 12
+}
+
+get {
+  url: {{baseUrl}}/api/users/{{viewerId}}/access
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{viewerToken}}
+}
+
+assert {
+  res.status: eq 403
+}
+
+docs {
+  **Endpoint:** `GET /api/users/{id}/access` as the viewer
+
+  **This test verifies:** only administrators read grants.
+}

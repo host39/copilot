@@ -16,7 +16,6 @@ const Login = lazy(() => import("@web/routes/auth/login/page"));
 const Register = lazy(() => import("@web/routes/auth/register/page"));
 const Setup = lazy(() => import("@web/routes/auth/setup/page"));
 const Connect = lazy(() => import("@web/routes/connect/page"));
-const Welcome = lazy(() => import("@web/routes/welcome/page"));
 const SignInDone = lazy(() => import("@web/routes/oauth-done/page"));
 
 const Home = lazy(() => import("@web/routes/home/page"));
@@ -77,13 +76,12 @@ const dialogs = (
       <Route path={path.settings} element={<Settings />}>
         <Route index element={<Account />} />
         <Route path={path.account} element={<Account />} />
-        <Route path={path.providers} element={<Providers />} />
-        <Route path={path.providerNew} element={<Provider />} />
-        <Route path={path.provider} element={<Provider />} />
         <Route path={path.toolServers} element={<ToolServers />} />
         <Route path={path.toolServerNew} element={<ToolServer />} />
         <Route path={path.toolServer} element={<ToolServer />} />
         <Route element={<RequireAdmin fallback={<MissingSection />} />}>
+          <Route path={path.providers} element={<Providers />} />
+          <Route path={path.provider} element={<Provider />} />
           <Route path={path.users} element={<Users />} />
           <Route path={path.userNew} element={<User />} />
           <Route path={path.user} element={<User />} />
@@ -132,7 +130,6 @@ export function AppRouter() {
         </Route>
 
         <Route element={<RequireSession />}>
-          <Route path={path.welcome} element={<Welcome />} />
           <Route
             path="*"
             element={

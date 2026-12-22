@@ -4,7 +4,7 @@ Every setting is an environment variable. The Rust binaries read the process env
 
 | Where | How the variables get there |
 | --- | --- |
-| Development | `make setup` (through `scripts/env.dev.sh`) copies `apps/api/.env.sample` to `apps/api/.env.local` and `apps/web/.env.example` to `apps/web/.env.local` when they are missing, and fills in a generated `SECRET_KEY` when the API's is blank. `scripts/with-env.sh <file> <command>` loads a file first (variables already set in the shell win), which is how `make dev`, `make migrate`, `make seed`, and `make check` (its Postgres tests) use `apps/api/.env.local` |
+| Development | `make setup` (through `scripts/env.dev.sh`) copies `apps/api/.env.sample` to `apps/api/.env.local` and `apps/web/.env.example` to `apps/web/.env.local`, and `apps/api/providers.sample.toml` to `apps/api/providers.toml`, when they are missing, and fills in a generated `SECRET_KEY` when the API's is blank. `scripts/with-env.sh <file> <command>` loads a file first (variables already set in the shell win), which is how `make dev`, `make migrate`, `make seed`, and `make check` (its Postgres tests) use `apps/api/.env.local` |
 | Compose | [`deploy/compose.yml`](../deploy/compose.yml) sets most of them and reads the rest from the shell or `deploy/.env` (see [SELF-HOSTING.md](./SELF-HOSTING.md)) |
 | Image | The `Dockerfile` sets `HOST=0.0.0.0`, `PORT=3000`, `WEB_DIR=/app/web`, and glibc's `MALLOC_MMAP_THRESHOLD_=1048576` (buffers of 1 MiB and more go back to the system when freed) |
 
@@ -27,8 +27,9 @@ Values are trimmed, and a blank value counts as unset. Invalid or missing variab
 | `PORT` | No | `3000` | HTTP port, 1 to 65535 |
 | `LOG_LEVEL` | No | `info` | `debug`, `info`, `warn`, or `error`, for every crate except rmcp, whose own events never reach the log (they can carry tool server URLs and server text; `copilot-mcp` logs `mcp.*` events instead) |
 | `CORS_ALLOWED_ORIGINS` | No | none | Comma-separated hostnames (`app.example.com`) or suffixes (`.example.com`) browsers may call from. Only needed when a web build on another origin calls this server (`PUBLIC_API_URL`); the image serves the web app from its own origin. Localhost is always allowed in `local` |
-| `SECRET_KEY` | Yes | none | 32 random bytes in standard base64 (`openssl rand -base64 32`; surrounding whitespace ignored). Seals provider keys and headers and tool server headers with AES-256-GCM. Keep it with your backups: a different key makes every stored secret unreadable, and the app then asks for each key again ("Key must be re-entered") |
-| `ALLOW_PRIVATE_NETWORK` | No | `admins` | `none`, `admins`, or `all`: whose provider connections and tool servers may reach private and loopback addresses (RFC 1918, loopback, unique local `fc00::/7`, CGNAT `100.64.0.0/10`). `admins`: those an administrator owns. Plain `http` URLs are allowed only to such addresses. Link-local and cloud metadata addresses are always blocked. See [Private Network](./SELF-HOSTING.md#private-network-and-ollama) |
+| `SECRET_KEY` | Yes | none | 32 random bytes in standard base64 (`openssl rand -base64 32`; surrounding whitespace ignored). Seals tool server headers and sign-ins with AES-256-GCM. Keep it with your backups: a different key makes every stored secret unreadable, and the app then asks for each key again ("Key must be re-entered") |
+| `PROVIDERS_FILE` | No | none | Path of the TOML file with the connections to model providers ([PROVIDERS.md](./PROVIDERS.md)). Read at the start; a mistake in it stops the server. Unset: Copilot has no AI |
+| `ALLOW_PRIVATE_NETWORK` | No | `admins` | `none`, `admins`, or `all`: whose tool servers may reach private and loopback addresses (RFC 1918, loopback, unique local `fc00::/7`, CGNAT `100.64.0.0/10`). `admins`: those an administrator owns. The connections of `PROVIDERS_FILE` may too, unless it is `none`. Plain `http` URLs are allowed only to such addresses. Link-local and cloud metadata addresses are always blocked. See [Private Network](./SELF-HOSTING.md#private-network-and-ollama) |
 | `MAX_UPLOAD_MB` | No | `25` | Per-file upload limit, 1 to 1000 (file bytes live in one Postgres value, at most 1 GB) |
 | `MAX_STORAGE_MB_PER_USER` | No | `1024` | Total file storage per user, 1 to 1048576 |
 | `PUBLIC_URL` | No | none | The origin people reach the server at, for tool server sign-in with OAuth (the callbacks `<PUBLIC_URL>/api/oauth/callback` and `<PUBLIC_URL>/api/oauth/callback/<tag>`, one per sign-in server, and the page they return to, `<PUBLIC_URL>/oauth/done`): `https://host[:port]`, or `http://` with a loopback host (`localhost`, `127.0.0.1`, `[::1]`) for development, without a path, query, or credentials. Unset: sign-in is off (`SIGN_IN_UNAVAILABLE`), and the sign-in routes answer `404`. See [Tool Server Sign-In](./SELF-HOSTING.md#tool-server-sign-in-oauth) |
@@ -106,6 +107,7 @@ The server starts only when rsauth's `auth` migrations are applied (`migrate` ru
 | `COPILOT_IMAGE` | No | `copilot:local` | The image to run instead of building one from this checkout: a release's `ghcr.io/host39/copilot:<version>` |
 | `COPILOT_SUBNET`, `COPILOT_GATEWAY` | No | `172.31.239.0/24`, `172.31.239.1` | The compose network; change both (and `AUTH_TRUSTED_PROXIES`) when the subnet overlaps one of the host's networks |
 | `AUTH_TRUSTED_PROXIES` | No | `172.31.239.1` | The compose network's gateway, which is where Docker's port proxy connects from |
+| `PROVIDERS_FILE` | No | the sample (no connections) | The providers file on the host, relative to `deploy/`; mounted read-only. The provider keys it names go in `deploy/providers.env`, which is optional ([PROVIDERS.md](./PROVIDERS.md)) |
 | `ALLOW_PRIVATE_NETWORK`, `AUTH_REGISTRATION_OPEN`, `AUTH_SETUP_TOKEN`, `LOG_LEVEL` | No | `admins`, `false`, generated, `info` | Passed through |
 | `PUBLIC_URL`, `OAUTH_CLIENT_METADATA` | No | unset, `true` | Passed through (tool server sign-in) |
 | `MCP_STDIO_ENABLED`, `MCP_STDIO_DIR` | No | `false`, unset | Passed through (stdio tool servers; the default image has no runtimes for them, see [the recipes](./SELF-HOSTING.md#local-stdio-mcp-servers)) |
@@ -130,6 +132,7 @@ Native builds ignore both: they call the server URL stored by the Connect screen
 | `DATABASE_URL` | `scripts/tests/test-db.sh` | Set by `scripts/tests/test-db.sh` to the `postgres` maintenance database on the `DB_*` server, where `#[sqlx::test]` creates one throwaway database per test |
 | `BASE_URL` | `scripts/tests/test-bruno.sh` | Test a server that is already running instead of starting this checkout's |
 | `SMOKE_API_PORT`, `SMOKE_FAKE_PORT` | `scripts/tests/smoke.sh` | Ports of the API and the fake model server the smoke test starts (`3091`, `4091`) |
+| `SMOKE_PROVIDERS_FILE` | `scripts/tests/smoke.sh` | Where the smoke test writes its providers file (a temporary folder) |
 | `SMOKE_KEEP` | `scripts/tests/smoke.sh` | Any value keeps the throwaway database and prints its name |
 | `SMOKE_BIN_DIR` | `scripts/tests/smoke.sh` | A folder with prebuilt `server`, `migrate`, and `mockllm` binaries (CI); otherwise the debug builds |
 | `MOCKLLM_HOST`, `MOCKLLM_PORT`, `MOCKLLM_KEY`, `MOCKLLM_CHUNK_MS`, `MOCKLLM_SLOW_MS`, `MOCKLLM_MCP_TOKEN` | `make mockllm` | The fake model server's address, key, pacing, and MCP token ([scripts/tests/mockllm/README.md](../scripts/tests/mockllm/README.md)) |
