@@ -30,7 +30,13 @@ export function RequireSession() {
       return session.user.pending ? <PendingView /> : <Outlet />;
     case "signed-out": {
       const state: FromState = { from: `${location.pathname}${location.search}` };
-      return <Navigate to={path.login} replace state={state} />;
+      // The sign-in screen's code still has to load; without this the page is empty until then.
+      return (
+        <>
+          <DefaultLoading />
+          <Navigate to={path.login} replace state={state} />
+        </>
+      );
     }
     case "unreachable":
       return (

@@ -3,7 +3,6 @@ import Button from "@web/components/Button/Button";
 import { CenteredPage } from "@web/components/Layout/CenteredPage";
 import path from "@web/routes/path";
 import type { FC, ReactNode } from "react";
-import { useNavigate } from "react-router-dom";
 
 type ErrorViewProps = {
   title?: string;
@@ -13,21 +12,14 @@ type ErrorViewProps = {
 };
 
 export const ErrorView: FC<ErrorViewProps> = ({
-  title = "Something went wrong",
-  description = "An unexpected error occurred. Please try again.",
+  title = "Something Went Wrong",
+  description = "An unexpected error stopped this page.",
   details,
   onRetry,
 }) => {
-  const navigate = useNavigate();
-
   return (
     <CenteredPage>
-      <img
-        src={genericErrorIllustration}
-        alt="Illustration of an unexpected error"
-        className="mx-auto mb-6 h-56 sm:h-72 w-auto"
-      />
-      <p className="text-sm font-medium uppercase tracking-[0.2em] text-muted">Error</p>
+      <img src={genericErrorIllustration} alt="" className="mx-auto mb-6 h-48 w-auto" />
       <h1 className="page-heading">{title}</h1>
       <p className="mt-3 text-sm text-muted sm:text-base">{description}</p>
       {details ? (
@@ -42,7 +34,8 @@ export const ErrorView: FC<ErrorViewProps> = ({
             Try Again
           </Button>
         ) : null}
-        <Button onClick={() => navigate(path.home)} variant="secondary">
+        {/* A full load: moving to another page alone would keep this view open. */}
+        <Button onClick={() => window.location.assign(path.home)} variant="secondary">
           Go Home
         </Button>
       </div>

@@ -1,14 +1,74 @@
-@keyframes dotFlash {
-  0%,
-  80%,
-  100% {
-    opacity: 0.3;
-  }
-  40% {
-    opacity: 1;
+/* The start screen: drawn once, then only its parts move. It fades in after a moment, so a quick
+   start does not flash. */
+.app-loading {
+  --cycle: 3.2s;
+  --art-accent: var(--color-accent);
+  --art-line: var(--color-line);
+  --art-text: var(--color-muted);
+  --art-panel: var(--color-surface);
+  display: flex;
+  min-height: 100dvh;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.25rem;
+  padding: 1rem;
+  color: var(--art-text);
+  font-size: 0.875rem;
+  animation: start-in 0.3s ease-out 0.15s both;
+}
+
+.app-loading .app-loading-art {
+  width: 9rem;
+  height: 6rem;
+  overflow: visible;
+}
+
+.app-loading-art * {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.art-line {
+  fill: var(--art-line);
+}
+
+.art-accent {
+  fill: var(--art-accent);
+}
+
+.art-panel {
+  fill: var(--art-panel);
+  stroke: var(--art-line);
+  stroke-width: 2;
+}
+
+.art-type {
+  animation: art-type 1.2s ease-in-out infinite both;
+}
+
+@keyframes start-in {
+  from {
+    opacity: 0;
   }
 }
 
-.animate-dotFlash {
-  animation: dotFlash 1.2s infinite both;
+@keyframes art-type {
+  0%,
+  60%,
+  100% {
+    opacity: 0.35;
+    transform: translateY(0);
+  }
+  30% {
+    opacity: 1;
+    transform: translateY(-7px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-loading,
+  .app-loading * {
+    animation: none;
+  }
 }
