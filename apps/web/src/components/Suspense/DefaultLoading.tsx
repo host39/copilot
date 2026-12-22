@@ -1,33 +1,28 @@
-import loadingIllustration from "@web/assets/images/loading.svg";
-import { CenteredPage } from "@web/components/Layout/CenteredPage";
-import type { FC } from "react";
 import "@web/components/Suspense/loading.css";
 
-export const DefaultLoading: FC = () => {
+const DOTS = [42, 60, 78];
+
+/** An answer is being typed. */
+export function DefaultLoading({ label = "Opening Copilot" }: { label?: string }) {
   return (
-    <CenteredPage innerClassName="flex flex-col items-center">
-      <img
-        src={loadingIllustration}
-        alt="Illustration of the application loading"
-        className="mx-auto mb-6 h-56 sm:h-72 w-auto"
-      />
-      <div className="flex items-center gap-2 text-sm font-medium uppercase tracking-[0.2em] text-muted">
-        <span className="flex items-center gap-1">
-          <span>Loading</span>
-          <span
-            className="block h-2 w-2 rounded-full bg-accent animate-dotFlash"
-            style={{ animationDelay: "0s" }}
+    <div role="status" className="app-loading">
+      <svg aria-hidden="true" className="app-loading-art" viewBox="0 0 120 80">
+        <path
+          className="art-panel"
+          d="M28 10H92a14 14 0 0 1 14 14v22a14 14 0 0 1-14 14H46L30 72V60h-2a14 14 0 0 1-14-14V24a14 14 0 0 1 14-14Z"
+        />
+        {DOTS.map((x, index) => (
+          <circle
+            key={x}
+            className="art-accent art-type"
+            cx={x}
+            cy={37}
+            r={5}
+            style={{ animationDelay: `${index * 0.16}s` }}
           />
-          <span
-            className="block h-2 w-2 rounded-full bg-accent animate-dotFlash"
-            style={{ animationDelay: "0.2s" }}
-          />
-          <span
-            className="block h-2 w-2 rounded-full bg-accent animate-dotFlash"
-            style={{ animationDelay: "0.4s" }}
-          />
-        </span>
-      </div>
-    </CenteredPage>
+        ))}
+      </svg>
+      {label}
+    </div>
   );
-};
+}
