@@ -8,8 +8,7 @@
 //! `x-litellm-response-duration-ms` may then cover only the time until the stream started. The
 //! stream's usage carries `cost` when the proxy's `include_cost_in_streaming_usage` setting is on
 //! or the request sends `x-litellm-include-cost-in-streaming-usage: true`, which every answer
-//! request to an own server (the `custom` preset) does; a hosted provider never gets it. Copilot
-//! never estimates a cost.
+//! request to an own server (the `custom` preset) does; a hosted provider never gets it.
 
 use copilot_core::{
     DomainError, DomainResult, LlmEvent, ModelTarget, Preset, ProviderTarget, Routing, Served,
@@ -297,7 +296,7 @@ mod tests {
     fn hosted(preset: Preset, tags: &[&str]) -> ModelTarget {
         ModelTarget {
             provider: ProviderTarget {
-                provider_id: ProviderId::generate(),
+                provider_id: ProviderId::of_key("test"),
                 kind: ProviderKind::OpenAi,
                 preset,
                 api: None,

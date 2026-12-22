@@ -14,9 +14,7 @@ use crate::domains::chat::service::{ChatRepositories, ChatService, NewChat};
 use crate::domains::chat::turn::TurnInput;
 use crate::domains::file::{FileLimits, FileService};
 use crate::domains::project::ProjectService;
-use crate::domains::provider::{
-    ModelQuery, ModelRepository, ModelService, NewProvider, Preset, ProviderKind, ProviderService,
-};
+use crate::domains::provider::Connections;
 use crate::domains::schedule::ScheduleService;
 use crate::domains::tool::{NewToolServer, ToolAlias, ToolService};
 use crate::ports::clock::Clock;
@@ -24,21 +22,18 @@ use crate::shared::actor::Actor;
 use crate::shared::ids::{CallId, ModelId, ProviderId, ToolServerId};
 use crate::shared::net::PrivateNetwork;
 use crate::testing::{
-    FakeCipher, FixedClock, MemoryStore, ScriptedGateway, ScriptedToolHost, remote_model,
-    remote_tool,
+    FakeCipher, FixedClock, MemoryStore, ScriptedToolHost, connect, connections, own_model,
+    remote_model, remote_tool,
 };
 
 pub(super) struct Fixture {
     pub(super) chats: ChatService,
-    pub(super) providers: ProviderService,
-    pub(super) models: ModelService,
+    pub(super) connections: Connections,
     pub(super) projects: ProjectService,
     pub(super) files: FileService,
     pub(super) schedules: ScheduleService,
     pub(super) tools: ToolService,
-    pub(super) gateway: Arc<ScriptedGateway>,
     pub(super) host: Arc<ScriptedToolHost>,
-    pub(super) cipher: Arc<FakeCipher>,
     pub(super) store: Arc<MemoryStore>,
     pub(super) clock: Arc<FixedClock>,
 }
@@ -46,35 +41,23 @@ pub(super) struct Fixture {
 pub(super) fn fixture() -> Fixture {
     let clock = Arc::new(FixedClock::default());
     let store = Arc::new(MemoryStore::new(clock.clone()));
-    let gateway = Arc::new(ScriptedGateway::new());
+    let connections = connections();
     let host = Arc::new(ScriptedToolHost::new());
-    let cipher = Arc::new(FakeCipher::new());
-    let network = PrivateNetwork::Admins;
     let tools = ToolService::new(
         store.clone(),
         host.clone(),
-        cipher.clone(),
+        Arc::new(FakeCipher::new()),
         clock.clone(),
-        network,
+        PrivateNetwork::Admins,
     );
     Fixture {
         chats: ChatService::new(
             ChatRepositories::shared(store.clone()),
             tools.clone(),
-            cipher.clone(),
             clock.clone(),
-            network,
+            connections.clone(),
         ),
-        providers: ProviderService::new(
-            store.clone(),
-            store.clone(),
-            store.clone(),
-            gateway.clone(),
-            cipher.clone(),
-            clock.clone(),
-            network,
-        ),
-        models: ModelService::new(store.clone(), store.clone(), store.clone(), clock.clone()),
+        connections,
         projects: ProjectService::new(store.clone(), store.clone(), store.clone(), clock.clone()),
         files: FileService::new(
             store.clone(),
@@ -92,48 +75,26 @@ pub(super) fn fixture() -> Fixture {
             clock.clone(),
         ),
         tools,
-        gateway,
         host,
-        cipher,
         store,
         clock,
     }
 }
 
-/// An OpenAI connection with key `sk-1` and one enabled model.
-pub(super) async fn model(f: &Fixture, caller: &Actor) -> (ModelId, ProviderId) {
-    let provider = f
-        .providers
-        .create(
-            caller,
-            NewProvider {
-                kind: ProviderKind::OpenAi,
-                preset: Preset::OpenAi,
-                api: None,
-                name: "OpenAI".to_owned(),
-                base_url: None,
-                api_key: Some("sk-1".to_owned()),
-                headers: Default::default(),
-                tags: Vec::new(),
-            },
-        )
-        .await
-        .unwrap();
-    f.gateway.push_models(vec![remote_model("gpt-5.6-terra")]);
-    f.providers.refresh(caller, provider.id()).await.unwrap();
-    let models = ModelRepository::list(
-        f.store.as_ref(),
-        caller.user_id,
-        ModelQuery::provider(provider.id()),
-    )
-    .await
-    .unwrap();
-    (models[0].id(), provider.id())
+/// A model of an OpenAI connection with the key `sk-1` that `caller` may use.
+pub(super) async fn model(f: &Fixture, caller: &Actor) -> ModelId {
+    let remote = remote_model("gpt-5.6-terra");
+    own_model(&f.store, &f.connections, caller, remote).await
+}
+
+/// The connection stops offering its model, as when the provider dropped it.
+pub(super) async fn drop_model(f: &Fixture) {
+    connect(&f.store, &f.connections, "openai", &[]).await;
 }
 
 /// A standalone chat with a usable model.
 pub(super) async fn chat(f: &Fixture, caller: &Actor) -> Chat {
-    let (model, _) = model(f, caller).await;
+    let model = model(f, caller).await;
     let input = NewChat {
         model_id: Some(model),
         ..NewChat::default()
@@ -208,7 +169,7 @@ pub(super) async fn pause(f: &Fixture, caller: &Actor, chat: &Chat) -> Message {
         caller.user_id,
         chat.id(),
         chat.model_id().unwrap(),
-        ProviderId::generate(),
+        ProviderId::of_key("other"),
         f.clock.now(),
     );
     let message = Message::restore(MessageParts {

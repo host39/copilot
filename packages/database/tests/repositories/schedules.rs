@@ -46,8 +46,8 @@ async fn due_schedules_take_turns_between_owners_and_busy_owners_wait(pool: DbPo
     let store = store(pool).await;
     let alice = user(&store).await;
     let bob = user(&store).await;
-    let alices_model = model(&store, alice).await.id().uuid();
-    let bobs_model = model(&store, bob).await.id().uuid();
+    let alices_model = model(&store).await.id().uuid();
+    let bobs_model = model(&store).await.id().uuid();
     // Alice's three schedules all came due before Bob's.
     let mut alices = Vec::new();
     for seconds in [1, 2, 3] {
@@ -82,69 +82,6 @@ async fn due_schedules_take_turns_between_owners_and_busy_owners_wait(pool: DbPo
     );
 }
 
-#[derive(Debug, PartialEq, sqlx::FromRow)]
-struct State {
-    enabled: bool,
-    next_run_at: Option<DateTime<Utc>>,
-    disabled_reason: Option<String>,
-    updated_at: DateTime<Utc>,
-}
-
-async fn state(store: &PgStore, id: Uuid) -> State {
-    sqlx::query_as(
-        "SELECT enabled, next_run_at, disabled_reason, updated_at FROM schedules WHERE id = $1",
-    )
-    .bind(id)
-    .fetch_one(store.pool())
-    .await
-    .expect("schedule exists")
-}
-
-#[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
-async fn turning_a_model_off_disables_only_its_enabled_schedules(pool: DbPool) {
-    let store = store(pool).await;
-    let owner = user(&store).await;
-    let other = user(&store).await;
-    let turned_off = model(&store, owner).await;
-    let kept = model(&store, owner).await;
-    let foreign = model(&store, other).await;
-    let running = schedule(&store, owner, turned_off.id().uuid(), true).await;
-    let stopped = schedule(&store, owner, turned_off.id().uuid(), false).await;
-    let elsewhere = schedule(&store, owner, kept.id().uuid(), true).await;
-    let theirs = schedule(&store, other, foreign.id().uuid(), true).await;
-
-    let count = store
-        .disable_for_model(other, turned_off.id(), "Model turned off")
-        .await
-        .unwrap();
-    assert_eq!(count, 0, "another user's call changes nothing");
-
-    let count = store
-        .disable_for_model(owner, turned_off.id(), "Model turned off")
-        .await
-        .unwrap();
-    assert_eq!(count, 1);
-    assert_eq!(
-        state(&store, running).await,
-        State {
-            enabled: false,
-            next_run_at: None,
-            disabled_reason: Some("Model turned off".to_owned()),
-            updated_at: at(NOW),
-        }
-    );
-    let untouched = |next_run_at: Option<DateTime<Utc>>| State {
-        enabled: next_run_at.is_some(),
-        next_run_at,
-        disabled_reason: None,
-        updated_at: at(0),
-    };
-    assert_eq!(state(&store, stopped).await, untouched(None));
-    assert_eq!(state(&store, elsewhere).await, untouched(Some(at(60))));
-    assert_eq!(state(&store, theirs).await, untouched(Some(at(60))));
-}
-
 /// A daily schedule of `owner` on `model` at 09:00 UTC, created at `at(0)`.
 fn daily(owner: UserId, model: &copilot_core::Model) -> Schedule {
     let rule = CronRule::parse("0 9 * * *", "UTC", at(0)).unwrap();
@@ -167,7 +104,7 @@ async fn schedules_round_trip_and_list_by_target(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
     let other = user(&store).await;
-    let model = model(&store, owner).await;
+    let model = model(&store).await;
     let project = Project::create(owner, "Research", at(0)).unwrap();
     ProjectRepository::insert(&store, &project).await.unwrap();
     let chat = Chat::create(owner, at(0)).with_project(Some(project.id()));
@@ -259,8 +196,8 @@ async fn settings_writes_never_touch_the_rule_or_the_schedulers_columns(pool: Db
     let store = store(pool).await;
     let owner = user(&store).await;
     let other = user(&store).await;
-    let model = model(&store, owner).await;
-    let other_model = crate::model(&store, owner).await;
+    let model = model(&store).await;
+    let other_model = crate::model(&store).await;
     let schedule = daily(owner, &model);
     ScheduleRepository::insert(&store, &schedule).await.unwrap();
     let due = schedule.next_run_at().unwrap();
@@ -314,7 +251,7 @@ async fn settings_writes_never_touch_the_rule_or_the_schedulers_columns(pool: Db
 async fn reschedule_writes_only_while_the_schedulers_columns_are_unchanged(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
-    let model = model(&store, owner).await;
+    let model = model(&store).await;
     let schedule = daily(owner, &model);
     ScheduleRepository::insert(&store, &schedule).await.unwrap();
     let read = stored(&store, owner, schedule.id()).await;
@@ -378,7 +315,7 @@ async fn reschedule_writes_only_while_the_schedulers_columns_are_unchanged(pool:
 async fn concurrent_claims_fire_a_due_schedule_once(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
-    let model = model(&store, owner).await;
+    let model = model(&store).await;
     let schedule = daily(owner, &model);
     ScheduleRepository::insert(&store, &schedule).await.unwrap();
     let due = schedule.next_run_at().unwrap();
@@ -425,12 +362,12 @@ async fn due_reads_copilots_tables_only_and_leaves_out_skipped_owners(pool: DbPo
     let skipped = user(&store).await;
     let mut ids = Vec::new();
     for owner in [first, second, skipped] {
-        let model = model(&store, owner).await;
+        let model = model(&store).await;
         let schedule = daily(owner, &model);
         ScheduleRepository::insert(&store, &schedule).await.unwrap();
         ids.push(schedule.id());
     }
-    let model = model(&store, second).await;
+    let model = model(&store).await;
     let off = daily(second, &model).disabled(None);
     ScheduleRepository::insert(&store, &off).await.unwrap();
     let later = Schedule::create(
@@ -484,7 +421,7 @@ async fn due_reads_copilots_tables_only_and_leaves_out_skipped_owners(pool: DbPo
 async fn run_records_count_failures_and_disable_after_the_third(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
-    let model = model(&store, owner).await;
+    let model = model(&store).await;
     let schedule = daily(owner, &model);
     ScheduleRepository::insert(&store, &schedule).await.unwrap();
     let mut expected = schedule.clone();
@@ -521,7 +458,7 @@ async fn run_records_count_failures_and_disable_after_the_third(pool: DbPool) {
 async fn a_paused_runs_follow_up_and_an_interrupted_run_count_nothing_extra(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
-    let model = model(&store, owner).await;
+    let model = model(&store).await;
     let schedule = daily(owner, &model);
     ScheduleRepository::insert(&store, &schedule).await.unwrap();
 

@@ -1,21 +1,22 @@
 //! The walking skeleton end to end, then the chat list, settings, read state, deletes, and save
 //! as project (part of `make check`, with Postgres up): rsauth and Copilot on a throwaway Postgres database, and a
 //! wiremock server as the OpenAI-compatible provider, reached through the real adapter and the
-//! hardened clients. The first account is an administrator, so its connection may use the
-//! loopback address of the mock (`ALLOW_PRIVATE_NETWORK=admins`).
+//! hardened clients.
 
 use std::time::{Duration, Instant};
 
 use axum::Router;
 use axum::http::header::CONTENT_TYPE;
 use axum::http::{Method, StatusCode};
+use copilot_core::{Audience, NewProvider};
 use copilot_database::DbPool;
 use serde_json::{Value, json};
 use wiremock::matchers::{header, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use crate::helpers::testing::{
-    self, TestResponse, live_app, other_user, read, register, request, send, tool_server,
+    self, TestResponse, app_for, config_with, granted_model, live_app, live_app_with, mock, model,
+    other_user, read, register, request, send, tool_server,
 };
 
 /// A provider that lists one model and answers "Hello!" in two deltas, with usage.
@@ -81,61 +82,17 @@ async fn call(app: &Router, token: &str, method: Method, uri: &str, body: Option
     response.body
 }
 
-/// A connection to `server`, refreshed, with its one model enabled; the model's id.
-async fn connect(app: &Router, token: &str, server: &MockServer) -> String {
-    let created = call(
-        app,
-        token,
-        Method::POST,
-        "/api/providers",
-        Some(json!({
-            "kind": "openai",
-            "preset": "custom",
-            "name": "Mock",
-            "baseUrl": format!("{}/v1", server.uri()),
-            "apiKey": "sk-test",
-        })),
-    )
-    .await;
-    assert_eq!(created["data"]["key"], "set");
-    let provider = created["data"]["id"].as_str().expect("an id").to_owned();
+/// The connection to [`provider`], which wants a key.
+fn keyed(server: &MockServer) -> NewProvider {
+    NewProvider {
+        api_key: Some("sk-test".to_owned()),
+        ..mock(&format!("{}/v1", server.uri()))
+    }
+}
 
-    let refreshed = call(
-        app,
-        token,
-        Method::POST,
-        &format!("/api/providers/{provider}/refresh"),
-        None,
-    )
-    .await;
-    assert_eq!(
-        refreshed["data"],
-        json!({ "added": 1, "updated": 0, "unavailable": 0, "enabled": 1 })
-    );
-    let models = call(
-        app,
-        token,
-        Method::GET,
-        &format!("/api/providers/{provider}/models"),
-        None,
-    )
-    .await;
-    assert_eq!(models["total"], 1);
-    let model = models["items"][0]["id"].as_str().expect("an id").to_owned();
-
-    let enabled = call(
-        app,
-        token,
-        Method::PATCH,
-        &format!("/api/models/{model}"),
-        Some(json!({ "enabled": true })),
-    )
-    .await;
-    assert_eq!(enabled["data"]["enabled"], true);
-    assert_eq!(enabled["data"]["remoteId"], "mock-1");
-    let picker = call(app, token, Method::GET, "/api/models", None).await;
-    assert_eq!(picker["items"][0]["id"], model.as_str());
-    model
+/// The app with the connection [`keyed`].
+async fn connected(pool: DbPool, server: &MockServer) -> Router {
+    live_app_with(pool, config_with(vec![keyed(server)])).await
 }
 
 /// The `data` of every event of a stream body.
@@ -150,9 +107,9 @@ fn events(body: &str) -> Vec<Value> {
 #[ignore = "runs in the Postgres step of make check"]
 async fn a_message_streams_a_reply_that_is_saved(pool: DbPool) {
     let server = provider().await;
-    let app = live_app(pool).await;
+    let app = connected(pool, &server).await;
     let token = register(&app, "admin").await;
-    let model = connect(&app, &token, &server).await;
+    let model = model(&app, &token).await;
 
     let chat = call(
         &app,
@@ -323,9 +280,9 @@ async fn a_failed_turn_changes_nothing_and_frees_the_chat(pool: DbPool) {
 #[ignore = "runs in the Postgres step of make check"]
 async fn a_provider_failure_ends_the_stream_with_a_saved_error(pool: DbPool) {
     let server = provider().await;
-    let app = live_app(pool).await;
+    let app = connected(pool, &server).await;
     let token = register(&app, "admin").await;
-    let model = connect(&app, &token, &server).await;
+    let model = model(&app, &token).await;
     server.reset().await;
     Mock::given(method("POST"))
         .and(path("/v1/chat/completions"))
@@ -380,30 +337,6 @@ async fn a_provider_failure_ends_the_stream_with_a_saved_error(pool: DbPool) {
     .await;
     assert_eq!(saved["items"][1]["status"], "error");
     assert_eq!(saved["items"][1]["error"], error["message"]);
-}
-
-#[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
-async fn turning_a_model_off_answers_with_the_saved_model(pool: DbPool) {
-    let server = provider().await;
-    let app = live_app(pool).await;
-    let token = register(&app, "admin").await;
-    let model = connect(&app, &token, &server).await;
-
-    let response = send(
-        app.clone(),
-        request(
-            Method::PATCH,
-            &format!("/api/models/{model}"),
-            Some(&token),
-            Some(json!({ "enabled": false })),
-        ),
-    )
-    .await;
-    assert_eq!(response.status, StatusCode::OK, "{}", response.body);
-    assert_eq!(response.body["data"]["enabled"], false);
-    let picker = call(&app, &token, Method::GET, "/api/models", None).await;
-    assert_eq!(picker["total"], 0, "off models leave the picker");
 }
 
 #[sqlx::test(migrations = false)]
@@ -473,9 +406,9 @@ fn ids(page: &Value) -> Vec<String> {
 #[ignore = "runs in the Postgres step of make check"]
 async fn chats_are_listed_changed_read_and_deleted(pool: DbPool) {
     let server = provider().await;
-    let app = live_app(pool.clone()).await;
+    let app = connected(pool.clone(), &server).await;
     let token = register(&app, "admin").await;
-    let model = connect(&app, &token, &server).await;
+    let model = model(&app, &token).await;
     let docs = tool_server(&pool, "admin", "docs").await;
     let project = call(
         &app,
@@ -662,10 +595,14 @@ async fn chats_are_listed_changed_read_and_deleted(pool: DbPool) {
 #[ignore = "runs in the Postgres step of make check"]
 async fn another_user_gets_404_for_chats_and_for_ids_in_bodies(pool: DbPool) {
     let server = provider().await;
-    let app = live_app(pool.clone()).await;
+    let connection = NewProvider {
+        audience: Audience::Selected,
+        ..keyed(&server)
+    };
+    let app = live_app_with(pool.clone(), config_with(vec![connection])).await;
     let alice = register(&app, "alice").await;
     let bob = other_user(&app, &alice, "bob").await;
-    let model = connect(&app, &alice, &server).await;
+    let model = granted_model(&app, &alice).await;
     let docs = tool_server(&pool, "alice", "docs").await;
     let project = call(
         &app,
@@ -756,9 +693,9 @@ async fn another_user_gets_404_for_chats_and_for_ids_in_bodies(pool: DbPool) {
 #[ignore = "runs in the Postgres step of make check"]
 async fn save_as_project_moves_the_chat_and_save_instructions_appends_them(pool: DbPool) {
     let server = provider().await;
-    let app = live_app(pool.clone()).await;
+    let app = connected(pool.clone(), &server).await;
     let token = register(&app, "admin").await;
-    let model = connect(&app, &token, &server).await;
+    let model = model(&app, &token).await;
     let docs = tool_server(&pool, "admin", "docs").await;
     let chat = new_chat(
         &app,
@@ -853,9 +790,9 @@ async fn save_as_project_moves_the_chat_and_save_instructions_appends_them(pool:
 #[ignore = "runs in the Postgres step of make check"]
 async fn an_edit_replaces_the_message_and_everything_after_it(pool: DbPool) {
     let server = provider().await;
-    let app = live_app(pool).await;
+    let app = connected(pool, &server).await;
     let token = register(&app, "admin").await;
-    let model = connect(&app, &token, &server).await;
+    let model = model(&app, &token).await;
     let chat = new_chat(&app, &token, json!({ "modelId": model })).await;
     say(&app, &token, &chat, "First question").await;
     say(&app, &token, &chat, "Second question").await;
@@ -891,9 +828,9 @@ async fn deleting_a_chat_stops_its_live_run_first(pool: DbPool) {
         .respond_with(ResponseTemplate::new(200).set_delay(Duration::from_secs(60)))
         .mount(&server)
         .await;
-    let app = live_app(pool).await;
+    let app = app_for(pool, &server).await;
     let token = register(&app, "admin").await;
-    let model = testing::model(&app, &token, &server).await;
+    let model = model(&app, &token).await;
     let chat = new_chat(&app, &token, json!({ "modelId": model })).await;
 
     let turn = tokio::spawn(read(
@@ -1029,50 +966,13 @@ async fn sent_tags(server: &MockServer) -> Vec<Option<String>> {
 #[ignore = "runs in the Postgres step of make check"]
 async fn tags_reach_the_proxy_and_answers_keep_how_they_were_served(pool: DbPool) {
     let server = litellm().await;
-    let app = live_app(pool).await;
+    let connection = NewProvider {
+        tags: vec!["team".to_owned(), "restricted".to_owned()],
+        ..keyed(&server)
+    };
+    let app = live_app_with(pool, config_with(vec![connection])).await;
     let token = register(&app, "admin").await;
-    let model = connect(&app, &token, &server).await;
-    let providers = call(&app, &token, Method::GET, "/api/providers", None).await;
-    let provider = providers["items"][0]["id"]
-        .as_str()
-        .expect("an id")
-        .to_owned();
-    assert_eq!(providers["items"][0]["tags"], json!([]));
-
-    // A custom header cannot carry the tags.
-    let refused = send(
-        app.clone(),
-        request(
-            Method::PATCH,
-            &format!("/api/providers/{provider}"),
-            Some(&token),
-            Some(json!({ "headers": { "X-LiteLLM-Tags": "restricted" } })),
-        ),
-    )
-    .await;
-    assert_eq!(refused.status, StatusCode::BAD_REQUEST);
-    assert_eq!(refused.body["field"], "headers");
-    let refused = send(
-        app.clone(),
-        request(
-            Method::PATCH,
-            &format!("/api/providers/{provider}"),
-            Some(&token),
-            Some(json!({ "tags": ["two words"] })),
-        ),
-    )
-    .await;
-    assert_eq!(refused.status, StatusCode::BAD_REQUEST);
-    assert_eq!(refused.body["field"], "tags");
-    let tagged = call(
-        &app,
-        &token,
-        Method::PATCH,
-        &format!("/api/providers/{provider}"),
-        Some(json!({ "tags": ["team", "team", "restricted"] })),
-    )
-    .await;
-    assert_eq!(tagged["data"]["tags"], json!(["team", "restricted"]));
+    let model = model(&app, &token).await;
 
     let chat = call(
         &app,

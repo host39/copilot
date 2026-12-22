@@ -26,8 +26,6 @@ import type { CallDecision } from "@contracts/generated/CallDecision";
 import type { Capabilities } from "@contracts/generated/Capabilities";
 import type { CapabilitiesResponse } from "@contracts/generated/CapabilitiesResponse";
 import type { Capability } from "@contracts/generated/Capability";
-import type { CapabilityLock } from "@contracts/generated/CapabilityLock";
-import type { CapabilityOverrides } from "@contracts/generated/CapabilityOverrides";
 import type { Capacity } from "@contracts/generated/Capacity";
 import type { CapacityLevel } from "@contracts/generated/CapacityLevel";
 import type { ChatListQuery } from "@contracts/generated/ChatListQuery";
@@ -37,7 +35,6 @@ import type { ChatSummaryResponse } from "@contracts/generated/ChatSummaryRespon
 import type { CreateChatRequest } from "@contracts/generated/CreateChatRequest";
 import type { CreatedBy } from "@contracts/generated/CreatedBy";
 import type { CreateProjectRequest } from "@contracts/generated/CreateProjectRequest";
-import type { CreateProviderRequest } from "@contracts/generated/CreateProviderRequest";
 import type { CreateScheduleRequest } from "@contracts/generated/CreateScheduleRequest";
 import type { CreateToolServerRequest } from "@contracts/generated/CreateToolServerRequest";
 import type { CredentialMode } from "@contracts/generated/CredentialMode";
@@ -45,7 +42,6 @@ import type { Credentials } from "@contracts/generated/Credentials";
 import type { Decision } from "@contracts/generated/Decision";
 import type { DecisionScope } from "@contracts/generated/DecisionScope";
 import type { DecisionsRequest } from "@contracts/generated/DecisionsRequest";
-import type { DetectApiResponse } from "@contracts/generated/DetectApiResponse";
 import type { ErrorResponse } from "@contracts/generated/ErrorResponse";
 import type { FileResponse } from "@contracts/generated/FileResponse";
 import type { FinishReason } from "@contracts/generated/FinishReason";
@@ -74,14 +70,12 @@ import type { ProjectResponse } from "@contracts/generated/ProjectResponse";
 import type { ProviderAccessRequest } from "@contracts/generated/ProviderAccessRequest";
 import type { ProviderAccessResponse } from "@contracts/generated/ProviderAccessResponse";
 import type { ProviderApi } from "@contracts/generated/ProviderApi";
-import type { ProviderDetailsResponse } from "@contracts/generated/ProviderDetailsResponse";
 import type { ProviderKind } from "@contracts/generated/ProviderKind";
+import type { ProviderModel } from "@contracts/generated/ProviderModel";
 import type { ProviderResponse } from "@contracts/generated/ProviderResponse";
-import type { ProviderSharing } from "@contracts/generated/ProviderSharing";
-import type { ProviderUsage } from "@contracts/generated/ProviderUsage";
+import type { ProviderStatus } from "@contracts/generated/ProviderStatus";
 import type { ReadyResponse } from "@contracts/generated/ReadyResponse";
 import type { ReasoningLevel } from "@contracts/generated/ReasoningLevel";
-import type { RefreshResponse } from "@contracts/generated/RefreshResponse";
 import type { Refusal } from "@contracts/generated/Refusal";
 import type { ResultContent } from "@contracts/generated/ResultContent";
 import type { Role } from "@contracts/generated/Role";
@@ -96,8 +90,6 @@ import type { SearchQuery } from "@contracts/generated/SearchQuery";
 import type { SendMessageRequest } from "@contracts/generated/SendMessageRequest";
 import type { ServerTool } from "@contracts/generated/ServerTool";
 import type { SettingsResponse } from "@contracts/generated/SettingsResponse";
-import type { SharedModel } from "@contracts/generated/SharedModel";
-import type { SharedProviderResponse } from "@contracts/generated/SharedProviderResponse";
 import type { SharedTool } from "@contracts/generated/SharedTool";
 import type { SharedToolServerResponse } from "@contracts/generated/SharedToolServerResponse";
 import type { SignInState } from "@contracts/generated/SignInState";
@@ -117,9 +109,7 @@ import type { ToolTestResponse } from "@contracts/generated/ToolTestResponse";
 import type { Transport } from "@contracts/generated/Transport";
 import type { UpdateChatRequest } from "@contracts/generated/UpdateChatRequest";
 import type { UpdateFileRequest } from "@contracts/generated/UpdateFileRequest";
-import type { UpdateModelRequest } from "@contracts/generated/UpdateModelRequest";
 import type { UpdateProjectRequest } from "@contracts/generated/UpdateProjectRequest";
-import type { UpdateProviderRequest } from "@contracts/generated/UpdateProviderRequest";
 import type { UpdateScheduleRequest } from "@contracts/generated/UpdateScheduleRequest";
 import type { UpdateSettingsRequest } from "@contracts/generated/UpdateSettingsRequest";
 import type { UpdateToolServerRequest } from "@contracts/generated/UpdateToolServerRequest";
@@ -141,8 +131,6 @@ export type { CallDecision } from "@contracts/generated/CallDecision";
 export type { Capabilities } from "@contracts/generated/Capabilities";
 export type { CapabilitiesResponse } from "@contracts/generated/CapabilitiesResponse";
 export type { Capability } from "@contracts/generated/Capability";
-export type { CapabilityLock } from "@contracts/generated/CapabilityLock";
-export type { CapabilityOverrides } from "@contracts/generated/CapabilityOverrides";
 export type { Capacity } from "@contracts/generated/Capacity";
 export type { CapacityLevel } from "@contracts/generated/CapacityLevel";
 export type { ChatListQuery } from "@contracts/generated/ChatListQuery";
@@ -152,7 +140,6 @@ export type { ChatSummaryResponse } from "@contracts/generated/ChatSummaryRespon
 export type { CreateChatRequest } from "@contracts/generated/CreateChatRequest";
 export type { CreatedBy } from "@contracts/generated/CreatedBy";
 export type { CreateProjectRequest } from "@contracts/generated/CreateProjectRequest";
-export type { CreateProviderRequest } from "@contracts/generated/CreateProviderRequest";
 export type { CreateScheduleRequest } from "@contracts/generated/CreateScheduleRequest";
 export type { CreateToolServerRequest } from "@contracts/generated/CreateToolServerRequest";
 export type { CredentialMode } from "@contracts/generated/CredentialMode";
@@ -161,7 +148,6 @@ export type { Decision } from "@contracts/generated/Decision";
 export type { DecisionScope } from "@contracts/generated/DecisionScope";
 export type { DecisionsRequest } from "@contracts/generated/DecisionsRequest";
 export type { DetailsResponse } from "@contracts/generated/DetailsResponse";
-export type { DetectApiResponse } from "@contracts/generated/DetectApiResponse";
 export type { ErrorResponse } from "@contracts/generated/ErrorResponse";
 export type { FileResponse } from "@contracts/generated/FileResponse";
 export type { FinishReason } from "@contracts/generated/FinishReason";
@@ -192,14 +178,12 @@ export type { ProjectResponse } from "@contracts/generated/ProjectResponse";
 export type { ProviderAccessRequest } from "@contracts/generated/ProviderAccessRequest";
 export type { ProviderAccessResponse } from "@contracts/generated/ProviderAccessResponse";
 export type { ProviderApi } from "@contracts/generated/ProviderApi";
-export type { ProviderDetailsResponse } from "@contracts/generated/ProviderDetailsResponse";
 export type { ProviderKind } from "@contracts/generated/ProviderKind";
+export type { ProviderModel } from "@contracts/generated/ProviderModel";
 export type { ProviderResponse } from "@contracts/generated/ProviderResponse";
-export type { ProviderSharing } from "@contracts/generated/ProviderSharing";
-export type { ProviderUsage } from "@contracts/generated/ProviderUsage";
+export type { ProviderStatus } from "@contracts/generated/ProviderStatus";
 export type { ReadyResponse } from "@contracts/generated/ReadyResponse";
 export type { ReasoningLevel } from "@contracts/generated/ReasoningLevel";
-export type { RefreshResponse } from "@contracts/generated/RefreshResponse";
 export type { Refusal } from "@contracts/generated/Refusal";
 export type { ResultContent } from "@contracts/generated/ResultContent";
 export type { Role } from "@contracts/generated/Role";
@@ -214,8 +198,6 @@ export type { SearchQuery } from "@contracts/generated/SearchQuery";
 export type { SendMessageRequest } from "@contracts/generated/SendMessageRequest";
 export type { ServerTool } from "@contracts/generated/ServerTool";
 export type { SettingsResponse } from "@contracts/generated/SettingsResponse";
-export type { SharedModel } from "@contracts/generated/SharedModel";
-export type { SharedProviderResponse } from "@contracts/generated/SharedProviderResponse";
 export type { SharedTool } from "@contracts/generated/SharedTool";
 export type { SharedToolServerResponse } from "@contracts/generated/SharedToolServerResponse";
 export type { SignInState } from "@contracts/generated/SignInState";
@@ -235,9 +217,7 @@ export type { ToolTestResponse } from "@contracts/generated/ToolTestResponse";
 export type { Transport } from "@contracts/generated/Transport";
 export type { UpdateChatRequest } from "@contracts/generated/UpdateChatRequest";
 export type { UpdateFileRequest } from "@contracts/generated/UpdateFileRequest";
-export type { UpdateModelRequest } from "@contracts/generated/UpdateModelRequest";
 export type { UpdateProjectRequest } from "@contracts/generated/UpdateProjectRequest";
-export type { UpdateProviderRequest } from "@contracts/generated/UpdateProviderRequest";
 export type { UpdateScheduleRequest } from "@contracts/generated/UpdateScheduleRequest";
 export type { UpdateSettingsRequest } from "@contracts/generated/UpdateSettingsRequest";
 export type { UpdateToolServerRequest } from "@contracts/generated/UpdateToolServerRequest";
@@ -340,10 +320,6 @@ export const credentialModeSchema = z.enum([
   "shared",
 ]) satisfies z.ZodType<CredentialMode>;
 
-export const providerSharingSchema = z.object({
-  audience: audienceSchema,
-}) satisfies z.ZodType<ProviderSharing>;
-
 export const toolServerSharingSchema = z.object({
   audience: audienceSchema,
   credentials: credentialModeSchema,
@@ -367,65 +343,33 @@ export const presetSchema = z.enum([
   "custom",
 ]) satisfies z.ZodType<Preset>;
 
+export const providerStatusSchema = z.object({
+  checkedAt: timestamp,
+  error: z.string().nullable(),
+}) satisfies z.ZodType<ProviderStatus>;
+
+export const providerModelSchema = z.object({
+  id,
+  remoteId: z.string(),
+  displayName: z.string(),
+  available: z.boolean(),
+}) satisfies z.ZodType<ProviderModel>;
+
 export const providerResponseSchema = z.object({
   id,
+  key: z.string(),
+  name: z.string(),
   kind: providerKindSchema,
   preset: presetSchema,
   api: providerApiSchema.nullable(),
-  name: z.string(),
   baseUrl: z.string(),
-  enabled: z.boolean(),
-  key: keyStateSchema,
+  hasApiKey: z.boolean(),
   headerNames: z.array(z.string()),
-  headers: keyStateSchema,
   tags,
-  shared: providerSharingSchema.nullable(),
-  access: accessSchema,
-  createdAt: timestamp,
-  updatedAt: timestamp,
+  audience: audienceSchema,
+  status: providerStatusSchema.nullable(),
+  models: z.array(providerModelSchema),
 }) satisfies z.ZodType<ProviderResponse>;
-
-export const providerUsageSchema = z.object({
-  chats: count,
-  projects: count,
-  schedules: count,
-}) satisfies z.ZodType<ProviderUsage>;
-
-export const providerDetailsResponseSchema = providerResponseSchema.extend({
-  usage: providerUsageSchema,
-}) satisfies z.ZodType<ProviderDetailsResponse>;
-
-export const detectApiResponseSchema = providerResponseSchema.extend({
-  detected: z.boolean(),
-}) satisfies z.ZodType<DetectApiResponse>;
-
-export const createProviderRequestSchema = z.object({
-  kind: providerKindSchema,
-  preset: presetSchema,
-  api: providerApiSchema.optional(),
-  name: z.string(),
-  baseUrl: z.string().optional(),
-  apiKey: z.string().optional(),
-  headers: z.record(z.string(), z.string()).optional(),
-  tags: tags.optional(),
-}) satisfies z.ZodType<CreateProviderRequest>;
-
-export const updateProviderRequestSchema = z.object({
-  name: z.string().optional(),
-  api: providerApiSchema.optional(),
-  baseUrl: z.string().optional(),
-  apiKey: z.string().optional(),
-  headers: z.record(z.string(), z.string()).optional(),
-  tags: tags.optional(),
-  enabled: z.boolean().optional(),
-}) satisfies z.ZodType<UpdateProviderRequest>;
-
-export const refreshResponseSchema = z.object({
-  added: count,
-  updated: count,
-  unavailable: count,
-  enabled: count,
-}) satisfies z.ZodType<RefreshResponse>;
 
 // Models
 
@@ -449,20 +393,6 @@ export const capabilitiesSchema = z.object({
   defaultReasoning: reasoningLevelSchema.nullable(),
 }) satisfies z.ZodType<Capabilities>;
 
-export const capabilityOverridesSchema = z.object({
-  vision: z.boolean().nullable(),
-  pdf: z.boolean().nullable(),
-  tools: z.boolean().nullable(),
-  audioIn: z.boolean().nullable(),
-  audioOut: z.boolean().nullable(),
-  reasoning: z.boolean().nullable(),
-}) satisfies z.ZodType<CapabilityOverrides>;
-
-export const capabilityLockSchema = z.object({
-  capability: capabilitySchema,
-  reason: z.string(),
-}) satisfies z.ZodType<CapabilityLock>;
-
 export const modelResponseSchema = z.object({
   id,
   providerId: id,
@@ -471,27 +401,12 @@ export const modelResponseSchema = z.object({
   preset: presetSchema,
   remoteId: z.string(),
   displayName: z.string(),
-  enabled: z.boolean(),
-  available: z.boolean(),
   contextWindow: count.nullable(),
   maxOutputTokens: count.nullable(),
   capabilities: capabilitiesSchema,
-  detected: capabilitiesSchema,
-  overrides: capabilityOverridesSchema,
-  locks: z.array(capabilityLockSchema),
   reasoningOffWithTools: z.boolean(),
-  shared: z.boolean(),
-  createdAt: timestamp,
-  updatedAt: timestamp,
+  isDefault: z.boolean(),
 }) satisfies z.ZodType<ModelResponse>;
-
-export const updateModelRequestSchema = z.object({
-  enabled: z.boolean().optional(),
-  displayName: z.string().optional(),
-  capabilityOverrides: capabilityOverridesSchema.optional(),
-  contextWindow: count.nullable().optional(),
-  maxOutputTokens: count.nullable().optional(),
-}) satisfies z.ZodType<UpdateModelRequest>;
 
 // Files
 
@@ -618,6 +533,7 @@ export const stdioPatchSchema = z.object({
 }) satisfies z.ZodType<StdioPatch>;
 
 export const capabilitiesResponseSchema = z.object({
+  ai: z.boolean(),
   stdioServers: z.boolean(),
 }) satisfies z.ZodType<CapabilitiesResponse>;
 
@@ -719,19 +635,6 @@ export const toolTestResponseSchema = z.object({
 
 // Shared with the caller, and who may use what
 
-export const sharedModelSchema = z.object({
-  id,
-  displayName: z.string(),
-}) satisfies z.ZodType<SharedModel>;
-
-export const sharedProviderResponseSchema = z.object({
-  id,
-  name: z.string(),
-  kind: providerKindSchema,
-  preset: presetSchema,
-  models: z.array(sharedModelSchema),
-}) satisfies z.ZodType<SharedProviderResponse>;
-
 export const sharedToolSchema = z.object({
   name: z.string(),
   title: z.string().nullable(),
@@ -759,13 +662,12 @@ export const modelGrantSchema = z.object({
 }) satisfies z.ZodType<ModelGrant>;
 
 export const providerAccessResponseSchema = z.object({
-  audience: audienceSchema.nullable(),
+  audience: audienceSchema,
   grants: z.array(modelGrantSchema),
 }) satisfies z.ZodType<ProviderAccessResponse>;
 
 export const providerAccessRequestSchema = z.object({
-  audience: audienceSchema.nullable(),
-  grants: z.array(modelGrantSchema).default([]),
+  grants: z.array(modelGrantSchema),
 }) satisfies z.ZodType<ProviderAccessRequest>;
 
 export const toolServerAccessResponseSchema = z.object({
@@ -937,6 +839,7 @@ export const answerDetailsSchema = z.object({
   firstTokenMs: count.nullable(),
   totalMs: count.nullable(),
   cost: z.number().nullable(),
+  costEstimated: z.boolean(),
   litellm: litellmRoutingSchema.nullable(),
 }) satisfies z.ZodType<AnswerDetails>;
 
@@ -1227,18 +1130,8 @@ export const settingsBodySchema = detailsResponseSchema(settingsResponseSchema);
 export const historySummaryBodySchema = detailsResponseSchema(historySummaryResponseSchema);
 /** `GET /providers` */
 export const providerListBodySchema = listResponseSchema(providerResponseSchema);
-/** `POST /providers`, `PATCH /providers/{id}` */
-export const providerBodySchema = detailsResponseSchema(providerResponseSchema);
-/** `GET /providers/{id}` */
-export const providerDetailsBodySchema = detailsResponseSchema(providerDetailsResponseSchema);
-/** `POST /providers/{id}/refresh` */
-export const refreshBodySchema = detailsResponseSchema(refreshResponseSchema);
-/** `POST /providers/{id}/detect-api` */
-export const detectApiBodySchema = detailsResponseSchema(detectApiResponseSchema);
-/** `GET /models`, `GET /providers/{id}/models` */
+/** `GET /models` */
 export const modelListBodySchema = listResponseSchema(modelResponseSchema);
-/** `PATCH /models/{id}` */
-export const modelBodySchema = detailsResponseSchema(modelResponseSchema);
 /** `GET /projects/{id}/files` */
 export const fileListBodySchema = listResponseSchema(fileResponseSchema);
 /** `POST /projects/{id}/files`, `POST /chats/{id}/files`, `PATCH /files/{id}`, `POST /files/{id}/move` */
@@ -1267,8 +1160,6 @@ export const toolTestBodySchema = detailsResponseSchema(toolTestResponseSchema);
 export const oauthStartBodySchema = detailsResponseSchema(oauthStartResponseSchema);
 /** `GET /capabilities` */
 export const capabilitiesBodySchema = detailsResponseSchema(capabilitiesResponseSchema);
-/** `GET /schedules` */
-export const sharedProviderListBodySchema = listResponseSchema(sharedProviderResponseSchema);
 
 export const sharedToolServerListBodySchema = listResponseSchema(sharedToolServerResponseSchema);
 

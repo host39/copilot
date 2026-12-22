@@ -24,10 +24,7 @@ use crate::domains::conversation::context::{DATA_NOTE, SCHEDULE_NOTE};
 use crate::domains::conversation::engine::calls::FAILED;
 use crate::domains::file::{FileLimits, FileOwner, FileRepository};
 use crate::domains::project::{NewProject, ProjectService};
-use crate::domains::provider::{
-    DeploymentService, ModelQuery, ModelRepository, NewProvider, Preset, ProviderKind,
-    ProviderService,
-};
+use crate::domains::provider::{Connections, DeploymentService, NewProvider, OpenAiApi, Preset};
 use crate::domains::schedule::{CreatedBy, NewSchedule, OnAsk, ScheduleQuery};
 use crate::domains::settings::{SettingsRepository, UserSettings};
 use crate::domains::tool::{
@@ -47,17 +44,17 @@ use crate::shared::net::PrivateNetwork;
 use crate::shared::reasoning::ReasoningLevel;
 use crate::testing::{
     CallStep, FakeCipher, FixedClock, MemoryStore, RecordedCall, RecordingSink, ScriptedGateway,
-    ScriptedToolHost, Step, actor, call_reply, remote_model, remote_tool, text_reply,
+    ScriptedToolHost, Step, actor, admin, call_reply, define, own_model, remote_model, remote_tool,
+    text_reply,
 };
 
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\n....";
 
 struct Fixture {
     clock: Arc<FixedClock>,
-    cipher: Arc<FakeCipher>,
     chats: ChatService,
     engine: ChatEngine,
-    providers: ProviderService,
+    connections: Connections,
     projects: ProjectService,
     schedules: ScheduleService,
     tools: ToolService,
@@ -68,22 +65,30 @@ struct Fixture {
 }
 
 fn fixture() -> Fixture {
-    fixture_with(FileLimits::default())
+    fixture_with(FileLimits::default(), openai())
 }
 
-fn fixture_with(limits: FileLimits) -> Fixture {
+/// An OpenAI connection on Chat Completions.
+fn openai() -> NewProvider {
+    NewProvider {
+        api: Some(OpenAiApi::ChatCompletions),
+        api_key: Some("sk-1".to_owned()),
+        ..NewProvider::new("openai", Preset::OpenAi)
+    }
+}
+
+fn fixture_with(limits: FileLimits, connection: NewProvider) -> Fixture {
     let clock = Arc::new(FixedClock::default());
     let store = Arc::new(MemoryStore::new(clock.clone()));
     let gateway = Arc::new(ScriptedGateway::new());
     let host = Arc::new(ScriptedToolHost::new());
-    let cipher = Arc::new(FakeCipher::new());
-    let network = PrivateNetwork::Admins;
+    let connections = Connections::new(vec![define(connection)], None).unwrap();
     let tools = ToolService::new(
         store.clone(),
         host.clone(),
-        cipher.clone(),
+        Arc::new(FakeCipher::new()),
         clock.clone(),
-        network,
+        PrivateNetwork::Admins,
     );
     let schedules = ScheduleService::new(
         store.clone(),
@@ -106,9 +111,8 @@ fn fixture_with(limits: FileLimits) -> Fixture {
         chats: ChatService::new(
             ChatRepositories::shared(store.clone()),
             tools.clone(),
-            cipher.clone(),
             clock.clone(),
-            network,
+            connections.clone(),
         ),
         engine: ChatEngine::new(
             gateway.clone(),
@@ -119,18 +123,9 @@ fn fixture_with(limits: FileLimits) -> Fixture {
             files,
             clock.clone(),
         ),
-        providers: ProviderService::new(
-            store.clone(),
-            store.clone(),
-            store.clone(),
-            gateway.clone(),
-            cipher.clone(),
-            clock.clone(),
-            network,
-        ),
+        connections,
         projects: ProjectService::new(store.clone(), store.clone(), store.clone(), clock.clone()),
         clock,
-        cipher,
         schedules,
         tools,
         gateway,
@@ -141,52 +136,13 @@ fn fixture_with(limits: FileLimits) -> Fixture {
 }
 
 impl Fixture {
-    /// An enabled OpenAI model `gpt-test` on Chat Completions (tool use on unless `reported`
-    /// says otherwise; audio can be turned on).
+    /// The model `gpt-test` (tool use on unless `reported` says otherwise).
     async fn model(&self, reported: ReportedCapabilities) -> ModelId {
-        self.model_on(Preset::OpenAi, None, reported).await
-    }
-
-    /// The same model on a connection of `preset`, at `base_url` (an own server needs one).
-    async fn model_on(
-        &self,
-        preset: Preset,
-        base_url: Option<&str>,
-        reported: ReportedCapabilities,
-    ) -> ModelId {
-        let provider = self
-            .providers
-            .create(
-                &self.caller,
-                NewProvider {
-                    kind: ProviderKind::OpenAi,
-                    preset,
-                    api: Some(crate::domains::provider::OpenAiApi::ChatCompletions),
-                    name: "OpenAI".to_owned(),
-                    base_url: base_url.map(str::to_owned),
-                    api_key: Some("sk-1".to_owned()),
-                    headers: Default::default(),
-                    tags: Vec::new(),
-                },
-            )
-            .await
-            .unwrap();
-        self.gateway.push_models(vec![RemoteModel {
+        let remote = RemoteModel {
             reported,
             ..remote_model("gpt-test")
-        }]);
-        self.providers
-            .refresh(&self.caller, provider.id())
-            .await
-            .unwrap();
-        let models = ModelRepository::list(
-            self.store.as_ref(),
-            self.caller.user_id,
-            ModelQuery::provider(provider.id()),
-        )
-        .await
-        .unwrap();
-        models[0].id()
+        };
+        own_model(&self.store, &self.connections, &self.caller, remote).await
     }
 
     async fn chat(&self, input: NewChat) -> Chat {
@@ -921,24 +877,21 @@ async fn provider_errors_are_saved_as_errors() {
     let f = fixture();
     let chat = f.chat(NewChat::default()).await;
     f.gateway.push_stream_error(DomainError::business_rule(
-        "Key rejected: open provider settings.",
+        "The provider rejected its API key.",
         "PROVIDER_AUTH",
     ));
     let (outcome, events) = f.send(&chat, "Hi").await;
     assert_eq!(outcome.status, MessageStatus::Error);
     assert_eq!(
         outcome.error.as_deref(),
-        Some("Key rejected: open provider settings.")
+        Some("The provider rejected its API key.")
     );
     let answer = f.history(&chat).await[1].clone();
     assert_eq!(answer.status(), MessageStatus::Error);
     assert_eq!(answer.finish_reason(), Some(FinishReason::Error));
-    assert_eq!(
-        answer.error(),
-        Some("Key rejected: open provider settings.")
-    );
+    assert_eq!(answer.error(), Some("The provider rejected its API key."));
     assert!(events.contains(&TurnEvent::Error {
-        message: "Key rejected: open provider settings.".to_owned(),
+        message: "The provider rejected its API key.".to_owned(),
         code: "PROVIDER_AUTH".to_owned(),
     }));
     assert_eq!(events.last(), Some(&TurnEvent::Done));
@@ -1810,9 +1763,8 @@ async fn prepare_and_run_read_at_most_four_rows_at_once() {
             ..ChatRepositories::shared(f.store.clone())
         },
         f.tools.clone(),
-        f.cipher.clone(),
         f.clock.clone(),
-        PrivateNetwork::Admins,
+        f.connections.clone(),
     );
     let engine = ChatEngine::new(
         f.gateway.clone(),
@@ -2102,9 +2054,8 @@ async fn approving_for_the_chat_keeps_a_rename_saved_meanwhile() {
             ..ChatRepositories::shared(f.store.clone())
         },
         f.tools.clone(),
-        f.cipher.clone(),
         f.clock.clone(),
-        PrivateNetwork::Admins,
+        f.connections.clone(),
     );
     let turn = chats
         .prepare(&f.caller, chat.id(), approve_for_chat(&paused))
@@ -2315,7 +2266,7 @@ async fn retry_of_a_first_round_failure_answers_again_with_current_settings() {
     let f = fixture();
     let chat = f.chat(NewChat::default()).await;
     f.gateway.push_stream_error(DomainError::business_rule(
-        "Key rejected: open provider settings.",
+        "The provider rejected its API key.",
         "PROVIDER_AUTH",
     ));
     f.send(&chat, "Hi").await;
@@ -2576,10 +2527,11 @@ async fn spoken_audio_past_five_minutes_ends_the_answer_and_keeps_what_streamed(
 
 #[tokio::test]
 async fn a_spoken_reply_that_cannot_be_saved_keeps_its_transcript() {
-    let f = fixture_with(FileLimits {
+    let limits = FileLimits {
         max_upload_mb: 1,
         max_storage_mb: 1_024,
-    });
+    };
+    let f = fixture_with(limits, openai());
     let chat = speaking_chat(&f).await;
     // 1.2 MB of audio (25 seconds) does not fit a 1 MB upload limit.
     f.gateway.push_events(vec![
@@ -2610,27 +2562,21 @@ async fn a_spoken_reply_that_cannot_be_saved_keeps_its_transcript() {
     assert!(files.is_empty());
 }
 
-/// Sets the default tags of the connection `chat`'s model is on.
-async fn connection_tags(f: &Fixture, tags: &[&str]) {
-    let providers = f.providers.list(&f.caller).await.unwrap();
-    f.providers
-        .update(
-            &f.caller,
-            providers[0].id(),
-            crate::domains::provider::ProviderUpdate {
-                tags: Some(tags.iter().map(|tag| (*tag).to_owned()).collect()),
-                ..Default::default()
-            },
-        )
-        .await
-        .unwrap();
+/// A fixture whose connection sends `tags` by default.
+fn tagged(tags: &[&str]) -> Fixture {
+    let connection = NewProvider {
+        tags: tags.iter().map(|tag| (*tag).to_owned()).collect(),
+        ..openai()
+    };
+    fixture_with(FileLimits::default(), connection)
 }
 
 #[tokio::test]
 async fn saves_the_details_of_each_answer() {
-    let f = fixture();
+    let mut f = tagged(&["team", "restricted"]);
+    // The connection's address and default tags are for administrators only.
+    f.caller = admin();
     let chat = f.chat(NewChat::default()).await;
-    connection_tags(&f, &["team", "restricted"]).await;
     let mut events = vec![LlmEvent::Served(Box::new(crate::domains::chat::Served {
         cost: Some(0.002),
         routing: crate::domains::chat::Routing {
@@ -2687,30 +2633,17 @@ async fn saves_the_details_of_each_answer() {
 
 #[tokio::test]
 async fn names_the_model_litellm_routed_an_answer_to() {
-    let mut f = fixture();
+    let gateway = NewProvider {
+        base_url: Some("https://litellm.example.com/v1".to_owned()),
+        ..NewProvider::new("gateway", Preset::Custom)
+    };
+    let mut f = fixture_with(FileLimits::default(), gateway);
     f.engine = f.engine.with_deployments(DeploymentService::new(
         f.store.clone(),
         f.gateway.clone(),
         f.clock.clone(),
     ));
-    let model = f
-        .model_on(
-            Preset::Custom,
-            Some("https://litellm.example.com/v1"),
-            ReportedCapabilities::default(),
-        )
-        .await;
-    let chat = f
-        .chats
-        .create(
-            &f.caller,
-            NewChat {
-                model_id: Some(model),
-                ..NewChat::default()
-            },
-        )
-        .await
-        .unwrap();
+    let chat = f.chat(NewChat::default()).await;
     let served = |id: &str| {
         LlmEvent::Served(Box::new(crate::domains::chat::Served {
             routing: crate::domains::chat::Routing {
@@ -2759,9 +2692,8 @@ async fn an_answer_without_a_deployment_list_still_saves() {
 
 #[tokio::test]
 async fn chat_tags_replace_the_connection_defaults_on_every_round() {
-    let f = fixture();
+    let f = tagged(&["team"]);
     let (chat, _) = f.tool_chat(ApprovalMode::Auto).await;
-    connection_tags(&f, &["team"]).await;
     let chat = f
         .chats
         .update(
@@ -2985,7 +2917,8 @@ async fn an_answer_that_cannot_be_stored_is_saved_as_an_error_without_what_the_p
 
 #[tokio::test]
 async fn details_keep_no_control_characters_and_only_the_origin() {
-    let f = fixture();
+    let mut f = fixture();
+    f.caller = admin();
     let chat = f.chat(NewChat::default()).await;
     let mut events = vec![LlmEvent::Served(Box::new(crate::domains::chat::Served {
         model: Some("gpt\u{0}-served\u{202E}".to_owned()),
@@ -3048,18 +2981,12 @@ async fn a_refused_request_keeps_the_routing_headers_it_reported() {
 /// each `long` message takes 400.
 async fn narrow_chat(f: &Fixture) -> Chat {
     let chat = f.chat(NewChat::default()).await;
-    let model = chat.model_id().unwrap();
-    let provider = ModelRepository::get(f.store.as_ref(), f.caller.user_id, model)
-        .await
-        .unwrap()
-        .unwrap()
-        .provider_id();
-    f.gateway.push_models(vec![RemoteModel {
+    let remote = RemoteModel {
         context_window: Some(2_000),
         max_output_tokens: Some(500),
         ..remote_model("gpt-test")
-    }]);
-    f.providers.refresh(&f.caller, provider).await.unwrap();
+    };
+    own_model(&f.store, &f.connections, &f.caller, remote).await;
     chat
 }
 

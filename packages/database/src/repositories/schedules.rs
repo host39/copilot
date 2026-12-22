@@ -232,29 +232,6 @@ impl ScheduleRepository for PgStore {
         Ok(u32::try_from(count).unwrap_or(u32::MAX))
     }
 
-    async fn disable_for_model(
-        &self,
-        user: UserId,
-        model: ModelId,
-        reason: &str,
-    ) -> DomainResult<u64> {
-        let disabled = sqlx::query(
-            "UPDATE schedules SET enabled = false, next_run_at = NULL, disabled_reason = $3, \
-             updated_at = $4 \
-             WHERE (user_id = $1 OR model_owner_id = $1 AND model_shared) AND model_id = $2 \
-               AND enabled",
-        )
-        .bind(user.uuid())
-        .bind(model.uuid())
-        .bind(reason)
-        .bind(self.now())
-        .execute(self.pool())
-        .await
-        .map_err(failed("database.schedules.disable.failed"))?
-        .rows_affected();
-        Ok(disabled)
-    }
-
     async fn due(
         &self,
         now: DateTime<Utc>,

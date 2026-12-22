@@ -29,13 +29,11 @@ impl GrantRepository for MemoryStore {
 
     async fn set_user(&self, user: UserId, grants: &UserGrants) -> DomainResult<()> {
         let mut tables = self.tables();
-        // `CHECK (model_shared)` and `CHECK (tool_server_shared)`.
-        let models_ok = grants.models.iter().all(|id| {
-            tables
-                .models
-                .get(id)
-                .is_some_and(|model| model.audience().is_some())
-        });
+        // The foreign key, and `CHECK (tool_server_shared)`.
+        let models_ok = grants
+            .models
+            .iter()
+            .all(|id| tables.models.contains_key(id));
         let servers_ok = grants.servers.iter().all(|id| {
             tables
                 .tool_servers
@@ -83,7 +81,7 @@ impl GrantRepository for MemoryStore {
             tables
                 .models
                 .get(id)
-                .is_some_and(|model| model.provider_id() == provider && model.audience().is_some())
+                .is_some_and(|model| model.provider_id() == provider)
         });
         if !ok {
             return Err(refused());

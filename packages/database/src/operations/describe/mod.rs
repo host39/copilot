@@ -24,34 +24,17 @@ pub struct TableDoc {
 pub const SCHEMA_TABLES: &[TableDoc] = &[
     TableDoc {
         name: "providers",
-        summary: "A user's connection to a model provider (kind, preset, API, name).",
-        omitted_columns: &[
-            OmittedColumn {
-                name: "base_url",
-                reason: "An address may carry a credential in its path.",
-            },
-            OmittedColumn {
-                name: "api_key_sealed",
-                reason: "Sealed API key.",
-            },
-            OmittedColumn {
-                name: "headers_sealed",
-                reason: "Sealed custom request headers.",
-            },
-            OmittedColumn {
-                name: "tags",
-                reason: "LiteLLM tags, which may name teams, customers, or budgets.",
-            },
-        ],
+        summary: "The connections of the providers file: key, audience, and whether in use.",
+        omitted_columns: &[],
     },
     TableDoc {
         name: "models",
-        summary: "Models a provider refresh found, with detected capabilities and overrides.",
+        summary: "Models the connections offer, with detected capabilities.",
         omitted_columns: &[],
     },
     TableDoc {
         name: "model_grants",
-        summary: "Which user may use which model of a connection shared with selected users.",
+        summary: "Which user may use which model of a connection for selected users.",
         omitted_columns: &[],
     },
     TableDoc {

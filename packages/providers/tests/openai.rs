@@ -24,7 +24,7 @@ fn gateway() -> Gateway {
 
 fn provider(server: &MockServer, preset: Preset, key: Option<&str>) -> ProviderTarget {
     ProviderTarget {
-        provider_id: ProviderId::generate(),
+        provider_id: ProviderId::of_key("test"),
         kind: ProviderKind::OpenAi,
         preset,
         api: Some(OpenAiApi::ChatCompletions),
@@ -380,10 +380,7 @@ async fn http_errors_fail_before_the_stream_with_readable_messages() {
     .map(|error| error.expect("an error status fails"));
 
     assert_eq!(errors[0].code(), "PROVIDER_AUTH");
-    assert_eq!(
-        errors[0].to_string(),
-        "Key rejected: open provider settings."
-    );
+    assert_eq!(errors[0].to_string(), "The provider rejected its API key.");
     assert_eq!(errors[1].code(), "PROVIDER_RATE_LIMITED");
     assert_eq!(
         errors[1].to_string(),
@@ -1041,11 +1038,7 @@ async fn a_json_reply_to_a_streamed_request_fails_before_the_stream() {
 #[tokio::test]
 async fn more_http_statuses_map_to_readable_errors() {
     for (status, code, message) in [
-        (
-            403,
-            "PROVIDER_AUTH",
-            "Key rejected: open provider settings.",
-        ),
+        (403, "PROVIDER_AUTH", "The provider rejected its API key."),
         (400, "PROVIDER_HTTP", "The provider answered with HTTP 400."),
         (404, "PROVIDER_HTTP", "The provider answered with HTTP 404."),
         (503, "PROVIDER_HTTP", "The provider answered with HTTP 503."),

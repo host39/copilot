@@ -1,6 +1,5 @@
 -- create_schedules: the `schedule` domain. Columns follow
--- .claude/rules/postgres-column-alignment.md; the model reference carries its owner as
--- create_providers describes.
+-- .claude/rules/postgres-column-alignment.md.
 
 -- Prompts that run on a cron rule, each firing in a new chat. `next_run_at` is null while
 -- disabled. `source_chat_id` (the chat whose assistant created the schedule) references
@@ -14,11 +13,9 @@ CREATE TABLE schedules (
   id                   uuid        PRIMARY KEY,
   user_id              uuid        NOT NULL REFERENCES auth.users (id) ON DELETE CASCADE,
   project_id           uuid,
-  model_id             uuid,
-  model_owner_id       uuid,
+  model_id             uuid        REFERENCES models (id) ON DELETE SET NULL,
   source_chat_id       uuid,
   enabled              boolean     NOT NULL DEFAULT true,
-  model_shared         boolean,
   name                 text        NOT NULL,
   cron                 text        NOT NULL,
   timezone             text        NOT NULL,
@@ -32,12 +29,7 @@ CREATE TABLE schedules (
   disabled_reason      text,
   UNIQUE (id, user_id),
   CHECK (enabled OR next_run_at IS NULL),
-  FOREIGN KEY (project_id, user_id) REFERENCES projects (id, user_id) ON DELETE CASCADE,
-  CONSTRAINT schedules_model_owner CHECK (model_owner_id = user_id OR model_shared),
-  CONSTRAINT schedules_model_id_fkey
-    FOREIGN KEY (model_id, model_owner_id, model_shared)
-    REFERENCES models (id, user_id, shared) MATCH FULL
-    ON DELETE SET NULL ON UPDATE CASCADE
+  FOREIGN KEY (project_id, user_id) REFERENCES projects (id, user_id) ON DELETE CASCADE
 );
 
 -- The scheduler's tick: enabled schedules by due time.
@@ -46,7 +38,3 @@ CREATE INDEX schedules_user_id_idx ON schedules (user_id);
 CREATE INDEX schedules_project_id_idx ON schedules (project_id);
 CREATE INDEX schedules_model_id_idx ON schedules (model_id);
 CREATE INDEX schedules_source_chat_id_idx ON schedules (source_chat_id);
-
-CREATE TRIGGER schedules_model_owner BEFORE INSERT OR UPDATE OF model_id ON schedules
-  FOR EACH ROW EXECUTE FUNCTION reference_owner(
-    'model_id', 'model_owner_id', 'model_shared', 'models');

@@ -399,7 +399,7 @@ describe("every event", () => {
       {
         type: "error",
         seq: 3,
-        message: "Key rejected: open provider settings.",
+        message: "The provider rejected its API key.",
         code: "PROVIDER_AUTH",
       },
       {
@@ -415,12 +415,12 @@ describe("every event", () => {
       { type: "done", seq: 5 },
     ]);
     expect(result.error).toEqual({
-      message: "Key rejected: open provider settings.",
+      message: "The provider rejected its API key.",
       code: "PROVIDER_AUTH",
     });
     expect(view(result)[0]).toMatchObject({
       status: "error",
-      error: "Key rejected: open provider settings.",
+      error: "The provider rejected its API key.",
       parts: [{ type: "text", text: "Half" }],
     });
   });

@@ -29,8 +29,6 @@ pub struct ScriptedGateway {
     targets: Mutex<Vec<ProviderTarget>>,
     streams: Mutex<VecDeque<DomainResult<Vec<Step>>>>,
     requests: Mutex<Vec<(ModelTarget, LlmRequest)>>,
-    probes: Mutex<VecDeque<Option<bool>>>,
-    probe_targets: Mutex<Vec<ProviderTarget>>,
     deployments: Mutex<VecDeque<Option<Vec<Deployment>>>>,
     deployment_calls: Mutex<u32>,
 }
@@ -82,11 +80,6 @@ impl ScriptedGateway {
             .push_back(Err(error));
     }
 
-    /// The next `has_responses` call answers this (an unscripted one answers `None`).
-    pub fn push_probe(&self, answer: Option<bool>) {
-        self.probes.lock().expect("gateway lock").push_back(answer);
-    }
-
     /// The next `deployments` call lists these (`None`: the server has no list).
     pub fn push_deployments(&self, list: Option<Vec<Deployment>>) {
         self.deployments
@@ -98,11 +91,6 @@ impl ScriptedGateway {
     /// How many `deployments` calls there were so far.
     pub fn deployment_calls(&self) -> u32 {
         *self.deployment_calls.lock().expect("gateway lock")
-    }
-
-    /// The targets of every `has_responses` call so far, oldest first.
-    pub fn probe_targets(&self) -> Vec<ProviderTarget> {
-        self.probe_targets.lock().expect("gateway lock").clone()
     }
 
     /// The targets of every `models` call so far, oldest first.
@@ -177,18 +165,6 @@ impl LlmGateway for ScriptedGateway {
         } else {
             head.boxed()
         })
-    }
-
-    async fn has_responses(&self, target: &ProviderTarget) -> Option<bool> {
-        self.probe_targets
-            .lock()
-            .expect("gateway lock")
-            .push(target.clone());
-        self.probes
-            .lock()
-            .expect("gateway lock")
-            .pop_front()
-            .flatten()
     }
 
     async fn deployments(&self, _target: &ProviderTarget) -> Option<Vec<Deployment>> {

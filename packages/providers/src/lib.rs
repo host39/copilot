@@ -20,15 +20,14 @@
 //! - Send every request through the client that `copilot_core::Outbound::pick` returns for the
 //!   target's base URL and network scope, from the `Outbound<reqwest::Client>` the composition
 //!   root injects (built by `copilot-security`). Never build a client here.
-//! - Add the connection's custom headers to every request (`http::send` does; the Responses API
-//!   probe calls `http::custom`), marked sensitive, and never one whose name the adapter sets
+//! - Add the connection's custom headers to every request (`http::send` does), marked sensitive, and never one whose name the adapter sets
 //!   itself (`copilot_core::ProviderHeaders::reserved`).
 //! - Add the turn's LiteLLM tags to every answer request, and to an own server's the request for
 //!   the streamed cost (`served::prepare`: `x-litellm-tags`,
 //!   `x-litellm-include-cost-in-streaming-usage`), and report how an answer was served
 //!   (`LlmEvent::Served`): the allow-listed LiteLLM response headers first (`served::headers`,
 //!   never any other header), then the model the body names and its `usage.cost`. Send answer requests with `served::send`, so a refused one still
-//!   reports those headers before its error. Copilot never estimates a cost.
+//!   reports those headers before its error.
 //! - Cap the size of each SSE event (`copilot_core::cap_events`) and of each whole body
 //!   (`copilot_core::read_capped`); `sse-stream` does not bound an event in progress.
 //! - Log a request the outbound policy refused (`copilot_core::Blocked::find`) as

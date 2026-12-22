@@ -8,6 +8,8 @@
 
 use url::Url;
 
+use crate::domains::chat::message::Usage;
+use crate::domains::provider::Price;
 use crate::shared::tags::Tags;
 use crate::shared::text;
 
@@ -75,8 +77,7 @@ impl Routing {
 /// `x-litellm-response-cost` header), and LiteLLM's routing headers. A LiteLLM proxy may leave the
 /// cost header out of a streamed answer; it puts `usage.cost` in the stream's usage only with its
 /// `include_cost_in_streaming_usage` setting (`litellm_settings`) or when the request sends
-/// `x-litellm-include-cost-in-streaming-usage: true` (the adapters do for own servers), and
-/// Copilot never estimates a cost it was not told.
+/// `x-litellm-include-cost-in-streaming-usage: true` (the adapters do for own servers).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Served {
     pub model: Option<String>,
@@ -102,9 +103,11 @@ pub struct AnswerDetails {
     pub first_token_ms: Option<u32>,
     /// From sending the request to the end of the answer (or its failure).
     pub total_ms: Option<u32>,
-    /// What the provider said the call cost. Copilot never estimates one, so a streamed answer
-    /// from a LiteLLM proxy that ignores the request for it may have none.
+    /// What the provider said the call cost, else Copilot's estimate
+    /// ([`AnswerDetails::estimate`]).
     pub cost: Option<f64>,
+    /// `cost` is Copilot's estimate: the answer's tokens at the providers file's price.
+    pub cost_estimated: bool,
     pub routing: Routing,
 }
 
@@ -134,6 +137,18 @@ impl AnswerDetails {
         if !own_tags {
             self.tags.clear();
         }
+    }
+
+    /// Estimates the cost from the answer's tokens when the provider reported none and the model
+    /// has a price.
+    pub fn estimate(&mut self, price: Option<&Price>, usage: Option<&Usage>) {
+        if self.cost.is_some() {
+            return;
+        }
+        self.cost = price
+            .zip(usage)
+            .and_then(|(price, usage)| price.cost(usage));
+        self.cost_estimated = self.cost.is_some();
     }
 
     /// Records the model name the deployment in `routing.model_id` has.
@@ -217,6 +232,34 @@ mod tests {
             Some("gpt-5"),
             "everything else stays"
         );
+    }
+
+    #[test]
+    fn estimates_a_cost_only_when_none_was_reported() {
+        let price = Price {
+            input: 2.0,
+            output: 10.0,
+            cache_read: None,
+            cache_write: None,
+        };
+        let usage = Usage {
+            input_tokens: Some(500_000),
+            output_tokens: Some(100_000),
+            ..Usage::default()
+        };
+        let mut details = AnswerDetails::default();
+        details.estimate(None, Some(&usage));
+        details.estimate(Some(&price), None);
+        assert_eq!((details.cost, details.cost_estimated), (None, false));
+        details.estimate(Some(&price), Some(&usage));
+        assert_eq!((details.cost, details.cost_estimated), (Some(2.0), true));
+
+        let mut reported = AnswerDetails {
+            cost: Some(0.0),
+            ..AnswerDetails::default()
+        };
+        reported.estimate(Some(&price), Some(&usage));
+        assert_eq!((reported.cost, reported.cost_estimated), (Some(0.0), false));
     }
 
     #[test]

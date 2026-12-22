@@ -6,14 +6,15 @@
 
 use axum::Router;
 use axum::http::Method;
+use copilot_core::{NewProvider, OpenAiApi};
 use copilot_database::DbPool;
 use serde_json::{Value, json};
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use crate::helpers::mcp_server::McpServer;
-use crate::helpers::testing::{self, config, live, register};
-use crate::routes::chats::flows::{call, content, messages, say, text};
+use crate::helpers::testing::{self, mock};
+use crate::routes::chats::flows::{call, content, messages, say, setup_with, text};
 
 /// An SSE body of named events, each event's name repeated in its data's `type`.
 fn sse(events: &[Value]) -> ResponseTemplate {
@@ -96,46 +97,6 @@ async fn sent(provider: &MockServer) -> Vec<Value> {
         .collect()
 }
 
-/// A `custom` connection to `provider` on the Responses API, refreshed: its model's id.
-async fn responses_model(app: &Router, token: &str, provider: &MockServer) -> String {
-    let created = call(
-        app,
-        token,
-        Method::POST,
-        "/api/providers",
-        Some(json!({
-            "kind": "openai",
-            "preset": "custom",
-            "api": "responses",
-            "name": "Gateway",
-            "baseUrl": format!("{}/v1", provider.uri()),
-        })),
-    )
-    .await;
-    assert_eq!(created["data"]["api"], "responses");
-    let id = created["data"]["id"].as_str().expect("an id");
-    call(
-        app,
-        token,
-        Method::POST,
-        &format!("/api/providers/{id}/refresh"),
-        None,
-    )
-    .await;
-    let models = call(
-        app,
-        token,
-        Method::GET,
-        &format!("/api/providers/{id}/models"),
-        None,
-    )
-    .await;
-    models["items"][0]["id"]
-        .as_str()
-        .expect("a model")
-        .to_owned()
-}
-
 /// The tool server "Docs" with `search`, set to run without asking; the server and its id.
 async fn docs(app: &Router, token: &str) -> (McpServer, String) {
     let mcp = McpServer::start(
@@ -174,10 +135,12 @@ fn items<'a>(body: &'a Value, kind: &str) -> Vec<&'a Value> {
 #[ignore = "runs in the Postgres step of make check"]
 async fn a_tool_round_on_the_responses_api_replays_encrypted_reasoning(pool: DbPool) {
     let provider = testing::provider().await;
-    let app = live(pool, config()).await;
+    let connection = NewProvider {
+        api: Some(OpenAiApi::Responses),
+        ..mock(&format!("{}/v1", provider.uri()))
+    };
+    let (app, token, model) = setup_with(pool, connection).await;
     let app = app.router;
-    let token = register(&app, "admin").await;
-    let model = responses_model(&app, &token, &provider).await;
     let (mcp, server) = docs(&app, &token).await;
     let chat = call(
         &app,

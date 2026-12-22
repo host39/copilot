@@ -2131,7 +2131,7 @@ mod tests {
         let details = f.service.get(&user, server.id()).await.unwrap();
         assert_eq!(
             details.client_secret,
-            crate::domains::provider::KeyState::Missing
+            crate::domains::tool::KeyState::Missing
         );
         let cleared = f
             .service

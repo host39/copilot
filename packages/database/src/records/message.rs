@@ -40,6 +40,8 @@ pub struct DetailsRecord {
     #[serde(default)]
     pub cost: Option<f64>,
     #[serde(default)]
+    pub cost_estimated: bool,
+    #[serde(default)]
     pub routing: RoutingRecord,
 }
 
@@ -120,6 +122,7 @@ impl From<&AnswerDetails> for DetailsRecord {
             first_token_ms: details.first_token_ms,
             total_ms: details.total_ms,
             cost: details.cost,
+            cost_estimated: details.cost_estimated,
             routing: RoutingRecord {
                 call_id: routing.call_id.clone(),
                 model_id: routing.model_id.clone(),
@@ -150,6 +153,7 @@ impl TryFrom<DetailsRecord> for AnswerDetails {
             first_token_ms: record.first_token_ms,
             total_ms: record.total_ms,
             cost: record.cost,
+            cost_estimated: record.cost_estimated,
             routing: Routing {
                 call_id: routing.call_id,
                 model_id: routing.model_id,
@@ -223,6 +227,7 @@ mod tests {
             first_token_ms: Some(120),
             total_ms: Some(900),
             cost: Some(0.0042),
+            cost_estimated: true,
             routing: Routing {
                 call_id: Some("call-1".to_owned()),
                 attempted_fallbacks: Some(1),
@@ -248,7 +253,7 @@ mod tests {
 
     #[test]
     fn provider_state_keeps_its_origin_and_gives_core_the_content() {
-        let provider = ProviderId::generate();
+        let provider = ProviderId::of_key("test");
         let record = ProviderStateRecord::new(json!({"reasoning": "signed"}), Some(provider), None);
         let json = serde_json::to_value(&record).unwrap();
         assert_eq!(json["v"], 1);

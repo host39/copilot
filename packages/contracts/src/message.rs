@@ -113,13 +113,13 @@ pub struct AnswerDetails {
     pub first_token_ms: Option<u32>,
     /// Milliseconds from sending the request to the end of the answer (or its failure).
     pub total_ms: Option<u32>,
-    /// What the provider said the call cost, in its currency (US dollars for LiteLLM and
-    /// OpenRouter): the body's `usage.cost`, else LiteLLM's `x-litellm-response-cost`. Never
-    /// estimated. A LiteLLM proxy may send no cost header with a streamed answer, and puts
-    /// `usage.cost` in the stream only with its `include_cost_in_streaming_usage` setting or
-    /// when the request asks (`x-litellm-include-cost-in-streaming-usage: true`, which Copilot
-    /// sends to own servers only), so a streamed answer may have none.
+    /// What the call cost in US dollars: what the provider reported (the body's `usage.cost`,
+    /// else LiteLLM's `x-litellm-response-cost`), else Copilot's estimate from the model's
+    /// `price` in the providers file; `null` when neither is known. A LiteLLM proxy may send no
+    /// cost header with a streamed answer.
     pub cost: Option<f64>,
+    /// `cost` is Copilot's estimate.
+    pub cost_estimated: bool,
     /// What a LiteLLM proxy reported in its response headers, also for a refused request;
     /// `null` when it reported nothing.
     pub litellm: Option<LitellmRouting>,
@@ -357,6 +357,7 @@ mod tests {
                 "firstTokenMs": 120,
                 "totalMs": null,
                 "cost": 0.5,
+                "costEstimated": false,
                 "litellm": {
                     "callId": "c1",
                     "modelId": null,

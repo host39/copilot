@@ -5,7 +5,7 @@
 use copilot_database::DbPool;
 use uuid::Uuid;
 
-use crate::fixtures::{self, Graph, TABLES};
+use crate::fixtures::{self, Graph, TABLES, UNOWNED};
 
 /// Deletes the row of `table` with `id`, and checks it existed.
 async fn delete(pool: &DbPool, table: &str, id: Uuid) {
@@ -38,10 +38,10 @@ async fn exists(pool: &DbPool, table: &str, id: Uuid) -> bool {
 async fn rows(pool: &DbPool, user: Uuid) -> Vec<(&'static str, i64)> {
     let mut counts = Vec::new();
     for table in TABLES {
-        let filter = if *table == "file_contents" {
-            "file_id IN (SELECT id FROM files WHERE user_id = $1)"
-        } else {
-            "user_id = $1"
+        let filter = match *table {
+            "file_contents" => "file_id IN (SELECT id FROM files WHERE user_id = $1)",
+            table if UNOWNED.contains(&table) => continue,
+            _ => "user_id = $1",
         };
         counts.push((*table, fixtures::count(pool, table, filter, user).await));
     }
@@ -311,11 +311,6 @@ async fn deleting_shared_items_clears_every_users_references(pool: DbPool) {
         None
     );
     assert_eq!(
-        reference(&pool, "chats", "model_owner_id", b.standalone).await,
-        None,
-        "the owner key goes with the reference"
-    );
-    assert_eq!(
         reference(&pool, "projects", "default_model_id", b.project).await,
         None
     );
@@ -362,7 +357,7 @@ async fn deleting_shared_items_clears_every_users_references(pool: DbPool) {
 
 #[sqlx::test(migrations = false)]
 #[ignore = "runs in the Postgres step of make check"]
-async fn deleting_the_owner_of_shared_items_deletes_them_and_keeps_other_users_rows(pool: DbPool) {
+async fn deleting_the_owner_of_a_shared_server_deletes_it_and_keeps_other_users_rows(pool: DbPool) {
     fixtures::migrated(&pool).await;
     let first = fixtures::user(&pool).await;
     let second = fixtures::user(&pool).await;
@@ -370,29 +365,20 @@ async fn deleting_the_owner_of_shared_items_deletes_them_and_keeps_other_users_r
     let b = Graph::insert(&pool, second).await;
     fixtures::share(&pool, &a, &b).await;
 
-    // Shared items belong to the administrator who owns them: deleting that account deletes
-    // them (docs/adr/005-copilot-architecture.md), and other users' rows lose them as after a
-    // delete.
+    // A shared server belongs to the administrator who owns it: deleting that account deletes it
+    // (docs/adr/005-copilot-architecture.md), and other users' rows lose it as after a delete.
+    // Connections belong to the instance and stay.
     sqlx::query("DELETE FROM auth.users WHERE id = $1")
         .bind(first)
         .execute(&pool)
         .await
         .expect("owner deleted without a blocking reference");
-    assert!(!exists(&pool, "providers", a.provider).await);
     assert!(!exists(&pool, "tool_servers", a.tool_server).await);
     assert_eq!(
         reference(&pool, "chats", "model_id", b.standalone).await,
-        None
+        Some(a.model)
     );
-    assert_eq!(
-        reference(&pool, "messages", "provider_id", b.reply).await,
-        None
-    );
-    for table in [
-        "model_grants",
-        "tool_server_grants",
-        "tool_server_credentials",
-    ] {
+    for table in ["tool_server_grants", "tool_server_credentials"] {
         assert_eq!(
             fixtures::count(&pool, table, "user_id = $1", second).await,
             0,
@@ -435,6 +421,6 @@ async fn deleting_a_grantee_removes_their_grants_and_credentials_only(pool: DbPo
     assert_eq!(
         reference(&pool, "chats", "model_id", a.chat).await,
         Some(a.model),
-        "the owner's own rows keep the shared items"
+        "other rows keep the model"
     );
 }

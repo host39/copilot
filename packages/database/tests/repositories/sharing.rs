@@ -1,171 +1,21 @@
-//! Shared connections and tool servers: who reads them, grants, unsharing, taking over, and each
+//! Shared tool servers: who reads them, grants, unsharing, taking over, and each
 //! user's own credentials.
 
 use copilot_core::{
-    Audience, AuthMode, BaseUrl, Chat, ChatRepository, CredentialMode, GrantRepository, ModelQuery,
-    ModelRepository, NetworkScope, ProviderRepository, ServerOverride, SignIn, SignInFlow,
-    SignInRepository, ToolServerRepository, UserGrants,
+    Audience, AuthMode, BaseUrl, Chat, ChatRepository, CredentialMode, GrantRepository,
+    NetworkScope, ServerOverride, SignIn, SignInFlow, SignInRepository, ToolServerRepository,
 };
 use copilot_database::DbPool;
 use uuid::Uuid;
 
-use crate::{at, model, server, store, user};
+use crate::{at, server, store, user};
 
 #[sqlx::test(migrations = false)]
 #[ignore = "runs in the Postgres step of make check"]
-async fn shared_connections_reach_granted_users_only(pool: DbPool) {
+async fn grants_name_shared_servers_only(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
     let viewer = user(&store).await;
-    let stranger = user(&store).await;
-    let shared = model(&store, owner).await;
-    let provider = shared.provider_id();
-
-    ProviderRepository::share(&store, provider, Some(Audience::Selected))
-        .await
-        .unwrap();
-    assert_eq!(
-        ProviderRepository::get(&store, viewer, provider)
-            .await
-            .unwrap(),
-        None,
-        "shared with selected users, nothing granted yet"
-    );
-    let grants = UserGrants {
-        models: vec![shared.id()],
-        servers: Vec::new(),
-    };
-    store.set_user(viewer, &grants).await.unwrap();
-    assert_eq!(GrantRepository::user(&store, viewer).await.unwrap(), grants);
-    assert_eq!(
-        GrantRepository::provider(&store, provider).await.unwrap(),
-        [(viewer, shared.id())]
-    );
-
-    let seen = ProviderRepository::get(&store, viewer, provider)
-        .await
-        .unwrap()
-        .expect("granted");
-    assert_eq!(seen.audience(), Some(Audience::Selected));
-    assert_eq!(seen.user_id(), owner);
-    assert_eq!(
-        ProviderRepository::list(&store, viewer)
-            .await
-            .unwrap()
-            .len(),
-        1
-    );
-    let models = ModelRepository::list(&store, viewer, ModelQuery::picker())
-        .await
-        .unwrap();
-    assert_eq!(models.len(), 1);
-    assert_eq!(models[0].audience(), Some(Audience::Selected));
-    assert!(
-        ModelRepository::get(&store, viewer, shared.id())
-            .await
-            .unwrap()
-            .is_some()
-    );
-    assert!(
-        ProviderRepository::get(&store, stranger, provider)
-            .await
-            .unwrap()
-            .is_none()
-    );
-    assert!(
-        ModelRepository::get(&store, stranger, shared.id())
-            .await
-            .unwrap()
-            .is_none()
-    );
-    assert_eq!(ProviderRepository::shared(&store).await.unwrap().len(), 1);
-    assert!(
-        ModelRepository::get_shared(&store, shared.id())
-            .await
-            .unwrap()
-            .is_some()
-    );
-
-    // Everyone: no grant needed.
-    ProviderRepository::share(&store, provider, Some(Audience::Everyone))
-        .await
-        .unwrap();
-    assert!(
-        ModelRepository::get(&store, stranger, shared.id())
-            .await
-            .unwrap()
-            .is_some()
-    );
-
-    // The viewer's chat and the owner's own chat on the model.
-    let theirs = Chat::create(viewer, at(0)).with_model(Some(shared.id()));
-    ChatRepository::insert(&store, &theirs).await.unwrap();
-    let own = Chat::create(owner, at(0)).with_model(Some(shared.id()));
-    ChatRepository::insert(&store, &own).await.unwrap();
-
-    // Taking over moves the owner of the connection, its models, and every reference.
-    let other_admin = user(&store).await;
-    let taken = seen.clone().with_owner(other_admin, Some(vec![4]), None);
-    assert!(
-        ProviderRepository::take(&store, &taken, owner)
-            .await
-            .unwrap()
-    );
-    assert!(
-        !ProviderRepository::take(&store, &taken, owner)
-            .await
-            .unwrap(),
-        "only from the owner it had"
-    );
-    let moved = ModelRepository::get_shared(&store, shared.id())
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(moved.user_id(), other_admin);
-
-    // Unsharing clears every other user's reference and the grants, as a delete would.
-    ProviderRepository::share(&store, provider, None)
-        .await
-        .unwrap();
-    assert_eq!(
-        ChatRepository::get(&store, viewer, theirs.id())
-            .await
-            .unwrap()
-            .unwrap()
-            .model_id(),
-        None
-    );
-    assert_eq!(
-        ChatRepository::get(&store, owner, own.id())
-            .await
-            .unwrap()
-            .unwrap()
-            .model_id(),
-        None,
-        "the former owner is another user now"
-    );
-    assert!(
-        GrantRepository::user(&store, viewer)
-            .await
-            .unwrap()
-            .models
-            .is_empty()
-    );
-    assert!(ProviderRepository::shared(&store).await.unwrap().is_empty());
-}
-
-#[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
-async fn grants_name_shared_items_only(pool: DbPool) {
-    let store = store(pool).await;
-    let owner = user(&store).await;
-    let viewer = user(&store).await;
-    let personal = model(&store, owner).await;
-    let grants = UserGrants {
-        models: vec![personal.id()],
-        servers: Vec::new(),
-    };
-    assert!(store.set_user(viewer, &grants).await.is_err());
     let docs = server(&store, owner, "docs").await;
     assert!(store.set_server(docs.id(), &[viewer]).await.is_err());
 }

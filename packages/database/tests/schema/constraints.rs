@@ -3,7 +3,7 @@
 use copilot_database::DbPool;
 use uuid::Uuid;
 
-use crate::fixtures::{self, CHECK_VIOLATION, FOREIGN_KEY_VIOLATION, Graph, TABLES};
+use crate::fixtures::{self, CHECK_VIOLATION, FOREIGN_KEY_VIOLATION, Graph, TABLES, UNOWNED};
 
 /// Tables that reference `auth.users (id)` directly. Every other owner-scoped table reaches it
 /// through a composite key to one of these. Grants, own credentials, and sign-ins in progress
@@ -13,7 +13,6 @@ const OWNERS: &[&str] = &[
     "model_grants",
     "oauth_flows",
     "projects",
-    "providers",
     "schedules",
     "tool_server_credentials",
     "tool_server_grants",
@@ -80,7 +79,7 @@ async fn owner_scoped_tables_carry_a_user_id(pool: DbPool) {
     let expected: Vec<&str> = TABLES
         .iter()
         .copied()
-        .filter(|table| *table != "file_contents")
+        .filter(|table| !UNOWNED.contains(table))
         .collect();
     assert_eq!(owned, expected);
 }
@@ -105,6 +104,12 @@ async fn references_keep_rows_with_their_owner(pool: DbPool) {
                 assert_eq!(key.table, "file_contents", "{key:?}");
                 assert_eq!(key.action, "c", "{key:?}");
             }
+            "models" | "providers" => {
+                assert_eq!(key.referenced, ["id"], "{key:?}");
+                let owned = UNOWNED.contains(&key.table.as_str()) || key.table == "model_grants";
+                let action = if owned { "c" } else { "n" };
+                assert_eq!(key.action, action, "{key:?}");
+            }
             _ => {
                 assert!(
                     !key.target.contains('.'),
@@ -126,12 +131,6 @@ async fn references_keep_rows_with_their_owner(pool: DbPool) {
                             ),
                             _ => panic!("every reference cascades or sets null: {key:?}"),
                         }
-                    }
-                    3 if key.table == "models" => {
-                        // A model is its connection's owner's, and shared with it.
-                        assert_eq!(key.columns, ["provider_id", "user_id", "shared"]);
-                        assert_eq!(key.referenced, ["id", "user_id", "shared"]);
-                        assert_eq!(key.action, "c", "{key:?}");
                     }
                     3 => {
                         // A reference to a shareable item carries the item's owner and whether
@@ -176,14 +175,6 @@ async fn rows_cannot_reference_another_users_rows(pool: DbPool) {
 
     let statements = [
         format!(
-            "UPDATE models SET provider_id = '{}', remote_id = 'other' WHERE id = '{}'",
-            a.provider, b.model
-        ),
-        format!(
-            "UPDATE projects SET default_model_id = '{}' WHERE id = '{}'",
-            a.model, b.project
-        ),
-        format!(
             "UPDATE project_tool_servers SET tool_server_id = '{}' WHERE project_id = '{}'",
             a.tool_server, b.project
         ),
@@ -192,20 +183,12 @@ async fn rows_cannot_reference_another_users_rows(pool: DbPool) {
             a.project, b.schedule
         ),
         format!(
-            "UPDATE schedules SET model_id = '{}' WHERE id = '{}'",
-            a.model, b.schedule
-        ),
-        format!(
             "UPDATE schedules SET source_chat_id = '{}' WHERE id = '{}'",
             a.chat, b.schedule
         ),
         format!(
             "UPDATE chats SET project_id = '{}' WHERE id = '{}'",
             a.project, b.chat
-        ),
-        format!(
-            "UPDATE chats SET model_id = '{}' WHERE id = '{}'",
-            a.model, b.chat
         ),
         format!(
             "UPDATE chats SET schedule_id = '{}' WHERE id = '{}'",
@@ -222,14 +205,6 @@ async fn rows_cannot_reference_another_users_rows(pool: DbPool) {
         format!(
             "UPDATE messages SET chat_id = '{}' WHERE id = '{}'",
             a.chat, b.reply
-        ),
-        format!(
-            "UPDATE messages SET model_id = '{}' WHERE id = '{}'",
-            a.model, b.reply
-        ),
-        format!(
-            "UPDATE messages SET provider_id = '{}' WHERE id = '{}'",
-            a.provider, b.reply
         ),
         format!(
             "UPDATE turn_contexts SET chat_id = '{}', hash = decode(repeat('08', 32), 'hex') \
@@ -260,19 +235,15 @@ async fn rows_cannot_reference_another_users_rows(pool: DbPool) {
 
 #[sqlx::test(migrations = false)]
 #[ignore = "runs in the Postgres step of make check"]
-async fn rows_reference_shared_items_but_never_personal_ones(pool: DbPool) {
+async fn rows_reference_shared_servers_but_never_personal_ones(pool: DbPool) {
     fixtures::migrated(&pool).await;
     let first = fixtures::user(&pool).await;
     let second = fixtures::user(&pool).await;
     let a = Graph::insert(&pool, first).await;
     let b = Graph::insert(&pool, second).await;
 
-    // Grants and own credentials name shared items only.
+    // Grants and own credentials name shared servers only.
     for statement in [
-        format!(
-            "INSERT INTO model_grants (created_at, model_id, user_id) VALUES (now(), '{}', '{}')",
-            a.model, second
-        ),
         format!(
             "INSERT INTO tool_server_grants (created_at, tool_server_id, user_id) \
              VALUES (now(), '{}', '{}')",
@@ -292,65 +263,52 @@ async fn rows_reference_shared_items_but_never_personal_ones(pool: DbPool) {
     }
 
     fixtures::share(&pool, &a, &b).await;
-    assert_eq!(
-        value(
-            &pool,
-            "chats",
-            "(model_owner_id, model_shared)",
-            b.standalone
-        )
-        .await,
-        format!("({first},t)"),
-        "the reference carries the shared model's owner"
-    );
-    assert_eq!(
-        value(
-            &pool,
-            "chats",
-            "(model_owner_id, model_shared)",
-            a.standalone
-        )
-        .await,
-        format!("({first},t)"),
-        "the owner's own references are shared too"
-    );
+    let owner_key = "(tool_server_owner_id, tool_server_shared)";
+    let references = |user: Uuid| {
+        let sql = format!(
+            "SELECT {owner_key}::text FROM project_tool_servers \
+             WHERE tool_server_id = $1 AND user_id = $2"
+        );
+        sqlx::query_scalar::<_, String>(sqlx::AssertSqlSafe(sql))
+            .bind(a.tool_server)
+            .bind(user)
+            .fetch_one(&pool)
+    };
+    for user in [first, second] {
+        assert_eq!(
+            references(user).await.expect("reference read"),
+            format!("({first},t)"),
+            "every reference carries the shared server's owner"
+        );
+    }
     // The trigger derives the owner key from the referenced row, whatever a statement writes.
     let forged = format!(
-        "UPDATE chats SET model_id = '{}', model_owner_id = '{}', model_shared = false \
-         WHERE id = '{}'",
-        a.model, second, b.chat
+        "UPDATE project_tool_servers SET tool_server_id = tool_server_id, \
+         tool_server_owner_id = '{second}', tool_server_shared = false \
+         WHERE tool_server_id = '{}' AND user_id = '{second}'",
+        a.tool_server
     );
     assert_eq!(fixtures::failure(&pool, &forged).await, None);
     assert_eq!(
-        value(&pool, "chats", "model_owner_id", b.chat).await,
-        first.to_string()
+        references(second).await.expect("reference read"),
+        format!("({first},t)")
     );
-    // b's own items stay personal: a cannot name them.
+    // b's own server stays personal: a cannot name it.
     let personal = format!(
-        "UPDATE chats SET model_id = '{}' WHERE id = '{}'",
-        b.model, a.chat
+        "UPDATE project_tool_servers SET tool_server_id = '{}' WHERE project_id = '{}'",
+        b.tool_server, a.project
     );
     assert_eq!(
         fixtures::failure(&pool, &personal).await.as_deref(),
         Some(FOREIGN_KEY_VIOLATION)
     );
 
-    // Unsharing while other users name the items is refused: the repository clears them first.
-    for statement in [
-        format!(
-            "UPDATE providers SET shared = false, audience = NULL WHERE id = '{}'",
-            a.provider
-        ),
-        format!(
-            "UPDATE tool_servers SET shared = false, audience = NULL WHERE id = '{}'",
-            a.tool_server
-        ),
-    ] {
-        assert!(
-            fixtures::failure(&pool, &statement).await.is_some(),
-            "{statement}"
-        );
-    }
+    // Unsharing while other users name the server is refused: the repository clears them first.
+    let unshare = format!(
+        "UPDATE tool_servers SET shared = false, audience = NULL WHERE id = '{}'",
+        a.tool_server
+    );
+    assert!(fixtures::failure(&pool, &unshare).await.is_some());
     // A shared tool server keeps no sign-in of its own.
     let own_sign_in = format!(
         "UPDATE tool_servers SET oauth_tokens_sealed = '\\x08' WHERE id = '{}'",
@@ -364,7 +322,7 @@ async fn rows_reference_shared_items_but_never_personal_ones(pool: DbPool) {
 
 #[sqlx::test(migrations = false)]
 #[ignore = "runs in the Postgres step of make check"]
-async fn a_new_owner_of_a_shared_item_moves_every_reference(pool: DbPool) {
+async fn a_new_owner_of_a_shared_server_moves_every_reference(pool: DbPool) {
     fixtures::migrated(&pool).await;
     let first = fixtures::user(&pool).await;
     let second = fixtures::user(&pool).await;
@@ -373,41 +331,12 @@ async fn a_new_owner_of_a_shared_item_moves_every_reference(pool: DbPool) {
     let b = Graph::insert(&pool, second).await;
     fixtures::share(&pool, &a, &b).await;
 
-    for (table, id) in [("providers", a.provider), ("tool_servers", a.tool_server)] {
-        let statement = format!("UPDATE {table} SET user_id = '{third}' WHERE id = '{id}'");
-        assert_eq!(
-            fixtures::failure(&pool, &statement).await,
-            None,
-            "{statement}"
-        );
-    }
-    let owner = third.to_string();
-    assert_eq!(value(&pool, "models", "user_id", a.model).await, owner);
-    assert_eq!(
-        value(&pool, "chats", "model_owner_id", b.standalone).await,
-        owner
+    let statement = format!(
+        "UPDATE tool_servers SET user_id = '{third}' WHERE id = '{}'",
+        a.tool_server
     );
-    assert_eq!(
-        value(&pool, "chats", "model_owner_id", a.standalone).await,
-        owner,
-        "the former owner keeps their chat on the shared model"
-    );
-    assert_eq!(
-        value(&pool, "messages", "provider_owner_id", b.reply).await,
-        owner
-    );
-    assert_eq!(
-        fixtures::count(
-            &pool,
-            "provider_deployments",
-            "provider_id = $1 AND user_id = (SELECT user_id FROM providers WHERE id = $1)",
-            a.provider
-        )
-        .await,
-        1
-    );
+    assert_eq!(fixtures::failure(&pool, &statement).await, None);
     for table in [
-        "model_grants",
         "tool_server_grants",
         "tool_server_credentials",
         "chat_tool_servers",
@@ -415,12 +344,7 @@ async fn a_new_owner_of_a_shared_item_moves_every_reference(pool: DbPool) {
         "chat_tool_approvals",
         "oauth_flows",
     ] {
-        let column = if table == "model_grants" {
-            "model_owner_id"
-        } else {
-            "tool_server_owner_id"
-        };
-        let moved = format!("user_id = $1 AND {column} = '{third}'");
+        let moved = format!("user_id = $1 AND tool_server_owner_id = '{third}'");
         assert_eq!(
             fixtures::count(&pool, table, &moved, second).await,
             1,
@@ -439,23 +363,7 @@ async fn checks_reject_values_core_cannot_read(pool: DbPool) {
 
     let rejected = [
         format!(
-            "UPDATE providers SET kind = 'gemini' WHERE id = '{}'",
-            g.provider
-        ),
-        format!(
-            "UPDATE providers SET preset = 'azure' WHERE id = '{}'",
-            g.provider
-        ),
-        format!(
-            "UPDATE providers SET api = 'completions' WHERE id = '{}'",
-            g.provider
-        ),
-        format!(
-            "UPDATE providers SET api = NULL WHERE id = '{}'",
-            g.provider
-        ),
-        format!(
-            "UPDATE providers SET kind = 'anthropic', preset = 'custom' WHERE id = '{}'",
+            "UPDATE providers SET audience = 'nobody' WHERE id = '{}'",
             g.provider
         ),
         format!(
@@ -633,11 +541,7 @@ async fn checks_reject_values_core_cannot_read(pool: DbPool) {
 
     let accepted = [
         format!(
-            "UPDATE providers SET api = 'chat_completions' WHERE id = '{}'",
-            g.provider
-        ),
-        format!(
-            "UPDATE providers SET kind = 'anthropic', preset = 'custom', api = NULL WHERE id = '{}'",
+            "UPDATE providers SET audience = 'everyone' WHERE id = '{}'",
             g.provider
         ),
         format!(
@@ -693,18 +597,6 @@ async fn columns_default_as_specified(pool: DbPool) {
     let g = Graph::insert(&pool, user).await;
 
     let checks = [
-        ("providers", "enabled", g.provider, "true"),
-        ("providers", "shared", g.provider, "false"),
-        (
-            "providers",
-            "coalesce(audience, 'null')",
-            g.provider,
-            "null",
-        ),
-        ("models", "shared", g.model, "false"),
-        ("models", "enabled", g.model, "false"),
-        ("models", "available", g.model, "true"),
-        ("models", "capability_overrides::text", g.model, "{}"),
         ("tool_servers", "enabled", g.tool_server, "true"),
         (
             "tool_servers",
@@ -716,12 +608,6 @@ async fn columns_default_as_specified(pool: DbPool) {
         ("tool_servers", "tool_modes::text", g.tool_server, "{}"),
         ("tool_servers", "shared", g.tool_server, "false"),
         ("tool_servers", "credentials", g.tool_server, "per_user"),
-        (
-            "chats",
-            "(model_owner_id = user_id AND NOT model_shared)::text",
-            g.chat,
-            "true",
-        ),
         ("projects", "pinned", g.project, "false"),
         ("projects", "icon", g.project, ""),
         ("projects", "instructions", g.project, ""),

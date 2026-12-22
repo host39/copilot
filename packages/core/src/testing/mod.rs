@@ -25,6 +25,7 @@ use uuid::Uuid;
 pub use crate::testing::cipher::FakeCipher;
 pub use crate::testing::clock::FixedClock;
 pub use crate::testing::gateway::{ScriptedGateway, Step, call_reply, remote_model, text_reply};
+pub use crate::testing::provider::{connect, connections, define, own_model};
 pub use crate::testing::sink::RecordingSink;
 pub use crate::testing::store::MemoryStore;
 pub use crate::testing::tool_auth::{ScriptedAuth, discovery, tokens};

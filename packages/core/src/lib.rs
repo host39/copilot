@@ -42,17 +42,16 @@ pub use crate::domains::project::{
     ProjectUpdate,
 };
 pub use crate::domains::provider::{
-    ANTHROPIC_VERSION, Capabilities, Capability, CapabilityOverrides, DeploymentRepository,
-    DeploymentService, DetectedModel, Detection, Dialect, KeyChange, KeyState, Lock, Locks, Model,
-    ModelParts, ModelQuery, ModelRepository, ModelService, ModelUpdate, ModelView, NewProvider,
-    OpenAiApi, Preset, Provider, ProviderDetails, ProviderHeaders, ProviderKind, ProviderParts,
-    ProviderRepository, ProviderService, ProviderUpdate, ProviderUsage, SyncReport,
-    reasoning_off_with_tools,
+    ANTHROPIC_VERSION, Capabilities, Capability, CapabilityOverrides, Connections,
+    DeploymentRepository, DeploymentService, Dialect, Lock, Locks, Model, ModelParts,
+    ModelRepository, ModelRule, ModelService, ModelView, NewProvider, OfferedModel, OpenAiApi,
+    Preset, Price, Provider, ProviderDetails, ProviderHeaders, ProviderKind, ProviderRepository,
+    ProviderService, ProviderStatus, reasoning_off_with_tools,
 };
 pub use crate::domains::schedule::{
-    CreatedBy, CronRule, Firing, MODEL_REMOVED, MODEL_TURNED_OFF, NewSchedule, OnAsk, RUN_DELETED,
-    RUN_FAILED, RUN_INTERRUPTED, RUN_TIMED_OUT, RunOutcome, RunRecord, RunStatus, START_FAILED,
-    Schedule, ScheduleParts, SchedulePreview, SchedulePrompt, ScheduleQuery, ScheduleRepository,
+    CreatedBy, CronRule, Firing, MODEL_REMOVED, NewSchedule, OnAsk, RUN_DELETED, RUN_FAILED,
+    RUN_INTERRUPTED, RUN_TIMED_OUT, RunOutcome, RunRecord, RunStatus, START_FAILED, Schedule,
+    ScheduleParts, SchedulePreview, SchedulePrompt, ScheduleQuery, ScheduleRepository,
     ScheduleService, ScheduleTool, ScheduleUpdate, ToolOrigin, cancel_target,
 };
 pub use crate::domains::settings::{
@@ -61,7 +60,7 @@ pub use crate::domains::settings::{
 pub use crate::domains::tool::{
     ALIAS_MAX_CHARS, ApprovalMode, AuthMode, CLIENT_ID_REQUIRED, CLIENT_ISSUER_CHANGED,
     CLIENT_NAME, Callback, ClientChange, ClientConfig, ClientInput, CredentialChange,
-    EffectiveTool, EffectiveTools, Held, LinkState, Location, NewToolServer, Pending,
+    EffectiveTool, EffectiveTools, Held, KeyState, LinkState, Location, NewToolServer, Pending,
     SIGN_IN_UNAVAILABLE, SLUG_MAX_CHARS, STDIO_DISABLED, ServerOverride, Session, SignIn,
     SignInConfig, SignInFlow, SignInOutcome, SignInRepository, SignInResult, SignInStart,
     SignInState, Slug, StdioCommand, StdioEnv, StdioInput, StdioPolicy, StdioUpdate, ToolAlias,

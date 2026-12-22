@@ -13,7 +13,7 @@ async fn a_project_is_read_with_its_tool_servers_by_its_owner_only(pool: DbPool)
     let store = store(pool).await;
     let owner = user(&store).await;
     let other = user(&store).await;
-    let default_model = model(&store, owner).await;
+    let default_model = model(&store).await;
     let server = Uuid::now_v7();
     let project = Uuid::now_v7();
     sqlx::query(
@@ -116,7 +116,7 @@ async fn projects_are_inserted_listed_and_updated_with_their_tool_servers(pool: 
     let store = store(pool).await;
     let owner = user(&store).await;
     let other = user(&store).await;
-    let default_model = model(&store, owner).await;
+    let default_model = model(&store).await;
     let docs = server(&store, owner, "docs").await.id();
     let web = server(&store, owner, "web").await.id();
     let mail = server(&store, owner, "mail").await.id();
@@ -239,7 +239,6 @@ async fn project_writes_never_reach_another_users_rows(pool: DbPool) {
     let owner = user(&store).await;
     let other = user(&store).await;
     let theirs = server(&store, other, "theirs").await.id();
-    let their_model = model(&store, other).await.id();
 
     let with_server = Project::create(owner, "Borrowed", at(0))
         .unwrap()
@@ -257,15 +256,6 @@ async fn project_writes_never_reach_another_users_rows(pool: DbPool) {
         None,
         "the project row rolled back with its tool server rows"
     );
-    let with_model = Project::create(owner, "Borrowed", at(0))
-        .unwrap()
-        .with_default_model(Some(their_model));
-    assert!(
-        ProjectRepository::insert(&store, &with_model)
-            .await
-            .is_err()
-    );
-
     let project = saved(&store, owner, "Mine", 1, Vec::new()).await;
     let forged = Project::restore(ProjectParts {
         id: project.id(),

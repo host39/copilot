@@ -46,10 +46,6 @@ impl LlmGateway for Unavailable {
         Err(providers())
     }
 
-    async fn has_responses(&self, _target: &ProviderTarget) -> Option<bool> {
-        None
-    }
-
     async fn deployments(&self, _target: &ProviderTarget) -> Option<Vec<Deployment>> {
         None
     }

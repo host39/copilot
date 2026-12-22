@@ -1,0 +1,33 @@
+# Connections to model providers. Copy this file to providers.toml, set PROVIDERS_FILE to its
+# path, and restart the server after a change. Without a connection Copilot has no AI.
+# Every setting: docs/PROVIDERS.md.
+
+# The model new chats start with: <connection id>/<model id>.
+#default_model = "openai/gpt-5"
+
+# Every model the provider lists, for everyone.
+#[[connection]]
+#id = "openai"
+#preset = "openai"
+#api_key = { env = "OPENAI_API_KEY" }
+
+# Only the models listed here, for the people an administrator picks in Settings.
+#[[connection]]
+#id = "claude"
+#name = "Claude"
+#preset = "anthropic"
+#api_key = { env = "ANTHROPIC_API_KEY" }
+#access = "selected"
+
+#[[connection.models]]
+#id = "claude-sonnet-4-5"
+#name = "Claude Sonnet"
+# US dollars per million tokens, for the cost shown under an answer.
+#price = { input = 3, output = 15, cache_read = 0.3, cache_write = 3.75 }
+
+# A server of your own that speaks the OpenAI API (Ollama, vLLM, LiteLLM).
+#[[connection]]
+#id = "local"
+#name = "Local models"
+#preset = "ollama"
+#base_url = "http://127.0.0.1:11434/v1"

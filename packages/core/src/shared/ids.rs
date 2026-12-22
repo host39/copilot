@@ -2,12 +2,13 @@
 //!
 //! Every entity id is a UUID wrapped in its own type, so a `ChatId` can never be passed where a
 //! `ProjectId` is expected. Copilot generates ids in Rust as time-ordered UUID v7
-//! (`ProjectId::generate()`). `UserId` is the exception: it wraps the id of a rsauth user,
-//! and Copilot never creates one.
+//! (`ProjectId::generate()`), with two exceptions: `UserId` wraps the id of a rsauth user, and
+//! `ProviderId` comes from the connection's key in the providers file.
 
 use std::fmt;
 use std::str::FromStr;
 
+use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 macro_rules! typed_id {
@@ -73,10 +74,21 @@ typed_id!(
     /// The id of a rsauth user (`auth.users.id`).
     UserId
 );
-generated_id!(
-    /// A provider connection.
+typed_id!(
+    /// A provider connection, derived from its key in the providers file.
     ProviderId
 );
+
+impl ProviderId {
+    /// The same key always gives the same id (a v8 UUID of its SHA-256).
+    pub fn of_key(key: &str) -> Self {
+        let digest = Sha256::digest(key);
+        let mut bytes = [0; 16];
+        bytes.copy_from_slice(&digest[..16]);
+        Self(uuid::Builder::from_custom_bytes(bytes).into_uuid())
+    }
+}
+
 generated_id!(
     /// A model of a provider connection.
     ModelId

@@ -3,18 +3,15 @@
 // `packages/contracts/src/` pin, with timestamps as chrono writes them.
 
 import {
-  createProviderRequestSchema,
   createToolServerRequestSchema,
   fileBodySchema,
   modelListBodySchema,
   projectDetailsBodySchema,
-  providerDetailsBodySchema,
+  providerListBodySchema,
   scheduleBodySchema,
   settingsBodySchema,
   toolServerBodySchema,
-  updateModelRequestSchema,
   updateProjectRequestSchema,
-  updateProviderRequestSchema,
   updateToolServerRequestSchema,
 } from "@contracts/index";
 import { describe, expect, test } from "@rstest/core";
@@ -42,75 +39,30 @@ describe("responses", () => {
     ).toBe("");
   });
 
-  test("provider details carry usage beside the provider fields", () => {
-    const { data } = providerDetailsBodySchema.parse({
-      data: {
-        id: ID,
-        kind: "openai",
-        preset: "openrouter",
-        api: "chat_completions",
-        name: "OpenRouter",
-        baseUrl: "https://openrouter.ai/api/v1",
-        enabled: true,
-        key: "unreadable",
-        headerNames: ["CF-Access-Client-Id"],
-        headers: "set",
-        tags: ["restricted"],
-        shared: { audience: "selected" },
-        access: "admin",
-        createdAt: AT,
-        updatedAt: AT_NANOS,
-        usage: { chats: 3, projects: 1, schedules: 0 },
-      },
-    });
-    expect(data.key).toBe("unreadable");
-    expect(data.api).toBe("chat_completions");
-    expect(data.usage.chats).toBe(3);
-    expect(data.headerNames).toEqual(["CF-Access-Client-Id"]);
-    expect(data.tags).toEqual(["restricted"]);
-    expect(data.shared?.audience).toBe("selected");
-    expect(data.access).toBe("admin");
-  });
-
-  test("provider headers are optional in requests and named in responses", () => {
-    expect(
-      createProviderRequestSchema.parse({ kind: "openai", preset: "custom", name: "G" }).headers
-    ).toBeUndefined();
-    expect(
-      createProviderRequestSchema.parse({
-        kind: "openai",
-        preset: "custom",
-        name: "G",
-        headers: { "CF-Access-Client-Id": "id" },
-      }).headers
-    ).toEqual({ "CF-Access-Client-Id": "id" });
-    expect(updateProviderRequestSchema.parse({ headers: {} }).headers).toEqual({});
-    expect(() => updateProviderRequestSchema.parse({ headers: { "X-Team": 1 } })).toThrow();
-  });
-
-  test("an OpenAI connection names its API; an Anthropic one has none", () => {
-    expect(
-      createProviderRequestSchema.parse({
-        kind: "openai",
-        preset: "custom",
-        api: "responses",
-        name: "G",
-      }).api
-    ).toBe("responses");
+  test("a connection names its headers and says whether it has a key", () => {
+    const provider = {
+      id: ID,
+      key: "gateway",
+      name: "Gateway",
+      kind: "openai",
+      preset: "custom",
+      api: "chat_completions",
+      baseUrl: "https://llm.example.com/v1",
+      hasApiKey: true,
+      headerNames: ["CF-Access-Client-Id"],
+      tags: ["restricted"],
+      audience: "selected",
+      status: { checkedAt: AT_NANOS, error: "The provider rejected its API key." },
+      models: [{ id: ID, remoteId: "model-large", displayName: "Model Large", available: false }],
+    };
+    const { items } = providerListBodySchema.parse({ items: [provider], total: 1 });
+    expect(items[0]).toEqual(provider);
     expect(() =>
-      createProviderRequestSchema.parse({
-        kind: "openai",
-        preset: "openai",
-        api: "completions",
-        name: "O",
-      })
+      providerListBodySchema.parse({ items: [{ ...provider, api: "completions" }], total: 1 })
     ).toThrow();
-    expect(updateProviderRequestSchema.parse({ api: "chat_completions" }).api).toBe(
-      "chat_completions"
-    );
   });
 
-  test("models with locks and overrides", () => {
+  test("a model without known limits", () => {
     const body = modelListBodySchema.parse({
       items: [
         {
@@ -121,30 +73,17 @@ describe("responses", () => {
           preset: "anthropic",
           remoteId: "claude-model",
           displayName: "Claude",
-          enabled: true,
-          available: true,
           contextWindow: 200000,
           maxOutputTokens: null,
           capabilities,
-          detected: capabilities,
-          overrides: {
-            vision: null,
-            pdf: true,
-            tools: null,
-            audioIn: null,
-            audioOut: null,
-            reasoning: null,
-          },
-          locks: [{ capability: "audioIn", reason: "Claude models do not take or return audio." }],
           reasoningOffWithTools: false,
-          shared: true,
-          createdAt: AT,
-          updatedAt: AT,
+          isDefault: true,
         },
       ],
       total: 1,
     });
-    expect(body.items[0]?.locks[0]?.capability).toBe("audioIn");
+    expect(body.items[0]?.maxOutputTokens).toBeNull();
+    expect(body.items[0]?.isDefault).toBe(true);
   });
 
   test("file with one owner", () => {
@@ -306,7 +245,6 @@ describe("requests", () => {
       defaultModelId: null,
     });
     expect(updateProjectRequestSchema.parse({})).toEqual({});
-    expect(updateModelRequestSchema.parse({ contextWindow: null }).contextWindow).toBeNull();
     expect(updateToolServerRequestSchema.parse({ credentials: null }).credentials).toBeNull();
   });
 

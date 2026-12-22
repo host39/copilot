@@ -9,14 +9,13 @@ use crate::domains::chat::{
 };
 use crate::domains::conversation::lowering::UNFINISHED;
 use crate::domains::file::{FileOwner, MediaType, StoredFileParts};
-use crate::domains::provider::{CapabilityOverrides, ModelParts, OpenAiApi, ProviderKind};
+use crate::domains::provider::{ModelParts, NewProvider, OpenAiApi};
 use crate::domains::schedule::CronRule;
 use crate::domains::tool::{EffectiveTool, ToolAlias, ToolMode};
 use crate::ports::llm_gateway::{LlmMessage, LlmPart, LlmRequest};
 use crate::ports::tool_host::ToolContent;
-use crate::shared::base_url::BaseUrl;
 use crate::shared::ids::{CallId, ModelId, ProviderId, ToolServerId, UserId};
-use crate::shared::net::NetworkScope;
+use crate::testing::define;
 
 const MIB: u64 = 1_024 * 1_024;
 
@@ -41,37 +40,32 @@ struct Setup {
     summary: Option<HistorySummary>,
 }
 
+/// The connection every test uses; its id is the same whatever its API.
+fn openai(api: Option<OpenAiApi>) -> Provider {
+    define(NewProvider {
+        api,
+        ..NewProvider::new("openai", Preset::OpenAi)
+    })
+}
+
 impl Setup {
     /// An OpenAI model with tool use only and no context window.
     fn new() -> Self {
         let user = UserId::new(Uuid::now_v7());
-        let base_url = BaseUrl::parse("https://api.openai.com/v1", NetworkScope::Public).unwrap();
-        let provider = Provider::create(
-            user,
-            ProviderKind::OpenAi,
-            Preset::OpenAi,
-            "OpenAI",
-            base_url,
-            now(),
-        )
-        .unwrap();
+        let provider = openai(None);
         let capabilities = Capabilities {
             tools: true,
             ..Capabilities::default()
         };
         let model = Model::restore(ModelParts {
             id: ModelId::generate(),
-            user_id: user,
             provider_id: provider.id(),
             remote_id: "gpt-test".to_owned(),
             display_name: "GPT".to_owned(),
-            enabled: true,
             available: true,
             context_window: None,
             max_output_tokens: None,
             capabilities: capabilities.clone(),
-            overrides: CapabilityOverrides::default(),
-            audience: None,
             created_at: now(),
             updated_at: now(),
         });
@@ -228,17 +222,13 @@ impl Setup {
 fn parts(model: &Model) -> ModelParts {
     ModelParts {
         id: model.id(),
-        user_id: model.user_id(),
         provider_id: model.provider_id(),
         remote_id: model.remote_id().to_owned(),
         display_name: model.display_name().to_owned(),
-        enabled: model.enabled(),
         available: model.available(),
         context_window: model.context_window(),
         max_output_tokens: model.max_output_tokens(),
         capabilities: model.capabilities().clone(),
-        overrides: model.overrides().clone(),
-        audience: model.audience(),
         created_at: model.created_at(),
         updated_at: model.updated_at(),
     }
@@ -619,7 +609,7 @@ fn replays_only_with_the_same_provider_and_context_hash() {
         "another context"
     );
     assert_eq!(
-        with(&mut setup, context.hash, Some(ProviderId::generate())),
+        with(&mut setup, context.hash, Some(ProviderId::of_key("other"))),
         None,
         "another connection"
     );
@@ -687,11 +677,7 @@ fn responses_state_replays_only_to_the_model_that_wrote_it() {
     assert_eq!(switched.messages[1].parts, [text("Hello")]);
 
     // On Chat Completions the same connection still replays across models.
-    setup.provider = setup
-        .provider
-        .clone()
-        .with_api(OpenAiApi::ChatCompletions)
-        .unwrap();
+    setup.provider = openai(Some(OpenAiApi::ChatCompletions));
     let chat = setup.request_with(&context);
     assert_eq!(chat.messages[1].replay, Some(state));
 }
@@ -859,11 +845,7 @@ fn reasoning_is_fixed_per_turn_and_off_with_tools_where_needed() {
         Some(ReasoningLevel::High),
         "the Responses API reasons with tools"
     );
-    setup.provider = setup
-        .provider
-        .clone()
-        .with_api(OpenAiApi::ChatCompletions)
-        .unwrap();
+    setup.provider = openai(Some(OpenAiApi::ChatCompletions));
     let context = setup.build();
     assert_eq!(context.reasoning, Some(ReasoningLevel::Off));
     assert_eq!(

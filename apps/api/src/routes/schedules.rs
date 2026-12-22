@@ -284,7 +284,8 @@ mod tests {
     use serde_json::{Value, json};
 
     use crate::helpers::testing::{
-        TestResponse, live_app, model, other_user, provider, register, request, send,
+        TestResponse, app_for, app_for_selected, granted_model, live_app, model, other_user,
+        provider, register, request, send,
     };
 
     async fn call(
@@ -308,9 +309,9 @@ mod tests {
     #[ignore = "runs in the Postgres step of make check"]
     async fn schedules_are_created_listed_changed_and_deleted(pool: DbPool) {
         let server = provider().await;
-        let app = live_app(pool).await;
+        let app = app_for(pool, &server).await;
         let token = register(&app, "admin").await;
-        let model = model(&app, &token, &server).await;
+        let model = model(&app, &token).await;
         let project = call(
             &app,
             &token,
@@ -498,9 +499,9 @@ mod tests {
     #[ignore = "runs in the Postgres step of make check"]
     async fn a_user_has_at_most_twenty_schedules_turned_on(pool: DbPool) {
         let server = provider().await;
-        let app = live_app(pool).await;
+        let app = app_for(pool, &server).await;
         let token = register(&app, "admin").await;
-        let model = model(&app, &token, &server).await;
+        let model = model(&app, &token).await;
         let body = json!({
             "name": "Hourly",
             "cron": "0 * * * *",
@@ -562,10 +563,10 @@ mod tests {
     #[ignore = "runs in the Postgres step of make check"]
     async fn another_user_gets_404_for_schedules_and_for_ids_in_bodies(pool: DbPool) {
         let server = provider().await;
-        let app = live_app(pool).await;
+        let app = app_for_selected(pool, &server).await;
         let alice = register(&app, "alice").await;
         let bob = other_user(&app, &alice, "bob").await;
-        let model = model(&app, &alice, &server).await;
+        let model = granted_model(&app, &alice).await;
         let project = call(
             &app,
             &alice,

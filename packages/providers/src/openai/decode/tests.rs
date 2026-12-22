@@ -7,7 +7,7 @@ use super::*;
 use crate::sse::PROVIDER_ERROR;
 
 fn decode_as(dialect: Dialect, events: &[&str]) -> (Out, Flow) {
-    let mut decoder = Decoder::new(ProviderId::generate(), dialect);
+    let mut decoder = Decoder::new(ProviderId::of_key("test"), dialect);
     let mut out = Vec::new();
     let mut flow = Flow::Continue;
     for data in events {

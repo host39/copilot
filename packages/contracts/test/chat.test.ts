@@ -96,6 +96,7 @@ describe("stream events", () => {
           firstTokenMs: 420,
           totalMs: 2310,
           cost: 0.00415,
+          costEstimated: false,
           litellm: {
             callId: "7f3a9c2e",
             modelId: "deployment-openai-eu",
@@ -113,7 +114,7 @@ describe("stream events", () => {
       {
         type: "error",
         seq: 9,
-        message: "Key rejected: open provider settings.",
+        message: "The provider rejected its API key.",
         code: "PROVIDER_AUTH",
       },
       { type: "done", seq: 10 },
@@ -199,6 +200,7 @@ describe("chats and messages", () => {
         firstTokenMs: null,
         totalMs: 140,
         cost: null,
+        costEstimated: false,
         litellm: null,
       },
       error: null,

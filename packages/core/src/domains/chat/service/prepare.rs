@@ -26,7 +26,7 @@ use crate::domains::conversation::{Compaction, CompactionTrigger};
 use crate::domains::file::{FileKind, FileOwner, MediaType, StoredFile};
 use crate::domains::project::Project;
 use crate::domains::provider::{Capabilities, Model, Provider};
-use crate::domains::schedule::{Firing, MODEL_REMOVED, MODEL_TURNED_OFF, Schedule};
+use crate::domains::schedule::{Firing, MODEL_REMOVED, Schedule};
 use crate::domains::settings::UserSettings;
 use crate::domains::tool::{EffectiveTools, ToolServer};
 use crate::ports::llm_gateway::ModelTarget;
@@ -227,29 +227,18 @@ impl ChatService {
                           the schedule on again.",
             });
         };
-        let provider = self
-            .stores
-            .providers
-            .get(user, model.provider_id())
-            .await?
-            .ok_or_else(|| DomainError::not_found("Provider", model.provider_id().to_string()))?;
-        if let Some(paused) = model_pause(&model, &provider) {
-            return Ok(paused);
-        }
-        if self
-            .owners
-            .rights(&actor, provider.user_id())
-            .await?
-            .is_none()
-        {
-            return Ok(ScheduledTurn::Paused {
-                reason: MODEL_TURNED_OFF,
-                message: "This schedule's shared model is not available now. Choose another \
-                          model, then turn the schedule on again.",
-            });
-        }
+        let provider = match self.connections.get(model.provider_id()) {
+            Some(provider) if model.available() => provider.clone(),
+            _ => {
+                return Ok(ScheduledTurn::Paused {
+                    reason: MODEL_REMOVED,
+                    message: "This schedule's model is no longer offered. Choose another model, \
+                              then turn the schedule on again.",
+                });
+            }
+        };
         // The run's chat is new, so its answers send the connection's tags.
-        let (capabilities, target) = self.target(&actor, &model, &provider, None)?;
+        let (capabilities, target) = target(&model, &provider, None);
         let files = self.project_files(&actor, project.as_ref()).await?;
 
         let title = format!("{} · {}", schedule.name(), schedule.rule().local_date(at));
@@ -758,8 +747,8 @@ impl ChatService {
                 DomainError::validation("Choose a model for this chat.").with_field("modelId")
             );
         };
-        let provider = self.provider(actor, &model).await?;
-        let (capabilities, target) = self.target(actor, &model, &provider, Some(chat))?;
+        let provider = self.provider(&model)?;
+        let (capabilities, target) = target(&model, &provider, Some(chat));
         Ok(Loaded {
             settings,
             project,
@@ -788,72 +777,18 @@ impl ChatService {
         }
     }
 
-    /// The model's connection; the model must be enabled and available and the connection
-    /// enabled.
-    async fn provider(&self, actor: &Actor, model: &Model) -> DomainResult<Provider> {
-        if !model.enabled() {
-            return Err(DomainError::business_rule(
-                "This model is turned off. Turn it on in the provider settings or choose another model.",
-                MODEL_UNAVAILABLE,
-            ));
-        }
-        if !model.available() {
-            return Err(DomainError::business_rule(
-                "This model is no longer offered by its provider. Choose another model.",
-                MODEL_UNAVAILABLE,
-            ));
-        }
-        let provider = self
-            .stores
-            .providers
-            .get(actor.user_id, model.provider_id())
-            .await?
-            .ok_or_else(|| DomainError::not_found("Provider", model.provider_id().to_string()))?;
-        if !provider.enabled() {
-            return Err(DomainError::business_rule(
-                "This model's provider connection is turned off.",
-                MODEL_UNAVAILABLE,
-            ));
-        }
-        if self
-            .owners
-            .rights(actor, provider.user_id())
-            .await?
-            .is_none()
-        {
-            return Err(DomainError::business_rule(
-                "This shared model is not available now. Choose another model.",
-                MODEL_UNAVAILABLE,
-            ));
-        }
-        Ok(provider)
-    }
-
-    /// What the model can do and the adapter's target with the opened key and custom headers
-    /// (`SECRET_UNREADABLE` when either no longer opens), and the LiteLLM tags `chat` sends (the
-    /// connection's when it names none, or for a run whose chat does not exist yet).
-    fn target(
-        &self,
-        actor: &Actor,
-        model: &Model,
-        provider: &Provider,
-        chat: Option<&Chat>,
-    ) -> DomainResult<(Capabilities, ModelTarget)> {
-        // Another user's shared connection runs on its owner's rights, an administrator's
-        // (checked in `provider`), whatever the caller's.
-        let rights = if provider.user_id() == actor.user_id {
-            *actor
-        } else {
-            Actor::admin(provider.user_id())
-        };
-        let target = ModelTarget {
-            tags: Tags::effective(chat.and_then(Chat::tags), provider.tags()),
-            ..model.target(
-                provider.open(&*self.cipher, self.network.scope(&rights))?,
-                provider.dialect(),
-            )
-        };
-        Ok((model.effective(provider), target))
+    /// The model's connection, while it offers the model.
+    fn provider(&self, model: &Model) -> DomainResult<Provider> {
+        self.connections
+            .get(model.provider_id())
+            .filter(|_| model.available())
+            .cloned()
+            .ok_or_else(|| {
+                DomainError::business_rule(
+                    "This model is no longer offered. Choose another model.",
+                    MODEL_UNAVAILABLE,
+                )
+            })
     }
 
     /// The project's included files, oldest first.
@@ -967,31 +902,14 @@ fn missing_snapshot(message: MessageId) -> DomainError {
     }
 }
 
-/// Why a schedule cannot run on `model` and pauses: the model is no longer offered, or it or its
-/// connection is turned off. `None` when it can run.
-fn model_pause(model: &Model, provider: &Provider) -> Option<ScheduledTurn> {
-    let (reason, message) = if !model.available() {
-        (
-            MODEL_REMOVED,
-            "This schedule's model is no longer offered by its provider. Choose another model, \
-             then turn the schedule on again.",
-        )
-    } else if !model.enabled() {
-        (
-            MODEL_TURNED_OFF,
-            "This schedule's model is turned off. Turn it on or choose another model, then turn \
-             the schedule on again.",
-        )
-    } else if !provider.enabled() {
-        (
-            MODEL_TURNED_OFF,
-            "This schedule's provider connection is turned off. Turn it on or choose another \
-             model, then turn the schedule on again.",
-        )
-    } else {
-        return None;
+/// What the model can do and the adapter's target, with the LiteLLM tags `chat` sends (the
+/// connection's when it names none, or for a run whose chat does not exist yet).
+fn target(model: &Model, provider: &Provider, chat: Option<&Chat>) -> (Capabilities, ModelTarget) {
+    let target = ModelTarget {
+        tags: Tags::effective(chat.and_then(Chat::tags), provider.tags()),
+        ..model.target(provider)
     };
-    Some(ScheduledTurn::Paused { reason, message })
+    (model.effective(provider), target)
 }
 
 /// The files that only `removed` name (attachments, spoken replies, tool images): none of
@@ -1019,17 +937,16 @@ mod tests {
     use crate::domains::chat::ports::{ChatQuery, MessageRepository};
     use crate::domains::chat::service::NewChat;
     use crate::domains::chat::service::fixture::{
-        Fixture, chat, fixture, model, pause, send, server,
+        Fixture, chat, drop_model, fixture, model, pause, send, server,
     };
     use crate::domains::file::FileUpdate;
     use crate::domains::project::NewProject;
-    use crate::domains::provider::{ModelRepository, ModelUpdate, ProviderUpdate};
+    use crate::domains::provider::ProviderRepository;
     use crate::domains::schedule::{NewSchedule, OnAsk};
     use crate::domains::settings::SettingsRepository;
     use crate::ports::clock::Clock;
-    use crate::ports::secret_cipher::SECRET_UNREADABLE;
     use crate::shared::reasoning::ReasoningLevel;
-    use crate::testing::{actor, remote_model};
+    use crate::testing::{actor, own_model, remote_model};
 
     const PNG: &[u8] = b"\x89PNG\r\n\x1a\n....";
 
@@ -1067,7 +984,7 @@ mod tests {
     async fn send_saves_the_message_and_prepares_the_turn() {
         let f = fixture();
         let caller = actor();
-        let (model, _) = model(&f, &caller).await;
+        let model = model(&f, &caller).await;
         let server = server(&f, &caller).await;
         let input = NewProject {
             name: "Work".to_owned(),
@@ -1296,13 +1213,10 @@ mod tests {
         let f = fixture();
         let caller = actor();
         let chat = chat(&f, &caller).await;
-        let model = chat.model_id().unwrap();
-        let limits = ModelUpdate {
-            context_window: Some(Some(1_000)),
-            max_output_tokens: Some(Some(200)),
-            ..ModelUpdate::default()
-        };
-        f.models.update(&caller, model, limits).await.unwrap();
+        let mut small = remote_model("gpt-5.6-terra");
+        small.context_window = Some(1_000);
+        small.max_output_tokens = Some(200);
+        own_model(&f.store, &f.connections, &caller, small).await;
         let error = f
             .chats
             .prepare(&caller, chat.id(), send(&"x".repeat(4_000)))
@@ -1333,23 +1247,15 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn requires_a_usable_model_and_a_readable_key() {
+    async fn requires_a_model_that_is_still_offered() {
         let f = fixture();
         let caller = actor();
         let chat = chat(&f, &caller).await;
-        let model = chat.model_id().unwrap();
-        let provider = f
-            .chats
+        f.chats
             .prepare(&caller, chat.id(), send("Hi"))
             .await
             .unwrap();
-        let provider = provider.provider.id();
-
-        let off = ModelUpdate {
-            enabled: Some(false),
-            ..ModelUpdate::default()
-        };
-        f.models.update(&caller, model, off).await.unwrap();
+        drop_model(&f).await;
         let error = f
             .chats
             .prepare(&caller, chat.id(), send("Hi"))
@@ -1358,61 +1264,17 @@ mod tests {
         assert_eq!(error.code(), MODEL_UNAVAILABLE);
         assert_eq!(
             error.to_string(),
-            "This model is turned off. Turn it on in the provider settings or choose another model."
+            "This model is no longer offered. Choose another model."
         );
-        let on = ModelUpdate {
-            enabled: Some(true),
-            ..ModelUpdate::default()
-        };
-        f.models.update(&caller, model, on).await.unwrap();
-
-        f.gateway.push_models(Vec::new());
-        f.providers.refresh(&caller, provider).await.unwrap();
+        // The connection left the providers file.
+        model(&f, &caller).await;
+        f.store.register(&[]).await.unwrap();
         let error = f
             .chats
             .prepare(&caller, chat.id(), send("Hi"))
             .await
             .unwrap_err();
-        assert_eq!(
-            error.to_string(),
-            "This model is no longer offered by its provider. Choose another model."
-        );
-        f.gateway.push_models(vec![remote_model("gpt-5.6-terra")]);
-        f.providers.refresh(&caller, provider).await.unwrap();
-
-        let disabled = ProviderUpdate {
-            enabled: Some(false),
-            ..ProviderUpdate::default()
-        };
-        f.providers
-            .update(&caller, provider, disabled)
-            .await
-            .unwrap();
-        let error = f
-            .chats
-            .prepare(&caller, chat.id(), send("Hi"))
-            .await
-            .unwrap_err();
-        assert_eq!(
-            error.to_string(),
-            "This model's provider connection is turned off."
-        );
-        let enabled = ProviderUpdate {
-            enabled: Some(true),
-            ..ProviderUpdate::default()
-        };
-        f.providers
-            .update(&caller, provider, enabled)
-            .await
-            .unwrap();
-
-        f.cipher.rotate();
-        let error = f
-            .chats
-            .prepare(&caller, chat.id(), send("Hi"))
-            .await
-            .unwrap_err();
-        assert_eq!(error.code(), SECRET_UNREADABLE);
+        assert_eq!(error.code(), MODEL_UNAVAILABLE);
         assert_eq!(
             history(&f, &caller, &chat).await.len(),
             1,
@@ -1747,7 +1609,7 @@ mod tests {
     async fn a_scheduled_run_starts_an_unread_chat_with_the_prompt() {
         let f = fixture();
         let caller = actor();
-        let (model, _) = model(&f, &caller).await;
+        let model = model(&f, &caller).await;
         let server = server(&f, &caller).await;
         let project = NewProject {
             name: "Ops".to_owned(),
@@ -1807,7 +1669,7 @@ mod tests {
     async fn a_standalone_schedule_runs_without_tools_and_needs_its_model() {
         let f = fixture();
         let caller = actor();
-        let (model, provider) = model(&f, &caller).await;
+        let model = model(&f, &caller).await;
         server(&f, &caller).await;
         let input = NewSchedule {
             name: "Joke".to_owned(),
@@ -1835,7 +1697,7 @@ mod tests {
             }
         );
 
-        f.providers.delete(&caller, provider).await.unwrap();
+        drop_model(&f).await;
         let firing = f.schedules.run_now(&caller, schedule.id()).await.unwrap();
         let chats_before = chat_count(&f, &caller).await;
         let paused = f.chats.prepare_scheduled(firing).await.unwrap();
@@ -1851,10 +1713,10 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_schedule_pauses_when_its_model_or_connection_cannot_answer() {
+    async fn a_schedule_pauses_while_its_model_is_not_offered() {
         let f = fixture();
         let caller = actor();
-        let (model, provider) = model(&f, &caller).await;
+        let model = model(&f, &caller).await;
         let input = NewSchedule {
             name: "Joke".to_owned(),
             cron: "0 9 * * *".to_owned(),
@@ -1879,38 +1741,12 @@ mod tests {
             reason(f.chats.prepare_scheduled(firing).await.unwrap())
         };
 
-        // The connection turned off: the model cannot answer.
-        let off = ProviderUpdate {
-            enabled: Some(false),
-            ..ProviderUpdate::default()
-        };
-        f.providers.update(&caller, provider, off).await.unwrap();
-        assert_eq!(start().await, Some(MODEL_TURNED_OFF));
-        let on = ProviderUpdate {
-            enabled: Some(true),
-            ..ProviderUpdate::default()
-        };
-        f.providers.update(&caller, provider, on).await.unwrap();
-
-        // The provider no longer lists the model.
-        f.gateway.push_models(vec![remote_model("another-model")]);
-        f.providers.refresh(&caller, provider).await.unwrap();
+        drop_model(&f).await;
         assert_eq!(start().await, Some(MODEL_REMOVED));
-        f.gateway.push_models(vec![remote_model("gpt-5.6-terra")]);
-        f.providers.refresh(&caller, provider).await.unwrap();
-        assert_eq!(start().await, None, "listed again");
-
-        // The model is turned off (stored directly: the model service would pause the schedule
-        // itself, and a schedule paused before its run still reaches the scheduler through Run now).
-        let stored = ModelRepository::get(f.store.as_ref(), caller.user_id, model)
-            .await
-            .unwrap()
-            .unwrap();
-        let off = stored.with_enabled(false);
-        ModelRepository::update(f.store.as_ref(), &off)
-            .await
-            .unwrap();
-        assert_eq!(start().await, Some(MODEL_TURNED_OFF));
+        self::model(&f, &caller).await;
+        assert_eq!(start().await, None, "offered again");
+        f.store.register(&[]).await.unwrap();
+        assert_eq!(start().await, Some(MODEL_REMOVED), "its connection left");
         assert_eq!(
             chat_count(&f, &caller).await,
             1,

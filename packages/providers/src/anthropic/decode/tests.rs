@@ -9,7 +9,7 @@ use super::*;
 /// Feeds `events` (each an event's data JSON; the SSE name is its `type`) and ends the body
 /// unless an event ended the answer.
 fn decode(events: &[Value]) -> Out {
-    let mut decoder = Decoder::new(ProviderId::generate());
+    let mut decoder = Decoder::new(ProviderId::of_key("test"));
     let mut out = Vec::new();
     let mut flow = Flow::Continue;
     for event in events {
@@ -448,7 +448,7 @@ fn error_events_fail_without_echoing_the_provider() {
     assert_eq!(error.code(), PROVIDER_ERROR);
     assert!(!error.to_string().contains("secret"));
 
-    let mut decoder = Decoder::new(ProviderId::generate());
+    let mut decoder = Decoder::new(ProviderId::of_key("test"));
     let mut out = Vec::new();
     assert_eq!(decoder.feed(Some("error"), "", &mut out), Flow::Done);
     assert_eq!(failure(out).code(), PROVIDER_ERROR);
@@ -456,7 +456,7 @@ fn error_events_fail_without_echoing_the_provider() {
 
 #[test]
 fn unreadable_data_fails_the_answer() {
-    let mut decoder = Decoder::new(ProviderId::generate());
+    let mut decoder = Decoder::new(ProviderId::of_key("test"));
     let mut out = Vec::new();
     assert_eq!(
         decoder.feed(Some("message_start"), "{not json", &mut out),
@@ -467,7 +467,7 @@ fn unreadable_data_fails_the_answer() {
 
 #[test]
 fn replay_state_past_the_cap_fails_the_answer() {
-    let mut decoder = Decoder::new(ProviderId::generate());
+    let mut decoder = Decoder::new(ProviderId::of_key("test"));
     let mut out = Vec::new();
     let huge = "x".repeat(REPLAY_MAX_BYTES + 1);
     let event = start(0, json!({ "type": "redacted_thinking", "data": huge }));

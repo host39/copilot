@@ -299,9 +299,9 @@ mod tests {
 
     #[test]
     fn upstream_failures_keep_their_code() {
-        let error = DomainError::upstream("Key rejected: open provider settings.", "PROVIDER_AUTH");
+        let error = DomainError::upstream("The provider rejected its API key.", "PROVIDER_AUTH");
         assert_eq!(error.code(), "PROVIDER_AUTH");
-        assert_eq!(error.to_string(), "Key rejected: open provider settings.");
+        assert_eq!(error.to_string(), "The provider rejected its API key.");
         assert!(error.context().is_empty());
     }
 

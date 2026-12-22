@@ -1,5 +1,5 @@
 //! `/api/capabilities`: what this Copilot server lets the caller do, so clients show only the
-//! forms that work. `stdioServers` is true when `MCP_STDIO_ENABLED` is on and the caller is an
+//! forms that work. `ai` is true when the providers file has a connection. `stdioServers` is true when `MCP_STDIO_ENABLED` is on and the caller is an
 //! administrator (`ToolService::stdio_available`).
 
 use axum::extract::State;
@@ -31,6 +31,7 @@ pub async fn get(
 ) -> Result<axum::Json<DetailsResponse<CapabilitiesResponse>>, HttpError> {
     Ok(axum::Json(DetailsResponse {
         data: CapabilitiesResponse {
+            ai: state.providers.configured(),
             stdio_servers: state.tools.stdio_available(&caller),
         },
     }))

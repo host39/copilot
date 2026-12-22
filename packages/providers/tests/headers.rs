@@ -1,7 +1,6 @@
 //! A connection's custom headers reach the provider on every request kind (model lists, the
-//! Gemini native list, Ollama's details, answers on Chat Completions, Responses, and Messages,
-//! and the Responses API probe), never replace the adapter's own headers, and the probe maps
-//! the server's answer. The mock listens on loopback over plain `http`, which only a
+//! Gemini native list, Ollama's details, and answers on Chat Completions, Responses, and
+//! Messages) and never replace the adapter's own headers. The mock listens on loopback over plain `http`, which only a
 //! private-scope connection may reach.
 
 use copilot_core::{
@@ -29,7 +28,7 @@ fn access() -> Vec<(String, Secret)> {
 
 fn provider(base: &str, kind: ProviderKind, preset: Preset) -> ProviderTarget {
     ProviderTarget {
-        provider_id: ProviderId::generate(),
+        provider_id: ProviderId::of_key("test"),
         kind,
         preset,
         api: (kind == ProviderKind::OpenAi).then_some(OpenAiApi::ChatCompletions),
@@ -262,73 +261,4 @@ async fn custom_headers_never_replace_the_adapters_own() {
             .iter()
             .all(|value| value != "text/html")
     );
-}
-
-/// The probe's answer when `/v1/responses` answers `status`.
-async fn probe(status: u16) -> Option<bool> {
-    let server = MockServer::start().await;
-    Mock::given(method("POST"))
-        .and(path("/v1/responses"))
-        .respond_with(ResponseTemplate::new(status).set_body_json(json!({ "error": "x" })))
-        .expect(1)
-        .mount(&server)
-        .await;
-    let target = provider(
-        &format!("{}/v1", server.uri()),
-        ProviderKind::OpenAi,
-        Preset::Custom,
-    );
-    let answer = gateway().has_responses(&target).await;
-    let requests = server.received_requests().await.unwrap_or_default();
-    assert_eq!(
-        requests[0].body_json::<serde_json::Value>().expect("json"),
-        json!({}),
-        "an empty body costs no tokens"
-    );
-    assert_headers(&server, ("authorization", "Bearer sk-test"), 1).await;
-    answer
-}
-
-#[tokio::test]
-async fn the_probe_reads_the_status_of_an_empty_responses_request() {
-    assert_eq!(probe(404).await, Some(false));
-    assert_eq!(probe(405).await, Some(false));
-    assert_eq!(probe(400).await, Some(true));
-    assert_eq!(probe(422).await, Some(true));
-    for status in [200, 401, 403, 500, 503] {
-        assert_eq!(probe(status).await, None, "{status}");
-    }
-}
-
-#[tokio::test]
-async fn the_probe_cannot_tell_when_nothing_answers() {
-    // A public connection may not reach the loopback mock: the outbound policy refuses it.
-    let server = MockServer::start().await;
-    let mut refused = provider(
-        &format!("{}/v1", server.uri()),
-        ProviderKind::OpenAi,
-        Preset::Custom,
-    );
-    refused.network = NetworkScope::Public;
-    assert_eq!(gateway().has_responses(&refused).await, None);
-    assert!(
-        server
-            .received_requests()
-            .await
-            .unwrap_or_default()
-            .is_empty()
-    );
-
-    // Nothing listens on a port that was free a moment ago.
-    let port = std::net::TcpListener::bind("127.0.0.1:0")
-        .expect("a free port")
-        .local_addr()
-        .expect("an address")
-        .port();
-    let gone = provider(
-        &format!("http://127.0.0.1:{port}/v1"),
-        ProviderKind::OpenAi,
-        Preset::Custom,
-    );
-    assert_eq!(gateway().has_responses(&gone).await, None);
 }

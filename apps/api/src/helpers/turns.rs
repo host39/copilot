@@ -34,7 +34,6 @@ pub fn launch(
         .then(|| (state.clone(), turn.chat.clone()));
     state.compactions.stop(chat);
     let idle = (state.clone(), turn.actor);
-    reservation.serve(turn.provider.id());
     reservation.start();
     tokio::spawn(async move {
         let task = tokio::spawn({

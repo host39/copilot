@@ -12,8 +12,6 @@ use crate::shared::text::text_enum;
 
 /// Why a schedule paused after its model went away (`disabled_reason`).
 pub const MODEL_REMOVED: &str = "Model removed";
-/// Why a schedule paused after its model was turned off.
-pub const MODEL_TURNED_OFF: &str = "Model turned off";
 
 /// What an unattended run does with a tool call that would ask (`on_ask`).
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
@@ -64,7 +62,7 @@ pub enum RunOutcome {
     Failed(String),
     AwaitingApproval,
     /// The run could not start because the schedule's model is gone or turned off: the schedule
-    /// pauses at once with `reason` ([`MODEL_REMOVED`] or [`MODEL_TURNED_OFF`]), and `message`
+    /// pauses at once with `reason` ([`MODEL_REMOVED`]), and `message`
     /// says why in a sentence.
     Paused {
         reason: String,

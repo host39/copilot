@@ -56,7 +56,7 @@ mod tests {
 
     fn context() -> ReplayContext {
         ReplayContext {
-            provider_id: ProviderId::generate(),
+            provider_id: ProviderId::of_key("other"),
             model_id: ModelId::generate(),
             same_model: false,
             hash: ContextHash::new([1; 32]),
@@ -111,7 +111,7 @@ mod tests {
     fn every_message_needs_the_same_provider() {
         let context = context();
         let moved = Message::restore(MessageParts {
-            provider_id: Some(ProviderId::generate()),
+            provider_id: Some(ProviderId::of_key("moved")),
             ..answer(&context)
         });
         assert!(!replays(&moved, false, &context));

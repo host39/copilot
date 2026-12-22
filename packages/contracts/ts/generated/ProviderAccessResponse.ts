@@ -7,10 +7,10 @@ import type { ModelGrant } from "./ModelGrant";
  */
 export type ProviderAccessResponse = { 
 /**
- * `null` while the connection is not shared.
+ * `access` of the connection in the providers file.
  */
-audience: Audience | null, 
+audience: Audience, 
 /**
- * With `selected`: who may use which of its models. Kept, but unused, with `everyone`.
+ * With `selected`: who may use which of its models.
  */
 grants: Array<ModelGrant>, };

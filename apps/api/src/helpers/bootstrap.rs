@@ -25,6 +25,7 @@ use tokio_util::task::TaskTracker;
 
 use crate::config::{AppConfig, AppState};
 use crate::helpers::auth::{Directory, Identity};
+use crate::helpers::models;
 use crate::helpers::runs::RunRegistry;
 use crate::helpers::scheduler::{Scheduler, settle};
 use crate::helpers::slots::Slots;
@@ -43,6 +44,7 @@ pub struct ApiContext {
     state: AppState,
     purge: JoinHandle<()>,
     scheduler: JoinHandle<()>,
+    refresh: JoinHandle<()>,
 }
 
 impl ApiContext {
@@ -67,7 +69,9 @@ impl ApiContext {
             adapters: Adapters::create(&config)?,
             shutdown: shutdown.clone(),
         });
+        state.providers.register().await?;
         recover(&state).await?;
+        let refresh = models::refresh(Arc::clone(&state.providers), shutdown.clone());
         // After recovery: a run it starts must not be marked interrupted.
         let scheduler = Scheduler::new(state.clone()).start(shutdown.clone());
 
@@ -80,6 +84,7 @@ impl ApiContext {
             state,
             purge,
             scheduler,
+            refresh,
         })
     }
 
@@ -88,7 +93,7 @@ impl ApiContext {
     pub async fn close(self) {
         drain(&self.runs).await;
         self.shutdown.cancel();
-        for task in [self.scheduler, self.purge] {
+        for task in [self.scheduler, self.refresh, self.purge] {
             if let Err(error) = task.await {
                 tracing::warn!(error = %error, "api.server.task.failed");
             }
@@ -208,25 +213,17 @@ pub fn wire(
     let network = config.private_network;
 
     let settings = SettingsService::new(stores.settings.clone(), clock.clone());
+    let connections = config.connections.clone();
     let providers = ProviderService::new(
-        stores.providers.clone(),
+        store.clone(),
         stores.models.clone(),
-        stores.schedules.clone(),
         adapters.gateway.clone(),
-        cipher.clone(),
         clock.clone(),
-        network,
-    )
-    .with_owners(owners.clone());
-    let models = ModelService::new(
-        stores.models.clone(),
-        stores.providers.clone(),
-        stores.schedules.clone(),
-        clock.clone(),
-    )
-    .with_owners(owners.clone());
+        connections.clone(),
+    );
+    let models = ModelService::new(stores.models.clone(), connections.clone());
     let access = AccessService::new(
-        stores.providers.clone(),
+        connections.clone(),
         stores.models.clone(),
         stores.servers.clone(),
         store.clone(),
@@ -280,9 +277,8 @@ pub fn wire(
         clock.clone(),
     )
     .with_deployments(deployments);
-    let chats = ChatService::new(stores, tools.clone(), cipher, clock, network)
-        .with_owners(owners)
-        .with_limits(config.files);
+    let chats =
+        ChatService::new(stores, tools.clone(), clock, connections).with_limits(config.files);
     let runs = RunRegistry::new(shutdown.clone());
 
     AppState {

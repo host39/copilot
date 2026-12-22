@@ -1,6 +1,6 @@
 -- create_chats: the `chat` domain, chats with their tool overrides and approvals, messages, and
--- turn snapshots. Columns follow .claude/rules/postgres-column-alignment.md; references to models,
--- connections, and tool servers carry their owner as create_providers describes.
+-- turn snapshots. Columns follow .claude/rules/postgres-column-alignment.md; references to tool
+-- servers carry their owner as create_tool_servers describes.
 
 -- A conversation with one model, in a project or standalone. `updated_at` moves with every
 -- message write (not with settings changes) and orders the chat list. `tags` are the LiteLLM
@@ -13,13 +13,11 @@ CREATE TABLE chats (
   id             uuid        PRIMARY KEY,
   user_id        uuid        NOT NULL REFERENCES auth.users (id) ON DELETE CASCADE,
   project_id     uuid,
-  model_id       uuid,
-  model_owner_id uuid,
+  model_id       uuid        REFERENCES models (id) ON DELETE SET NULL,
   schedule_id    uuid,
   forked_from_id uuid,
   pinned         boolean     NOT NULL DEFAULT false,
   voice_replies  boolean     NOT NULL DEFAULT false,
-  model_shared   boolean,
   title          text        NOT NULL,
   instructions   text        NOT NULL DEFAULT '',
   reasoning      text        CHECK (reasoning IN ('off', 'low', 'medium', 'high')),
@@ -27,11 +25,6 @@ CREATE TABLE chats (
   tags           text[]      CHECK (cardinality(tags) <= 16),
   UNIQUE (id, user_id),
   FOREIGN KEY (project_id, user_id) REFERENCES projects (id, user_id) ON DELETE CASCADE,
-  CONSTRAINT chats_model_owner CHECK (model_owner_id = user_id OR model_shared),
-  CONSTRAINT chats_model_id_fkey
-    FOREIGN KEY (model_id, model_owner_id, model_shared)
-    REFERENCES models (id, user_id, shared) MATCH FULL
-    ON DELETE SET NULL ON UPDATE CASCADE,
   FOREIGN KEY (schedule_id, user_id) REFERENCES schedules (id, user_id)
     ON DELETE SET NULL (schedule_id),
   FOREIGN KEY (forked_from_id, user_id) REFERENCES chats (id, user_id)
@@ -93,49 +86,35 @@ CREATE INDEX chat_tool_approvals_tool_server_id_idx ON chat_tool_approvals (tool
 -- provider-opaque output (never sent to clients), and `text_content` joins the text parts for
 -- search. `context_hash` is set on assistant messages only, and so is `details`, a
 -- `DetailsRecord` of how the answer was served: the requested and served model, the API base,
--- the tags sent, Copilot's timings, the reported cost, and LiteLLM's allow-listed routing
+-- the tags sent, Copilot's timings, the reported or estimated cost, and LiteLLM's allow-listed routing
 -- headers.
 CREATE TABLE messages (
-  seq               bigint      GENERATED ALWAYS AS IDENTITY,
-  created_at        timestamptz NOT NULL,
-  updated_at        timestamptz NOT NULL,
-  id                uuid        PRIMARY KEY,
-  user_id           uuid        NOT NULL,
-  chat_id           uuid        NOT NULL,
-  model_id          uuid,
-  model_owner_id    uuid,
-  provider_id       uuid,
-  provider_owner_id uuid,
-  model_shared      boolean,
-  provider_shared   boolean,
-  role              text        NOT NULL CHECK (role IN ('user', 'assistant', 'tool')),
-  status            text        NOT NULL CHECK (
+  seq            bigint      GENERATED ALWAYS AS IDENTITY,
+  created_at     timestamptz NOT NULL,
+  updated_at     timestamptz NOT NULL,
+  id             uuid        PRIMARY KEY,
+  user_id        uuid        NOT NULL,
+  chat_id        uuid        NOT NULL,
+  model_id       uuid        REFERENCES models (id) ON DELETE SET NULL,
+  provider_id    uuid        REFERENCES providers (id) ON DELETE SET NULL,
+  role           text        NOT NULL CHECK (role IN ('user', 'assistant', 'tool')),
+  status         text        NOT NULL CHECK (
     status IN ('streaming', 'complete', 'awaiting_approval', 'cancelled', 'error', 'refused')
   ),
-  finish_reason     text        CHECK (
+  finish_reason  text        CHECK (
     finish_reason IN ('stop', 'tool_calls', 'length', 'refusal', 'error', 'other', 'tool_limit')
   ),
-  context_hash      bytea       CHECK (octet_length(context_hash) = 32),
-  parts             jsonb       NOT NULL,
-  provider_state    jsonb,
-  usage             jsonb,
-  error             text,
-  text_content      text        NOT NULL DEFAULT '',
-  details           jsonb,
+  context_hash   bytea       CHECK (octet_length(context_hash) = 32),
+  parts          jsonb       NOT NULL,
+  provider_state jsonb,
+  usage          jsonb,
+  error          text,
+  text_content   text        NOT NULL DEFAULT '',
+  details        jsonb,
   CHECK (context_hash IS NULL OR role = 'assistant'),
   CHECK (details IS NULL OR role = 'assistant'),
   UNIQUE (id, user_id),
-  FOREIGN KEY (chat_id, user_id) REFERENCES chats (id, user_id) ON DELETE CASCADE,
-  CONSTRAINT messages_model_owner CHECK (model_owner_id = user_id OR model_shared),
-  CONSTRAINT messages_provider_owner CHECK (provider_owner_id = user_id OR provider_shared),
-  CONSTRAINT messages_model_id_fkey
-    FOREIGN KEY (model_id, model_owner_id, model_shared)
-    REFERENCES models (id, user_id, shared) MATCH FULL
-    ON DELETE SET NULL ON UPDATE CASCADE,
-  CONSTRAINT messages_provider_id_fkey
-    FOREIGN KEY (provider_id, provider_owner_id, provider_shared)
-    REFERENCES providers (id, user_id, shared) MATCH FULL
-    ON DELETE SET NULL ON UPDATE CASCADE
+  FOREIGN KEY (chat_id, user_id) REFERENCES chats (id, user_id) ON DELETE CASCADE
 );
 
 CREATE INDEX messages_chat_id_seq_idx ON messages (chat_id, seq);
@@ -186,18 +165,9 @@ CREATE TABLE chat_summaries (
 
 CREATE INDEX chat_summaries_through_message_id_idx ON chat_summaries (through_message_id);
 
-CREATE TRIGGER chats_model_owner BEFORE INSERT OR UPDATE OF model_id ON chats
-  FOR EACH ROW EXECUTE FUNCTION reference_owner(
-    'model_id', 'model_owner_id', 'model_shared', 'models');
 CREATE TRIGGER chat_tool_servers_owner BEFORE INSERT OR UPDATE OF tool_server_id ON chat_tool_servers
   FOR EACH ROW EXECUTE FUNCTION reference_owner(
     'tool_server_id', 'tool_server_owner_id', 'tool_server_shared', 'tool_servers');
 CREATE TRIGGER chat_tool_approvals_owner BEFORE INSERT OR UPDATE OF tool_server_id ON chat_tool_approvals
   FOR EACH ROW EXECUTE FUNCTION reference_owner(
     'tool_server_id', 'tool_server_owner_id', 'tool_server_shared', 'tool_servers');
-CREATE TRIGGER messages_model_owner BEFORE INSERT OR UPDATE OF model_id ON messages
-  FOR EACH ROW EXECUTE FUNCTION reference_owner(
-    'model_id', 'model_owner_id', 'model_shared', 'models');
-CREATE TRIGGER messages_provider_owner BEFORE INSERT OR UPDATE OF provider_id ON messages
-  FOR EACH ROW EXECUTE FUNCTION reference_owner(
-    'provider_id', 'provider_owner_id', 'provider_shared', 'providers');

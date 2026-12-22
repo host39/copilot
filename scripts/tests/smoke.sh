@@ -290,7 +290,7 @@ chat() {
   stream "/chats/$id/messages" '{"text":"failed 403"}'
   check "$kind: failed 403 ends with PROVIDER_AUTH" '
     any(.[]; .type == "error" and .code == "PROVIDER_AUTH"
-      and .message == "Key rejected: open provider settings.")
+      and .message == "The provider rejected its API key.")
     and any(.[]; .type == "message.finished" and .status == "error")
     and (map(.type) | last == "done")'
 

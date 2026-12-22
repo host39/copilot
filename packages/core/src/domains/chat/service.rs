@@ -9,7 +9,6 @@ use std::sync::Arc;
 
 use futures_util::future::try_join;
 
-use crate::domains::access::Owners;
 use crate::domains::chat::entities::Chat;
 use crate::domains::chat::fork::{ChatFork, forked_history};
 use crate::domains::chat::message::{Message, Role};
@@ -22,17 +21,15 @@ use crate::domains::file::{
     FileLimits, FileOwner, FileRepository, MEBIBYTE, StoredFile, storage_full,
 };
 use crate::domains::project::{Project, ProjectRepository};
-use crate::domains::provider::{ModelRepository, ProviderRepository};
+use crate::domains::provider::{Connections, ModelRepository};
 use crate::domains::schedule::ScheduleRepository;
 use crate::domains::settings::SettingsRepository;
 use crate::domains::tool::{ServerOverride, ToolServerRepository, ToolService};
 use crate::ports::clock::Clock;
-use crate::ports::secret_cipher::SecretCipher;
 use crate::shared::actor::Actor;
 use crate::shared::builtin_tool::BuiltinTool;
 use crate::shared::errors::{DomainError, DomainResult};
 use crate::shared::ids::{ChatId, FileId, MessageId, ModelId, ProjectId, ScheduleId};
-use crate::shared::net::PrivateNetwork;
 use crate::shared::reasoning::ReasoningLevel;
 use crate::shared::tags::Tags;
 
@@ -55,7 +52,6 @@ pub struct ChatRepositories {
     pub settings: Arc<dyn SettingsRepository>,
     pub projects: Arc<dyn ProjectRepository>,
     pub models: Arc<dyn ModelRepository>,
-    pub providers: Arc<dyn ProviderRepository>,
     pub files: Arc<dyn FileRepository>,
     pub schedules: Arc<dyn ScheduleRepository>,
     pub servers: Arc<dyn ToolServerRepository>,
@@ -73,7 +69,6 @@ impl ChatRepositories {
             + SettingsRepository
             + ProjectRepository
             + ModelRepository
-            + ProviderRepository
             + FileRepository
             + ScheduleRepository
             + ToolServerRepository
@@ -87,7 +82,6 @@ impl ChatRepositories {
             settings: store.clone(),
             projects: store.clone(),
             models: store.clone(),
-            providers: store.clone(),
             files: store.clone(),
             schedules: store.clone(),
             servers: store,
@@ -134,39 +128,26 @@ pub struct ChatUpdate {
 pub struct ChatService {
     stores: ChatRepositories,
     tools: ToolService,
-    cipher: Arc<dyn SecretCipher>,
     clock: Arc<dyn Clock>,
-    network: PrivateNetwork,
-    owners: Owners,
+    connections: Connections,
     max_storage_mb: u64,
 }
 
 impl ChatService {
-    /// `network` is `ALLOW_PRIVATE_NETWORK`.
+    /// `connections` answer the chats.
     pub fn new(
         stores: ChatRepositories,
         tools: ToolService,
-        cipher: Arc<dyn SecretCipher>,
         clock: Arc<dyn Clock>,
-        network: PrivateNetwork,
+        connections: Connections,
     ) -> Self {
         Self {
             stores,
             tools,
-            cipher,
             clock,
-            network,
-            owners: Owners::default(),
+            connections,
             max_storage_mb: FileLimits::default().max_storage_mb,
         }
-    }
-
-    /// Lets chats answer with shared models while their connection's owner is an active
-    /// administrator. Without it, another user's model never answers.
-    #[must_use]
-    pub fn with_owners(mut self, owners: Owners) -> Self {
-        self.owners = owners;
-        self
     }
 
     /// The storage quota that the file copies of a fork count against.
@@ -565,7 +546,7 @@ mod tests {
     async fn creates_a_chat_from_the_draft() {
         let f = fixture();
         let caller = actor();
-        let (model, _) = model(&f, &caller).await;
+        let model = model(&f, &caller).await;
         let project = project(&f, &caller, "Work").await;
         let server = server(&f, &caller).await;
         let input = NewChat {
@@ -716,7 +697,7 @@ mod tests {
         let f = fixture();
         let alice = actor();
         let bob = actor();
-        let (model, _) = model(&f, &alice).await;
+        let model = model(&f, &alice).await;
         let project = project(&f, &alice, "Work").await;
         let server = server(&f, &alice).await;
         let cases = [
@@ -1149,7 +1130,7 @@ mod tests {
     async fn saves_a_standalone_chat_as_a_project() {
         let f = fixture();
         let caller = actor();
-        let (model, _) = model(&f, &caller).await;
+        let model = model(&f, &caller).await;
         let kept = server(&f, &caller).await;
         let input = NewChat {
             model_id: Some(model),
@@ -1325,9 +1306,8 @@ mod tests {
                     ..ChatRepositories::shared(f.store.clone())
                 },
                 f.tools.clone(),
-                f.cipher.clone(),
                 f.clock.clone(),
-                PrivateNetwork::Admins,
+                f.connections.clone(),
             );
 
             let error = chats.save_as_project(&caller, chat.id()).await.unwrap_err();
@@ -1427,7 +1407,7 @@ mod tests {
             caller.user_id,
             chat.id(),
             chat.model_id().unwrap(),
-            ProviderId::generate(),
+            ProviderId::of_key("other"),
             f.clock.now(),
         );
         let streaming = Message::restore(MessageParts {
@@ -1456,7 +1436,7 @@ mod tests {
     async fn deletes_follow_the_database_cascades() {
         let f = fixture();
         let caller = actor();
-        let (model, provider) = model(&f, &caller).await;
+        let model = model(&f, &caller).await;
         let project = project(&f, &caller, "Work").await;
         let server = server(&f, &caller).await;
         let in_project = f
@@ -1501,18 +1481,6 @@ mod tests {
             chat.tool_overrides().is_empty(),
             "chat_tool_servers cascade"
         );
-
-        let details = f.providers.get(&caller, provider).await.unwrap();
-        assert_eq!(details.usage.chats, 2);
-        f.providers.delete(&caller, provider).await.unwrap();
-        let chat = f.chats.get(&caller, standalone.id()).await.unwrap();
-        assert_eq!(chat.model_id(), None, "ON DELETE SET NULL");
-        let error = f
-            .chats
-            .prepare(&caller, standalone.id(), send("Again"))
-            .await
-            .unwrap_err();
-        assert_eq!(error.to_string(), "Choose a model for this chat.");
 
         f.projects.delete(&caller, project.id()).await.unwrap();
         assert!(f.chats.get(&caller, in_project.id()).await.is_err());

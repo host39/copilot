@@ -37,6 +37,8 @@ rsauth = { workspace = true, features = ["axum", "postgres"] }
 # Query strings (`routes::path::Params`).
 serde = { workspace = true }
 serde_json = { workspace = true }
+# The providers file (`config::providers`).
+toml = { workspace = true }
 # `sync`: the run registry's broadcast channels and the upload slots' semaphores.
 tokio = { workspace = true, features = ["sync"] }
 # `sync::CancellationToken`: the root token that shutdown cancels; `rt`: the task tracker that

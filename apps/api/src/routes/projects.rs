@@ -252,8 +252,8 @@ mod tests {
     use wiremock::{Mock, ResponseTemplate};
 
     use crate::helpers::testing::{
-        TestResponse, live_app, model, other_user, provider, read, register, request, send,
-        tool_server,
+        TestResponse, app_for, app_for_selected, granted_model, model, other_user, provider, read,
+        register, request, send, tool_server,
     };
 
     async fn call(
@@ -277,9 +277,9 @@ mod tests {
     #[ignore = "runs in the Postgres step of make check"]
     async fn projects_are_created_listed_changed_and_deleted(pool: DbPool) {
         let server = provider().await;
-        let app = live_app(pool.clone()).await;
+        let app = app_for(pool.clone(), &server).await;
         let alice = register(&app, "alice").await;
-        let default_model = model(&app, &alice, &server).await;
+        let default_model = model(&app, &alice).await;
         let docs = tool_server(&pool, "alice", "docs").await;
 
         let created = call(
@@ -391,10 +391,10 @@ mod tests {
     #[ignore = "runs in the Postgres step of make check"]
     async fn another_user_gets_404_for_projects_and_for_ids_in_bodies(pool: DbPool) {
         let server = provider().await;
-        let app = live_app(pool.clone()).await;
+        let app = app_for_selected(pool.clone(), &server).await;
         let alice = register(&app, "alice").await;
         let bob = other_user(&app, &alice, "bob").await;
-        let alice_model = model(&app, &alice, &server).await;
+        let alice_model = granted_model(&app, &alice).await;
         let alice_server = tool_server(&pool, "alice", "docs").await;
         let project = call(
             &app,
@@ -466,9 +466,9 @@ mod tests {
             .respond_with(ResponseTemplate::new(200).set_delay(Duration::from_secs(60)))
             .mount(&server)
             .await;
-        let app = live_app(pool.clone()).await;
+        let app = app_for(pool.clone(), &server).await;
         let alice = register(&app, "alice").await;
-        let default_model = model(&app, &alice, &server).await;
+        let default_model = model(&app, &alice).await;
         let project = call(
             &app,
             &alice,

@@ -15,7 +15,7 @@ use crate::domains::provider::ports::DeploymentRepository;
 use crate::domains::provider::values::Preset;
 use crate::ports::clock::Clock;
 use crate::ports::llm_gateway::{LlmGateway, ProviderTarget};
-use crate::shared::ids::{ProviderId, UserId};
+use crate::shared::ids::ProviderId;
 
 /// The shortest time between two reads of one connection's deployment list.
 const REFRESH_MIN_SECS: i64 = 300;
@@ -43,14 +43,14 @@ impl DeploymentService {
         }
     }
 
-    /// The model name of deployment `id` on the user's connection `target`, or `None` when it is
+    /// The model name of deployment `id` on the connection `target`, or `None` when it is
     /// not an own server (the `custom` preset: a LiteLLM proxy), the proxy does not list the
     /// deployment, or the list could not be read. It never fails: an answer is saved either way.
-    pub async fn routed(&self, user: UserId, target: &ProviderTarget, id: &str) -> Option<String> {
+    pub async fn routed(&self, target: &ProviderTarget, id: &str) -> Option<String> {
         if target.preset != Preset::Custom {
             return None;
         }
-        match self.repository.name(user, target.provider_id, id).await {
+        match self.repository.name(target.provider_id, id).await {
             Ok(Some(name)) => return Some(name),
             Ok(None) => {}
             Err(error) => {
@@ -66,11 +66,7 @@ impl DeploymentService {
             .iter()
             .find(|deployment| deployment.id == id)
             .map(|deployment| deployment.name.clone());
-        if let Err(error) = self
-            .repository
-            .replace(user, target.provider_id, list)
-            .await
-        {
+        if let Err(error) = self.repository.replace(target.provider_id, list).await {
             tracing::warn!(error = %error, "core.deployments.write.failed");
         }
         name
@@ -108,7 +104,6 @@ mod tests {
         gateway: Arc<ScriptedGateway>,
         store: Arc<MemoryStore>,
         clock: Arc<FixedClock>,
-        user: UserId,
         target: ProviderTarget,
     }
 
@@ -121,9 +116,8 @@ mod tests {
             gateway,
             store,
             clock,
-            user: UserId::new(uuid::Uuid::now_v7()),
             target: ProviderTarget {
-                provider_id: ProviderId::generate(),
+                provider_id: ProviderId::of_key("other"),
                 kind: ProviderKind::OpenAi,
                 preset,
                 api: None,
@@ -153,10 +147,10 @@ mod tests {
     async fn names_a_deployment_from_the_list_and_keeps_every_name() {
         let f = fixture(Preset::Custom);
         f.gateway.push_deployments(listed());
-        let name = f.service.routed(f.user, &f.target, ID).await;
+        let name = f.service.routed(&f.target, ID).await;
         assert_eq!(name.as_deref(), Some("GPT OSS 120B (AWS)"));
         // The other deployments were stored too: no second request for them.
-        let other = f.service.routed(f.user, &f.target, "other").await;
+        let other = f.service.routed(&f.target, "other").await;
         assert_eq!(other.as_deref(), Some("Gemma 3"));
         assert_eq!(f.gateway.deployment_calls(), 1);
     }
@@ -165,8 +159,8 @@ mod tests {
     async fn asks_the_proxy_again_only_after_a_while() {
         let f = fixture(Preset::Custom);
         f.gateway.push_deployments(listed());
-        assert_eq!(f.service.routed(f.user, &f.target, "new").await, None);
-        assert_eq!(f.service.routed(f.user, &f.target, "new").await, None);
+        assert_eq!(f.service.routed(&f.target, "new").await, None);
+        assert_eq!(f.service.routed(&f.target, "new").await, None);
         assert_eq!(
             f.gateway.deployment_calls(),
             1,
@@ -177,24 +171,18 @@ mod tests {
             id: "new".to_owned(),
             name: "Added later".to_owned(),
         }]));
-        let name = f.service.routed(f.user, &f.target, "new").await;
+        let name = f.service.routed(&f.target, "new").await;
         assert_eq!(name.as_deref(), Some("Added later"));
         // The list replaced the old one: a deployment it dropped is gone.
-        assert_eq!(
-            f.store
-                .name(f.user, f.target.provider_id, ID)
-                .await
-                .unwrap(),
-            None
-        );
+        assert_eq!(f.store.name(f.target.provider_id, ID).await.unwrap(), None);
     }
 
     #[tokio::test]
     async fn a_list_that_cannot_be_read_names_nothing_and_is_not_retried_at_once() {
         let f = fixture(Preset::Custom);
         f.gateway.push_deployments(None);
-        assert_eq!(f.service.routed(f.user, &f.target, ID).await, None);
-        assert_eq!(f.service.routed(f.user, &f.target, ID).await, None);
+        assert_eq!(f.service.routed(&f.target, ID).await, None);
+        assert_eq!(f.service.routed(&f.target, ID).await, None);
         assert_eq!(f.gateway.deployment_calls(), 1);
     }
 
@@ -202,21 +190,7 @@ mod tests {
     async fn only_own_servers_are_asked() {
         let f = fixture(Preset::OpenAi);
         f.gateway.push_deployments(listed());
-        assert_eq!(f.service.routed(f.user, &f.target, ID).await, None);
+        assert_eq!(f.service.routed(&f.target, ID).await, None);
         assert_eq!(f.gateway.deployment_calls(), 0);
-    }
-
-    #[tokio::test]
-    async fn names_are_per_owner() {
-        let f = fixture(Preset::Custom);
-        f.gateway.push_deployments(listed());
-        f.service.routed(f.user, &f.target, ID).await;
-        let stranger = UserId::new(uuid::Uuid::now_v7());
-        let known = f
-            .store
-            .name(stranger, f.target.provider_id, ID)
-            .await
-            .unwrap();
-        assert_eq!(known, None);
     }
 }

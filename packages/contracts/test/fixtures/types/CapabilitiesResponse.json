@@ -1,8 +1,10 @@
 [
   {
+    "ai": true,
     "stdioServers": true
   },
   {
+    "ai": false,
     "stdioServers": false
   }
 ]

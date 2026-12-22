@@ -20,27 +20,25 @@ use std::path::{Path, PathBuf};
 use chrono::{DateTime, Utc};
 use copilot_contracts::{
     Access, AnswerDetails, Approval, ApprovalMode, ApprovedTool, Audience, AuthMode, BuiltinTool,
-    CallDecision, Capabilities, CapabilitiesResponse, Capability, CapabilityLock,
-    CapabilityOverrides, Capacity, CapacityLevel, ChatListQuery, ChatResponse, ChatStreamEvent,
-    ChatSummaryResponse, CreateChatRequest, CreateProjectRequest, CreateProviderRequest,
-    CreateScheduleRequest, CreateToolServerRequest, CreatedBy, CredentialMode, Credentials,
-    Decision, DecisionScope, DecisionsRequest, DetailsResponse, DetectApiResponse, ErrorResponse,
-    FileResponse, FinishReason, ForkChatRequest, HealthResponse, HistorySummaryResponse, KeyState,
-    ListResponse, LitellmRouting, MessagePartDto, MessageResponse, MessageStatus, ModelGrant,
-    ModelResponse, MoveFileRequest, OAuthClientInput, OAuthConfirmRequest, OAuthStartRequest,
-    OAuthStartResponse, OAuthStatus, OnAsk, PageResponse, PartKind, Preset, ProjectDetailsResponse,
-    ProjectListQuery, ProjectResponse, ProviderAccessRequest, ProviderAccessResponse, ProviderApi,
-    ProviderDetailsResponse, ProviderKind, ProviderResponse, ProviderSharing, ProviderUsage,
-    ReadyResponse, ReasoningLevel, RefreshResponse, Refusal, ResultContent, Role, RunStatus,
-    ScheduleListQuery, SchedulePreviewRequest, SchedulePreviewResponse, ScheduleResponse,
-    ScheduleRunResponse, SearchHitResponse, SearchQuery, SendMessageRequest, ServerTool,
-    SettingsResponse, SharedModel, SharedProviderResponse, SharedTool, SharedToolServerResponse,
-    SignInState, StdioInput, StdioPatch, StdioProgram, StreamQuery, ToolChanges, ToolMode,
-    ToolOverride, ToolServerAccessRequest, ToolServerAccessResponse, ToolServerResponse,
-    ToolServerSharing, ToolStatus, ToolTestResponse, Transport, UpdateChatRequest,
-    UpdateFileRequest, UpdateModelRequest, UpdateProjectRequest, UpdateProviderRequest,
-    UpdateScheduleRequest, UpdateSettingsRequest, UpdateToolServerRequest, Usage,
-    UserAccessRequest, UserAccessResponse, UserEvent,
+    CallDecision, Capabilities, CapabilitiesResponse, Capability, Capacity, CapacityLevel,
+    ChatListQuery, ChatResponse, ChatStreamEvent, ChatSummaryResponse, CreateChatRequest,
+    CreateProjectRequest, CreateScheduleRequest, CreateToolServerRequest, CreatedBy,
+    CredentialMode, Credentials, Decision, DecisionScope, DecisionsRequest, DetailsResponse,
+    ErrorResponse, FileResponse, FinishReason, ForkChatRequest, HealthResponse,
+    HistorySummaryResponse, KeyState, ListResponse, LitellmRouting, MessagePartDto,
+    MessageResponse, MessageStatus, ModelGrant, ModelResponse, MoveFileRequest, OAuthClientInput,
+    OAuthConfirmRequest, OAuthStartRequest, OAuthStartResponse, OAuthStatus, OnAsk, PageResponse,
+    PartKind, Preset, ProjectDetailsResponse, ProjectListQuery, ProjectResponse,
+    ProviderAccessRequest, ProviderAccessResponse, ProviderApi, ProviderKind, ProviderModel,
+    ProviderResponse, ProviderStatus, ReadyResponse, ReasoningLevel, Refusal, ResultContent, Role,
+    RunStatus, ScheduleListQuery, SchedulePreviewRequest, SchedulePreviewResponse,
+    ScheduleResponse, ScheduleRunResponse, SearchHitResponse, SearchQuery, SendMessageRequest,
+    ServerTool, SettingsResponse, SharedTool, SharedToolServerResponse, SignInState, StdioInput,
+    StdioPatch, StdioProgram, StreamQuery, ToolChanges, ToolMode, ToolOverride,
+    ToolServerAccessRequest, ToolServerAccessResponse, ToolServerResponse, ToolServerSharing,
+    ToolStatus, ToolTestResponse, Transport, UpdateChatRequest, UpdateFileRequest,
+    UpdateProjectRequest, UpdateScheduleRequest, UpdateSettingsRequest, UpdateToolServerRequest,
+    Usage, UserAccessRequest, UserAccessResponse, UserEvent,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -216,20 +214,26 @@ fn shared(fixtures: &mut Fixtures) {
 fn provider() -> ProviderResponse {
     ProviderResponse {
         id: id(1),
+        key: "openrouter".to_owned(),
+        name: "OpenRouter".to_owned(),
         kind: ProviderKind::OpenAi,
         preset: Preset::OpenRouter,
         api: Some(ProviderApi::ChatCompletions),
-        name: "OpenRouter".to_owned(),
         base_url: "https://openrouter.ai/api/v1".to_owned(),
-        enabled: true,
-        key: KeyState::Set,
+        has_api_key: true,
         header_names: Vec::new(),
-        headers: KeyState::Missing,
         tags: Vec::new(),
-        shared: None,
-        access: Access::Owner,
-        created_at: at(0),
-        updated_at: at(1),
+        audience: Audience::Everyone,
+        status: Some(ProviderStatus {
+            checked_at: at(1),
+            error: None,
+        }),
+        models: vec![ProviderModel {
+            id: id(2),
+            remote_id: "example/model-large".to_owned(),
+            display_name: "Model Large".to_owned(),
+            available: true,
+        }],
     }
 }
 
@@ -253,117 +257,45 @@ fn providers(fixtures: &mut Fixtures) {
             Preset::Custom,
         ],
     );
-    let usage = ProviderUsage {
-        chats: 3,
-        projects: 1,
-        schedules: 2,
-    };
-    let details = ProviderDetailsResponse {
-        provider: provider(),
-        usage,
-    };
-    let refresh = RefreshResponse {
-        added: 2,
-        updated: 1,
-        unavailable: 0,
-        enabled: 2,
-    };
     let claude = ProviderResponse {
+        key: "claude".to_owned(),
+        name: "Anthropic".to_owned(),
         kind: ProviderKind::Anthropic,
         preset: Preset::Anthropic,
         api: None,
-        name: "Anthropic".to_owned(),
         base_url: "https://api.anthropic.com".to_owned(),
+        has_api_key: false,
+        status: None,
+        models: Vec::new(),
         ..provider()
     };
     let gateway = ProviderResponse {
+        key: "gateway".to_owned(),
+        name: "LiteLLM".to_owned(),
         preset: Preset::Custom,
         api: Some(ProviderApi::Responses),
-        name: "LiteLLM".to_owned(),
         base_url: "https://llm.example.com/v1".to_owned(),
         header_names: vec![
             "CF-Access-Client-Id".to_owned(),
             "CF-Access-Client-Secret".to_owned(),
         ],
-        headers: KeyState::Set,
         tags: vec!["team:core".to_owned(), "restricted".to_owned()],
-        shared: Some(ProviderSharing {
-            audience: Audience::Selected,
+        audience: Audience::Selected,
+        status: Some(ProviderStatus {
+            checked_at: at(1),
+            error: Some("The provider rejected its API key.".to_owned()),
         }),
-        access: Access::Admin,
         ..provider()
     };
-    let detected = DetectApiResponse {
-        provider: gateway.clone(),
-        detected: true,
-    };
+    fixtures.types(
+        "ProviderStatus",
+        &[
+            provider().status.expect("a status"),
+            gateway.status.clone().expect("a status"),
+        ],
+    );
+    fixtures.types("ProviderModel", &provider().models);
     fixtures.types("ProviderResponse", &[provider(), claude, gateway]);
-    fixtures.types(
-        "DetectApiResponse",
-        &[
-            detected.clone(),
-            DetectApiResponse {
-                provider: ProviderResponse {
-                    api: Some(ProviderApi::ChatCompletions),
-                    headers: KeyState::Unreadable,
-                    header_names: Vec::new(),
-                    ..detected.provider.clone()
-                },
-                detected: false,
-            },
-        ],
-    );
-    fixtures.types("ProviderUsage", &[usage]);
-    fixtures.types("ProviderDetailsResponse", std::slice::from_ref(&details));
-    fixtures.types("RefreshResponse", &[refresh]);
-    fixtures.types(
-        "CreateProviderRequest",
-        &[
-            CreateProviderRequest {
-                kind: ProviderKind::OpenAi,
-                preset: Preset::Custom,
-                api: Some(ProviderApi::Responses),
-                name: "Local".to_owned(),
-                base_url: Some("http://192.168.1.20:8000/v1".to_owned()),
-                api_key: Some("sk-sample".to_owned()),
-                headers: Some(BTreeMap::from([
-                    ("CF-Access-Client-Id".to_owned(), "id.access".to_owned()),
-                    ("CF-Access-Client-Secret".to_owned(), "sample".to_owned()),
-                ])),
-                tags: Some(vec!["restricted".to_owned()]),
-            },
-            CreateProviderRequest {
-                kind: ProviderKind::Anthropic,
-                preset: Preset::Anthropic,
-                api: None,
-                name: "Anthropic".to_owned(),
-                base_url: None,
-                api_key: None,
-                headers: None,
-                tags: None,
-            },
-        ],
-    );
-    fixtures.types(
-        "UpdateProviderRequest",
-        &[
-            UpdateProviderRequest {
-                name: Some("Renamed".to_owned()),
-                api: Some(ProviderApi::ChatCompletions),
-                base_url: Some("https://api.example.com/v1".to_owned()),
-                api_key: Some("sk-new".to_owned()),
-                headers: Some(BTreeMap::from([("X-Team".to_owned(), "core".to_owned())])),
-                tags: Some(vec!["team:core".to_owned(), "restricted".to_owned()]),
-                enabled: Some(false),
-            },
-            UpdateProviderRequest {
-                headers: Some(BTreeMap::new()),
-                tags: Some(Vec::new()),
-                ..UpdateProviderRequest::default()
-            },
-            UpdateProviderRequest::default(),
-        ],
-    );
     fixtures.bodies(
         "providerList",
         &[
@@ -377,10 +309,6 @@ fn providers(fixtures: &mut Fixtures) {
             },
         ],
     );
-    fixtures.bodies("provider", &[DetailsResponse { data: provider() }]);
-    fixtures.bodies("providerDetails", &[DetailsResponse { data: details }]);
-    fixtures.bodies("refresh", &[DetailsResponse { data: refresh }]);
-    fixtures.bodies("detectApi", &[DetailsResponse { data: detected }]);
 }
 
 fn capabilities(reasoning: bool) -> Capabilities {
@@ -413,24 +341,11 @@ fn model() -> ModelResponse {
         preset: Preset::OpenRouter,
         remote_id: "example/model-large".to_owned(),
         display_name: "Model Large".to_owned(),
-        enabled: true,
-        available: true,
         context_window: Some(200_000),
         max_output_tokens: Some(32_768),
         capabilities: capabilities(true),
-        detected: capabilities(false),
-        overrides: CapabilityOverrides {
-            reasoning: Some(true),
-            ..CapabilityOverrides::default()
-        },
-        locks: vec![CapabilityLock {
-            capability: Capability::AudioOut,
-            reason: "This provider cannot stream audio.".to_owned(),
-        }],
         reasoning_off_with_tools: false,
-        shared: false,
-        created_at: at(2),
-        updated_at: at(3),
+        is_default: true,
     }
 }
 
@@ -447,52 +362,14 @@ fn models(fixtures: &mut Fixtures) {
         ],
     );
     fixtures.types("Capabilities", &[capabilities(true), capabilities(false)]);
-    let overrides = CapabilityOverrides {
-        vision: Some(true),
-        pdf: Some(false),
-        tools: Some(true),
-        audio_in: Some(false),
-        audio_out: Some(false),
-        reasoning: Some(true),
-    };
-    fixtures.types(
-        "CapabilityOverrides",
-        &[overrides, CapabilityOverrides::default()],
-    );
-    fixtures.types(
-        "CapabilityLock",
-        &[CapabilityLock {
-            capability: Capability::Pdf,
-            reason: "This provider cannot read PDFs.".to_owned(),
-        }],
-    );
     let bare = ModelResponse {
         context_window: None,
         max_output_tokens: None,
-        locks: Vec::new(),
         reasoning_off_with_tools: true,
-        shared: true,
+        is_default: false,
         ..model()
     };
     fixtures.types("ModelResponse", &[model(), bare]);
-    fixtures.types(
-        "UpdateModelRequest",
-        &[
-            UpdateModelRequest {
-                enabled: Some(true),
-                display_name: Some("Large".to_owned()),
-                capability_overrides: Some(overrides),
-                context_window: Some(Some(128_000)),
-                max_output_tokens: Some(Some(8_192)),
-            },
-            UpdateModelRequest {
-                context_window: Some(None),
-                max_output_tokens: Some(None),
-                ..UpdateModelRequest::default()
-            },
-            UpdateModelRequest::default(),
-        ],
-    );
     fixtures.bodies(
         "modelList",
         &[ListResponse {
@@ -500,7 +377,6 @@ fn models(fixtures: &mut Fixtures) {
             total: 1,
         }],
     );
-    fixtures.bodies("model", &[DetailsResponse { data: model() }]);
 }
 
 fn file() -> FileResponse {
@@ -830,6 +706,7 @@ fn tool_servers(fixtures: &mut Fixtures) {
         &[program_patch.clone(), StdioPatch::default()],
     );
     let capabilities = CapabilitiesResponse {
+        ai: true,
         stdio_servers: true,
     };
     fixtures.types(
@@ -837,6 +714,7 @@ fn tool_servers(fixtures: &mut Fixtures) {
         &[
             capabilities.clone(),
             CapabilitiesResponse {
+                ai: false,
                 stdio_servers: false,
             },
         ],
@@ -1160,6 +1038,7 @@ fn details() -> AnswerDetails {
         first_token_ms: Some(420),
         total_ms: Some(2_310),
         cost: Some(0.004_15),
+        cost_estimated: false,
         litellm: Some(LitellmRouting {
             call_id: Some("7f3a9c2e-1b4d-4e5f-8a6b-0c1d2e3f4a5b".to_owned()),
             model_id: Some("deployment-openai-eu".to_owned()),
@@ -1311,6 +1190,8 @@ fn messages(fixtures: &mut Fixtures) {
         api_base: Some("https://api.openai.com".to_owned()),
         first_token_ms: Some(380),
         total_ms: Some(1_900),
+        cost: Some(0.002_1),
+        cost_estimated: true,
         ..AnswerDetails::default()
     };
     fixtures.types(
@@ -1361,7 +1242,7 @@ fn messages(fixtures: &mut Fixtures) {
             total_ms: Some(140),
             ..AnswerDetails::default()
         }),
-        error: Some("The provider rejected the API key.".to_owned()),
+        error: Some("The provider rejected its API key.".to_owned()),
         ..message()
     };
     fixtures.types("MessageResponse", &[message(), user.clone(), failed]);
@@ -1786,7 +1667,7 @@ fn stream(refusal: Refusal) -> Vec<ChatStreamEvent> {
         },
         ChatStreamEvent::Error {
             seq: 12,
-            message: "The provider rejected the API key.".to_owned(),
+            message: "The provider rejected its API key.".to_owned(),
             code: "PROVIDER_AUTH".to_owned(),
         },
         ChatStreamEvent::Done { seq: 13 },
@@ -1801,31 +1682,12 @@ fn access(fixtures: &mut Fixtures) {
         &[CredentialMode::PerUser, CredentialMode::Shared],
     );
     fixtures.types(
-        "ProviderSharing",
-        &[ProviderSharing {
-            audience: Audience::Everyone,
-        }],
-    );
-    fixtures.types(
         "ToolServerSharing",
         &[ToolServerSharing {
             audience: Audience::Selected,
             credentials: CredentialMode::Shared,
         }],
     );
-    let model = SharedModel {
-        id: id(2),
-        display_name: "Model Large".to_owned(),
-    };
-    fixtures.types("SharedModel", std::slice::from_ref(&model));
-    let provider = SharedProviderResponse {
-        id: id(1),
-        name: "Team gateway".to_owned(),
-        kind: ProviderKind::OpenAi,
-        preset: Preset::Custom,
-        models: vec![model],
-    };
-    fixtures.types("SharedProviderResponse", std::slice::from_ref(&provider));
     let tool = SharedTool {
         name: "forecast".to_owned(),
         title: Some("Forecast".to_owned()),
@@ -1875,7 +1737,7 @@ fn access(fixtures: &mut Fixtures) {
     };
     fixtures.types("ModelGrant", std::slice::from_ref(&grant));
     let provider_access = ProviderAccessResponse {
-        audience: Some(Audience::Selected),
+        audience: Audience::Selected,
         grants: vec![grant.clone()],
     };
     fixtures.types(
@@ -1883,7 +1745,7 @@ fn access(fixtures: &mut Fixtures) {
         &[
             provider_access.clone(),
             ProviderAccessResponse {
-                audience: None,
+                audience: Audience::Everyone,
                 grants: Vec::new(),
             },
         ],
@@ -1892,7 +1754,6 @@ fn access(fixtures: &mut Fixtures) {
         "ProviderAccessRequest",
         &[
             ProviderAccessRequest {
-                audience: Some(Audience::Selected),
                 grants: vec![grant],
             },
             ProviderAccessRequest::default(),
@@ -1943,13 +1804,6 @@ fn access(fixtures: &mut Fixtures) {
             },
             UserAccessRequest::default(),
         ],
-    );
-    fixtures.bodies(
-        "sharedProviderList",
-        &[ListResponse {
-            items: vec![provider],
-            total: 1,
-        }],
     );
     fixtures.bodies(
         "sharedToolServerList",
