@@ -24,7 +24,8 @@ pub const SEARCH_NOTE: &str = "Search when the answer may be in the user's files
 /// The note while passages have references.
 pub const CITE_NOTE: &str = "Each passage of a file has a ref. Right after a statement that a \
      passage supports, write its ref in double square brackets, for example [[1a2b3c4d:14]]. Copy \
-     it exactly and never make one up. The user sees it as a numbered source.";
+     it exactly and never make one up. The user sees it as a numbered source. A scanned passage \
+     was read from a picture and can have mistakes.";
 
 #[async_trait]
 impl Extension for RetrievalService {
@@ -191,6 +192,9 @@ fn passages(found: &[(StoredFile, FilePassage)], cite: bool) -> Vec<Value> {
             }
             if let Some(heading) = &passage.heading {
                 item["heading"] = json!(heading);
+            }
+            if passage.scanned {
+                item["scanned"] = json!(true);
             }
             item
         })

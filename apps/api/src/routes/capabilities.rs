@@ -38,8 +38,14 @@ pub async fn get(
         .as_ref()
         .and_then(|documents| documents.embeddings())
         .map(|embeddings| embeddings.service().to_owned());
+    #[cfg(feature = "rag")]
+    let scan_service = state
+        .documents
+        .as_ref()
+        .and_then(|documents| documents.service().scans())
+        .map(|scans| scans.service().to_owned());
     #[cfg(not(feature = "rag"))]
-    let embedding_service = None;
+    let (embedding_service, scan_service) = (None, None);
     Ok(axum::Json(DetailsResponse {
         data: CapabilitiesResponse {
             ai: state.providers.configured(),
@@ -52,6 +58,7 @@ pub async fn get(
                 plugins: features.plugins,
             },
             embedding_service,
+            scan_service,
         },
     }))
 }

@@ -60,7 +60,7 @@ pub use crate::error::ErrorResponse;
 pub use crate::events::{ChatStreamEvent, PartKind, Refusal, UserEvent};
 pub use crate::file::{
     Capacity, CapacityLevel, DocumentFailure, DocumentReading, FileResponse, MoveFileRequest,
-    PassageResponse, UPLOAD_FIELD, UpdateFileRequest, UploadFileForm,
+    PassageResponse, ScannedPages, UPLOAD_FIELD, UpdateFileRequest, UploadFileForm,
 };
 pub use crate::health::{HealthResponse, ReadyResponse};
 pub use crate::memory::{

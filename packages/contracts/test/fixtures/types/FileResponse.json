@@ -4,6 +4,7 @@
     "createdAt": "2026-11-26T12:04:00.123456Z",
     "document": {
       "blankPages": 2,
+      "scans": null,
       "state": "ready"
     },
     "id": "019abf6c-2f6e-7a51-8c3e-000000000003",

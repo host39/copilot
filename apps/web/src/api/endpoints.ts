@@ -46,6 +46,7 @@ const API = {
   fileMove: (fileId: string) => `/files/${id(fileId)}/move`,
   fileContent: (fileId: string) => `/files/${id(fileId)}/content`,
   fileReading: (fileId: string) => `/files/${id(fileId)}/reading`,
+  fileScan: (fileId: string) => `/files/${id(fileId)}/scan`,
   filePassage: (fileId: string, part: number) => `/files/${id(fileId)}/passages/${part}`,
 
   embedding: "/embedding",

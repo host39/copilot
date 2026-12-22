@@ -251,6 +251,20 @@ pub const DOCUMENT_READER_TIMEOUT_SECS: u64 = 120;
 pub const DOCUMENT_CHECK_SECS: u64 = 5 * 60;
 pub const DOCUMENT_RETRY_SECS: u64 = 5;
 
+/// The longest side of the picture of a scanned page, in pixels: the first whose file is small
+/// enough for every provider.
+pub const SCAN_SIDES_PX: [u16; 3] = [1_600, 1_200, 800];
+pub const SCAN_PICTURE_MAX_BYTES: usize = 3_500_000;
+/// What a vision model may write for one page; a full page of small print takes about half.
+pub const SCAN_OUTPUT_TOKENS: u32 = 4_096;
+/// A document with more scanned pages waits for its user, unless the operator says otherwise.
+pub const SCAN_MAX_PAGES: u32 = 20;
+pub const SCAN_PROMPT: &str = "Write down all text on this page exactly as it stands, from top to \
+     bottom, and tables row by row. Add nothing of your own. If the page has no text at all, write \
+     only: NO TEXT";
+/// The answer [`SCAN_PROMPT`] asks for when a page is blank, because a model cannot say nothing.
+pub const SCAN_BLANK: &str = "NO TEXT";
+
 /// How many texts one embedding request holds. Hosted services take 100 or more; a small local
 /// machine needs a while for each.
 pub const EMBEDDING_BATCH: usize = 32;

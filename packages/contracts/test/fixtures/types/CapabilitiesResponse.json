@@ -9,6 +9,7 @@
       "retrieval": true,
       "specialists": true
     },
+    "scanService": "Ollama",
     "stdioServers": true
   },
   {
@@ -21,6 +22,7 @@
       "retrieval": false,
       "specialists": false
     },
+    "scanService": null,
     "stdioServers": false
   }
 ]

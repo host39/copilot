@@ -629,6 +629,7 @@ mod tests {
             part: 1,
             page: None,
             heading: None,
+            scanned: false,
         };
         let answer = Message::restore(MessageParts {
             id: MessageId::generate(),

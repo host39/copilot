@@ -132,7 +132,14 @@ describe("what an answer used", () => {
         { id: "c2", title: "Fitness" },
       ],
     });
-    const source = { reference: "1a2b3c4d:1", fileId: CHAT, part: 1, page: 1, heading: null };
+    const source = {
+      reference: "1a2b3c4d:1",
+      fileId: CHAT,
+      part: 1,
+      page: 1,
+      heading: null,
+      scanned: false,
+    };
     const details = answer.details && {
       ...answer.details,
       sources: [{ ...source, name: "a.pdf" }],

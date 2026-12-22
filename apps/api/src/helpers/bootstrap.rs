@@ -23,7 +23,7 @@ use copilot_core::{
     SystemClock, ToolAuth, ToolHost, ToolService,
 };
 #[cfg(feature = "rag")]
-use copilot_core::{DocumentService, Embeddings, MeaningSearch};
+use copilot_core::{DocumentService, Embeddings, MeaningSearch, Scans};
 use copilot_database::{DbPool, Env, PgStore};
 use copilot_logger::LoggerOptions;
 use copilot_mcp::{Devices, McpAuth, McpHost};
@@ -395,7 +395,17 @@ pub fn wire(
         let service =
             DocumentService::new(store.clone(), stores.files.clone(), adapters.reader.clone());
         let service = service.with_worker(Arc::new(BlockingPool));
-        Arc::new(Documents::new(service.with_embeddings(embeddings)))
+        let scans = config.providers.scans.clone().map(|model| {
+            Arc::new(Scans::new(
+                model,
+                store.clone(),
+                stores.files.clone(),
+                adapters.reader.clone(),
+                adapters.gateway.clone(),
+            ))
+        });
+        let service = service.with_embeddings(embeddings).with_scans(scans);
+        Arc::new(Documents::new(service))
     });
     #[cfg(feature = "specialists")]
     let specialists = config.features.specialists.then(|| {

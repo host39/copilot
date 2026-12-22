@@ -3,8 +3,8 @@
 
 use async_trait::async_trait;
 use copilot_core::{
-    Document, DocumentRepository, DomainResult, FileId, FileRepository, ReadFailure, Reading,
-    StoredFile, UserId,
+    Document, DocumentPage, DocumentRepository, DomainResult, FileId, FileRepository, Piece,
+    ReadFailure, Reading, ScanRepository, StoredFile, UserId,
 };
 use uuid::Uuid;
 
@@ -76,6 +76,7 @@ impl DocumentRepository for PgStore {
             Reading::Ready {
                 text_bytes,
                 blank_pages,
+                ..
             } => (i64::try_from(text_bytes).ok(), Some(blank_pages), None),
             Reading::Failed(failure) => (None, None, Some(failure.as_str())),
         };
@@ -84,7 +85,8 @@ impl DocumentRepository for PgStore {
         let token_estimate = read.and_then(Document::token_estimate);
         let mut tx = self.pool().begin().await.map_err(failed(key))?;
         let stored = sqlx::query(concat!(
-            "UPDATE files f SET text_bytes = $3, blank_pages = $4, read_failure = $5, \
+            "UPDATE files f SET text_bytes = $3, blank_pages = $4, unscanned_pages = $4, \
+             read_failure = $5, \
              page_count = COALESCE($6, f.page_count), \
              token_estimate = COALESCE($7, f.token_estimate) WHERE f.id = $1 AND f.user_id = $2 AND ",
             unread!()
@@ -130,7 +132,7 @@ impl DocumentRepository for PgStore {
                 .execute(&mut *tx)
                 .await
                 .map_err(failed(key))?;
-            insert_pieces(&mut tx, file.id(), &document.pieces, key).await?;
+            insert_pieces(&mut tx, file.id(), 0, &document.pieces, key).await?;
         }
         tx.commit().await.map_err(failed(key))
     }
@@ -145,6 +147,123 @@ impl DocumentRepository for PgStore {
         .execute(self.pool())
         .await
         .map_err(failed("database.documents.forget_failure.failed"))?;
+        Ok(())
+    }
+}
+
+#[async_trait]
+impl ScanRepository for PgStore {
+    async fn unscanned(
+        &self,
+        last: Option<UserId>,
+        most: u32,
+    ) -> DomainResult<Option<(StoredFile, u32)>> {
+        let row: Option<(Uuid, Uuid, i32)> = sqlx::query_as(
+            "WITH next AS (SELECT f.id, f.user_id, f.page_count FROM files f \
+             JOIN user_settings s ON s.user_id = f.user_id AND s.documents \
+             WHERE f.unscanned_pages > 0 AND (f.unscanned_pages <= $2 OR f.scan_requested) \
+             ORDER BY COALESCE(f.user_id <= $1, false), f.user_id, f.created_at, f.id LIMIT 1) \
+             SELECT next.id, next.user_id, number \
+             FROM next, generate_series(1, next.page_count) AS number \
+             WHERE NOT EXISTS (SELECT 1 FROM document_pages p \
+             WHERE p.file_id = next.id AND p.page = number) ORDER BY number LIMIT 1",
+        )
+        .bind(last.map(UserId::uuid))
+        .bind(int(Some(most)))
+        .fetch_optional(self.pool())
+        .await
+        .map_err(failed("database.scans.next.failed"))?;
+        let Some((id, user, page)) = row else {
+            return Ok(None);
+        };
+        let file = FileRepository::get(self, UserId::new(user), FileId::new(id)).await?;
+        Ok(file.map(|file| (file, u32::try_from(page).unwrap_or_default())))
+    }
+
+    async fn known_scan(&self, file: &StoredFile, page: u32) -> DomainResult<Option<String>> {
+        sqlx::query_scalar(
+            "SELECT p.content FROM document_pages p JOIN files f ON f.id = p.file_id \
+             WHERE f.user_id = $1 AND f.sha256 = $2 AND f.id <> $3 AND p.page = $4 AND p.scanned \
+             ORDER BY f.id LIMIT 1",
+        )
+        .bind(file.user_id().uuid())
+        .bind(file.sha256().as_slice())
+        .bind(file.id().uuid())
+        .bind(int(Some(page)))
+        .fetch_optional(self.pool())
+        .await
+        .map_err(failed("database.scans.known.failed"))
+    }
+
+    async fn finish_scan(
+        &self,
+        file: &StoredFile,
+        page: &DocumentPage,
+        pieces: &[Piece],
+        text_bytes: u64,
+    ) -> DomainResult<()> {
+        let key = "database.scans.finish.failed";
+        let mut tx = self.pool().begin().await.map_err(failed(key))?;
+        let stored = sqlx::query(
+            "UPDATE files SET text_bytes = $3, unscanned_pages = unscanned_pages - 1, \
+             blank_pages = blank_pages - CASE WHEN $4 THEN 1 ELSE 0 END \
+             WHERE id = $1 AND user_id = $2 AND unscanned_pages > 0",
+        )
+        .bind(file.id().uuid())
+        .bind(file.user_id().uuid())
+        .bind(i64::try_from(text_bytes).unwrap_or(i64::MAX))
+        .bind(!page.text.is_empty())
+        .execute(&mut *tx)
+        .await
+        .map_err(failed(key))?
+        .rows_affected();
+        if stored == 0 {
+            return Ok(());
+        }
+        sqlx::query(
+            "INSERT INTO document_pages (file_id, page, scanned, content) VALUES ($1, $2, true, $3)",
+        )
+        .bind(file.id().uuid())
+        .bind(int(Some(page.page)))
+        .bind(&page.text)
+        .execute(&mut *tx)
+        .await
+        .map_err(failed(key))?;
+        if !pieces.is_empty() {
+            let last: i32 = sqlx::query_scalar(
+                "SELECT COALESCE(max(part), 0) FROM file_chunks WHERE file_id = $1",
+            )
+            .bind(file.id().uuid())
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(failed(key))?;
+            insert_pieces(&mut tx, file.id(), last, pieces, key).await?;
+            // The new index makes the file one whose pieces do not all have their vector.
+            sqlx::query("DELETE FROM file_indexes WHERE file_id = $1")
+                .bind(file.id().uuid())
+                .execute(&mut *tx)
+                .await
+                .map_err(failed(key))?;
+            sqlx::query("INSERT INTO file_indexes (created_at, file_id) VALUES ($1, $2)")
+                .bind(self.now())
+                .bind(file.id().uuid())
+                .execute(&mut *tx)
+                .await
+                .map_err(failed(key))?;
+        }
+        tx.commit().await.map_err(failed(key))
+    }
+
+    async fn request_scan(&self, file: &StoredFile) -> DomainResult<()> {
+        sqlx::query(
+            "UPDATE files SET scan_requested = true \
+             WHERE id = $1 AND user_id = $2 AND unscanned_pages > 0",
+        )
+        .bind(file.id().uuid())
+        .bind(file.user_id().uuid())
+        .execute(self.pool())
+        .await
+        .map_err(failed("database.scans.request.failed"))?;
         Ok(())
     }
 }

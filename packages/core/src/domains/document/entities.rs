@@ -22,7 +22,11 @@ impl Document {
             .filter_map(|(page, text)| {
                 // Postgres stores no NUL in text.
                 let text = text.replace('\0', "").trim().to_owned();
-                (!text.is_empty()).then_some(DocumentPage { page, text })
+                (!text.is_empty()).then_some(DocumentPage {
+                    page,
+                    text,
+                    scanned: false,
+                })
             })
             .collect();
         let word = media.kind() == FileKind::Word;
@@ -40,11 +44,14 @@ impl Document {
 
     pub fn reading(&self) -> Reading {
         let with_text = u32::try_from(self.pages.len()).unwrap_or(u32::MAX);
+        let blank_pages = self
+            .page_count
+            .map_or(0, |pages| pages.saturating_sub(with_text));
         Reading::Ready {
             text_bytes: self.text_bytes(),
-            blank_pages: self
-                .page_count
-                .map_or(0, |pages| pages.saturating_sub(with_text)),
+            blank_pages,
+            unscanned_pages: blank_pages,
+            scan_requested: false,
         }
     }
 
@@ -80,12 +87,16 @@ mod tests {
             Reading::Ready {
                 text_bytes: "[Page 1]\nOne\n\n[Page 3]\nThree".len() as u64,
                 blank_pages: 1,
+                unscanned_pages: 1,
+                scan_requested: false,
             }
         );
         let scan = Document::new(MediaType::Pdf, &[String::new()]);
         let blank = Reading::Ready {
             text_bytes: 0,
             blank_pages: 1,
+            unscanned_pages: 1,
+            scan_requested: false,
         };
         assert_eq!(scan.reading(), blank);
     }
@@ -105,6 +116,8 @@ mod tests {
         let ready = Reading::Ready {
             text_bytes: "Before\n\n# Care\nWash it cold.".len() as u64,
             blank_pages: 0,
+            unscanned_pages: 0,
+            scan_requested: false,
         };
         assert_eq!(document.reading(), ready);
     }

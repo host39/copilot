@@ -28,6 +28,11 @@ export function Passage({ source }: { source: AnswerSource }) {
   return (
     <div className="space-y-3">
       {place ? <p className="text-sm font-medium text-muted">{capital(place)}</p> : null}
+      {source.scanned ? (
+        <p className="text-sm text-warn">
+          A model read this from a picture of the page. Check names and numbers in the file.
+        </p>
+      ) : null}
       {passage.isPending ? <PageLoading /> : null}
       <FormAlert>{passage.isError ? describeError(passage.error).message : null}</FormAlert>
       {passage.data ? (

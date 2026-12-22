@@ -23,11 +23,12 @@ set -euo pipefail
 # with OPAQUE: its curves, and the routes of second factors, sign-up, access tokens, and the
 # vault, which it has no feature to leave out; 30,429,504 and 24,241,876 bytes. They rose to
 # 32 MiB and 26 MB with the reader of PDF and Word files (ADR-012), about 2.6 MB of code;
-# 33,040,976 bytes.
-SERVER_MAX=$((32 * 1024 * 1024))
+# 33,040,976 bytes. They rose to 39 MiB and 31 MB with the pictures of scanned pages (ADR-012):
+# drawing any PDF page takes about 6.9 MB of code and tables; 39,945,984 bytes.
+SERVER_MAX=$((39 * 1024 * 1024))
 MIGRATE_MAX=$((6 * 1024 * 1024))
 WEB_FIRST_LOAD_MAX=$((180 * 1000))
-IMAGE_MAX=$((26 * 1000 * 1000))
+IMAGE_MAX=$((31 * 1000 * 1000))
 
 rows=()
 failed=0

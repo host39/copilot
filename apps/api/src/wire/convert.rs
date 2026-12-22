@@ -249,6 +249,7 @@ impl ToDto for core::AnswerDetails {
                     part: source.part,
                     page: source.page,
                     heading: source.heading,
+                    scanned: source.scanned,
                 })
                 .collect(),
             first_token_ms: self.first_token_ms,

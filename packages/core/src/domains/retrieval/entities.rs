@@ -109,6 +109,8 @@ pub struct FilePassage {
     /// The heading of a Word file it stands under.
     pub heading: Option<String>,
     pub text: String,
+    /// A vision model read it from a scan ([`DocumentPage::scanned`]).
+    pub scanned: bool,
 }
 
 /// A passage a search found.
@@ -132,18 +134,20 @@ pub struct Piece {
     pub page: Option<u32>,
     pub heading: Option<String>,
     pub text: String,
+    /// Of a page a vision model read ([`DocumentPage::scanned`]).
+    pub scanned: bool,
 }
 
 /// The pieces of a text file.
 pub fn text_pieces(text: &str) -> Vec<Piece> {
-    pieces(None, None, text).collect()
+    pieces(None, None, text, false).collect()
 }
 
 /// The pieces of a PDF. None crosses a page, so each one has a page to name.
 pub fn page_pieces(pages: &[DocumentPage]) -> Vec<Piece> {
     pages
         .iter()
-        .flat_map(|page| pieces(Some(page.page), None, &page.text))
+        .flat_map(|page| pieces(Some(page.page), None, &page.text, page.scanned))
         .collect()
 }
 
@@ -155,15 +159,21 @@ pub fn section_pieces(sections: &[DocumentPage]) -> Vec<Piece> {
     };
     sections
         .iter()
-        .flat_map(|section| pieces(None, heading(&section.text), &section.text))
+        .flat_map(|section| pieces(None, heading(&section.text), &section.text, false))
         .collect()
 }
 
-fn pieces(page: Option<u32>, heading: Option<String>, text: &str) -> impl Iterator<Item = Piece> {
+fn pieces(
+    page: Option<u32>,
+    heading: Option<String>,
+    text: &str,
+    scanned: bool,
+) -> impl Iterator<Item = Piece> {
     chunks(text).into_iter().map(move |text| Piece {
         page,
         heading: heading.clone(),
         text,
+        scanned,
     })
 }
 
@@ -212,6 +222,7 @@ mod tests {
         let page = |page, text: &str| DocumentPage {
             page,
             text: text.to_owned(),
+            scanned: false,
         };
         let long = "word ".repeat(CHUNK_CHARS);
         let pieces = page_pieces(&[page(1, "Short"), page(3, &long), page(4, "End")]);

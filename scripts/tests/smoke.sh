@@ -168,6 +168,7 @@ tags = ["team:smoke", "restricted"]'
   connection responses openai "$FAKE/v1"
   connection anthropic custom "$FAKE" 'kind = "anthropic"'
   printf '[embedding]\nmodel = "openai/fake-embedding"\ndimensions = 768\nprice = 1\n'
+  printf '[scans]\nmodel = "openai/fake-chat"\nmax_pages = 0\npage_price = 0.5\n'
 } >"$PROVIDERS"
 
 wait_for() {
@@ -594,7 +595,7 @@ check "files: the model hands over a file it wrote" '
 request GET /capabilities
 expect 200 "read the capabilities"
 field '.data.features | select(.memory and .retrieval and .rag and .specialists and .plugins)' >/dev/null
-field '.data.embeddingService | select(. == "openai")' >/dev/null
+field '.data | select(.embeddingService == "openai" and .scanService == "openai")' >/dev/null
 request PATCH /settings '{"proposeMemories":true,"search":true}'
 expect 200 "turn on proposed memories and search"
 request POST /memories '{"content":"Prefers tea."}'
@@ -620,33 +621,37 @@ pass "memory: a proposed one waits for the user"
 
 # --- 8. Documents -----------------------------------------------------------------------------
 
-# A PDF of two pages, one cut in half, and a Word file. The server reads each in a process of its
+# A PDF of two pages, one whose page has no text, one cut in half, and a Word file. The server reads each in a process of its
 # own.
 node - "$RUN_DIR" <<'JS'
 const { writeFileSync } = require("node:fs");
 const { crc32 } = require("node:zlib");
 const page = (line) => `BT /F1 12 Tf 72 720 Td (${line}) Tj ET`;
 const stream = (text) => `<< /Length ${text.length} >>\nstream\n${text}\nendstream`;
-const objects = [
-  "<< /Type /Catalog /Pages 2 0 R >>",
-  "<< /Type /Pages /Kids [4 0 R 6 0 R] /Count 2 /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> >>",
-  "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
-  "<< /Type /Page /Parent 2 0 R /Contents 5 0 R >>",
-  stream(page("Contents")),
-  "<< /Type /Page /Parent 2 0 R /Contents 7 0 R >>",
-  stream(page("The valve closes at 80 degrees.")),
-];
-let pdf = "%PDF-1.7\n";
-const offsets = objects.map((object, index) => {
-  const offset = pdf.length;
-  pdf += `${index + 1} 0 obj\n${object}\nendobj\n`;
-  return `${String(offset).padStart(10, "0")} 00000 n \n`;
-});
-const xref = pdf.length;
-pdf += `xref\n0 8\n0000000000 65535 f \n${offsets.join("")}`;
-pdf += `trailer\n<< /Size 8 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
-writeFileSync(`${process.argv[2]}/manual.pdf`, pdf);
-writeFileSync(`${process.argv[2]}/broken.pdf`, pdf.slice(0, pdf.length / 2));
+const pdf = (lastPage) => {
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [4 0 R 6 0 R] /Count 2 /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> >>",
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+    "<< /Type /Page /Parent 2 0 R /Contents 5 0 R >>",
+    stream(page("Contents")),
+    "<< /Type /Page /Parent 2 0 R /Contents 7 0 R >>",
+    stream(lastPage),
+  ];
+  let text = "%PDF-1.7\n";
+  const offsets = objects.map((object, index) => {
+    const offset = text.length;
+    text += `${index + 1} 0 obj\n${object}\nendobj\n`;
+    return `${String(offset).padStart(10, "0")} 00000 n \n`;
+  });
+  const xref = text.length;
+  text += `xref\n0 8\n0000000000 65535 f \n${offsets.join("")}`;
+  return `${text}trailer\n<< /Size 8 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+};
+const manual = pdf(page("The valve closes at 80 degrees."));
+writeFileSync(`${process.argv[2]}/manual.pdf`, manual);
+writeFileSync(`${process.argv[2]}/broken.pdf`, manual.slice(0, manual.length / 2));
+writeFileSync(`${process.argv[2]}/scan.pdf`, pdf("72 72 200 200 re f"));
 
 // A zip archive with its parts stored as they are.
 const office = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument";
@@ -687,7 +692,7 @@ JS
 request POST /projects "{\"name\":\"Machine\",\"defaultModelId\":\"$responses_model\"}"
 expect 201 "create a project for documents"
 machine="$(field .data.id)"
-for name in manual.pdf broken.pdf care.docx; do
+for name in manual.pdf broken.pdf care.docx scan.pdf; do
   status="$(curl -sS -o "$RUN_DIR/body" -w '%{http_code}' -H "authorization: Bearer $token" \
     --form "file=@$RUN_DIR/$name" "$API/api/projects/$machine/files")"
   body="$(cat "$RUN_DIR/body")"
@@ -705,9 +710,10 @@ for _ in $(seq 1 100); do
   sleep 0.1
 done
 field '.items | select(map({(.name): .document}) | add == {
-  "manual.pdf": {"state": "ready", "blankPages": 0},
+  "manual.pdf": {"state": "ready", "blankPages": 0, "scans": null},
   "broken.pdf": {"state": "failed", "reason": "damaged"},
-  "care.docx": {"state": "ready", "blankPages": 0}})' >/dev/null
+  "care.docx": {"state": "ready", "blankPages": 0, "scans": null},
+  "scan.pdf": {"state": "ready", "blankPages": 1, "scans": {"pages": 1, "waiting": true, "cost": 0.5}}})' >/dev/null
 broken="$(field '.items[] | select(.name == "broken.pdf") | .id')"
 request POST "/files/$broken/reading"
 expect 200 "read the damaged file again"
@@ -719,7 +725,7 @@ for _ in $(seq 1 100); do
   sleep 0.1
 done
 field '.data | select(.document.reason == "damaged")' >/dev/null
-# Then the embedding model gets the pieces of the two that have text.
+# Then the embedding model gets the pieces of those that have text.
 for _ in $(seq 1 100); do
   request GET /embedding
   expect 200 "read the embedding model"
@@ -755,6 +761,26 @@ request DELETE "/files/$(jq -r .fileId <<<"$source")"
 expect 204 "delete the manual"
 request GET "$passage"
 expect 404 "the passage of a deleted file"
+# No picture of a scanned page leaves before the user asks, because the limit is 0 pages.
+request GET "/projects/$machine/files"
+scan="$(field '.items[] | select(.name == "scan.pdf" and .document.scans.waiting) | .id')"
+request POST "/files/$scan/scan"
+expect 200 "read the scanned page"
+for _ in $(seq 1 100); do
+  request GET "/files/$scan/reading"
+  expect 200 "read how far the scan is"
+  jq -e '.data.document.scans == null' <<<"$body" >/dev/null && break
+  sleep 0.1
+done
+field '.data.document | select(.state == "ready" and .scans == null and .blankPages == 0)' >/dev/null
+request POST /chats "{\"modelId\":\"$responses_model\",\"projectId\":\"$machine\"}"
+expect 201 "create a chat about the scan"
+scan_chat="$(field .data.id)"
+stream "/chats/$scan_chat/messages" '{"text":"tool search_files {\"query\":\"attachment\"}"}'
+[[ "$(text)" == *"with 1 attachment"* ]] || fail "search_files found: $(text)"
+request GET "/chats/$scan_chat/messages"
+field '.items[-1].details.sources | .[0] | select(.name == "scan.pdf" and .page == 2 and .scanned)' >/dev/null
+pass "scans: a page without text is read by the named model when its user asks, found, and cited as a scan"
 pass "documents: the page of a PDF and the heading of a Word file are found and cited, and a damaged file is named"
 
 # --- 9. Specialists ---------------------------------------------------------------------------

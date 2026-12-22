@@ -38,7 +38,7 @@ pub use crate::domains::conversation::{
 pub use crate::domains::document::{
     Document, DocumentReader, DocumentRepository, DocumentService, EmbeddingGateway,
     EmbeddingModel, EmbeddingStatus, EmbeddingTarget, EmbeddingWork, Embeddings, ModelTag,
-    NewEmbedding, VectorRepository,
+    NewEmbedding, NewScans, ScanModel, ScanRepository, ScanWork, Scans, VectorRepository,
 };
 pub use crate::domains::file::{
     Capacity, CapacityLevel, DocumentPage, FileKind, FileLimits, FileOwner, FileRepository,

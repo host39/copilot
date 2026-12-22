@@ -100,6 +100,8 @@ pub struct Source {
     pub page: Option<u32>,
     /// The heading of a Word file it stands under.
     pub heading: Option<String>,
+    /// A vision model read it from a scan, so it can be wrong.
+    pub scanned: bool,
 }
 
 /// The details of one answer.

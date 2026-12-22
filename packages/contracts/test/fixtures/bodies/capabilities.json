@@ -10,6 +10,7 @@
         "retrieval": true,
         "specialists": true
       },
+      "scanService": "Ollama",
       "stdioServers": true
     }
   }

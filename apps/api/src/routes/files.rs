@@ -22,7 +22,7 @@ use axum::http::{HeaderName, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use copilot_contracts::{
     DetailsResponse, DocumentFailure, DocumentReading, ErrorResponse, FileResponse, ListResponse,
-    MoveFileRequest, UPLOAD_FIELD, UpdateFileRequest, UploadFileForm,
+    MoveFileRequest, ScannedPages, UPLOAD_FIELD, UpdateFileRequest, UploadFileForm,
 };
 use copilot_core::shared::constants::{
     DOWNLOAD_CHUNK_BYTES, DOWNLOAD_STALL_SECS, UPLOAD_GRACE_SECS, UPLOAD_MIN_BYTES_PER_SEC,
@@ -86,7 +86,7 @@ pub fn response(state: &AppState, file: &StoredFile) -> FileResponse {
         page_count: file.page_count(),
         document: file
             .reading()
-            .map(document)
+            .map(|reading| document(reading, scans(state, file)))
             .or_else(|| being_read(state, file)),
         included: file.included(),
         created_at: file.created_at(),
@@ -106,9 +106,24 @@ fn being_read(_state: &AppState, _file: &StoredFile) -> Option<DocumentReading> 
     None
 }
 
-fn document(reading: Reading) -> DocumentReading {
+#[cfg(feature = "rag")]
+fn scans(state: &AppState, file: &StoredFile) -> Option<ScannedPages> {
+    let scans = state.documents.as_ref()?.service().scans()?;
+    scans.work(file).map(|work| ScannedPages {
+        pages: work.pages,
+        waiting: work.waits,
+        cost: work.cost,
+    })
+}
+
+#[cfg(not(feature = "rag"))]
+fn scans(_state: &AppState, _file: &StoredFile) -> Option<ScannedPages> {
+    None
+}
+
+fn document(reading: Reading, scans: Option<ScannedPages>) -> DocumentReading {
     match reading {
-        Reading::Ready { blank_pages, .. } => DocumentReading::Ready { blank_pages },
+        Reading::Ready { blank_pages, .. } => DocumentReading::Ready { blank_pages, scans },
         Reading::Failed(failure) => DocumentReading::Failed {
             reason: match failure {
                 ReadFailure::Damaged => DocumentFailure::Damaged,

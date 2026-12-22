@@ -312,6 +312,15 @@ impl Connections {
         })))
     }
 
+    /// The connection and the model of `<connection key>/<model id>`.
+    #[cfg(feature = "rag")]
+    pub(crate) fn named<'a>(&self, name: &'a str) -> Option<(&Provider, &'a str)> {
+        let (key, model) = name.split_once('/')?;
+        let mut all = self.0.providers.iter();
+        let provider = all.find(|provider| provider.key() == key)?;
+        (!model.trim().is_empty()).then_some((provider, model))
+    }
+
     pub fn get(&self, id: ProviderId) -> Option<&Provider> {
         self.0.providers.iter().find(|provider| provider.id() == id)
     }

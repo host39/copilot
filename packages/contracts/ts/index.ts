@@ -114,6 +114,7 @@ import type { ResultContent } from "@contracts/generated/ResultContent";
 import type { ReviewPluginRequest } from "@contracts/generated/ReviewPluginRequest";
 import type { Role } from "@contracts/generated/Role";
 import type { RunStatus } from "@contracts/generated/RunStatus";
+import type { ScannedPages } from "@contracts/generated/ScannedPages";
 import type { ScheduleListQuery } from "@contracts/generated/ScheduleListQuery";
 import type { SchedulePreviewRequest } from "@contracts/generated/SchedulePreviewRequest";
 import type { SchedulePreviewResponse } from "@contracts/generated/SchedulePreviewResponse";
@@ -260,6 +261,7 @@ export type { ResultContent } from "@contracts/generated/ResultContent";
 export type { ReviewPluginRequest } from "@contracts/generated/ReviewPluginRequest";
 export type { Role } from "@contracts/generated/Role";
 export type { RunStatus } from "@contracts/generated/RunStatus";
+export type { ScannedPages } from "@contracts/generated/ScannedPages";
 export type { ScheduleListQuery } from "@contracts/generated/ScheduleListQuery";
 export type { SchedulePreviewRequest } from "@contracts/generated/SchedulePreviewRequest";
 export type { SchedulePreviewResponse } from "@contracts/generated/SchedulePreviewResponse";
@@ -554,9 +556,19 @@ export const documentFailureSchema = z.enum([
   "too_complex",
 ]) satisfies z.ZodType<DocumentFailure>;
 
+export const scannedPagesSchema = z.object({
+  pages: count,
+  waiting: z.boolean(),
+  cost: z.number().nullable(),
+}) satisfies z.ZodType<ScannedPages>;
+
 export const documentReadingSchema = z.discriminatedUnion("state", [
   z.object({ state: z.literal("reading") }),
-  z.object({ state: z.literal("ready"), blankPages: count }),
+  z.object({
+    state: z.literal("ready"),
+    blankPages: count,
+    scans: scannedPagesSchema.nullable(),
+  }),
   z.object({ state: z.literal("failed"), reason: documentFailureSchema }),
 ]) satisfies z.ZodType<DocumentReading>;
 
@@ -832,6 +844,7 @@ export const capabilitiesResponseSchema = z.object({
   stdioServers: z.boolean(),
   features: featuresSchema,
   embeddingService: z.string().nullable(),
+  scanService: z.string().nullable(),
 }) satisfies z.ZodType<CapabilitiesResponse>;
 
 export const embeddingResponseSchema = z.object({
@@ -1180,6 +1193,7 @@ export const answerSourceSchema = z.object({
   part: count,
   page: count.nullable(),
   heading: z.string().nullable(),
+  scanned: z.boolean(),
 }) satisfies z.ZodType<AnswerSource>;
 
 export const answerDetailsSchema = z.object({

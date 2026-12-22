@@ -31,6 +31,7 @@ pub(crate) struct FileRow {
     page: Option<i32>,
     heading: Option<String>,
     content: String,
+    scanned: bool,
 }
 
 impl From<FileRow> for FilePassage {
@@ -42,6 +43,7 @@ impl From<FileRow> for FilePassage {
             page: uint(row.page),
             heading: row.heading,
             text: row.content,
+            scanned: row.scanned,
         }
     }
 }
@@ -208,7 +210,7 @@ impl RetrievalRepository for PgStore {
         .map_err(failed(key))?
         .rows_affected();
         if added > 0 {
-            insert_pieces(&mut tx, file, pieces, key).await?;
+            insert_pieces(&mut tx, file, 0, pieces, key).await?;
         }
         tx.commit().await.map_err(failed(key))?;
         Ok(())
@@ -239,7 +241,7 @@ impl RetrievalRepository for PgStore {
              (sum(w.weight) / (SELECT sum(weight) FROM weights))::real AS score \
              FROM matched m JOIN weights w ON w.word = m.word GROUP BY m.file_id, m.part \
              ORDER BY score DESC, m.file_id, m.part LIMIT $4 * 5) \
-             SELECT f.id AS file_id, f.name, c.part, c.page, c.heading, c.content, b.score \
+             SELECT f.id AS file_id, f.name, c.part, c.page, c.heading, c.content, c.scanned, b.score \
              FROM best b JOIN file_chunks c ON c.file_id = b.file_id AND c.part = b.part \
              JOIN files f ON f.id = b.file_id \
              ORDER BY b.score DESC, ts_rank_cd(to_tsvector('simple', c.content), \
@@ -268,12 +270,14 @@ impl RetrievalRepository for PgStore {
             ReadFrom::Page(page) => (None, Some(page)),
         };
         let rows: Vec<FileRow> = sqlx::query_as(
-            "SELECT f.id AS file_id, f.name, c.part, c.page, c.heading, c.content \
+            "SELECT f.id AS file_id, f.name, c.part, c.page, c.heading, c.content, c.scanned \
              FROM file_chunks c JOIN files f ON f.id = c.file_id \
-             WHERE f.user_id = $1 AND f.id = $2 AND c.part >= COALESCE($3, \
-             (SELECT min(first.part) FROM file_chunks first \
-              WHERE first.file_id = $2 AND first.page = $4)) \
-             ORDER BY c.part LIMIT $5",
+             WHERE f.user_id = $1 AND f.id = $2 \
+             AND (COALESCE(c.page, 0), c.part) >= \
+             (SELECT COALESCE(first.page, 0), first.part FROM file_chunks first \
+              WHERE first.file_id = $2 AND (first.part = $3 OR first.page = $4) \
+              ORDER BY first.part LIMIT 1) \
+             ORDER BY c.page, c.part LIMIT $5",
         )
         .bind(user.uuid())
         .bind(file.uuid())
@@ -345,10 +349,11 @@ impl RetrievalRepository for PgStore {
     }
 }
 
-/// Stores the pieces of a file, in order.
+/// Stores pieces of a file, in order, after its first `after`.
 pub(crate) async fn insert_pieces(
     tx: &mut Transaction<'_, Postgres>,
     file: FileId,
+    after: i32,
     pieces: &[Piece],
     key: &'static str,
 ) -> DomainResult<()> {
@@ -358,16 +363,20 @@ pub(crate) async fn insert_pieces(
         .map(|piece| piece.heading.as_deref())
         .collect();
     let texts: Vec<&str> = pieces.iter().map(|piece| piece.text.as_str()).collect();
+    let scanned: Vec<bool> = pieces.iter().map(|piece| piece.scanned).collect();
     sqlx::query(
-        "INSERT INTO file_chunks (file_id, part, page, heading, content) \
-         SELECT $1, piece.part::integer, piece.page, piece.heading, piece.content \
-         FROM UNNEST($2::integer[], $3::text[], $4::text[]) WITH ORDINALITY \
-         AS piece (page, heading, content, part)",
+        "INSERT INTO file_chunks (file_id, part, page, heading, content, scanned) \
+         SELECT $1, $6 + piece.part::integer, piece.page, piece.heading, piece.content, \
+         piece.scanned \
+         FROM UNNEST($2::integer[], $3::text[], $4::text[], $5::boolean[]) WITH ORDINALITY \
+         AS piece (page, heading, content, scanned, part)",
     )
     .bind(file.uuid())
     .bind(pages)
     .bind(headings)
     .bind(texts)
+    .bind(scanned)
+    .bind(after)
     .execute(&mut **tx)
     .await
     .map_err(failed(key))?;

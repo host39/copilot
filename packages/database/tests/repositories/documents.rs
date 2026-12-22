@@ -1,8 +1,9 @@
 use bytes::Bytes;
 use copilot_core::{
     Chat, ChatFork, ChatRepository, Document, DocumentPage, DocumentRepository, FileCopy, FileId,
-    FileOwner, FileRepository, Measured, MediaType, ReadFailure, ReadFrom, Reading,
-    RetrievalRepository, SettingsRepository, StoredFile, Switches, UserId, UserSettings,
+    FileOwner, FileRepository, Measured, MediaType, Piece, ReadFailure, ReadFrom, Reading,
+    RetrievalRepository, ScanRepository, SettingsRepository, StoredFile, Switches, UserId,
+    UserSettings,
 };
 use copilot_database::{DbPool, PgStore};
 
@@ -260,4 +261,104 @@ async fn a_failure_is_forgotten_for_every_copy_of_the_same_user(pool: DbPool) {
     store.finish(&file, &Ok(manual())).await.unwrap();
     store.forget_failure(&file).await.unwrap();
     assert_eq!(reading(&store, &file).await, Some(manual().reading()));
+}
+
+/// A document of three pages with text on the second only.
+fn half_scanned() -> Document {
+    let pages = ["", "The valve shuts.", ""].map(str::to_owned);
+    Document::new(MediaType::Pdf, &pages)
+}
+
+fn piece(page: &DocumentPage) -> Piece {
+    Piece {
+        page: Some(page.page),
+        heading: None,
+        text: page.text.clone(),
+        scanned: page.scanned,
+    }
+}
+
+fn scanned(page: u32, text: &str) -> DocumentPage {
+    DocumentPage {
+        page,
+        text: text.to_owned(),
+        scanned: true,
+    }
+}
+
+#[sqlx::test(migrations = false)]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
+async fn scanned_pages_are_read_one_by_one_and_go_after_the_others(pool: DbPool) {
+    let store = store(pool).await;
+    let owner = user(&store).await;
+    let chats = chat(&store, owner).await;
+    let file = pdf(&store, &chats, 1, 0).await;
+    let next = async |most| {
+        let next = store.unscanned(None, most).await.unwrap();
+        next.map(|(file, page)| (file.id(), page))
+    };
+    assert_eq!(next(9).await, None, "not read yet");
+    store.finish(&file, &Ok(half_scanned())).await.unwrap();
+    assert_eq!(next(9).await, None, "off");
+    turn(&store, owner, true).await;
+    assert_eq!(next(2).await, Some((file.id(), 1)));
+
+    assert_eq!(next(1).await, None, "too long to start by itself");
+    store.request_scan(&file).await.unwrap();
+    assert_eq!(next(1).await, Some((file.id(), 1)));
+
+    let page = scanned(1, "A scanned valve.");
+    let pieces = [piece(&page)];
+    store.finish_scan(&file, &page, &pieces, 77).await.unwrap();
+    assert_eq!(next(1).await, Some((file.id(), 3)));
+    let copy = pdf(&store, &chats, 1, 9).await;
+    assert_eq!(
+        store.known_scan(&copy, 1).await.unwrap().as_deref(),
+        Some("A scanned valve.")
+    );
+    assert_eq!(
+        store.known_scan(&copy, 2).await.unwrap(),
+        None,
+        "not from a scan"
+    );
+    assert!(store.reuse(&copy).await.unwrap());
+    let theirs = pdf(&store, &chat(&store, user(&store).await).await, 1, 9).await;
+    assert_eq!(
+        store.known_scan(&theirs, 1).await.unwrap(),
+        None,
+        "another user"
+    );
+
+    store
+        .finish_scan(&file, &scanned(3, ""), &[], 77)
+        .await
+        .unwrap();
+    assert_eq!(
+        next(1).await,
+        Some((copy.id(), 3)),
+        "a copy goes on where the file was"
+    );
+    let ready = Reading::Ready {
+        text_bytes: 77,
+        blank_pages: 1,
+        unscanned_pages: 0,
+        scan_requested: true,
+    };
+    assert_eq!(reading(&store, &file).await, Some(ready));
+    let pages = store.pages(owner, file.id()).await.unwrap();
+    let pages: Vec<(u32, bool)> = pages.iter().map(|page| (page.page, page.scanned)).collect();
+    assert_eq!(pages, [(1, true), (2, false)]);
+    for start in [ReadFrom::Page(1), ReadFrom::Part(2)] {
+        let found = store.read_file(owner, file.id(), start, 9).await.unwrap();
+        let found: Vec<(u32, bool)> = found
+            .iter()
+            .map(|passage| (passage.part, passage.scanned))
+            .collect();
+        assert_eq!(found, [(2, true), (1, false)], "in the order of the pages");
+    }
+
+    FileRepository::delete(&store, owner, file.id())
+        .await
+        .unwrap();
+    store.finish_scan(&file, &page, &pieces, 77).await.unwrap();
 }

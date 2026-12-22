@@ -156,6 +156,30 @@ The search needs a Postgres with `pgvector` ([Search by Meaning](./SELF-HOSTING.
 
 **Another model, size, or prefix starts over**, because vectors of two models cannot be compared. When files are waiting for it, the new model gets nothing until an administrator starts it under Settings, Providers, or over the API: `GET /api/embedding` says how many files, about how many tokens, and what they cost, and `POST /api/embedding/confirm` starts and deletes the old vectors.
 
+## Scans
+
+A scanned page is a picture, so a PDF has no text for it. With documents on, one vision model can write the text down. The file names it once, for the whole server; without it, such pages are counted and not read:
+
+```toml
+[scans]
+model = "local/qwen3-vl:2b-instruct"
+```
+
+Get the model first, with `ollama pull qwen3-vl:2b-instruct`. Any model that takes pictures works, on a connection of any preset.
+
+| Setting | Required | Meaning |
+| --- | --- | --- |
+| `model` | Yes | `<connection id>/<model id>` |
+| `max_pages` | No | A document with more scanned pages than this waits until its user presses Read Scans (default `20`; `0` always asks) |
+| `page_price` | No | US dollars per page, about, to show what a document will cost (default `0`, no cost shown) |
+| `prompt` | No | What the model is told with each page, for a model that expects words of its own, such as `OCR:` for `glm-ocr` |
+
+**The model receives a picture of every page without text**, blank ones included, of the users who turn documents on, whatever the `access` of its connection says. Settings, Features names its connection. A page is sent once: a copy of the file takes the text along, and another model reads only what is still unread.
+
+Pages are read one at a time, after all other documents. A local model without a graphics card needs minutes for each, and has to begin its answer within five. When the service is down, the pages wait and are tried again. A page the model refuses, or does not begin to answer in that time, counts as empty.
+
+**The text of a scan can be wrong.** A model can misread a number, leave out a line, or make one up, without a sign of it. So a source from a scan says "scan", its passage says that a model read it from a picture, and the model that answers is told too. Check the original for anything that matters.
+
 ## Answer Costs
 
 The details of an answer show what it cost. A cost the provider reports (LiteLLM, OpenRouter) always wins. Otherwise Copilot estimates it from the model's `price` and the token counts, and marks it as an estimate. A model without a price, or an answer without token counts, shows no cost.

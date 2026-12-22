@@ -64,12 +64,7 @@ pub struct EmbeddingModel {
 impl EmbeddingModel {
     pub fn define(input: NewEmbedding, connections: &Connections) -> DomainResult<Self> {
         let invalid = |message: &str| Err(DomainError::validation(message));
-        let named = input.model.split_once('/').and_then(|(key, model)| {
-            let mut all = connections.all().iter();
-            let provider = all.find(|provider| provider.key() == key)?;
-            (!model.trim().is_empty()).then(|| (provider, model.to_owned()))
-        });
-        let Some((provider, model)) = named else {
+        let Some((provider, model)) = connections.named(&input.model) else {
             return invalid(
                 "model must be <connection>/<model id>, with a connection of this file.",
             );
@@ -96,7 +91,7 @@ impl EmbeddingModel {
             service: provider.name().to_owned(),
             target: EmbeddingTarget {
                 provider: provider.target(),
-                model,
+                model: model.to_owned(),
                 dimensions: input.dimensions,
             },
             input,

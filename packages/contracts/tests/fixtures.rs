@@ -37,16 +37,16 @@ use copilot_contracts::{
     ProjectDetailsResponse, ProjectListQuery, ProjectPluginRequest, ProjectPluginResponse,
     ProjectResponse, ProviderAccessRequest, ProviderAccessResponse, ProviderApi, ProviderKind,
     ProviderModel, ProviderResponse, ProviderStatus, ReadyResponse, ReasoningLevel, Refusal,
-    ResultContent, ReviewPluginRequest, Role, RunStatus, ScheduleListQuery, SchedulePreviewRequest,
-    SchedulePreviewResponse, ScheduleResponse, ScheduleRunResponse, SearchHitResponse, SearchQuery,
-    SendMessageRequest, ServerTool, SettingsResponse, SharedTool, SharedToolServerResponse,
-    SignInState, SpecialistRequest, SpecialistResponse, SpecialistTier, StdioInput, StdioPatch,
-    StdioProgram, StreamQuery, ToolChanges, ToolMode, ToolOverride, ToolServerAccessRequest,
-    ToolServerAccessResponse, ToolServerResponse, ToolServerSharing, ToolStatus, ToolTestResponse,
-    Transport, UpdateChatRequest, UpdateFileRequest, UpdateMemoryRequest, UpdatePluginRequest,
-    UpdatePluginSourceRequest, UpdateProjectRequest, UpdateScheduleRequest, UpdateSettingsRequest,
-    UpdateToolServerRequest, UpgradePluginRequest, Usage, UserAccessRequest, UserAccessResponse,
-    UserEvent,
+    ResultContent, ReviewPluginRequest, Role, RunStatus, ScannedPages, ScheduleListQuery,
+    SchedulePreviewRequest, SchedulePreviewResponse, ScheduleResponse, ScheduleRunResponse,
+    SearchHitResponse, SearchQuery, SendMessageRequest, ServerTool, SettingsResponse, SharedTool,
+    SharedToolServerResponse, SignInState, SpecialistRequest, SpecialistResponse, SpecialistTier,
+    StdioInput, StdioPatch, StdioProgram, StreamQuery, ToolChanges, ToolMode, ToolOverride,
+    ToolServerAccessRequest, ToolServerAccessResponse, ToolServerResponse, ToolServerSharing,
+    ToolStatus, ToolTestResponse, Transport, UpdateChatRequest, UpdateFileRequest,
+    UpdateMemoryRequest, UpdatePluginRequest, UpdatePluginSourceRequest, UpdateProjectRequest,
+    UpdateScheduleRequest, UpdateSettingsRequest, UpdateToolServerRequest, UpgradePluginRequest,
+    Usage, UserAccessRequest, UserAccessResponse, UserEvent,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -740,7 +740,10 @@ fn file() -> FileResponse {
         size_bytes: 524_288,
         token_estimate: 12_000,
         page_count: Some(12),
-        document: Some(DocumentReading::Ready { blank_pages: 2 }),
+        document: Some(DocumentReading::Ready {
+            blank_pages: 2,
+            scans: None,
+        }),
         included: true,
         created_at: at(4),
     }
@@ -784,11 +787,29 @@ fn files(fixtures: &mut Fixtures) {
     };
     fixtures.types("PassageResponse", &[passage.clone(), section]);
     fixtures.bodies("passage", &[DetailsResponse { data: passage }]);
+    let scans = ScannedPages {
+        pages: 40,
+        waiting: true,
+        cost: Some(0.08),
+    };
+    let running = ScannedPages {
+        pages: 3,
+        waiting: false,
+        cost: None,
+    };
+    fixtures.types("ScannedPages", &[scans, running]);
     fixtures.types(
         "DocumentReading",
         &[
             DocumentReading::Reading,
-            DocumentReading::Ready { blank_pages: 2 },
+            DocumentReading::Ready {
+                blank_pages: 2,
+                scans: None,
+            },
+            DocumentReading::Ready {
+                blank_pages: 40,
+                scans: Some(scans),
+            },
             DocumentReading::Failed {
                 reason: DocumentFailure::TooLarge,
             },
@@ -1143,6 +1164,7 @@ fn tool_servers(fixtures: &mut Fixtures) {
             plugins: true,
         },
         embedding_service: Some("OpenAI".to_owned()),
+        scan_service: Some("Ollama".to_owned()),
     };
     let off = Features {
         memory: false,
@@ -1161,6 +1183,7 @@ fn tool_servers(fixtures: &mut Fixtures) {
                 stdio_servers: false,
                 features: off,
                 embedding_service: None,
+                scan_service: None,
             },
         ],
     );
@@ -1518,6 +1541,7 @@ fn details() -> AnswerDetails {
             part: 14,
             page: Some(3),
             heading: None,
+            scanned: true,
         }],
         first_token_ms: Some(420),
         total_ms: Some(2_310),
@@ -1685,6 +1709,7 @@ fn messages(fixtures: &mut Fixtures) {
     let section = AnswerSource {
         page: None,
         heading: Some("Care".to_owned()),
+        scanned: false,
         ..details().sources[0].clone()
     };
     fixtures.types("AnswerSource", &[details().sources[0].clone(), section]);

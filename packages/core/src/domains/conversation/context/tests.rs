@@ -1017,6 +1017,8 @@ fn a_model_without_pdf_support_gets_the_text_of_a_read_document() {
     let ready = Reading::Ready {
         text_bytes,
         blank_pages: 1,
+        unscanned_pages: 1,
+        scan_requested: false,
     };
     let file = read(file, Some(ready));
     setup.files.insert(file.id(), file.clone());
@@ -1068,6 +1070,8 @@ fn a_model_without_pdf_support_gets_the_text_of_a_read_document() {
     let scan = Reading::Ready {
         text_bytes: 0,
         blank_pages: 1,
+        unscanned_pages: 1,
+        scan_requested: false,
     };
     for reading in [
         None,

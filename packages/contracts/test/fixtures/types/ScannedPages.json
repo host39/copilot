@@ -1,0 +1,12 @@
+[
+  {
+    "cost": 0.08,
+    "pages": 40,
+    "waiting": true
+  },
+  {
+    "cost": null,
+    "pages": 3,
+    "waiting": false
+  }
+]

@@ -128,11 +128,14 @@ impl VectorRepository for PgStore {
     async fn reuse_vectors(&self, model: ModelTag, file: &StoredFile) -> DomainResult<bool> {
         let key = "database.vectors.reuse.failed";
         let mut tx = self.pool().begin().await.map_err(failed(key))?;
-        // The name is part of what the model saw, so another name is another vector.
+        // The name is part of what the model saw, so another name is another vector. The text of a
+        // scan can differ from one reading to the next.
         let source: Option<Uuid> = sqlx::query_scalar(
             "SELECT o.id FROM files o JOIN vectors.files v ON v.file_id = o.id AND v.model_id = $1 \
              WHERE o.user_id = $2 AND o.sha256 = $3 AND o.media_type = $4 AND o.name = $5 \
-             AND o.id <> $6 ORDER BY o.id LIMIT 1 FOR SHARE OF o",
+             AND o.id <> $6 AND NOT EXISTS (SELECT 1 FROM file_chunks c \
+             LEFT JOIN file_chunks s ON s.file_id = o.id AND s.part = c.part AND s.content = c.content \
+             WHERE c.file_id = $6 AND s.part IS NULL) ORDER BY o.id LIMIT 1 FOR SHARE OF o",
         )
         .bind(model.uuid())
         .bind(file.user_id().uuid())
@@ -175,7 +178,7 @@ impl VectorRepository for PgStore {
         limit: usize,
     ) -> DomainResult<Vec<FilePassage>> {
         let rows: Vec<FileRow> = sqlx::query_as(
-            "SELECT f.id AS file_id, f.name, c.part, c.page, c.heading, c.content \
+            "SELECT f.id AS file_id, f.name, c.part, c.page, c.heading, c.content, c.scanned \
              FROM file_chunks c JOIN files f ON f.id = c.file_id \
              WHERE f.id = $1 AND f.user_id = $2 AND NOT EXISTS (SELECT 1 FROM vectors.chunks v \
              WHERE v.file_id = c.file_id AND v.part = c.part AND v.model_id = $3) \
@@ -267,7 +270,7 @@ impl VectorRepository for PgStore {
     ) -> DomainResult<Vec<Hit>> {
         // The text is read for the few that are left.
         let rows: Vec<HitRow> = sqlx::query_as(
-            "SELECT f.id AS file_id, f.name, c.part, c.page, c.heading, c.content, \
+            "SELECT f.id AS file_id, f.name, c.part, c.page, c.heading, c.content, c.scanned, \
              (1 - near.distance)::real AS score \
              FROM (SELECT v.file_id, v.part, v.embedding <=> $4::halfvec AS distance \
              FROM vectors.chunks v JOIN files owned ON owned.id = v.file_id \

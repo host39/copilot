@@ -54,6 +54,8 @@ jiff = { version = "1.0.3", default-features = false, features = ["std", "tzdb-z
 miniz_oxide = "0.9.1"
 # Dev only: a throwaway CA and certificate for the outbound clients' TLS test.
 rcgen = { version = "0.14.10", default-features = false, features = ["crypto", "ring"] }
+# Draws scanned pages of PDFs for a model that reads them, in the same process as `pdf-extract`.
+hayro = { version = "0.10.0", default-features = false }
 # Reads the text of PDFs, in a process of its own (`packages/documents`).
 pdf-extract = "0.12.1"
 # The XML of Word files.

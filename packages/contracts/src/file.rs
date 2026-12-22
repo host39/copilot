@@ -10,7 +10,7 @@ use uuid::Uuid;
 pub const UPLOAD_FIELD: &str = "file";
 
 /// A stored file. Exactly one of `projectId` and `chatId` is set.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize, ToSchema)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct FileResponse {
@@ -51,7 +51,7 @@ pub struct PassageResponse {
 }
 
 /// How far reading a document has come; a file without one is not a document, or still waits.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize, ToSchema)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum DocumentReading {
@@ -60,10 +60,26 @@ pub enum DocumentReading {
     #[serde(rename_all = "camelCase")]
     Ready {
         blank_pages: u32,
+        /// The pages that a model still has to read from a picture; `null` when there are none, or
+        /// this server has no such model.
+        scans: Option<ScannedPages>,
     },
     Failed {
         reason: DocumentFailure,
     },
+}
+
+/// Scanned pages that are left to read.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize, ToSchema)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "camelCase")]
+pub struct ScannedPages {
+    pub pages: u32,
+    /// They are more than the operator lets through unasked: nothing is sent until
+    /// `POST /files/{id}/scan`.
+    pub waiting: bool,
+    /// US dollars, about; `null` when the operator named no price.
+    pub cost: Option<f64>,
 }
 
 /// Why a document has no text.

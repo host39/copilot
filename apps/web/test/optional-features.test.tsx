@@ -117,7 +117,7 @@ describe("the feature switches", () => {
         <FeatureList
           settings={settings}
           features={features}
-          service={null}
+          services={{ text: null, pictures: null }}
           busy={false}
           onChange={idle}
         />

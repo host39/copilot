@@ -6,8 +6,11 @@ use std::sync::Mutex;
 use async_trait::async_trait;
 use bytes::Bytes;
 
-use crate::domains::document::{Document, DocumentReader, DocumentRepository};
-use crate::domains::file::{MediaType, ReadFailure, Reading, StoredFile, StoredFileParts};
+use crate::domains::document::{Document, DocumentReader, DocumentRepository, ScanRepository};
+use crate::domains::file::{
+    DocumentPage, MediaType, ReadFailure, Reading, StoredFile, StoredFileParts,
+};
+use crate::domains::retrieval::Piece;
 use crate::shared::errors::DomainResult;
 use crate::shared::ids::UserId;
 use crate::testing::store::MemoryStore;
@@ -142,6 +145,116 @@ impl DocumentRepository for MemoryStore {
     }
 }
 
+#[async_trait]
+impl ScanRepository for MemoryStore {
+    async fn unscanned(
+        &self,
+        last: Option<UserId>,
+        most: u32,
+    ) -> DomainResult<Option<(StoredFile, u32)>> {
+        let tables = self.tables();
+        let next = tables
+            .files
+            .values()
+            .map(|(file, _)| file)
+            .filter(|file| {
+                let settings = tables.settings.get(&file.user_id());
+                settings.is_some_and(|settings| settings.switches().documents)
+                    && matches!(file.reading(), Some(Reading::Ready { unscanned_pages, scan_requested, .. })
+                        if unscanned_pages > 0 && (unscanned_pages <= most || scan_requested))
+            })
+            .min_by_key(|file| {
+                let user = file.user_id();
+                let waits = last.is_some_and(|last| user <= last);
+                (waits, user, file.created_at(), file.id())
+            });
+        Ok(next.and_then(|file| {
+            let known = tables.document_pages.get(&file.id());
+            let known =
+                |page| known.is_some_and(|pages| pages.iter().any(|known| known.page == page));
+            let page = (1..=file.page_count()?).find(|page| !known(*page))?;
+            Some((file.clone(), page))
+        }))
+    }
+
+    async fn known_scan(&self, file: &StoredFile, page: u32) -> DomainResult<Option<String>> {
+        let tables = self.tables();
+        let mut others = tables
+            .files
+            .values()
+            .map(|(other, _)| other)
+            .filter(|other| {
+                other.id() != file.id()
+                    && other.user_id() == file.user_id()
+                    && other.sha256() == file.sha256()
+            });
+        Ok(others.find_map(|other| {
+            let mut pages = tables.document_pages.get(&other.id())?.iter();
+            pages
+                .find(|known| known.page == page && known.scanned)
+                .map(|known| known.text.clone())
+        }))
+    }
+
+    async fn finish_scan(
+        &self,
+        file: &StoredFile,
+        page: &DocumentPage,
+        pieces: &[Piece],
+        text_bytes: u64,
+    ) -> DomainResult<()> {
+        let mut tables = self.tables();
+        let Some((stored, _)) = tables.files.get_mut(&file.id()) else {
+            return Ok(());
+        };
+        let Some(Reading::Ready {
+            blank_pages,
+            unscanned_pages: unscanned_pages @ 1..,
+            scan_requested,
+            ..
+        }) = stored.reading()
+        else {
+            return Ok(());
+        };
+        let reading = Reading::Ready {
+            text_bytes,
+            blank_pages: blank_pages - u32::from(!page.text.is_empty()),
+            unscanned_pages: unscanned_pages - 1,
+            scan_requested,
+        };
+        let (pages, tokens) = (stored.page_count(), stored.token_estimate());
+        *stored = with_reading(stored, Some(reading), pages, tokens);
+        let known = tables.document_pages.entry(file.id()).or_default();
+        known.push(page.clone());
+        known.sort_by_key(|page| page.page);
+        let known = tables.file_chunks.entry(file.id()).or_default();
+        known.extend_from_slice(pieces);
+        tables.vector_files.remove(&file.id());
+        Ok(())
+    }
+
+    async fn request_scan(&self, file: &StoredFile) -> DomainResult<()> {
+        if let Some((stored, _)) = self.tables().files.get_mut(&file.id())
+            && let Some(Reading::Ready {
+                text_bytes,
+                blank_pages,
+                unscanned_pages: unscanned_pages @ 1..,
+                ..
+            }) = stored.reading()
+        {
+            let reading = Reading::Ready {
+                text_bytes,
+                blank_pages,
+                unscanned_pages,
+                scan_requested: true,
+            };
+            let (pages, tokens) = (stored.page_count(), stored.token_estimate());
+            *stored = with_reading(stored, Some(reading), pages, tokens);
+        }
+        Ok(())
+    }
+}
+
 /// What a read answers: the pages' text, or why the file cannot be read.
 type ReadOutcome = DomainResult<Result<Vec<String>, ReadFailure>>;
 
@@ -170,5 +283,11 @@ impl DocumentReader for ScriptedReader {
     async fn read(&self, _bytes: Bytes) -> DomainResult<Result<Vec<String>, ReadFailure>> {
         let next = self.outcomes.lock().expect("reader lock").pop_front();
         next.expect("a scripted outcome for every read")
+    }
+
+    /// Names the page; a file that says so cannot be drawn.
+    async fn picture(&self, bytes: Bytes, page: u32) -> DomainResult<Option<Bytes>> {
+        let drawn = !bytes.ends_with(b"undrawable");
+        Ok(drawn.then(|| Bytes::from(format!("picture {page}"))))
     }
 }

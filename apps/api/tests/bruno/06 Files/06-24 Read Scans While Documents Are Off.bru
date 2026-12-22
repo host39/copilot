@@ -1,0 +1,26 @@
+meta {
+  name: 06-24 Read Scans While Documents Are Off
+  type: http
+  seq: 25
+}
+
+post {
+  url: {{baseUrl}}/api/files/{{fileId}}/scan
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+assert {
+  res.status: eq 422
+  res.body.code: eq FEATURE_OFF
+}
+
+docs {
+  **Endpoint:** `POST /api/files/{id}/scan` with `FEATURE_RAG` off, the default
+
+  **This test verifies:** a server that does not read documents sends no scanned page to a model. The smoke test covers a server that does.
+}

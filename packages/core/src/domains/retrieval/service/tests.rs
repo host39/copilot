@@ -573,6 +573,7 @@ fn hit(file: FileId, part: u32, score: f32) -> Hit {
         page: None,
         heading: None,
         text: format!("Text {part}"),
+        scanned: false,
     };
     Hit { passage, score }
 }

@@ -9,7 +9,7 @@ use copilot_core::shared::constants::{
 };
 use nix::sys::resource::{Resource, getrlimit, setrlimit};
 
-use crate::{docx, pdf};
+use crate::{docx, pdf, picture};
 
 /// Between two pages in the output. A page that holds one gets a line break instead.
 pub(crate) const PAGE_BREAK: char = '\u{C}';
@@ -21,7 +21,8 @@ pub(crate) const FAILURES: [(u8, ReadFailure); 3] = [
     (12, ReadFailure::TooLarge),
 ];
 
-/// Reads the document on stdin and writes its text to stdout. The server's `main` calls it for
+/// Reads the document on stdin and writes its text to stdout, or, with the number of a page as the
+/// next argument, the picture of that page. The server's `main` calls it for
 /// [`READ_DOCUMENT`](crate::READ_DOCUMENT) before it starts anything else.
 pub fn read_document() -> ExitCode {
     match read() {
@@ -43,6 +44,16 @@ fn read() -> io::Result<Result<(), ReadFailure>> {
         .lock()
         .take(DOCUMENT_MAX_BYTES)
         .read_to_end(&mut bytes)?;
+    let mut out = io::BufWriter::new(io::stdout().lock());
+    if let Some(page) = std::env::args().nth(2) {
+        let page = page.parse().map_err(io::Error::other)?;
+        let Some(picture) = picture::picture(bytes, page) else {
+            return Ok(Err(ReadFailure::Damaged));
+        };
+        out.write_all(&picture)?;
+        out.flush()?;
+        return Ok(Ok(()));
+    }
     let pages = if bytes.starts_with(docx::ZIP) {
         docx::sections(&bytes)
     } else {
@@ -52,7 +63,6 @@ fn read() -> io::Result<Result<(), ReadFailure>> {
         Ok(pages) => pages,
         Err(failure) => return Ok(Err(failure)),
     };
-    let mut out = io::BufWriter::new(io::stdout().lock());
     for (index, page) in pages.iter().enumerate() {
         if index > 0 {
             write!(out, "{PAGE_BREAK}")?;

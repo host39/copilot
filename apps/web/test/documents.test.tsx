@@ -44,6 +44,7 @@ const manual: AnswerSource = {
   part: 14,
   page: 2,
   heading: null,
+  scanned: false,
 };
 const care: AnswerSource = {
   reference: "00aa11bb:3",
@@ -52,6 +53,7 @@ const care: AnswerSource = {
   part: 3,
   page: null,
   heading: "Care",
+  scanned: false,
 };
 const settings: SettingsResponse = {
   instructions: "",
@@ -88,20 +90,50 @@ describe("the state of a document", () => {
     expect(note(null)?.text).toBe("Waiting to Be Read");
     expect(note(null, false)).toBeNull();
     expect(note({ state: "reading" })?.text).toBe("Reading...");
-    expect(note({ state: "ready", blankPages: 0 })?.text).toBe("Ready to Search");
-    expect(note({ state: "ready", blankPages: 3 })?.text).toContain("3 of 12 pages have no text");
-    expect(note({ state: "ready", blankPages: 12 })?.text).toContain("No text was found");
-    expect(note({ state: "ready", blankPages: 1 }, true, null)?.text).toContain("No text");
-    expect(note({ state: "failed", reason: "damaged" })?.retry).toBe(true);
-    expect(note({ state: "failed", reason: "damaged" }, false)?.retry).toBe(false);
+    expect(note({ state: "ready", blankPages: 0, scans: null })?.text).toBe("Ready to Search");
+    expect(note({ state: "ready", blankPages: 3, scans: null })?.text).toContain(
+      "3 of 12 pages have no text"
+    );
+    expect(note({ state: "ready", blankPages: 12, scans: null })?.text).toContain(
+      "No text was found"
+    );
+    expect(note({ state: "ready", blankPages: 1, scans: null }, true, null)?.text).toContain(
+      "No text"
+    );
+    expect(note({ state: "failed", reason: "damaged" })?.action).toBe("retry");
+    expect(note({ state: "failed", reason: "damaged" }, false)?.action).toBeNull();
     expect(documentNote({ ...file, mediaType: "text/plain" }, true)).toBeNull();
   });
 
   test("only a document that is not read yet is asked about again", () => {
     expect(isUnread(file)).toBe(true);
     expect(isUnread({ ...file, document: { state: "reading" } })).toBe(true);
-    expect(isUnread({ ...file, document: { state: "ready", blankPages: 0 } })).toBe(false);
+    expect(isUnread({ ...file, document: { state: "ready", blankPages: 0, scans: null } })).toBe(
+      false
+    );
     expect(isUnread({ ...file, mediaType: "image/png" })).toBe(false);
+  });
+
+  test("scanned pages are being read, or wait for the user with an estimate", () => {
+    const ready = (pages: number, waiting: boolean, cost: number | null) =>
+      ({ state: "ready", blankPages: 40, scans: { pages, waiting, cost } }) as const;
+    expect(note(ready(1, false, null))?.text).toBe("Reading 1 scanned page...");
+    expect(note(ready(40, true, 0.08))).toMatchObject({
+      text: "40 scanned pages not read yet, about $0.08",
+      action: "scan",
+    });
+    expect(note(ready(40, true, null), false)?.action).toBeNull();
+    expect(isUnread({ ...file, document: ready(3, false, null) })).toBe(true);
+    expect(isUnread({ ...file, document: ready(40, true, null) })).toBe(false);
+    const html = render(
+      <DocumentState file={{ ...file, document: ready(40, true, 0.08) }} onChanged={idle} />,
+      [
+        [keys.settings, settings],
+        [keys.capabilities, { features, embeddingService: null, scanService: "Ollama" }],
+      ]
+    );
+    expect(html).toContain("Read the Scanned Pages of manual.pdf");
+    expect(html).toContain("Read Scans");
   });
 
   test("a failed document has a Try Again button that names it", () => {
@@ -112,7 +144,7 @@ describe("the state of a document", () => {
       />,
       [
         [keys.settings, settings],
-        [keys.capabilities, { features, embeddingService: null }],
+        [keys.capabilities, { features, embeddingService: null, scanService: null }],
       ]
     );
     expect(html).toContain("opens only with a password");
@@ -130,6 +162,13 @@ describe("the sources of an answer", () => {
     expect(html.match(/<button/g)).toHaveLength(3);
     expect(html).not.toContain("[[");
     expect(html).not.toMatch(/[\uE000\uE001]/);
+  });
+
+  test("a source from a scan says so, and its passage warns", () => {
+    const scan = { ...manual, scanned: true };
+    expect(render(<SourceList sources={[scan]} />)).toContain("page 2, scan");
+    expect(render(<Passage source={scan} />)).toContain("A model read this from a picture");
+    expect(render(<Passage source={manual} />)).not.toContain("A model read this");
   });
 
   test("a model cannot make a number itself, and code stays as it is", () => {
@@ -158,17 +197,20 @@ describe("the sources of an answer", () => {
 });
 
 test("the switch names the service that gets the text", () => {
-  const list = (service: string | null) =>
+  const list = (text: string | null, pictures: string | null = null) =>
     render(
       <FeatureList
         settings={settings}
         features={features}
-        service={service}
+        services={{ text, pictures }}
         busy={false}
         onChange={idle}
       />
     );
   expect(list("Example AI")).toContain("sent to Example AI");
+  expect(list(null, "Example Eyes")).toContain(
+    "Pictures of scanned pages are sent to Example Eyes"
+  );
   expect(list(null)).not.toContain("sent to");
 });
 

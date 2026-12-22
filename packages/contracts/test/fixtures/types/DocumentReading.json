@@ -4,6 +4,16 @@
   },
   {
     "blankPages": 2,
+    "scans": null,
+    "state": "ready"
+  },
+  {
+    "blankPages": 40,
+    "scans": {
+      "cost": 0.08,
+      "pages": 40,
+      "waiting": true
+    },
     "state": "ready"
   },
   {

@@ -36,6 +36,10 @@ pub enum Reading {
         text_bytes: u64,
         /// The pages without text, for example scans.
         blank_pages: u32,
+        /// Those among them that no vision model was given yet.
+        unscanned_pages: u32,
+        /// The user asked for their text, however many there are.
+        scan_requested: bool,
     },
     Failed(ReadFailure),
 }
@@ -46,6 +50,8 @@ pub enum Reading {
 pub struct DocumentPage {
     pub page: u32,
     pub text: String,
+    /// A vision model read it from a picture of the page, so it can be wrong.
+    pub scanned: bool,
 }
 
 /// A document as a model without support for its type reads it: every page of a PDF under its
@@ -55,6 +61,7 @@ pub fn document_text(media: MediaType, pages: &[DocumentPage]) -> String {
         .iter()
         .map(|page| match media.kind() {
             FileKind::Word => page.text.clone(),
+            _ if page.scanned => format!("[Page {}, read from a scan]\n{}", page.page, page.text),
             _ => format!("[Page {}]\n{}", page.page, page.text),
         })
         .collect();

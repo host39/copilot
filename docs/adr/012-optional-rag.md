@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-12-22. Built so far: the feature and its switch, reading PDF and Word files, search by word that names the page or heading, answers that cite those passages, embeddings from a connection, search by meaning, the screens, and a security review ([#62](https://github.com/host39/copilot/issues/62) to [#68](https://github.com/host39/copilot/issues/68)). It adds to [ADR-009](./009-memories-and-search.md), which stays the default, and changes one rule of [ADR-005](./005-copilot-architecture.md) while the feature is on (see "Forwarding only" below).
+Accepted, 2026-12-22. Built so far: the feature and its switch, reading PDF and Word files, search by word that names the page or heading, answers that cite those passages, embeddings from a connection, search by meaning, the screens, a security review, and scanned pages ([#62](https://github.com/host39/copilot/issues/62) to [#69](https://github.com/host39/copilot/issues/69)). It adds to [ADR-009](./009-memories-and-search.md), which stays the default, and changes one rule of [ADR-005](./005-copilot-architecture.md) while the feature is on (see "Forwarding only" below).
 
 ## Context
 
@@ -35,7 +35,17 @@ Step 1 is useful alone and sends nothing to a new place. With the feature off, n
 - **Each document is read in a child process.** The server starts itself with a `read-document` command, an empty environment, a memory limit, and a time limit, and passes the bytes over stdin. A crafted file can then crash or stall only that child. A page with no text is counted and reported, never guessed.
 - **The text is stored by page and cut into the same pieces as today**, never across pages, so every piece has a page number. A DOCX has no fixed pages and uses its headings instead.
 - **A model that cannot take PDFs gets the text** in place of today's notice, within the same limits as a text file. Models that take PDFs still get the original.
-- **Scanned pages come last and are a separate choice:** page images go to a vision model that the operator names. Until then, the file's row says how many pages have no text.
+- **Scanned pages are a separate choice** (see "Scanned Pages"). Without it, the file's row says how many pages have no text.
+
+### Scanned Pages
+
+- **A vision model the operator names writes the text down.** `[scans]` in the providers file names it, on any connection. Without it, no picture leaves the server. This keeps "Copilot runs no model".
+- **The page is drawn, not taken apart.** A scan can be JPEG, fax, JBIG2, or JPEG 2000, turned, or in strips. The `hayro` crate draws all of these, in the same child process that reads the text, at most 1,600 pixels long.
+- **One page at a time, after everything else.** Every page is stored when it is done, so a restart goes on where it stopped, and users take turns by page. A copy of a file takes the text along.
+- **Many pages ask first.** A document with more than `max_pages` scanned pages (20) waits for its user, who sees how many and the estimated cost.
+- **An answer that loops is cut**, because a small model can repeat one line until its limit.
+- **A refused page counts as empty.** When the model still answers a short test, the page is the problem and is not sent again. Otherwise the service is, and the page waits.
+- **The text is marked as a scan everywhere:** in search results and pages the model reads, in the list of sources, and in the opened passage. A model that reads pictures makes mistakes that look like text.
 
 ### Embeddings
 
@@ -122,11 +132,30 @@ The quality test (`apps/api/src/helpers/search_quality.rs`) asks 14 questions ab
 
 The set is small and in English, so it shows that the parts work together and not how good the search is on someone's own documents.
 
+### Scans
+
+Eleven pages: six forms (FUNSD) and four photos of receipts (CORD v2), whose words are known, and a typed letter of 1911 from the Internet Archive. Two small models ran in Ollama on the same four cores, without a graphics card. Words found counts the words of the page that are in the answer:
+
+| Model | Size | Forms, 1,045 words | Receipts, 93 words | Time for a page |
+| --- | --- | --- | --- | --- |
+| `glm-ocr` | 2.7 GB | 866 (83%) | 76 (82%) | 99 to 124 s |
+| `qwen3-vl:2b-instruct` (recommended) | 1.9 GB | 995 (95%) | 90 (97%) | 70 to 131 s |
+
+- The times are those of pages read while nothing else ran.
+- `glm-ocr` left the bought items out of one receipt, without a sign of it.
+- `qwen3-vl` wrote the last amount of one receipt again and again until its limit. The server now stops an answer that loops, and keeps it once.
+- Asked to answer a blank page with nothing, `qwen3-vl` wrote that there is no text. So the prompt asks for a fixed answer, which counts as blank. `glm-ocr` answered with an empty code block, whose marks are removed.
+- The letter was readable from both. They disagreed about a letter in the name of its receiver.
+- `hayro` draws a page of 1,600 pixels in 0.05 to 0.75 s with 14 to 118 MB of memory. JPEG and fax scans were tried, JBIG2 and JPEG 2000 were not.
+
+**No hosted model was compared**, because the trial had no key for one. Bad photos, handwriting, and languages other than English and Indonesian were not tried. The set is small: it shows that a local model is good enough to find a page by its words, and not to trust a number in it.
+
 ## Consequences
 
-- An install that leaves the feature off runs as before. Its image grows by the PDF reader, about 2 MB before compression, and the footprint budgets need a deliberate raise.
+- An install that leaves the feature off runs as before. Its server binary is larger: about 2.6 MB for the readers of PDF and Word files, and 6.9 MB for drawing scanned pages. The footprint budgets were raised for both.
 - Step 2 means another Postgres image, and a backup from it restores only where `pgvector` exists.
 - A hosted embedding model receives the text of every document of users who turned the switch on, not only the passages an answer uses.
+- With `[scans]`, the named service receives a picture of every page without text, blank ones included, and its mistakes can end up in answers.
 - Tables, formulas, and multi-column pages lose some of their layout.
 - A model without tool use gets no search, as today.
 - Chats are still searched by word. Embedding every message is a cost of its own and is left out.
@@ -139,6 +168,8 @@ The set is small and in English, so it shows that the parts work together and no
 | Vectors without an extension, compared in Rust | Loads every vector of the search into the server for each question |
 | An embedding model inside the server | Breaks "Copilot runs no model", and adds a runtime and model files |
 | A document service such as Tika or Docling | Another container for what a small library mostly covers; could be added for hard layouts |
+| Tesseract or another OCR program for scans | A C++ library or a larger image, for every install, and weak on photos and handwriting; not measured |
+| Sending the PDF itself to a model that takes PDFs | Only some providers take them, and no local model of the trial does |
 | Search before every answer | Costs tokens and time on every turn, mostly for nothing |
 | Anthropic's own citation blocks | One provider only; can be added in its adapter later, behind the same sources |
 | A reranking model | A second model to run; worth it only if the build's quality test shows the need |
@@ -154,7 +185,7 @@ The set is small and in English, so it shows that the parts work together and no
 5. [#66](https://github.com/host39/copilot/issues/66): `pgvector` and search by meaning (step 2)
 6. [#67](https://github.com/host39/copilot/issues/67): the screens
 7. [#68](https://github.com/host39/copilot/issues/68): security review
-8. [#69](https://github.com/host39/copilot/issues/69): scanned pages, separate and last
+8. [#69](https://github.com/host39/copilot/issues/69): scanned pages
 
 ## References
 

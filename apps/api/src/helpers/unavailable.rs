@@ -84,6 +84,14 @@ impl copilot_core::DocumentReader for Unavailable {
     ) -> DomainResult<Result<Vec<String>, copilot_core::ReadFailure>> {
         Err(tools())
     }
+
+    async fn picture(
+        &self,
+        _bytes: axum::body::Bytes,
+        _page: u32,
+    ) -> DomainResult<Option<axum::body::Bytes>> {
+        Err(tools())
+    }
 }
 
 #[cfg(feature = "rag")]

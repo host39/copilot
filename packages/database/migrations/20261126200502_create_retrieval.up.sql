@@ -46,6 +46,7 @@ CREATE INDEX project_access_chats_readable_id_idx ON project_access_chats (reada
 CREATE TABLE document_pages (
   page    integer NOT NULL CHECK (page > 0),
   file_id uuid    NOT NULL REFERENCES files (id) ON DELETE CASCADE,
+  scanned boolean NOT NULL DEFAULT false,
   content text    NOT NULL,
   PRIMARY KEY (file_id, page)
 );
@@ -62,6 +63,7 @@ CREATE TABLE file_chunks (
   part    integer NOT NULL CHECK (part > 0),
   page    integer CHECK (page > 0),
   file_id uuid    NOT NULL REFERENCES files (id) ON DELETE CASCADE,
+  scanned boolean NOT NULL DEFAULT false,
   heading text,
   content text    NOT NULL,
   PRIMARY KEY (file_id, part)

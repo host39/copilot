@@ -7,8 +7,8 @@ use bytes::Bytes;
 
 use crate::domains::document::embedding::ModelTag;
 use crate::domains::document::entities::Document;
-use crate::domains::file::{ReadFailure, StoredFile};
-use crate::domains::retrieval::{FilePassage, Hit};
+use crate::domains::file::{DocumentPage, ReadFailure, StoredFile};
+use crate::domains::retrieval::{FilePassage, Hit, Piece};
 use crate::ports::llm_gateway::ProviderTarget;
 use crate::shared::errors::DomainResult;
 use crate::shared::ids::{FileId, UserId};
@@ -17,9 +17,11 @@ use crate::shared::ids::{FileId, UserId};
 #[async_trait]
 pub trait DocumentReader: Send + Sync {
     /// The text of every page, in order; a page without any is empty. A Word file gives one text
-    /// for each heading, which it starts with ([`DocumentPage`](crate::DocumentPage)). An `Err` says nothing
+    /// for each heading, which it starts with ([`DocumentPage`]). An `Err` says nothing
     /// about the document: reading it later can work.
     async fn read(&self, bytes: Bytes) -> DomainResult<Result<Vec<String>, ReadFailure>>;
+    /// A picture (PNG) of a page of a PDF; `None` when it cannot be drawn.
+    async fn picture(&self, bytes: Bytes, page: u32) -> DomainResult<Option<Bytes>>;
 }
 
 /// Finds the documents to read, for all users, and stores what came of each.
@@ -40,6 +42,33 @@ pub trait DocumentRepository: Send + Sync {
     /// Makes `file` unread again if it could not be read, and with it the same user's files with
     /// the same bytes, which would pass their failure on ([`DocumentRepository::reuse`]).
     async fn forget_failure(&self, file: &StoredFile) -> DomainResult<()>;
+}
+
+/// Finds the pages without text that no vision model was given yet, for all users.
+#[async_trait]
+pub trait ScanRepository: Send + Sync {
+    /// The first such page of the oldest document of the next user after `last` who has documents
+    /// read. One with more than `most` of them counts only once its user asked.
+    async fn unscanned(
+        &self,
+        last: Option<UserId>,
+        most: u32,
+    ) -> DomainResult<Option<(StoredFile, u32)>>;
+    /// What a model read before from this page of another file of the same user with the same
+    /// bytes.
+    async fn known_scan(&self, file: &StoredFile, page: u32) -> DomainResult<Option<String>>;
+    /// Stores what came of a page, empty for nothing, unless the file was deleted meanwhile. The
+    /// `pieces` go after the file's others, so an answer's references stay right. `text_bytes` is
+    /// the size of the document's text with this page.
+    async fn finish_scan(
+        &self,
+        file: &StoredFile,
+        page: &DocumentPage,
+        pieces: &[Piece],
+        text_bytes: u64,
+    ) -> DomainResult<()>;
+    /// The user asks for the scanned pages of `file`, however many there are.
+    async fn request_scan(&self, file: &StoredFile) -> DomainResult<()>;
 }
 
 /// Turns texts into vectors through a connection of the providers file.
