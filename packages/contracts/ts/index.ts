@@ -17,9 +17,12 @@ export * from "@rsauth/contracts";
 import type { Access } from "@contracts/generated/Access";
 import type { AnswerDetails } from "@contracts/generated/AnswerDetails";
 import type { AnswerSource } from "@contracts/generated/AnswerSource";
+import type { AppEncryption } from "@contracts/generated/AppEncryption";
+import type { AppEncryptionState } from "@contracts/generated/AppEncryptionState";
 import type { Approval } from "@contracts/generated/Approval";
 import type { ApprovalMode } from "@contracts/generated/ApprovalMode";
 import type { ApprovedTool } from "@contracts/generated/ApprovedTool";
+import type { AppStatus } from "@contracts/generated/AppStatus";
 import type { Audience } from "@contracts/generated/Audience";
 import type { AuthMode } from "@contracts/generated/AuthMode";
 import type { BuiltinTool } from "@contracts/generated/BuiltinTool";
@@ -37,6 +40,8 @@ import type { ChatMemoryResponse } from "@contracts/generated/ChatMemoryResponse
 import type { ChatResponse } from "@contracts/generated/ChatResponse";
 import type { ChatStreamEvent } from "@contracts/generated/ChatStreamEvent";
 import type { ChatSummaryResponse } from "@contracts/generated/ChatSummaryResponse";
+import type { ConnectionRequest } from "@contracts/generated/ConnectionRequest";
+import type { ConnectRequest } from "@contracts/generated/ConnectRequest";
 import type { CreateChatRequest } from "@contracts/generated/CreateChatRequest";
 import type { CreatedBy } from "@contracts/generated/CreatedBy";
 import type { CreateMemoryRequest } from "@contracts/generated/CreateMemoryRequest";
@@ -78,6 +83,7 @@ import type { MessageStatus } from "@contracts/generated/MessageStatus";
 import type { ModelGrant } from "@contracts/generated/ModelGrant";
 import type { ModelResponse } from "@contracts/generated/ModelResponse";
 import type { MoveFileRequest } from "@contracts/generated/MoveFileRequest";
+import type { NewKeyRequest } from "@contracts/generated/NewKeyRequest";
 import type { NewPluginSourceRequest } from "@contracts/generated/NewPluginSourceRequest";
 import type { OAuthClientInput } from "@contracts/generated/OAuthClientInput";
 import type { OAuthConfirmRequest } from "@contracts/generated/OAuthConfirmRequest";
@@ -111,6 +117,7 @@ import type { ProviderResponse } from "@contracts/generated/ProviderResponse";
 import type { ProviderStatus } from "@contracts/generated/ProviderStatus";
 import type { ReadyResponse } from "@contracts/generated/ReadyResponse";
 import type { ReasoningLevel } from "@contracts/generated/ReasoningLevel";
+import type { RecoveryKeyResponse } from "@contracts/generated/RecoveryKeyResponse";
 import type { Refusal } from "@contracts/generated/Refusal";
 import type { ResultContent } from "@contracts/generated/ResultContent";
 import type { ReviewPluginRequest } from "@contracts/generated/ReviewPluginRequest";
@@ -147,6 +154,9 @@ import type { ToolServerSharing } from "@contracts/generated/ToolServerSharing";
 import type { ToolStatus } from "@contracts/generated/ToolStatus";
 import type { ToolTestResponse } from "@contracts/generated/ToolTestResponse";
 import type { Transport } from "@contracts/generated/Transport";
+import type { UnlockRequest } from "@contracts/generated/UnlockRequest";
+import type { UnlockWay } from "@contracts/generated/UnlockWay";
+import type { UnlockWayKind } from "@contracts/generated/UnlockWayKind";
 import type { UpdateChatRequest } from "@contracts/generated/UpdateChatRequest";
 import type { UpdateFileRequest } from "@contracts/generated/UpdateFileRequest";
 import type { UpdateMemoryRequest } from "@contracts/generated/UpdateMemoryRequest";
@@ -166,9 +176,12 @@ import { z } from "zod";
 export type { Access } from "@contracts/generated/Access";
 export type { AnswerDetails } from "@contracts/generated/AnswerDetails";
 export type { AnswerSource } from "@contracts/generated/AnswerSource";
+export type { AppEncryption } from "@contracts/generated/AppEncryption";
+export type { AppEncryptionState } from "@contracts/generated/AppEncryptionState";
 export type { Approval } from "@contracts/generated/Approval";
 export type { ApprovalMode } from "@contracts/generated/ApprovalMode";
 export type { ApprovedTool } from "@contracts/generated/ApprovedTool";
+export type { AppStatus } from "@contracts/generated/AppStatus";
 export type { Audience } from "@contracts/generated/Audience";
 export type { AuthMode } from "@contracts/generated/AuthMode";
 export type { BuiltinTool } from "@contracts/generated/BuiltinTool";
@@ -185,6 +198,8 @@ export type { ChatMemoryResponse } from "@contracts/generated/ChatMemoryResponse
 export type { ChatResponse } from "@contracts/generated/ChatResponse";
 export type { ChatStreamEvent } from "@contracts/generated/ChatStreamEvent";
 export type { ChatSummaryResponse } from "@contracts/generated/ChatSummaryResponse";
+export type { ConnectionRequest } from "@contracts/generated/ConnectionRequest";
+export type { ConnectRequest } from "@contracts/generated/ConnectRequest";
 export type { CreateChatRequest } from "@contracts/generated/CreateChatRequest";
 export type { CreatedBy } from "@contracts/generated/CreatedBy";
 export type { CreateMemoryRequest } from "@contracts/generated/CreateMemoryRequest";
@@ -227,6 +242,7 @@ export type { MessageStatus } from "@contracts/generated/MessageStatus";
 export type { ModelGrant } from "@contracts/generated/ModelGrant";
 export type { ModelResponse } from "@contracts/generated/ModelResponse";
 export type { MoveFileRequest } from "@contracts/generated/MoveFileRequest";
+export type { NewKeyRequest } from "@contracts/generated/NewKeyRequest";
 export type { NewPluginSourceRequest } from "@contracts/generated/NewPluginSourceRequest";
 export type { OAuthClientInput } from "@contracts/generated/OAuthClientInput";
 export type { OAuthConfirmRequest } from "@contracts/generated/OAuthConfirmRequest";
@@ -260,6 +276,7 @@ export type { ProviderResponse } from "@contracts/generated/ProviderResponse";
 export type { ProviderStatus } from "@contracts/generated/ProviderStatus";
 export type { ReadyResponse } from "@contracts/generated/ReadyResponse";
 export type { ReasoningLevel } from "@contracts/generated/ReasoningLevel";
+export type { RecoveryKeyResponse } from "@contracts/generated/RecoveryKeyResponse";
 export type { Refusal } from "@contracts/generated/Refusal";
 export type { ResultContent } from "@contracts/generated/ResultContent";
 export type { ReviewPluginRequest } from "@contracts/generated/ReviewPluginRequest";
@@ -296,6 +313,9 @@ export type { ToolServerSharing } from "@contracts/generated/ToolServerSharing";
 export type { ToolStatus } from "@contracts/generated/ToolStatus";
 export type { ToolTestResponse } from "@contracts/generated/ToolTestResponse";
 export type { Transport } from "@contracts/generated/Transport";
+export type { UnlockRequest } from "@contracts/generated/UnlockRequest";
+export type { UnlockWay } from "@contracts/generated/UnlockWay";
+export type { UnlockWayKind } from "@contracts/generated/UnlockWayKind";
 export type { UpdateChatRequest } from "@contracts/generated/UpdateChatRequest";
 export type { UpdateFileRequest } from "@contracts/generated/UpdateFileRequest";
 export type { UpdateMemoryRequest } from "@contracts/generated/UpdateMemoryRequest";
@@ -524,6 +544,74 @@ export const providerResponseSchema = z.object({
   status: providerStatusSchema.nullable(),
   models: z.array(providerModelSchema),
 }) satisfies z.ZodType<ProviderResponse>;
+
+// What the Linux and Android apps answer themselves
+
+export const appStatusSchema = z.object({
+  server: z.string().nullable(),
+}) satisfies z.ZodType<AppStatus>;
+
+export const connectRequestSchema = z.object({
+  server: z.string(),
+}) satisfies z.ZodType<ConnectRequest>;
+
+export const appEncryptionStateSchema = z.enum([
+  "off",
+  "locked",
+  "unproven",
+  "loading",
+  "turning_on",
+  "turning_off",
+  "on",
+]) satisfies z.ZodType<AppEncryptionState>;
+
+export const unlockWayKindSchema = z.enum([
+  "password",
+  "passphrase",
+  "recovery_key",
+]) satisfies z.ZodType<UnlockWayKind>;
+
+export const unlockWaySchema = z.object({
+  id: z.string(),
+  kind: unlockWayKindSchema,
+  label: z.string(),
+  stale: z.boolean(),
+}) satisfies z.ZodType<UnlockWay>;
+
+export const appEncryptionSchema = z.object({
+  state: appEncryptionStateSchema,
+  elsewhere: z.boolean(),
+  problem: z.string().nullable(),
+  unsent: count,
+  remembered: z.boolean(),
+  ways: z.array(unlockWaySchema),
+}) satisfies z.ZodType<AppEncryption>;
+
+export const recoveryKeyResponseSchema = z.object({
+  recoveryKey: z.string(),
+}) satisfies z.ZodType<RecoveryKeyResponse>;
+
+export const newKeyRequestSchema = z.object({
+  recoveryKey: z.string(),
+  exportKey: z.string().optional(),
+  passphrase: z.string().optional(),
+}) satisfies z.ZodType<NewKeyRequest>;
+
+export const unlockRequestSchema = z.object({
+  kind: unlockWayKindSchema,
+  secret: z.string(),
+}) satisfies z.ZodType<UnlockRequest>;
+
+export const connectionRequestSchema = z.object({
+  name: z.string(),
+  preset: presetSchema,
+  kind: providerKindSchema.optional(),
+  api: providerApiSchema.optional(),
+  baseUrl: z.string().optional(),
+  apiKey: z.string().nullable().optional(),
+  headers: z.record(z.string(), z.string().nullable()),
+  models: z.array(z.string()),
+}) satisfies z.ZodType<ConnectionRequest>;
 
 // Models
 
@@ -1531,6 +1619,9 @@ export const userEventSchema = z.discriminatedUnion("type", [
 export const settingsBodySchema = detailsResponseSchema(settingsResponseSchema);
 /** `GET /chats/{id}/summary`, `POST /chats/{id}/compact` */
 export const encryptionBodySchema = detailsResponseSchema(encryptionStatusSchema);
+export const appBodySchema = detailsResponseSchema(appStatusSchema);
+export const appEncryptionBodySchema = detailsResponseSchema(appEncryptionSchema);
+export const recoveryKeyBodySchema = detailsResponseSchema(recoveryKeyResponseSchema);
 
 export const memoryListBodySchema = listResponseSchema(memoryResponseSchema);
 

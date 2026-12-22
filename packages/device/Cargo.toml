@@ -9,23 +9,42 @@ license.workspace = true
 
 [dependencies]
 async-trait = { workspace = true }
+axum = { workspace = true }
 bytes = { workspace = true }
 chrono = { workspace = true }
+copilot-contracts = { workspace = true }
 copilot-core = { workspace = true, features = ["memory", "plugins", "retrieval", "specialists"] }
+copilot-middleware = { workspace = true }
 copilot-records = { workspace = true, features = ["memory", "plugins", "specialists"] }
+copilot-routes = { workspace = true, features = ["memory", "plugins", "retrieval", "specialists"] }
+copilot-security = { workspace = true }
+futures-util = { workspace = true }
+reqwest = { workspace = true }
+# All cryptography: the account's key, and the sealing of records and files with it.
+rsauth = { workspace = true, features = ["vault", "vault-os"] }
 rusqlite = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
 thiserror = { workspace = true }
-tokio = { workspace = true, features = ["rt", "sync"] }
+tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
+tokio-util = { workspace = true }
+tower = { workspace = true, features = ["util"] }
 tracing = { workspace = true }
+url = { workspace = true, features = ["serde"] }
 uuid = { workspace = true }
 
 [dev-dependencies]
 copilot-core = { workspace = true, features = ["testing"] }
+# The real server, for the tests of the whole way (`tests/account.rs`, needs Postgres).
+copilot-database = { workspace = true }
+copilot-routes = { workspace = true, features = ["accounts"] }
+rsauth = { workspace = true, features = ["axum", "password", "postgres"] }
+sqlx = { workspace = true, features = ["macros", "migrate", "postgres", "runtime-tokio"] }
 tempfile = { workspace = true }
-tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread"] }
+# A model provider.
+wiremock = { workspace = true }
 
 [lints]
 workspace = true

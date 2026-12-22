@@ -23,6 +23,10 @@ tower = { workspace = true }
 tracing = { workspace = true }
 zeroize = { workspace = true }
 
+# Android's own certificates need Java (`outbound::client::roots`).
+[target.'cfg(target_os = "android")'.dependencies]
+webpki-root-certs = { workspace = true }
+
 [dev-dependencies]
 futures-util = { workspace = true }
 rcgen = { workspace = true }

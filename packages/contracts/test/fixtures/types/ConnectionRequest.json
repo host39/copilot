@@ -1,0 +1,30 @@
+[
+  {
+    "apiKey": "sk-example",
+    "headers": {},
+    "models": [],
+    "name": "Claude",
+    "preset": "anthropic"
+  },
+  {
+    "api": "chat_completions",
+    "baseUrl": "https://llm.example.com/v1",
+    "headers": {
+      "X-Kept": null,
+      "X-Team": "core"
+    },
+    "kind": "openai",
+    "models": [
+      "small"
+    ],
+    "name": "Proxy",
+    "preset": "custom"
+  },
+  {
+    "apiKey": null,
+    "headers": {},
+    "models": [],
+    "name": "Claude",
+    "preset": "anthropic"
+  }
+]

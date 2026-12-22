@@ -51,10 +51,43 @@ pub struct Setup {
     pub embedding: Option<EmbeddingModel>,
     #[cfg(feature = "rag")]
     pub scans: Option<ScanModel>,
+    /// `None`: no documents are read, whatever [`Features::rag`] says.
+    #[cfg(feature = "rag")]
+    pub documents: Option<DocumentStores>,
     /// `None`: nobody can sign in to a tool server.
     pub sign_in: Option<SignInConfig>,
     /// Where stdio servers get their working directories. `None`: they are off.
     pub stdio_dir: Option<PathBuf>,
+}
+
+impl Setup {
+    /// Without background models, sign-in to tool servers, and stdio servers.
+    pub fn new(network: PrivateNetwork, cipher: Arc<dyn SecretCipher>) -> Self {
+        Self {
+            features: Features::default(),
+            limits: FileLimits::default(),
+            network,
+            cipher,
+            connections: Connections::default(),
+            #[cfg(feature = "rag")]
+            embedding: None,
+            #[cfg(feature = "rag")]
+            scans: None,
+            #[cfg(feature = "rag")]
+            documents: None,
+            sign_in: None,
+            stdio_dir: None,
+        }
+    }
+}
+
+/// What is read from documents.
+#[cfg(feature = "rag")]
+#[derive(Clone)]
+pub struct DocumentStores {
+    pub documents: Arc<dyn DocumentRepository>,
+    pub scans: Arc<dyn ScanRepository>,
+    pub vectors: Arc<dyn VectorRepository>,
 }
 
 /// The storage of each service.
@@ -68,12 +101,6 @@ pub struct Stores {
     pub memories: Arc<dyn MemoryRepository>,
     #[cfg(feature = "retrieval")]
     pub retrieval: Arc<dyn RetrievalRepository>,
-    #[cfg(feature = "rag")]
-    pub documents: Arc<dyn DocumentRepository>,
-    #[cfg(feature = "rag")]
-    pub scans: Arc<dyn ScanRepository>,
-    #[cfg(feature = "rag")]
-    pub vectors: Arc<dyn VectorRepository>,
     #[cfg(feature = "specialists")]
     pub specialists: Arc<dyn SpecialistRepository>,
     #[cfg(feature = "plugins")]
@@ -245,19 +272,22 @@ pub fn wire(
         extensions = extensions.with(memories.clone());
     }
     #[cfg(feature = "rag")]
-    let embedding = setup.embedding;
+    let reading = setup.documents.filter(|_| features.rag);
     #[cfg(feature = "rag")]
-    let embeddings = embedding.filter(|_| features.rag).map(|model| {
-        let (vectors, index) = (storage.vectors, storage.retrieval.clone());
-        let embeddings = Embeddings::new(
-            model,
-            vectors,
-            index,
-            stores.files.clone(),
-            adapters.embedder,
-        );
-        Arc::new(embeddings.with_worker(Arc::new(BlockingPool)))
-    });
+    let embeddings = reading
+        .clone()
+        .zip(setup.embedding)
+        .map(|(reading, model)| {
+            let (vectors, index) = (reading.vectors, storage.retrieval.clone());
+            let embeddings = Embeddings::new(
+                model,
+                vectors,
+                index,
+                stores.files.clone(),
+                adapters.embedder,
+            );
+            Arc::new(embeddings.with_worker(Arc::new(BlockingPool)))
+        });
     #[cfg(feature = "retrieval")]
     let retrieval = features.retrieval.then(|| {
         let service = RetrievalService::new(
@@ -280,9 +310,9 @@ pub fn wire(
         extensions = extensions.with(retrieval.clone());
     }
     #[cfg(feature = "rag")]
-    let documents = features.rag.then(|| {
+    let documents = reading.map(|reading| {
         let service = DocumentService::new(
-            storage.documents,
+            reading.documents,
             stores.files.clone(),
             adapters.reader.clone(),
         );
@@ -290,7 +320,7 @@ pub fn wire(
         let scans = setup.scans.map(|model| {
             Arc::new(Scans::new(
                 model,
-                storage.scans,
+                reading.scans,
                 stores.files.clone(),
                 adapters.reader.clone(),
                 adapters.gateway.clone(),

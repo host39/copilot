@@ -1,0 +1,14 @@
+[
+  {
+    "kind": "password",
+    "secret": "seven blue whales sing"
+  },
+  {
+    "kind": "passphrase",
+    "secret": "seven blue whales sing"
+  },
+  {
+    "kind": "recovery_key",
+    "secret": "seven blue whales sing"
+  }
+]

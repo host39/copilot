@@ -1,0 +1,8 @@
+[
+  {
+    "id": "w1",
+    "kind": "password",
+    "label": "Sign-In Password",
+    "stale": true
+  }
+]

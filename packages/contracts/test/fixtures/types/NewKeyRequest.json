@@ -1,0 +1,10 @@
+[
+  {
+    "recoveryKey": "ABCD-EFGH"
+  },
+  {
+    "exportKey": "AAAA",
+    "passphrase": "seven blue whales sing",
+    "recoveryKey": "ABCD-EFGH"
+  }
+]

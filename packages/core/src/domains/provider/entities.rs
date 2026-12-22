@@ -574,6 +574,16 @@ mod tests {
     }
 
     #[test]
+    fn every_copy_of_the_connections_changes_together() {
+        let named = |key| define(NewProvider::new(key, Preset::Ollama)).unwrap();
+        let connections = Connections::new(vec![named("old")], None).unwrap();
+        let copy = connections.clone();
+        connections.replace(&Connections::new(vec![named("new")], None).unwrap());
+        assert_eq!(copy.all()[0].key(), "new");
+        assert!(copy.get(named("old").id()).is_none());
+    }
+
+    #[test]
     fn refuses_settings_that_do_not_fit() {
         for key in ["", "Up", "a b", "a/b", &"k".repeat(65)] {
             assert!(

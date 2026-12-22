@@ -8,4 +8,4 @@ pub(crate) mod peer;
 pub(crate) mod policy;
 pub(crate) mod resolver;
 
-pub use crate::outbound::client::{Purpose, clients};
+pub use crate::outbound::client::{Purpose, clients, server_client};

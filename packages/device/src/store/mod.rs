@@ -6,6 +6,7 @@
 //! and knows what the server does not have yet; triggers keep it.
 
 mod chats;
+mod connections;
 mod db;
 mod error;
 mod files;

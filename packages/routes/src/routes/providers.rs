@@ -18,7 +18,7 @@ pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new().routes(routes!(list))
 }
 
-fn response(details: ProviderDetails) -> ProviderResponse {
+pub fn response(details: ProviderDetails) -> ProviderResponse {
     let ProviderDetails {
         provider,
         status,
