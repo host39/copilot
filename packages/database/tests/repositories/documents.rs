@@ -1,8 +1,8 @@
 use bytes::Bytes;
 use copilot_core::{
     Chat, ChatFork, ChatRepository, Document, DocumentPage, DocumentRepository, FileCopy, FileId,
-    FileOwner, FileRepository, Measured, MediaType, ReadFailure, Reading, RetrievalRepository,
-    SettingsRepository, StoredFile, Switches, UserId, UserSettings,
+    FileOwner, FileRepository, Measured, MediaType, ReadFailure, ReadFrom, Reading,
+    RetrievalRepository, SettingsRepository, StoredFile, Switches, UserId, UserSettings,
 };
 use copilot_database::{DbPool, PgStore};
 
@@ -206,4 +206,26 @@ async fn a_word_file_is_found_by_heading_and_so_is_its_copy(pool: DbPool) {
         assert_eq!(Some(stored.token_estimate()), document.token_estimate());
         assert_eq!(stored.page_count(), Some(1), "as uploaded");
     }
+}
+
+#[sqlx::test(migrations = false)]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
+async fn a_file_is_read_on_from_a_piece_or_a_page_by_its_owner(pool: DbPool) {
+    let store = store(pool).await;
+    let owner = user(&store).await;
+    let other = user(&store).await;
+    let file = pdf(&store, &chat(&store, owner).await, 1, 0).await;
+    store.finish(&file, &Ok(manual())).await.unwrap();
+    let read = async |user, start, limit| {
+        let found = store.read_file(user, file.id(), start, limit).await;
+        let found = found.unwrap();
+        found.iter().map(|piece| piece.part).collect::<Vec<_>>()
+    };
+    assert_eq!(read(owner, ReadFrom::Part(1), 9).await, [1, 2]);
+    assert_eq!(read(owner, ReadFrom::Part(1), 1).await, [1]);
+    assert_eq!(read(owner, ReadFrom::Page(3), 9).await, [2]);
+    for start in [ReadFrom::Part(3), ReadFrom::Page(2), ReadFrom::Page(4)] {
+        assert!(read(owner, start, 9).await.is_empty(), "{start:?}");
+    }
+    assert!(read(other, ReadFrom::Part(1), 9).await.is_empty());
 }

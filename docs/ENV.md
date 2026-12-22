@@ -46,7 +46,7 @@ Values are trimmed, and a blank value counts as unset. Invalid or missing variab
 | --- | --- | --- | --- |
 | Memories | `FEATURE_MEMORY` | `memory` | Short facts a user keeps for every chat or for one project's chats, and the ones a model proposes |
 | Search | `FEATURE_RETRIEVAL` | `retrieval` | Tools that let a model search the chat's text files and the user's other chats, with Postgres full-text search |
-| Documents | `FEATURE_RAG` | `rag` (includes `retrieval`) | Reads the text of PDF and Word files (DOCX) in the background, so search finds their pages and headings, and a model gets the text of a file it cannot take itself ([ADR-012](./adr/012-optional-rag.md)) |
+| Documents | `FEATURE_RAG` | `rag` (includes `retrieval`) | Reads the text of PDF and Word files (DOCX) in the background, so search finds their pages and headings and answers cite them, and a model gets the text of a file it cannot take itself ([ADR-012](./adr/012-optional-rag.md)) |
 | Specialists | `FEATURE_SPECIALISTS` | `specialists` | Projects that a chat can hand work to, each with its own instructions, files, and tools ([ADR-010](./adr/010-specialists-are-projects.md)) |
 | Plugins | `FEATURE_PLUGINS` | `plugins` | Skills, rules, workflows, and tool servers that users install from marketplaces ([ADR-006](./adr/006-plugin-marketplace.md)) |
 

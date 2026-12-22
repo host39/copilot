@@ -28,6 +28,7 @@ function answered(result: ToolResult | undefined): unknown {
 function found(tool: string, value: unknown): { files?: string[]; chats?: UsedChat[] } {
   switch (tool) {
     case "search_files":
+    case "read_pages":
       return { files: filesSchema.safeParse(value).data?.passages.map(({ file }) => file) };
     case "search_chats":
       return {

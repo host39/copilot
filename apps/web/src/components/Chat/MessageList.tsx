@@ -15,6 +15,7 @@ import {
   messageText,
   VOICE_MESSAGE,
 } from "@web/components/Chat/messages";
+import { withoutReferences } from "@web/components/Chat/references";
 import { SummaryCard } from "@web/components/Chat/Summary";
 import { ApprovalPanel, ToolGroup, type ToolNames } from "@web/components/Chat/ToolCard";
 import { type Used, usedIn, usedNothing } from "@web/components/Chat/used";
@@ -221,17 +222,14 @@ function Assistant({
           );
         }
         const { part, index } = item;
+        const unfinished = writing && index === message.parts.length - 1;
         switch (part.type) {
           case "text":
-            return part.text ? <Text key={key} text={part.text} /> : null;
-          case "reasoning":
             return part.text ? (
-              <Reasoning
-                key={key}
-                text={part.text}
-                writing={writing && index === message.parts.length - 1}
-              />
+              <Text key={key} text={withoutReferences(part.text, unfinished)} />
             ) : null;
+          case "reasoning":
+            return part.text ? <Reasoning key={key} text={part.text} writing={unfinished} /> : null;
           case "file":
             return <FileChip key={key} fileId={part.fileId} name={part.name} />;
           case "audio":
@@ -370,7 +368,7 @@ function User({
       {onEdit || text ? (
         // With a mouse the actions show on hover or focus; touch screens always show them.
         <div className="-mb-1 flex justify-end gap-0.5 pointer-fine:opacity-0 pointer-fine:transition-opacity pointer-fine:group-hover/user:opacity-100 pointer-fine:group-focus-within/user:opacity-100">
-          {text ? <CopyAction text={text} /> : null}
+          {text ? <CopyAction text={withoutReferences(text, false)} /> : null}
           {onEdit ? (
             <Action
               label="Edit"

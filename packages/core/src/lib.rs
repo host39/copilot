@@ -27,8 +27,8 @@ pub use crate::domains::chat::{
     HistorySummaryRepository, INTERRUPTED, MODEL_UNAVAILABLE, Message, MessageParts,
     MessageRepository, MessageStatus, NewChat, Page, Part, PreparedTurn, Rendering, ResultContent,
     Role, Routing, RunMode, SKIPPED, ScheduledTurn, SearchHit, Served, SnapshotFile, SnapshotTool,
-    ToolCallPart, ToolResultPart, ToolStatus, TurnContext, TurnContextRepository, TurnInput, Usage,
-    skipped_results,
+    Source, ToolCallPart, ToolResultPart, ToolStatus, TurnContext, TurnContextRepository,
+    TurnInput, Usage, skipped_results,
 };
 pub use crate::domains::conversation::{
     ChatEngine, ChatRuns, Compaction, CompactionTrigger, ContextInputs, Delegation, Draft,
@@ -64,8 +64,8 @@ pub use crate::domains::provider::{
 };
 #[cfg(feature = "retrieval")]
 pub use crate::domains::retrieval::{
-    ChatAccess, ChatAccessMode, ChatFilter, ChatPassage, ChatScope, FilePassage, Piece, Reader,
-    RetrievalRepository, RetrievalService,
+    ChatAccess, ChatAccessMode, ChatFilter, ChatPassage, ChatScope, FilePassage, Piece, ReadFrom,
+    Reader, RetrievalRepository, RetrievalService,
 };
 pub use crate::domains::schedule::{
     CreatedBy, CronRule, Firing, MODEL_REMOVED, NewSchedule, OnAsk, RUN_DELETED, RUN_FAILED,

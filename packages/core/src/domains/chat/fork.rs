@@ -119,6 +119,13 @@ fn copy(
             Part::Text { .. } | Part::Reasoning { .. } | Part::ToolCall(_) => {}
         }
     }
+    for source in parts
+        .details
+        .iter_mut()
+        .flat_map(|details| &mut details.sources)
+    {
+        renamed(&mut source.file_id);
+    }
     Message::restore(MessageParts {
         id,
         chat_id,

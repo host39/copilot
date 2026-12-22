@@ -16,6 +16,7 @@ export * from "@rsauth/contracts";
 
 import type { Access } from "@contracts/generated/Access";
 import type { AnswerDetails } from "@contracts/generated/AnswerDetails";
+import type { AnswerSource } from "@contracts/generated/AnswerSource";
 import type { Approval } from "@contracts/generated/Approval";
 import type { ApprovalMode } from "@contracts/generated/ApprovalMode";
 import type { ApprovedTool } from "@contracts/generated/ApprovedTool";
@@ -82,6 +83,7 @@ import type { OAuthStartResponse } from "@contracts/generated/OAuthStartResponse
 import type { OAuthStatus } from "@contracts/generated/OAuthStatus";
 import type { OnAsk } from "@contracts/generated/OnAsk";
 import type { PartKind } from "@contracts/generated/PartKind";
+import type { PassageResponse } from "@contracts/generated/PassageResponse";
 import type { PluginCatalog } from "@contracts/generated/PluginCatalog";
 import type { PluginListing } from "@contracts/generated/PluginListing";
 import type { PluginRef } from "@contracts/generated/PluginRef";
@@ -159,6 +161,7 @@ import { z } from "zod";
 
 export type { Access } from "@contracts/generated/Access";
 export type { AnswerDetails } from "@contracts/generated/AnswerDetails";
+export type { AnswerSource } from "@contracts/generated/AnswerSource";
 export type { Approval } from "@contracts/generated/Approval";
 export type { ApprovalMode } from "@contracts/generated/ApprovalMode";
 export type { ApprovedTool } from "@contracts/generated/ApprovedTool";
@@ -226,6 +229,7 @@ export type { OAuthStatus } from "@contracts/generated/OAuthStatus";
 export type { OnAsk } from "@contracts/generated/OnAsk";
 export type { PageResponse } from "@contracts/generated/PageResponse";
 export type { PartKind } from "@contracts/generated/PartKind";
+export type { PassageResponse } from "@contracts/generated/PassageResponse";
 export type { PluginCatalog } from "@contracts/generated/PluginCatalog";
 export type { PluginListing } from "@contracts/generated/PluginListing";
 export type { PluginRef } from "@contracts/generated/PluginRef";
@@ -562,6 +566,15 @@ export const fileResponseSchema = z.object({
   included: z.boolean(),
   createdAt: timestamp,
 }) satisfies z.ZodType<FileResponse>;
+
+export const passageResponseSchema = z.object({
+  fileId: id,
+  name: z.string(),
+  part: count,
+  page: count.nullable(),
+  heading: z.string().nullable(),
+  text: z.string(),
+}) satisfies z.ZodType<PassageResponse>;
 
 export const updateFileRequestSchema = z.object({
   name: z.string().optional(),
@@ -1141,12 +1154,22 @@ export const litellmRoutingSchema = z.object({
   durationMs: z.number().nullable(),
 }) satisfies z.ZodType<LitellmRouting>;
 
+export const answerSourceSchema = z.object({
+  reference: z.string(),
+  fileId: id,
+  name: z.string(),
+  part: count,
+  page: count.nullable(),
+  heading: z.string().nullable(),
+}) satisfies z.ZodType<AnswerSource>;
+
 export const answerDetailsSchema = z.object({
   requestedModel: z.string().nullable(),
   servedModel: z.string().nullable(),
   apiBase: z.string().nullable(),
   tags: tags.nullable(),
   memories: z.array(id),
+  sources: z.array(answerSourceSchema),
   firstTokenMs: count.nullable(),
   totalMs: count.nullable(),
   cost: z.number().nullable(),
@@ -1492,6 +1515,7 @@ export const modelListBodySchema = listResponseSchema(modelResponseSchema);
 export const fileListBodySchema = listResponseSchema(fileResponseSchema);
 /** `POST /projects/{id}/files`, `POST /chats/{id}/files`, `PATCH /files/{id}`, `POST /files/{id}/move` */
 export const fileBodySchema = detailsResponseSchema(fileResponseSchema);
+export const passageBodySchema = detailsResponseSchema(passageResponseSchema);
 /** `GET /chats` */
 export const chatPageBodySchema = pageResponseSchema(chatSummaryResponseSchema);
 /** `POST /chats`, `GET` and `PATCH /chats/{id}` */

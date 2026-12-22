@@ -541,6 +541,7 @@ mod tests {
     use chrono::Duration;
 
     use super::*;
+    use crate::domains::chat::details::{AnswerDetails, Source};
     use crate::domains::chat::message::{INTERRUPTED, MessageParts, MessageStatus, Part};
     use crate::domains::chat::ports::{ChatCursor, MessageRepository};
     use crate::domains::chat::service::fixture::{self, chat, fixture, model, pause, send, server};
@@ -621,6 +622,30 @@ mod tests {
             .await
             .unwrap();
         let history = f.chats.messages(&caller, chat.id()).await.unwrap();
+        let source = Source {
+            reference: "1a2b3c4d:1".to_owned(),
+            file_id: image.id(),
+            name: "shot.png".to_owned(),
+            part: 1,
+            page: None,
+            heading: None,
+        };
+        let answer = Message::restore(MessageParts {
+            id: MessageId::generate(),
+            role: Role::Assistant,
+            parts: Vec::new(),
+            details: Some(AnswerDetails {
+                sources: vec![source],
+                ..AnswerDetails::default()
+            }),
+            created_at: history[1].created_at() + Duration::minutes(1),
+            ..history[1].to_parts()
+        });
+        f.store.append(caller.user_id, &answer).await.unwrap();
+        let whole = f.chats.fork(&caller, chat.id(), None).await.unwrap();
+        let whole = f.chats.messages(&caller, whole.id()).await.unwrap();
+        let sources = &whole[2].details().unwrap().sources;
+        assert_eq!(Some(sources[0].file_id), whole[0].files().next());
 
         let fork = f
             .chats

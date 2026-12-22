@@ -110,6 +110,9 @@ pub struct AnswerDetails {
     pub tags: Option<Vec<String>>,
     /// The ids of the memories the request carried; some may be deleted by now.
     pub memories: Vec<Uuid>,
+    /// The passages the text names as `[[reference]]`, in order. Leave out a reference that is
+    /// not listed: it is not one Copilot gave the model.
+    pub sources: Vec<AnswerSource>,
     /// Milliseconds from sending the request to the first streamed text, reasoning, audio, or
     /// tool call, measured by Copilot.
     pub first_token_ms: Option<u32>,
@@ -125,6 +128,25 @@ pub struct AnswerDetails {
     /// What a LiteLLM proxy reported in its response headers, also for a refused request;
     /// `null` when it reported nothing.
     pub litellm: Option<LitellmRouting>,
+}
+
+/// A passage of a file that an answer names as what supports it.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "camelCase")]
+pub struct AnswerSource {
+    /// As it stands in the text between `[[` and `]]`; double brackets may hold several with
+    /// commas between them.
+    pub reference: String,
+    /// The file may be deleted by now.
+    pub file_id: Uuid,
+    pub name: String,
+    /// The passage's place in the file, from 1 (`GET /api/files/{id}/passages/{part}`).
+    pub part: u32,
+    /// The page of a PDF.
+    pub page: Option<u32>,
+    /// The heading of a Word file it stands under.
+    pub heading: Option<String>,
 }
 
 /// A LiteLLM proxy's routing headers of one answer: a fixed allow-list, never other headers.
@@ -357,6 +379,7 @@ mod tests {
                 "apiBase": null,
                 "tags": ["restricted"],
                 "memories": [],
+                "sources": [],
                 "firstTokenMs": 120,
                 "totalMs": null,
                 "cost": 0.5,

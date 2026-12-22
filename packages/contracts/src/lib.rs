@@ -58,7 +58,7 @@ pub use crate::error::ErrorResponse;
 pub use crate::events::{ChatStreamEvent, PartKind, Refusal, UserEvent};
 pub use crate::file::{
     Capacity, CapacityLevel, DocumentFailure, DocumentReading, FileResponse, MoveFileRequest,
-    UPLOAD_FIELD, UpdateFileRequest, UploadFileForm,
+    PassageResponse, UPLOAD_FIELD, UpdateFileRequest, UploadFileForm,
 };
 pub use crate::health::{HealthResponse, ReadyResponse};
 pub use crate::memory::{
@@ -66,8 +66,8 @@ pub use crate::memory::{
     MemoryResponse, MemorySource, UpdateMemoryRequest,
 };
 pub use crate::message::{
-    AnswerDetails, Approval, FinishReason, LitellmRouting, MessagePartDto, MessageResponse,
-    MessageStatus, ResultContent, Role, ToolStatus, Usage,
+    AnswerDetails, AnswerSource, Approval, FinishReason, LitellmRouting, MessagePartDto,
+    MessageResponse, MessageStatus, ResultContent, Role, ToolStatus, Usage,
 };
 pub use crate::model::{Capabilities, Capability, ModelResponse};
 pub use crate::plugin::{

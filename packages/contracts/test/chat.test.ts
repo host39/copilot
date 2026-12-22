@@ -98,6 +98,7 @@ describe("stream events", () => {
           cost: 0.00415,
           costEstimated: false,
           memories: [],
+          sources: [],
           litellm: {
             callId: "7f3a9c2e",
             modelId: "deployment-openai-eu",
@@ -204,6 +205,7 @@ describe("chats and messages", () => {
         cost: null,
         costEstimated: false,
         memories: [],
+        sources: [],
         litellm: null,
       },
       error: null,

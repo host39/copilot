@@ -6,8 +6,9 @@ use copilot_core::{
     FileId, FileOwner, FileRepository, FinishReason, HistorySummary, HistorySummaryRepository,
     Measured, MediaType, MemoryId, Message, MessageId, MessageParts, MessageRepository,
     MessageStatus, Part, Project, ProjectRepository, ReasoningLevel, Rendering, ResultContent,
-    Routing, ScheduleId, ServerOverride, SnapshotFile, SnapshotTool, StoredFile, Tags, ToolAlias,
-    ToolCallPart, ToolResultPart, ToolStatus, TurnContext, TurnContextRepository, Usage, UserId,
+    Routing, ScheduleId, ServerOverride, SnapshotFile, SnapshotTool, Source, StoredFile, Tags,
+    ToolAlias, ToolCallPart, ToolResultPart, ToolStatus, TurnContext, TurnContextRepository, Usage,
+    UserId,
 };
 use copilot_database::{DbPool, PgStore};
 use serde_json::json;
@@ -526,6 +527,14 @@ async fn messages_keep_every_part_and_move_the_chat(pool: DbPool) {
                 overhead_ms: Some(3.5),
                 duration_ms: Some(1_790.25),
             },
+            sources: vec![Source {
+                reference: "1a2b3c4d:14".to_owned(),
+                file_id: FileId::generate(),
+                name: "manual.pdf".to_owned(),
+                part: 14,
+                page: Some(3),
+                heading: None,
+            }],
         }),
         updated_at: at(12),
         ..started.to_parts()

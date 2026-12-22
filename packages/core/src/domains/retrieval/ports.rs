@@ -3,7 +3,7 @@
 use async_trait::async_trait;
 
 use crate::domains::retrieval::entities::{
-    ChatAccess, ChatFilter, ChatPassage, ChatScope, FilePassage, Piece, Reader,
+    ChatAccess, ChatFilter, ChatPassage, ChatScope, FilePassage, Piece, ReadFrom, Reader,
 };
 use crate::shared::errors::DomainResult;
 use crate::shared::ids::{ChatId, FileId, UserId};
@@ -30,6 +30,14 @@ pub trait RetrievalRepository: Send + Sync {
         user: UserId,
         files: &[FileId],
         query: &str,
+        limit: u32,
+    ) -> DomainResult<Vec<FilePassage>>;
+    /// The pieces of `file` in order, from `start` on.
+    async fn read_file(
+        &self,
+        user: UserId,
+        file: FileId,
+        start: ReadFrom,
         limit: u32,
     ) -> DomainResult<Vec<FilePassage>>;
     /// Finished messages with text in the chats of `scope`, never in `reader` itself.

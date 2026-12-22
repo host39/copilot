@@ -543,6 +543,7 @@ pass "responses: a model switch sends the paused answer rebuilt, without the oth
 # --- 5. Anthropic -----------------------------------------------------------------------------
 
 connect anthropic messages
+anthropic_model="$model"
 chat anthropic
 
 # --- 6. Memories and search -------------------------------------------------------------------
@@ -663,16 +664,35 @@ field '.items | select(map({(.name): .document}) | add == {
   "manual.pdf": {"state": "ready", "blankPages": 0},
   "broken.pdf": {"state": "failed", "reason": "damaged"},
   "care.docx": {"state": "ready", "blankPages": 0}})' >/dev/null
-request POST /chats "{\"modelId\":\"$responses_model\",\"projectId\":\"$machine\"}"
-expect 201 "create a chat about the documents"
-stream "/chats/$(field .data.id)/messages" '{"text":"tool search_files {\"query\":\"valve\"}"}'
-[[ "$(text)" == *'"page":2'*"80 degrees"* && "$(text)" == *"The file is damaged."* ]] ||
-  fail "search_files found: $(text)"
+# The fake cites the first passage and a made-up one. Only the first is a source, over each API.
+for model in "$openai_model" "$responses_model" "$anthropic_model"; do
+  request POST /chats "{\"modelId\":\"$model\",\"projectId\":\"$machine\"}"
+  expect 201 "create a chat about the documents"
+  manual_chat="$(field .data.id)"
+  stream "/chats/$manual_chat/messages" '{"text":"tool search_files {\"query\":\"valve\"}"}'
+  [[ "$(text)" == *'"page":2'*"80 degrees"*"[[00000000:1]]"* && "$(text)" == *"The file is damaged."* ]] ||
+    fail "search_files found: $(text)"
+  request GET "/chats/$manual_chat/messages"
+  source="$(field '.items[-1].details.sources | select(length == 1) | .[0] |
+    select(.name == "manual.pdf" and .page == 2) | @base64')" || fail "sources of $model"
+done
+source="$(base64 -d <<<"$source")"
+passage="/files/$(jq -r .fileId <<<"$source")/passages/$(jq -r .part <<<"$source")"
+request GET "$passage"
+expect 200 "open the passage of a source"
+field '.data | select(.page == 2 and (.text | contains("80 degrees")))' >/dev/null
+stream "/chats/$manual_chat/messages" \
+  "$(jq -c '{text: "tool read_pages \({ref: .reference, page: 1})"}' <<<"$source")"
+[[ "$(text)" == *'"page":1'*"Contents"* ]] || fail "read_pages read: $(text)"
 request POST /chats "{\"modelId\":\"$responses_model\",\"projectId\":\"$machine\"}"
 expect 201 "create a chat about the Word file"
 stream "/chats/$(field .data.id)/messages" '{"text":"tool search_files {\"query\":\"hinge\"}"}'
 [[ "$(text)" == *'"heading":"Care"'* ]] || fail "search_files found: $(text)"
-pass "documents: the page of a PDF and the heading of a Word file are found, and a damaged file is named"
+request DELETE "/files/$(jq -r .fileId <<<"$source")"
+expect 204 "delete the manual"
+request GET "$passage"
+expect 404 "the passage of a deleted file"
+pass "documents: the page of a PDF and the heading of a Word file are found and cited, and a damaged file is named"
 
 # --- 8. Specialists ---------------------------------------------------------------------------
 

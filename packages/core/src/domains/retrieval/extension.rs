@@ -4,18 +4,27 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use serde_json::{Value, json};
 
+use crate::domains::chat::{Message, Source};
 use crate::domains::conversation::{Extension, ExtensionTurn, Offer};
-use crate::domains::retrieval::entities::ChatFilter;
+use crate::domains::file::StoredFile;
+use crate::domains::retrieval::citation::{reference, sources};
+use crate::domains::retrieval::entities::{ChatFilter, FilePassage};
 use crate::domains::retrieval::service::RetrievalService;
 use crate::domains::tool::{ToolAlias, ToolSpec};
 use crate::shared::constants::{CHAT_PASSAGE_CHARS, CHAT_RESULT_CHARS};
 use crate::shared::errors::{DomainError, DomainResult};
 
 pub const SEARCH_FILES: &str = "search_files";
+pub const READ_PAGES: &str = "read_pages";
 pub const SEARCH_CHATS: &str = "search_chats";
 /// The note on the search tools, when one is offered.
 pub const SEARCH_NOTE: &str = "Search when the answer may be in the user's files or other chats \
-     and is not in this one. Name the file, with its page or heading if it has one, or the chat each fact comes from.";
+     and is not in this one. Name the file, with its page or heading if it has one, or the chat \
+     each fact comes from.";
+/// The note while passages have references.
+pub const CITE_NOTE: &str = "Each passage of a file has a ref. Right after a statement that a \
+     passage supports, write its ref in double square brackets, for example [[1a2b3c4d:14]]. Copy \
+     it exactly and never make one up. The user sees it as a numbered source.";
 
 #[async_trait]
 impl Extension for RetrievalService {
@@ -29,6 +38,10 @@ impl Extension for RetrievalService {
         let files = self.files(turn.actor, turn.chat, documents).await?;
         if !files.is_empty() {
             offer.tools.push(files_spec(documents));
+            if documents {
+                offer.tools.push(pages_spec());
+                offer.notes.push(CITE_NOTE.to_owned());
+            }
         }
         if self.scope(turn.actor, turn.chat).await?.is_some() {
             offer.tools.push(chats_spec());
@@ -45,17 +58,30 @@ impl Extension for RetrievalService {
         name: &str,
         arguments: &Value,
     ) -> Option<DomainResult<Value>> {
-        if name != SEARCH_FILES && name != SEARCH_CHATS {
+        if ![SEARCH_FILES, READ_PAGES, SEARCH_CHATS].contains(&name) {
             return None;
         }
         if !turn.settings.switches().search {
             return Some(Err(DomainError::validation("The user turned search off.")));
         }
-        Some(if name == SEARCH_FILES {
-            self.files_found(turn, arguments).await
-        } else {
-            self.chats_found(turn, arguments).await
+        Some(match name {
+            SEARCH_FILES => self.files_found(turn, arguments).await,
+            READ_PAGES => self.pages_read(turn, arguments).await,
+            _ => self.chats_found(turn, arguments).await,
         })
+    }
+
+    async fn sources(
+        &self,
+        turn: &ExtensionTurn<'_>,
+        history: &[Message],
+        text: &str,
+    ) -> DomainResult<Vec<Source>> {
+        if !turn.settings.switches().documents || !text.contains("[[") {
+            return Ok(Vec::new());
+        }
+        let files = self.all_files(turn.actor, turn.chat).await?;
+        Ok(sources(text, history, &files))
     }
 }
 
@@ -71,27 +97,7 @@ impl RetrievalService {
         let found = self
             .search_files(turn.actor, turn.chat, &query, documents)
             .await?;
-        let mut result = json!({
-            "passages": found
-                .passages
-                .iter()
-                .map(|passage| {
-                    let mut item = json!({
-                        "file": passage.name,
-                        "file_id": passage.file_id.to_string(),
-                        "part": passage.part,
-                        "text": passage.text,
-                    });
-                    if let Some(page) = passage.page {
-                        item["page"] = json!(page);
-                    }
-                    if let Some(heading) = &passage.heading {
-                        item["heading"] = json!(heading);
-                    }
-                    item
-                })
-                .collect::<Vec<_>>()
-        });
+        let mut result = json!({ "passages": passages(&found.passages, documents) });
         if !found.unread.is_empty() {
             result["not_searched"] = found
                 .unread
@@ -100,6 +106,28 @@ impl RetrievalService {
                 .collect();
         }
         Ok(result)
+    }
+
+    async fn pages_read(&self, turn: &ExtensionTurn<'_>, arguments: &Value) -> DomainResult<Value> {
+        if !turn.settings.switches().documents {
+            return Err(DomainError::validation("The user turned documents off."));
+        }
+        let reference = text(arguments, "ref")?
+            .ok_or_else(|| DomainError::validation("read_pages needs a ref."))?;
+        let reference = reference.trim_matches(['[', ']']);
+        let page = match &arguments["page"] {
+            Value::Null => None,
+            value => Some(
+                value
+                    .as_u64()
+                    .and_then(|page| page.try_into().ok())
+                    .ok_or_else(|| DomainError::validation("page must be a number."))?,
+            ),
+        };
+        let (found, more) = self
+            .read_pages(turn.actor, turn.chat, reference, page)
+            .await?;
+        Ok(json!({ "passages": passages(&found, true), "more": more }))
     }
 
     async fn chats_found(
@@ -144,6 +172,31 @@ impl RetrievalService {
     }
 }
 
+/// Passages as the model reads them, with references while it may cite.
+fn passages(found: &[(StoredFile, FilePassage)], cite: bool) -> Vec<Value> {
+    found
+        .iter()
+        .map(|(file, passage)| {
+            let mut item = json!({
+                "file": passage.name,
+                "file_id": passage.file_id.to_string(),
+                "part": passage.part,
+                "text": passage.text,
+            });
+            if cite {
+                item["ref"] = json!(reference(file, passage.part));
+            }
+            if let Some(page) = passage.page {
+                item["page"] = json!(page);
+            }
+            if let Some(heading) = &passage.heading {
+                item["heading"] = json!(heading);
+            }
+            item
+        })
+        .collect()
+}
+
 /// An optional text argument; blank counts as none.
 fn text(arguments: &Value, name: &str) -> DomainResult<Option<String>> {
     match &arguments[name] {
@@ -185,6 +238,24 @@ fn files_spec(documents: bool) -> ToolSpec {
                 "query": {"type": "string", "description": "Words the passage contains."}
             },
             "required": ["query"],
+            "additionalProperties": false
+        }),
+    }
+}
+
+fn pages_spec() -> ToolSpec {
+    ToolSpec {
+        alias: ToolAlias::builtin(READ_PAGES),
+        description: "Read on in a file from a passage that search_files found, or read another \
+                      page of the same file."
+            .to_owned(),
+        input_schema: json!({
+            "type": "object",
+            "properties": {
+                "ref": {"type": "string", "description": "The ref of a passage."},
+                "page": {"type": "integer", "description": "Start at this page of a PDF instead."}
+            },
+            "required": ["ref"],
             "additionalProperties": false
         }),
     }
