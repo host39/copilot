@@ -92,7 +92,7 @@ When it asks for the server, enter `http://localhost:3000`. To build an installa
 | `apps/api` | axum HTTP adapter: composition root (`helpers/bootstrap.rs`), the rsauth adapter (`helpers/auth.rs`, the only module that names `rsauth`), the run registry (`helpers/runs.rs`), the scheduler loop (`helpers/scheduler.rs`), turn launches shared by the routes and the scheduler (`helpers/turns.rs`), per-user stream limits (`helpers/streams.rs`), core to wire mapping (`wire/convert.rs`, `wire/serializer.rs`), OpenAPI routes under `/api` (server-sent events through `routes/sse.rs`), the web bundle (`WEB_DIR`), the `server` binary |
 | `apps/web` | Rsbuild + React Router SPA |
 | `scripts/tests/e2e` | Playwright browser tests at phone size (`tests/`), run by `scripts/tests/e2e.sh`; no Copilot code imports it |
-| `apps/deb` | The Linux app (`.deb`, AppImage): the `copilot-deb` crate around `packages/shell`, its `tauri.conf.json`, capability, desktop entry, and configuration tests; see `apps/deb/README.md` |
+| `apps/deb` | The Linux app (`.deb`, AppImage): the `copilot-deb` crate around `packages/shell`, its `tauri.conf.json`, capability, the programs it runs as tool servers, desktop entry, and configuration tests; see `apps/deb/README.md` |
 | `apps/apk` | The Android app (APK): the `copilot-apk` library around `packages/shell`, its `tauri.conf.json`, capability, the committed Android project (`gen/android`), and configuration tests; see `apps/apk/README.md` |
 | `packages/shell` | `copilot-shell`: the Tauri 2 shell both apps share (plugins, `save_file`, the navigation guard, the microphone answer) and their icons; see `packages/shell/README.md` |
 | `packages/core` | Domain entities, services, repository traits (ports), `DomainError` |
@@ -101,7 +101,7 @@ When it asks for the server, enter `http://localhost:3000`. To build an installa
 | `packages/middleware` | CORS, error handler, request id, request logger, `JsonBody` extractor (authentication comes from rsauth's guard) |
 | `packages/logger` | tracing subscriber setup |
 | `packages/providers` | `copilot-providers`: OpenAI-compatible (Chat Completions and Responses) and Anthropic wire protocols over reqwest (implements `LlmGateway`) |
-| `packages/mcp` | `copilot-mcp`: MCP client over Streamable HTTP and stdio child processes with rmcp (implements `ToolHost`) and the OAuth requests of a tool server sign-in (implements `ToolAuth`) |
+| `packages/mcp` | `copilot-mcp`: MCP client over Streamable HTTP, stdio child processes, and the links of the Linux app (programs on the user's computer) with rmcp (implements `ToolHost`) and the OAuth requests of a tool server sign-in (implements `ToolAuth`) |
 | `packages/security` | `copilot-security`: AES-256-GCM sealing (`SecretCipher`) and the hardened outbound reqwest client builder |
 | `scripts/tests/mockllm` | Dev only: a scriptable fake model server (OpenAI Chat Completions and Responses, and Anthropic) with an MCP server at `/mcp` (and over stdio with `--stdio`); no Copilot crate depends on it and it depends on none (`pnpm boundaries`), so it never reaches the image |
 

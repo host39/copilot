@@ -20,3 +20,4 @@ To add a new ADR:
 - [008 - AI Connections from a File](./008-connections-from-a-file.md)
 - [009 - Memories and Search Without Embeddings](./009-memories-and-search.md)
 - [010 - Specialists Are Projects](./010-specialists-are-projects.md)
+- [011 - Tool Servers on the User's Computer](./011-tools-on-your-computer.md)

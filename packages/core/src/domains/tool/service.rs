@@ -1,6 +1,7 @@
 //! Tool server use cases: settings, tests (tool listing and change detection), reviews, the
 //! tools a turn gets, OAuth sign-in (`sign_in`), and the rules of stdio servers (`stdio`):
 //! administrators only, while `MCP_STDIO_ENABLED` is on, checked on save and before every start.
+//! A device server (`device`) is offered only while its owner's app is linked.
 
 mod sign_in;
 
@@ -13,6 +14,7 @@ use futures_util::stream::{self, StreamExt, TryStreamExt};
 
 use crate::domains::access::{Access, CredentialMode, Owners, admin_only};
 use crate::domains::tool::auth::{AuthMode, ClientConfig, SignInState};
+use crate::domains::tool::device::{self, DeviceLinks};
 use crate::domains::tool::entities::{Location, ToolServer};
 use crate::domains::tool::headers::ToolHeaders;
 use crate::domains::tool::key_state::KeyState;
@@ -53,10 +55,12 @@ pub struct NewToolServer {
     pub name: String,
     /// `None` derives a free slug from the name.
     pub slug: Option<String>,
-    /// `Stdio` needs `stdio` and no URL or credentials.
+    /// `Stdio` needs `stdio`, `Device` needs `device`, and neither takes a URL or credentials.
     pub transport: Transport,
-    /// Blank for a stdio server.
+    /// Blank for a stdio or device server.
     pub url: String,
+    /// The name of the computer that runs a device server.
+    pub device: Option<String>,
     /// The program of a stdio server.
     pub stdio: Option<StdioInput>,
     /// Blank means none.
@@ -77,6 +81,7 @@ impl fmt::Debug for NewToolServer {
             .field("slug", &self.slug)
             .field("transport", &self.transport)
             .field("url", &self.url)
+            .field("device", &self.device)
             .field("stdio", &self.stdio)
             .field("bearer", &self.bearer.as_ref().map(|_| REDACTED))
             .field("headers", &Redacted(&self.headers))
@@ -122,6 +127,8 @@ pub struct ToolServerUpdate {
     pub url: Option<String>,
     /// stdio servers only; administrators only.
     pub stdio: Option<StdioUpdate>,
+    /// Device servers only: the app saved the program again, on the computer of this name.
+    pub device: Option<String>,
     pub credentials: Option<CredentialChange>,
     /// Switching modes drops the other modes' credentials; `Headers` needs headers (given now or
     /// stored).
@@ -196,6 +203,8 @@ pub struct ToolService {
     oauth: Option<Arc<OAuth>>,
     /// stdio servers ([`ToolService::with_stdio`]); `None` is `MCP_STDIO_ENABLED` off.
     stdio: Option<StdioPolicy>,
+    /// The linked devices ([`ToolService::with_devices`]); without it every device is offline.
+    devices: Option<Arc<dyn DeviceLinks>>,
     /// The owners of shared servers ([`ToolService::with_owners`]).
     owners: Owners,
 }
@@ -228,6 +237,7 @@ impl ToolService {
             failures: Arc::default(),
             oauth: None,
             stdio: None,
+            devices: None,
             owners: Owners::default(),
         }
     }
@@ -247,6 +257,22 @@ impl ToolService {
     pub fn with_stdio(mut self, policy: StdioPolicy) -> Self {
         self.stdio = Some(policy);
         self
+    }
+
+    /// Reaches device servers through `devices`.
+    #[must_use]
+    pub fn with_devices(mut self, devices: Arc<dyn DeviceLinks>) -> Self {
+        self.devices = Some(devices);
+        self
+    }
+
+    /// Whether the computer of a device server is linked now; `false` for any other server.
+    pub fn online(&self, server: &ToolServer) -> bool {
+        server.transport() == Transport::Device
+            && self
+                .devices
+                .as_ref()
+                .is_some_and(|devices| devices.online(server.user_id(), server.id()))
     }
 
     /// Whether `actor` may add and run stdio servers: the setting is on and the session's
@@ -378,11 +404,16 @@ impl ToolService {
     /// Registers a server. It has no tools until the first test. A stdio server needs an
     /// administrator and `MCP_STDIO_ENABLED`.
     pub async fn create(&self, actor: &Actor, input: NewToolServer) -> DomainResult<ToolServer> {
-        if input.transport == Transport::Stdio {
-            return self.create_stdio(actor, input).await;
+        match input.transport {
+            Transport::Stdio => return self.create_stdio(actor, input).await,
+            Transport::Device => return self.create_device(actor, input).await,
+            Transport::Http => {}
         }
         if input.stdio.is_some() {
             return Err(only_stdio());
+        }
+        if input.device.is_some() {
+            return Err(only_device());
         }
         let url = self.url(actor, &input.url)?;
         let headers = ToolHeaders::new(input.bearer.as_deref(), &input.headers)?;
@@ -412,21 +443,9 @@ impl ToolService {
     /// URL or credentials.
     async fn create_stdio(&self, actor: &Actor, input: NewToolServer) -> DomainResult<ToolServer> {
         self.stdio_check(actor)?;
-        if !input.url.trim().is_empty() {
-            return Err(
-                DomainError::validation("A stdio server runs a program and has no URL.")
-                    .with_field("url"),
-            );
-        }
-        let has_credentials = input
-            .bearer
-            .as_deref()
-            .is_some_and(|bearer| !bearer.trim().is_empty())
-            || !input.headers.is_empty()
-            || input.auth.is_some_and(|mode| mode != AuthMode::None)
-            || input.client.is_some();
-        if has_credentials {
-            return Err(no_credentials());
+        check_program(&input)?;
+        if input.device.is_some() {
+            return Err(only_device());
         }
         let Some(program) = &input.stdio else {
             return Err(
@@ -448,6 +467,23 @@ impl ToolService {
         let server = server.with_env(sealed);
         self.servers.insert(&server).await?;
         tracing::info!(server_id = %server.id(), user_id = %actor.user_id, "core.tools.stdio.created");
+        Ok(server)
+    }
+
+    /// A device server: the computer's name, without a URL, credentials, or its program, which
+    /// only the app on that computer knows.
+    async fn create_device(&self, actor: &Actor, input: NewToolServer) -> DomainResult<ToolServer> {
+        check_program(&input)?;
+        if input.stdio.is_some() {
+            return Err(only_stdio());
+        }
+        let device = input.device.as_deref().unwrap_or_default();
+        let slug = self.slug(actor, &input).await?;
+        let server =
+            ToolServer::create_device(actor.user_id, &input.name, slug, device, self.clock.now())?
+                .with_approval(input.approval);
+        self.servers.insert(&server).await?;
+        tracing::info!(server_id = %server.id(), user_id = %actor.user_id, "core.tools.device.created");
         Ok(server)
     }
 
@@ -504,21 +540,27 @@ impl ToolService {
             server = server.with_name(name)?;
         }
         let program = changes.stdio.as_ref().filter(|update| !update.is_empty());
-        match server.transport() {
-            Transport::Http if program.is_some() => return Err(only_stdio()),
+        let transport = server.transport();
+        if program.is_some() && transport != Transport::Stdio {
+            return Err(only_stdio());
+        }
+        if changes.device.is_some() && transport != Transport::Device {
+            return Err(only_device());
+        }
+        match transport {
             Transport::Http => {}
-            Transport::Stdio => {
+            Transport::Stdio | Transport::Device => {
                 if changes.url.is_some() {
-                    return Err(DomainError::validation(
-                        "A stdio server runs a program and has no URL.",
-                    )
-                    .with_field("url"));
+                    return Err(no_url());
                 }
                 if changes.auth.is_some_and(|mode| mode != AuthMode::None) {
                     return Err(no_credentials());
                 }
                 if let Some(update) = program {
                     server = self.reprogram(actor, server, update)?;
+                }
+                if let Some(device) = &changes.device {
+                    server = server.with_device(device)?;
                 }
             }
         }
@@ -558,7 +600,7 @@ impl ToolService {
             }
         }
         if let Some(headers) = headers {
-            if server.transport() == Transport::Stdio && !headers.is_empty() {
+            if server.transport() != Transport::Http && !headers.is_empty() {
                 return Err(no_credentials());
             }
             let sealed = self.seal(&server, &headers)?;
@@ -683,7 +725,9 @@ impl ToolService {
             self.load(actor, id).await?;
             let changed = match transport {
                 Transport::Http => "The server's URL changed during the test. Test it again.",
-                Transport::Stdio => "The server's program changed during the test. Test it again.",
+                Transport::Stdio | Transport::Device => {
+                    "The server's program changed during the test. Test it again."
+                }
             };
             return Err(DomainError::business_rule(changed, "TOOL_SERVER_CHANGED"));
         };
@@ -741,9 +785,11 @@ impl ToolService {
         for server in selected {
             // A shared server runs on its owner's rights, while they are an administrator.
             let usable = match self.owners.rights(actor, server.user_id()).await? {
-                Some(rights) => {
-                    server.transport() == Transport::Http || self.stdio_available(&rights)
-                }
+                Some(rights) => match server.transport() {
+                    Transport::Http => true,
+                    Transport::Stdio => self.stdio_available(&rights),
+                    Transport::Device => self.online(&server),
+                },
                 None => false,
             };
             if usable {
@@ -753,7 +799,7 @@ impl ToolService {
             }
         }
         // A stdio server runs only for an administrator while stdio is on: never listed or
-        // offered otherwise.
+        // offered otherwise. A device server is offered only while its computer is linked.
         effective
             .unavailable
             .extend(blocked.iter().map(|server| UnavailableServer {
@@ -878,6 +924,13 @@ impl ToolService {
         let network = self.network.scope(rights);
         let url = match server.location() {
             Location::Http(url) => url.clone(),
+            Location::Device(_) => {
+                if !self.online(server) {
+                    return Err(device::offline());
+                }
+                let target = Target::Device(server.user_id());
+                return Ok(server.endpoint(target, None, None, network));
+            }
             Location::Stdio(command) => {
                 let policy = self.stdio_check(rights)?;
                 let env = command
@@ -1191,6 +1244,33 @@ impl ToolService {
             .seal(&headers.to_json(), &server.headers_context())
             .map(Some)
     }
+}
+
+/// Refuses a URL and credentials for a server that is a program.
+fn check_program(input: &NewToolServer) -> DomainResult<()> {
+    if !input.url.trim().is_empty() {
+        return Err(no_url());
+    }
+    let has_credentials = input
+        .bearer
+        .as_deref()
+        .is_some_and(|bearer| !bearer.trim().is_empty())
+        || !input.headers.is_empty()
+        || input.auth.is_some_and(|mode| mode != AuthMode::None)
+        || input.client.is_some();
+    if has_credentials {
+        return Err(no_credentials());
+    }
+    Ok(())
+}
+
+fn no_url() -> DomainError {
+    DomainError::validation("A stdio server runs a program and has no URL.").with_field("url")
+}
+
+fn only_device() -> DomainError {
+    DomainError::validation("Only a server that runs on your computer has a computer name.")
+        .with_field("device")
 }
 
 fn only_stdio() -> DomainError {
@@ -2097,7 +2177,7 @@ mod tests {
     fn launch(endpoint: &ToolEndpoint) -> &StdioLaunch {
         match &endpoint.target {
             Target::Stdio(launch) => launch,
-            Target::Http(url) => panic!("an HTTP endpoint: {url:?}"),
+            other => panic!("not a stdio endpoint: {other:?}"),
         }
     }
 
@@ -2463,5 +2543,122 @@ mod tests {
         let error = f.service.test(&demoted, server.id()).await.unwrap_err();
         assert_eq!(error.code(), "FORBIDDEN");
         assert_eq!(f.host.endpoints().len(), 1);
+    }
+
+    struct Linked(std::sync::atomic::AtomicBool);
+
+    impl DeviceLinks for Linked {
+        fn online(&self, _user: UserId, _server: ToolServerId) -> bool {
+            self.0.load(std::sync::atomic::Ordering::SeqCst)
+        }
+    }
+
+    #[tokio::test]
+    async fn a_device_server_is_offered_only_while_its_computer_is_linked() {
+        let f = fixture();
+        let linked = Arc::new(Linked(false.into()));
+        let service = f.service.clone().with_devices(linked.clone());
+        let user = actor();
+        let input = NewToolServer {
+            transport: Transport::Device,
+            device: Some(" laptop ".to_owned()),
+            url: String::new(),
+            ..named("Files")
+        };
+        let server = service.create(&user, input).await.expect("any user may");
+        assert_eq!(server.device(), Some("laptop"));
+        assert_eq!(server.approval(), ApprovalMode::Ask);
+
+        let error = service.test(&user, server.id()).await.unwrap_err();
+        assert_eq!(error.code(), crate::domains::tool::DEVICE_OFFLINE);
+        let selection = ToolSelection {
+            project: vec![server.id()],
+            ..ToolSelection::default()
+        };
+        let offline = service.effective_tools(&user, &selection).await.unwrap();
+        assert_eq!(unreachable(&offline), [server.id()]);
+
+        linked.0.store(true, std::sync::atomic::Ordering::SeqCst);
+        f.host.push_tools(vec![remote_tool("read")]);
+        service.test(&user, server.id()).await.expect("listed");
+        service.review(&user, server.id()).await.expect("reviewed");
+        let online = service.effective_tools(&user, &selection).await.unwrap();
+        assert_eq!(online.tools.len(), 1);
+
+        // Listed and cached, but the computer went away.
+        linked.0.store(false, std::sync::atomic::Ordering::SeqCst);
+        let gone = service.effective_tools(&user, &selection).await.unwrap();
+        assert!(gone.tools.is_empty());
+        assert_eq!(unreachable(&gone), [server.id()]);
+    }
+
+    #[tokio::test]
+    async fn a_device_server_has_a_computer_and_nothing_else() {
+        let f = fixture();
+        let user = actor();
+        let device = || NewToolServer {
+            transport: Transport::Device,
+            device: Some("laptop".to_owned()),
+            url: String::new(),
+            ..named("Files")
+        };
+        for (input, field) in [
+            (
+                NewToolServer {
+                    device: None,
+                    ..device()
+                },
+                "device",
+            ),
+            (
+                NewToolServer {
+                    url: "https://a.example.com".to_owned(),
+                    ..device()
+                },
+                "url",
+            ),
+            (
+                NewToolServer {
+                    bearer: Some("token".to_owned()),
+                    ..device()
+                },
+                "authMode",
+            ),
+            (
+                NewToolServer {
+                    stdio: Some(StdioInput::default()),
+                    ..device()
+                },
+                "stdio",
+            ),
+            (
+                NewToolServer {
+                    transport: Transport::Http,
+                    url: "https://a.example.com".to_owned(),
+                    ..device()
+                },
+                "device",
+            ),
+        ] {
+            let error = f.service.create(&user, input).await.unwrap_err();
+            assert!(
+                matches!(&error, DomainError::Validation { field: Some(found), .. } if found == field),
+                "{field}: {error:?}"
+            );
+        }
+
+        let server = f.service.create(&user, device()).await.unwrap();
+        let saved = ToolServerUpdate {
+            device: Some("desk".to_owned()),
+            ..ToolServerUpdate::default()
+        };
+        let server = f.service.update(&user, server.id(), saved).await.unwrap();
+        assert_eq!(server.device(), Some("desk"));
+        assert!(server.review_required(), "the program may be another one");
+        let url = ToolServerUpdate {
+            url: Some("https://a.example.com".to_owned()),
+            ..ToolServerUpdate::default()
+        };
+        assert!(f.service.update(&user, server.id(), url).await.is_err());
     }
 }

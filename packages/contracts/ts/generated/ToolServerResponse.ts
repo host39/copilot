@@ -2,6 +2,7 @@
 import type { Access } from "./Access";
 import type { ApprovalMode } from "./ApprovalMode";
 import type { AuthMode } from "./AuthMode";
+import type { DeviceStatus } from "./DeviceStatus";
 import type { KeyState } from "./KeyState";
 import type { OAuthStatus } from "./OAuthStatus";
 import type { ServerTool } from "./ServerTool";
@@ -19,13 +20,17 @@ export type ToolServerResponse = { id: string, name: string,
  */
 slug: string, transport: Transport, 
 /**
- * A Streamable HTTP server's URL; `null` for a stdio server.
+ * A Streamable HTTP server's URL; `null` for any other.
  */
 url: string | null, 
 /**
- * A stdio server's program; `null` for a Streamable HTTP server.
+ * A stdio server's program; `null` for any other.
  */
-stdio: StdioProgram | null, approval: ApprovalMode, 
+stdio: StdioProgram | null, 
+/**
+ * The computer of a device server; `null` for any other.
+ */
+device: DeviceStatus | null, approval: ApprovalMode, 
 /**
  * Per-tool modes by original tool name.
  */

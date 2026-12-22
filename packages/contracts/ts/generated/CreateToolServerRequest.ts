@@ -14,17 +14,21 @@ export type CreateToolServerRequest = { name: string,
  */
 slug?: string, 
 /**
- * Default `http`; `stdio` needs `stdio` and an administrator.
+ * Default `http`; `stdio` needs `stdio` and an administrator, `device` needs `device`.
  */
 transport?: Transport, 
 /**
- * Required for `http`; none for `stdio`.
+ * Required for `http`; none for the others.
  */
 url?: string, 
 /**
  * The program of a `stdio` server.
  */
 stdio?: StdioInput, 
+/**
+ * The name of the computer that runs a `device` server.
+ */
+device?: string, 
 /**
  * Sent as `Authorization: Bearer <token>`. Blank or absent means none.
  */

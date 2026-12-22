@@ -464,6 +464,7 @@ describe("the sign-in panel in the apps", () => {
     transport: "http",
     url: "https://mcp.example.com/mcp",
     stdio: null,
+    device: null,
     approval: "ask",
     toolModes: {},
     enabled: true,

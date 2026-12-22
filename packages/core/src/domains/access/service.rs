@@ -200,6 +200,12 @@ impl AccessService {
                 ..ServerAccess::default()
             });
         }
+        if server.transport() == Transport::Device {
+            return Err(DomainError::validation(
+                "A tool server that runs on your computer cannot be shared.",
+            )
+            .with_field("audience"));
+        }
         if server.transport() == Transport::Stdio && access.credentials == CredentialMode::PerUser {
             // A stdio server has no token or headers to enter: its program reads its environment.
             return Err(DomainError::validation(

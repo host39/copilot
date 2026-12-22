@@ -2,10 +2,12 @@
 //! AppImage, and an `.rpm`. On top of the shell, the desktop app keeps one copy running (a
 //! `copilot://` link that starts a second copy hands the link to the running one, `links.rs`),
 //! registers an AppImage for those links, and turns on WebKitGTK's media streams for the
-//! microphone (`microphone.rs`).
+//! microphone (`microphone.rs`), and runs the tool servers the user added on this computer
+//! (`programs`).
 
 mod links;
 mod microphone;
+mod programs;
 
 fn main() {
     // First of all, so a second start (a link) hands its arguments over and exits before it
@@ -15,6 +17,7 @@ fn main() {
             links::focus(app);
         }));
     copilot_shell::configure(builder)
+        .plugin(programs::init())
         .setup(|app| {
             microphone::enable(app)?;
             links::register(app);

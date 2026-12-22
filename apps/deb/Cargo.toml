@@ -13,6 +13,10 @@ tauri-build = { version = "2.7.6", features = [] }
 # Linux only: the desktop bundles (.deb, AppImage, .rpm) are built on Linux.
 [dependencies]
 copilot-shell = { path = "../../packages/shell" }
+# Process groups of the programs in `src/programs`, and the computer's name.
+nix = { version = "0.31.4", default-features = false, features = ["hostname", "signal"] }
+# The programs' file and events.
+serde = { version = "1.0.230", features = ["derive"] }
 # `generate_context!` writes the plugins' configuration (`plugins` in tauri.conf.json) as
 # `serde_json` values; Tauri already depends on it.
 serde_json = "1.0.157"
@@ -20,11 +24,15 @@ tauri = { version = "2.12.7", features = [] }
 # Plugins whose permissions the capability grants: Tauri's build script reads a plugin's
 # permissions only from the app's direct dependencies. The shell registers them (same versions).
 tauri-plugin-deep-link = "2.6.3"
+# Asks before a program is saved; the shell registers it.
+tauri-plugin-dialog = "2.8.4"
 tauri-plugin-http = { version = "2.9.0", default-features = false, features = ["rustls-tls", "http2"] }
 tauri-plugin-opener = "2.7.3"
 # One app per desktop session: a second start (a `copilot://` link opened while the app runs)
 # hands its link to the running app through D-Bus and exits. `zbus` is already in the graph.
 tauri-plugin-single-instance = { version = "2.5.5", features = ["deep-link"] }
+# The programs' pipes and timers, on the runtime Tauri already runs.
+tokio = { version = "1.54.1", features = ["io-util", "macros", "process", "sync", "time"] }
 # WebKitGTK's settings, to turn on media streams for the microphone (src/microphone.rs). Tauri
 # links the same crate, so nothing more is built.
 webkit2gtk = { version = "2.0.2", features = ["v2_4"] }

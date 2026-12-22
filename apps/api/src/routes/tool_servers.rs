@@ -2,7 +2,8 @@
 //! (`ToolService`). Credentials go in and never come out: responses say whether they are stored
 //! and, for OAuth, the sign-in's state; tokens never appear. A stdio server (administrators
 //! only, while `MCP_STDIO_ENABLED` is on) shows its whole program, command and arguments,
-//! untruncated, and only the names of its environment variables. Deleting a server removes it from
+//! untruncated, and only the names of its environment variables. A device server runs on its owner's
+//! computer (`routes::devices`): the response names the computer and whether it is linked now. Deleting a server removes it from
 //! every project and chat (and their "Approve for this chat" rows). A test connects through the
 //! MCP adapter (`copilot-mcp`), lists the tools, stores them with the negotiated revision, and
 //! reports what changed; a failure is a `502` with the adapter's code. Signing in starts here
@@ -13,10 +14,10 @@
 use axum::extract::State;
 use axum::http::StatusCode;
 use copilot_contracts::{
-    CreateToolServerRequest, Credentials, DetailsResponse, ErrorResponse, ListResponse,
-    OAuthClientInput, OAuthConfirmRequest, OAuthStartRequest, OAuthStartResponse, OAuthStatus,
-    ServerTool, StdioPatch, StdioProgram, ToolChanges, ToolServerResponse, ToolServerSharing,
-    ToolTestResponse, UpdateToolServerRequest,
+    CreateToolServerRequest, Credentials, DetailsResponse, DeviceStatus, ErrorResponse,
+    ListResponse, OAuthClientInput, OAuthConfirmRequest, OAuthStartRequest, OAuthStartResponse,
+    OAuthStatus, ServerTool, StdioPatch, StdioProgram, ToolChanges, ToolServerResponse,
+    ToolServerSharing, ToolTestResponse, UpdateToolServerRequest,
 };
 use copilot_core::{
     Actor, ClientChange, ClientInput, CredentialChange, KeyState, LinkState, NewToolServer,
@@ -50,6 +51,8 @@ struct Secrets {
     sign_in: Option<SignInState>,
     env: KeyState,
     env_names: Vec<String>,
+    /// Whether a device server's computer is linked now.
+    online: bool,
     /// The redirect URI to register for the pre-registered client, once it is bound.
     redirect: Option<String>,
 }
@@ -69,6 +72,10 @@ fn response(caller: &Actor, server: &ToolServer, secrets: Secrets) -> ToolServer
             env_names: secrets.env_names.clone(),
             env: secrets.env.to_dto(),
             cwd: stdio.cwd.clone(),
+        }),
+        device: server.device().map(|name| DeviceStatus {
+            name: name.to_owned(),
+            online: secrets.online,
         }),
         approval: server.approval().to_dto(),
         tool_modes: server
@@ -125,6 +132,7 @@ fn shown(state: &AppState, caller: &Actor, server: &ToolServer) -> ToolServerRes
         sign_in: state.tools.sign_in_state(server),
         env: KeyState::stored(server.stdio().and_then(|stdio| stdio.env_sealed.as_deref())),
         env_names: state.tools.env_names(server),
+        online: state.tools.online(server),
         redirect: state.tools.client_redirect(server).map(String::from),
     };
     response(caller, server, secrets)
@@ -201,6 +209,7 @@ pub async fn create(
             cwd: stdio.cwd,
         }),
         url: body.url.unwrap_or_default(),
+        device: body.device,
         bearer: body.bearer,
         headers: body.headers,
         auth: body.auth_mode.map(ToCore::to_core),
@@ -236,6 +245,7 @@ pub async fn get(
         sign_in: details.sign_in,
         env: details.env,
         env_names: state.tools.env_names(&details.server),
+        online: state.tools.online(&details.server),
         redirect: state
             .tools
             .client_redirect(&details.server)
@@ -272,6 +282,7 @@ pub async fn update(
         name: body.name,
         url: body.url,
         stdio: body.stdio.map(program),
+        device: body.device,
         credentials: body.credentials.map(|credentials| match credentials {
             Some(Credentials { bearer, headers }) => CredentialChange::Set { bearer, headers },
             None => CredentialChange::Clear,

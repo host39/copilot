@@ -126,6 +126,7 @@ describe("capability", () => {
       "deep-link:allow-get-current",
       "http:default",
       "opener:allow-open-url",
+      "programs:default",
     ]);
   });
 

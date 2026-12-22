@@ -10,6 +10,7 @@ pub mod capabilities;
 #[cfg(feature = "retrieval")]
 pub mod chat_access;
 pub mod chats;
+pub mod devices;
 pub mod docs;
 pub mod events;
 pub mod files;
@@ -75,6 +76,7 @@ pub fn api() -> OpenApiRouter<AppState> {
         .merge(chats::router())
         .merge(search::router())
         .merge(tool_servers::router())
+        .merge(devices::router())
         .merge(shared::router())
         .merge(access::router())
         .merge(schedules::router())
@@ -237,6 +239,8 @@ mod tests {
         ("POST", "/api/tool-servers/{id}/oauth/start"),
         ("POST", "/api/tool-servers/{id}/oauth/confirm"),
         ("DELETE", "/api/tool-servers/{id}/oauth"),
+        ("GET", "/api/devices/link"),
+        ("POST", "/api/devices/links/{id}/replies"),
         ("GET", "/api/shared/tool-servers"),
         ("GET", "/api/shared/tool-servers/{id}"),
         ("PUT", "/api/shared/tool-servers/{id}/credentials"),

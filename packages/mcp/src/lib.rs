@@ -1,7 +1,8 @@
 //! MCP client over Streamable HTTP through the official `rmcp` SDK, for both the stateless
 //! 2026-07-28 revision and older servers with `initialize` and `Mcp-Session-Id` sessions
 //! (2025-11-25 and earlier), and over stdio for administrators' programs (`stdio`, rmcp's
-//! child-process transport). [`McpHost`] implements the `ToolHost` port of `copilot-core`, which
+//! child-process transport), and over the link of the desktop app for programs on a user's own
+//! computer (`device`). [`McpHost`] implements the `ToolHost` port of `copilot-core`, which
 //! is frozen.
 //!
 //! Behavior:
@@ -46,12 +47,14 @@
 
 mod connection;
 mod convert;
+mod device;
 mod errors;
 mod host;
 mod oauth;
 mod session;
 mod stdio;
 
+pub use crate::device::{DeviceCommand, DeviceLink, DeviceReply, DeviceStop, Devices, Gone};
 pub use crate::errors::{
     TOOL_SERVER_AUTH, TOOL_SERVER_BLOCKED, TOOL_SERVER_FAILED, TOOL_SERVER_HEADERS,
     TOOL_SERVER_HTTP, TOOL_SERVER_PROTOCOL, TOOL_SERVER_REFUSED, TOOL_SERVER_TIMEOUT,

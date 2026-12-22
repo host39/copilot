@@ -83,7 +83,7 @@ out!(
 );
 both_ways!(core::ApprovalMode, dto::ApprovalMode, [Ask, Auto]);
 both_ways!(core::ToolMode, dto::ToolMode, [Off, Ask, Auto]);
-both_ways!(core::Transport, dto::Transport, [Http, Stdio]);
+both_ways!(core::Transport, dto::Transport, [Http, Stdio, Device]);
 both_ways!(core::OnAsk, dto::OnAsk, [Deny, Pause]);
 both_ways!(core::Audience, dto::Audience, [Everyone, Selected]);
 both_ways!(core::CredentialMode, dto::CredentialMode, [PerUser, Shared]);
@@ -313,7 +313,11 @@ mod tests {
 
     #[test]
     fn transports_keep_their_meaning_on_the_wire() {
-        for transport in [core::Transport::Http, core::Transport::Stdio] {
+        for transport in [
+            core::Transport::Http,
+            core::Transport::Stdio,
+            core::Transport::Device,
+        ] {
             assert_eq!(transport.to_dto().to_core(), transport);
             assert_eq!(
                 serde_json::to_value(transport.to_dto()).unwrap(),

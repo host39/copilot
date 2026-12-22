@@ -5,6 +5,7 @@
     "authMode": "headers",
     "createdAt": "2026-11-26T12:07:00.123456Z",
     "credentials": "set",
+    "device": null,
     "enabled": true,
     "id": "019abf6c-2f6e-7a51-8c3e-000000000006",
     "name": "Weather",
@@ -48,6 +49,7 @@
     "authMode": "oauth",
     "createdAt": "2026-11-26T12:07:00.123456Z",
     "credentials": "missing",
+    "device": null,
     "enabled": true,
     "id": "019abf6c-2f6e-7a51-8c3e-000000000007",
     "name": "Weather",
@@ -76,6 +78,7 @@
     "authMode": "oauth",
     "createdAt": "2026-11-26T12:07:00.123456Z",
     "credentials": "missing",
+    "device": null,
     "enabled": true,
     "id": "019abf6c-2f6e-7a51-8c3e-000000000009",
     "name": "Weather",
@@ -128,6 +131,7 @@
     "authMode": "none",
     "createdAt": "2026-11-26T12:07:00.123456Z",
     "credentials": "missing",
+    "device": null,
     "enabled": true,
     "id": "019abf6c-2f6e-7a51-8c3e-00000000000a",
     "name": "Files",
@@ -174,6 +178,53 @@
     ],
     "toolsFetchedAt": "2026-11-26T12:07:00.123456Z",
     "transport": "stdio",
+    "updatedAt": "2026-11-26T12:08:00.123456Z",
+    "url": null
+  },
+  {
+    "access": "owner",
+    "approval": "ask",
+    "authMode": "none",
+    "createdAt": "2026-11-26T12:07:00.123456Z",
+    "credentials": "missing",
+    "device": {
+      "name": "laptop",
+      "online": true
+    },
+    "enabled": true,
+    "id": "019abf6c-2f6e-7a51-8c3e-000000000018",
+    "name": "Files on My Laptop",
+    "oauth": null,
+    "protocolVersion": "2025-11-25",
+    "reviewRequired": false,
+    "shared": null,
+    "slug": "files",
+    "stdio": null,
+    "toolModes": {
+      "forecast": "auto",
+      "set_alert": "ask"
+    },
+    "tools": [
+      {
+        "description": "The forecast for a city.",
+        "inputSchema": {
+          "properties": {
+            "city": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "city"
+          ],
+          "type": "object"
+        },
+        "name": "forecast",
+        "readOnly": true,
+        "title": "Forecast"
+      }
+    ],
+    "toolsFetchedAt": "2026-11-26T12:07:00.123456Z",
+    "transport": "device",
     "updatedAt": "2026-11-26T12:08:00.123456Z",
     "url": null
   }

@@ -139,6 +139,7 @@ const server = {
   transport: "http",
   url: "https://mcp.example.com/mcp",
   stdio: null,
+  device: null,
   approval: "ask",
   toolModes: {},
   enabled: true,

@@ -1,6 +1,7 @@
 // The tool server forms of Settings: credentials (a bearer token and custom headers, checked with
 // the server's rules before sending), a pre-registered OAuth client, the server's own settings,
-// and adding a server (remote, or a stdio program for administrators: `stdio.ts`).
+// and adding a server (remote, or a stdio program for administrators: `stdio.ts`; a program on this
+// computer is in `device.ts`).
 
 import type {
   ApprovalMode,
@@ -144,6 +145,17 @@ const url = z.string().trim().refine(isHttp, "Enter a full http:// or https:// a
 
 const approval = z.enum(["ask", "auto"]);
 
+const slug = z
+  .string()
+  .trim()
+  .refine(
+    (value) => value === "" || new RegExp(`^[a-z0-9]{1,${SLUG_MAX_CHARS}}$`).test(value),
+    `The slug must be 1 to ${SLUG_MAX_CHARS} lowercase letters or digits.`
+  );
+
+/** The fields every new tool server has. */
+export const commonFields = { name, slug, approval };
+
 const authMode = z.enum(["none", "headers", "oauth"]);
 
 /**
@@ -153,17 +165,9 @@ const authMode = z.enum(["none", "headers", "oauth"]);
  */
 export const serverSchema = z
   .object({
-    name,
-    slug: z
-      .string()
-      .trim()
-      .refine(
-        (value) => value === "" || new RegExp(`^[a-z0-9]{1,${SLUG_MAX_CHARS}}$`).test(value),
-        `The slug must be 1 to ${SLUG_MAX_CHARS} lowercase letters or digits.`
-      ),
+    ...commonFields,
     transport: z.enum(["http", "stdio"]).default("http"),
     url: z.string().trim(),
-    approval,
     auth: authMode,
     bearer: z.string(),
     rows: z.array(z.custom<HeaderRow>()),
@@ -246,15 +250,15 @@ export function isEmpty(value: Credentials): boolean {
 }
 
 /**
- * The Server form of an existing server; parses to a `PATCH` body with only what changed. A
- * stdio server has no address (its program has its own form).
+ * The Server form of an existing server; parses to a `PATCH` body with only what changed. Only a
+ * remote server has an address (a program has its own form).
  */
 export function settingsSchema(server: ToolServerResponse) {
-  const address = server.transport === "stdio" ? z.string().optional() : url;
+  const address = server.transport === "http" ? url : z.string().optional();
   return z.object({ name, url: address, approval }).transform((input): UpdateToolServerRequest => {
     const body: UpdateToolServerRequest = {};
     if (input.name !== server.name) body.name = input.name;
-    if (server.transport !== "stdio" && input.url !== server.url) body.url = input.url;
+    if (server.transport === "http" && input.url !== server.url) body.url = input.url;
     if (input.approval !== server.approval) body.approval = input.approval as ApprovalMode;
     return body;
   });
@@ -279,7 +283,11 @@ export type AddedState = Pick<Added, "test" | "problem">;
  */
 export async function addServer(body: CreateToolServerRequest): Promise<Added> {
   const server = await createToolServer(body);
-  if (server.authMode === "oauth") return { server };
+  return server.authMode === "oauth" ? { server } : firstTest(server);
+}
+
+/** Tests a new server; it stays when the test fails. */
+export async function firstTest(server: ToolServerResponse): Promise<Added> {
   try {
     return { server, test: await testToolServer(server.id) };
   } catch (error) {

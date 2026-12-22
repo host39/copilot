@@ -1,6 +1,7 @@
 // stdio tool servers: a program on the Copilot server that speaks MCP over its stdin and stdout.
 // Only administrators add and change them, and only while the server allows it
-// (`GET /capabilities`). The rules mirror the server's, and the program is always shown whole:
+// (`GET /capabilities`). A program on the user's own computer (`device.ts`) follows the same rules,
+// except that its name is looked up in PATH and it has no working directory. The rules mirror the server's, and the program is always shown whole:
 // the command and every argument, never truncated, before it is saved and wherever it is
 // reviewed.
 
@@ -58,8 +59,9 @@ export function programLine(program: Pick<StdioProgram, "command" | "args">): st
   return commandLine(program.command, program.args);
 }
 
-/** Where a server is: its URL, or the command line of its program. */
+/** Where a server is: its URL, its computer, or the command line of its program. */
 export function location(server: ToolServerResponse): string {
+  if (server.device) return `On ${server.device.name}`;
   return server.url ?? (server.stdio ? programLine(server.stdio) : "");
 }
 
@@ -80,20 +82,23 @@ export function environment(rows: readonly HeaderRow[]): Record<string, string> 
 
 type Problem = { field: "command" | "args" | "env" | "cwd"; message: string };
 
+/** Where a program runs: on the Copilot server, or on the user's computer. */
+export type Place = "server" | "computer";
+
 /** Why the program is refused, with the server's messages, or `undefined` when it is fine. */
-export function programProblem(input: ProgramInput): Problem | undefined {
+export function programProblem(input: ProgramInput, place: Place = "server"): Problem | undefined {
   return (
-    commandProblem(input.command) ??
+    commandProblem(input.command, place) ??
     argsProblem(parseArgs(input.args)) ??
     envProblem(input.rows) ??
     cwdProblem(input.cwd)
   );
 }
 
-function commandProblem(text: string): Problem | undefined {
+function commandProblem(text: string, place: Place): Problem | undefined {
   const command = text.trim();
   if (command === "") return { field: "command", message: "Enter the program's path." };
-  if (!command.startsWith("/")) {
+  if (place === "server" && !command.startsWith("/")) {
     return {
       field: "command",
       message:

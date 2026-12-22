@@ -38,12 +38,14 @@ import { ProgramPreview } from "@web/components/Settings/ProgramPreview";
 import { QueryState } from "@web/components/Settings/QueryState";
 import { Section } from "@web/components/Settings/Section";
 import { SettingsPage } from "@web/components/Settings/SettingsPage";
+import { canRunPrograms, removeProgram } from "@web/devices/programs";
 import { text } from "@web/forms";
 import { useSubmit } from "@web/hooks/useSubmit";
 import path from "@web/routes/path";
 import { ago } from "@web/routes/settings/format";
 import type { HeaderRow } from "@web/routes/settings/headers";
 import { ToolServerAccess } from "@web/routes/settings/tool-server/access";
+import { DeviceProgram } from "@web/routes/settings/tool-server/device-panel";
 import {
   type AddedState,
   clientSchema,
@@ -324,7 +326,7 @@ function Settings({ server }: { server: ToolServerResponse }) {
             event.preventDefault();
             setNotice(undefined);
             const data = new FormData(event.currentTarget);
-            const url = server.transport === "stdio" ? undefined : text(data, "url");
+            const url = server.transport === "http" ? text(data, "url") : undefined;
             void form.submit({ name: text(data, "name"), url, approval });
           }}
         >
@@ -758,7 +760,10 @@ function Remove({ server }: { server: ToolServerResponse }) {
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const remove = useMutation({
-    mutationFn: () => deleteToolServer(server.id),
+    mutationFn: async () => {
+      await deleteToolServer(server.id);
+      if (server.device && canRunPrograms()) await removeProgram(server.id);
+    },
     onSuccess: () => {
       client.removeQueries({ queryKey: keys.toolServer(server.id) });
       void client.invalidateQueries({ queryKey: keys.toolServers });
@@ -797,11 +802,12 @@ function Remove({ server }: { server: ToolServerResponse }) {
 
 /**
  * Settings, Tool servers, one server: its tools and their modes, settings, authentication
- * (credentials or sign-in) or a stdio server's program, delete.
+ * (credentials or sign-in) or its program (on the Copilot server or on a computer), delete.
  */
 export function ToolServerDetails({ id }: { id: string }) {
   const state = useLocation().state as AddedState | null;
   const admin = isAdmin(useUser());
+  const store = useStore();
   const server = useQuery({
     queryKey: keys.toolServer(id),
     queryFn: ({ signal }) => fetchToolServer(id, signal),
@@ -824,12 +830,12 @@ export function ToolServerDetails({ id }: { id: string }) {
           <>
             <Tools server={data} state={state} />
             <Settings server={data} />
-            {data.transport === "stdio" ? (
-              <Program server={data} />
-            ) : (
+            {data.transport === "stdio" ? <Program server={data} /> : null}
+            {data.transport === "device" ? <DeviceProgram server={data} store={store} /> : null}
+            {data.transport === "http" ? (
               <Authentication key={data.authMode} server={data} />
-            )}
-            {admin ? <ToolServerAccess server={data} /> : null}
+            ) : null}
+            {admin && data.transport !== "device" ? <ToolServerAccess server={data} /> : null}
             <Remove server={data} />
           </>
         ) : null}

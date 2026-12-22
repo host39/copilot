@@ -92,6 +92,8 @@ const API = {
   schedulePreview: "/schedules/preview",
 
   events: "/events",
+  deviceLink: (serverIds: readonly string[]) => `/devices/link?servers=${serverIds.join(",")}`,
+  deviceReplies: (linkId: string) => `/devices/links/${id(linkId)}/replies`,
 } as const;
 
 export default API;

@@ -1,7 +1,8 @@
-//! `tool`: MCP servers, remote or stdio (slugs, aliases, tool modes, cached tool lists,
+//! `tool`: MCP servers, remote, stdio, or on the user's computer (slugs, aliases, tool modes, cached tool lists,
 //! changed-tool detection, OAuth sign-in, and the stdio rules) and the server tools a turn gets.
 
 mod auth;
+mod device;
 mod entities;
 mod headers;
 mod key_state;
@@ -15,6 +16,7 @@ pub use crate::domains::tool::auth::{
     AuthMode, ClientConfig, Held, LinkState, Pending, Session, SignIn, SignInFlow, SignInState,
     issuer_tag,
 };
+pub use crate::domains::tool::device::{DEVICE_OFFLINE, DeviceLinks, offline};
 pub use crate::domains::tool::entities::{Location, ToolCache, ToolServer, ToolServerParts};
 pub use crate::domains::tool::headers::ToolHeaders;
 pub use crate::domains::tool::key_state::KeyState;

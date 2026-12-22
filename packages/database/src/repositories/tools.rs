@@ -1,6 +1,6 @@
 //! `ToolServerRepository` on Postgres (`tool_servers`) and `SignInRepository` (`oauth_flows`).
-//! A server is at a `url` (Streamable HTTP) or runs a program (`command`, `args`, `env_sealed`,
-//! `cwd`; stdio); `transport` says which and never changes.
+//! A server is at a `url` (Streamable HTTP), runs a program (`command`, `args`, `env_sealed`,
+//! `cwd`; stdio), or runs on its owner's computer (`device`); `transport` says which and never changes.
 //! Deleting a server cascades to its `project_tool_servers`, `chat_tool_servers`,
 //! `chat_tool_approvals`, and `oauth_flows` rows. Only the user's review clears
 //! `tools_review_required`: a listing saved while a settings write was in flight keeps the flag
@@ -28,7 +28,7 @@ const COLUMNS: &str = "created_at, updated_at, tools_fetched_at, oauth_expires_a
      enabled, tools_review_required, oauth_refreshable, name, slug, url, approval, headers_sealed, \
      protocol_version, tool_modes, tools_cached, auth_mode, oauth_client_id, \
      oauth_client_secret_sealed, oauth_tokens_sealed, transport, command, env_sealed, cwd, args, \
-     oauth_client_issuer";
+     oauth_client_issuer, device";
 
 /// [`COLUMNS`] of `tool_servers s`, with the sharing columns and the viewer's (`$1`) own
 /// credentials from `tool_server_credentials c`.
@@ -109,6 +109,7 @@ struct ServerRow {
     cwd: Option<String>,
     args: Option<Vec<String>>,
     oauth_client_issuer: Option<String>,
+    device: Option<String>,
 }
 
 /// A server as one user sees it: [`ServerRow`] with its sharing and that user's own credentials.
@@ -156,7 +157,7 @@ impl TryFrom<ViewRow> for ToolServer {
 }
 
 impl ServerRow {
-    /// The URL, or the program; the `tool_servers_transport_check_columns` constraint keeps them
+    /// The URL, the program, or the computer; the `tool_servers_transport_check_columns` constraint keeps them
     /// apart.
     fn location(&mut self) -> DomainResult<Location> {
         let transport =
@@ -176,6 +177,10 @@ impl ServerRow {
                 env_sealed: self.env_sealed.take(),
                 cwd: self.cwd.take().ok_or_else(invalid)?,
             })),
+            Transport::Device => {
+                let device = self.device.take().ok_or_else(invalid)?;
+                Ok(Location::Device(device))
+            }
         }
     }
 }
@@ -375,9 +380,10 @@ impl ToolServerRepository for PgStore {
              enabled, tools_review_required, name, slug, url, approval, headers_sealed, \
              protocol_version, tool_modes, tools_cached, auth_mode, oauth_client_id, \
              oauth_client_secret_sealed, oauth_tokens_sealed, oauth_expires_at, \
-             oauth_refreshable, transport, command, args, env_sealed, cwd, oauth_client_issuer) \
+             oauth_refreshable, transport, command, args, env_sealed, cwd, oauth_client_issuer, \
+             device) \
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, \
-             $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27)",
+             $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28)",
         )
         .bind(server.created_at())
         .bind(server.updated_at())
@@ -406,6 +412,7 @@ impl ToolServerRepository for PgStore {
         .bind(stdio.and_then(|stdio| stdio.env_sealed.as_deref()))
         .bind(stdio.map(|stdio| stdio.cwd.as_str()))
         .bind(client.and_then(|client| client.issuer.as_deref()))
+        .bind(server.device())
         .execute(self.pool())
         .await
         .map_err(failed("database.tool-servers.insert.failed"))?;
@@ -461,7 +468,7 @@ impl ToolServerRepository for PgStore {
                THEN oauth_expires_at END, \
              oauth_refreshable = $13 = 'oauth' AND url = $6 AND oauth_refreshable, \
              command = $16, args = $17, env_sealed = $18, cwd = $19, \
-             oauth_client_issuer = $21 \
+             oauth_client_issuer = $21, device = $22 \
              WHERE id = $1 AND user_id = $2 AND transport = $20"
         );
         sqlx::query(sqlx::AssertSqlSafe(sql))
@@ -486,6 +493,7 @@ impl ToolServerRepository for PgStore {
             .bind(stdio.map(|stdio| stdio.cwd.as_str()))
             .bind(server.transport().as_str())
             .bind(client.and_then(|client| client.issuer.as_deref()))
+            .bind(server.device())
             .execute(&mut *tx)
             .await
             .map_err(fail())?;
@@ -524,6 +532,7 @@ impl ToolServerRepository for PgStore {
         let (url, stdio) = match location {
             Location::Http(url) => (Some(url.as_str()), None),
             Location::Stdio(command) => (None, Some(command)),
+            Location::Device(_) => (None, None),
         };
         let sql = format!(
             "UPDATE tool_servers SET tools_cached = $3, tools_fetched_at = $4, \

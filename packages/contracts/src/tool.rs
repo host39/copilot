@@ -1,5 +1,5 @@
-//! `/tool-servers`: MCP servers, remote (Streamable HTTP) or a program on the Copilot server
-//! (stdio, administrators only). Credentials (a bearer token or custom headers, an OAuth client
+//! `/tool-servers`: MCP servers, remote (Streamable HTTP), a program on the Copilot server
+//! (stdio, administrators only), or a program on the user's own computer (device). Credentials (a bearer token or custom headers, an OAuth client
 //! secret, OAuth tokens, a stdio program's environment values) go in and never come out;
 //! responses say whether they are stored and, for OAuth, the sign-in's state.
 
@@ -13,6 +13,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::access::{Access, ToolServerSharing};
+use crate::device::DeviceStatus;
 use crate::shared::{KeyState, redacted};
 
 /// A server's default for its tools.
@@ -50,6 +51,9 @@ pub enum Transport {
     /// administrators add and run these, and only while `MCP_STDIO_ENABLED` is on
     /// (`GET /capabilities`).
     Stdio,
+    /// A program on the user's own computer, started by the Copilot app there (`/devices`). The
+    /// server knows the computer's name, never the program.
+    Device,
 }
 
 /// A stdio server's program as stored. The environment's values never come out.
@@ -295,10 +299,12 @@ pub struct ToolServerResponse {
     /// The prefix of the server's tool names sent to models (`{slug}__{tool}`); never changes.
     pub slug: String,
     pub transport: Transport,
-    /// A Streamable HTTP server's URL; `null` for a stdio server.
+    /// A Streamable HTTP server's URL; `null` for any other.
     pub url: Option<String>,
-    /// A stdio server's program; `null` for a Streamable HTTP server.
+    /// A stdio server's program; `null` for any other.
     pub stdio: Option<StdioProgram>,
+    /// The computer of a device server; `null` for any other.
+    pub device: Option<DeviceStatus>,
     pub approval: ApprovalMode,
     /// Per-tool modes by original tool name.
     pub tool_modes: BTreeMap<String, ToolMode>,
@@ -335,15 +341,18 @@ pub struct CreateToolServerRequest {
     /// 1 to 12 lowercase letters or digits; derived from the name when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub slug: Option<String>,
-    /// Default `http`; `stdio` needs `stdio` and an administrator.
+    /// Default `http`; `stdio` needs `stdio` and an administrator, `device` needs `device`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub transport: Option<Transport>,
-    /// Required for `http`; none for `stdio`.
+    /// Required for `http`; none for the others.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
     /// The program of a `stdio` server.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stdio: Option<StdioInput>,
+    /// The name of the computer that runs a `device` server.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<String>,
     /// Sent as `Authorization: Bearer <token>`. Blank or absent means none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bearer: Option<String>,
@@ -371,6 +380,7 @@ impl fmt::Debug for CreateToolServerRequest {
             .field("transport", &self.transport)
             .field("url", &self.url)
             .field("stdio", &self.stdio)
+            .field("device", &self.device)
             .field("bearer", &redacted(self.bearer.as_ref()))
             .field("headers", &self.headers.keys().collect::<Vec<_>>())
             .field("approval", &self.approval)
@@ -417,6 +427,9 @@ pub struct UpdateToolServerRequest {
     pub url: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stdio: Option<StdioPatch>,
+    /// The app on this computer saved the program of a `device` server again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<String>,
     /// New credentials; `null` removes the stored ones.
     #[serde(
         default,

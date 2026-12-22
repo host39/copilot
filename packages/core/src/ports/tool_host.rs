@@ -1,7 +1,7 @@
 //! MCP tool server port.
 //!
-//! `copilot-mcp` implements [`ToolHost`] with rmcp, over Streamable HTTP and, for a stdio server,
-//! over a child process's stdin and stdout. Core builds every endpoint, so the adapter never reads
+//! `copilot-mcp` implements [`ToolHost`] with rmcp, over Streamable HTTP, for a stdio server over a
+//! child process's stdin and stdout, and for a device server over the link of the user's app. Core builds every endpoint, so the adapter never reads
 //! the database or the cipher.
 //!
 //! The port is frozen.
@@ -17,7 +17,7 @@ use serde_json::Value;
 use crate::ports::tool_auth::TokenSource;
 use crate::shared::base_url::BaseUrl;
 use crate::shared::errors::DomainResult;
-use crate::shared::ids::ToolServerId;
+use crate::shared::ids::{ToolServerId, UserId};
 use crate::shared::net::NetworkScope;
 use crate::shared::secret::Secret;
 
@@ -92,7 +92,8 @@ pub enum ToolContent {
 /// OAuth, gives the access token to send as `Authorization: Bearer` and a fresh one after a `401`
 /// (a server has one or the other, never both); `network` picks the outbound client, and a plain
 /// `http` URL (`!is_https()`) takes the plaintext client, whose resolver admits only
-/// `net::is_allowed_plaintext` addresses. A stdio server has none of these.
+/// `net::is_allowed_plaintext` addresses. Stdio and device servers have none of
+/// these.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ToolEndpoint {
     pub server_id: ToolServerId,
@@ -105,11 +106,11 @@ pub struct ToolEndpoint {
 }
 
 impl ToolEndpoint {
-    /// The URL of a Streamable HTTP server; `None` for a stdio server.
+    /// The URL of a Streamable HTTP server; `None` for any other.
     pub fn url(&self) -> Option<&BaseUrl> {
         match &self.target {
             Target::Http(url) => Some(url),
-            Target::Stdio(_) => None,
+            Target::Stdio(_) | Target::Device(_) => None,
         }
     }
 }
@@ -121,6 +122,8 @@ pub enum Target {
     Http(BaseUrl),
     /// A process on the API host that speaks MCP over its stdin and stdout.
     Stdio(StdioLaunch),
+    /// A program on a computer of this user, through the link its app keeps open.
+    Device(UserId),
 }
 
 /// How to start a stdio server's process. The adapter runs exactly

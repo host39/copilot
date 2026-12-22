@@ -25,14 +25,15 @@ use copilot_contracts::{
     ChatStreamEvent, ChatSummaryResponse, CreateChatRequest, CreateMemoryRequest,
     CreateProjectRequest, CreateScheduleRequest, CreateToolServerRequest, CreatedBy,
     CredentialMode, Credentials, Decision, DecisionScope, DecisionsRequest, DetailsResponse,
-    ErrorResponse, Features, FileResponse, FinishReason, ForkChatRequest, HealthResponse,
-    HistorySummaryResponse, InstallPluginRequest, KeyState, ListResponse, LitellmRouting,
-    MemoryLevel, MemoryListQuery, MemoryResponse, MemorySource, MessagePartDto, MessageResponse,
-    MessageStatus, ModelGrant, ModelResponse, MoveFileRequest, NewPluginSourceRequest,
-    OAuthClientInput, OAuthConfirmRequest, OAuthStartRequest, OAuthStartResponse, OAuthStatus,
-    OnAsk, PageResponse, PartKind, PluginCatalog, PluginListing, PluginRef, PluginResponse,
-    PluginReviewResponse, PluginSourceKind, PluginSourceResponse, PluginSummary, PluginType,
-    Preset, ProjectDetailsResponse, ProjectListQuery, ProjectPluginRequest, ProjectPluginResponse,
+    DeviceEvent, DeviceLinkQuery, DeviceReply, DeviceStatus, DeviceStop, ErrorResponse, Features,
+    FileResponse, FinishReason, ForkChatRequest, HealthResponse, HistorySummaryResponse,
+    InstallPluginRequest, KeyState, ListResponse, LitellmRouting, MemoryLevel, MemoryListQuery,
+    MemoryResponse, MemorySource, MessagePartDto, MessageResponse, MessageStatus, ModelGrant,
+    ModelResponse, MoveFileRequest, NewPluginSourceRequest, OAuthClientInput, OAuthConfirmRequest,
+    OAuthStartRequest, OAuthStartResponse, OAuthStatus, OnAsk, PageResponse, PartKind,
+    PluginCatalog, PluginListing, PluginRef, PluginResponse, PluginReviewResponse,
+    PluginSourceKind, PluginSourceResponse, PluginSummary, PluginType, Preset,
+    ProjectDetailsResponse, ProjectListQuery, ProjectPluginRequest, ProjectPluginResponse,
     ProjectResponse, ProviderAccessRequest, ProviderAccessResponse, ProviderApi, ProviderKind,
     ProviderModel, ProviderResponse, ProviderStatus, ReadyResponse, ReasoningLevel, Refusal,
     ResultContent, ReviewPluginRequest, Role, RunStatus, ScheduleListQuery, SchedulePreviewRequest,
@@ -899,6 +900,7 @@ fn tool_server() -> ToolServerResponse {
         transport: Transport::Http,
         url: Some("https://mcp.example.com/weather".to_owned()),
         stdio: None,
+        device: None,
         approval: ApprovalMode::Ask,
         tool_modes: BTreeMap::from([
             ("forecast".to_owned(), ToolMode::Auto),
@@ -1008,7 +1010,35 @@ fn tool_servers(fixtures: &mut Fixtures) {
         auth_mode: AuthMode::None,
         ..tool_server()
     };
-    fixtures.types("Transport", &[Transport::Http, Transport::Stdio]);
+    let device = ToolServerResponse {
+        id: id(24),
+        name: "Files on My Laptop".to_owned(),
+        slug: "files".to_owned(),
+        transport: Transport::Device,
+        url: None,
+        device: Some(DeviceStatus {
+            name: "laptop".to_owned(),
+            online: true,
+        }),
+        credentials: KeyState::Missing,
+        auth_mode: AuthMode::None,
+        ..tool_server()
+    };
+    fixtures.types(
+        "DeviceStatus",
+        &[
+            device.device.clone().expect("a computer"),
+            DeviceStatus {
+                name: "desk".to_owned(),
+                online: false,
+            },
+        ],
+    );
+    fixtures.types(
+        "Transport",
+        &[Transport::Http, Transport::Stdio, Transport::Device],
+    );
+
     fixtures.types(
         "StdioProgram",
         &[
@@ -1152,6 +1182,7 @@ fn tool_servers(fixtures: &mut Fixtures) {
             untested.clone(),
             oauth.clone(),
             stdio.clone(),
+            device,
         ],
     );
     fixtures.types(
@@ -1176,6 +1207,7 @@ fn tool_servers(fixtures: &mut Fixtures) {
                 transport: Some(Transport::Http),
                 url: Some("https://mcp.example.com/weather".to_owned()),
                 stdio: None,
+                device: None,
                 bearer: Some("token-sample".to_owned()),
                 headers: BTreeMap::from([("X-Team".to_owned(), "blue".to_owned())]),
                 approval: Some(ApprovalMode::Auto),
@@ -1194,6 +1226,12 @@ fn tool_servers(fixtures: &mut Fixtures) {
                 ..CreateToolServerRequest::default()
             },
             CreateToolServerRequest {
+                name: "My files".to_owned(),
+                transport: Some(Transport::Device),
+                device: Some("laptop".to_owned()),
+                ..CreateToolServerRequest::default()
+            },
+            CreateToolServerRequest {
                 name: "Docs".to_owned(),
                 url: Some("https://mcp.example.com/docs".to_owned()),
                 auth_mode: Some(AuthMode::Oauth),
@@ -1209,6 +1247,7 @@ fn tool_servers(fixtures: &mut Fixtures) {
                 name: Some("Weather".to_owned()),
                 url: Some("https://mcp.example.com/v2".to_owned()),
                 stdio: None,
+                device: None,
                 credentials: Some(Some(credentials)),
                 approval: Some(ApprovalMode::Ask),
                 tool_modes: Some(BTreeMap::from([("forecast".to_owned(), ToolMode::Off)])),
@@ -1232,6 +1271,10 @@ fn tool_servers(fixtures: &mut Fixtures) {
             },
             UpdateToolServerRequest {
                 stdio: Some(program_patch),
+                ..UpdateToolServerRequest::default()
+            },
+            UpdateToolServerRequest {
+                device: Some("laptop".to_owned()),
                 ..UpdateToolServerRequest::default()
             },
             UpdateToolServerRequest::default(),
@@ -1927,6 +1970,49 @@ fn events(fixtures: &mut Fixtures) {
         ],
     );
     fixtures.types("ChatStreamEvent", &stream(refusal));
+    fixtures.types(
+        "DeviceLinkQuery",
+        &[DeviceLinkQuery {
+            servers: format!("{},{}", id(24), id(25)),
+        }],
+    );
+    fixtures.types(
+        "DeviceEvent",
+        &[
+            DeviceEvent::Linked { link_id: id(30) },
+            DeviceEvent::Open {
+                session_id: id(31),
+                server_id: id(24),
+            },
+            DeviceEvent::Message {
+                session_id: id(31),
+                data: r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#.to_owned(),
+            },
+            DeviceEvent::Close { session_id: id(31) },
+        ],
+    );
+    fixtures.types(
+        "DeviceReply",
+        &[
+            DeviceReply::Message {
+                session_id: id(31),
+                data: r#"{"jsonrpc":"2.0","id":1,"result":{"tools":[]}}"#.to_owned(),
+            },
+            DeviceReply::Closed {
+                session_id: id(31),
+                reason: DeviceStop::Exited,
+            },
+        ],
+    );
+    fixtures.types(
+        "DeviceStop",
+        &[
+            DeviceStop::Unknown,
+            DeviceStop::NotFound,
+            DeviceStop::NotStarted,
+            DeviceStop::Exited,
+        ],
+    );
     fixtures.types(
         "UserEvent",
         &[

@@ -1,0 +1,44 @@
+meta {
+  name: 09-30 Create Device Server
+  type: http
+  seq: 31
+}
+
+post {
+  url: {{baseUrl}}/api/tool-servers
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{otherToken}}
+}
+
+body:json {
+  {
+    "name": "Bruno Laptop",
+    "transport": "device",
+    "device": "laptop"
+  }
+}
+
+script:post-response {
+  if (res.status === 201) {
+    bru.setVar("deviceServerId", res.body.data.id);
+  }
+}
+
+assert {
+  res.status: eq 201
+  res.body.data.transport: eq device
+  res.body.data.device.name: eq laptop
+  res.body.data.device.online: eq false
+  res.body.data.url: isNull
+}
+
+docs {
+  **Endpoint:** `POST /api/tool-servers` as user B
+
+  **This test verifies:** a plain user may add a tool server on their own computer; the server
+  keeps the computer's name only, and it is not connected before its app is (`deviceServerId`).
+}
