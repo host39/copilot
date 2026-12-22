@@ -253,6 +253,16 @@ async fn an_account_is_sealed_and_comes_back_as_it_was(pool: DbPool) {
     assert_eq!(done, Outcome::Done);
     let back = comparable(plain(&store, user).await);
     assert_eq!(back, comparable(records));
+    sqlx::query(
+        "INSERT INTO document_pages (file_id, page, scanned, content) \
+         VALUES ($1, 2, true, 'Scanned')",
+    )
+    .bind(graph.chat_file)
+    .execute(&pool)
+    .await
+    .expect("read again");
+    let again = comparable(plain(&store, user).await);
+    assert_eq!(again, back, "a page that was read again is there once");
     let state = store.state(user).await.unwrap().unwrap();
     assert_eq!(state.phase, Phase::Opened);
     let order: Vec<String> =

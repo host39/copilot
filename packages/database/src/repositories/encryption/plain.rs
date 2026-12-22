@@ -58,11 +58,14 @@ fn is_private(part: &RecordPart) -> &'static str {
     }
 }
 
-/// The rows of a part, which for scanned pages are in two places.
+/// The rows of a part, which for scanned pages are in two places. A page that came back from an
+/// encrypted account and was read again since is in both.
 fn source(part: &RecordPart) -> &'static str {
     if part.table == "file_scans" {
         "(SELECT file_id, page, content FROM document_pages WHERE scanned \
-         UNION ALL SELECT file_id, page, content FROM file_scans)"
+         UNION ALL SELECT file_id, page, content FROM file_scans scan \
+         WHERE NOT EXISTS (SELECT FROM document_pages page \
+         WHERE page.file_id = scan.file_id AND page.page = scan.page))"
     } else {
         part.table
     }
