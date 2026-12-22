@@ -113,7 +113,15 @@ describe("the feature switches", () => {
 
   test("a feature the server has off is locked and reads as off", () => {
     const list = (features: Features) =>
-      render(<FeatureList settings={settings} features={features} busy={false} onChange={idle} />);
+      render(
+        <FeatureList
+          settings={settings}
+          features={features}
+          service={null}
+          busy={false}
+          onChange={idle}
+        />
+      );
     expect(list(all)).not.toContain("Turned Off by the Operator");
     const html = list({ ...all, plugins: false });
     expect(html.match(/Turned Off by the Operator/g)).toHaveLength(1);

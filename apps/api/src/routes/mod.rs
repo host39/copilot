@@ -28,6 +28,8 @@ pub mod path;
 pub mod plugins;
 pub mod projects;
 pub mod providers;
+#[cfg(feature = "rag")]
+pub mod reading;
 pub mod schedules;
 pub mod search;
 pub mod settings;
@@ -90,7 +92,10 @@ pub fn api() -> OpenApiRouter<AppState> {
     #[cfg(feature = "retrieval")]
     let api = api.merge(chat_access::router());
     #[cfg(feature = "rag")]
-    let api = api.merge(passages::router()).merge(embedding::router());
+    let api = api
+        .merge(passages::router())
+        .merge(reading::router())
+        .merge(embedding::router());
     #[cfg(feature = "specialists")]
     let api = api.merge(specialists::router());
     #[cfg(feature = "plugins")]
@@ -294,6 +299,10 @@ mod tests {
         ("DELETE", "/api/projects/{id}/access"),
         #[cfg(feature = "rag")]
         ("GET", "/api/files/{id}/passages/{part}"),
+        #[cfg(feature = "rag")]
+        ("GET", "/api/files/{id}/reading"),
+        #[cfg(feature = "rag")]
+        ("POST", "/api/files/{id}/reading"),
         #[cfg(feature = "rag")]
         ("GET", "/api/embedding"),
         #[cfg(feature = "rag")]

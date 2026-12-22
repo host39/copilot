@@ -17,7 +17,7 @@ export function builtFeatures(server: Features | undefined): Features {
   return {
     memory: BUILD_MEMORY && server.memory,
     retrieval: BUILD_RETRIEVAL && server.retrieval,
-    rag: BUILD_RETRIEVAL && server.rag,
+    rag: BUILD_RETRIEVAL && BUILD_RAG && server.rag,
     specialists: BUILD_SPECIALISTS && server.specialists,
     plugins: BUILD_PLUGINS && server.plugins,
   };

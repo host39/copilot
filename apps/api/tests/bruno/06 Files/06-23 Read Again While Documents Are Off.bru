@@ -1,0 +1,26 @@
+meta {
+  name: 06-23 Read Again While Documents Are Off
+  type: http
+  seq: 24
+}
+
+post {
+  url: {{baseUrl}}/api/files/{{fileId}}/reading
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+assert {
+  res.status: eq 422
+  res.body.code: eq FEATURE_OFF
+}
+
+docs {
+  **Endpoint:** `POST /api/files/{id}/reading` with `FEATURE_RAG` off, the default
+
+  **This test verifies:** a server that does not read documents reads no document again. The smoke test covers a server that does.
+}

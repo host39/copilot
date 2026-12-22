@@ -1,5 +1,8 @@
 [
   {
+    "state": "reading"
+  },
+  {
     "blankPages": 2,
     "state": "ready"
   },

@@ -2,6 +2,6 @@
 import type { DocumentFailure } from "./DocumentFailure";
 
 /**
- * The outcome of reading a document.
+ * How far reading a document has come; a file without one is not a document, or still waits.
  */
-export type DocumentReading = { "state": "ready", blankPages: number, } | { "state": "failed", reason: DocumentFailure, };
+export type DocumentReading = { "state": "reading" } | { "state": "ready", blankPages: number, } | { "state": "failed", reason: DocumentFailure, };

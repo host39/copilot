@@ -15,10 +15,13 @@ import { fetchProjects } from "@web/api/routes/projects";
 import Button from "@web/components/Button/Button";
 import { ConfirmDialog } from "@web/components/Dialog/ConfirmDialog";
 import { Modal } from "@web/components/Dialog/Modal";
+import { isDocument, isUnread } from "@web/components/Files/documents";
 import { saveBlob } from "@web/components/Files/save";
 import { FormAlert } from "@web/components/Form/FormAlert";
 import { Switch } from "@web/components/Form/Switch";
 import { PageLoading } from "@web/components/Suspense/PageLoading";
+import { useFeatures } from "@web/hooks/useFeatures";
+import { useReadsDocuments } from "@web/hooks/useSwitches";
 import { log } from "@web/logging";
 import {
   addUpload,
@@ -33,8 +36,17 @@ import {
   uploads,
 } from "@web/routes/project/files";
 import { projectLabel } from "@web/routes/project/forms";
-import { useId, useReducer, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useId, useReducer, useRef, useState } from "react";
 import { LuDownload, LuFolderInput, LuTrash2, LuUpload, LuX } from "react-icons/lu";
+
+const DocumentState = BUILD_RAG
+  ? lazy(async () => ({
+      default: (await import("@web/components/Files/DocumentState")).DocumentState,
+    }))
+  : null;
+
+/** How often the list is read while the server reads a document in it. */
+const READING_CHECK_MS = 3_000;
 
 const BAR_TONE_MAP = {
   unknown: "bg-muted",
@@ -216,11 +228,14 @@ function MoveDialog({
 
 function FileRow({
   file,
+  documents,
   onMove,
   onDelete,
   onChanged,
 }: {
   file: FileResponse;
+  /** The server reads documents. */
+  documents: boolean;
   onMove: () => void;
   onDelete: () => void;
   onChanged: () => void;
@@ -243,6 +258,11 @@ function FileRow({
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium">{file.name}</p>
           <p className="text-xs text-muted">{fileDetails(file)}</p>
+          {DocumentState && documents && isDocument(file.mediaType) ? (
+            <Suspense fallback={null}>
+              <DocumentState file={file} onChanged={onChanged} />
+            </Suspense>
+          ) : null}
         </div>
         <Switch
           label={`Include ${file.name} in context`}
@@ -306,9 +326,13 @@ let uploadCount = 0;
  */
 export function FilePanel({ project }: { project: ProjectDetailsResponse }) {
   const client = useQueryClient();
+  const { rag } = useFeatures();
+  const reads = useReadsDocuments();
   const files = useQuery({
     queryKey: keys.projectFiles(project.id),
     queryFn: ({ signal }) => fetchProjectFiles(project.id, signal),
+    refetchInterval: ({ state }) =>
+      reads && state.data?.some(isUnread) ? READING_CHECK_MS : false,
   });
   const [pending, dispatch] = useReducer(uploads, []);
   const [moving, setMoving] = useState<FileResponse | null>(null);
@@ -320,6 +344,16 @@ export function FilePanel({ project }: { project: ProjectDetailsResponse }) {
   counted.current = tally(counted.current, project.capacity);
 
   const refresh = () => client.invalidateQueries({ queryKey: keys.project(project.id) });
+
+  // Reading a document can correct its size in tokens, so the capacity is read again after each.
+  const unread = files.data?.filter(isUnread).length ?? 0;
+  const before = useRef(unread);
+  useEffect(() => {
+    if (unread < before.current) {
+      void client.invalidateQueries({ queryKey: keys.project(project.id), exact: true });
+    }
+    before.current = unread;
+  }, [unread, client, project.id]);
 
   const remove = useMutation({
     mutationFn: (file: FileResponse) => deleteFile(file.id),
@@ -403,7 +437,7 @@ export function FilePanel({ project }: { project: ProjectDetailsResponse }) {
           Upload Files
         </Button>
         <p className="text-muted">
-          Or drop them here. Text, Markdown, code, PDF, images, and audio.
+          {`Or drop them here. Text, Markdown, code, PDF, ${rag ? "Word, " : ""}images, and audio.`}
         </p>
       </section>
 
@@ -432,6 +466,7 @@ export function FilePanel({ project }: { project: ProjectDetailsResponse }) {
             <FileRow
               key={file.id}
               file={file}
+              documents={rag}
               onMove={() => setMoving(file)}
               onDelete={() => {
                 remove.reset();

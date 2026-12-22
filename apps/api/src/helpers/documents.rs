@@ -24,6 +24,10 @@ impl Documents {
         }
     }
 
+    pub fn service(&self) -> &DocumentService {
+        &self.service
+    }
+
     pub fn embeddings(&self) -> Option<&Embeddings> {
         self.service.embeddings()
     }

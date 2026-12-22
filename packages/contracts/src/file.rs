@@ -50,11 +50,12 @@ pub struct PassageResponse {
     pub text: String,
 }
 
-/// The outcome of reading a document.
+/// How far reading a document has come; a file without one is not a document, or still waits.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum DocumentReading {
+    Reading,
     /// Its text can be searched, except that of the pages without any, such as scans.
     #[serde(rename_all = "camelCase")]
     Ready {

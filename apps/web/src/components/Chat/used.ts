@@ -46,7 +46,7 @@ function found(tool: string, value: unknown): { files?: string[]; chats?: UsedCh
   }
 }
 
-/** What the answers of one turn used, each thing once. */
+/** What the answers of one turn used, each thing once; files they cite are in their sources. */
 export function usedIn(answers: ViewMessage[], results: ReadonlyMap<string, ToolResult>): Used {
   const all = answers.flatMap((answer) =>
     answer.parts.flatMap((part) =>
@@ -56,10 +56,13 @@ export function usedIn(answers: ViewMessage[], results: ReadonlyMap<string, Tool
         : []
     )
   );
+  const cited = new Set(
+    answers.flatMap((answer) => answer.details?.sources ?? []).map((source) => source.name)
+  );
   const chats = new Map(all.flatMap((item) => item.chats ?? []).map((chat) => [chat.id, chat]));
   return {
     memories: [...new Set(answers.flatMap((answer) => answer.details?.memories ?? []))],
-    files: [...new Set(all.flatMap((item) => item.files ?? []))],
+    files: [...new Set(all.flatMap((item) => item.files ?? []))].filter((name) => !cited.has(name)),
     chats: [...chats.values()],
   };
 }

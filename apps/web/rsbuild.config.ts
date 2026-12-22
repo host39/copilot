@@ -14,10 +14,10 @@ const tauriHost = process.env.TAURI_DEV_HOST;
 const tauri = Boolean(process.env.TAURI_ENV_PLATFORM);
 
 // The optional features the bundle is built with: `FEATURE_MEMORY=false pnpm build` leaves the
-// memory screens out, and the other three work the same way. The names are the server's own switches
+// memory screens out, and the others work the same way. The names are the server's own switches
 // (docs/ENV.md, Optional Features); `src/env.d.ts` declares the constants.
 const features = Object.fromEntries(
-  ["MEMORY", "RETRIEVAL", "SPECIALISTS", "PLUGINS"].map((name) => [
+  ["MEMORY", "RETRIEVAL", "RAG", "SPECIALISTS", "PLUGINS"].map((name) => [
     `BUILD_${name}`,
     JSON.stringify(process.env[`FEATURE_${name}`]?.toLowerCase() !== "false"),
   ])

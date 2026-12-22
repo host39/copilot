@@ -1,15 +1,16 @@
 //! Reading documents, one at a time.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use crate::domains::document::embeddings::Embeddings;
 use crate::domains::document::entities::Document;
 use crate::domains::document::ports::{DocumentReader, DocumentRepository};
-use crate::domains::file::{FileRepository, ReadFailure, StoredFile};
+use crate::domains::file::{FileRepository, ReadFailure, Reading, StoredFile};
 use crate::ports::worker::{InlineWorker, Worker, offload};
+use crate::shared::actor::Actor;
 use crate::shared::constants::DOCUMENT_MAX_BYTES;
-use crate::shared::errors::DomainResult;
-use crate::shared::ids::UserId;
+use crate::shared::errors::{DomainError, DomainResult};
+use crate::shared::ids::{FileId, UserId};
 
 /// Reads the documents of the users who turned it on. The composition root runs one loop over
 /// [`DocumentService::next`].
@@ -20,6 +21,8 @@ pub struct DocumentService {
     reader: Arc<dyn DocumentReader>,
     worker: Arc<dyn Worker>,
     embeddings: Option<Arc<Embeddings>>,
+    /// The file that is being read now.
+    current: Arc<Mutex<Option<FileId>>>,
 }
 
 impl DocumentService {
@@ -34,6 +37,7 @@ impl DocumentService {
             reader,
             worker: Arc::new(InlineWorker),
             embeddings: None,
+            current: Arc::default(),
         }
     }
 
@@ -53,6 +57,30 @@ impl DocumentService {
 
     pub fn embeddings(&self) -> Option<&Embeddings> {
         self.embeddings.as_deref()
+    }
+
+    /// Whether `file` is being read right now.
+    pub fn is_reading(&self, file: FileId) -> bool {
+        *self.current.lock().unwrap_or_else(PoisonError::into_inner) == Some(file)
+    }
+
+    pub async fn get(&self, actor: &Actor, id: FileId) -> DomainResult<StoredFile> {
+        let file = self.files.get(actor.user_id, id).await?;
+        file.ok_or_else(|| DomainError::not_found("File", id.to_string()))
+    }
+
+    /// Has a document that could not be read read again; any other file stays as it is.
+    pub async fn retry(&self, actor: &Actor, id: FileId) -> DomainResult<StoredFile> {
+        let file = self.get(actor, id).await?;
+        if !matches!(file.reading(), Some(Reading::Failed(_))) {
+            return Ok(file);
+        }
+        self.store.forget_failure(&file).await?;
+        self.get(actor, id).await
+    }
+
+    fn set_current(&self, file: Option<FileId>) {
+        *self.current.lock().unwrap_or_else(PoisonError::into_inner) = file;
     }
 
     /// Takes the next step of the work, for the next user after `last`, and gives that user;
@@ -79,7 +107,10 @@ impl DocumentService {
             tracing::info!(file_id = %file.id(), "core.documents.reused");
             return Ok(Some(user));
         }
-        let Some(outcome) = self.read(&file).await? else {
+        self.set_current(Some(file.id()));
+        let outcome = self.read(&file).await;
+        self.set_current(None);
+        let Some(outcome) = outcome? else {
             return Ok(Some(user));
         };
         self.store.finish(&file, &outcome).await?;

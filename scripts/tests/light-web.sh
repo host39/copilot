@@ -17,7 +17,8 @@ full="apps/web/dist"
 light="$(mktemp -d)"
 trap 'rm -rf "$light"' EXIT
 
-FEATURE_MEMORY=false FEATURE_RETRIEVAL=false FEATURE_SPECIALISTS=false FEATURE_PLUGINS=false \
+FEATURE_MEMORY=false FEATURE_RETRIEVAL=false FEATURE_RAG=false \
+  FEATURE_SPECIALISTS=false FEATURE_PLUGINS=false \
   pnpm --filter @copilot/web exec rsbuild build --dist-path "$light" >"$light.log" 2>&1 || {
   cat "$light.log" >&2
   exit 1
@@ -39,6 +40,9 @@ done <<'MARKERS'
 memory|Let the Model Propose Memories
 memory|No memories apply to this chat.
 retrieval|Search is off for you, so no chat reads another one.
+rag|Try to Read 
+rag|source-number
+rag|Start Using This Model
 specialists|Create Expert
 specialists|Say what it is for.
 plugins|Whoever wrote it is telling your models what to do.

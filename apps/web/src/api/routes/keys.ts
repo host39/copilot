@@ -20,6 +20,8 @@ export const keys = {
 
   providers: ["providers"] as const,
   providerAccess: (providerId: string) => ["providers", providerId, "access"] as const,
+  /** The model that searches documents by meaning. */
+  embedding: ["embedding"] as const,
   /** The model picker (`GET /models`). */
   models: ["models"] as const,
 
@@ -45,6 +47,11 @@ export const keys = {
   projectFiles: (projectId: string) => ["projects", projectId, "files"] as const,
   projectAccess: (projectId: string) => ["projects", projectId, "access"] as const,
   projectPlugins: (projectId: string) => ["projects", projectId, "plugins"] as const,
+
+  /** How far reading a file attached to a message is. */
+  fileReading: (fileId: string) => ["files", fileId, "reading"] as const,
+  /** The passage behind a source of an answer. */
+  passage: (fileId: string, part: number) => ["files", fileId, "passages", part] as const,
 
   /** The projects with a role; a project's name is in each. */
   specialists: ["specialists"] as const,

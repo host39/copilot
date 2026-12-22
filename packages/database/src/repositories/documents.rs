@@ -134,4 +134,17 @@ impl DocumentRepository for PgStore {
         }
         tx.commit().await.map_err(failed(key))
     }
+
+    async fn forget_failure(&self, file: &StoredFile) -> DomainResult<()> {
+        sqlx::query(
+            "UPDATE files SET read_failure = NULL \
+             WHERE user_id = $1 AND sha256 = $2 AND read_failure IS NOT NULL",
+        )
+        .bind(file.user_id().uuid())
+        .bind(file.sha256().as_slice())
+        .execute(self.pool())
+        .await
+        .map_err(failed("database.documents.forget_failure.failed"))?;
+        Ok(())
+    }
 }

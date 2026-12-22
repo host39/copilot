@@ -21,6 +21,7 @@ import { ModelPicker } from "@web/components/ModelPicker/ModelPicker";
 import { fitLevel, startModel } from "@web/components/ModelPicker/models";
 import { NoModels } from "@web/components/ModelPicker/NoModels";
 import { useSharedToolServers } from "@web/hooks/useSharedToolServers";
+import { useReadsDocuments } from "@web/hooks/useSwitches";
 import type { ChatState } from "@web/routes/chat/page";
 import { toolsOn } from "@web/routes/chat/settings";
 import type { Attached } from "@web/routes/chat/turn";
@@ -129,6 +130,7 @@ export function StartChat({ project, placeholder, extra, draft }: StartChatProps
     queryFn: ({ signal }) => fetchToolServers(signal),
   });
   const shared = useSharedToolServers();
+  const reads = useReadsDocuments();
   const choices = draftKey({ projectId: project?.id ?? null });
   const [kept] = useState(() => readStart(choices));
   const [choice, setChoice] = useState(kept?.choice);
@@ -227,6 +229,7 @@ export function StartChat({ project, placeholder, extra, draft }: StartChatProps
         disabled={!model}
         placeholder={placeholder}
         capabilities={model?.capabilities}
+        reads={reads}
         speak={{ on: speak, onChange: setSpeak }}
         model={
           <ModelPicker
