@@ -1,10 +1,12 @@
 // rsauth's account routes, mounted under `/api`. Bodies and statuses follow its spec; the schemas
-// come from `@rsauth/contracts` through `@copilot/contracts`.
+// come from `@rsauth/contracts` through `@copilot/contracts`. Passwords never leave the device:
+// sign-in, registration, and a password change each take two round trips of OPAQUE messages.
 
 import {
-  type ChangePasswordRequest,
-  type LoginRequest,
-  type RegisterRequest,
+  opaqueEnrollStartBodySchema,
+  opaqueLoginStartBodySchema,
+  opaquePasswordStartBodySchema,
+  opaqueRegisterStartBodySchema,
   type SessionResponse,
   type SetupStatusResponse,
   type SignInResponse,
@@ -15,8 +17,9 @@ import {
   type UserResponse,
   userBodySchema,
 } from "@copilot/contracts";
-import { apiFetch, apiRequest } from "@web/api/client";
+import { ApiError, apiFetch, apiRequest } from "@web/api/client";
 import API from "@web/api/endpoints";
+import { type Step, withOpaque } from "@web/auth/opaque/client";
 
 /** `GET /auth/setup`: whether the first account is missing, and whether sign-ups are open. */
 export async function fetchSetup(signal?: AbortSignal): Promise<SetupStatusResponse> {
@@ -28,14 +31,117 @@ export async function fetchMe(signal?: AbortSignal): Promise<UserResponse> {
   return (await apiFetch(API.auth.me, userBodySchema, { signal })).data;
 }
 
-/** `POST /auth/login`. */
-export async function login(body: LoginRequest): Promise<SignInResponse> {
-  return (await apiFetch(API.auth.login, signInBodySchema, { method: "POST", body })).data;
+/** The sign-in form. */
+export type Credentials = { username: string; password: string };
+
+const POST = { method: "POST" } as const;
+
+const WRONG_PASSWORD = "Invalid username or password.";
+
+/**
+ * Signs in with OPAQUE: the server's answer opens only with the right password, so a wrong one
+ * ends here. While the server moves to a new setup, the sign-in also registers the same password
+ * under it (`rekey`); a failure there leaves the sign-in as it is.
+ */
+export async function login({ username, password }: Credentials): Promise<SignInResponse> {
+  return withOpaque(async (step) => {
+    const { clientLoginState, startLoginRequest } = await step("startLogin", { password });
+    const started = await apiFetch(API.auth.opaqueLoginStart, opaqueLoginStartBodySchema, {
+      ...POST,
+      body: { username, credentialRequest: startLoginRequest },
+    });
+    const proof = await step("finishLogin", {
+      clientLoginState,
+      loginResponse: started.data.credentialResponse,
+      password,
+    });
+    if (!proof) throw new ApiError(401, { error: WRONG_PASSWORD, code: "INVALID_CREDENTIALS" });
+    const { data } = await apiFetch(API.auth.opaqueLoginFinish, signInBodySchema, {
+      ...POST,
+      body: { login: started.data.login, credentialFinalization: proof.finishLoginRequest },
+    });
+    if (data.rekey) {
+      await rekey(step, data.rekey, data.token, password).catch(() => undefined);
+    }
+    return data;
+  });
 }
 
-/** `POST /auth/register`: creates the account and signs it in. */
-export async function register(body: RegisterRequest): Promise<SignInResponse> {
-  return (await apiFetch(API.auth.register, signInBodySchema, { method: "POST", body })).data;
+async function rekey(step: Step, grant: string, token: string, password: string): Promise<void> {
+  const { registration, registrationRecord } = await newRecord(
+    step,
+    password,
+    (registrationRequest) =>
+      apiFetch(API.auth.opaqueRekeyStart, opaqueRegisterStartBodySchema, {
+        ...POST,
+        token,
+        body: { rekey: grant, registrationRequest },
+      })
+  );
+  const body = { registration, registrationRecord };
+  await apiRequest(API.auth.opaqueRekeyFinish, { ...POST, token, body });
+}
+
+/** The two client steps of a new password around the server's answer from `start`. */
+async function newRecord<T extends { registrationResponse: string }>(
+  step: Step,
+  password: string,
+  start: (registrationRequest: string) => Promise<{ data: T }>
+): Promise<T & { registrationRecord: string }> {
+  const client = await step("startRegistration", { password });
+  const { data } = await start(client.registrationRequest);
+  const { registrationRecord } = await step("finishRegistration", {
+    clientRegistrationState: client.clientRegistrationState,
+    registrationResponse: data.registrationResponse,
+    password,
+  });
+  return { ...data, registrationRecord };
+}
+
+/** The register form, with the setup token for the first account. */
+export type NewAccount = Credentials & { displayName: string; setupToken?: string };
+
+/** Creates an account and signs it in. */
+export async function register(account: NewAccount): Promise<SignInResponse> {
+  const { username, password, displayName, setupToken } = account;
+  return withOpaque(async (step) => {
+    const { registration, registrationRecord } = await newRecord(
+      step,
+      password,
+      (registrationRequest) =>
+        apiFetch(API.auth.opaqueRegisterStart, opaqueRegisterStartBodySchema, {
+          ...POST,
+          body: { username, registrationRequest },
+        })
+    );
+    const body = { registration, displayName, setupToken, registrationRecord };
+    const path = API.auth.opaqueRegisterFinish;
+    return (await apiFetch(path, signInBodySchema, { ...POST, body })).data;
+  });
+}
+
+/**
+ * Sets the password of an invited or reset account with the enrollment from its link, then signs
+ * it in.
+ */
+export async function enroll(input: {
+  enrollment: string;
+  password: string;
+}): Promise<SignInResponse> {
+  const { enrollment, password } = input;
+  const username = await withOpaque(async (step) => {
+    const started = await newRecord(step, password, (registrationRequest) =>
+      apiFetch(API.auth.opaqueEnrollStart, opaqueEnrollStartBodySchema, {
+        ...POST,
+        body: { enrollment, registrationRequest },
+      })
+    );
+    const { registration, registrationRecord } = started;
+    const body = { registration, registrationRecord };
+    await apiRequest(API.auth.opaqueEnrollFinish, { ...POST, body });
+    return started.username;
+  });
+  return login({ username, password });
 }
 
 /** `POST /auth/logout`: revokes the current session on the server. */
@@ -49,11 +155,43 @@ export async function updateProfile(body: UpdateProfileRequest): Promise<UserRes
 }
 
 /**
- * `POST /auth/password`: checks the current password and sets the new one. The server signs out
- * every other session of the account; this one stays signed in.
+ * Proves the current password and sets the new one. The server signs out every other session of
+ * the account; this one stays signed in.
  */
-export async function changePassword(body: ChangePasswordRequest): Promise<void> {
-  await apiRequest(API.auth.password, { method: "POST", body });
+export async function changePassword(input: { current: string; new: string }): Promise<void> {
+  await withOpaque(async (step) => {
+    const proof = await step("startLogin", { password: input.current });
+    const fresh = await step("startRegistration", { password: input.new });
+    const { data } = await apiFetch(API.auth.opaquePasswordStart, opaquePasswordStartBodySchema, {
+      ...POST,
+      body: {
+        credentialRequest: proof.startLoginRequest,
+        registrationRequest: fresh.registrationRequest,
+      },
+    });
+    const proven = await step("finishLogin", {
+      clientLoginState: proof.clientLoginState,
+      loginResponse: data.credentialResponse,
+      password: input.current,
+    });
+    if (!proven) {
+      const error = "The current password is wrong.";
+      throw new ApiError(400, { error, code: "VALIDATION_ERROR", field: "current" });
+    }
+    const { registrationRecord } = await step("finishRegistration", {
+      clientRegistrationState: fresh.clientRegistrationState,
+      registrationResponse: data.registrationResponse,
+      password: input.new,
+    });
+    await apiRequest(API.auth.opaquePasswordFinish, {
+      ...POST,
+      body: {
+        change: data.change,
+        credentialFinalization: proven.finishLoginRequest,
+        registrationRecord,
+      },
+    });
+  });
 }
 
 /** `GET /auth/sessions`: the caller's signed-in devices; `current` marks this one. */

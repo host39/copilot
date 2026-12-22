@@ -99,8 +99,8 @@ mod tests {
         let doc = document().await;
         for path in [
             "/api/auth/setup",
-            "/api/auth/register",
-            "/api/auth/login",
+            "/api/auth/opaque/register/finish",
+            "/api/auth/opaque/login/finish",
             "/api/admin/users",
             "/api/settings",
             "/api/providers",

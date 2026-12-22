@@ -37,7 +37,7 @@
 # Settings: DB_HOST, DB_PORT, DB_USER, DB_PASSWORD (the shell, then apps/api/.env.local, then
 # localhost:5432 and postgres/postgres); SMOKE_API_PORT (3091) and SMOKE_FAKE_PORT (4091);
 # SMOKE_BIN_DIR, a folder with prebuilt `server`, `migrate`, and `mockllm` binaries (CI),
-# otherwise this checkout's debug builds. Needs curl, jq, and psql.
+# otherwise this checkout's debug builds. Needs curl, jq, Node.js (after `pnpm install`), and psql.
 #
 # Usage: bash scripts/tests/smoke.sh   (needs Postgres)
 set -euo pipefail
@@ -77,7 +77,7 @@ pass() {
   echo "scripts.smoke.passed $*"
 }
 
-for tool in curl jq; do
+for tool in curl jq node; do
   command -v "$tool" >/dev/null || fail "missing $tool (install it to run the smoke test)"
 done
 
@@ -185,7 +185,9 @@ env -u WEB_DIR -u CORS_ALLOWED_ORIGINS \
   ENVIRONMENT=local HOST=127.0.0.1 PORT="$API_PORT" LOG_LEVEL=info \
   DB_HOST="$DB_HOST" DB_PORT="$DB_PORT" DB_USER="$DB_USER" DB_PASSWORD="$DB_PASSWORD" DB_NAME="$DB" \
   SECRET_KEY="$SECRET_KEY_VALUE" PROVIDERS_FILE="$PROVIDERS" SMOKE_FAKE_KEY="$FAKE_KEY" \
-  ALLOW_PRIVATE_NETWORK=all AUTH_REGISTRATION_OPEN=false AUTH_SETUP_TOKEN="$SETUP_TOKEN" \
+  ALLOW_PRIVATE_NETWORK=all AUTH_REGISTRATION=off AUTH_SETUP_TOKEN="$SETUP_TOKEN" \
+  AUTH_OPAQUE_SETUP="$("$BIN/server" opaque-setup)" \
+  AUTH_ENCRYPTION_KEY="$(head -c 32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=\n')" \
   MCP_STDIO_ENABLED=true MCP_STDIO_DIR="$RUN_DIR/mcp-stdio" \
   "$BIN/server" >"$RUN_DIR/api.log" 2>&1 &
 api_pid=$!
@@ -250,10 +252,8 @@ text() {
 request GET /auth/setup
 expect 200 "setup status"
 [[ "$(field .data.needsSetup)" == true ]] || fail "a fresh database should need setup: $body"
-request POST /auth/register \
-  "{\"username\":\"smoke\",\"password\":\"smoke-password-123\",\"displayName\":\"Smoke\",\"setupToken\":\"$SETUP_TOKEN\"}"
-expect 201 "register with the setup token"
-token="$(field .data.token)"
+token="$(node scripts/tests/e2e/session.mjs "$API" smoke smoke-password-123 Smoke "$SETUP_TOKEN")" ||
+  fail "register with the setup token"
 pass "registered the administrator with the setup token"
 
 # The connections of the providers file, once each was read.

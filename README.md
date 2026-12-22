@@ -46,6 +46,8 @@ umask 077
 cat >deploy/.env <<EOF
 COPILOT_IMAGE=ghcr.io/host39/copilot:0.1.0
 SECRET_KEY=$(openssl rand -base64 32)
+AUTH_OPAQUE_SETUP=$(docker run --rm ghcr.io/host39/copilot:0.1.0 server opaque-setup)
+AUTH_ENCRYPTION_KEY=$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=')
 DB_PASSWORD=$(openssl rand -hex 24)
 DB_SERVER_PASSWORD=$(openssl rand -hex 24)
 EOF
@@ -64,7 +66,7 @@ The first account needs the setup token, which the server logs while no account 
 docker compose -f deploy/compose.yml logs copilot | grep rsauth.setup.token-issued
 ```
 
-Open <http://127.0.0.1:3000> and create the administrator account with that token. Then [add a provider](#adding-providers) and start chatting. Add more people in Settings, Users, or set `AUTH_REGISTRATION_OPEN=true` to let them sign up.
+Open <http://127.0.0.1:3000> and create the administrator account with that token. Then [add a provider](#adding-providers) and start chatting. Add more people in Settings, Users, or set `AUTH_REGISTRATION=open` to let them sign up.
 
 ### Reverse Proxy
 

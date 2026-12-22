@@ -1,7 +1,7 @@
-// Settings, Users (administrators only): account badges and lockouts, temporary passwords, the
-// profile and reset forms, and the screens.
+// Settings, Users (administrators only): account badges and lockouts, password links, the
+// profile form, and the screens.
 
-import { createUserRequestSchema, type UserResponse } from "@copilot/contracts";
+import type { UserResponse } from "@copilot/contracts";
 import { afterEach, describe, expect, test } from "@rstest/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { keys } from "@web/api/routes/keys";
@@ -10,10 +10,9 @@ import { fieldErrors } from "@web/forms";
 import path from "@web/routes/path";
 import {
   accountBadges,
+  enrollmentLink,
   isLocked,
   profileSchema,
-  resetSchema,
-  temporaryPassword,
 } from "@web/routes/settings/user/accounts";
 import UserPage from "@web/routes/settings/user/page";
 import UsersPage from "@web/routes/settings/users/page";
@@ -68,31 +67,11 @@ describe("account states", () => {
   });
 });
 
-describe("temporary passwords", () => {
-  test("are four groups of four unambiguous letters and digits that rsauth accepts", () => {
-    for (let round = 0; round < 50; round++) {
-      const password = temporaryPassword();
-      expect(password).toMatch(/^[a-hjkmnp-zA-HJKMNP-Z2-9]{4}(-[a-hjkmnp-zA-HJKMNP-Z2-9]{4}){3}$/);
-      expect(
-        createUserRequestSchema.safeParse({
-          username: "grace",
-          displayName: "Grace",
-          temporaryPassword: password,
-          role: "user",
-        }).success
-      ).toBe(true);
-    }
-  });
-
-  test("skip random bytes that would make some characters likelier", () => {
-    // 54 characters: bytes from 216 up are dropped, so 255 never counts and 0 maps to "a".
-    let call = 0;
-    const random = (count: number) => {
-      call += 1;
-      return new Uint8Array(count).fill(call === 1 ? 255 : 0);
-    };
-    expect(temporaryPassword(random)).toBe("aaaa-aaaa-aaaa-aaaa");
-    expect(call).toBe(2);
+describe("password links", () => {
+  test("keep the enrollment in the fragment, on the server the app talks to", () => {
+    expect(enrollmentLink("abc", "https://copilot.example")).toBe(
+      "https://copilot.example/enroll#abc"
+    );
   });
 });
 
@@ -111,15 +90,6 @@ describe("the account forms", () => {
   test("the profile form keeps rsauth's rules", () => {
     expect(parse(profileSchema(grace), { displayName: " ", role: "user" })).toEqual({
       errors: { displayName: "Display name is required." },
-    });
-  });
-
-  test("a reset password has at least 12 characters", () => {
-    expect(parse(resetSchema, { password: "short" })).toEqual({
-      errors: { password: "Password must be at least 12 characters long." },
-    });
-    expect(parse(resetSchema, { password: "abcd-efgh-jkmn-pqrs" })).toEqual({
-      value: { password: "abcd-efgh-jkmn-pqrs" },
     });
   });
 });
@@ -164,12 +134,11 @@ describe("the user screens", () => {
     expect(html).toContain("Next");
   });
 
-  test("the add screen asks for a name, username, temporary password, and role", () => {
+  test("the add screen asks for a name, username, and role", () => {
     const html = render(path.userNew, []);
     expect(html).toContain('name="displayName"');
     expect(html).toContain('name="username"');
-    expect(html).toContain('name="password"');
-    expect(html).toContain("Generate");
+    expect(html).not.toContain('name="password"');
     expect(html).toContain("Administrator");
   });
 
@@ -189,6 +158,14 @@ describe("the user screens", () => {
     expect(html).toContain("Reset Password");
     expect(html).toContain("Delete User");
     expect(html).not.toContain("This is your account");
+  });
+
+  test("a new account that waits can be approved", () => {
+    const html = render(`/settings/users/${GRACE}`, [
+      [keys.user(GRACE), account(GRACE, { pending: true })],
+    ]);
+    expect(html).toContain("Waiting for Approval");
+    expect(html).toContain("Approve Account");
   });
 
   test("warns administrators that changing their own account signs them out", () => {

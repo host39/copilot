@@ -1,0 +1,175 @@
+// Password sign-in with OPAQUE against the server half of the same library: the messages the app
+// sends open on the server, and no request carries a password.
+
+import { afterEach, beforeAll, beforeEach, describe, expect, test } from "@rstest/core";
+import { ready, server } from "@serenity-kit/opaque";
+import { resetTransport, setTransport } from "@web/api/client";
+import { changePassword, enroll, login, register } from "@web/api/routes/auth";
+
+const AT = "2026-11-26T10:00:00Z";
+const FIRST = "correct horse battery";
+const SECOND = "another long password";
+
+const user = {
+  id: "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708100",
+  username: "grace",
+  displayName: "Grace",
+  role: "user",
+  disabled: false,
+  pending: false,
+  createdAt: AT,
+  updatedAt: AT,
+};
+
+type Body = Record<string, string>;
+type Sent = { path: string; body: Body; authorization: string | null };
+
+let setup = "";
+let record = "";
+let state = "";
+let sent: Sent[] = [];
+/** Extra fields of the sign-in answer. */
+let signIn: Body = {};
+
+const answer = (data: unknown, status = 200) =>
+  new Response(JSON.stringify({ data }), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+
+const registration = (registrationRequest: string) => ({
+  registration: "registration-token",
+  username: "grace",
+  expiresAt: AT,
+  ...server.createRegistrationResponse({
+    serverSetup: setup,
+    userIdentifier: "grace",
+    registrationRequest,
+  }),
+});
+
+function challenge(startLoginRequest: string): string {
+  const started = server.startLogin({
+    serverSetup: setup,
+    registrationRecord: record,
+    startLoginRequest,
+    userIdentifier: "grace",
+  });
+  state = started.serverLoginState;
+  return started.loginResponse;
+}
+
+/** Throws when the client did not prove the password. */
+const prove = (finishLoginRequest: string) =>
+  server.finishLogin({ serverLoginState: state, finishLoginRequest });
+
+const session = { token: "session", expiresAt: AT, user };
+
+function respond(path: string, body: Body): Response {
+  const text = (name: string) => body[name] ?? "";
+  switch (path) {
+    case "register/start":
+    case "enroll/start":
+    case "rekey/start":
+      return answer(registration(text("registrationRequest")));
+    case "register/finish":
+      record = text("registrationRecord");
+      return answer(session, 201);
+    case "enroll/finish":
+    case "rekey/finish":
+      record = text("registrationRecord");
+      return new Response(null, { status: 204 });
+    case "login/start":
+      return answer({
+        login: "login-token",
+        credentialResponse: challenge(text("credentialRequest")),
+        expiresAt: AT,
+      });
+    case "login/finish":
+      prove(text("credentialFinalization"));
+      return answer({ ...session, ...signIn });
+    case "password/start":
+      return answer({
+        change: "change-token",
+        credentialResponse: challenge(text("credentialRequest")),
+        ...registration(text("registrationRequest")),
+      });
+    case "password/finish":
+      prove(text("credentialFinalization"));
+      record = text("registrationRecord");
+      return new Response(null, { status: 204 });
+    default:
+      return new Response(null, { status: 404 });
+  }
+}
+
+beforeAll(async () => {
+  await ready;
+  setup = server.createSetup();
+});
+
+beforeEach(async () => {
+  signIn = {};
+  setTransport({
+    server: () => "",
+    token: () => null,
+    fetch: async (url, init) => {
+      const path = url.replace("/api/auth/opaque/", "");
+      const body = JSON.parse(String(init?.body)) as Body;
+      sent.push({ path, body, authorization: new Headers(init?.headers).get("Authorization") });
+      return respond(path, body);
+    },
+  });
+  await register({ username: "grace", displayName: "Grace", password: FIRST, setupToken: "token" });
+  sent = [];
+});
+
+afterEach(() => {
+  for (const { body } of sent) {
+    expect(JSON.stringify(body)).not.toContain(FIRST);
+    expect(JSON.stringify(body)).not.toContain(SECOND);
+  }
+  sent = [];
+  resetTransport();
+});
+
+const paths = () => sent.map((call) => call.path);
+
+describe("password sign-in", () => {
+  test("a registered password signs in", async () => {
+    expect((await login({ username: "grace", password: FIRST })).token).toBe("session");
+    expect(paths()).toEqual(["login/start", "login/finish"]);
+  });
+
+  test("a wrong password ends on the device", async () => {
+    await expect(login({ username: "grace", password: SECOND })).rejects.toMatchObject({
+      status: 401,
+      code: "INVALID_CREDENTIALS",
+    });
+    expect(paths()).toEqual(["login/start"]);
+  });
+
+  test("moves the password to a new server setup with the new session", async () => {
+    signIn = { rekey: "grant" };
+    await login({ username: "grace", password: FIRST });
+    expect(paths()).toEqual(["login/start", "login/finish", "rekey/start", "rekey/finish"]);
+    expect(sent[3]?.authorization).toBe("Bearer session");
+    signIn = {};
+    expect((await login({ username: "grace", password: FIRST })).token).toBe("session");
+  });
+
+  test("a password change needs the current one", async () => {
+    await expect(changePassword({ current: SECOND, new: SECOND })).rejects.toMatchObject({
+      field: "current",
+    });
+    expect(paths()).toEqual(["password/start"]);
+    await changePassword({ current: FIRST, new: SECOND });
+    expect((await login({ username: "grace", password: SECOND })).token).toBe("session");
+  });
+
+  test("an enrollment sets the password and signs in", async () => {
+    expect((await enroll({ enrollment: "secret", password: SECOND })).token).toBe("session");
+    expect(sent[0]?.body.enrollment).toBe("secret");
+    expect(paths()).toEqual(["enroll/start", "enroll/finish", "login/start", "login/finish"]);
+  });
+});

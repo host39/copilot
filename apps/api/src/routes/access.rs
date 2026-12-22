@@ -296,7 +296,7 @@ mod tests {
     use wiremock::{Mock, ResponseTemplate};
 
     use crate::helpers::testing::{
-        TestResponse, app_for_selected, granted_model, live_app, other_user, provider, read,
+        TestResponse, app_for_selected, granted_model, live_app, login, other_user, provider, read,
         register, request, send,
     };
 
@@ -570,21 +570,7 @@ mod tests {
         .await;
         assert_eq!(promoted.status, StatusCode::OK, "{}", promoted.body);
         // A new role ends the account's sessions: sign in again.
-        let login = send(
-            app.clone(),
-            request(
-                Method::POST,
-                "/api/auth/login",
-                None,
-                Some(json!({ "username": "other", "password": "another horse battery staple" })),
-            ),
-        )
-        .await;
-        assert_eq!(login.status, StatusCode::OK, "{}", login.body);
-        let other = login.body["data"]["token"]
-            .as_str()
-            .expect("a token")
-            .to_owned();
+        let other = login(&app, "other").await;
         let created = call(
             &app,
             &admin,

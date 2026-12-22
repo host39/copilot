@@ -106,6 +106,8 @@ export type RequestOptions = {
   signal?: AbortSignal;
   /** Relative to the server root instead of `/api` (`/health`). */
   root?: boolean;
+  /** The session to send instead of the stored one (right after a sign-in, before it is stored). */
+  token?: string;
   /** Another server URL to call (the Connect screen's check). It never gets the token. */
   server?: string;
   accept?: string;
@@ -252,7 +254,9 @@ function prepare(path: string, options: RequestOptions): Prepared {
   headers.set(REQUEST_ID_HEADER, id);
 
   const token =
-    configured !== undefined && origin(url) === origin(configured) ? transport.token() : null;
+    configured !== undefined && origin(url) === origin(configured)
+      ? (options.token ?? transport.token())
+      : null;
   if (token) headers.set("Authorization", `Bearer ${token}`);
 
   let body: BodyInit | undefined;

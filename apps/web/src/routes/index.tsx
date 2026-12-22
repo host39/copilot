@@ -15,6 +15,7 @@ import "@web/assets/styles/main.css";
 const Login = lazy(() => import("@web/routes/auth/login/page"));
 const Register = lazy(() => import("@web/routes/auth/register/page"));
 const Setup = lazy(() => import("@web/routes/auth/setup/page"));
+const Enroll = lazy(() => import("@web/routes/auth/enroll/page"));
 const Connect = lazy(() => import("@web/routes/connect/page"));
 const SignInDone = lazy(() => import("@web/routes/oauth-done/page"));
 
@@ -123,6 +124,7 @@ export function AppRouter() {
       />
       <Route path={path.oauthDone} element={<SignInDone />} />
       <Route element={<RequireServer />}>
+        <Route path={path.enroll} element={<Enroll />} />
         <Route element={<GuestOnly />}>
           <Route path={path.login} element={<Login />} />
           <Route path={path.register} element={<Register />} />

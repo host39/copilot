@@ -1,4 +1,3 @@
-import { loginRequestSchema } from "@copilot/contracts";
 import { login } from "@web/api/routes/auth";
 import type { FromState } from "@web/auth/guards";
 import { useSetupStatus, useSignIn, useToken } from "@web/auth/session";
@@ -12,8 +11,7 @@ import path from "@web/routes/path";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { z } from "zod";
 
-/** rsauth's login schema, with messages for empty fields. */
-const schema = loginRequestSchema.extend({
+const schema = z.object({
   username: z.string().min(1, "Enter your username."),
   password: z.string().min(1, "Enter your password."),
 });
@@ -35,7 +33,7 @@ export default function LoginPage() {
     <AuthCard
       title="Sign In"
       footer={
-        setup.data?.registrationOpen ? (
+        setup.data && setup.data.registration !== "off" ? (
           <>
             New here?{" "}
             <Link to={path.register} className="text-link">

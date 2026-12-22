@@ -10,21 +10,15 @@ get {
   auth: none
 }
 
-script:pre-request {
-  const suffix = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
-  bru.setVar("username", `bruno_${suffix}`);
-  bru.setVar("password", `bruno-password-${suffix}`);
-}
-
 assert {
   res.status: eq 200
   res.body.data.needsSetup: isBoolean
-  res.body.data.registrationOpen: isBoolean
+  res.body.data.registration: isString
+  res.body.data.methods[0]: eq password
 }
 
 docs {
   **Endpoint:** `GET /api/auth/setup` (public)
 
-  **This test verifies:** rsauth's router is mounted under `/api`, and picks this run's
-  username and password.
+  **This test verifies:** rsauth's router is mounted under `/api`.
 }

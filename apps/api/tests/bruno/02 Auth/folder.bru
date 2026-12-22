@@ -6,7 +6,7 @@ meta {
 docs {
   rsauth's routes under `/api`, and its guard in front of Copilot's routes.
 
-  Registers a run-unique account (the administrator when the database has none yet, with the
-  `setupToken` that `scripts/test-bruno.sh` passes in) and stores its session token as `token`
-  for later folders: `auth: bearer` with `token: {{token}}`.
+  `scripts/test-bruno.sh` registers the accounts (the collection cannot run an OPAQUE client) and
+  passes their session tokens in: `token`, `otherToken`, and `viewerToken`. Later folders use
+  `auth: bearer` with `token: {{token}}`.
 }

@@ -9,9 +9,9 @@ import {
   type ErrorResponse,
   errorResponseSchema,
   hasRole,
+  inviteUserRequestSchema,
   type ListResponse,
   REQUEST_ID_HEADER,
-  registerRequestSchema,
   type SignInResponse,
   signInBodySchema,
   type UserRole,
@@ -43,7 +43,7 @@ describe("rsauth re-export", () => {
 
   test("passes rsauth's schemas and helpers through unchanged", () => {
     expect(signInBodySchema).toBe(auth.signInBodySchema);
-    expect(registerRequestSchema).toBe(auth.registerRequestSchema);
+    expect(inviteUserRequestSchema).toBe(auth.inviteUserRequestSchema);
     expect(authRoutes).toBe(auth.authRoutes);
     expect(hasRole("administrator", "manager")).toBe(true);
   });

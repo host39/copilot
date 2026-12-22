@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@copilot/contracts": "workspace:*",
+    "@serenity-kit/opaque": "^1.1.0",
     "@tailwindcss/postcss": "^4.3.5",
     "@tanstack/react-query": "^5.108.4",
     "@tauri-apps/api": "^2.12.5",

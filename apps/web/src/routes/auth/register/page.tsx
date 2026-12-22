@@ -1,7 +1,6 @@
-import { registerRequestSchema } from "@copilot/contracts";
 import { register } from "@web/api/routes/auth";
 import { useSetupStatus, useSignIn, useToken } from "@web/auth/session";
-import { AccountFields, accountInput } from "@web/components/Auth/AccountFields";
+import { AccountFields, accountInput, accountSchema } from "@web/components/Auth/AccountFields";
 import { AuthCard } from "@web/components/Auth/AuthCard";
 import { SubmitButton } from "@web/components/Auth/SubmitButton";
 import { FormAlert } from "@web/components/Form/FormAlert";
@@ -16,7 +15,7 @@ export default function RegisterPage() {
   const signedIn = useToken() !== null;
   const signIn = useSignIn();
   const navigate = useNavigate();
-  const form = useSubmit(registerRequestSchema, register, (response) => {
+  const form = useSubmit(accountSchema, register, (response) => {
     signIn(response);
     navigate(path.home, { replace: true });
   });
@@ -33,7 +32,7 @@ export default function RegisterPage() {
     </>
   );
 
-  if (setup.data && !setup.data.registrationOpen) {
+  if (setup.data && setup.data.registration === "off") {
     return (
       <AuthCard title="Create Account" footer={signInLink}>
         <p className="text-sm text-muted">
@@ -44,7 +43,15 @@ export default function RegisterPage() {
   }
 
   return (
-    <AuthCard title="Create Account" footer={signInLink}>
+    <AuthCard
+      title="Create Account"
+      description={
+        setup.data?.registration === "pending"
+          ? "An administrator approves new accounts."
+          : undefined
+      }
+      footer={signInLink}
+    >
       <form
         method="post"
         noValidate

@@ -1,5 +1,5 @@
-// User administration in Settings: account states, role labels, temporary passwords, and the
-// profile form, which sends only what changed.
+// User administration in Settings: account states, role labels, password links, and the profile
+// form, which sends only what changed.
 
 import {
   type UpdateUserRequest,
@@ -8,6 +8,8 @@ import {
   updateUserRequestSchema,
 } from "@copilot/contracts";
 import type { BadgeTone } from "@web/components/Badge/Badge";
+import { serverUrl } from "@web/config";
+import path from "@web/routes/path";
 
 /** Every role with what it means in Copilot v1 (`manager` acts as a plain user). */
 export const ROLES: readonly { value: UserRole; label: string; hint: string }[] = [
@@ -33,32 +35,18 @@ export function accountBadges(
   const badges: { label: string; tone: BadgeTone }[] = [];
   if (user.role === "administrator") badges.push({ label: "Administrator", tone: "accent" });
   else if (user.role === "manager") badges.push({ label: "Manager", tone: "neutral" });
+  if (user.pending) badges.push({ label: "Waiting for Approval", tone: "warn" });
   if (user.disabled) badges.push({ label: "Disabled", tone: "danger" });
   if (isLocked(user, now)) badges.push({ label: "Locked", tone: "warn" });
   return badges;
 }
 
-/** Letters and digits that cannot be mistaken for each other when read aloud or copied by hand. */
-const ALPHABET = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789";
-
 /**
- * A random temporary password: four groups of four characters ("k7Qm-2xPa-..."), 19 bytes, from
- * the browser's cryptographic random source. Rejection sampling keeps every character equally
- * likely.
+ * The link that sets an invited or reset account's password. The enrollment is in the fragment, so
+ * it never reaches a server log or a `Referer` header.
  */
-export function temporaryPassword(random: (count: number) => Uint8Array = randomBytes): string {
-  const limit = 256 - (256 % ALPHABET.length);
-  const chars: string[] = [];
-  while (chars.length < 16) {
-    for (const byte of random(32)) {
-      if (byte < limit && chars.length < 16) chars.push(ALPHABET[byte % ALPHABET.length] as string);
-    }
-  }
-  return [0, 4, 8, 12].map((start) => chars.slice(start, start + 4).join("")).join("-");
-}
-
-function randomBytes(count: number): Uint8Array {
-  return crypto.getRandomValues(new Uint8Array(count));
+export function enrollmentLink(enrollment: string, server = serverUrl()): string {
+  return `${server || globalThis.location?.origin}${path.enroll}#${enrollment}`;
 }
 
 /** The profile form of `user` (display name and role); parses to a `PATCH` body of what changed. */
@@ -73,6 +61,3 @@ export function profileSchema(user: UserResponse) {
       return body;
     });
 }
-
-/** The reset form: a new temporary password with rsauth's rules. */
-export const resetSchema = updateUserRequestSchema.pick({ password: true }).required();

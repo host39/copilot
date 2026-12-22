@@ -1,6 +1,7 @@
 // Route guards for the table in `routes/index.tsx`.
 
 import { isAdmin, type Session, useSession, useToken } from "@web/auth/session";
+import { PendingView } from "@web/components/Auth/PendingView";
 import { ServerLink } from "@web/components/Auth/ServerLink";
 import { ErrorView } from "@web/components/Error/ErrorView";
 import { DefaultLoading } from "@web/components/Suspense/DefaultLoading";
@@ -26,7 +27,7 @@ export function RequireSession() {
 
   switch (session.status) {
     case "signed-in":
-      return <Outlet />;
+      return session.user.pending ? <PendingView /> : <Outlet />;
     case "signed-out": {
       const state: FromState = { from: `${location.pathname}${location.search}` };
       return <Navigate to={path.login} replace state={state} />;

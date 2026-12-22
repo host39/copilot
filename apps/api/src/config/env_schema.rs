@@ -233,13 +233,17 @@ mod tests {
     /// `openssl rand -base64 32` of 32 zero bytes, for tests only.
     const KEY: &str = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
 
-    const BASE: [(&str, &str); 6] = [
+    /// A `server opaque-setup`, for tests only.
+    const OPAQUE_SETUP: &str = "opaque-v1:DWw2ywi8Dh-RJfqFNs_5RsxkbfyeQfn5uUZ6DPW3pkHGIpx6KDC6CMycZvafzNOKMm0cLNC9enf4uefaWHRcnVzp6m0XugmQTKiPo9eiXpGWtTxyqXb22LY1zFzRNIUBaLHB6pTEXh-qd-WVYYuuKi9K78YrnwDT9MRKZbpxPXs";
+
+    const BASE: [(&str, &str); 7] = [
         ("DB_HOST", "localhost"),
         ("DB_PORT", "5432"),
         ("DB_NAME", "copilot"),
         ("DB_USER", "postgres"),
         ("DB_PASSWORD", "postgres"),
         ("SECRET_KEY", KEY),
+        ("AUTH_OPAQUE_SETUP", OPAQUE_SETUP),
     ];
 
     fn env(extra: &[(&str, &str)]) -> Env {
@@ -548,10 +552,10 @@ mod tests {
             ("ENVIRONMENT", "local"),
             ("SECRET_KEY", ""),
             ("AUTH_SETUP_TOKEN", "short"),
-            ("AUTH_REGISTRATION_OPEN", "maybe"),
+            ("AUTH_REGISTRATION", "maybe"),
         ]);
         assert!(fields.contains(&"SECRET_KEY"));
         assert!(fields.contains(&"AUTH_SETUP_TOKEN"));
-        assert!(fields.contains(&"AUTH_REGISTRATION_OPEN"));
+        assert!(fields.contains(&"AUTH_REGISTRATION"));
     }
 }

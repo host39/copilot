@@ -28,17 +28,20 @@ function render(page: ReactNode, status: SetupStatusResponse): string {
 
 const fresh: SetupStatusResponse = {
   needsSetup: true,
-  registrationOpen: false,
+  registration: "off",
+  passwordRecovery: false,
   methods: ["password"],
 };
 const open: SetupStatusResponse = {
   needsSetup: false,
-  registrationOpen: true,
+  registration: "open",
+  passwordRecovery: false,
   methods: ["password"],
 };
 const closed: SetupStatusResponse = {
   needsSetup: false,
-  registrationOpen: false,
+  registration: "off",
+  passwordRecovery: false,
   methods: ["password"],
 };
 

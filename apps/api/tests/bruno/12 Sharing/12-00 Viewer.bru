@@ -1,0 +1,32 @@
+meta {
+  name: 12-00 Viewer
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/api/auth/me
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{viewerToken}}
+}
+
+script:post-response {
+  if (res.status === 200) {
+    bru.setVar("viewerId", res.body.data.id);
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.data.role: eq user
+}
+
+docs {
+  **Endpoint:** `GET /api/auth/me`
+
+  **This test verifies:** the viewer is a plain user; its id is stored as `viewerId`.
+}

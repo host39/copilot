@@ -59,7 +59,7 @@ pub async fn user(store: &PgStore) -> UserId {
     let id = Uuid::now_v7();
     sqlx::query(
         "INSERT INTO auth.users (created_at, updated_at, id, username, display_name, role) \
-         VALUES (now(), now(), $1, $2, $2, 'user')",
+         VALUES (now(), now(), $1, $2, convert_to($2, 'UTF8'), 'user')",
     )
     .bind(id)
     .bind(id.to_string())

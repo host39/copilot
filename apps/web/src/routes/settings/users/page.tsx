@@ -50,7 +50,7 @@ export default function UsersPage() {
   return (
     <SettingsPage
       title="Users"
-      description="Accounts on this server. New accounts sign in with a temporary password you hand over."
+      description="Accounts on this server."
       actions={
         <Link to={path.userNew} className="button-link">
           <LuPlus aria-hidden />

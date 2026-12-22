@@ -2,7 +2,14 @@ import type { UserResponse, UserRole } from "@copilot/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { describeError } from "@web/api/errors";
 import { keys } from "@web/api/routes/keys";
-import { deleteUser, fetchUser, unlockUser, updateUser } from "@web/api/routes/users";
+import {
+  approveUser,
+  deleteUser,
+  enrollUser,
+  fetchUser,
+  unlockUser,
+  updateUser,
+} from "@web/api/routes/users";
 import { useUser } from "@web/auth/session";
 import { Badge } from "@web/components/Badge/Badge";
 import Button from "@web/components/Button/Button";
@@ -10,21 +17,16 @@ import { ConfirmDialog } from "@web/components/Dialog/ConfirmDialog";
 import { FormAlert } from "@web/components/Form/FormAlert";
 import { FormNotice } from "@web/components/Form/FormNotice";
 import { TextField } from "@web/components/Form/TextField";
+import { PasswordLink } from "@web/components/Settings/PasswordLink";
 import { QueryState } from "@web/components/Settings/QueryState";
 import { RolePicker } from "@web/components/Settings/RolePicker";
 import { Section } from "@web/components/Settings/Section";
 import { SettingsPage } from "@web/components/Settings/SettingsPage";
-import { TemporaryPassword } from "@web/components/Settings/TemporaryPassword";
 import { text } from "@web/forms";
 import { useSubmit } from "@web/hooks/useSubmit";
 import path from "@web/routes/path";
 import { dateTime } from "@web/routes/settings/format";
-import {
-  accountBadges,
-  isLocked,
-  profileSchema,
-  resetSchema,
-} from "@web/routes/settings/user/accounts";
+import { accountBadges, isLocked, profileSchema } from "@web/routes/settings/user/accounts";
 import { UserGrants } from "@web/routes/settings/user/grants";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -108,24 +110,44 @@ function Access({ user }: { user: UserResponse }) {
       setNotice("The account is unlocked.");
     },
   });
+  const approve = useMutation({
+    mutationFn: () => approveUser(user.id),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: keys.users });
+      setNotice("The account is approved.");
+    },
+  });
   const locked = isLocked(user);
-  const failure = unlock.error ?? (confirming ? null : disable.error);
+  const failure = approve.error ?? unlock.error ?? (confirming ? null : disable.error);
 
   return (
     <Section
       title="Access"
       description={
-        user.disabled
-          ? "This account cannot sign in."
-          : locked && user.lockedUntil
-            ? `Too many failed sign-ins: locked until ${dateTime(user.lockedUntil)}.`
-            : "This account can sign in."
+        user.pending
+          ? "This account waits for your approval. To turn it down, delete it."
+          : user.disabled
+            ? "This account cannot sign in."
+            : locked && user.lockedUntil
+              ? `Too many failed sign-ins: locked until ${dateTime(user.lockedUntil)}.`
+              : "This account can sign in."
       }
     >
       <div className="space-y-4">
         <FormAlert>{failure ? describeError(failure).message : null}</FormAlert>
         <FormNotice>{notice}</FormNotice>
         <div className="flex flex-wrap gap-2">
+          {user.pending ? (
+            <Button
+              busy={approve.isPending}
+              onClick={() => {
+                setNotice(undefined);
+                approve.mutate();
+              }}
+            >
+              Approve Account
+            </Button>
+          ) : null}
           {user.disabled ? (
             <Button
               variant="secondary"
@@ -185,45 +207,44 @@ function Access({ user }: { user: UserResponse }) {
 
 function Reset({ user }: { user: UserResponse }) {
   const store = useStore();
-  const [notice, setNotice] = useState<string>();
-  const [round, setRound] = useState(0);
-  const form = useSubmit(
-    resetSchema,
-    (body) => updateUser(user.id, body),
-    (saved) => {
-      store(saved);
-      setRound((value) => value + 1);
-      setNotice(
-        `The password is reset. Hand the new temporary password to ${saved.displayName}; the account is unlocked and signed out on every device.`
-      );
-    }
-  );
+  const [open, setOpen] = useState(false);
+  const reset = useMutation({
+    mutationFn: () => enrollUser(user.id),
+    onSuccess: (enrollment) => {
+      store(enrollment.user);
+      setOpen(false);
+    },
+  });
 
   return (
     <Section
-      title="Reset Password"
-      description="For a forgotten password. It also ends a lockout and signs the account out everywhere."
+      title="Password"
+      description="For a forgotten password: makes a link that sets a new one."
     >
-      <form
-        key={round}
-        noValidate
-        className="space-y-4"
-        onSubmit={(event) => {
-          event.preventDefault();
-          setNotice(undefined);
-          const password = new FormData(event.currentTarget).get("password");
-          void form.submit({ password: typeof password === "string" ? password : "" });
+      {reset.data ? (
+        <PasswordLink enrollment={reset.data} />
+      ) : (
+        <Button variant="secondary" onClick={() => setOpen(true)}>
+          Reset Password
+        </Button>
+      )}
+      <ConfirmDialog
+        open={open}
+        title={`Reset the password of @${user.username}?`}
+        confirm="Reset Password"
+        busy={reset.isPending}
+        error={reset.error ? describeError(reset.error).message : undefined}
+        onConfirm={() => reset.mutate()}
+        onCancel={() => {
+          setOpen(false);
+          reset.reset();
         }}
       >
-        <FormAlert>{form.alert}</FormAlert>
-        <FormNotice>{notice}</FormNotice>
-        <TemporaryPassword label="New temporary password" error={form.errors.password} />
-        <div className="flex justify-end">
-          <Button type="submit" busy={form.busy} disabled={form.wait > 0}>
-            Reset Password
-          </Button>
-        </div>
-      </form>
+        <p>
+          The current password stops working, a lockout ends, and the account is signed out on every
+          device.
+        </p>
+      </ConfirmDialog>
     </Section>
   );
 }

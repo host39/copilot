@@ -17,7 +17,7 @@ import {
 } from "@web/api/events";
 import { backoff } from "@web/api/retry";
 import { keys } from "@web/api/routes/keys";
-import { eventAction } from "@web/routes/chat/turn";
+import { eventAction, outdated } from "@web/routes/chat/turn";
 
 const CHAT = "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708500";
 const MESSAGE = "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708501";
@@ -286,5 +286,19 @@ describe("a chat page and the live events", () => {
     expect(
       eventAction({ type: "run.finished", chatId: CHAT, status: "error" }, CHAT, true)
     ).toBeNull();
+  });
+});
+
+describe("coming back to a chat whose answer ended meanwhile", () => {
+  const asked = 1_000;
+
+  test("messages read before the page asked for a run are read again", () => {
+    expect(outdated({ dataUpdatedAt: 900, fetchStatus: "idle" }, asked)).toBe(true);
+  });
+
+  test("messages just read, being read, or not cached are left alone", () => {
+    expect(outdated({ dataUpdatedAt: 1_100, fetchStatus: "idle" }, asked)).toBe(false);
+    expect(outdated({ dataUpdatedAt: 900, fetchStatus: "fetching" }, asked)).toBe(false);
+    expect(outdated(undefined, asked)).toBe(false);
   });
 });

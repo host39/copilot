@@ -30,6 +30,8 @@ const path = {
   register: "/register",
   /** Create the first (administrator) account with the setup token. */
   setup: "/setup",
+  /** Set the password of an invited or reset account (the enrollment is in the fragment). */
+  enroll: "/enroll",
   /** Native builds: choose the server. */
   connect: "/connect",
   /** Where a tool server's OAuth sign-in comes back to; needs no session. */
