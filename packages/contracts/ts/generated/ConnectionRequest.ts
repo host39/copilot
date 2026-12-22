@@ -5,7 +5,7 @@ import type { ProviderKind } from "./ProviderKind";
 
 /**
  * `POST /app/connections` and `PUT /app/connections/{key}`: a connection to an AI provider that
- * belongs to an encrypted account. Answers are [`ProviderResponse`](crate::ProviderResponse)s.
+ * belongs to an encrypted account.
  */
 export type ConnectionRequest = { name: string, preset: Preset, 
 /**

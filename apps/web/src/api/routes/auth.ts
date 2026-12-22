@@ -20,6 +20,7 @@ import {
 import { ApiError, apiFetch, apiRequest } from "@web/api/client";
 import API from "@web/api/endpoints";
 import { type Step, withOpaque } from "@web/auth/opaque/client";
+import { isNative } from "@web/config";
 
 /** `GET /auth/setup`: whether the first account is missing, and whether sign-ups are open. */
 export async function fetchSetup(signal?: AbortSignal): Promise<SetupStatusResponse> {
@@ -39,36 +40,62 @@ const POST = { method: "POST" } as const;
 const WRONG_PASSWORD = "Invalid username or password.";
 
 /**
+ * What the password of the last sign-in gives beside the session, for unlocking an encrypted
+ * account: it follows from the password, never goes to the server, and is forgotten with the page.
+ * `next` belongs to the server's new setup.
+ */
+export type ExportKeys = { current: string; next?: string };
+
+let exportKeys: ExportKeys | undefined;
+
+/** Hands the keys of the last sign-in over, once. */
+export function takeExportKeys(): ExportKeys | undefined {
+  const taken = exportKeys;
+  exportKeys = undefined;
+  return taken;
+}
+
+/** The two client steps that prove a password to the server. */
+async function prove(step: Step, { username, password }: Credentials) {
+  const { clientLoginState, startLoginRequest } = await step("startLogin", { password });
+  const { data } = await apiFetch(API.auth.opaqueLoginStart, opaqueLoginStartBodySchema, {
+    ...POST,
+    body: { username, credentialRequest: startLoginRequest },
+  });
+  const loginResponse = data.credentialResponse;
+  const proof = await step("finishLogin", { clientLoginState, loginResponse, password });
+  return { login: data.login, proof };
+}
+
+/** The export key of the account's password, without a new session. */
+export async function exportKey(credentials: Credentials): Promise<string> {
+  const { proof } = await withOpaque((step) => prove(step, credentials));
+  if (!proof) throw new ApiError(400, { error: "The password is wrong.", code: "WRONG_PASSWORD" });
+  return proof.exportKey;
+}
+
+/**
  * Signs in with OPAQUE: the server's answer opens only with the right password, so a wrong one
  * ends here. While the server moves to a new setup, the sign-in also registers the same password
  * under it (`rekey`); a failure there leaves the sign-in as it is.
  */
 export async function login({ username, password }: Credentials): Promise<SignInResponse> {
   return withOpaque(async (step) => {
-    const { clientLoginState, startLoginRequest } = await step("startLogin", { password });
-    const started = await apiFetch(API.auth.opaqueLoginStart, opaqueLoginStartBodySchema, {
-      ...POST,
-      body: { username, credentialRequest: startLoginRequest },
-    });
-    const proof = await step("finishLogin", {
-      clientLoginState,
-      loginResponse: started.data.credentialResponse,
-      password,
-    });
+    const { login, proof } = await prove(step, { username, password });
     if (!proof) throw new ApiError(401, { error: WRONG_PASSWORD, code: "INVALID_CREDENTIALS" });
     const { data } = await apiFetch(API.auth.opaqueLoginFinish, signInBodySchema, {
       ...POST,
-      body: { login: started.data.login, credentialFinalization: proof.finishLoginRequest },
+      body: { login, credentialFinalization: proof.finishLoginRequest },
     });
-    if (data.rekey) {
-      await rekey(step, data.rekey, data.token, password).catch(() => undefined);
-    }
+    const next =
+      data.rekey && (await rekey(step, data.rekey, data.token, password).catch(() => undefined));
+    if (isNative()) exportKeys = { current: proof.exportKey, next: next || undefined };
     return data;
   });
 }
 
-async function rekey(step: Step, grant: string, token: string, password: string): Promise<void> {
-  const { registration, registrationRecord } = await newRecord(
+async function rekey(step: Step, grant: string, token: string, password: string): Promise<string> {
+  const { registration, registrationRecord, exportKey } = await newRecord(
     step,
     password,
     (registrationRequest) =>
@@ -80,6 +107,7 @@ async function rekey(step: Step, grant: string, token: string, password: string)
   );
   const body = { registration, registrationRecord };
   await apiRequest(API.auth.opaqueRekeyFinish, { ...POST, token, body });
+  return exportKey;
 }
 
 /** The two client steps of a new password around the server's answer from `start`. */
@@ -87,15 +115,15 @@ async function newRecord<T extends { registrationResponse: string }>(
   step: Step,
   password: string,
   start: (registrationRequest: string) => Promise<{ data: T }>
-): Promise<T & { registrationRecord: string }> {
+): Promise<T & { registrationRecord: string; exportKey: string }> {
   const client = await step("startRegistration", { password });
   const { data } = await start(client.registrationRequest);
-  const { registrationRecord } = await step("finishRegistration", {
+  const { registrationRecord, exportKey } = await step("finishRegistration", {
     clientRegistrationState: client.clientRegistrationState,
     registrationResponse: data.registrationResponse,
     password,
   });
-  return { ...data, registrationRecord };
+  return { ...data, registrationRecord, exportKey };
 }
 
 /** The register form, with the setup token for the first account. */
@@ -156,10 +184,10 @@ export async function updateProfile(body: UpdateProfileRequest): Promise<UserRes
 
 /**
  * Proves the current password and sets the new one. The server signs out every other session of
- * the account; this one stays signed in.
+ * the account; this one stays signed in. Answers the export key of the new password.
  */
-export async function changePassword(input: { current: string; new: string }): Promise<void> {
-  await withOpaque(async (step) => {
+export async function changePassword(input: { current: string; new: string }): Promise<string> {
+  return withOpaque(async (step) => {
     const proof = await step("startLogin", { password: input.current });
     const fresh = await step("startRegistration", { password: input.new });
     const { data } = await apiFetch(API.auth.opaquePasswordStart, opaquePasswordStartBodySchema, {
@@ -178,7 +206,7 @@ export async function changePassword(input: { current: string; new: string }): P
       const error = "The current password is wrong.";
       throw new ApiError(400, { error, code: "VALIDATION_ERROR", field: "current" });
     }
-    const { registrationRecord } = await step("finishRegistration", {
+    const { registrationRecord, exportKey } = await step("finishRegistration", {
       clientRegistrationState: fresh.clientRegistrationState,
       registrationResponse: data.registrationResponse,
       password: input.new,
@@ -191,6 +219,7 @@ export async function changePassword(input: { current: string; new: string }): P
         registrationRecord,
       },
     });
+    return exportKey;
   });
 }
 

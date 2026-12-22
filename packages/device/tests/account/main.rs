@@ -175,8 +175,8 @@ async fn an_account_is_encrypted_used_on_two_devices_and_opened_again(pool: DbPo
         .await;
     let connections = laptop.get("/app/connections").await;
     let connection = &connections["items"][0];
-    assert_eq!(connection["hasApiKey"], true, "{connections}");
-    assert_eq!(connection["headerNames"], json!(["X-Team"]));
+    assert_eq!(connection["provider"]["hasApiKey"], true, "{connections}");
+    assert_eq!(connection["provider"]["headerNames"], json!(["X-Team"]));
     let models = laptop.get("/api/models").await;
     let model = models["items"][0]["id"].as_str().expect("a model");
     let own_model = model;

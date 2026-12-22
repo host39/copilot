@@ -50,8 +50,9 @@ pub use crate::access::{
     ToolServerSharing, UserAccessRequest, UserAccessResponse,
 };
 pub use crate::app::{
-    AppEncryption, AppEncryptionState, AppStatus, ConnectRequest, ConnectionRequest, NewKeyRequest,
-    RecoveryKeyResponse, UnlockRequest, UnlockWay, UnlockWayKind,
+    AppEncryption, AppEncryptionState, AppStatus, ConnectRequest, ConnectionRequest,
+    ConnectionResponse, NewKeyRequest, RecoveryKeyResponse, UnlockRequest, UnlockWay,
+    UnlockWayKind,
 };
 pub use crate::chat::{
     ApprovedTool, CallDecision, ChatAccess, ChatAccessMode, ChatListQuery, ChatResponse,

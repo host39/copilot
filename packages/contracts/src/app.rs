@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use crate::provider::{Preset, ProviderApi, ProviderKind};
+use crate::provider::{Preset, ProviderApi, ProviderKind, ProviderResponse};
 use crate::shared::redacted;
 
 /// `GET /app`.
@@ -117,7 +117,7 @@ pub struct UnlockRequest {
 }
 
 /// `POST /app/connections` and `PUT /app/connections/{key}`: a connection to an AI provider that
-/// belongs to an encrypted account. Answers are [`ProviderResponse`](crate::ProviderResponse)s.
+/// belongs to an encrypted account.
 #[derive(Clone, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, optional_fields))]
 #[serde(rename_all = "camelCase")]
@@ -144,6 +144,16 @@ pub struct ConnectionRequest {
     pub headers: BTreeMap<String, Option<String>>,
     /// The ids of the models to offer. Empty offers every model of the provider.
     #[serde(default)]
+    pub models: Vec<String>,
+}
+
+/// One of `GET /app/connections`.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "camelCase")]
+pub struct ConnectionResponse {
+    pub provider: ProviderResponse,
+    /// The ids of the models that the person chose. Empty offers every model of the provider.
     pub models: Vec<String>,
 }
 

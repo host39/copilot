@@ -1,11 +1,13 @@
 // Route guards for the table in `routes/index.tsx`.
 
+import { useQuery } from "@tanstack/react-query";
 import { isAdmin, type Session, useSession, useToken } from "@web/auth/session";
 import { PendingView } from "@web/components/Auth/PendingView";
 import { ServerLink } from "@web/components/Auth/ServerLink";
 import { ErrorView } from "@web/components/Error/ErrorView";
 import { DefaultLoading } from "@web/components/Suspense/DefaultLoading";
 import { isNative, serverUrl } from "@web/config";
+import { encryptionQuery } from "@web/hooks/useEncryption";
 import NotFoundPage from "@web/routes/not-found/page";
 import path from "@web/routes/path";
 import { type ReactNode, useEffect, useRef } from "react";
@@ -24,6 +26,8 @@ export function RequireServer() {
 export function RequireSession() {
   const session = useSession();
   const location = useLocation();
+  // The next guard waits for this too (`EncryptionGate`), so both questions go out at once.
+  useQuery({ ...encryptionQuery, enabled: useToken() !== null });
 
   switch (session.status) {
     case "signed-in":

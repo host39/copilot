@@ -1,7 +1,7 @@
 import {
+  appBodySchema,
   type ChatStreamEvent,
   chatStreamEventSchema,
-  healthResponseSchema,
   settingsBodySchema,
 } from "@copilot/contracts";
 import { afterEach, beforeEach, describe, expect, test } from "@rstest/core";
@@ -296,25 +296,22 @@ describe("signing out on 401", () => {
 });
 
 describe("runtime server URL", () => {
-  test("builds requests from a stored native server URL", async () => {
-    serve(() => json({ status: "healthy" }), "https://copilot.example/base");
+  test("builds requests from the server URL of the build", async () => {
+    serve(() => json({ data: { server: null } }), "https://copilot.example/base");
     await apiFetch(API.settings, z.unknown());
-    await apiFetch(API.health, healthResponseSchema, { root: true });
+    await apiFetch(API.app, appBodySchema, { root: true });
     expect(calls.map((call) => call.url)).toEqual([
       "https://copilot.example/base/api/settings",
-      "https://copilot.example/base/health",
+      "https://copilot.example/base/app",
     ]);
     expect(calls[0]?.headers.get("Authorization")).toBe("Bearer secret-token");
   });
 
-  test("never sends the token to another server", async () => {
-    serve(() => json({ status: "healthy" }), "https://copilot.example");
-    await apiFetch(API.health, healthResponseSchema, {
-      root: true,
-      server: "http://192.168.1.20:3000",
-    });
-    expect(calls[0]?.url).toBe("http://192.168.1.20:3000/health");
-    expect(calls[0]?.headers.has("Authorization")).toBe(false);
+  test("the native app's word that the server is gone reads like a failed request", async () => {
+    const body = { error: "The server cannot be reached.", code: "SERVER_UNREACHABLE" };
+    serve(() => json(body, 502));
+    const error = await failure(apiFetch(API.chats, z.unknown()));
+    expect([error.status, error.code]).toEqual([0, NETWORK_ERROR]);
   });
 
   test("refuses to send anything before a native build is connected", async () => {

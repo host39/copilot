@@ -3,13 +3,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { describeError } from "@web/api/errors";
 import { fetchSessions, revokeOtherSessions, revokeSession } from "@web/api/routes/auth";
 import { keys } from "@web/api/routes/keys";
-import { useSignOut } from "@web/auth/session";
 import { Badge } from "@web/components/Badge/Badge";
 import Button from "@web/components/Button/Button";
 import { FormAlert } from "@web/components/Form/FormAlert";
 import { FormNotice } from "@web/components/Form/FormNotice";
 import { QueryState } from "@web/components/Settings/QueryState";
 import { SettingsPage } from "@web/components/Settings/SettingsPage";
+import { useConfirmSignOut } from "@web/hooks/useConfirmSignOut";
 import { deviceName, sortSessions } from "@web/routes/settings/devices/devices";
 import { ago, dateTime } from "@web/routes/settings/format";
 import { useState } from "react";
@@ -55,7 +55,7 @@ function Device({
 /** Settings, Devices: where the account is signed in. */
 export default function DevicesPage() {
   const client = useQueryClient();
-  const signOut = useSignOut();
+  const { signOut, dialog } = useConfirmSignOut();
   const sessions = useQuery({
     queryKey: keys.sessions,
     queryFn: ({ signal }) => fetchSessions(signal),
@@ -108,12 +108,13 @@ export default function DevicesPage() {
               busy={revoke.isPending && revoke.variables === session.id}
               onSignOut={() => {
                 setNotice(undefined);
-                if (session.current) void signOut();
+                if (session.current) signOut();
                 else revoke.mutate(session.id);
               }}
             />
           ))}
         </ul>
+        {dialog}
       </QueryState>
     </SettingsPage>
   );

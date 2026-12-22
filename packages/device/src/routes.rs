@@ -12,7 +12,7 @@ use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use copilot_contracts::{
     AppEncryption, AppEncryptionState, AppStatus, ConnectRequest, ConnectionRequest,
-    DetailsResponse, ListResponse, NewKeyRequest, ProviderResponse, RecoveryKeyResponse,
+    ConnectionResponse, DetailsResponse, ListResponse, NewKeyRequest, RecoveryKeyResponse,
     UnlockRequest,
 };
 use copilot_core::DomainError;
@@ -36,7 +36,7 @@ const LOGOUT: &str = "/api/auth/logout";
 
 pub fn router() -> Router<Arc<State>> {
     Router::new()
-        .route("/", get(status).put(connect).delete(disconnect))
+        .route("/", get(status).put(connect))
         .route(
             "/encryption",
             get(encryption).post(turn_on).delete(turn_off),
@@ -65,7 +65,8 @@ async fn status(Shared(state): Shared<Arc<State>>) -> Json<DetailsResponse<AppSt
     })
 }
 
-/// Remembers the server, once it answers as one.
+/// Remembers the server, once it answers as one. Another server ends what the device has of the
+/// account.
 async fn connect(
     Shared(state): Shared<Arc<State>>,
     JsonBody(body): JsonBody<ConnectRequest>,
@@ -79,17 +80,11 @@ async fn connect(
             .with_field("server")
             .into());
     }
-    state
-        .remember(Profile {
-            server: Some(server),
-        })
-        .await?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
-async fn disconnect(Shared(state): Shared<Arc<State>>) -> Result<StatusCode, DeviceError> {
-    state.encryption.sign_out().await;
-    state.remember(Profile::default()).await?;
+    let server = Some(server);
+    if state.profile.read().await.server != server {
+        state.encryption.sign_out().await;
+        state.remember(Profile { server }).await?;
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -206,7 +201,7 @@ async fn believe_off(Shared(state): Shared<Arc<State>>, session: Session) -> Don
 async fn connections(
     Shared(state): Shared<Arc<State>>,
     session: Session,
-) -> Result<Json<ListResponse<ProviderResponse>>, DeviceError> {
+) -> Result<Json<ListResponse<ConnectionResponse>>, DeviceError> {
     let local = state.encryption.local(&session.server, &session.token);
     let items = local.await?.connections().await?;
     let total = items.len() as u64;

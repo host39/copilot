@@ -86,7 +86,7 @@ describe("app", () => {
     });
   });
 
-  test("keeps the default http scheme, so localStorage (server URL and token) never moves", () => {
+  test("keeps the default http scheme, so localStorage (the token) never moves", () => {
     for (const window of config.app.windows) expect(window.useHttpsScheme ?? false).toBe(false);
     expect(config.app.withGlobalTauri).toBe(false);
   });
@@ -118,13 +118,14 @@ describe("capability", () => {
   test("covers the main window with the minimal set of permissions", () => {
     expect(capability.windows).toEqual(["main"]);
     expect(identifiers().sort()).toEqual([
+      "allow-api",
+      "allow-cancel",
       "allow-save-file",
       "core:app:allow-exit",
       "core:app:default",
       "core:event:allow-listen",
       "core:event:allow-unlisten",
       "deep-link:allow-get-current",
-      "http:default",
       "opener:allow-open-url",
       "programs:default",
     ]);
@@ -133,12 +134,9 @@ describe("capability", () => {
   test("gives the web view no file system or dialog commands of its own", () => {
     // Downloads go through the shell's `save_file` command, which always asks with the save dialog.
     expect(identifiers().filter((id) => /^(fs|dialog):/.test(id))).toEqual([]);
-    expect(read("build.rs")).toContain('tauri_build::AppManifest::new().commands(&["save_file"])');
-  });
-
-  test("lets the HTTP plugin reach any server the user connects to, on any port", () => {
-    // `http://*` alone would not match a URL with a port (`http://192.168.1.10:3000`).
-    expect(scope("http:default")).toEqual(["http://*:*", "https://*:*"]);
+    const commands =
+      /AppManifest::new\(\)\.commands\(&\[([^\]]*)\]/.exec(read("build.rs"))?.[1] ?? "";
+    expect(commands.match(/\w+/g)).toEqual(["api", "cancel", "save_file"]);
   });
 
   test("opens only web and mail links in other apps", () => {
@@ -157,26 +155,28 @@ describe("capability", () => {
 });
 
 describe("shell", () => {
-  test("ships only the deep-link, HTTP, opener, dialog, and file system plugins, and the navigation guard", () => {
-    expect(crates("[dependencies]", read("../../packages/native/Cargo.toml"))).toEqual([
-      "percent-encoding",
-      "tauri",
+  test("ships only the deep-link, opener, dialog, and file system plugins, and the navigation guard", () => {
+    const shipped = crates("[dependencies]", read("../../packages/native/Cargo.toml"));
+    expect(shipped.filter((name) => name.startsWith("tauri-plugin"))).toEqual([
       "tauri-plugin-deep-link",
       "tauri-plugin-dialog",
       "tauri-plugin-fs",
-      "tauri-plugin-http",
       "tauri-plugin-opener",
     ]);
     const plugins = [...shell.matchAll(/\.plugin\((\w+)::init\(\)\)/g)];
     expect(plugins.map((match) => match[1])).toEqual([
       "tauri_plugin_deep_link",
-      "tauri_plugin_http",
       "tauri_plugin_opener",
       "tauri_plugin_dialog",
       "tauri_plugin_fs",
       "navigation",
     ]);
-    expect(shell).toContain(".invoke_handler(tauri::generate_handler![files::save_file])");
+    const handler = /generate_handler!\[([^\]]*)\]/.exec(shell)?.[1] ?? "";
+    expect(handler.split(",").map((command) => command.trim())).toEqual([
+      "api::api",
+      "api::cancel",
+      "files::save_file",
+    ]);
   });
 
   test("the main web view stays on the bundle; other web links open in the system browser", () => {
@@ -198,10 +198,10 @@ describe("shell", () => {
   });
 
   test("the app uses the shell and names every plugin its capability grants", () => {
-    expect(main).toContain("copilot_native::configure(builder)");
+    expect(main).toContain('copilot_native::configure(builder, "Copilot for Linux")');
     // Tauri's build script reads a plugin's permissions only from the app's own dependencies.
     expect(crates("[dependencies]")).toEqual(
-      expect.arrayContaining(["tauri-plugin-deep-link", "tauri-plugin-http", "tauri-plugin-opener"])
+      expect.arrayContaining(["tauri-plugin-deep-link", "tauri-plugin-opener"])
     );
   });
 });
@@ -251,7 +251,9 @@ describe("deep links", () => {
     // Registered before every other plugin (the shell's), so the second start goes no further.
     const single = main.indexOf("tauri_plugin_single_instance::init");
     expect(single).toBeGreaterThan(0);
-    expect(single).toBeLessThan(main.indexOf("copilot_native::configure(builder)"));
+    expect(single).toBeLessThan(
+      main.indexOf('copilot_native::configure(builder, "Copilot for Linux")')
+    );
     expect(main).toContain("links::focus(app);");
   });
 

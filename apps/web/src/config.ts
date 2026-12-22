@@ -4,17 +4,16 @@
 // - Web builds talk to the server that served the page: the server URL is "" and requests go to
 //   relative `/api/...` URLs (the dev server proxies `/api` and `/health` to the API). Setting
 //   `PUBLIC_API_URL` at build time names another server instead, for example a worktree's API.
-// - Native builds (Tauri) have no server of their own: the Connect screen stores the URL the user
-//   entered, and every request is built from it at run time.
+// - Native builds (Tauri) have no server of their own: the app under the page keeps the URL the
+//   user entered, and sends every request there itself (see `native.ts`).
 
 import { isTauri } from "@tauri-apps/api/core";
-import { clearToken } from "@web/auth/token";
-import { readItem, removeItem, writeItem } from "@web/storage";
 
 /** API routes live under this prefix of the server URL. */
 export const API_PREFIX = "/api";
 
-const SERVER_URL_KEY = "copilot.server-url";
+/** The server the native app is connected to. */
+let connected: string | undefined;
 
 /** Whether this bundle runs inside the Tauri shell (Linux, Android). */
 export function isNative(): boolean {
@@ -80,30 +79,12 @@ export function buildServerUrl(): string {
   return value ? (parseServerUrl(value) ?? "") : "";
 }
 
-/**
- * The server URL requests are built from: the stored URL in native builds (`undefined` until the
- * user connects), the build-time value otherwise.
- */
+/** The server's URL: in native builds the one the app is connected to, if any. */
 export function serverUrl(): string | undefined {
-  if (!isNative()) return buildServerUrl();
-  const stored = readItem(SERVER_URL_KEY);
-  return stored === null ? undefined : parseServerUrl(stored);
+  return isNative() ? connected : buildServerUrl();
 }
 
-/**
- * Stores the server URL of a native build. A different server never sees the previous server's
- * token, so changing it signs the user out.
- */
-export function saveServerUrl(value: string): string {
-  const url = parseServerUrl(value);
-  if (url === undefined) throw new Error("Enter a full http:// or https:// address.");
-  if (url !== serverUrl()) clearToken();
-  writeItem(SERVER_URL_KEY, url);
-  return url;
-}
-
-/** Forgets the stored server URL (native builds), which also signs the user out. */
-export function forgetServerUrl(): void {
-  clearToken();
-  removeItem(SERVER_URL_KEY);
+/** Native builds: what the app said its server is. */
+export function setServerUrl(url: string | undefined): void {
+  connected = url;
 }

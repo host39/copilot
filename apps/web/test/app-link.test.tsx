@@ -9,7 +9,7 @@ import { ApiError, resetTransport, setTransport } from "@web/api/client";
 import { keys } from "@web/api/routes/keys";
 import { startSignIn } from "@web/api/routes/tool-servers";
 import { clearToken, setToken } from "@web/auth/token";
-import { saveServerUrl, serverUrl } from "@web/config";
+import { serverUrl, setServerUrl } from "@web/config";
 import SignInDonePage from "@web/routes/oauth-done/page";
 import { checkOwner, doneView } from "@web/routes/oauth-done/view";
 import path from "@web/routes/path";
@@ -506,7 +506,7 @@ describe("the sign-in panel in the apps", () => {
 
   beforeEach(() => {
     Object.defineProperty(globalThis, "isTauri", { value: true, configurable: true });
-    saveServerUrl(ORIGIN);
+    setServerUrl(ORIGIN);
   });
 
   afterEach(() => {

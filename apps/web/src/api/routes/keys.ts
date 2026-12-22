@@ -15,6 +15,10 @@ export type ChatFilter = Omit<ChatListQuery, "cursor">;
 export const keys = {
   sessions: ["auth", "sessions"] as const,
   settings: ["settings"] as const,
+  /** How the end-to-end encryption of the account stands. */
+  encryption: ["encryption"] as const,
+  /** The AI connections of an encrypted account. */
+  connections: ["connections"] as const,
   /** What the server lets the caller do (`GET /capabilities`). */
   capabilities: ["capabilities"] as const,
 

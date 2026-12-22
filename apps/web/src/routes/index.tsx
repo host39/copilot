@@ -5,6 +5,7 @@
 
 import { GuestOnly, RequireAdmin, RequireServer, RequireSession } from "@web/auth/guards";
 import { RouteDialog } from "@web/components/Dialog/RouteDialog";
+import { EncryptionGate } from "@web/components/Encryption/EncryptionGate";
 import { AppShell } from "@web/components/Layout/AppShell";
 import { isNative } from "@web/config";
 import path from "@web/routes/path";
@@ -52,6 +53,9 @@ const PluginSources = BUILD_PLUGINS
   ? lazy(() => import("@web/routes/settings/plugins/sources"))
   : null;
 const Devices = lazy(() => import("@web/routes/settings/devices/page"));
+const Encryption = lazy(() => import("@web/routes/settings/encryption/page"));
+const Connections = lazy(() => import("@web/routes/settings/connections/page"));
+const Connection = lazy(() => import("@web/routes/settings/connection/page"));
 const Providers = lazy(() => import("@web/routes/settings/providers/page"));
 const Provider = lazy(() => import("@web/routes/settings/provider/page"));
 const ToolServers = lazy(() => import("@web/routes/settings/tool-servers/page"));
@@ -112,6 +116,10 @@ const dialogs = (
           element={PluginSources ? <PluginSources /> : <MissingSection />}
         />
         <Route path={path.devices} element={<Devices />} />
+        <Route path={path.encryption} element={<Encryption />} />
+        <Route path={path.connections} element={<Connections />} />
+        <Route path={path.connectionNew} element={<Connection />} />
+        <Route path={path.connection} element={<Connection />} />
         <Route path={path.toolServers} element={<ToolServers />} />
         <Route path={path.toolServerNew} element={<ToolServer />} />
         <Route path={path.toolServer} element={<ToolServer />} />
@@ -170,10 +178,10 @@ export function AppRouter() {
           <Route
             path="*"
             element={
-              <>
+              <EncryptionGate>
                 <AppShell pages={pages} dialogs={dialogs} />
                 <Preload />
-              </>
+              </EncryptionGate>
             }
           />
         </Route>

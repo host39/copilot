@@ -13,6 +13,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ApiError, resetTransport, setTransport } from "@web/api/client";
 import { keys } from "@web/api/routes/keys";
 import { clearToken, setToken } from "@web/auth/token";
+import { setServerUrl } from "@web/config";
 import { type Host, type ProgramEvent, relay, runDeviceLink } from "@web/devices/link";
 import { type LocalProgram, PROGRAMS_KEY, removeProgram } from "@web/devices/programs";
 import path from "@web/routes/path";
@@ -92,12 +93,7 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
 beforeEach(() => {
   native.on = true;
   invoke.mockReset();
-  const stored = new Map([["copilot.server-url", ORIGIN]]);
-  rs.stubGlobal("localStorage", {
-    getItem: (key: string) => stored.get(key) ?? null,
-    setItem: (key: string, value: string) => stored.set(key, value),
-    removeItem: (key: string) => stored.delete(key),
-  });
+  setServerUrl(ORIGIN);
 });
 
 afterEach(() => {

@@ -49,6 +49,10 @@ impl Definition {
         })
     }
 
+    pub fn models(&self) -> &[String] {
+        &self.models
+    }
+
     /// The connection, which may also reach the person's own network.
     pub fn provider(&self, id: Uuid) -> DomainResult<Provider> {
         let input = NewProvider {
