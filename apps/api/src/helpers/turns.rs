@@ -5,10 +5,13 @@
 use std::sync::Arc;
 
 use copilot_contracts::UserEvent;
-use copilot_core::{Chat, PreparedTurn, RUN_FAILED, RunMode, RunOutcome, TurnOutcome, TurnSink};
+use copilot_core::{
+    Chat, MessageStatus, PreparedTurn, RUN_FAILED, RunMode, RunOutcome, TurnOutcome, TurnSink,
+};
 use tokio::task::JoinHandle;
 
 use crate::config::AppState;
+use crate::helpers::compactions;
 use crate::helpers::runs::Reservation;
 
 /// Starts the prepared turn in its reserved slot ([`Reservation::start`]: streams may attach
@@ -29,6 +32,8 @@ pub fn launch(
     // that run ended; the scheduler records the run's own turn.
     let follow = (turn.mode == RunMode::Interactive && turn.chat.schedule_id().is_some())
         .then(|| (state.clone(), turn.chat.clone()));
+    state.compactions.stop(chat);
+    let idle = (state.clone(), turn.actor);
     reservation.serve(turn.provider.id());
     reservation.start();
     tokio::spawn(async move {
@@ -53,6 +58,13 @@ pub fn launch(
         };
         // A run that panicked never sent `done`: dropping the reservation ends its streams.
         drop(reservation);
+        if outcome
+            .as_ref()
+            .is_some_and(|outcome| outcome.status == MessageStatus::Complete)
+        {
+            let (state, actor) = idle;
+            compactions::when_idle(&state, actor, chat);
+        }
         if let Some((state, chat)) = follow {
             let ended = outcome.as_ref().map_or_else(
                 || RunOutcome::Failed(RUN_FAILED.to_owned()),

@@ -51,6 +51,7 @@ import type { FileResponse } from "@contracts/generated/FileResponse";
 import type { FinishReason } from "@contracts/generated/FinishReason";
 import type { ForkChatRequest } from "@contracts/generated/ForkChatRequest";
 import type { HealthResponse } from "@contracts/generated/HealthResponse";
+import type { HistorySummaryResponse } from "@contracts/generated/HistorySummaryResponse";
 import type { KeyState } from "@contracts/generated/KeyState";
 import type { LitellmRouting } from "@contracts/generated/LitellmRouting";
 import type { MessagePartDto } from "@contracts/generated/MessagePartDto";
@@ -166,6 +167,7 @@ export type { FileResponse } from "@contracts/generated/FileResponse";
 export type { FinishReason } from "@contracts/generated/FinishReason";
 export type { ForkChatRequest } from "@contracts/generated/ForkChatRequest";
 export type { HealthResponse } from "@contracts/generated/HealthResponse";
+export type { HistorySummaryResponse } from "@contracts/generated/HistorySummaryResponse";
 export type { KeyState } from "@contracts/generated/KeyState";
 export type { ListResponse } from "@contracts/generated/ListResponse";
 export type { LitellmRouting } from "@contracts/generated/LitellmRouting";
@@ -319,10 +321,12 @@ export const keyStateSchema = z.enum([
 
 export const settingsResponseSchema = z.object({
   instructions: z.string(),
+  summarizeChats: z.boolean(),
 }) satisfies z.ZodType<SettingsResponse>;
 
 export const updateSettingsRequestSchema = z.object({
   instructions: z.string().optional(),
+  summarizeChats: z.boolean().optional(),
 }) satisfies z.ZodType<UpdateSettingsRequest>;
 
 // Sharing
@@ -1056,6 +1060,18 @@ export const forkChatRequestSchema = z.object({
   messageId: id.optional(),
 }) satisfies z.ZodType<ForkChatRequest>;
 
+export const historySummaryResponseSchema = z.object({
+  throughMessageId: z.string(),
+  text: z.string(),
+  model: z.string(),
+  tokens: z.number(),
+  sourceTokens: z.number(),
+  inputTokens: z.number().nullable(),
+  outputTokens: z.number().nullable(),
+  durationMs: z.number(),
+  createdAt: z.string(),
+}) satisfies z.ZodType<HistorySummaryResponse>;
+
 export const updateChatRequestSchema = z.object({
   title: z.string().optional(),
   projectId: id.nullable().optional(),
@@ -1207,6 +1223,8 @@ export const userEventSchema = z.discriminatedUnion("type", [
 
 /** `GET` and `PATCH /settings` */
 export const settingsBodySchema = detailsResponseSchema(settingsResponseSchema);
+/** `GET /chats/{id}/summary`, `POST /chats/{id}/compact` */
+export const historySummaryBodySchema = detailsResponseSchema(historySummaryResponseSchema);
 /** `GET /providers` */
 export const providerListBodySchema = listResponseSchema(providerResponseSchema);
 /** `POST /providers`, `PATCH /providers/{id}` */

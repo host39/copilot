@@ -46,8 +46,8 @@ pub use crate::access::{
 pub use crate::chat::{
     ApprovedTool, CallDecision, ChatListQuery, ChatResponse, ChatSummaryResponse,
     CreateChatRequest, Decision, DecisionScope, DecisionsRequest, ForkChatRequest,
-    SearchHitResponse, SearchQuery, SendMessageRequest, StreamQuery, ToolOverride,
-    UpdateChatRequest,
+    HistorySummaryResponse, SearchHitResponse, SearchQuery, SendMessageRequest, StreamQuery,
+    ToolOverride, UpdateChatRequest,
 };
 pub use crate::envelopes::{DetailsResponse, ListResponse, PageResponse};
 pub use crate::error::ErrorResponse;

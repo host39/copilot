@@ -23,13 +23,16 @@ pub use crate::domains::access::{
 pub use crate::domains::chat::{
     AnswerDetails, Approval, ApprovedTool, CallDecision, Chat, ChatCursor, ChatFork, ChatParts,
     ChatQuery, ChatRepositories, ChatRepository, ChatService, ChatSummary, ChatUpdate, ContextHash,
-    DETAIL_MAX_CHARS, Decision, DecisionScope, FileCopy, FinishReason, INTERRUPTED,
-    MODEL_UNAVAILABLE, Message, MessageParts, MessageRepository, MessageStatus, NewChat, Page,
-    Part, PreparedTurn, Rendering, ResultContent, Role, Routing, RunMode, SKIPPED, ScheduledTurn,
-    SearchHit, Served, SnapshotFile, SnapshotTool, ToolCallPart, ToolResultPart, ToolStatus,
-    TurnContext, TurnContextRepository, TurnInput, Usage, skipped_results,
+    DETAIL_MAX_CHARS, Decision, DecisionScope, FileCopy, FinishReason, HistorySummary,
+    HistorySummaryRepository, INTERRUPTED, MODEL_UNAVAILABLE, Message, MessageParts,
+    MessageRepository, MessageStatus, NewChat, Page, Part, PreparedTurn, Rendering, ResultContent,
+    Role, Routing, RunMode, SKIPPED, ScheduledTurn, SearchHit, Served, SnapshotFile, SnapshotTool,
+    ToolCallPart, ToolResultPart, ToolStatus, TurnContext, TurnContextRepository, TurnInput, Usage,
+    skipped_results,
 };
-pub use crate::domains::conversation::{ChatEngine, ContextInputs, Draft, TurnEvent, TurnOutcome};
+pub use crate::domains::conversation::{
+    ChatEngine, Compaction, CompactionTrigger, ContextInputs, Draft, TurnEvent, TurnOutcome,
+};
 pub use crate::domains::file::{
     Capacity, CapacityLevel, FileKind, FileLimits, FileOwner, FileRepository, FileService,
     FileUpdate, Measured, MediaType, OCTET_STREAM, StoredFile, StoredFileParts, served_type,
@@ -52,7 +55,9 @@ pub use crate::domains::schedule::{
     Schedule, ScheduleParts, SchedulePreview, SchedulePrompt, ScheduleQuery, ScheduleRepository,
     ScheduleService, ScheduleTool, ScheduleUpdate, ToolOrigin, cancel_target,
 };
-pub use crate::domains::settings::{SettingsRepository, SettingsService, UserSettings};
+pub use crate::domains::settings::{
+    SettingsRepository, SettingsService, SettingsUpdate, UserSettings,
+};
 pub use crate::domains::tool::{
     ALIAS_MAX_CHARS, ApprovalMode, AuthMode, CLIENT_ID_REQUIRED, CLIENT_ISSUER_CHANGED,
     CLIENT_NAME, Callback, ClientChange, ClientConfig, ClientInput, CredentialChange,

@@ -8,6 +8,13 @@ use crate::ports::clock::Clock;
 use crate::shared::actor::Actor;
 use crate::shared::errors::DomainResult;
 
+/// Input of [`SettingsService::update`]; `None` keeps a setting.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct SettingsUpdate {
+    pub instructions: Option<String>,
+    pub summarize_chats: Option<bool>,
+}
+
 /// The caller's personal settings. Account, session, and user administration operations are
 /// rsauth's `AuthService` and `AdminService`.
 #[derive(Clone)]
@@ -27,14 +34,24 @@ impl SettingsService {
         Ok(stored.unwrap_or_else(|| UserSettings::empty(actor.user_id, self.clock.now())))
     }
 
-    /// Replaces the personal instructions (upsert). The first save creates the row, so
-    /// registration in rsauth needs no hook into Copilot.
-    pub async fn update(&self, actor: &Actor, instructions: &str) -> DomainResult<UserSettings> {
+    /// Changes the given settings (upsert). The first save creates the row, so registration in
+    /// rsauth needs no hook into Copilot.
+    pub async fn update(
+        &self,
+        actor: &Actor,
+        changes: SettingsUpdate,
+    ) -> DomainResult<UserSettings> {
+        let mut settings = self.get(actor).await?;
+        if changes == SettingsUpdate::default() {
+            return Ok(settings);
+        }
         let now = self.clock.now();
-        let current = self.settings.get(actor.user_id).await?;
-        let settings = current
-            .unwrap_or_else(|| UserSettings::empty(actor.user_id, now))
-            .with_instructions(instructions, now);
+        if let Some(instructions) = &changes.instructions {
+            settings = settings.with_instructions(instructions, now);
+        }
+        if let Some(on) = changes.summarize_chats {
+            settings = settings.with_summarize_chats(on, now);
+        }
         self.settings.save(&settings).await?;
         Ok(settings)
     }
@@ -46,6 +63,13 @@ mod tests {
 
     use super::*;
     use crate::testing::{FixedClock, MemoryStore, actor};
+
+    fn instructions(text: &str) -> SettingsUpdate {
+        SettingsUpdate {
+            instructions: Some(text.to_owned()),
+            ..SettingsUpdate::default()
+        }
+    }
 
     fn service() -> (SettingsService, Arc<MemoryStore>, Arc<FixedClock>) {
         let clock = Arc::new(FixedClock::default());
@@ -72,17 +96,49 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn each_change_keeps_the_other_settings() {
+        let (service, store, _clock) = service();
+        let caller = actor();
+        let empty = service
+            .update(&caller, SettingsUpdate::default())
+            .await
+            .unwrap();
+        assert!(empty.summarize_chats(), "on until turned off");
+        assert!(
+            SettingsRepository::get(store.as_ref(), caller.user_id)
+                .await
+                .unwrap()
+                .is_none(),
+            "an empty change writes no row"
+        );
+        service
+            .update(&caller, instructions("Be brief."))
+            .await
+            .unwrap();
+        let off = SettingsUpdate {
+            summarize_chats: Some(false),
+            ..SettingsUpdate::default()
+        };
+        let saved = service.update(&caller, off).await.unwrap();
+        assert_eq!(saved.instructions(), "Be brief.");
+        assert!(!saved.summarize_chats());
+    }
+
+    #[tokio::test]
     async fn creates_the_row_on_first_update_and_keeps_created_at() {
         let (service, _store, clock) = service();
         let caller = actor();
         let created = clock.now();
         service
-            .update(&caller, "  Answer in French.  ")
+            .update(&caller, instructions("  Answer in French.  "))
             .await
             .unwrap();
 
         clock.advance(Duration::minutes(5));
-        let updated = service.update(&caller, "Answer in German.").await.unwrap();
+        let updated = service
+            .update(&caller, instructions("Answer in German."))
+            .await
+            .unwrap();
         assert_eq!(updated.instructions(), "Answer in German.");
         assert_eq!(updated.created_at(), created);
         assert_eq!(updated.updated_at(), clock.now());
@@ -96,7 +152,10 @@ mod tests {
         let (service, _store, _clock) = service();
         let alice = actor();
         let bob = actor();
-        service.update(&alice, "Alice's rules").await.unwrap();
+        service
+            .update(&alice, instructions("Alice's rules"))
+            .await
+            .unwrap();
         assert_eq!(service.get(&bob).await.unwrap().instructions(), "");
         assert_eq!(
             service.get(&alice).await.unwrap().instructions(),

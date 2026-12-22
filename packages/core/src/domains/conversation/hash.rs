@@ -19,6 +19,7 @@ pub(crate) struct HashInput<'a> {
     pub(crate) files: &'a [SnapshotFile],
     pub(crate) capabilities: &'a Capabilities,
     pub(crate) reasoning: Option<ReasoningLevel>,
+    pub(crate) summary: Option<&'a str>,
     pub(crate) window_start_id: Option<MessageId>,
 }
 
@@ -53,6 +54,7 @@ pub(crate) fn hash(input: &HashInput<'_>) -> ContextHash {
             "reasoning": capabilities.reasoning,
             "reasoning_level": input.reasoning.map(ReasoningLevel::as_str),
         },
+        "summary": input.summary,
         "window_start_id": input.window_start_id.map(|id| id.to_string()),
     });
     let mut text = String::new();
@@ -133,6 +135,7 @@ mod tests {
             files,
             capabilities,
             reasoning: None,
+            summary: None,
             window_start_id: None,
         }
     }

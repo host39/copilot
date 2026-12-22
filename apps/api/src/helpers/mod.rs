@@ -1,5 +1,6 @@
 pub mod auth;
 pub mod bootstrap;
+pub mod compactions;
 pub mod runs;
 pub mod scheduler;
 pub mod serve;

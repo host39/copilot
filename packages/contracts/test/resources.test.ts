@@ -36,7 +36,10 @@ const capabilities = {
 
 describe("responses", () => {
   test("settings", () => {
-    expect(settingsBodySchema.parse({ data: { instructions: "" } }).data.instructions).toBe("");
+    expect(
+      settingsBodySchema.parse({ data: { instructions: "", summarizeChats: true } }).data
+        .instructions
+    ).toBe("");
   });
 
   test("provider details carry usage beside the provider fields", () => {

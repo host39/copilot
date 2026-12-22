@@ -191,7 +191,13 @@ async fn deleting_a_chat_removes_its_rows_and_keeps_its_schedules(pool: DbPool) 
 
     // The chat with messages, a snapshot, an approval, and a file.
     delete(&pool, "chats", g.chat).await;
-    for table in ["messages", "turn_contexts", "chat_tool_approvals", "files"] {
+    for table in [
+        "messages",
+        "chat_summaries",
+        "turn_contexts",
+        "chat_tool_approvals",
+        "files",
+    ] {
         assert_eq!(
             fixtures::count(&pool, table, "chat_id = $1", g.chat).await,
             0,

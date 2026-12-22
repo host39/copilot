@@ -1,4 +1,5 @@
 -- create_chats: revert everything the .up.sql file does.
+DROP TABLE chat_summaries;
 DROP TABLE turn_contexts;
 DROP TABLE messages;
 DROP TABLE chat_tool_approvals;

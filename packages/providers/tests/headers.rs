@@ -120,7 +120,7 @@ async fn chat_completions_answers_and_the_model_list_carry_the_headers() {
         .await
         .expect("sent");
     let _ = stream.collect::<Vec<_>>().await;
-    assert_headers(&server, ("authorization", "Bearer sk-test"), 2).await;
+    assert_headers(&server, ("authorization", "Bearer sk-test"), 3).await;
 }
 
 #[tokio::test]

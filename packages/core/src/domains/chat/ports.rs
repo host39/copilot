@@ -7,6 +7,7 @@ use crate::domains::chat::context::{ContextHash, TurnContext};
 use crate::domains::chat::entities::{ApprovedTool, Chat};
 use crate::domains::chat::fork::ChatFork;
 use crate::domains::chat::message::{CallDecision, Message};
+use crate::domains::chat::summary::HistorySummary;
 use crate::shared::constants::DEFAULT_PAGE_SIZE;
 use crate::shared::errors::DomainResult;
 use crate::shared::ids::{ChatId, FileId, MessageId, ProjectId, ScheduleId, UserId};
@@ -109,6 +110,19 @@ pub trait TurnContextRepository: Send + Sync {
         chat: ChatId,
         hash: &ContextHash,
     ) -> DomainResult<Option<TurnContext>>;
+}
+
+/// The summary of a chat's earlier messages, at most one per chat.
+#[async_trait]
+pub trait HistorySummaryRepository: Send + Sync {
+    async fn get(&self, user: UserId, chat: ChatId) -> DomainResult<Option<HistorySummary>>;
+
+    /// Replaces the chat's summary. `false`, with nothing written, when the chat no longer has
+    /// the message the summary goes up to.
+    async fn save(&self, summary: &HistorySummary) -> DomainResult<bool>;
+
+    /// `false` when the user's chat has none.
+    async fn delete(&self, user: UserId, chat: ChatId) -> DomainResult<bool>;
 }
 
 /// Which chats to list; the filters combine.

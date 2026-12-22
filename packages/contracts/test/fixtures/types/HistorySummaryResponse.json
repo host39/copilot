@@ -1,0 +1,24 @@
+[
+  {
+    "createdAt": "2026-11-26T12:05:00.123456Z",
+    "durationMs": 3200,
+    "inputTokens": 51200,
+    "model": "gpt-5.6-terra",
+    "outputTokens": 14,
+    "sourceTokens": 52000,
+    "text": "The user plans a trip to Oslo in May.",
+    "throughMessageId": "019abf6c-2f6e-7a51-8c3e-00000000000f",
+    "tokens": 10
+  },
+  {
+    "createdAt": "2026-11-26T12:05:00.123456Z",
+    "durationMs": 3200,
+    "inputTokens": null,
+    "model": "gpt-5.6-terra",
+    "outputTokens": null,
+    "sourceTokens": 52000,
+    "text": "The user plans a trip to Oslo in May.",
+    "throughMessageId": "019abf6c-2f6e-7a51-8c3e-00000000000f",
+    "tokens": 10
+  }
+]

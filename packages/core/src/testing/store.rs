@@ -12,7 +12,7 @@ use bytes::Bytes;
 use chrono::{DateTime, Utc};
 
 use crate::domains::access::Audience;
-use crate::domains::chat::{Chat, Message, MessageParts, TurnContext};
+use crate::domains::chat::{Chat, HistorySummary, Message, MessageParts, TurnContext};
 use crate::domains::file::{FileOwner, StoredFile};
 use crate::domains::project::Project;
 use crate::domains::provider::{Model, Provider, ProviderUsage};
@@ -49,6 +49,7 @@ pub(crate) struct Tables {
     /// Keyed by `seq`, so iteration is message order.
     pub(crate) messages: BTreeMap<u64, Message>,
     pub(crate) next_seq: u64,
+    pub(crate) chat_summaries: HashMap<ChatId, HistorySummary>,
     pub(crate) turn_contexts: BTreeMap<(ChatId, [u8; 32]), (UserId, TurnContext)>,
     /// The two `auth.users` columns Copilot reads (`ScheduleRepository::due`).
     pub(crate) users: HashMap<UserId, Owner>,

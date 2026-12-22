@@ -948,6 +948,7 @@ struct ContextRow {
     reasoning: Option<String>,
     hash: Vec<u8>,
     system: String,
+    summary: Option<String>,
     tools: Value,
     files: Value,
 }
@@ -966,6 +967,7 @@ impl TryFrom<ContextRow> for TurnContext {
                 source: None,
             })?,
             system: row.system,
+            summary: row.summary,
             tools: tools
                 .into_iter()
                 .map(SnapshotTool::try_from)
@@ -1003,7 +1005,8 @@ where
         context.files.iter().map(SnapshotFileRecord::from).collect();
     sqlx::query(
         "INSERT INTO turn_contexts (created_at, chat_id, user_id, window_start_id, \
-         reasoning, hash, system, tools, files) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) \
+         reasoning, hash, system, summary, tools, files) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) \
          ON CONFLICT (chat_id, hash) DO NOTHING",
     )
     .bind(now)
@@ -1013,6 +1016,7 @@ where
     .bind(context.reasoning.map(ReasoningLevel::as_str))
     .bind(context.hash.as_bytes().to_vec())
     .bind(&context.system)
+    .bind(&context.summary)
     .bind(json(tools))
     .bind(json(files))
     .execute(executor)
@@ -1035,7 +1039,7 @@ impl TurnContextRepository for PgStore {
         hash: &ContextHash,
     ) -> DomainResult<Option<TurnContext>> {
         let row: Option<ContextRow> = sqlx::query_as(
-            "SELECT window_start_id, reasoning, hash, system, tools, files FROM turn_contexts \
+            "SELECT window_start_id, reasoning, hash, system, summary, tools, files FROM turn_contexts \
              WHERE chat_id = $1 AND user_id = $2 AND hash = $3",
         )
         .bind(chat.uuid())

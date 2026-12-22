@@ -293,6 +293,35 @@ pub struct SearchHitResponse {
     pub snippet: String,
 }
 
+/// `GET /chats/{id}/summary` and `POST /chats/{id}/compact`: the summary that stands in for a
+/// chat's earlier messages in requests. The messages stay in the chat.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "camelCase")]
+pub struct HistorySummaryResponse {
+    /// The last message it covers.
+    pub through_message_id: Uuid,
+    pub text: String,
+    /// The provider's id of the model that wrote it.
+    pub model: String,
+    /// The estimated size of the text, in tokens.
+    #[cfg_attr(test, ts(type = "number"))]
+    pub tokens: u64,
+    /// The estimated size of what it was written from: the messages it added and the summary
+    /// before it.
+    #[cfg_attr(test, ts(type = "number"))]
+    pub source_tokens: u64,
+    /// What the provider reported for writing it; `null` when it reported nothing.
+    #[cfg_attr(test, ts(type = "number | null"))]
+    pub input_tokens: Option<u64>,
+    #[cfg_attr(test, ts(type = "number | null"))]
+    pub output_tokens: Option<u64>,
+    /// How long writing it took.
+    #[cfg_attr(test, ts(type = "number"))]
+    pub duration_ms: u64,
+    pub created_at: DateTime<Utc>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -124,6 +124,7 @@ CREATE TABLE messages (
   details           jsonb,
   CHECK (context_hash IS NULL OR role = 'assistant'),
   CHECK (details IS NULL OR role = 'assistant'),
+  UNIQUE (id, user_id),
   FOREIGN KEY (chat_id, user_id) REFERENCES chats (id, user_id) ON DELETE CASCADE,
   CONSTRAINT messages_model_owner CHECK (model_owner_id = user_id OR model_shared),
   CONSTRAINT messages_provider_owner CHECK (provider_owner_id = user_id OR provider_shared),
@@ -146,7 +147,7 @@ CREATE INDEX messages_text_content_idx ON messages
 CREATE INDEX messages_model_id_idx ON messages (model_id);
 CREATE INDEX messages_provider_id_idx ON messages (provider_id);
 
--- Turn snapshots: what the model saw (system prompt, tools, file preamble, window start,
+-- Turn snapshots: what the model saw (system prompt, summary, tools, file preamble, window start,
 -- reasoning level), keyed by chat and context hash, so continuations and replays use the
 -- same context.
 CREATE TABLE turn_contexts (
@@ -157,11 +158,33 @@ CREATE TABLE turn_contexts (
   reasoning       text        CHECK (reasoning IN ('off', 'low', 'medium', 'high')),
   hash            bytea       NOT NULL CHECK (octet_length(hash) = 32),
   system          text        NOT NULL,
+  summary         text,
   tools           jsonb       NOT NULL,
   files           jsonb       NOT NULL,
   PRIMARY KEY (chat_id, hash),
   FOREIGN KEY (chat_id, user_id) REFERENCES chats (id, user_id) ON DELETE CASCADE
 );
+
+-- The rolling summary that stands in for a chat's messages up to `through_message_id` in
+-- requests, with what the last compaction read, cost, and took. Deleting that message (an edit
+-- or a regenerate before it) deletes the summary.
+CREATE TABLE chat_summaries (
+  source_tokens      bigint      NOT NULL CHECK (source_tokens >= 0),
+  tokens             bigint      NOT NULL CHECK (tokens >= 0),
+  input_tokens       bigint,
+  output_tokens      bigint,
+  duration_ms        bigint      NOT NULL CHECK (duration_ms >= 0),
+  created_at         timestamptz NOT NULL,
+  chat_id            uuid        PRIMARY KEY,
+  user_id            uuid        NOT NULL,
+  through_message_id uuid        NOT NULL,
+  model              text        NOT NULL,
+  summary            text        NOT NULL,
+  FOREIGN KEY (chat_id, user_id) REFERENCES chats (id, user_id) ON DELETE CASCADE,
+  FOREIGN KEY (through_message_id, user_id) REFERENCES messages (id, user_id) ON DELETE CASCADE
+);
+
+CREATE INDEX chat_summaries_through_message_id_idx ON chat_summaries (through_message_id);
 
 CREATE TRIGGER chats_model_owner BEFORE INSERT OR UPDATE OF model_id ON chats
   FOR EACH ROW EXECUTE FUNCTION reference_owner(

@@ -4,6 +4,7 @@
 //! It owns no repository ports; it uses the chat, tool, file, and schedule domains.
 
 pub mod approval;
+mod compaction;
 pub mod context;
 mod draft;
 mod engine;
@@ -13,6 +14,7 @@ mod lowering;
 mod replay;
 
 pub use crate::domains::conversation::approval::{Policy, Verdict, decide};
+pub use crate::domains::conversation::compaction::{Compaction, CompactionTrigger};
 pub use crate::domains::conversation::context::{
     ContextInputs, DATA_NOTE, SCHEDULE_NOTE, build, output_limit, references, request,
 };

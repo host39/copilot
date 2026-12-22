@@ -3,11 +3,11 @@ use chrono::{DateTime, Utc};
 use copilot_core::{
     AnswerDetails, Approval, ApprovedTool, BuiltinTool, CallDecision, CallId, Chat, ChatCursor,
     ChatFork, ChatId, ChatQuery, ChatRepository, ContextHash, Decision, DecisionScope, FileCopy,
-    FileId, FileOwner, FileRepository, FinishReason, Measured, MediaType, Message, MessageParts,
-    MessageRepository, MessageStatus, Part, Project, ProjectRepository, ReasoningLevel, Rendering,
-    ResultContent, Routing, ScheduleId, ServerOverride, SnapshotFile, SnapshotTool, StoredFile,
-    Tags, ToolAlias, ToolCallPart, ToolResultPart, ToolStatus, TurnContext, TurnContextRepository,
-    Usage, UserId,
+    FileId, FileOwner, FileRepository, FinishReason, HistorySummary, HistorySummaryRepository,
+    Measured, MediaType, Message, MessageId, MessageParts, MessageRepository, MessageStatus, Part,
+    Project, ProjectRepository, ReasoningLevel, Rendering, ResultContent, Routing, ScheduleId,
+    ServerOverride, SnapshotFile, SnapshotTool, StoredFile, Tags, ToolAlias, ToolCallPart,
+    ToolResultPart, ToolStatus, TurnContext, TurnContextRepository, Usage, UserId,
 };
 use copilot_database::{DbPool, PgStore};
 use serde_json::json;
@@ -659,6 +659,7 @@ async fn snapshots_are_saved_once_per_hash(pool: DbPool) {
             sha256: [0; 32],
             rendering: Rendering::Deleted,
         }],
+        summary: None,
         window_start_id: None,
         reasoning: Some(ReasoningLevel::Low),
     };
@@ -1199,6 +1200,7 @@ async fn a_fork_copies_messages_and_files_within_the_quota(pool: DbPool) {
             system: "Be brief.".to_owned(),
             tools: Vec::new(),
             files: Vec::new(),
+            summary: Some("Earlier, they said hi.".to_owned()),
             window_start_id: None,
             reasoning: None,
         }),
@@ -1248,4 +1250,85 @@ async fn a_fork_copies_messages_and_files_within_the_quota(pool: DbPool) {
         .unwrap()
         .unwrap();
     assert_eq!(stored.forked_from_id(), None);
+}
+
+#[sqlx::test(migrations = false)]
+#[ignore = "runs in the Postgres step of make check"]
+async fn a_summary_lasts_as_long_as_the_message_it_goes_up_to(pool: DbPool) {
+    let store = store(pool).await;
+    let owner = user(&store).await;
+    let other = user(&store).await;
+    let chat = chat(&store, owner).await;
+    let text = |text: &str| {
+        vec![Part::Text {
+            text: text.to_owned(),
+        }]
+    };
+    let first = Message::user(owner, chat.id(), text("Hi"), at(1));
+    let second = Message::user(owner, chat.id(), text("And now?"), at(2));
+    for message in [&first, &second] {
+        store.append(owner, message).await.unwrap();
+    }
+    let summary = HistorySummary {
+        chat_id: chat.id(),
+        user_id: owner,
+        through: second.id(),
+        text: "They said hi.".to_owned(),
+        model: "gpt-test".to_owned(),
+        tokens: 4,
+        source_tokens: 900,
+        input_tokens: Some(1_000),
+        output_tokens: None,
+        duration_ms: 1_500,
+        created_at: at(3),
+    };
+    let unknown = HistorySummary {
+        through: MessageId::generate(),
+        ..summary.clone()
+    };
+    assert!(
+        !HistorySummaryRepository::save(&store, &unknown)
+            .await
+            .unwrap()
+    );
+    for text in ["Old.", "They said hi."] {
+        let summary = HistorySummary {
+            text: text.to_owned(),
+            ..summary.clone()
+        };
+        assert!(
+            HistorySummaryRepository::save(&store, &summary)
+                .await
+                .unwrap()
+        );
+    }
+    let read = |user| HistorySummaryRepository::get(&store, user, chat.id());
+    assert_eq!(read(owner).await.unwrap(), Some(summary.clone()));
+    assert_eq!(read(other).await.unwrap(), None);
+    assert!(
+        !HistorySummaryRepository::delete(&store, other, chat.id())
+            .await
+            .unwrap()
+    );
+
+    store
+        .delete_after(owner, chat.id(), first.id(), &[])
+        .await
+        .unwrap();
+    assert_eq!(read(owner).await.unwrap(), None, "gone with its message");
+
+    let shorter = HistorySummary {
+        through: first.id(),
+        ..summary
+    };
+    assert!(
+        HistorySummaryRepository::save(&store, &shorter)
+            .await
+            .unwrap()
+    );
+    assert!(
+        HistorySummaryRepository::delete(&store, owner, chat.id())
+            .await
+            .unwrap()
+    );
 }

@@ -8,8 +8,9 @@ use chrono::{DateTime, Utc};
 
 use crate::domains::chat::{
     ApprovedTool, CallDecision, Chat, ChatCursor, ChatFork, ChatParts, ChatQuery, ChatRepository,
-    ChatSummary, ContextHash, INTERRUPTED, Message, MessageParts, MessageRepository, MessageStatus,
-    Page, Role, SearchHit, TurnContext, TurnContextRepository,
+    ChatSummary, ContextHash, HistorySummary, HistorySummaryRepository, INTERRUPTED, Message,
+    MessageParts, MessageRepository, MessageStatus, Page, Role, SearchHit, TurnContext,
+    TurnContextRepository,
 };
 use crate::domains::file::{FileOwner, FileRepository, StoredFile, StoredFileParts};
 use crate::domains::schedule::{Schedule, ScheduleParts};
@@ -450,6 +451,42 @@ impl TurnContextRepository for MemoryStore {
     }
 }
 
+#[async_trait]
+impl HistorySummaryRepository for MemoryStore {
+    /// None once the message it goes up to is gone, as the foreign key cascades.
+    async fn get(&self, user: UserId, chat: ChatId) -> DomainResult<Option<HistorySummary>> {
+        let tables = self.tables();
+        Ok(tables
+            .chat_summaries
+            .get(&chat)
+            .filter(|summary| {
+                summary.user_id == user && tables.seq(user, chat, summary.through).is_some()
+            })
+            .cloned())
+    }
+
+    async fn save(&self, summary: &HistorySummary) -> DomainResult<bool> {
+        let mut tables = self.tables();
+        let kept = tables
+            .seq(summary.user_id, summary.chat_id, summary.through)
+            .is_some();
+        if kept {
+            tables
+                .chat_summaries
+                .insert(summary.chat_id, summary.clone());
+        }
+        Ok(kept)
+    }
+
+    async fn delete(&self, user: UserId, chat: ChatId) -> DomainResult<bool> {
+        let found = HistorySummaryRepository::get(self, user, chat)
+            .await?
+            .is_some();
+        self.tables().chat_summaries.remove(&chat);
+        Ok(found)
+    }
+}
+
 impl Tables {
     /// A chat's messages in `seq` order.
     pub(crate) fn chat_messages(&self, chat: ChatId) -> impl DoubleEndedIterator<Item = &Message> {
@@ -548,6 +585,7 @@ impl Tables {
         self.chats.remove(&id);
         self.messages.retain(|_, message| message.chat_id() != id);
         self.turn_contexts.retain(|(chat, _), _| *chat != id);
+        self.chat_summaries.remove(&id);
         self.files
             .retain(|_, (file, _)| file.owner() != FileOwner::Chat(id));
         for chat in self.chats.values_mut() {

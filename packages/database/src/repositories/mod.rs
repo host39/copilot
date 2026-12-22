@@ -19,6 +19,7 @@ mod providers;
 mod schedules;
 mod settings;
 pub mod store;
+mod summaries;
 mod tools;
 
 pub use crate::repositories::store::PgStore;

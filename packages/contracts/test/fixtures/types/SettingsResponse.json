@@ -1,5 +1,6 @@
 [
   {
-    "instructions": "Answer in English."
+    "instructions": "Answer in English.",
+    "summarizeChats": true
   }
 ]

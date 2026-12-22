@@ -16,6 +16,7 @@ use crate::domains::chat::{
     ChatService, ChatSummary, ChatUpdate, Decision, DecisionScope, NewChat, Page, ResultContent,
     TurnInput,
 };
+use crate::domains::conversation::CompactionTrigger;
 use crate::domains::conversation::approval::{
     CANNOT_ASK, INVALID_ARGUMENTS, SERVER_GONE, UNKNOWN_TOOL,
 };
@@ -28,6 +29,7 @@ use crate::domains::provider::{
     ProviderService,
 };
 use crate::domains::schedule::{CreatedBy, NewSchedule, OnAsk, ScheduleQuery};
+use crate::domains::settings::{SettingsRepository, UserSettings};
 use crate::domains::tool::{
     ApprovalMode, Location, NewToolServer, ServerOverride, ToolMode, ToolServer,
     ToolServerRepository, ToolServerUpdate,
@@ -111,7 +113,7 @@ fn fixture_with(limits: FileLimits) -> Fixture {
         engine: ChatEngine::new(
             gateway.clone(),
             host.clone(),
-            store.clone(),
+            &ChatRepositories::shared(store.clone()),
             tools.clone(),
             schedules.clone(),
             files,
@@ -1815,7 +1817,7 @@ async fn prepare_and_run_read_at_most_four_rows_at_once() {
     let engine = ChatEngine::new(
         f.gateway.clone(),
         f.host.clone(),
-        f.store.clone(),
+        &ChatRepositories::shared(f.store.clone()),
         f.tools.clone(),
         f.schedules.clone(),
         files.clone(),
@@ -2944,7 +2946,10 @@ async fn an_answer_that_cannot_be_stored_is_saved_as_an_error_without_what_the_p
     let engine = ChatEngine::new(
         f.gateway.clone(),
         f.host.clone(),
-        messages,
+        &ChatRepositories {
+            messages,
+            ..ChatRepositories::shared(f.store.clone())
+        },
         f.tools.clone(),
         f.schedules.clone(),
         files,
@@ -3037,4 +3042,203 @@ async fn a_refused_request_keeps_the_routing_headers_it_reported() {
     assert_eq!(routing.attempted_retries, Some(2));
     assert_eq!(routing.attempted_fallbacks, Some(1));
     assert_eq!(routing.fallback_reason.as_deref(), Some("rate limited"));
+}
+
+/// A chat on a model with a context window of 2,000 tokens, 500 of them for the answer, where
+/// each `long` message takes 400.
+async fn narrow_chat(f: &Fixture) -> Chat {
+    let chat = f.chat(NewChat::default()).await;
+    let model = chat.model_id().unwrap();
+    let provider = ModelRepository::get(f.store.as_ref(), f.caller.user_id, model)
+        .await
+        .unwrap()
+        .unwrap()
+        .provider_id();
+    f.gateway.push_models(vec![RemoteModel {
+        context_window: Some(2_000),
+        max_output_tokens: Some(500),
+        ..remote_model("gpt-test")
+    }]);
+    f.providers.refresh(&f.caller, provider).await.unwrap();
+    chat
+}
+
+fn long(name: &str) -> String {
+    format!("{name} {}", "x".repeat(1_599 - name.len()))
+}
+
+/// The text the request sends, one line per part.
+fn sent(request: &LlmRequest) -> String {
+    let parts = request.messages.iter().flat_map(|message| &message.parts);
+    parts
+        .filter_map(|part| match part {
+            LlmPart::Text(text) => Some(text.as_str()),
+            _ => None,
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Three answered long turns; a fourth one does not fit beside them.
+async fn filled_chat(f: &Fixture) -> Chat {
+    let chat = narrow_chat(f).await;
+    for name in ["one", "two", "three"] {
+        f.gateway.push_events(text_reply("Noted"));
+        f.send(&chat, &long(name)).await;
+    }
+    chat
+}
+
+#[tokio::test]
+async fn a_turn_past_the_limit_summarizes_the_earlier_messages_first() {
+    let f = fixture();
+    let chat = filled_chat(&f).await;
+    // One request per message: each piece holds about 600 tokens.
+    for notes in ["Notes 1", "Notes 2", "Notes 3"] {
+        f.gateway.push_events(text_reply(notes));
+    }
+    f.gateway.push_events(text_reply("Fourth"));
+    let (outcome, _) = f.send(&chat, &long("four")).await;
+    assert_eq!(outcome.status, MessageStatus::Complete);
+
+    let requests = f.gateway.requests();
+    assert_eq!(requests.len(), 3 + 3 + 1);
+    let folded = sent(&requests[3]);
+    assert!(folded.contains("User: one x"), "{folded}");
+    assert!(folded.contains("Assistant: Noted"));
+    assert!(requests[3].tools.is_empty());
+    assert!(
+        sent(&requests[4]).contains("<previous_notes>\nNotes 1\n</previous_notes>"),
+        "each piece goes on from the notes so far"
+    );
+    let answered = sent(&requests[6]);
+    assert!(answered.contains("<conversation_summary>") && answered.contains("Notes 3"));
+    assert!(answered.contains("four x"));
+    assert!(
+        !answered.contains("three x"),
+        "the summary stands in for it"
+    );
+
+    let history = f.history(&chat).await;
+    assert_eq!(history.len(), 8, "every message stays in the chat");
+    let summary = f
+        .chats
+        .summary(&f.caller, chat.id())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(summary.through, history[5].id());
+    assert_eq!(summary.text, "Notes 3");
+    assert_eq!(summary.output_tokens, Some(15), "summed over the requests");
+    let snapshot = TurnContextRepository::get(
+        f.store.as_ref(),
+        f.caller.user_id,
+        chat.id(),
+        history[7].context_hash().unwrap(),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert_eq!(snapshot.summary.as_deref(), Some("Notes 3"));
+
+    f.gateway.push_events(text_reply("Fifth"));
+    f.send(&chat, "five").await;
+    let requests = f.gateway.requests();
+    assert_eq!(requests.len(), 8, "the next turn reuses the summary");
+    assert!(sent(&requests[7]).contains("Notes 3"));
+
+    f.chats
+        .prepare(&f.caller, chat.id(), edit(&history[2], "two again"))
+        .await
+        .unwrap();
+    assert!(
+        f.chats
+            .summary(&f.caller, chat.id())
+            .await
+            .unwrap()
+            .is_none(),
+        "an edit before its last message drops the summary"
+    );
+}
+
+fn edit(message: &Message, text: &str) -> TurnInput {
+    TurnInput::Send {
+        text: text.to_owned(),
+        file_ids: Vec::new(),
+        edit_from: Some(message.id()),
+    }
+}
+
+#[tokio::test]
+async fn a_failed_summary_leaves_the_earliest_messages_out() {
+    let f = fixture();
+    let chat = filled_chat(&f).await;
+    f.gateway
+        .push_stream_error(DomainError::upstream("Down.", "PROVIDER_UNAVAILABLE"));
+    f.gateway.push_events(text_reply("Fourth"));
+    let (outcome, _) = f.send(&chat, &long("four")).await;
+    assert_eq!(outcome.status, MessageStatus::Complete);
+    let answered = sent(&f.gateway.requests()[4]);
+    assert!(!answered.contains("one x") && !answered.contains("<conversation_summary>"));
+    assert!(answered.contains("two x") && answered.contains("four x"));
+}
+
+#[tokio::test]
+async fn no_summary_is_written_while_the_user_has_them_off() {
+    let f = fixture();
+    let chat = filled_chat(&f).await;
+    let settings = UserSettings::empty(f.caller.user_id, f.clock.now())
+        .with_summarize_chats(false, f.clock.now());
+    SettingsRepository::save(f.store.as_ref(), &settings)
+        .await
+        .unwrap();
+    f.gateway.push_events(text_reply("Fourth"));
+    f.send(&chat, &long("four")).await;
+    assert_eq!(f.gateway.requests().len(), 4);
+    let refused = f
+        .chats
+        .compaction(&f.caller, chat.id(), CompactionTrigger::Manual)
+        .await
+        .unwrap_err();
+    assert_eq!(refused.code(), "SUMMARIES_OFF");
+}
+
+#[tokio::test]
+async fn an_idle_chat_is_summarized_only_when_it_is_nearly_full() {
+    let f = fixture();
+    let chat = narrow_chat(&f).await;
+    let planned = |trigger| f.chats.compaction(&f.caller, chat.id(), trigger);
+    f.gateway.push_events(text_reply("Noted"));
+    f.send(&chat, &long("one")).await;
+    assert!(
+        planned(CompactionTrigger::Manual).await.unwrap().is_none(),
+        "the last turn is always kept"
+    );
+    f.gateway.push_events(text_reply("Noted"));
+    f.send(&chat, &long("two")).await;
+    assert!(planned(CompactionTrigger::Idle).await.unwrap().is_none());
+    assert!(planned(CompactionTrigger::Manual).await.unwrap().is_some());
+    f.gateway.push_events(text_reply("Noted"));
+    f.send(&chat, &long("three")).await;
+    let compaction = planned(CompactionTrigger::Idle)
+        .await
+        .unwrap()
+        .expect("past three quarters of the budget");
+
+    let stopped = CancellationToken::new();
+    stopped.cancel();
+    let nothing = f.engine.compact(&compaction, &stopped).await.unwrap();
+    assert!(nothing.is_none(), "a new turn stops it");
+    for notes in ["Notes 1", "Notes 2"] {
+        f.gateway.push_events(text_reply(notes));
+    }
+    let summary = f
+        .engine
+        .compact(&compaction, &CancellationToken::new())
+        .await
+        .unwrap()
+        .unwrap();
+    let history = f.history(&chat).await;
+    assert_eq!(summary.through, history[3].id());
+    assert!(planned(CompactionTrigger::Idle).await.unwrap().is_none());
 }

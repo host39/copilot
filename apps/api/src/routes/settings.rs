@@ -1,9 +1,9 @@
-//! `/api/settings`: the caller's personal instructions (`SettingsService`). A user without a row
+//! `/api/settings`: the caller's personal settings (`SettingsService`). A user without a row
 //! reads empty instructions; the first `PATCH` writes the row.
 
 use axum::extract::State;
 use copilot_contracts::{DetailsResponse, ErrorResponse, SettingsResponse, UpdateSettingsRequest};
-use copilot_core::UserSettings;
+use copilot_core::{SettingsUpdate, UserSettings};
 use copilot_middleware::{HttpError, JsonBody};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
@@ -19,6 +19,7 @@ fn response(settings: &UserSettings) -> DetailsResponse<SettingsResponse> {
     DetailsResponse {
         data: SettingsResponse {
             instructions: settings.instructions().to_owned(),
+            summarize_chats: settings.summarize_chats(),
         },
     }
 }
@@ -58,10 +59,11 @@ pub async fn update(
     Caller(caller): Caller,
     JsonBody(body): JsonBody<UpdateSettingsRequest>,
 ) -> Result<axum::Json<DetailsResponse<SettingsResponse>>, HttpError> {
-    let settings = match body.instructions {
-        Some(instructions) => state.settings.update(&caller, &instructions).await?,
-        None => state.settings.get(&caller).await?,
+    let changes = SettingsUpdate {
+        instructions: body.instructions,
+        summarize_chats: body.summarize_chats,
     };
+    let settings = state.settings.update(&caller, changes).await?;
     Ok(axum::Json(response(&settings)))
 }
 
@@ -86,7 +88,10 @@ mod tests {
         )
         .await;
         assert_eq!(empty.status, StatusCode::OK);
-        assert_eq!(empty.body["data"], json!({ "instructions": "" }));
+        assert_eq!(
+            empty.body["data"],
+            json!({ "instructions": "", "summarizeChats": true })
+        );
 
         let saved = send(
             app.clone(),
@@ -94,7 +99,7 @@ mod tests {
                 Method::PATCH,
                 "/api/settings",
                 Some(&alice),
-                Some(json!({ "instructions": "  Answer in French.  " })),
+                Some(json!({ "instructions": "  Answer in French.  ", "summarizeChats": false })),
             ),
         )
         .await;
@@ -123,7 +128,10 @@ mod tests {
             request(Method::GET, "/api/settings", Some(&alice), None),
         )
         .await;
-        assert_eq!(read.body["data"]["instructions"], "Answer in French.");
+        assert_eq!(
+            read.body["data"],
+            json!({ "instructions": "Answer in French.", "summarizeChats": false })
+        );
 
         let other = send(
             app.clone(),

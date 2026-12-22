@@ -8,6 +8,7 @@
 
 mod answer;
 mod calls;
+mod compact;
 #[cfg(test)]
 mod tests;
 
@@ -25,8 +26,9 @@ use serde_json::{Map, Value};
 use tokio_util::sync::CancellationToken;
 
 use crate::domains::chat::{
-    AnswerDetails, Approval, FinishReason, INTERRUPTED, Message, MessageParts, MessageRepository,
-    MessageStatus, Part, PreparedTurn, Role, SKIPPED, ToolCallPart, ToolResultPart, ToolStatus,
+    AnswerDetails, Approval, ChatRepositories, FinishReason, HistorySummaryRepository, INTERRUPTED,
+    Message, MessageParts, MessageRepository, MessageStatus, Part, PreparedTurn, Role, SKIPPED,
+    ToolCallPart, ToolResultPart, ToolStatus, TurnContextRepository,
 };
 use crate::domains::conversation::approval::{Policy, TOOL_OFF, Verdict, decide};
 use crate::domains::conversation::context::{self, ContextInputs};
@@ -77,6 +79,8 @@ pub struct ChatEngine {
     gateway: Arc<dyn LlmGateway>,
     host: Arc<dyn ToolHost>,
     messages: Arc<dyn MessageRepository>,
+    contexts: Arc<dyn TurnContextRepository>,
+    summaries: Arc<dyn HistorySummaryRepository>,
     tools: ToolService,
     schedules: ScheduleService,
     files: FileService,
@@ -115,7 +119,7 @@ impl ChatEngine {
     pub fn new(
         gateway: Arc<dyn LlmGateway>,
         host: Arc<dyn ToolHost>,
-        messages: Arc<dyn MessageRepository>,
+        stores: &ChatRepositories,
         tools: ToolService,
         schedules: ScheduleService,
         files: FileService,
@@ -124,7 +128,9 @@ impl ChatEngine {
         Self {
             gateway,
             host,
-            messages,
+            messages: stores.messages.clone(),
+            contexts: stores.contexts.clone(),
+            summaries: stores.summaries.clone(),
             tools,
             schedules,
             files,
@@ -142,14 +148,23 @@ impl ChatEngine {
     /// Runs `turn` until it completes, pauses for an approval, fails, or `cancel` fires. Events
     /// go to `sink`, ending with `done` on every exit (after `TurnSink::ended` with the outcome). Provider, tool, and file read failures
     /// end the run with an `error` outcome and a saved `error` answer; `Err` means a message
-    /// could not be saved (an `error` event is sent too). Internal errors are logged with their
+    /// could not be saved (an `error` event is sent too). A turn whose snapshot leaves messages
+    /// out has them summarized before its first round. Internal errors are logged with their
     /// dotted key (`core.engine.failed`) wherever they become the generic text.
     pub async fn run(
         &self,
-        turn: PreparedTurn,
+        mut turn: PreparedTurn,
         sink: Arc<dyn TurnSink>,
         cancel: CancellationToken,
     ) -> DomainResult<TurnOutcome> {
+        if let Err(error) = self.make_room(&mut turn, &cancel).await {
+            sink.emit(TurnEvent::Error {
+                message: human(&error),
+                code: error.code().to_owned(),
+            });
+            sink.emit(TurnEvent::Done);
+            return Err(error);
+        }
         let mut run = Run {
             engine: self,
             turn: &turn,
@@ -662,20 +677,7 @@ impl Run<'_> {
     /// reads as deleted.
     async fn request(&mut self) -> DomainResult<LlmRequest> {
         let turn = self.turn;
-        let inputs = ContextInputs {
-            settings: &turn.settings,
-            chat: &turn.chat,
-            project: turn.project.as_ref(),
-            schedule: turn.schedule.as_ref(),
-            model: &turn.model,
-            provider: &turn.provider,
-            capabilities: &turn.capabilities,
-            mode: turn.mode,
-            project_files: &turn.files,
-            tools: &turn.tools,
-            files: &self.files,
-            history: &self.history,
-        };
+        let inputs = inputs(turn, &self.files, &self.history);
         let draft = context::request(&inputs, &turn.context)?;
         let missing: Vec<FileId> = draft
             .files()
@@ -1019,6 +1021,29 @@ fn outcome(message: &Message) -> TurnOutcome {
         status: message.status(),
         finish_reason: message.finish_reason(),
         error: message.error().map(str::to_owned),
+    }
+}
+
+/// What the requests of `turn` are built from, with the file metadata and history so far.
+fn inputs<'a>(
+    turn: &'a PreparedTurn,
+    files: &'a HashMap<FileId, StoredFile>,
+    history: &'a [Message],
+) -> ContextInputs<'a> {
+    ContextInputs {
+        settings: &turn.settings,
+        chat: &turn.chat,
+        project: turn.project.as_ref(),
+        schedule: turn.schedule.as_ref(),
+        model: &turn.model,
+        provider: &turn.provider,
+        capabilities: &turn.capabilities,
+        mode: turn.mode,
+        project_files: &turn.files,
+        tools: &turn.tools,
+        files,
+        history,
+        summary: turn.summary.as_ref(),
     }
 }
 
