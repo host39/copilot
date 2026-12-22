@@ -35,7 +35,11 @@ pub use crate::domains::conversation::{
     Extension, ExtensionTurn, Extensions, Offer, TurnEvent, TurnOutcome,
 };
 #[cfg(feature = "rag")]
-pub use crate::domains::document::{Document, DocumentReader, DocumentRepository, DocumentService};
+pub use crate::domains::document::{
+    Document, DocumentReader, DocumentRepository, DocumentService, EmbeddingGateway,
+    EmbeddingModel, EmbeddingStatus, EmbeddingTarget, EmbeddingWork, Embeddings, ModelTag,
+    NewEmbedding, VectorRepository,
+};
 pub use crate::domains::file::{
     Capacity, CapacityLevel, DocumentPage, FileKind, FileLimits, FileOwner, FileRepository,
     FileService, FileUpdate, Measured, MediaType, OCTET_STREAM, ReadFailure, Reading, StoredFile,
@@ -64,8 +68,8 @@ pub use crate::domains::provider::{
 };
 #[cfg(feature = "retrieval")]
 pub use crate::domains::retrieval::{
-    ChatAccess, ChatAccessMode, ChatFilter, ChatPassage, ChatScope, FilePassage, Piece, ReadFrom,
-    Reader, RetrievalRepository, RetrievalService,
+    ChatAccess, ChatAccessMode, ChatFilter, ChatPassage, ChatScope, FilePassage, Hit,
+    MeaningSearch, Piece, ReadFrom, Reader, RetrievalRepository, RetrievalService,
 };
 pub use crate::domains::schedule::{
     CreatedBy, CronRule, Firing, MODEL_REMOVED, NewSchedule, OnAsk, RUN_DELETED, RUN_FAILED,

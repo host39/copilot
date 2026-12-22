@@ -77,13 +77,8 @@ pub async fn update(
         plugins: body.plugins,
     };
     let settings = state.settings.update(&caller, changes).await?;
-    #[cfg(feature = "rag")]
-    if let Some(documents) = state
-        .documents
-        .as_ref()
-        .filter(|_| settings.switches().documents)
-    {
-        documents.wake();
+    if settings.switches().documents {
+        state.files_changed();
     }
     Ok(axum::Json(response(&settings)))
 }

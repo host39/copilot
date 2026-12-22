@@ -31,5 +31,7 @@ mod specialists;
 pub mod store;
 mod summaries;
 mod tools;
+#[cfg(feature = "rag")]
+mod vectors;
 
 pub use crate::repositories::store::PgStore;

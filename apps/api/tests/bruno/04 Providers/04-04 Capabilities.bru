@@ -17,10 +17,11 @@ auth:bearer {
 assert {
   res.status: eq 200
   res.body.data.ai: eq true
+  res.body.data.embeddingService: isNull
 }
 
 docs {
   **Endpoint:** `GET /api/capabilities` as user B
 
-  **This test verifies:** the server says that it has AI.
+  **This test verifies:** the server says that it has AI and sends no documents to an embedding model.
 }

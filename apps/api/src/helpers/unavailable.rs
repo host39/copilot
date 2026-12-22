@@ -86,6 +86,19 @@ impl copilot_core::DocumentReader for Unavailable {
     }
 }
 
+#[cfg(feature = "rag")]
+#[async_trait]
+impl copilot_core::EmbeddingGateway for Unavailable {
+    async fn embed(
+        &self,
+        _target: &copilot_core::EmbeddingTarget,
+        _texts: &[String],
+        _within: Option<std::time::Duration>,
+    ) -> DomainResult<Vec<Vec<f32>>> {
+        Err(providers())
+    }
+}
+
 #[async_trait]
 impl ToolAuth for Unavailable {
     async fn discover(&self, _url: &BaseUrl, _network: NetworkScope) -> DomainResult<Discovery> {

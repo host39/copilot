@@ -17,7 +17,7 @@ path = "src/bin/server.rs"
 default = ["memory", "retrieval", "rag", "specialists", "plugins"]
 memory = ["copilot-core/memory", "copilot-database/memory"]
 retrieval = ["copilot-core/retrieval", "copilot-database/retrieval"]
-rag = ["retrieval", "copilot-core/rag", "copilot-database/rag", "dep:copilot-documents"]
+rag = ["retrieval", "copilot-core/rag", "copilot-database/rag", "copilot-providers/rag", "dep:copilot-documents"]
 specialists = ["copilot-core/specialists", "copilot-database/specialists"]
 # Swagger UI, for development only: `scripts/dev-api.sh` turns it on, the image has none.
 docs = ["dep:utoipa-swagger-ui"]

@@ -10,6 +10,8 @@ use copilot_core::{
     Actor, Audience, CapabilityOverrides, Connections, ModelRule, NewProvider, OpenAiApi, Preset,
     Price, PrivateNetwork, Provider, ProviderKind, UserId,
 };
+#[cfg(feature = "rag")]
+use copilot_core::{EmbeddingModel, NewEmbedding};
 use copilot_database::Env;
 use serde::Deserialize;
 
@@ -29,6 +31,11 @@ impl std::error::Error for ProvidersError {}
 #[serde(deny_unknown_fields)]
 struct File {
     default_model: Option<String>,
+    #[cfg_attr(
+        not(feature = "rag"),
+        expect(dead_code, reason = "a light build takes the same file")
+    )]
+    embedding: Option<EmbeddingEntry>,
     #[serde(default, rename = "connection")]
     connections: Vec<Connection>,
 }
@@ -50,6 +57,23 @@ struct Connection {
     access: Option<String>,
     #[serde(default)]
     models: Vec<ModelEntry>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(
+    not(feature = "rag"),
+    expect(dead_code, reason = "a light build takes the same file")
+)]
+struct EmbeddingEntry {
+    model: String,
+    dimensions: u32,
+    #[serde(default)]
+    query_prefix: String,
+    #[serde(default)]
+    document_prefix: String,
+    #[serde(default)]
+    price: f64,
 }
 
 /// A secret: written in the file, or read from an environment variable or another file.
@@ -98,18 +122,22 @@ struct PriceEntry {
     cache_write: Option<f64>,
 }
 
-/// Reads the connections of the file at `path`. The operator wrote it, so its connections reach
+/// What the providers file sets.
+#[derive(Clone, Debug, Default)]
+pub struct Providers {
+    pub connections: Connections,
+    #[cfg(feature = "rag")]
+    pub embedding: Option<EmbeddingModel>,
+}
+
+/// Reads the file at `path`. The operator wrote it, so its connections reach
 /// the addresses an administrator's may (`network`).
-pub fn load(
-    path: &Path,
-    env: &Env,
-    network: PrivateNetwork,
-) -> Result<Connections, ProvidersError> {
+pub fn load(path: &Path, env: &Env, network: PrivateNetwork) -> Result<Providers, ProvidersError> {
     let text = read(path)?;
     parse(&text, env, network)
 }
 
-fn parse(text: &str, env: &Env, network: PrivateNetwork) -> Result<Connections, ProvidersError> {
+fn parse(text: &str, env: &Env, network: PrivateNetwork) -> Result<Providers, ProvidersError> {
     let file: File = toml::from_str(text).map_err(|error| unreadable(text, &error))?;
     let scope = network.scope(&Actor::admin(UserId::new(uuid::Uuid::nil())));
     let providers = file
@@ -123,8 +151,31 @@ fn parse(text: &str, env: &Env, network: PrivateNetwork) -> Result<Connections, 
                 .map_err(|reason| ProvidersError(format!("Connection {id:?}: {reason}")))
         })
         .collect::<Result<Vec<_>, _>>()?;
-    Connections::new(providers, file.default_model.as_deref())
-        .map_err(|error| ProvidersError(error.to_string()))
+    let connections = Connections::new(providers, file.default_model.as_deref())
+        .map_err(|error| ProvidersError(error.to_string()))?;
+    Ok(Providers {
+        #[cfg(feature = "rag")]
+        embedding: file
+            .embedding
+            .map(|embedding| embedding.define(&connections))
+            .transpose()?,
+        connections,
+    })
+}
+
+#[cfg(feature = "rag")]
+impl EmbeddingEntry {
+    fn define(self, connections: &Connections) -> Result<EmbeddingModel, ProvidersError> {
+        let input = NewEmbedding {
+            model: self.model,
+            dimensions: self.dimensions,
+            query_prefix: self.query_prefix,
+            document_prefix: self.document_prefix,
+            price: self.price,
+        };
+        EmbeddingModel::define(input, connections)
+            .map_err(|error| ProvidersError(format!("[embedding]: {error}")))
+    }
 }
 
 impl Connection {
@@ -247,7 +298,9 @@ mod tests {
 
     fn connections(text: &str) -> Result<Connections, String> {
         let env = Env::from([("GATEWAY_KEY", "sk-from-env"), ("BLANK", " ")]);
-        parse(text, &env, PrivateNetwork::Admins).map_err(|error| error.0)
+        parse(text, &env, PrivateNetwork::Admins)
+            .map(|providers| providers.connections)
+            .map_err(|error| error.0)
     }
 
     fn error(text: &str) -> String {
@@ -271,7 +324,9 @@ mod tests {
         }
         let env = Env::from([("OPENAI_API_KEY", "a"), ("ANTHROPIC_API_KEY", "b")]);
         let all = parse(&on, &env, PrivateNetwork::Admins).expect("valid when uncommented");
-        assert!(all.all().len() >= 2);
+        assert!(all.connections.all().len() >= 2);
+        #[cfg(feature = "rag")]
+        assert!(all.embedding.is_some());
     }
 
     #[test]
@@ -324,6 +379,28 @@ mod tests {
         assert_eq!(claude.name(), "claude");
         assert_eq!(claude.audience(), Audience::Everyone);
         assert!(claude.models().is_empty(), "every listed model");
+    }
+
+    #[cfg(feature = "rag")]
+    #[test]
+    fn reads_the_embedding_model() {
+        let read = |setting: &str| {
+            let text = format!(
+                "[embedding]\nmodel = \"local/gemma\"\n{setting}\n[[connection]]\nid = \"local\"\n\
+                 preset = \"ollama\""
+            );
+            parse(&text, &Env::from([]), PrivateNetwork::Admins).map_err(|error| error.0)
+        };
+        let found = read("dimensions = 768\nquery_prefix = \"query: \"\nprice = 1").expect("valid");
+        let model = found.embedding.expect("a model");
+        assert_eq!(model.target().dimensions, 768);
+        assert_eq!(model.query("a"), "query: a");
+        assert_eq!(
+            read("").expect_err("no size"),
+            "Line 1: missing field `dimensions`."
+        );
+        let error = read("dimensions = 0").expect_err("no numbers");
+        assert_eq!(error, "[embedding]: dimensions must be from 1 to 4096.");
     }
 
     #[test]

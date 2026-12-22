@@ -31,3 +31,11 @@
 #name = "Local models"
 #preset = "ollama"
 #base_url = "http://127.0.0.1:11434/v1"
+
+# The model that finds passages of documents by meaning (FEATURE_RAG=true). It receives the text
+# of every document of the users who turn documents on, so keep it local if you can.
+#[embedding]
+#model = "local/embeddinggemma"
+#dimensions = 768
+#query_prefix = "task: search result | query: "
+#document_prefix = "title: {title} | text: "

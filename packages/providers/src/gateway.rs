@@ -20,7 +20,7 @@ pub const UNSUPPORTED: &str = "PROVIDER_UNSUPPORTED";
 /// with `copilot_security::clients(Purpose::Providers)`. Cheap to clone.
 #[derive(Clone, Debug)]
 pub struct Gateway {
-    clients: Outbound<Client>,
+    pub(crate) clients: Outbound<Client>,
 }
 
 impl Gateway {

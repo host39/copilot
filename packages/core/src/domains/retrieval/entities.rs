@@ -111,6 +111,13 @@ pub struct FilePassage {
     pub text: String,
 }
 
+/// A passage a search found.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Hit {
+    pub passage: FilePassage,
+    pub score: f32,
+}
+
 /// Where reading in a file starts.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ReadFrom {

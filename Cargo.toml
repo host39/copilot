@@ -21,7 +21,7 @@ copilot-documents = { path = "packages/documents" }
 copilot-logger = { path = "packages/logger" }
 copilot-mcp = { path = "packages/mcp" }
 copilot-middleware = { path = "packages/middleware" }
-copilot-providers = { path = "packages/providers" }
+copilot-providers = { path = "packages/providers", default-features = false }
 copilot-security = { path = "packages/security" }
 
 # rsauth: identity (users, sessions, roles, the `auth` schema). Use the facade only; members

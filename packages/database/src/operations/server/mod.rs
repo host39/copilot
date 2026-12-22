@@ -1,12 +1,14 @@
 //! The role the server connects as (`copilot_server`). `migrate` connects as the database owner,
 //! applies the migrations, then creates or updates this role: it may read and write the rows of
-//! every table in `public` and rsauth's `auth` schema, and nothing more. It is not a
-//! superuser, cannot create databases, roles, or tables, and cannot change either migration
+//! every table in `public`, rsauth's `auth` schema, and `vectors` where it exists, and nothing more. It is not a
+//! superuser, cannot create databases, roles, or tables, and cannot change a migration
 //! history, so a compromised server process cannot run DDL or `COPY ... TO PROGRAM`.
 
 use sqlx::AssertSqlSafe;
 
 use crate::operations::migrate::AUTH_SCHEMA;
+#[cfg(feature = "rag")]
+use crate::operations::migrate::{VECTORS_SCHEMA, vectors_ready};
 use crate::operations::readonly::GrantError;
 use crate::operations::readonly::grant::{quote, set_password};
 use crate::types::DbPool;
@@ -34,26 +36,40 @@ pub fn statements(database: &str) -> Result<Vec<String>, GrantError> {
         ),
         format!("GRANT CONNECT ON DATABASE {quoted_database} TO {role};"),
     ];
-    for schema in ["public", AUTH_SCHEMA] {
-        statements.extend([
-            format!("GRANT USAGE ON SCHEMA {schema} TO {role};"),
-            format!("REVOKE CREATE ON SCHEMA {schema} FROM {role};"),
-            format!(
-                "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA {schema} TO {role};"
-            ),
-            format!("GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA {schema} TO {role};"),
-        ]);
-    }
-    statements.extend(HISTORY.map(|table| {
-        format!("REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE {table} FROM {role};")
-    }));
+    statements.extend(["public", AUTH_SCHEMA].into_iter().flat_map(rows));
+    statements.extend(HISTORY.map(read_only));
     Ok(statements)
+}
+
+/// Grants the rows of every table in `schema`.
+fn rows(schema: &str) -> [String; 4] {
+    let role = SERVER_ROLE;
+    [
+        format!("GRANT USAGE ON SCHEMA {schema} TO {role};"),
+        format!("REVOKE CREATE ON SCHEMA {schema} FROM {role};"),
+        format!("GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA {schema} TO {role};"),
+        format!("GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA {schema} TO {role};"),
+    ]
+}
+
+fn read_only(table: &str) -> String {
+    format!("REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE {table} FROM {SERVER_ROLE};")
 }
 
 /// Creates or updates the role with `password` and grants it the rows of every table.
 pub async fn grant(pool: &DbPool, database: &str, password: &str) -> Result<(), GrantError> {
+    #[cfg_attr(
+        not(feature = "rag"),
+        expect(unused_mut, reason = "a light build has no other schema")
+    )]
+    let mut statements = statements(database)?;
+    #[cfg(feature = "rag")]
+    if vectors_ready(pool).await? {
+        statements.extend(rows(VECTORS_SCHEMA));
+        statements.push(read_only("vectors._sqlx_migrations"));
+    }
     let mut transaction = pool.begin().await?;
-    for statement in statements(database)? {
+    for statement in statements {
         sqlx::raw_sql(AssertSqlSafe(statement))
             .execute(&mut *transaction)
             .await?;

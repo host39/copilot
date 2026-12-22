@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use crate::domains::document::embeddings::Embeddings;
 use crate::domains::document::entities::Document;
 use crate::domains::document::ports::{DocumentReader, DocumentRepository};
 use crate::domains::file::{FileRepository, ReadFailure, StoredFile};
@@ -11,13 +12,14 @@ use crate::shared::errors::DomainResult;
 use crate::shared::ids::UserId;
 
 /// Reads the documents of the users who turned it on. The composition root runs one loop over
-/// [`DocumentService::read_next`].
+/// [`DocumentService::next`].
 #[derive(Clone)]
 pub struct DocumentService {
     store: Arc<dyn DocumentRepository>,
     files: Arc<dyn FileRepository>,
     reader: Arc<dyn DocumentReader>,
     worker: Arc<dyn Worker>,
+    embeddings: Option<Arc<Embeddings>>,
 }
 
 impl DocumentService {
@@ -31,6 +33,7 @@ impl DocumentService {
             files,
             reader,
             worker: Arc::new(InlineWorker),
+            embeddings: None,
         }
     }
 
@@ -41,10 +44,33 @@ impl DocumentService {
         self
     }
 
+    /// Gives what was read its vectors too.
+    #[must_use]
+    pub fn with_embeddings(mut self, embeddings: Option<Arc<Embeddings>>) -> Self {
+        self.embeddings = embeddings;
+        self
+    }
+
+    pub fn embeddings(&self) -> Option<&Embeddings> {
+        self.embeddings.as_deref()
+    }
+
+    /// Takes the next step of the work, for the next user after `last`, and gives that user;
+    /// `None` when nothing is left. Reading comes first: words can be searched without vectors.
+    pub async fn next(&self, last: Option<UserId>) -> DomainResult<Option<UserId>> {
+        if let Some(user) = self.read_next(last).await? {
+            return Ok(Some(user));
+        }
+        match &self.embeddings {
+            Some(embeddings) => embeddings.next(last).await,
+            None => Ok(None),
+        }
+    }
+
     /// Reads one document of the next user after `last`, and gives that user; `None` when nothing
     /// is left. A document is unread until its outcome is stored, so one that a stopped server
     /// was reading is read again. An `Err` is the service's trouble, not the document's.
-    pub async fn read_next(&self, last: Option<UserId>) -> DomainResult<Option<UserId>> {
+    async fn read_next(&self, last: Option<UserId>) -> DomainResult<Option<UserId>> {
         let Some(file) = self.store.unread(last).await? else {
             return Ok(None);
         };

@@ -3,7 +3,7 @@
 //! It speaks both wire formats Copilot's adapters use, on one port:
 //!
 //! - **OpenAI-compatible** (base URL `http://127.0.0.1:4010/v1`): `GET /v1/models`,
-//!   `POST /v1/chat/completions`, and the Responses API's `POST /v1/responses` (stateless, as
+//!   `POST /v1/chat/completions`, `POST /v1/embeddings`, and the Responses API's `POST /v1/responses` (stateless, as
 //!   with `store: false`), streamed or not, with `Authorization: Bearer <key>`.
 //! - **Anthropic** (base URL `http://127.0.0.1:4010`): `GET /v1/models` and `POST /v1/messages`,
 //!   streamed or not, with `x-api-key: <key>` and `anthropic-version`.
@@ -21,6 +21,7 @@
 
 pub mod anthropic;
 mod config;
+mod embeddings;
 mod http;
 pub mod litellm;
 pub mod mcp;
@@ -83,6 +84,9 @@ pub const MODELS: [Model; 3] = [
     },
 ];
 
+/// The one model of `/v1/embeddings`, which no list names.
+pub const EMBEDDING_MODEL: &str = "fake-embedding";
+
 /// The context window every model reports.
 pub const CONTEXT_WINDOW: u32 = 128_000;
 /// The output limit every model reports.
@@ -142,6 +146,7 @@ fn model_routes() -> Router<AppState> {
         .route("/v1/models", get(models))
         .route("/v1/chat/completions", post(openai::complete))
         .route("/v1/responses", post(responses::respond))
+        .route("/v1/embeddings", post(embeddings::embed))
         .route("/v1/messages", post(anthropic::messages))
 }
 

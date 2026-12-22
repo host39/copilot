@@ -7,8 +7,6 @@ use std::sync::Arc;
 use axum::Router;
 use std::time::Duration;
 
-#[cfg(feature = "rag")]
-use copilot_core::DocumentService;
 #[cfg(feature = "memory")]
 use copilot_core::MemoryService;
 #[cfg(feature = "plugins")]
@@ -24,6 +22,8 @@ use copilot_core::{
     ProviderService, ScheduleService, SecretCipher, SettingsService, SignInConfig, StdioPolicy,
     SystemClock, ToolAuth, ToolHost, ToolService,
 };
+#[cfg(feature = "rag")]
+use copilot_core::{DocumentService, Embeddings, MeaningSearch};
 use copilot_database::{DbPool, Env, PgStore};
 use copilot_logger::LoggerOptions;
 use copilot_mcp::{Devices, McpAuth, McpHost};
@@ -70,6 +70,8 @@ impl ApiContext {
         })?;
 
         let db = copilot_database::create_pool(&config.db);
+        #[cfg(feature = "rag")]
+        check_vectors(&config, &db).await?;
         let identity = Identity::start(db.clone(), &config.identity).await?;
         let shutdown = CancellationToken::new();
         let purge = identity.purge(shutdown.clone());
@@ -123,6 +125,21 @@ impl ApiContext {
     }
 }
 
+/// The embedding model needs tables that `migrate` makes only on a Postgres with pgvector.
+#[cfg(feature = "rag")]
+async fn check_vectors(config: &AppConfig, db: &DbPool) -> Result<(), BoxError> {
+    let needed = config.features.rag && config.providers.embedding.is_some();
+    if needed && !copilot_database::operations::migrate::vectors_ready(db).await? {
+        return Err(
+            "The providers file has [embedding], but the database has no vector tables. Use a \
+             Postgres with pgvector 0.7 or newer and run the migrations with FEATURE_RAG=true, \
+             or remove [embedding]."
+                .into(),
+        );
+    }
+    Ok(())
+}
+
 /// Marks the answers a stopped process left `streaming` as interrupted (`error`), before the
 /// server takes requests. The next request of such a chat synthesizes results for their calls,
 /// and Retry answers again.
@@ -160,6 +177,8 @@ pub struct Adapters {
     /// Reads the text of documents.
     #[cfg(feature = "rag")]
     pub reader: Arc<dyn copilot_core::DocumentReader>,
+    #[cfg(feature = "rag")]
+    pub embedder: Arc<dyn copilot_core::EmbeddingGateway>,
 }
 
 impl Adapters {
@@ -184,8 +203,11 @@ impl Adapters {
         {
             host = host.with_stdio(dir.clone());
         }
+        let gateway = Arc::new(Gateway::new(providers));
         Ok(Self {
-            gateway: Arc::new(Gateway::new(providers)),
+            #[cfg(feature = "rag")]
+            embedder: gateway.clone(),
+            gateway,
             devices: host.devices(),
             host: Arc::new(host),
             #[cfg(feature = "plugins")]
@@ -210,6 +232,8 @@ impl Adapters {
             files: Arc::new(Unavailable),
             #[cfg(feature = "rag")]
             reader: Arc::new(Unavailable),
+            #[cfg(feature = "rag")]
+            embedder: Arc::new(Unavailable),
         }
     }
 }
@@ -252,7 +276,7 @@ pub fn wire(
     let network = config.private_network;
 
     let settings = SettingsService::new(stores.settings.clone(), clock.clone());
-    let connections = config.connections.clone();
+    let connections = config.providers.connections.clone();
     let providers = ProviderService::new(
         store.clone(),
         stores.models.clone(),
@@ -331,6 +355,20 @@ pub fn wire(
     if let Some(memories) = &memories {
         extensions = extensions.with(memories.clone());
     }
+    #[cfg(feature = "rag")]
+    let embedding = config.providers.embedding.clone();
+    #[cfg(feature = "rag")]
+    let embeddings = embedding.filter(|_| config.features.rag).map(|model| {
+        let (vectors, index) = (store.clone(), store.clone());
+        let embeddings = Embeddings::new(
+            model,
+            vectors,
+            index,
+            stores.files.clone(),
+            adapters.embedder,
+        );
+        Arc::new(embeddings.with_worker(Arc::new(BlockingPool)))
+    });
     #[cfg(feature = "retrieval")]
     let retrieval = config.features.retrieval.then(|| {
         let service = RetrievalService::new(
@@ -339,6 +377,12 @@ pub fn wire(
             stores.projects.clone(),
             stores.files.clone(),
             clock.clone(),
+        );
+        #[cfg(feature = "rag")]
+        let service = service.with_meanings(
+            embeddings
+                .clone()
+                .map(|embeddings| embeddings as Arc<dyn MeaningSearch>),
         );
         Arc::new(service.with_worker(Arc::new(BlockingPool)))
     });
@@ -350,7 +394,8 @@ pub fn wire(
     let documents = config.features.rag.then(|| {
         let service =
             DocumentService::new(store.clone(), stores.files.clone(), adapters.reader.clone());
-        Arc::new(Documents::new(service.with_worker(Arc::new(BlockingPool))))
+        let service = service.with_worker(Arc::new(BlockingPool));
+        Arc::new(Documents::new(service.with_embeddings(embeddings)))
     });
     #[cfg(feature = "specialists")]
     let specialists = config.features.specialists.then(|| {

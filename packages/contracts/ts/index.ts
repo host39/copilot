@@ -55,6 +55,7 @@ import type { DeviceStatus } from "@contracts/generated/DeviceStatus";
 import type { DeviceStop } from "@contracts/generated/DeviceStop";
 import type { DocumentFailure } from "@contracts/generated/DocumentFailure";
 import type { DocumentReading } from "@contracts/generated/DocumentReading";
+import type { EmbeddingResponse } from "@contracts/generated/EmbeddingResponse";
 import type { ErrorResponse } from "@contracts/generated/ErrorResponse";
 import type { Features } from "@contracts/generated/Features";
 import type { FileResponse } from "@contracts/generated/FileResponse";
@@ -200,6 +201,7 @@ export type { DeviceStatus } from "@contracts/generated/DeviceStatus";
 export type { DeviceStop } from "@contracts/generated/DeviceStop";
 export type { DocumentFailure } from "@contracts/generated/DocumentFailure";
 export type { DocumentReading } from "@contracts/generated/DocumentReading";
+export type { EmbeddingResponse } from "@contracts/generated/EmbeddingResponse";
 export type { ErrorResponse } from "@contracts/generated/ErrorResponse";
 export type { Features } from "@contracts/generated/Features";
 export type { FileResponse } from "@contracts/generated/FileResponse";
@@ -824,7 +826,19 @@ export const capabilitiesResponseSchema = z.object({
   ai: z.boolean(),
   stdioServers: z.boolean(),
   features: featuresSchema,
+  embeddingService: z.string().nullable(),
 }) satisfies z.ZodType<CapabilitiesResponse>;
+
+export const embeddingResponseSchema = z.object({
+  service: z.string(),
+  model: z.string(),
+  dimensions: count,
+  confirmed: z.boolean(),
+  files: count,
+  tokens: count,
+  cost: z.number(),
+  error: z.string().nullable(),
+}) satisfies z.ZodType<EmbeddingResponse>;
 
 export const signInStateSchema = z.enum([
   "signed_in",
@@ -1540,6 +1554,7 @@ export const toolTestBodySchema = detailsResponseSchema(toolTestResponseSchema);
 export const oauthStartBodySchema = detailsResponseSchema(oauthStartResponseSchema);
 /** `GET /capabilities` */
 export const capabilitiesBodySchema = detailsResponseSchema(capabilitiesResponseSchema);
+export const embeddingBodySchema = detailsResponseSchema(embeddingResponseSchema);
 
 export const sharedToolServerListBodySchema = listResponseSchema(sharedToolServerResponseSchema);
 
