@@ -40,6 +40,15 @@ pub enum HttpError {
     },
 }
 
+impl HttpError {
+    pub fn status(status: StatusCode, message: &str, code: &str) -> Self {
+        Self::Status {
+            status,
+            body: Box::new(ErrorResponse::new(message, code)),
+        }
+    }
+}
+
 impl From<DomainError> for HttpError {
     fn from(error: DomainError) -> Self {
         Self::Domain(error)
@@ -72,11 +81,7 @@ impl IntoResponse for HttpError {
 
 /// Fallback for unknown routes.
 pub async fn not_found() -> Response {
-    HttpError::Status {
-        status: StatusCode::NOT_FOUND,
-        body: Box::new(ErrorResponse::new("Not found", "NOT_FOUND")),
-    }
-    .into_response()
+    HttpError::status(StatusCode::NOT_FOUND, "Not found", "NOT_FOUND").into_response()
 }
 
 pub fn status_code(error: &DomainError) -> StatusCode {

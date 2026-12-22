@@ -1,4 +1,4 @@
-import genericErrorIllustration from "@web/assets/images/generic_error.svg";
+import genericErrorIllustration from "@web/assets/images/generic-error.svg";
 import Button from "@web/components/Button/Button";
 import { CenteredPage } from "@web/components/Layout/CenteredPage";
 import path from "@web/routes/path";
