@@ -40,6 +40,7 @@ pub fn chat(chat: &Chat) -> ChatResponse {
         model_id: chat.model_id().map(|id| id.uuid()),
         schedule_id: chat.schedule_id().map(|id| id.uuid()),
         forked_from_id: chat.forked_from_id().map(|id| id.uuid()),
+        caller_chat_id: chat.caller_chat_id().map(|id| id.uuid()),
         title: chat.title().to_owned(),
         instructions: chat.instructions().to_owned(),
         reasoning: chat.reasoning().map(ToDto::to_dto),

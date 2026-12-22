@@ -3,7 +3,8 @@
     "ai": true,
     "features": {
       "memory": true,
-      "retrieval": true
+      "retrieval": true,
+      "specialists": true
     },
     "stdioServers": true
   },
@@ -11,7 +12,8 @@
     "ai": false,
     "features": {
       "memory": false,
-      "retrieval": false
+      "retrieval": false,
+      "specialists": false
     },
     "stdioServers": false
   }

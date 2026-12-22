@@ -204,6 +204,7 @@ describe("account", () => {
           memories: true,
           proposeMemories: false,
           search: false,
+          specialists: false,
         },
       })
     );
@@ -213,6 +214,7 @@ describe("account", () => {
       memories: true,
       proposeMemories: false,
       search: false,
+      specialists: false,
     });
     calls = [];
     await updateSettings({ instructions: "Be brief." });

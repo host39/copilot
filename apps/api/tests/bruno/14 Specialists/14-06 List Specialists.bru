@@ -1,0 +1,28 @@
+meta {
+  name: 14-06 List Specialists
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{baseUrl}}/api/specialists
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.total: eq 2
+  res.body.items[0].name: eq Health
+  res.body.items[1].name: eq Meals
+}
+
+docs {
+  **Endpoint:** `GET /api/specialists`
+
+  **This test verifies:** the caller's specialists, by name.
+}

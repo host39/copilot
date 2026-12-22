@@ -22,6 +22,8 @@ mod providers;
 mod retrieval;
 mod schedules;
 mod settings;
+#[cfg(feature = "specialists")]
+mod specialists;
 pub mod store;
 mod summaries;
 mod tools;

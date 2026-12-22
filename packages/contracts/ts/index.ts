@@ -103,6 +103,9 @@ import type { SettingsResponse } from "@contracts/generated/SettingsResponse";
 import type { SharedTool } from "@contracts/generated/SharedTool";
 import type { SharedToolServerResponse } from "@contracts/generated/SharedToolServerResponse";
 import type { SignInState } from "@contracts/generated/SignInState";
+import type { SpecialistRequest } from "@contracts/generated/SpecialistRequest";
+import type { SpecialistResponse } from "@contracts/generated/SpecialistResponse";
+import type { SpecialistTier } from "@contracts/generated/SpecialistTier";
 import type { StdioInput } from "@contracts/generated/StdioInput";
 import type { StdioPatch } from "@contracts/generated/StdioPatch";
 import type { StdioProgram } from "@contracts/generated/StdioProgram";
@@ -316,6 +319,7 @@ export const settingsResponseSchema = z.object({
   memories: z.boolean(),
   proposeMemories: z.boolean(),
   search: z.boolean(),
+  specialists: z.boolean(),
 }) satisfies z.ZodType<SettingsResponse>;
 
 export const updateSettingsRequestSchema = z.object({
@@ -324,6 +328,7 @@ export const updateSettingsRequestSchema = z.object({
   memories: z.boolean().optional(),
   proposeMemories: z.boolean().optional(),
   search: z.boolean().optional(),
+  specialists: z.boolean().optional(),
 }) satisfies z.ZodType<UpdateSettingsRequest>;
 
 // Memories
@@ -594,9 +599,30 @@ export const stdioPatchSchema = z.object({
   cwd: z.string().optional(),
 }) satisfies z.ZodType<StdioPatch>;
 
+// Specialists
+
+export const specialistTierSchema = z.enum(["agent", "expert"]) satisfies z.ZodType<SpecialistTier>;
+
+export const specialistResponseSchema = z.object({
+  projectId: id,
+  name: z.string(),
+  tier: specialistTierSchema,
+  parentId: id.nullable(),
+  purpose: z.string(),
+  createdAt: timestamp,
+  updatedAt: timestamp,
+}) satisfies z.ZodType<SpecialistResponse>;
+
+export const specialistRequestSchema = z.object({
+  tier: specialistTierSchema,
+  parentId: id.optional(),
+  purpose: z.string(),
+}) satisfies z.ZodType<SpecialistRequest>;
+
 export const featuresSchema = z.object({
   memory: z.boolean(),
   retrieval: z.boolean(),
+  specialists: z.boolean(),
 }) satisfies z.ZodType<Features>;
 
 export const capabilitiesResponseSchema = z.object({
@@ -981,6 +1007,7 @@ export const chatResponseSchema = z.object({
   modelId: id.nullable(),
   scheduleId: id.nullable(),
   forkedFromId: id.nullable(),
+  callerChatId: id.nullable(),
   title: z.string(),
   instructions: z.string(),
   reasoning: reasoningLevelSchema.nullable(),
@@ -1215,6 +1242,10 @@ export const memoryBodySchema = detailsResponseSchema(memoryResponseSchema);
 export const chatMemoryListBodySchema = listResponseSchema(chatMemoryResponseSchema);
 
 export const chatAccessBodySchema = detailsResponseSchema(chatAccessSchema);
+
+export const specialistListBodySchema = listResponseSchema(specialistResponseSchema);
+
+export const specialistBodySchema = detailsResponseSchema(specialistResponseSchema);
 
 export const historySummaryBodySchema = detailsResponseSchema(historySummaryResponseSchema);
 /** `GET /providers` */

@@ -2,6 +2,7 @@
 //! call runs, asks the user, is refused, or fails. First match wins.
 
 use crate::domains::chat::{ApprovedTool, RunMode, ToolCallPart, TurnContext};
+use crate::domains::conversation::extension::Extensions;
 use crate::domains::schedule::{OnAsk, ScheduleTool};
 use crate::domains::tool::{ToolMode, ToolServer};
 
@@ -29,7 +30,7 @@ pub enum Verdict {
 }
 
 /// What the policy reads besides the call.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy)]
 pub struct Policy<'a> {
     /// The turn's snapshot: only its aliases may run.
     pub context: &'a TurnContext,
@@ -38,13 +39,16 @@ pub struct Policy<'a> {
     /// The chat's "Approve for this chat" tools, by server id and original name.
     pub approved: &'a [ApprovedTool],
     pub mode: RunMode,
+    /// The optional features, which name their tools that ask.
+    pub extensions: &'a Extensions,
 }
 
 /// The policy, in order:
 ///
 /// 1. An alias not in the snapshot fails ("Unknown tool.").
 /// 2. Arguments that are not a JSON object fail ("Arguments were not valid JSON.").
-/// 3. `schedule_prompt` and `cancel_schedule` ask; every other built-in tool runs.
+/// 3. `schedule_prompt`, `cancel_schedule`, and the tools an optional feature names ask; every
+///    other built-in tool runs.
 /// 4. A server that was turned off or removed fails.
 /// 5. A server whose tool list changed and was not reviewed asks.
 /// 6. The tool's mode, else the server's: `auto` runs; `off` (set during the turn) is denied.
@@ -62,7 +66,7 @@ pub fn decide(call: &ToolCallPart, policy: &Policy<'_>) -> Verdict {
     match tool.server_id {
         None => match ScheduleTool::find(&tool.name) {
             Some(builtin) if builtin.always_asks() => {}
-            // The rest never ask, the optional features' tools included (`Extension`).
+            None if policy.extensions.asks(&tool.name) => {}
             _ => return Verdict::Run,
         },
         Some(id) => {
@@ -202,6 +206,7 @@ mod tests {
                 servers: std::slice::from_ref(server),
                 approved: &[],
                 mode,
+                extensions: &Extensions::default(),
             },
         )
     }
@@ -304,6 +309,7 @@ mod tests {
             servers: std::slice::from_ref(&ask),
             approved: &approved,
             mode: RunMode::Interactive,
+            extensions: &Extensions::default(),
         };
         assert_eq!(decide(&call("gh__search"), &policy), Verdict::Run);
         assert_eq!(decide(&call("gh__delete"), &policy), Verdict::Ask);
@@ -352,6 +358,7 @@ mod tests {
             servers: &[],
             approved: &[],
             mode: RunMode::Interactive,
+            extensions: &Extensions::default(),
         };
         assert_eq!(
             decide(&call("gh__search"), &policy),

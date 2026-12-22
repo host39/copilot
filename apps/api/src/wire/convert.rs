@@ -111,6 +111,9 @@ both_ways!(
     [None, Selected, Project, Account]
 );
 
+#[cfg(feature = "specialists")]
+both_ways!(core::Tier, dto::SpecialistTier, [Agent, Expert]);
+
 impl ToDto for core::AuthMode {
     type Dto = dto::AuthMode;
     fn to_dto(self) -> dto::AuthMode {

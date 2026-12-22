@@ -2,8 +2,9 @@
 import type { ChatAccessMode } from "./ChatAccessMode";
 
 /**
- * `GET` and `PUT /chats/{id}/access`. Until the user chooses, a chat in a project reads that
- * project's chats, and any other chat reads all of the user's.
+ * `GET` and `PUT /chats/{id}/access` and `/projects/{id}/access`. Until the user chooses for a
+ * chat, it has its project's choice; without one it reads that project's chats, or all of the
+ * user's outside a project.
  */
 export type ChatAccess = { mode: ChatAccessMode, 
 /**

@@ -1,0 +1,36 @@
+meta {
+  name: 14-03 Set Agent
+  type: http
+  seq: 4
+}
+
+put {
+  url: {{baseUrl}}/api/projects/{{agentProjectId}}/specialist
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "tier": "agent",
+    "purpose": "  Meals and workouts  "
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.data.tier: eq agent
+  res.body.data.name: eq Health
+  res.body.data.purpose: eq Meals and workouts
+  res.body.data.parentId: isNull
+}
+
+docs {
+  **Endpoint:** `PUT /api/projects/{id}/specialist`
+
+  **This test verifies:** a project becomes an agent.
+}

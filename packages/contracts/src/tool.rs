@@ -152,8 +152,10 @@ pub struct CapabilitiesResponse {
 pub struct Features {
     /// `/memories` and `/chats/{id}/memories`.
     pub memory: bool,
-    /// Search over files and chats for models, and `/chats/{id}/access`.
+    /// Search over files and chats for models, `/chats/{id}/access`, and `/projects/{id}/access`.
     pub retrieval: bool,
+    /// `/specialists`, `/projects/{id}/specialist`, and the tools that hand work to them.
+    pub specialists: bool,
 }
 
 /// How a server's requests authenticate.

@@ -25,13 +25,15 @@ pub mod schedules;
 pub mod search;
 pub mod settings;
 pub mod shared;
+#[cfg(feature = "specialists")]
+pub mod specialists;
 pub mod sse;
 pub mod tool_servers;
 pub mod web;
 
-#[cfg(any(feature = "memory", feature = "retrieval"))]
+#[cfg(any(feature = "memory", feature = "retrieval", feature = "specialists"))]
 use copilot_core::DomainError;
-#[cfg(any(feature = "memory", feature = "retrieval"))]
+#[cfg(any(feature = "memory", feature = "retrieval", feature = "specialists"))]
 use copilot_middleware::HttpError;
 use utoipa::OpenApi;
 use utoipa_axum::router::OpenApiRouter;
@@ -69,11 +71,13 @@ pub fn api() -> OpenApiRouter<AppState> {
     let api = api.merge(memories::router());
     #[cfg(feature = "retrieval")]
     let api = api.merge(chat_access::router());
+    #[cfg(feature = "specialists")]
+    let api = api.merge(specialists::router());
     api
 }
 
 /// The answer of a route whose feature this server has turned off.
-#[cfg(any(feature = "memory", feature = "retrieval"))]
+#[cfg(any(feature = "memory", feature = "retrieval", feature = "specialists"))]
 fn feature_off(name: &str) -> HttpError {
     HttpError::Domain(DomainError::business_rule(
         format!("{name} is not enabled on this server."),
@@ -253,6 +257,18 @@ mod tests {
         ("PUT", "/api/chats/{id}/access"),
         #[cfg(feature = "retrieval")]
         ("DELETE", "/api/chats/{id}/access"),
+        #[cfg(feature = "retrieval")]
+        ("GET", "/api/projects/{id}/access"),
+        #[cfg(feature = "retrieval")]
+        ("PUT", "/api/projects/{id}/access"),
+        #[cfg(feature = "retrieval")]
+        ("DELETE", "/api/projects/{id}/access"),
+        #[cfg(feature = "specialists")]
+        ("GET", "/api/specialists"),
+        #[cfg(feature = "specialists")]
+        ("PUT", "/api/projects/{id}/specialist"),
+        #[cfg(feature = "specialists")]
+        ("DELETE", "/api/projects/{id}/specialist"),
     ];
 
     fn written(method: &Method, uri: &str) -> bool {

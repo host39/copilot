@@ -122,7 +122,12 @@ async fn references_keep_rows_with_their_owner(pool: DbPool) {
                             key.columns[1], "user_id",
                             "composite with the owner: {key:?}"
                         );
-                        assert_eq!(key.referenced, ["id", "user_id"], "{key:?}");
+                        // A specialist's own key is its project's.
+                        let id = match key.target.as_str() {
+                            "specialists" => "project_id",
+                            _ => "id",
+                        };
+                        assert_eq!(key.referenced, [id, "user_id"], "{key:?}");
                         match key.action.as_str() {
                             "c" => assert!(key.cleared.is_empty(), "{key:?}"),
                             "n" => assert_eq!(

@@ -5,7 +5,8 @@
 -- A conversation with one model, in a project or standalone. `updated_at` moves with every
 -- message write (not with settings changes) and orders the chat list. `tags` are the LiteLLM
 -- tags its answers send: NULL uses the connection's, an empty array sends none. `forked_from_id`
--- is the chat a fork was copied from.
+-- is the chat a fork was copied from, and `caller_chat_id` the one that gave a specialist this
+-- chat's task.
 CREATE TABLE chats (
   created_at     timestamptz NOT NULL,
   updated_at     timestamptz NOT NULL,
@@ -16,6 +17,7 @@ CREATE TABLE chats (
   model_id       uuid        REFERENCES models (id) ON DELETE SET NULL,
   schedule_id    uuid,
   forked_from_id uuid,
+  caller_chat_id uuid,
   pinned         boolean     NOT NULL DEFAULT false,
   voice_replies  boolean     NOT NULL DEFAULT false,
   title          text        NOT NULL,
@@ -28,7 +30,9 @@ CREATE TABLE chats (
   FOREIGN KEY (schedule_id, user_id) REFERENCES schedules (id, user_id)
     ON DELETE SET NULL (schedule_id),
   FOREIGN KEY (forked_from_id, user_id) REFERENCES chats (id, user_id)
-    ON DELETE SET NULL (forked_from_id)
+    ON DELETE SET NULL (forked_from_id),
+  FOREIGN KEY (caller_chat_id, user_id) REFERENCES chats (id, user_id)
+    ON DELETE SET NULL (caller_chat_id)
 );
 
 CREATE INDEX chats_user_id_updated_at_idx ON chats (user_id, updated_at DESC);
@@ -36,6 +40,7 @@ CREATE INDEX chats_project_id_idx ON chats (project_id);
 CREATE INDEX chats_model_id_idx ON chats (model_id);
 CREATE INDEX chats_schedule_id_idx ON chats (schedule_id);
 CREATE INDEX chats_forked_from_id_idx ON chats (forked_from_id);
+CREATE INDEX chats_caller_chat_id_idx ON chats (caller_chat_id);
 
 -- The schedule's reference to the chat it was created in, now that `chats` exists.
 ALTER TABLE schedules

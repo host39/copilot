@@ -2,15 +2,16 @@
 //!
 //! The composition root registers the features that are on ([`Extensions`]), so the chat service
 //! and the engine name none of them, and a build or an instance without a feature runs nothing
-//! for it. A feature's tools never ask for approval: they only read the user's own data, or
-//! write something the user reviews before it takes effect.
+//! for it. A feature's tools run without approval, except those it names in [`Extension::asks`].
 
+use std::fmt::Debug;
 use std::sync::Arc;
 
 use async_trait::async_trait;
 use serde_json::Value;
 
 use crate::domains::chat::{Chat, RunMode};
+use crate::domains::conversation::engine::TurnOutcome;
 use crate::domains::settings::UserSettings;
 use crate::domains::tool::ToolSpec;
 use crate::shared::actor::Actor;
@@ -26,6 +27,26 @@ pub struct ExtensionTurn<'a> {
     /// Whether the model can call tools.
     pub tools: bool,
     pub mode: RunMode,
+    /// Runs other chats for a tool; `None` outside a tool call.
+    pub runs: Option<&'a dyn ChatRuns>,
+}
+
+/// A task for another chat of the same user.
+#[derive(Clone, Debug)]
+pub struct Delegation {
+    pub chat: Chat,
+    /// Whether `chat` is stored with the task; otherwise the task continues it.
+    pub new: bool,
+    pub task: String,
+    pub mode: RunMode,
+}
+
+/// Answers a chat on behalf of a tool call of another one.
+#[async_trait]
+pub trait ChatRuns: Debug + Send + Sync {
+    /// Saves the task as a message of its chat and waits until the answer ends or pauses.
+    /// Dropping the call stops the answer.
+    async fn run(&self, actor: &Actor, delegation: Delegation) -> DomainResult<TurnOutcome>;
 }
 
 /// What the features add to a new snapshot.
@@ -43,6 +64,11 @@ pub struct Offer {
 pub trait Extension: Send + Sync {
     /// What it adds to a new turn: nothing when the user turned it off.
     async fn offer(&self, turn: &ExtensionTurn<'_>) -> DomainResult<Offer>;
+
+    /// Whether the user approves each call of its tool `name`.
+    fn asks(&self, _name: &str) -> bool {
+        false
+    }
 
     /// Runs one of its tools and gives the model JSON; `None` when `name` is not its own. The
     /// switches count again, because the call may come after a pause.
@@ -74,6 +100,10 @@ impl Extensions {
             all.memories.extend(offer.memories);
         }
         Ok(all)
+    }
+
+    pub fn asks(&self, name: &str) -> bool {
+        self.0.iter().any(|extension| extension.asks(name))
     }
 
     pub async fn call(

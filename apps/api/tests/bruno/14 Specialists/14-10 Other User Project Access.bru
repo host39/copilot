@@ -1,0 +1,26 @@
+meta {
+  name: 14-10 Other User Project Access
+  type: http
+  seq: 11
+}
+
+get {
+  url: {{baseUrl}}/api/projects/{{agentProjectId}}/access
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{otherToken}}
+}
+
+assert {
+  res.status: eq 404
+  res.body.code: eq ENTITY_NOT_FOUND
+}
+
+docs {
+  **Endpoint:** `GET /api/projects/{id}/access`
+
+  **This test verifies:** another user cannot read the choice.
+}

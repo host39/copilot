@@ -21,6 +21,8 @@ pub struct SettingsResponse {
     /// Whether models may search the chat's files and the chats it may read. Off until the
     /// first change.
     pub search: bool,
+    /// Whether models may hand work to the user's specialists. Off until the first change.
+    pub specialists: bool,
 }
 
 /// `PATCH /settings`: only the given fields change.
@@ -39,6 +41,8 @@ pub struct UpdateSettingsRequest {
     pub propose_memories: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub search: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub specialists: Option<bool>,
 }
 
 #[cfg(test)]

@@ -38,9 +38,10 @@ impl ChatRepository for MemoryStore {
             })
             .filter(|chat| query.pinned.is_none_or(|pinned| chat.pinned() == pinned))
             .filter(|chat| {
-                query
-                    .scheduled
-                    .is_none_or(|scheduled| chat.schedule_id().is_some() == scheduled)
+                query.scheduled.is_none_or(|scheduled| match scheduled {
+                    true => chat.schedule_id().is_some(),
+                    false => chat.schedule_id().is_none() && chat.caller_chat_id().is_none(),
+                })
             })
             .filter(|chat| {
                 query.cursor.is_none_or(|cursor| {
@@ -589,12 +590,12 @@ impl Tables {
         self.files
             .retain(|_, (file, _)| file.owner() != FileOwner::Chat(id));
         for chat in self.chats.values_mut() {
-            if chat.forked_from_id() == Some(id) {
-                *chat = Chat::restore(ChatParts {
-                    forked_from_id: None,
-                    ..chat.to_parts()
-                });
-            }
+            let parts = chat.to_parts();
+            *chat = Chat::restore(ChatParts {
+                forked_from_id: parts.forked_from_id.filter(|source| *source != id),
+                caller_chat_id: parts.caller_chat_id.filter(|caller| *caller != id),
+                ..parts
+            });
         }
         for schedule in self.schedules.values_mut() {
             if schedule.source_chat_id() == Some(id) {

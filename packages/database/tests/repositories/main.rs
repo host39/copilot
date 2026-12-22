@@ -17,6 +17,8 @@ mod retrieval;
 mod schedules;
 mod settings;
 mod sharing;
+#[cfg(feature = "specialists")]
+mod specialists;
 mod tools;
 
 use std::sync::Arc;

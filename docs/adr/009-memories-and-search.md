@@ -15,8 +15,8 @@ A chat knew only its own messages, the instructions, and the files in its prompt
 - **A model only proposes.** `propose_memory` writes a proposal that no chat uses until the user accepts it. It exists only while the user allows proposals, and only in a chat they are in, never in a scheduled run.
 - **Instructions stay.** Personal and project instructions are how to answer, and memories are what to know.
 - **Search is a tool, on Postgres full-text search.** `search_files` and `search_chats` run when the model asks. There are no embeddings, no extension, and no worker. A text file is cut into overlapping pieces when it is first searched.
-- **A chat's reach is the user's choice.** A chat in a project reads that project's chats, and any other chat reads all of the user's. The user can narrow or widen it per chat: none, picked chats, the project, or all. A fork keeps the choice of its chat. No search crosses users.
-- **Tools of an extension never ask.** They read the user's own data within that reach, or write a proposal.
+- **A chat's reach is the user's choice.** A chat in a project reads that project's chats, and any other chat reads all of the user's. The user can narrow or widen it per chat or per project: none, picked chats, the project, or all. A fork keeps the choice of its chat. No search crosses users.
+- **The tools of these two never ask.** They read the user's own data within that reach, or write a proposal. An extension names the tools of its own that do ask.
 
 ## Consequences
 

@@ -1,0 +1,37 @@
+meta {
+  name: 14-00 Create Agent Project
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/api/projects
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "name": "Health"
+  }
+}
+
+script:post-response {
+  if (res.status === 201) {
+    bru.setVar("agentProjectId", res.body.data.id);
+  }
+}
+
+assert {
+  res.status: eq 201
+}
+
+docs {
+  **Endpoint:** `POST /api/projects`
+
+  **This test verifies:** the project that becomes an agent (`agentProjectId`).
+}

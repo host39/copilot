@@ -11,6 +11,8 @@ use std::time::Duration;
 use copilot_core::MemoryService;
 #[cfg(feature = "retrieval")]
 use copilot_core::RetrievalService;
+#[cfg(feature = "specialists")]
+use copilot_core::SpecialistService;
 use copilot_core::shared::constants::{SHUTDOWN_DRAIN_SECS, SHUTDOWN_GRACE_SECS};
 use copilot_core::{
     AccessService, Accounts, BoxError, ChatEngine, ChatRepositories, ChatService, Clock,
@@ -272,7 +274,7 @@ pub fn wire(
         clock.clone(),
     );
     #[cfg_attr(
-        not(any(feature = "memory", feature = "retrieval")),
+        not(any(feature = "memory", feature = "retrieval", feature = "specialists")),
         expect(unused_mut, reason = "a light build has no extension")
     )]
     let mut extensions = Extensions::default();
@@ -294,6 +296,7 @@ pub fn wire(
         let service = RetrievalService::new(
             store.clone(),
             stores.chats.clone(),
+            stores.projects.clone(),
             stores.files.clone(),
             clock.clone(),
         );
@@ -302,6 +305,21 @@ pub fn wire(
     #[cfg(feature = "retrieval")]
     if let Some(retrieval) = &retrieval {
         extensions = extensions.with(retrieval.clone());
+    }
+    #[cfg(feature = "specialists")]
+    let specialists = config.features.specialists.then(|| {
+        Arc::new(SpecialistService::new(
+            store.clone(),
+            projects.clone(),
+            tools.clone(),
+            stores.chats.clone(),
+            stores.messages.clone(),
+            clock.clone(),
+        ))
+    });
+    #[cfg(feature = "specialists")]
+    if let Some(specialists) = &specialists {
+        extensions = extensions.with(specialists.clone());
     }
     let engine = ChatEngine::new(
         adapters.gateway,
@@ -336,6 +354,8 @@ pub fn wire(
         memories,
         #[cfg(feature = "retrieval")]
         retrieval,
+        #[cfg(feature = "specialists")]
+        specialists,
         engine: Arc::new(engine),
         runs: Arc::new(runs),
         compactions: Arc::default(),

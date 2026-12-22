@@ -19,7 +19,11 @@ scheduleId: string | null,
 /**
  * The chat this one was forked from, while it exists.
  */
-forkedFromId: string | null, title: string, 
+forkedFromId: string | null, 
+/**
+ * The chat that gave a specialist this one's task, while it exists.
+ */
+callerChatId: string | null, title: string, 
 /**
  * Appended after the project's instructions; the system prompt of a standalone chat.
  */

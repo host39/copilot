@@ -23,7 +23,13 @@ fn fixture() -> Fixture {
     let clock = Arc::new(FixedClock::default());
     let store = Arc::new(MemoryStore::new(clock.clone()));
     Fixture {
-        search: RetrievalService::new(store.clone(), store.clone(), store.clone(), clock.clone()),
+        search: RetrievalService::new(
+            store.clone(),
+            store.clone(),
+            store.clone(),
+            store.clone(),
+            clock.clone(),
+        ),
         store,
         clock,
         user: actor(),
@@ -91,6 +97,7 @@ impl Fixture {
             settings,
             tools: true,
             mode: RunMode::Interactive,
+            runs: None,
         }
     }
 
@@ -116,7 +123,7 @@ impl Fixture {
     async fn access(&self, chat: &Chat, mode: ChatAccessMode, chats: Vec<ChatId>) {
         let access = Some(ChatAccess { mode, chats });
         self.search
-            .set_access(&self.user, chat.id(), access)
+            .set_access(&self.user, Reader::Chat(chat.id()), access)
             .await
             .unwrap();
     }
@@ -169,8 +176,44 @@ async fn a_chat_reads_the_chats_its_access_allows() {
         assert!(f.tools(&asking, true).await.is_empty(), "{mode}");
         assert!(f.call(&asking, SEARCH_CHATS, words.clone()).await.is_err());
     }
-    let reset = f.search.set_access(&f.user, asking.id(), None).await;
+    let reset = f
+        .search
+        .set_access(&f.user, Reader::Chat(asking.id()), None)
+        .await;
     assert_eq!(reset.unwrap().mode, ChatAccessMode::Account);
+}
+
+#[tokio::test]
+async fn a_projects_chats_have_its_access_until_one_has_its_own() {
+    let f = fixture();
+    let agent = f.project().await;
+    let food = f
+        .chat(&f.user, "Nutrition", None, "Lunch had 600 calories")
+        .await;
+    f.chat(&f.user, "Exercise", None, "The run burned 400 calories")
+        .await;
+    let asking = f
+        .chat(&f.user, "Asking", Some(agent), "How many calories?")
+        .await;
+    let words = json!({"query": "calories"});
+    let set = async |reader: Reader, mode: ChatAccessMode, chats: Vec<ChatId>| {
+        let access = Some(ChatAccess { mode, chats });
+        f.search.set_access(&f.user, reader, access).await.unwrap();
+    };
+    assert!(f.found(&asking, words.clone()).await.is_empty());
+
+    set(Reader::Project(agent), ChatAccessMode::Account, Vec::new()).await;
+    let both = f.found(&asking, words.clone()).await;
+    assert_eq!(both, ["Exercise", "Nutrition"]);
+    let picked = vec![food.id()];
+    set(Reader::Project(agent), ChatAccessMode::Selected, picked).await;
+    assert_eq!(f.found(&asking, words.clone()).await, ["Nutrition"]);
+    set(Reader::Chat(asking.id()), ChatAccessMode::None, Vec::new()).await;
+    assert!(f.tools(&asking, true).await.is_empty());
+
+    let stranger = actor();
+    let foreign = f.search.access(&stranger, Reader::Project(agent)).await;
+    assert!(matches!(foreign, Err(DomainError::EntityNotFound { .. })));
 }
 
 #[tokio::test]
@@ -182,9 +225,17 @@ async fn access_never_names_another_users_chat() {
         mode: ChatAccessMode::Selected,
         chats: vec![theirs.id()],
     };
-    let refused = f.search.set_access(&f.user, mine.id(), Some(picked)).await;
+    let refused = f
+        .search
+        .set_access(&f.user, Reader::Chat(mine.id()), Some(picked))
+        .await;
     assert!(matches!(refused, Err(DomainError::EntityNotFound { .. })));
-    assert!(f.search.access(&f.user, theirs.id()).await.is_err());
+    assert!(
+        f.search
+            .access(&f.user, Reader::Chat(theirs.id()))
+            .await
+            .is_err()
+    );
 }
 
 #[tokio::test]

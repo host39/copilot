@@ -9,6 +9,7 @@
     "builtinTools": [
       "schedules"
     ],
+    "callerChatId": "019abf6c-2f6e-7a51-8c3e-000000000009",
     "createdAt": "2026-11-26T12:12:00.123456Z",
     "forkedFromId": "019abf6c-2f6e-7a51-8c3e-000000000007",
     "id": "019abf6c-2f6e-7a51-8c3e-000000000005",
@@ -35,6 +36,7 @@
   {
     "approvedTools": [],
     "builtinTools": null,
+    "callerChatId": null,
     "createdAt": "2026-11-26T12:12:00.123456Z",
     "forkedFromId": null,
     "id": "019abf6c-2f6e-7a51-8c3e-000000000005",
@@ -61,6 +63,7 @@
     "builtinTools": [
       "schedules"
     ],
+    "callerChatId": "019abf6c-2f6e-7a51-8c3e-000000000009",
     "createdAt": "2026-11-26T12:12:00.123456Z",
     "forkedFromId": "019abf6c-2f6e-7a51-8c3e-000000000007",
     "id": "019abf6c-2f6e-7a51-8c3e-000000000005",

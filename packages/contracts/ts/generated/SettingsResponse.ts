@@ -25,4 +25,8 @@ proposeMemories: boolean,
  * Whether models may search the chat's files and the chats it may read. Off until the
  * first change.
  */
-search: boolean, };
+search: boolean, 
+/**
+ * Whether models may hand work to the user's specialists. Off until the first change.
+ */
+specialists: boolean, };
