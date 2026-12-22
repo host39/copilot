@@ -77,7 +77,7 @@ fn key_header(
     }
     let mut header = HeaderValue::from_str(&value(key)).map_err(|_| {
         DomainError::upstream(
-            "The API key contains characters that cannot be sent. Enter it again in the provider settings.",
+            "The API key contains characters that cannot be sent. Check the providers file.",
             PROVIDER_KEY_INVALID,
         )
     })?;
@@ -98,7 +98,7 @@ pub(crate) fn custom(
         }
         let invalid = || {
             DomainError::upstream(
-                "A custom header of this connection cannot be sent. Enter it again in the provider settings.",
+                "A custom header of this connection cannot be sent. Check the providers file.",
                 PROVIDER_HEADER_INVALID,
             )
         };
@@ -175,7 +175,7 @@ pub(crate) async fn body(target: &ProviderTarget, response: Response) -> DomainR
 pub(crate) fn status_error(status: StatusCode, retry_after: Option<u64>) -> DomainError {
     match status {
         StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => {
-            DomainError::upstream("Key rejected: open provider settings.", PROVIDER_AUTH)
+            DomainError::upstream("The provider rejected its API key.", PROVIDER_AUTH)
         }
         StatusCode::TOO_MANY_REQUESTS => {
             let message = match retry_after {
@@ -270,7 +270,7 @@ mod tests {
 
     fn target(key: Option<&str>) -> ProviderTarget {
         ProviderTarget {
-            provider_id: ProviderId::generate(),
+            provider_id: ProviderId::of_key("test"),
             kind: ProviderKind::OpenAi,
             preset: Preset::OpenAi,
             api: None,
@@ -347,7 +347,7 @@ mod tests {
     fn maps_statuses_to_readable_errors() {
         let auth = status_error(StatusCode::UNAUTHORIZED, None);
         assert_eq!(auth.code(), PROVIDER_AUTH);
-        assert_eq!(auth.to_string(), "Key rejected: open provider settings.");
+        assert_eq!(auth.to_string(), "The provider rejected its API key.");
         assert_eq!(
             status_error(StatusCode::FORBIDDEN, None).code(),
             PROVIDER_AUTH

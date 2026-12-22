@@ -592,7 +592,7 @@ mod tests {
             user,
             ChatId::generate(),
             ModelId::generate(),
-            ProviderId::generate(),
+            ProviderId::of_key("other"),
             now(),
         );
         Message::restore(MessageParts {
@@ -629,7 +629,7 @@ mod tests {
         assert_eq!(tool.parts(), [Part::ToolResult(result)]);
         assert_eq!(tool.text_content(), "");
         let model = ModelId::generate();
-        let assistant = Message::assistant(user, chat, model, ProviderId::generate(), now());
+        let assistant = Message::assistant(user, chat, model, ProviderId::of_key("other"), now());
         assert_eq!(assistant.status(), MessageStatus::Streaming);
         assert_eq!(assistant.model_id(), Some(model));
     }

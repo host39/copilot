@@ -37,7 +37,7 @@ fn with_preset(
     let tags: Vec<String> = tags.iter().map(|tag| (*tag).to_owned()).collect();
     ModelTarget {
         provider: ProviderTarget {
-            provider_id: ProviderId::generate(),
+            provider_id: ProviderId::of_key("test"),
             kind,
             preset,
             api,

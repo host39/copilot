@@ -4,6 +4,7 @@
 mod auth;
 mod entities;
 mod headers;
+mod key_state;
 mod ports;
 mod selection;
 mod service;
@@ -16,6 +17,7 @@ pub use crate::domains::tool::auth::{
 };
 pub use crate::domains::tool::entities::{Location, ToolCache, ToolServer, ToolServerParts};
 pub use crate::domains::tool::headers::ToolHeaders;
+pub use crate::domains::tool::key_state::KeyState;
 pub use crate::domains::tool::ports::{SignInRepository, ToolServerRepository};
 pub use crate::domains::tool::selection::{
     EffectiveTool, EffectiveTools, ServerOverride, ToolChanges, ToolSelection, ToolSpec,

@@ -261,7 +261,7 @@ mod tests {
             },
             ChatStreamEvent::Error {
                 seq: 9,
-                message: "Key rejected: open provider settings.".to_owned(),
+                message: "The provider rejected its API key.".to_owned(),
                 code: "PROVIDER_AUTH".to_owned(),
             },
             ChatStreamEvent::Done { seq: 10 },

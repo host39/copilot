@@ -1,61 +1,73 @@
 [
   {
-    "access": "owner",
     "api": "chat_completions",
+    "audience": "everyone",
     "baseUrl": "https://openrouter.ai/api/v1",
-    "createdAt": "2026-11-26T12:00:00.123456Z",
-    "enabled": true,
+    "hasApiKey": true,
     "headerNames": [],
-    "headers": "missing",
     "id": "019abf6c-2f6e-7a51-8c3e-000000000001",
-    "key": "set",
+    "key": "openrouter",
     "kind": "openai",
+    "models": [
+      {
+        "available": true,
+        "displayName": "Model Large",
+        "id": "019abf6c-2f6e-7a51-8c3e-000000000002",
+        "remoteId": "example/model-large"
+      }
+    ],
     "name": "OpenRouter",
     "preset": "openrouter",
-    "shared": null,
-    "tags": [],
-    "updatedAt": "2026-11-26T12:01:00.123456Z"
+    "status": {
+      "checkedAt": "2026-11-26T12:01:00.123456Z",
+      "error": null
+    },
+    "tags": []
   },
   {
-    "access": "owner",
     "api": null,
+    "audience": "everyone",
     "baseUrl": "https://api.anthropic.com",
-    "createdAt": "2026-11-26T12:00:00.123456Z",
-    "enabled": true,
+    "hasApiKey": false,
     "headerNames": [],
-    "headers": "missing",
     "id": "019abf6c-2f6e-7a51-8c3e-000000000001",
-    "key": "set",
+    "key": "claude",
     "kind": "anthropic",
+    "models": [],
     "name": "Anthropic",
     "preset": "anthropic",
-    "shared": null,
-    "tags": [],
-    "updatedAt": "2026-11-26T12:01:00.123456Z"
+    "status": null,
+    "tags": []
   },
   {
-    "access": "admin",
     "api": "responses",
+    "audience": "selected",
     "baseUrl": "https://llm.example.com/v1",
-    "createdAt": "2026-11-26T12:00:00.123456Z",
-    "enabled": true,
+    "hasApiKey": true,
     "headerNames": [
       "CF-Access-Client-Id",
       "CF-Access-Client-Secret"
     ],
-    "headers": "set",
     "id": "019abf6c-2f6e-7a51-8c3e-000000000001",
-    "key": "set",
+    "key": "gateway",
     "kind": "openai",
+    "models": [
+      {
+        "available": true,
+        "displayName": "Model Large",
+        "id": "019abf6c-2f6e-7a51-8c3e-000000000002",
+        "remoteId": "example/model-large"
+      }
+    ],
     "name": "LiteLLM",
     "preset": "custom",
-    "shared": {
-      "audience": "selected"
+    "status": {
+      "checkedAt": "2026-11-26T12:01:00.123456Z",
+      "error": "The provider rejected its API key."
     },
     "tags": [
       "team:core",
       "restricted"
-    ],
-    "updatedAt": "2026-11-26T12:01:00.123456Z"
+    ]
   }
 ]

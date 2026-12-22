@@ -328,30 +328,20 @@ mod tests {
     use crate::domains::chat::Chat;
     use crate::domains::file::capacity::CapacityLevel;
     use crate::domains::project::{NewProject, ProjectService, ProjectUpdate};
-    use crate::domains::provider::{
-        ModelQuery, ModelService, ModelUpdate, NewProvider, Preset, ProviderKind, ProviderService,
-    };
     use crate::shared::ids::{ChatId, UserId};
-    use crate::shared::net::PrivateNetwork;
-    use crate::testing::{
-        FakeCipher, FixedClock, MemoryStore, ScriptedGateway, actor, remote_model,
-    };
+    use crate::testing::{FixedClock, MemoryStore, actor, connections, own_model, remote_model};
 
     const PNG: &[u8] = b"\x89PNG\r\n\x1a\n....";
 
     struct Fixture {
         files: FileService,
         projects: ProjectService,
-        providers: ProviderService,
-        models: ModelService,
-        gateway: Arc<ScriptedGateway>,
         store: Arc<MemoryStore>,
     }
 
     fn fixture(limits: FileLimits) -> Fixture {
         let clock = Arc::new(FixedClock::default());
         let store = Arc::new(MemoryStore::new(clock.clone()));
-        let gateway = Arc::new(ScriptedGateway::new());
         Fixture {
             files: FileService::new(
                 store.clone(),
@@ -367,17 +357,6 @@ mod tests {
                 store.clone(),
                 clock.clone(),
             ),
-            providers: ProviderService::new(
-                store.clone(),
-                store.clone(),
-                store.clone(),
-                gateway.clone(),
-                Arc::new(FakeCipher::new()),
-                clock.clone(),
-                PrivateNetwork::Admins,
-            ),
-            models: ModelService::new(store.clone(), store.clone(), store.clone(), clock),
-            gateway,
             store,
         }
     }
@@ -966,37 +945,9 @@ mod tests {
             "no default model yet"
         );
 
-        let provider = f
-            .providers
-            .create(
-                &caller,
-                NewProvider {
-                    kind: ProviderKind::OpenAi,
-                    preset: Preset::OpenAi,
-                    api: None,
-                    name: "OpenAI".to_owned(),
-                    base_url: None,
-                    api_key: None,
-                    headers: Default::default(),
-                    tags: Vec::new(),
-                },
-            )
-            .await
-            .unwrap();
-        f.gateway.push_models(vec![remote_model("m")]);
-        f.providers.refresh(&caller, provider.id()).await.unwrap();
-        let model = f
-            .models
-            .list(&caller, ModelQuery::provider(provider.id()))
-            .await
-            .unwrap()[0]
-            .model
-            .id();
-        let window = ModelUpdate {
-            context_window: Some(Some(1_900)),
-            ..ModelUpdate::default()
-        };
-        f.models.update(&caller, model, window).await.unwrap();
+        let mut remote = remote_model("m");
+        remote.context_window = Some(1_900);
+        let model = own_model(&f.store, &connections(), &caller, remote).await;
         let default_model = ProjectUpdate {
             default_model_id: Some(Some(model)),
             ..ProjectUpdate::default()

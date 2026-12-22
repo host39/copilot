@@ -2,8 +2,7 @@
 //!
 //! `copilot-providers` implements [`LlmGateway`] for the OpenAI-compatible (Chat Completions and
 //! Responses) and Anthropic wire protocols. Core builds every target and every request (`conversation::context`), so adapters
-//! never read the database or the cipher, and never decide what a model sees. The port is frozen;
-//! `has_responses` was added later, at the owner's request, for connections whose API is detected.
+//! never read the database or the providers file, and never decide what a model sees.
 
 use async_trait::async_trait;
 use bytes::Bytes;
@@ -26,7 +25,7 @@ use crate::shared::tags::Tags;
 #[async_trait]
 pub trait LlmGateway: Send + Sync {
     /// The provider's models. Adapters map HTTP failures to human-readable `DomainError`s
-    /// (for example `PROVIDER_AUTH` "Key rejected: open provider settings.").
+    /// (for example `PROVIDER_AUTH` "The provider rejected Copilot's API key.").
     async fn models(&self, target: &ProviderTarget) -> DomainResult<Vec<RemoteModel>>;
 
     /// Streams one answer. Failing before the first event (connection, HTTP status) returns
@@ -40,14 +39,6 @@ pub trait LlmGateway: Send + Sync {
         target: &ModelTarget,
         request: LlmRequest,
     ) -> DomainResult<BoxStream<'static, DomainResult<LlmEvent>>>;
-
-    /// Whether an `openai` connection's server has the Responses API, asked with a request that
-    /// costs no tokens (`POST {base}/responses` with an empty body, the key, and the custom
-    /// headers, within `API_PROBE_TIMEOUT_SECS`). `Some(false)` when the server answered that
-    /// there is no such endpoint, `Some(true)` when it validated the body, and `None` when the
-    /// answer does not tell (refused, unreachable, too slow, rejected credentials, a server
-    /// error). It never fails.
-    async fn has_responses(&self, target: &ProviderTarget) -> Option<bool>;
 
     /// The deployments of an own LiteLLM proxy (`GET {base}/model/info`): the id each answer's
     /// `x-litellm-model-id` header names, and the model name the proxy gives it, which tells

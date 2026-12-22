@@ -5,15 +5,15 @@ use async_trait::async_trait;
 use crate::shared::errors::DomainResult;
 use crate::shared::ids::{ModelId, ProviderId, ToolServerId, UserId};
 
-/// What one user is granted of the items shared with selected users.
+/// What one user is granted of the models and tool servers for selected users.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct UserGrants {
     pub models: Vec<ModelId>,
     pub servers: Vec<ToolServerId>,
 }
 
-/// Grants of shared models and tool servers (`model_grants`, `tool_server_grants`). Only shared
-/// items can be granted (the database refuses others), and unsharing an item deletes its grants.
+/// Grants of models and shared tool servers (`model_grants`, `tool_server_grants`). Only a shared
+/// server can be granted (the database refuses others), and unsharing it deletes its grants.
 #[async_trait]
 pub trait GrantRepository: Send + Sync {
     /// The user's grants, sorted by id.

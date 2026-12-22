@@ -803,9 +803,14 @@ impl Run<'_> {
         let mut details = answer.details();
         if let Some(details) = &mut details {
             self.route(details).await;
-            if self.turn.provider.user_id() != self.turn.actor.user_id {
-                // Only administrators set a shared connection's address and default tags: its
-                // users never see them.
+            let turn = self.turn;
+            let rule = turn.provider.rule(turn.model.remote_id());
+            details.estimate(
+                rule.and_then(|rule| rule.price.as_ref()),
+                answer.usage.as_ref(),
+            );
+            if !self.turn.actor.is_admin {
+                // The connection's address and default tags are for administrators.
                 details.hide_connection(self.turn.chat.tags().is_some());
             }
         }
@@ -852,9 +857,7 @@ impl Run<'_> {
         else {
             return;
         };
-        let name = deployments
-            .routed(self.turn.provider.user_id(), &self.turn.target.provider, id)
-            .await;
+        let name = deployments.routed(&self.turn.target.provider, id).await;
         details.route(name);
     }
 

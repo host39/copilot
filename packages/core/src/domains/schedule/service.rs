@@ -459,7 +459,7 @@ impl ScheduleService {
             .ok_or_else(|| DomainError::not_found("Project", project.to_string()))
     }
 
-    /// An enabled schedule needs one of the caller's models that is enabled and available.
+    /// An enabled schedule needs a model the caller may use now.
     async fn check_model(&self, actor: &Actor, model: Option<ModelId>) -> DomainResult<()> {
         let Some(id) = model else {
             return Err(
@@ -471,13 +471,13 @@ impl ScheduleService {
             .get(actor.user_id, id)
             .await?
             .ok_or_else(|| DomainError::not_found("Model", id.to_string()))?;
-        if model.is_usable() {
+        if model.available() {
             Ok(())
         } else {
-            Err(DomainError::validation(
-                "This model is turned off or no longer available. Choose another model.",
+            Err(
+                DomainError::validation("This model is no longer offered. Choose another model.")
+                    .with_field("modelId"),
             )
-            .with_field("modelId"))
         }
     }
 
@@ -505,23 +505,16 @@ mod tests {
 
     use super::*;
     use crate::domains::project::{NewProject, ProjectService};
-    use crate::domains::provider::{
-        ModelQuery, ModelService, ModelUpdate, NewProvider, Preset, ProviderKind, ProviderService,
-    };
     use crate::domains::schedule::builtin::ScheduleTool;
-    use crate::domains::schedule::entities::{MODEL_REMOVED, MODEL_TURNED_OFF, RunStatus};
-    use crate::shared::ids::{ChatId, ProviderId, UserId};
-    use crate::shared::net::PrivateNetwork;
+    use crate::domains::schedule::entities::RunStatus;
+    use crate::shared::ids::{ChatId, UserId};
     use crate::testing::{
-        FakeCipher, FixedClock, MemoryStore, ScriptedGateway, actor, admin, remote_model,
+        FixedClock, MemoryStore, actor, admin, connect, connections, own_model, remote_model,
     };
 
     struct Fixture {
         service: ScheduleService,
-        providers: ProviderService,
-        models: ModelService,
         projects: ProjectService,
-        gateway: Arc<ScriptedGateway>,
         store: Arc<MemoryStore>,
         clock: Arc<FixedClock>,
     }
@@ -529,7 +522,6 @@ mod tests {
     fn fixture() -> Fixture {
         let clock = Arc::new(FixedClock::default());
         let store = Arc::new(MemoryStore::new(clock.clone()));
-        let gateway = Arc::new(ScriptedGateway::new());
         Fixture {
             service: ScheduleService::new(
                 store.clone(),
@@ -538,23 +530,12 @@ mod tests {
                 store.clone(),
                 clock.clone(),
             ),
-            providers: ProviderService::new(
-                store.clone(),
-                store.clone(),
-                store.clone(),
-                gateway.clone(),
-                Arc::new(FakeCipher::new()),
-                clock.clone(),
-                PrivateNetwork::Admins,
-            ),
-            models: ModelService::new(store.clone(), store.clone(), store.clone(), clock.clone()),
             projects: ProjectService::new(
                 store.clone(),
                 store.clone(),
                 store.clone(),
                 clock.clone(),
             ),
-            gateway,
             store,
             clock,
         }
@@ -564,35 +545,14 @@ mod tests {
         Utc.with_ymd_and_hms(2026, 1, 1, hour, minute, 0).unwrap()
     }
 
-    /// A connection with one enabled model; returns the model id and the provider id.
-    async fn model(f: &Fixture, caller: &Actor) -> (ModelId, ProviderId) {
-        let provider = f
-            .providers
-            .create(
-                caller,
-                NewProvider {
-                    kind: ProviderKind::OpenAi,
-                    preset: Preset::OpenAi,
-                    api: None,
-                    name: "OpenAI".to_owned(),
-                    base_url: None,
-                    api_key: Some("sk".to_owned()),
-                    headers: Default::default(),
-                    tags: Vec::new(),
-                },
-            )
-            .await
-            .unwrap();
-        f.gateway.push_models(vec![remote_model("gpt-5.6-terra")]);
-        f.providers.refresh(caller, provider.id()).await.unwrap();
-        let models = ModelRepository::list(
-            f.store.as_ref(),
-            caller.user_id,
-            ModelQuery::provider(provider.id()),
+    async fn model(f: &Fixture, caller: &Actor) -> ModelId {
+        own_model(
+            &f.store,
+            &connections(),
+            caller,
+            remote_model("gpt-5.6-terra"),
         )
         .await
-        .unwrap();
-        (models[0].id(), provider.id())
     }
 
     fn daily(model: ModelId) -> NewSchedule {
@@ -622,7 +582,7 @@ mod tests {
     async fn creates_an_enabled_schedule_due_at_the_next_fire() {
         let f = fixture();
         let caller = actor();
-        let (model, _) = model(&f, &caller).await;
+        let model = model(&f, &caller).await;
         let input = NewSchedule {
             instructions: " Be brief. ".to_owned(),
             reasoning: Some(ReasoningLevel::Low),
@@ -647,7 +607,7 @@ mod tests {
     async fn a_project_schedule_keeps_no_instructions() {
         let f = fixture();
         let caller = actor();
-        let (model, _) = model(&f, &caller).await;
+        let model = model(&f, &caller).await;
         let project = project(&f, &caller).await;
         let input = NewSchedule {
             project_id: Some(project),
@@ -669,7 +629,7 @@ mod tests {
         let f = fixture();
         let alice = actor();
         let bob = actor();
-        let (model, _) = model(&f, &alice).await;
+        let model = model(&f, &alice).await;
         let too_often = NewSchedule {
             cron: "*/5 * * * *".to_owned(),
             ..daily(model)
@@ -687,7 +647,7 @@ mod tests {
         assert_eq!(error.to_string(), "Choose a model for this schedule.");
         let error = f.service.create(&bob, daily(model)).await.unwrap_err();
         assert!(is_not_found(&error, "Model"));
-        let (bob_model, _) = self::model(&f, &bob).await;
+        let bob_model = self::model(&f, &bob).await;
         let alice_project = project(&f, &alice).await;
         let foreign = NewSchedule {
             project_id: Some(alice_project),
@@ -696,15 +656,11 @@ mod tests {
         let error = f.service.create(&bob, foreign).await.unwrap_err();
         assert!(is_not_found(&error, "Project"));
 
-        let off = ModelUpdate {
-            enabled: Some(false),
-            ..ModelUpdate::default()
-        };
-        f.models.update(&alice, model, off).await.unwrap();
+        connect(&f.store, &connections(), "openai", &[]).await;
         let error = f.service.create(&alice, daily(model)).await.unwrap_err();
         assert_eq!(
             error.to_string(),
-            "This model is turned off or no longer available. Choose another model."
+            "This model is no longer offered. Choose another model."
         );
     }
 
@@ -712,7 +668,7 @@ mod tests {
     async fn limits_enabled_schedules_per_user() {
         let f = fixture();
         let caller = actor();
-        let (model, _) = model(&f, &caller).await;
+        let model = model(&f, &caller).await;
         let mut first = None;
         for _ in 0..MAX_SCHEDULES_PER_USER {
             let schedule = f.service.create(&caller, daily(model)).await.unwrap();
@@ -742,7 +698,7 @@ mod tests {
             .unwrap_err();
         assert_eq!(error.code(), "TOO_MANY_SCHEDULES");
         let other = actor();
-        let (other_model, _) = self::model(&f, &other).await;
+        let other_model = self::model(&f, &other).await;
         assert!(
             f.service.create(&other, daily(other_model)).await.is_ok(),
             "the limit is per user"
@@ -755,7 +711,7 @@ mod tests {
     async fn updates_the_rule_and_toggles() {
         let f = fixture();
         let caller = actor();
-        let (model, _) = model(&f, &caller).await;
+        let model = model(&f, &caller).await;
         let schedule = f.service.create(&caller, daily(model)).await.unwrap();
         let changes = ScheduleUpdate {
             name: Some("Morning".to_owned()),
@@ -840,7 +796,7 @@ mod tests {
         let f = fixture();
         let caller = admin();
         f.store.add_user(&caller);
-        let (model, _) = model(&f, &caller).await;
+        let model = model(&f, &caller).await;
         let schedule = f.service.create(&caller, daily(model)).await.unwrap();
         assert!(
             f.service
@@ -880,8 +836,8 @@ mod tests {
         let f = fixture();
         let alice = actor();
         let bob = actor();
-        let (alice_model, _) = model(&f, &alice).await;
-        let (bob_model, _) = model(&f, &bob).await;
+        let alice_model = model(&f, &alice).await;
+        let bob_model = model(&f, &bob).await;
         f.service.create(&alice, daily(alice_model)).await.unwrap();
         f.service.create(&alice, daily(alice_model)).await.unwrap();
         let bobs = f.service.create(&bob, daily(bob_model)).await.unwrap();
@@ -935,8 +891,8 @@ mod tests {
             let f = fixture();
             let alice = actor();
             let bob = actor();
-            let (alice_model, _) = model(&f, &alice).await;
-            let (bob_model, _) = model(&f, &bob).await;
+            let alice_model = model(&f, &alice).await;
+            let bob_model = model(&f, &bob).await;
             let first = f.service.create(&alice, daily(alice_model)).await.unwrap();
             let second = f.service.create(&alice, daily(alice_model)).await.unwrap();
             let bobs = f.service.create(&bob, daily(bob_model)).await.unwrap();
@@ -980,7 +936,7 @@ mod tests {
         let f = fixture();
         let caller = admin();
         f.store.add_user(&caller);
-        let (model, _) = model(&f, &caller).await;
+        let model = model(&f, &caller).await;
         f.clock.set(utc(3, 7, 12, 0));
         let input = NewSchedule {
             cron: "30 2 * * *".to_owned(),
@@ -1002,7 +958,7 @@ mod tests {
         let f = fixture();
         let caller = admin();
         f.store.add_user(&caller);
-        let (model, _) = model(&f, &caller).await;
+        let model = model(&f, &caller).await;
         f.clock.set(utc(10, 31, 12, 0));
         let fixed = NewSchedule {
             cron: "30 1 * * *".to_owned(),
@@ -1040,7 +996,7 @@ mod tests {
     async fn run_now_does_not_move_the_next_run() {
         let f = fixture();
         let caller = actor();
-        let (model, _) = model(&f, &caller).await;
+        let model = model(&f, &caller).await;
         let schedule = f.service.create(&caller, daily(model)).await.unwrap();
         let firing = f.service.run_now(&caller, schedule.id()).await.unwrap();
         assert_eq!(firing.actor, caller);
@@ -1060,9 +1016,9 @@ mod tests {
     async fn three_failed_runs_disable_the_schedule() {
         let f = fixture();
         let caller = actor();
-        let (model, _) = model(&f, &caller).await;
+        let model = model(&f, &caller).await;
         let schedule = f.service.create(&caller, daily(model)).await.unwrap();
-        let fail = || RunOutcome::Failed("Key rejected: open provider settings.".to_owned());
+        let fail = || RunOutcome::Failed("The provider rejected its API key.".to_owned());
         f.service
             .record(schedule.id(), fail(), at(9, 0))
             .await
@@ -1090,7 +1046,7 @@ mod tests {
         assert_eq!(stored.last_status(), Some(RunStatus::Error));
         assert_eq!(
             stored.last_error(),
-            Some("Key rejected: open provider settings.")
+            Some("The provider rejected its API key.")
         );
         assert_eq!(stored.last_run_at(), Some(at(9, 3)));
 
@@ -1103,66 +1059,16 @@ mod tests {
         assert_eq!(resumed.disabled_reason(), None);
         assert_eq!(
             resumed.last_error(),
-            Some("Key rejected: open provider settings."),
+            Some("The provider rejected its API key."),
             "history stays"
         );
-    }
-
-    #[tokio::test]
-    async fn turning_a_model_off_or_deleting_its_provider_pauses_schedules() {
-        let f = fixture();
-        let caller = actor();
-        let (model, provider) = model(&f, &caller).await;
-        let first = f.service.create(&caller, daily(model)).await.unwrap();
-        let off = ModelUpdate {
-            enabled: Some(false),
-            ..ModelUpdate::default()
-        };
-        f.models.update(&caller, model, off).await.unwrap();
-        let stored = f.service.get(&caller, first.id()).await.unwrap();
-        assert!(!stored.enabled());
-        assert_eq!(stored.disabled_reason(), Some(MODEL_TURNED_OFF));
-
-        let on = ModelUpdate {
-            enabled: Some(true),
-            ..ModelUpdate::default()
-        };
-        f.models.update(&caller, model, on).await.unwrap();
-        let second = f.service.create(&caller, daily(model)).await.unwrap();
-        let details = f.providers.get(&caller, provider).await.unwrap();
-        assert_eq!(
-            details.usage.schedules, 2,
-            "the delete confirmation counts them"
-        );
-        f.providers.delete(&caller, provider).await.unwrap();
-        let stored = f.service.get(&caller, second.id()).await.unwrap();
-        assert!(!stored.enabled());
-        assert_eq!(stored.disabled_reason(), Some(MODEL_REMOVED));
-        assert_eq!(stored.model_id(), None, "ON DELETE SET NULL");
-        let first = f.service.get(&caller, first.id()).await.unwrap();
-        assert_eq!(
-            first.disabled_reason(),
-            Some(MODEL_TURNED_OFF),
-            "already paused stays"
-        );
-
-        let on = ScheduleUpdate {
-            enabled: Some(true),
-            ..ScheduleUpdate::default()
-        };
-        let error = f
-            .service
-            .update(&caller, second.id(), on)
-            .await
-            .unwrap_err();
-        assert_eq!(error.to_string(), "Choose a model for this schedule.");
     }
 
     #[tokio::test]
     async fn deleting_a_project_deletes_its_schedules() {
         let f = fixture();
         let caller = actor();
-        let (model, _) = model(&f, &caller).await;
+        let model = model(&f, &caller).await;
         let project = project(&f, &caller).await;
         let input = NewSchedule {
             project_id: Some(project),
@@ -1178,7 +1084,7 @@ mod tests {
         let f = fixture();
         let alice = actor();
         let bob = actor();
-        let (model, _) = model(&f, &alice).await;
+        let model = model(&f, &alice).await;
         let schedule = f.service.create(&alice, daily(model)).await.unwrap();
         assert!(
             f.service
@@ -1227,7 +1133,7 @@ mod tests {
     async fn schedule_prompt_fills_the_target_from_the_calling_chat() {
         let f = fixture();
         let caller = actor();
-        let (model, _) = model(&f, &caller).await;
+        let model = model(&f, &caller).await;
         let standalone = origin(None, model);
         let schedule = f
             .service
@@ -1273,7 +1179,7 @@ mod tests {
     async fn assistant_tools_see_only_their_own_schedules_in_scope() {
         let f = fixture();
         let caller = actor();
-        let (model, _) = model(&f, &caller).await;
+        let model = model(&f, &caller).await;
         let project = project(&f, &caller).await;
         let here = origin(Some(project), model);
         let other_chat_same_project = origin(Some(project), model);
@@ -1362,7 +1268,7 @@ mod tests {
     async fn settings_written_from_a_stale_read_never_undo_a_claim_or_a_pause() {
         let f = fixture();
         let caller = actor();
-        let (model, _) = model(&f, &caller).await;
+        let model = model(&f, &caller).await;
         let schedule = f.service.create(&caller, daily(model)).await.unwrap();
         let repository: &dyn ScheduleRepository = f.store.as_ref();
 
@@ -1453,15 +1359,6 @@ mod tests {
             self.store.count_enabled(user).await
         }
 
-        async fn disable_for_model(
-            &self,
-            user: UserId,
-            model: ModelId,
-            reason: &str,
-        ) -> DomainResult<u64> {
-            self.store.disable_for_model(user, model, reason).await
-        }
-
         async fn due(
             &self,
             now: DateTime<Utc>,
@@ -1505,7 +1402,7 @@ mod tests {
     async fn a_new_rule_is_applied_again_when_a_run_ends_in_between() {
         let f = fixture();
         let caller = actor();
-        let (model, _) = model(&f, &caller).await;
+        let model = model(&f, &caller).await;
         let schedule = f.service.create(&caller, daily(model)).await.unwrap();
         let racing = Arc::new(Racing {
             store: f.store.clone(),
@@ -1554,7 +1451,7 @@ mod tests {
         let f = fixture();
         let caller = admin();
         f.store.add_user(&caller);
-        let (model, _) = model(&f, &caller).await;
+        let model = model(&f, &caller).await;
         let first = f.service.create(&caller, daily(model)).await.unwrap();
         let second = f.service.create(&caller, daily(model)).await.unwrap();
         let racing = Arc::new(Racing {

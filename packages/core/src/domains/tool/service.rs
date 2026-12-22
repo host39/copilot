@@ -12,10 +12,10 @@ use chrono::{DateTime, Duration, Utc};
 use futures_util::stream::{self, StreamExt, TryStreamExt};
 
 use crate::domains::access::{Access, CredentialMode, Owners, admin_only};
-use crate::domains::provider::KeyState;
 use crate::domains::tool::auth::{AuthMode, ClientConfig, SignInState};
 use crate::domains::tool::entities::{Location, ToolServer};
 use crate::domains::tool::headers::ToolHeaders;
+use crate::domains::tool::key_state::KeyState;
 use crate::domains::tool::ports::ToolServerRepository;
 use crate::domains::tool::selection::{
     EffectiveTools, ToolChanges, ToolSelection, UnavailableServer, offered,

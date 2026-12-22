@@ -33,7 +33,7 @@ const RESERVED: [&str; 18] = [
     "x-litellm-tags",
 ];
 
-/// A connection's custom headers, sealed as one JSON object of name to value (`headers_sealed`).
+/// A connection's custom headers.
 /// Names and values follow `shared::headers::check`; the adapters' own header names are refused
 /// ([`ProviderHeaders::reserved`]), so a custom header never replaces the key or the protocol's
 /// headers.
@@ -43,7 +43,7 @@ pub struct ProviderHeaders {
 }
 
 impl ProviderHeaders {
-    /// Validates the form input; names and values are trimmed.
+    /// Validates the providers file's headers; names and values are trimmed.
     pub fn new(custom: &BTreeMap<String, String>) -> DomainResult<Self> {
         Ok(Self {
             entries: headers::check(custom, Self::reserved)?,
@@ -60,25 +60,12 @@ impl ProviderHeaders {
         self.entries.is_empty()
     }
 
-    /// The JSON object that gets sealed.
-    pub fn to_json(&self) -> Vec<u8> {
-        headers::to_json(&self.entries)
-    }
-
-    /// The header pairs of an opened secret, each value kept a [`Secret`] for the adapter.
-    pub fn open(secret: &Secret) -> DomainResult<Vec<(String, Secret)>> {
-        Ok(headers::parse(secret)?
+    /// The header pairs in name order, each value a [`Secret`] for the adapter.
+    pub fn into_secrets(self) -> Vec<(String, Secret)> {
+        self.entries
             .into_iter()
             .map(|(name, value)| (name, Secret::new(value)))
-            .collect())
-    }
-
-    /// The header names of an opened secret, in name order.
-    pub fn names(secret: &Secret) -> DomainResult<Vec<String>> {
-        Ok(headers::parse(secret)?
-            .into_iter()
-            .map(|(name, _)| name)
-            .collect())
+            .collect()
     }
 }
 
@@ -107,19 +94,15 @@ mod tests {
             ("CF-Access-Client-Secret", "s3cret"),
         ]))
         .unwrap();
-        let opened = ProviderHeaders::open(&Secret::new(headers.to_json())).unwrap();
         assert_eq!(
-            opened,
+            headers.into_secrets(),
             [
                 ("CF-Access-Client-Id".to_owned(), Secret::new("id.access")),
                 ("CF-Access-Client-Secret".to_owned(), Secret::new("s3cret")),
             ]
         );
-        assert_eq!(
-            ProviderHeaders::names(&Secret::new(headers.to_json())).unwrap(),
-            ["CF-Access-Client-Id", "CF-Access-Client-Secret"]
-        );
-        assert!(ProviderHeaders::new(&BTreeMap::new()).unwrap().is_empty());
+        let none = ProviderHeaders::new(&BTreeMap::new()).unwrap();
+        assert!(none.into_secrets().is_empty());
     }
 
     #[test]
@@ -167,7 +150,7 @@ mod tests {
         let headers =
             ProviderHeaders::new(&custom(&[("CF-Access-Client-Secret", "TOPSECRET")])).unwrap();
         assert_eq!(format!("{headers:?}"), "{\"CF-Access-Client-Secret\"}");
-        let opened = ProviderHeaders::open(&Secret::new(headers.to_json())).unwrap();
+        let opened = headers.into_secrets();
         let printed = format!("{opened:?}");
         assert!(!printed.contains("TOPSECRET"), "{printed}");
         assert!(printed.contains("CF-Access-Client-Secret"), "{printed}");

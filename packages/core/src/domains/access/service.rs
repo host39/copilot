@@ -6,17 +6,17 @@ use std::sync::Arc;
 use crate::domains::access::owners::Owners;
 use crate::domains::access::ports::{GrantRepository, UserGrants};
 use crate::domains::access::values::{Audience, CredentialMode, admin_only};
-use crate::domains::provider::{ModelQuery, ModelRepository, Provider, ProviderRepository};
+use crate::domains::provider::{Connections, Model, ModelRepository, Provider};
 use crate::domains::tool::{AuthMode, ToolServer, ToolServerRepository, Transport};
 use crate::shared::actor::Actor;
 use crate::shared::errors::{DomainError, DomainResult};
 use crate::shared::ids::{ModelId, ProviderId, ToolServerId, UserId};
 
-/// Who may use a connection: its audience (`None`: not shared) and, for `Selected`, which user
-/// may use which of its models.
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
+/// Who may use a connection: its audience, which the providers file sets, and for `Selected`
+/// which user may use which of its models.
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ProviderAccess {
-    pub audience: Option<Audience>,
+    pub audience: Audience,
     pub grants: Vec<(UserId, ModelId)>,
 }
 
@@ -31,7 +31,7 @@ pub struct ServerAccess {
 
 #[derive(Clone)]
 pub struct AccessService {
-    providers: Arc<dyn ProviderRepository>,
+    connections: Connections,
     models: Arc<dyn ModelRepository>,
     servers: Arc<dyn ToolServerRepository>,
     grants: Arc<dyn GrantRepository>,
@@ -40,14 +40,14 @@ pub struct AccessService {
 
 impl AccessService {
     pub fn new(
-        providers: Arc<dyn ProviderRepository>,
+        connections: Connections,
         models: Arc<dyn ModelRepository>,
         servers: Arc<dyn ToolServerRepository>,
         grants: Arc<dyn GrantRepository>,
         owners: Owners,
     ) -> Self {
         Self {
-            providers,
+            connections,
             models,
             servers,
             grants,
@@ -73,12 +73,11 @@ impl AccessService {
         self.account(user).await?;
         let models: BTreeSet<ModelId> = grants.models.into_iter().collect();
         let servers: BTreeSet<ToolServerId> = grants.servers.into_iter().collect();
-        for id in &models {
-            if self.models.get_shared(*id).await?.is_none() {
-                return Err(DomainError::validation(format!(
-                    "The model {id} is not a model of a shared connection."
-                ))
-                .with_field("models"));
+        if !models.is_empty() {
+            let known: BTreeSet<ModelId> = self.models.all().await?.iter().map(Model::id).collect();
+            if let Some(id) = models.difference(&known).next() {
+                return Err(DomainError::validation(format!("There is no model {id}."))
+                    .with_field("models"));
             }
         }
         for id in &servers {
@@ -100,47 +99,38 @@ impl AccessService {
 
     /// Who may use the connection.
     pub async fn provider(&self, actor: &Actor, id: ProviderId) -> DomainResult<ProviderAccess> {
-        let provider = self.load_provider(actor, id).await?;
         admin(actor, "who can use a connection")?;
-        let grants = match provider.audience() {
-            Some(_) => self.grants.provider(id).await?,
-            None => Vec::new(),
+        let audience = self.connection(id)?.audience();
+        let grants = match audience {
+            Audience::Selected => self.grants.provider(id).await?,
+            Audience::Everyone => Vec::new(),
         };
-        Ok(ProviderAccess {
-            audience: provider.audience(),
-            grants,
-        })
+        Ok(ProviderAccess { audience, grants })
     }
 
-    /// Shares the connection (`audience`), changes its grants, or stops sharing it (`None`),
-    /// which removes its models from every other user's chats, projects, and schedules, as
-    /// deleting it would.
+    /// Replaces who may use which model of a connection for selected users.
     pub async fn set_provider(
         &self,
         actor: &Actor,
         id: ProviderId,
-        access: ProviderAccess,
+        grants: Vec<(UserId, ModelId)>,
     ) -> DomainResult<ProviderAccess> {
-        let provider = self.load_provider(actor, id).await?;
         admin(actor, "who can use a connection")?;
-        let grants: BTreeSet<(UserId, ModelId)> = access.grants.into_iter().collect();
-        if access.audience.is_none() {
-            if !grants.is_empty() {
-                return Err(DomainError::validation(
-                    "Share the connection before granting its models.",
-                )
-                .with_field("grants"));
-            }
-            self.providers.share(id, None).await?;
-            tracing::info!(provider_id = %id, by = %actor.user_id, "core.access.provider.unshared");
-            return Ok(ProviderAccess::default());
+        let audience = self.connection(id)?.audience();
+        if audience == Audience::Everyone {
+            return Err(DomainError::validation(
+                "Everyone can use this connection. The providers file decides that.",
+            )
+            .with_field("grants"));
         }
+        let grants: BTreeSet<(UserId, ModelId)> = grants.into_iter().collect();
         let models: BTreeSet<ModelId> = self
             .models
-            .list(provider.user_id(), ModelQuery::provider(id))
+            .all()
             .await?
             .iter()
-            .map(|model| model.id())
+            .filter(|model| model.provider_id() == id)
+            .map(Model::id)
             .collect();
         if let Some((_, model)) = grants.iter().find(|(_, model)| !models.contains(model)) {
             return Err(DomainError::validation(format!(
@@ -155,14 +145,10 @@ impl AccessService {
             .into_iter()
             .collect();
         self.accounts(&users).await?;
-        self.providers.share(id, access.audience).await?;
         let grants: Vec<(UserId, ModelId)> = grants.into_iter().collect();
         self.grants.set_provider(id, &grants).await?;
-        tracing::info!(provider_id = %id, by = %actor.user_id, "core.access.provider.shared");
-        Ok(ProviderAccess {
-            audience: access.audience,
-            grants,
-        })
+        tracing::info!(provider_id = %id, by = %actor.user_id, "core.access.provider.saved");
+        Ok(ProviderAccess { audience, grants })
     }
 
     /// Who may use the tool server.
@@ -240,14 +226,10 @@ impl AccessService {
         })
     }
 
-    /// The caller's own connection, or any shared one for an administrator.
-    async fn load_provider(&self, actor: &Actor, id: ProviderId) -> DomainResult<Provider> {
-        let found = match self.providers.get(actor.user_id, id).await? {
-            Some(provider) => Some(provider),
-            None if actor.is_admin => self.providers.get_shared(id).await?,
-            None => None,
-        };
-        found.ok_or_else(|| DomainError::not_found("Provider", id.to_string()))
+    fn connection(&self, id: ProviderId) -> DomainResult<&Provider> {
+        self.connections
+            .get(id)
+            .ok_or_else(|| DomainError::not_found("Provider", id.to_string()))
     }
 
     /// The caller's own tool server, or any shared one for an administrator.

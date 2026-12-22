@@ -114,7 +114,7 @@ impl Tables {
         let user = project.user_id();
         let model_ok = project
             .default_model_id()
-            .is_none_or(|model| self.referable_model(user, model));
+            .is_none_or(|model| self.models.contains_key(&model));
         if !model_ok {
             return Err(foreign_key("default-model"));
         }

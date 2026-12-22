@@ -1,6 +1,6 @@
 //! `GrantRepository` on Postgres (`model_grants`, `tool_server_grants`). The keys accept shared
-//! models and tool servers only (`CHECK (model_shared)`, `CHECK (tool_server_shared)`), and the
-//! `reference_owner` trigger fills each row's owner key.
+//! tool servers only (`CHECK (tool_server_shared)`), and the `reference_owner` trigger fills each
+//! server grant's owner key.
 
 use async_trait::async_trait;
 use copilot_core::{

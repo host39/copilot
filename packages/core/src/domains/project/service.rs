@@ -175,21 +175,16 @@ mod tests {
     use chrono::Duration;
 
     use super::*;
-    use crate::domains::provider::{
-        ModelQuery, NewProvider, Preset, ProviderKind, ProviderService,
-    };
     use crate::domains::tool::{NewToolServer, ToolService};
-    use crate::shared::ids::ProviderId;
     use crate::shared::net::PrivateNetwork;
     use crate::testing::{
-        FakeCipher, FixedClock, MemoryStore, ScriptedGateway, ScriptedToolHost, actor, remote_model,
+        FakeCipher, FixedClock, MemoryStore, ScriptedToolHost, actor, connections, own_model,
+        remote_model,
     };
 
     struct Fixture {
         service: ProjectService,
-        providers: ProviderService,
         tools: ToolService,
-        gateway: Arc<ScriptedGateway>,
         store: Arc<MemoryStore>,
         clock: Arc<FixedClock>,
     }
@@ -197,16 +192,6 @@ mod tests {
     fn fixture() -> Fixture {
         let clock = Arc::new(FixedClock::default());
         let store = Arc::new(MemoryStore::new(clock.clone()));
-        let gateway = Arc::new(ScriptedGateway::new());
-        let providers = ProviderService::new(
-            store.clone(),
-            store.clone(),
-            store.clone(),
-            gateway.clone(),
-            Arc::new(FakeCipher::new()),
-            clock.clone(),
-            PrivateNetwork::Admins,
-        );
         let tools = ToolService::new(
             store.clone(),
             Arc::new(ScriptedToolHost::new()),
@@ -221,43 +206,20 @@ mod tests {
                 store.clone(),
                 clock.clone(),
             ),
-            providers,
             tools,
-            gateway,
             store,
             clock,
         }
     }
 
-    /// A connection with one model; returns the model id and the provider id.
-    async fn model(f: &Fixture, caller: &Actor) -> (ModelId, ProviderId) {
-        let provider = f
-            .providers
-            .create(
-                caller,
-                NewProvider {
-                    kind: ProviderKind::OpenAi,
-                    preset: Preset::OpenAi,
-                    api: None,
-                    name: "OpenAI".to_owned(),
-                    base_url: None,
-                    api_key: Some("sk".to_owned()),
-                    headers: Default::default(),
-                    tags: Vec::new(),
-                },
-            )
-            .await
-            .unwrap();
-        f.gateway.push_models(vec![remote_model("gpt-5.6-terra")]);
-        f.providers.refresh(caller, provider.id()).await.unwrap();
-        let models = ModelRepository::list(
-            f.store.as_ref(),
-            caller.user_id,
-            ModelQuery::provider(provider.id()),
+    async fn model(f: &Fixture, caller: &Actor) -> ModelId {
+        own_model(
+            &f.store,
+            &connections(),
+            caller,
+            remote_model("gpt-5.6-terra"),
         )
         .await
-        .unwrap();
-        (models[0].id(), provider.id())
     }
 
     async fn server(f: &Fixture, caller: &Actor) -> ToolServerId {
@@ -280,7 +242,7 @@ mod tests {
     async fn creates_a_project_with_every_setting() {
         let f = fixture();
         let caller = actor();
-        let (model, _) = model(&f, &caller).await;
+        let model = model(&f, &caller).await;
         let server = server(&f, &caller).await;
         let input = NewProject {
             name: " Contracts ".to_owned(),
@@ -322,7 +284,7 @@ mod tests {
         let f = fixture();
         let alice = actor();
         let bob = actor();
-        let (model, _) = model(&f, &alice).await;
+        let model = model(&f, &alice).await;
         let input = NewProject {
             default_model_id: Some(model),
             ..named("Work")
@@ -398,7 +360,7 @@ mod tests {
     async fn updates_fields_and_clears_options() {
         let f = fixture();
         let caller = actor();
-        let (model, _) = model(&f, &caller).await;
+        let model = model(&f, &caller).await;
         let input = NewProject {
             default_model_id: Some(model),
             reasoning: Some(ReasoningLevel::Low),
@@ -502,22 +464,5 @@ mod tests {
         f.service.delete(&caller, project.id()).await.unwrap();
         let error = f.service.get(&caller, project.id()).await.unwrap_err();
         assert!(matches!(error, DomainError::EntityNotFound { .. }));
-    }
-
-    #[tokio::test]
-    async fn deleting_a_provider_clears_the_default_model_and_counts_it_first() {
-        let f = fixture();
-        let caller = actor();
-        let (model, provider) = model(&f, &caller).await;
-        let input = NewProject {
-            default_model_id: Some(model),
-            ..named("Work")
-        };
-        let project = f.service.create(&caller, input).await.unwrap();
-        let details = f.providers.get(&caller, provider).await.unwrap();
-        assert_eq!(details.usage.projects, 1);
-        f.providers.delete(&caller, provider).await.unwrap();
-        let project = f.service.get(&caller, project.id()).await.unwrap();
-        assert_eq!(project.default_model_id(), None, "ON DELETE SET NULL");
     }
 }

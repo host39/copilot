@@ -2,18 +2,16 @@
 
 use copilot_contracts::{
     Approval, ApprovalMode, ApprovedTool, BuiltinTool, CallDecision, Capabilities, Capability,
-    CapabilityLock, CapabilityOverrides, Capacity, CapacityLevel, ChatListQuery, ChatResponse,
-    ChatStreamEvent, ChatSummaryResponse, CreateChatRequest, CreateProjectRequest,
-    CreateProviderRequest, CreateScheduleRequest, CreateToolServerRequest, CreatedBy, Credentials,
-    Decision, DecisionScope, DecisionsRequest, FileResponse, FinishReason, KeyState,
-    MessagePartDto, MessageResponse, MessageStatus, ModelResponse, MoveFileRequest, OnAsk,
-    PartKind, Preset, ProjectDetailsResponse, ProjectListQuery, ProjectResponse,
-    ProviderDetailsResponse, ProviderKind, ProviderResponse, ProviderUsage, ReasoningLevel,
-    RefreshResponse, Refusal, ResultContent, Role, RunStatus, ScheduleListQuery,
-    SchedulePreviewRequest, SchedulePreviewResponse, ScheduleResponse, ScheduleRunResponse,
-    SearchHitResponse, SearchQuery, SendMessageRequest, ServerTool, SettingsResponse, ToolChanges,
-    ToolMode, ToolOverride, ToolServerResponse, ToolStatus, ToolTestResponse, UpdateChatRequest,
-    UpdateFileRequest, UpdateModelRequest, UpdateProjectRequest, UpdateProviderRequest,
+    Capacity, CapacityLevel, ChatListQuery, ChatResponse, ChatStreamEvent, ChatSummaryResponse,
+    CreateChatRequest, CreateProjectRequest, CreateScheduleRequest, CreateToolServerRequest,
+    CreatedBy, Credentials, Decision, DecisionScope, DecisionsRequest, FileResponse, FinishReason,
+    KeyState, MessagePartDto, MessageResponse, MessageStatus, ModelResponse, MoveFileRequest,
+    OnAsk, PartKind, Preset, ProjectDetailsResponse, ProjectListQuery, ProjectResponse,
+    ProviderKind, ProviderResponse, ReasoningLevel, Refusal, ResultContent, Role, RunStatus,
+    ScheduleListQuery, SchedulePreviewRequest, SchedulePreviewResponse, ScheduleResponse,
+    ScheduleRunResponse, SearchHitResponse, SearchQuery, SendMessageRequest, ServerTool,
+    SettingsResponse, ToolChanges, ToolMode, ToolOverride, ToolServerResponse, ToolStatus,
+    ToolTestResponse, UpdateChatRequest, UpdateFileRequest, UpdateProjectRequest,
     UpdateScheduleRequest, UpdateSettingsRequest, UpdateToolServerRequest, UploadFileForm, Usage,
     UserEvent,
 };
@@ -29,8 +27,6 @@ use utoipa::{IntoParams, OpenApi};
     CallDecision,
     Capabilities,
     Capability,
-    CapabilityLock,
-    CapabilityOverrides,
     Capacity,
     CapacityLevel,
     ChatResponse,
@@ -38,7 +34,6 @@ use utoipa::{IntoParams, OpenApi};
     ChatSummaryResponse,
     CreateChatRequest,
     CreateProjectRequest,
-    CreateProviderRequest,
     CreateScheduleRequest,
     CreateToolServerRequest,
     CreatedBy,
@@ -59,13 +54,10 @@ use utoipa::{IntoParams, OpenApi};
     Preset,
     ProjectDetailsResponse,
     ProjectResponse,
-    ProviderDetailsResponse,
     ProviderKind,
     ProviderResponse,
-    ProviderUsage,
     ReasoningLevel,
     Refusal,
-    RefreshResponse,
     ResultContent,
     Role,
     RunStatus,
@@ -85,9 +77,7 @@ use utoipa::{IntoParams, OpenApi};
     ToolTestResponse,
     UpdateChatRequest,
     UpdateFileRequest,
-    UpdateModelRequest,
     UpdateProjectRequest,
-    UpdateProviderRequest,
     UpdateScheduleRequest,
     UpdateSettingsRequest,
     UpdateToolServerRequest,
@@ -149,8 +139,6 @@ fn fields_are_camel_case() {
 #[test]
 fn details_flatten_their_base() {
     let schemas = schemas();
-    let provider = properties(&schemas["ProviderDetailsResponse"]);
-    assert!(provider.contains(&"usage".to_owned()), "{provider:?}");
     let project = properties(&schemas["ProjectDetailsResponse"]);
     assert!(project.contains(&"capacity".to_owned()), "{project:?}");
 }

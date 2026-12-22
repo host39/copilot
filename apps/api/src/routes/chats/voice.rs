@@ -11,6 +11,7 @@ use axum::http::header::CONTENT_TYPE;
 use axum::http::{HeaderMap, Method, Request, StatusCode};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
+use copilot_core::{CapabilityOverrides, ModelRule, NewProvider, Preset};
 use copilot_database::DbPool;
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
@@ -18,8 +19,8 @@ use tower::ServiceExt;
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-use crate::helpers::testing::{self, multipart, register, request, send};
-use crate::routes::chats::flows::{call, content, messages, setup, text, turn};
+use crate::helpers::testing::{self, mock, multipart, send};
+use crate::routes::chats::flows::{call, content, messages, setup, setup_with, text, turn};
 use crate::routes::chats::tools::{answer, completions, script, stream};
 
 /// A WAV file of mono PCM16 `pcm` at `rate`, written here apart from the server's writer.
@@ -74,17 +75,12 @@ async fn attach(app: &Router, token: &str, chat: &str, name: &str, bytes: &[u8])
         .to_owned()
 }
 
-/// Sets the model's capability overrides.
-async fn overrides(app: &Router, token: &str, model: &str, flags: Value) -> Value {
-    call(
-        app,
-        token,
-        Method::PATCH,
-        &format!("/api/models/{model}"),
-        Some(json!({ "capabilityOverrides": flags })),
-    )
-    .await["data"]
-        .clone()
+/// The override that says a model takes audio.
+fn hears() -> CapabilityOverrides {
+    CapabilityOverrides {
+        audio_in: Some(true),
+        ..CapabilityOverrides::default()
+    }
 }
 
 /// Sends `text` with `files` and reads the turn to its end; the events.
@@ -128,10 +124,22 @@ async fn bytes(app: &Router, uri: &str, token: &str) -> (StatusCode, HeaderMap, 
 #[ignore = "runs in the Postgres step of make check"]
 async fn audio_clips_reach_audio_in_models_as_input_audio(pool: DbPool) {
     let provider = testing::provider().await;
-    let (app, token, model) = setup(pool, &format!("{}/v1", provider.uri())).await;
+    let connection = NewProvider {
+        models: vec![
+            ModelRule {
+                capabilities: hears(),
+                ..ModelRule::new("mock-1")
+            },
+            ModelRule::new("mock-2"),
+        ],
+        ..mock(&format!("{}/v1", provider.uri()))
+    };
+    let (app, token, model) = setup_with(pool, connection).await;
     let app = app.router;
-    let model_view = overrides(&app, &token, &model, json!({ "audioIn": true })).await;
-    assert_eq!(model_view["capabilities"]["audioIn"], true);
+    let models = call(&app, &token, Method::GET, "/api/models", None).await;
+    assert_eq!(models["items"][0]["capabilities"]["audioIn"], true);
+    assert_eq!(models["items"][1]["capabilities"]["audioIn"], false);
+    let deaf = models["items"][1]["id"].clone();
     let chat = call(
         &app,
         &token,
@@ -176,7 +184,9 @@ async fn audio_clips_reach_audio_in_models_as_input_audio(pool: DbPool) {
     );
 
     // A model without audio input reads a notice instead.
-    overrides(&app, &token, &model, json!({ "audioIn": false })).await;
+    let uri = format!("/api/chats/{chat}");
+    let change = json!({ "modelId": deaf });
+    call(&app, &token, Method::PATCH, &uri, Some(change)).await;
     script(&provider, answer("Fine.")).await;
     ask(&app, &token, &chat, "And now?", &[]).await;
     let sent = completions(&provider).await;
@@ -218,43 +228,17 @@ async fn gemini_takes_audio_clips_through_its_openai_compatible_endpoint(pool: D
         )
         .mount(&provider)
         .await;
-    let app = testing::live(pool, testing::config()).await.router;
-    let token = register(&app, "admin").await;
-    let created = call(
-        &app,
-        &token,
-        Method::POST,
-        "/api/providers",
-        Some(json!({
-            "kind": "openai",
-            "preset": "gemini",
-            "name": "Gemini",
-            "baseUrl": format!("{}/v1beta/openai", provider.uri()),
-            "apiKey": "gemini-key",
-        })),
-    )
-    .await;
-    let connection = created["data"]["id"].as_str().expect("an id");
-    call(
-        &app,
-        &token,
-        Method::POST,
-        &format!("/api/providers/{connection}/refresh"),
-        None,
-    )
-    .await;
-    let models = call(
-        &app,
-        &token,
-        Method::GET,
-        &format!("/api/providers/{connection}/models"),
-        None,
-    )
-    .await;
-    assert_eq!(models["items"][0]["remoteId"], "gemini-4-hydrogen");
-    let model = models["items"][0]["id"].as_str().expect("an id").to_owned();
-    let view = overrides(&app, &token, &model, json!({ "audioIn": true })).await;
-    assert_eq!(view["locks"], json!([]), "Gemini audio is not locked");
+    let connection = NewProvider {
+        base_url: Some(format!("{}/v1beta/openai", provider.uri())),
+        api_key: Some("gemini-key".to_owned()),
+        models: vec![ModelRule {
+            capabilities: hears(),
+            ..ModelRule::new("gemini-4-hydrogen")
+        }],
+        ..NewProvider::new("gemini", Preset::Gemini)
+    };
+    let (app, token, model) = setup_with(pool, connection).await;
+    let app = app.router;
     let chat = call(
         &app,
         &token,
@@ -290,9 +274,18 @@ async fn gemini_takes_audio_clips_through_its_openai_compatible_endpoint(pool: D
 #[ignore = "runs in the Postgres step of make check"]
 async fn spoken_replies_stream_audio_and_keep_a_wav_file(pool: DbPool) {
     let provider = testing::provider().await;
-    let (app, token, model) = setup(pool, &format!("{}/v1", provider.uri())).await;
+    let connection = NewProvider {
+        models: vec![ModelRule {
+            capabilities: CapabilityOverrides {
+                audio_out: Some(true),
+                ..CapabilityOverrides::default()
+            },
+            ..ModelRule::new("mock-1")
+        }],
+        ..mock(&format!("{}/v1", provider.uri()))
+    };
+    let (app, token, model) = setup_with(pool, connection).await;
     let app = app.router;
-    overrides(&app, &token, &model, json!({ "audioOut": true })).await;
     let created = call(
         &app,
         &token,
@@ -476,8 +469,8 @@ async fn audio_in_a_chat_is_at_most_five_minutes(pool: DbPool) {
     assert_eq!(refused.body["field"], "file");
 }
 
-/// An Anthropic connection on `provider` with one Claude model; its id.
-async fn claude(app: &Router, token: &str, provider: &MockServer) -> String {
+/// An Anthropic connection to `provider`, which lists one Claude model.
+async fn claude(provider: &MockServer) -> NewProvider {
     Mock::given(method("GET"))
         .and(path("/v1/models"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
@@ -499,38 +492,11 @@ async fn claude(app: &Router, token: &str, provider: &MockServer) -> String {
         })))
         .mount(provider)
         .await;
-    let created = call(
-        app,
-        token,
-        Method::POST,
-        "/api/providers",
-        Some(json!({
-            "kind": "anthropic",
-            "preset": "anthropic",
-            "name": "Anthropic",
-            "baseUrl": provider.uri(),
-            "apiKey": "sk-ant-test",
-        })),
-    )
-    .await;
-    let connection = created["data"]["id"].as_str().expect("an id");
-    call(
-        app,
-        token,
-        Method::POST,
-        &format!("/api/providers/{connection}/refresh"),
-        None,
-    )
-    .await;
-    let models = call(
-        app,
-        token,
-        Method::GET,
-        &format!("/api/providers/{connection}/models"),
-        None,
-    )
-    .await;
-    models["items"][0]["id"].as_str().expect("an id").to_owned()
+    NewProvider {
+        base_url: Some(provider.uri()),
+        api_key: Some("sk-ant-test".to_owned()),
+        ..NewProvider::new("anthropic", Preset::Anthropic)
+    }
 }
 
 /// A Messages API stream of one text block.
@@ -569,34 +535,13 @@ async fn claude_models_never_get_audio(pool: DbPool) {
         )
         .mount(&provider)
         .await;
-    let app = testing::live(pool, testing::config()).await.router;
-    let token = register(&app, "admin").await;
-    let model = claude(&app, &token, &provider).await;
+    let connection = claude(&provider).await;
+    let (app, token, model) = setup_with(pool, connection).await;
+    let app = app.router;
 
     let view = call(&app, &token, Method::GET, "/api/models", None).await["items"][0].clone();
     assert_eq!(view["capabilities"]["audioIn"], false);
     assert_eq!(view["capabilities"]["audioOut"], false);
-    let locked: Vec<&Value> = view["locks"]
-        .as_array()
-        .expect("locks")
-        .iter()
-        .map(|lock| &lock["capability"])
-        .collect();
-    assert_eq!(locked, [&json!("audioIn"), &json!("audioOut")]);
-    for flag in ["audioIn", "audioOut"] {
-        let refused = send(
-            app.clone(),
-            request(
-                Method::PATCH,
-                &format!("/api/models/{model}"),
-                Some(&token),
-                Some(json!({ "capabilityOverrides": { flag: true } })),
-            ),
-        )
-        .await;
-        assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{flag}");
-        assert_eq!(refused.body["field"], "capabilityOverrides");
-    }
 
     let chat = call(
         &app,

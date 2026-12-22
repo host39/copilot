@@ -150,7 +150,7 @@ describe("the last answer", () => {
   });
 
   test("a rejected key links to the provider settings", () => {
-    expect(keyRejected("Key rejected: open provider settings.")).toBe(true);
+    expect(keyRejected("The provider rejected its API key.")).toBe(true);
     expect(keyRejected("The provider is overloaded. Try again in a moment.")).toBe(false);
   });
 });
@@ -409,14 +409,14 @@ describe("the conversation", () => {
           message(ids.answer, "assistant", {
             status: "error",
             parts: [],
-            error: "Key rejected: open provider settings.",
+            error: "The provider rejected its API key.",
           }),
         ]}
         actions={actions}
       />
     );
     expect(html).toContain('role="alert"');
-    expect(html).toContain("Key rejected: open provider settings.");
+    expect(html).toContain("The provider rejected its API key.");
     expect(html).toContain("Retry");
     expect(html).toContain('href="/settings/providers"');
   });

@@ -1,136 +1,175 @@
 use copilot_core::{
-    CapabilityOverrides, Chat, ChatRepository, Deployment, DeploymentRepository, ModelId,
-    ModelQuery, ModelRepository, OpenAiApi, ProviderId, ProviderRepository, ProviderUsage,
-    SyncReport, Tags, UserId,
+    Audience, Chat, ChatRepository, Deployment, DeploymentRepository, GrantRepository, Model,
+    ModelRepository, ProviderId, ProviderRepository, UserGrants,
 };
 use copilot_database::{DbPool, PgStore};
-use uuid::Uuid;
 
-use crate::{KEEP, NOW, at, detected, model, provider, store, user};
+use crate::{NOW, at, connection, offered, store, user};
 
-/// A chat of `owner` on `model`.
-async fn chat_on(store: &PgStore, owner: UserId, model: Option<ModelId>) {
-    let chat = Chat::create(owner, at(0)).with_model(model);
-    ChatRepository::insert(store, &chat).await.unwrap();
-}
-
-/// A project of `owner` whose default model is `model`, and a schedule of `owner` on `model`
-/// (their repositories' inserts are not needed here).
-async fn project_and_schedule_on(store: &PgStore, owner: UserId, model: ModelId) {
-    sqlx::query(
-        "INSERT INTO projects (created_at, updated_at, id, user_id, default_model_id, name) \
-         VALUES ($1, $1, $2, $3, $4, 'Research')",
-    )
-    .bind(at(0))
-    .bind(Uuid::now_v7())
-    .bind(owner.uuid())
-    .bind(model.uuid())
-    .execute(store.pool())
-    .await
-    .expect("project inserted");
-    sqlx::query(
-        "INSERT INTO schedules (created_at, updated_at, id, user_id, model_id, enabled, name, \
-         cron, timezone, prompt, created_by) \
-         VALUES ($1, $1, $2, $3, $4, false, 'Daily', '0 9 * * *', 'UTC', 'Summarize.', 'user')",
-    )
-    .bind(at(0))
-    .bind(Uuid::now_v7())
-    .bind(owner.uuid())
-    .bind(model.uuid())
-    .execute(store.pool())
-    .await
-    .expect("schedule inserted");
+fn remote_ids(models: &[Model]) -> Vec<&str> {
+    models.iter().map(Model::remote_id).collect()
 }
 
 #[sqlx::test(migrations = false)]
 #[ignore = "runs in the Postgres step of make check"]
-async fn connections_round_trip_and_stay_with_their_owner(pool: DbPool) {
+async fn a_connection_keeps_its_models_while_the_file_leaves_it_out(pool: DbPool) {
     let store = store(pool).await;
-    let owner = user(&store).await;
-    let other = user(&store).await;
-    let saved = provider(&store, owner).await;
+    let person = user(&store).await;
+    let first = connection("first", Audience::Everyone);
+    let second = connection("second", Audience::Everyone);
+    store
+        .register(&[first.clone(), second.clone()])
+        .await
+        .unwrap();
+    store
+        .sync(first.id(), vec![offered("a", None)])
+        .await
+        .unwrap();
+    store
+        .sync(second.id(), vec![offered("b", None)])
+        .await
+        .unwrap();
+    let models = ModelRepository::list(&store, person).await.unwrap();
+    assert_eq!(remote_ids(&models), ["a", "b"]);
 
-    assert_eq!(
-        ProviderRepository::get(&store, owner, saved.id())
-            .await
-            .unwrap(),
-        Some(saved.clone())
-    );
-    assert_eq!(
-        ProviderRepository::list(&store, owner).await.unwrap(),
-        vec![saved.clone()]
-    );
-    assert_eq!(
-        ProviderRepository::get(&store, other, saved.id())
-            .await
-            .unwrap(),
-        None
-    );
+    store.register(std::slice::from_ref(&second)).await.unwrap();
+    let left = ModelRepository::list(&store, person).await.unwrap();
+    assert_eq!(remote_ids(&left), ["b"]);
+    let gone = ModelRepository::get(&store, person, models[0].id())
+        .await
+        .unwrap()
+        .expect("the row stays");
+    assert!(!gone.available());
+
+    store.register(&[first, second]).await.unwrap();
+    let back = ModelRepository::list(&store, person).await.unwrap();
+    assert_eq!(back, models, "with the same ids");
+}
+
+#[sqlx::test(migrations = false)]
+#[ignore = "runs in the Postgres step of make check"]
+async fn models_for_selected_users_need_a_grant(pool: DbPool) {
+    let store = store(pool).await;
+    let person = user(&store).await;
+    let other = user(&store).await;
+    let team = connection("team", Audience::Selected);
+    store.register(std::slice::from_ref(&team)).await.unwrap();
+    store
+        .sync(team.id(), vec![offered("a", None), offered("b", None)])
+        .await
+        .unwrap();
+    let all = ModelRepository::all(&store).await.unwrap();
+    assert_eq!(remote_ids(&all), ["a", "b"]);
     assert!(
-        ProviderRepository::list(&store, other)
+        ModelRepository::list(&store, person)
             .await
             .unwrap()
             .is_empty()
     );
 
-    assert_eq!(saved.api(), Some(OpenAiApi::ChatCompletions));
-    assert!(saved.tags().is_empty(), "no tags by default");
-    let changed = saved
-        .clone()
-        .with_name("Renamed")
-        .unwrap()
-        .with_api(OpenAiApi::Responses)
-        .unwrap()
-        .with_key(None)
-        .with_tags(Tags::parse(&["restricted".to_owned(), "team:a".to_owned()]).unwrap())
-        .with_enabled(false)
-        .touched(at(5));
-    ProviderRepository::update(&store, &changed).await.unwrap();
-    let stored = ProviderRepository::get(&store, owner, saved.id())
-        .await
-        .unwrap();
-    assert_eq!(stored, Some(changed.clone()));
+    let grants = UserGrants {
+        models: vec![all[0].id()],
+        servers: Vec::new(),
+    };
+    store.set_user(person, &grants).await.unwrap();
+    assert_eq!(GrantRepository::user(&store, person).await.unwrap(), grants);
     assert_eq!(
-        stored.map(|provider| provider.tags().to_vec()),
-        Some(vec!["restricted".to_owned(), "team:a".to_owned()])
+        GrantRepository::provider(&store, team.id()).await.unwrap(),
+        [(person, all[0].id())]
     );
-    let cleared = changed.with_tags(Tags::default()).touched(at(6));
-    ProviderRepository::update(&store, &cleared).await.unwrap();
-    assert_eq!(
-        ProviderRepository::get(&store, owner, saved.id())
-            .await
-            .unwrap(),
-        Some(cleared)
-    );
+    let mine = ModelRepository::list(&store, person).await.unwrap();
+    assert_eq!(mine, all[..1]);
+    for (caller, model, found) in [
+        (person, all[0].id(), true),
+        (person, all[1].id(), false),
+        (other, all[0].id(), false),
+    ] {
+        let read = ModelRepository::get(&store, caller, model).await.unwrap();
+        assert_eq!(read.is_some(), found);
+    }
 
-    assert!(
-        !ProviderRepository::delete(&store, other, saved.id())
-            .await
-            .unwrap(),
-        "another user cannot delete it"
-    );
-    assert!(
-        ProviderRepository::delete(&store, owner, saved.id())
-            .await
-            .unwrap()
-    );
-    assert_eq!(
-        ProviderRepository::get(&store, owner, saved.id())
-            .await
-            .unwrap(),
-        None
-    );
+    // The file opens the connection to everyone.
+    let open = connection("team", Audience::Everyone);
+    store.register(&[open]).await.unwrap();
+    let theirs = ModelRepository::list(&store, other).await.unwrap();
+    assert_eq!(theirs, all);
 }
 
-async fn name_of(
-    store: &PgStore,
-    owner: UserId,
-    connection: ProviderId,
-    id: &str,
-) -> Option<String> {
-    DeploymentRepository::name(store, owner, connection, id)
+#[sqlx::test(migrations = false)]
+#[ignore = "runs in the Postgres step of make check"]
+async fn a_refresh_updates_models_and_drops_the_ones_nothing_names(pool: DbPool) {
+    let store = store(pool).await;
+    let person = user(&store).await;
+    let gateway = connection("gateway", Audience::Everyone);
+    store
+        .register(std::slice::from_ref(&gateway))
+        .await
+        .unwrap();
+    let listed = ["granted", "kept", "named", "spare"].map(|id| offered(id, Some(8_000)));
+    store.sync(gateway.id(), listed.to_vec()).await.unwrap();
+    let before = ModelRepository::list(&store, person).await.unwrap();
+    assert_eq!(remote_ids(&before), ["granted", "kept", "named", "spare"]);
+    let (granted, kept, named) = (&before[0], &before[1], &before[2]);
+    assert_eq!(kept.display_name(), "KEPT");
+    assert_eq!(kept.created_at(), at(NOW), "from the store's clock");
+    assert_eq!(kept.capabilities(), &offered("kept", None).capabilities);
+    let chat = Chat::create(person, at(0)).with_model(Some(named.id()));
+    ChatRepository::insert(&store, &chat).await.unwrap();
+    store
+        .set_provider(gateway.id(), &[(person, granted.id())])
+        .await
+        .unwrap();
+
+    let mut renamed = offered("kept", None);
+    renamed.display_name = "Renamed".to_owned();
+    renamed.max_output_tokens = Some(500);
+    store
+        .sync(gateway.id(), vec![renamed, offered("new", None)])
+        .await
+        .unwrap();
+    let after = ModelRepository::list(&store, person).await.unwrap();
+    assert_eq!(remote_ids(&after), ["new", "kept"]);
+    assert_eq!(after[1].id(), kept.id());
+    assert_eq!(after[1].display_name(), "Renamed");
+    assert_eq!(after[1].context_window(), None);
+    assert_eq!(after[1].max_output_tokens(), Some(500));
+    let all = ModelRepository::all(&store).await.unwrap();
+    assert_eq!(remote_ids(&all), ["granted", "named", "new", "kept"]);
+    assert!(!all[0].available() && !all[1].available());
+    let chat = ChatRepository::get(&store, person, chat.id())
         .await
         .unwrap()
+        .unwrap();
+    assert_eq!(chat.model_id(), Some(named.id()));
+
+    let unknown = ProviderId::of_key("unknown");
+    assert!(store.sync(unknown, Vec::new()).await.is_err());
+}
+
+#[sqlx::test(migrations = false)]
+#[ignore = "runs in the Postgres step of make check"]
+async fn a_refresh_writes_a_long_list(pool: DbPool) {
+    let store = store(pool).await;
+    let person = user(&store).await;
+    let gateway = connection("gateway", Audience::Everyone);
+    store
+        .register(std::slice::from_ref(&gateway))
+        .await
+        .unwrap();
+    let listed: Vec<_> = (0..1_500)
+        .map(|index| offered(&format!("m{index}"), (index % 2 == 0).then_some(8_000)))
+        .collect();
+    for _ in 0..2 {
+        store.sync(gateway.id(), listed.clone()).await.unwrap();
+    }
+    let models = ModelRepository::list(&store, person).await.unwrap();
+    assert_eq!(models.len(), 1_500);
+    let window = |id: &str| {
+        let model = models.iter().find(|model| model.remote_id() == id);
+        model.unwrap().context_window()
+    };
+    assert_eq!(window("m2"), Some(8_000));
+    assert_eq!(window("m3"), None);
 }
 
 fn deployment(id: &str, name: &str) -> Deployment {
@@ -140,435 +179,40 @@ fn deployment(id: &str, name: &str) -> Deployment {
     }
 }
 
+async fn name_of(store: &PgStore, connection: ProviderId, id: &str) -> Option<String> {
+    DeploymentRepository::name(store, connection, id)
+        .await
+        .unwrap()
+}
+
 #[sqlx::test(migrations = false)]
 #[ignore = "runs in the Postgres step of make check"]
-async fn deployment_names_are_replaced_as_a_list_and_stay_with_their_owner(pool: DbPool) {
+async fn deployment_names_are_replaced_as_a_list(pool: DbPool) {
     let store = store(pool).await;
-    let owner = user(&store).await;
-    let other = user(&store).await;
-    let connection = provider(&store, owner).await.id();
-
-    assert_eq!(name_of(&store, owner, connection, "a").await, None);
-    DeploymentRepository::replace(
-        &store,
-        owner,
-        connection,
-        vec![
-            deployment("a", "GPT OSS 120B (AWS)"),
-            deployment("b", "Gemma 3"),
-        ],
-    )
-    .await
-    .unwrap();
+    let gateway = connection("gateway", Audience::Everyone);
+    let other = connection("other", Audience::Everyone);
+    store
+        .register(&[gateway.clone(), other.clone()])
+        .await
+        .unwrap();
+    let id = gateway.id();
+    let names = vec![
+        deployment("a", "GPT OSS 120B (AWS)"),
+        deployment("b", "Gemma 3"),
+    ];
+    store.replace(id, names).await.unwrap();
     assert_eq!(
-        name_of(&store, owner, connection, "a").await.as_deref(),
+        name_of(&store, id, "a").await.as_deref(),
         Some("GPT OSS 120B (AWS)")
     );
-    assert_eq!(
-        name_of(&store, owner, connection, "b").await.as_deref(),
-        Some("Gemma 3")
-    );
+    assert_eq!(name_of(&store, other.id(), "a").await, None);
 
     // A later list renames what it keeps and drops what it no longer lists.
-    DeploymentRepository::replace(
-        &store,
-        owner,
-        connection,
-        vec![deployment("a", "Renamed"), deployment("c", "New")],
-    )
-    .await
-    .unwrap();
-    assert_eq!(
-        name_of(&store, owner, connection, "a").await.as_deref(),
-        Some("Renamed")
-    );
-    assert_eq!(name_of(&store, owner, connection, "b").await, None);
-    assert_eq!(
-        name_of(&store, owner, connection, "c").await.as_deref(),
-        Some("New")
-    );
-
-    // Another user reads nothing, and cannot write rows under this connection.
-    let stranger = DeploymentRepository::name(&store, other, connection, "a").await;
-    assert_eq!(stranger.unwrap(), None);
-    let foreign =
-        DeploymentRepository::replace(&store, other, connection, vec![deployment("x", "X")]);
-    assert!(
-        foreign.await.is_err(),
-        "the owner's connection is not theirs"
-    );
-
-    // An empty list clears the connection's names; deleting the connection removes them too.
-    DeploymentRepository::replace(&store, owner, connection, Vec::new())
-        .await
-        .unwrap();
-    assert_eq!(name_of(&store, owner, connection, "a").await, None);
-    DeploymentRepository::replace(&store, owner, connection, vec![deployment("a", "Back")])
-        .await
-        .unwrap();
-    ProviderRepository::delete(&store, owner, connection)
-        .await
-        .unwrap();
-    let gone: i64 = sqlx::query_scalar("SELECT count(*) FROM provider_deployments")
-        .fetch_one(store.pool())
-        .await
-        .unwrap();
-    assert_eq!(gone, 0);
-}
-
-#[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
-async fn sealed_headers_are_inserted_replaced_and_cleared(pool: DbPool) {
-    let store = store(pool).await;
-    let owner = user(&store).await;
-    let saved = provider(&store, owner).await;
-    assert_eq!(saved.headers_sealed(), None);
-
-    let with_headers = saved
-        .clone()
-        .with_headers(Some(vec![7, 8, 9]))
-        .touched(at(1));
-    ProviderRepository::update(&store, &with_headers)
-        .await
-        .unwrap();
-    let read = ProviderRepository::get(&store, owner, saved.id())
-        .await
-        .unwrap()
-        .expect("stored");
-    assert_eq!(read.headers_sealed(), Some(&[7, 8, 9][..]));
-    assert_eq!(read.api_key_sealed(), Some(&[1, 2, 3][..]), "the key stays");
-    assert_eq!(read, with_headers);
-
-    let cleared = read.with_headers(None).touched(at(2));
-    ProviderRepository::update(&store, &cleared).await.unwrap();
-    let read = ProviderRepository::list(&store, owner).await.unwrap();
-    assert_eq!(read, vec![cleared]);
-    assert_eq!(read[0].headers_sealed(), None);
-
-    let inserted = provider(&store, owner).await;
-    let fresh = inserted
-        .clone()
-        .with_headers(Some(vec![4]))
-        .with_name("Second")
-        .unwrap();
-    ProviderRepository::delete(&store, owner, inserted.id())
-        .await
-        .unwrap();
-    ProviderRepository::insert(&store, &fresh).await.unwrap();
-    assert_eq!(
-        ProviderRepository::get(&store, owner, fresh.id())
-            .await
-            .unwrap()
-            .and_then(|provider| provider.headers_sealed().map(<[u8]>::to_vec)),
-        Some(vec![4]),
-        "an insert stores them"
-    );
-}
-
-#[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
-async fn a_refresh_adds_updates_and_retires_models(pool: DbPool) {
-    let store = store(pool).await;
-    let owner = user(&store).await;
-    let connection = provider(&store, owner).await;
-
-    let report = store
-        .sync(
-            owner,
-            connection.id(),
-            vec![detected("a", Some(100_000)), detected("b", None)],
-            true,
-            KEEP,
-        )
-        .await
-        .unwrap();
-    assert_eq!(
-        report,
-        SyncReport {
-            added: 2,
-            updated: 0,
-            unavailable: 0,
-            enabled: 2,
-        }
-    );
-    let models = ModelRepository::list(&store, owner, ModelQuery::provider(connection.id()))
-        .await
-        .unwrap();
-    assert_eq!(models.len(), 2);
-    let first = models
-        .iter()
-        .find(|model| model.remote_id() == "a")
-        .unwrap()
-        .clone();
-    assert_eq!(first.display_name(), "A");
-    assert!(first.enabled() && first.available());
-    assert_eq!(first.created_at(), at(NOW), "from the store's clock");
-    assert_eq!(first.updated_at(), at(NOW));
-    assert_eq!(first.capabilities(), &detected("a", None).capabilities);
-    assert_eq!(
-        ModelRepository::get(&store, owner, first.id())
-            .await
-            .unwrap(),
-        Some(first.clone())
-    );
-
-    // The user's settings survive a refresh; reported limits replace stored ones.
-    let overrides = CapabilityOverrides {
-        vision: Some(true),
-        ..CapabilityOverrides::default()
-    };
-    let edited = first
-        .clone()
-        .with_display_name("Mine".to_owned())
-        .with_overrides(overrides.clone())
-        .with_limits(Some(100_000), Some(8_000))
-        .with_enabled(false);
-    ModelRepository::update(&store, &edited).await.unwrap();
-    let report = store
-        .sync(
-            owner,
-            connection.id(),
-            vec![detected("a", Some(200_000))],
-            true,
-            KEEP,
-        )
-        .await
-        .unwrap();
-    assert_eq!(
-        report,
-        SyncReport {
-            added: 0,
-            updated: 1,
-            unavailable: 1,
-            enabled: 0,
-        }
-    );
-    let refreshed = ModelRepository::get(&store, owner, first.id())
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(refreshed.display_name(), "Mine");
-    assert_eq!(refreshed.overrides(), &overrides);
-    assert!(
-        !refreshed.enabled(),
-        "a refresh never enables a known model"
-    );
-    assert_eq!(refreshed.context_window(), Some(200_000), "reported wins");
-    assert_eq!(
-        refreshed.max_output_tokens(),
-        Some(8_000),
-        "unreported stays"
-    );
-
-    let picker = ModelRepository::list(&store, owner, ModelQuery::picker())
-        .await
-        .unwrap();
-    assert!(picker.is_empty(), "a is off and b is no longer listed");
-    let report = store
-        .sync(owner, connection.id(), Vec::new(), true, KEEP)
-        .await
-        .unwrap();
-    assert_eq!(report.unavailable, 1, "only models still available count");
-}
-
-#[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
-async fn the_picker_needs_an_enabled_connection_and_the_owner(pool: DbPool) {
-    let store = store(pool).await;
-    let owner = user(&store).await;
-    let other = user(&store).await;
-    let connection = provider(&store, owner).await;
-    store
-        .sync(
-            owner,
-            connection.id(),
-            vec![detected("a", None)],
-            true,
-            KEEP,
-        )
-        .await
-        .unwrap();
-    assert_eq!(
-        ModelRepository::list(&store, owner, ModelQuery::picker())
-            .await
-            .unwrap()
-            .len(),
-        1
-    );
-    assert!(
-        ModelRepository::list(&store, other, ModelQuery::picker())
-            .await
-            .unwrap()
-            .is_empty()
-    );
-    assert!(
-        store
-            .sync(
-                other,
-                connection.id(),
-                vec![detected("x", None)],
-                true,
-                KEEP
-            )
-            .await
-            .is_err(),
-        "another user's connection is never synced"
-    );
-
-    let off = connection.with_enabled(false).touched(at(9));
-    ProviderRepository::update(&store, &off).await.unwrap();
-    assert!(
-        ModelRepository::list(&store, owner, ModelQuery::picker())
-            .await
-            .unwrap()
-            .is_empty()
-    );
-}
-
-#[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
-async fn a_refresh_writes_a_long_list_in_a_few_statements(pool: DbPool) {
-    let store = store(pool).await;
-    let owner = user(&store).await;
-    let connection = provider(&store, owner).await;
-    let listed: Vec<_> = (0..1_500)
-        .map(|index| detected(&format!("m{index}"), (index % 2 == 0).then_some(8_000)))
-        .collect();
-
-    let report = store
-        .sync(owner, connection.id(), listed.clone(), false, KEEP)
-        .await
-        .unwrap();
-    assert_eq!(report.added, 1_500);
-    let report = store
-        .sync(owner, connection.id(), listed, false, KEEP)
-        .await
-        .unwrap();
-    assert_eq!(
-        report,
-        SyncReport {
-            added: 0,
-            updated: 1_500,
-            unavailable: 0,
-            enabled: 0,
-        }
-    );
-    let models = ModelRepository::list(&store, owner, ModelQuery::provider(connection.id()))
-        .await
-        .unwrap();
-    assert_eq!(models.len(), 1_500);
-    let even = models
-        .iter()
-        .find(|model| model.remote_id() == "m2")
-        .unwrap();
-    let odd = models
-        .iter()
-        .find(|model| model.remote_id() == "m3")
-        .unwrap();
-    assert_eq!(even.context_window(), Some(8_000));
-    assert_eq!(odd.context_window(), None);
-    assert_eq!(even.display_name(), "M2");
-}
-
-#[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
-async fn a_refresh_past_what_a_connection_keeps_drops_only_spare_models(pool: DbPool) {
-    let store = store(pool).await;
-    let owner = user(&store).await;
-    let connection = provider(&store, owner).await;
-    let listed = |ids: &[&str]| ids.iter().map(|id| detected(id, None)).collect::<Vec<_>>();
-    store
-        .sync(
-            owner,
-            connection.id(),
-            listed(&["a", "b", "c", "on"]),
-            true,
-            10,
-        )
-        .await
-        .unwrap();
-    let models = ModelRepository::list(&store, owner, ModelQuery::provider(connection.id()))
-        .await
-        .unwrap();
-    for model in &models {
-        if model.remote_id() != "on" {
-            ModelRepository::update(&store, &model.clone().with_enabled(false))
-                .await
-                .unwrap();
-        }
-    }
-    let used = models
-        .iter()
-        .find(|model| model.remote_id() == "a")
-        .unwrap();
-    let chat = Chat::create(owner, at(0)).with_model(Some(used.id()));
-    ChatRepository::insert(&store, &chat).await.unwrap();
-
-    // Five held, two kept: only b and c are unavailable, off, and unused.
-    store
-        .sync(owner, connection.id(), listed(&["d"]), false, 2)
-        .await
-        .unwrap();
-    let mut left: Vec<String> =
-        ModelRepository::list(&store, owner, ModelQuery::provider(connection.id()))
-            .await
-            .unwrap()
-            .iter()
-            .map(|model| model.remote_id().to_owned())
-            .collect();
-    left.sort();
-    assert_eq!(left, ["a", "d", "on"]);
-}
-
-#[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
-async fn usage_counts_the_owner_rows_that_name_one_of_the_connection_models(pool: DbPool) {
-    let store = store(pool).await;
-    let owner = user(&store).await;
-    let other = user(&store).await;
-    let connection = provider(&store, owner).await;
-    store
-        .sync(
-            owner,
-            connection.id(),
-            vec![detected("first", None), detected("second", None)],
-            true,
-            KEEP,
-        )
-        .await
-        .unwrap();
-    let models = ModelRepository::list(&store, owner, ModelQuery::provider(connection.id()))
-        .await
-        .unwrap();
-    let (first, second) = (models[0].id(), models[1].id());
-    let elsewhere = model(&store, owner).await.id();
-    let foreign = model(&store, other).await.id();
-
-    assert_eq!(
-        store.usage(owner, connection.id()).await.unwrap(),
-        ProviderUsage::default(),
-        "nothing uses it yet"
-    );
-    chat_on(&store, owner, Some(first)).await;
-    chat_on(&store, owner, Some(second)).await;
-    chat_on(&store, owner, Some(elsewhere)).await;
-    chat_on(&store, owner, None).await;
-    project_and_schedule_on(&store, owner, second).await;
-    project_and_schedule_on(&store, owner, elsewhere).await;
-    chat_on(&store, other, Some(foreign)).await;
-    project_and_schedule_on(&store, other, foreign).await;
-
-    assert_eq!(
-        store.usage(owner, connection.id()).await.unwrap(),
-        ProviderUsage {
-            chats: 2,
-            projects: 1,
-            schedules: 1,
-        }
-    );
-    assert_eq!(
-        store.usage(other, connection.id()).await.unwrap(),
-        ProviderUsage::default(),
-        "another user's counts never include the owner's rows"
-    );
+    let names = vec![deployment("a", "Renamed"), deployment("c", "New")];
+    store.replace(id, names).await.unwrap();
+    assert_eq!(name_of(&store, id, "a").await.as_deref(), Some("Renamed"));
+    assert_eq!(name_of(&store, id, "b").await, None);
+    assert_eq!(name_of(&store, id, "c").await.as_deref(), Some("New"));
+    store.replace(id, Vec::new()).await.unwrap();
+    assert_eq!(name_of(&store, id, "a").await, None);
 }

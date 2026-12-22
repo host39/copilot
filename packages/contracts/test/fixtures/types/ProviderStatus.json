@@ -1,0 +1,10 @@
+[
+  {
+    "checkedAt": "2026-11-26T12:01:00.123456Z",
+    "error": null
+  },
+  {
+    "checkedAt": "2026-11-26T12:01:00.123456Z",
+    "error": "The provider rejected its API key."
+  }
+]

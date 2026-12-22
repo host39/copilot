@@ -6,7 +6,10 @@ use std::time::Duration;
 use axum::Router;
 use axum::body::Body;
 use axum::http::{HeaderMap, Method, Request, StatusCode};
-use copilot_core::{Environment, FileLimits, LogLevel, PrivateNetwork};
+use copilot_core::{
+    Audience, Connections, Environment, FileLimits, LogLevel, NetworkScope, NewProvider, Preset,
+    PrivateNetwork, Provider,
+};
 use copilot_database::{DbConfig, DbPool, DbSsl};
 use copilot_security::SecretKey;
 use futures_util::StreamExt;
@@ -39,6 +42,7 @@ pub fn config() -> AppConfig {
             pool_max: 1,
             connection_timeout: Duration::from_millis(500),
         },
+        connections: Connections::default(),
         secret_key: SecretKey::new(&[7; 32]),
         private_network: PrivateNetwork::Admins,
         files: FileLimits::default(),
@@ -90,7 +94,8 @@ pub async fn live_app_with(db: DbPool, config: AppConfig) -> Router {
 }
 
 /// [`live_app`] with its shared state, for tests that drain the runs or recover a restart. Each
-/// call is a new process on the same database: its own run registry and shutdown token.
+/// call is a new process on the same database: its own run registry and shutdown token. The
+/// models of the config's connections are read once, as at startup.
 pub async fn live(db: DbPool, config: AppConfig) -> App {
     copilot_database::operations::migrate::run(&db)
         .await
@@ -99,13 +104,16 @@ pub async fn live(db: DbPool, config: AppConfig) -> App {
         .await
         .expect("rsauth on Postgres");
     let adapters = Adapters::create(&config).expect("the outbound clients build");
-    assemble(AppDependencies {
+    let app = assemble(AppDependencies {
         config,
         db,
         identity,
         adapters,
         shutdown: CancellationToken::new(),
-    })
+    });
+    app.state.providers.register().await.expect("registered");
+    app.state.providers.refresh().await;
+    app
 }
 
 pub struct TestResponse {
@@ -314,56 +322,73 @@ pub async fn provider() -> wiremock::MockServer {
     server
 }
 
-/// A connection of `token`'s user to `server` (loopback: the user must be the administrator),
-/// refreshed; the id of its enabled model.
-pub async fn model(app: &Router, token: &str, server: &wiremock::MockServer) -> String {
-    model_at(app, token, &format!("{}/v1", server.uri())).await
+/// The connection `mock` for everyone, to a provider at `base_url` (ending in `/v1`).
+pub fn mock(base_url: &str) -> NewProvider {
+    NewProvider {
+        name: Some("Mock".to_owned()),
+        base_url: Some(base_url.to_owned()),
+        ..NewProvider::new("mock", Preset::Custom)
+    }
 }
 
-/// [`model`] for a provider at `base_url` (ending in `/v1`).
-pub async fn model_at(app: &Router, token: &str, base_url: &str) -> String {
-    let created = send(
-        app.clone(),
-        request(
-            Method::POST,
-            "/api/providers",
-            Some(token),
-            Some(json!({
-                "kind": "openai",
-                "preset": "custom",
-                "name": "Mock",
-                "baseUrl": base_url,
-            })),
-        ),
-    )
-    .await;
-    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
-    let provider = created.body["data"]["id"].as_str().expect("an id");
-    let refreshed = send(
-        app.clone(),
-        request(
-            Method::POST,
-            &format!("/api/providers/{provider}/refresh"),
-            Some(token),
-            None,
-        ),
-    )
-    .await;
-    assert_eq!(refreshed.status, StatusCode::OK, "{}", refreshed.body);
+/// [`config`] with these connections. They reach loopback, as an operator's may.
+pub fn config_with(connections: Vec<NewProvider>) -> AppConfig {
+    let connections = connections
+        .into_iter()
+        .map(|input| Provider::define(input, NetworkScope::Private).expect("a connection"))
+        .collect();
+    AppConfig {
+        connections: Connections::new(connections, None).expect("connections"),
+        ..config()
+    }
+}
+
+/// [`live_app`] with the connection [`mock`] to `server`.
+pub async fn app_for(db: DbPool, server: &wiremock::MockServer) -> Router {
+    live_app_with(db, config_with(vec![mock(&format!("{}/v1", server.uri()))])).await
+}
+
+/// [`app_for`] with a `selected` connection: its models need a grant ([`granted_model`]).
+pub async fn app_for_selected(db: DbPool, server: &wiremock::MockServer) -> Router {
+    let connection = NewProvider {
+        audience: Audience::Selected,
+        ..mock(&format!("{}/v1", server.uri()))
+    };
+    live_app_with(db, config_with(vec![connection])).await
+}
+
+/// The id of the first model `token`'s user may use.
+pub async fn model(app: &Router, token: &str) -> String {
     let models = send(
         app.clone(),
-        request(
-            Method::GET,
-            &format!("/api/providers/{provider}/models"),
-            Some(token),
-            None,
-        ),
+        request(Method::GET, "/api/models", Some(token), None),
     )
     .await;
     models.body["items"][0]["id"]
         .as_str()
         .expect("a model")
         .to_owned()
+}
+
+/// Grants the administrator whose token is `admin` the first model of the first connection
+/// ([`app_for_selected`]); the model's id.
+pub async fn granted_model(app: &Router, admin: &str) -> String {
+    let call = async |method, uri: &str, body| {
+        let response = send(app.clone(), request(method, uri, Some(admin), body)).await;
+        assert_eq!(response.status, StatusCode::OK, "{}", response.body);
+        response.body
+    };
+    let me = call(Method::GET, "/api/auth/me", None).await;
+    let providers = call(Method::GET, "/api/providers", None).await;
+    let connection = &providers["items"][0];
+    let model = connection["models"][0]["id"].as_str().expect("a model");
+    let uri = format!(
+        "/api/providers/{}/access",
+        connection["id"].as_str().expect("an id")
+    );
+    let grants = json!({ "grants": [{ "userId": me["data"]["id"], "modelIds": [model] }] });
+    call(Method::PUT, &uri, Some(grants)).await;
+    model.to_owned()
 }
 
 /// A tool server of `user` written with SQL, without credentials or tools; its id. Its host is

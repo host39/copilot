@@ -1,5 +1,5 @@
-//! Who may use shared items (`AccessService`, administrators only): per connection
-//! (`/providers/{id}/access`, granted model by model), per tool server
+//! Who may use connections and shared items (`AccessService`, administrators only): per
+//! `selected` connection (`/providers/{id}/access`, granted model by model), per tool server
 //! (`/tool-servers/{id}/access`), and per user (`/users/{id}/access`). A plain user gets `403`;
 //! an item the caller may not see is `404`.
 
@@ -44,32 +44,14 @@ async fn stop(state: &AppState, chat: ChatId) {
     }
 }
 
-/// Stops the runs of other users than `owner` on `provider`, before it stops being shared: their
-/// answers could not be saved on it afterwards.
-async fn stop_others(state: &AppState, provider: ProviderId, owner: UserId) {
-    for (chat, user, on) in state.runs.on_shared() {
-        if on == provider && user != owner {
-            stop(state, chat).await;
-        }
-    }
-}
-
-/// Stops the runs on another user's connection whose chat's model the running user may no
-/// longer use (`users`: only theirs; `None`: everyone's), after grants changed.
+/// Stops the runs whose chat's model the running user may no longer use (`users`: only theirs;
+/// `None`: everyone's), after grants changed.
 async fn stop_revoked(state: &AppState, users: Option<UserId>) {
-    for (chat, user, provider) in state.runs.on_shared() {
+    for (chat, user) in state.runs.all() {
         if users.is_some_and(|only| only != user) {
             continue;
         }
         let actor = Actor::user(user);
-        if state
-            .providers
-            .list(&actor)
-            .await
-            .is_ok_and(|own| own.iter().any(|item| item.id() == provider))
-        {
-            continue;
-        }
         let model = match state.chats.get(&actor, chat).await {
             Ok(found) => found.model_id(),
             Err(_) => continue,
@@ -90,7 +72,7 @@ fn provider_response(access: ProviderAccess) -> ProviderAccessResponse {
         grants.entry(user.uuid()).or_default().push(model.uuid());
     }
     ProviderAccessResponse {
-        audience: access.audience.map(ToDto::to_dto),
+        audience: access.audience.to_dto(),
         grants: grants
             .into_iter()
             .map(|(user_id, model_ids)| ModelGrant { user_id, model_ids })
@@ -121,9 +103,9 @@ fn user_response(grants: UserGrants) -> UserAccessResponse {
     security(("bearerAuth" = [])),
     params(("id" = Uuid, Path, description = "The connection's id")),
     responses(
-        (status = OK, description = "Its audience (`null`: not shared) and, per user, the models granted", body = DetailsResponse<ProviderAccessResponse>),
+        (status = OK, description = "Its audience and, per user, the models granted", body = DetailsResponse<ProviderAccessResponse>),
         (status = FORBIDDEN, description = "The caller is not an administrator", body = ErrorResponse),
-        (status = NOT_FOUND, description = "No such connection of the caller's, and no such shared one", body = ErrorResponse)
+        (status = NOT_FOUND, description = "No such connection", body = ErrorResponse)
     )
 )]
 pub async fn provider(
@@ -146,10 +128,10 @@ pub async fn provider(
     params(("id" = Uuid, Path, description = "The connection's id")),
     request_body = ProviderAccessRequest,
     responses(
-        (status = OK, description = "Shared with the audience and grants, or no longer shared (`audience` `null`: other users' chats, projects, and schedules lose its models)", body = DetailsResponse<ProviderAccessResponse>),
-        (status = BAD_REQUEST, description = "A grant names a model of another connection or an unknown or disabled user, or grants come without an audience", body = ErrorResponse),
+        (status = OK, description = "The grants now; answers of users who lost their model stop", body = DetailsResponse<ProviderAccessResponse>),
+        (status = BAD_REQUEST, description = "The connection is for everyone, or a grant names a model of another connection or an unknown or disabled user", body = ErrorResponse),
         (status = FORBIDDEN, description = "The caller is not an administrator", body = ErrorResponse),
-        (status = NOT_FOUND, description = "No such connection of the caller's, and no such shared one", body = ErrorResponse)
+        (status = NOT_FOUND, description = "No such connection", body = ErrorResponse)
     )
 )]
 pub async fn set_provider(
@@ -169,23 +151,9 @@ pub async fn set_provider(
                 .map(move |model| (user, ModelId::new(model)))
         })
         .collect();
-    let id = ProviderId::new(id);
-    if body.audience.is_none() {
-        // Checks the caller may change it, then ends other users' answers on it first.
-        let owner = state.providers.get(&caller, id).await?.provider.user_id();
-        state.access.provider(&caller, id).await?;
-        stop_others(&state, id, owner).await;
-    }
     let access = state
         .access
-        .set_provider(
-            &caller,
-            id,
-            ProviderAccess {
-                audience: body.audience.map(ToCore::to_core),
-                grants,
-            },
-        )
+        .set_provider(&caller, ProviderId::new(id), grants)
         .await?;
     stop_revoked(&state, None).await;
     Ok(axum::Json(DetailsResponse {
@@ -289,7 +257,7 @@ pub async fn user(
     request_body = UserAccessRequest,
     responses(
         (status = OK, description = "What the user is granted now", body = DetailsResponse<UserAccessResponse>),
-        (status = BAD_REQUEST, description = "A model of a connection that is not shared, or a tool server that is not shared", body = ErrorResponse),
+        (status = BAD_REQUEST, description = "A model of a connection that is for everyone, or a tool server that is not shared", body = ErrorResponse),
         (status = FORBIDDEN, description = "The caller is not an administrator", body = ErrorResponse),
         (status = NOT_FOUND, description = "No such active user", body = ErrorResponse)
     )
@@ -318,13 +286,18 @@ pub async fn set_user(
 
 #[cfg(test)]
 mod tests {
+    use std::time::{Duration, Instant};
+
     use axum::Router;
     use axum::http::{Method, StatusCode};
     use copilot_database::DbPool;
     use serde_json::{Value, json};
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, ResponseTemplate};
 
     use crate::helpers::testing::{
-        TestResponse, live_app, model, other_user, provider, register, request, send,
+        TestResponse, app_for_selected, granted_model, live_app, other_user, provider, read,
+        register, request, send,
     };
 
     async fn call(
@@ -351,47 +324,37 @@ mod tests {
 
     #[sqlx::test(migrations = false)]
     #[ignore = "runs in the Postgres step of make check"]
-    async fn a_shared_connection_reaches_granted_users_without_its_secrets(pool: DbPool) {
-        let app = live_app(pool).await;
+    async fn a_selected_connection_reaches_granted_users_without_its_settings(pool: DbPool) {
+        let server = provider().await;
+        let app = app_for_selected(pool, &server).await;
         let admin = register(&app, "admin").await;
         let bob = other_user(&app, &admin, "bob").await;
         let carol = other_user(&app, &admin, "carol").await;
         let bob_id = id(&app, &bob).await;
-        let server = provider().await;
-        let model_id = model(&app, &admin, &server).await;
-        let models = call(&app, &admin, Method::GET, "/api/providers", None).await;
-        let provider_id = models.body["items"][0]["id"]
-            .as_str()
-            .expect("a connection")
-            .to_owned();
-        let access = format!("/api/providers/{provider_id}/access");
+        let listed = call(&app, &admin, Method::GET, "/api/providers", None).await;
+        let connection = &listed.body["items"][0];
+        assert_eq!(connection["audience"], "selected");
+        let model_id = connection["models"][0]["id"].as_str().expect("a model");
+        let access = format!(
+            "/api/providers/{}/access",
+            connection["id"].as_str().expect("an id")
+        );
+        assert!(
+            picker(&app, &admin).await.is_empty(),
+            "administrators need a grant too"
+        );
 
-        // Only administrators share.
-        let refused = call(
-            &app,
-            &bob,
-            Method::PUT,
-            &access,
-            Some(json!({ "audience": "everyone", "grants": [] })),
-        )
-        .await;
-        assert_eq!(refused.status, StatusCode::NOT_FOUND, "not bob's to see");
-        let shared = call(
-            &app,
-            &admin,
-            Method::PUT,
-            &access,
-            Some(json!({
-                "audience": "selected",
-                "grants": [{ "userId": bob_id, "modelIds": [model_id] }],
-            })),
-        )
-        .await;
-        assert_eq!(shared.status, StatusCode::OK, "{}", shared.body);
-        assert_eq!(shared.body["data"]["audience"], "selected");
-        assert_eq!(shared.body["data"]["grants"][0]["userId"], bob_id.as_str());
+        let body = json!({ "grants": [{ "userId": bob_id, "modelIds": [model_id] }] });
+        for (method, body) in [(Method::GET, None), (Method::PUT, Some(body.clone()))] {
+            let refused = call(&app, &bob, method, &access, body).await;
+            assert_eq!(refused.status, StatusCode::FORBIDDEN);
+        }
+        let granted = call(&app, &admin, Method::PUT, &access, Some(body)).await;
+        assert_eq!(granted.status, StatusCode::OK, "{}", granted.body);
+        assert_eq!(granted.body["data"]["audience"], "selected");
+        assert_eq!(granted.body["data"]["grants"][0]["userId"], bob_id.as_str());
         let read = call(&app, &admin, Method::GET, &access, None).await;
-        assert_eq!(read.body, shared.body);
+        assert_eq!(read.body, granted.body);
         let user = call(
             &app,
             &admin,
@@ -402,42 +365,11 @@ mod tests {
         .await;
         assert_eq!(user.body["data"]["modelIds"], json!([model_id]));
 
-        let listed = call(&app, &admin, Method::GET, "/api/providers", None).await;
-        assert_eq!(listed.body["items"][0]["shared"]["audience"], "selected");
-        assert_eq!(listed.body["items"][0]["access"], "owner");
-
-        // Bob uses the granted model and sees nothing secret.
+        // Bob uses the granted model and sees nothing of the connection's settings.
         let picked = picker(&app, &bob).await;
         assert_eq!(picked.len(), 1);
-        assert_eq!(picked[0]["id"], model_id.as_str());
-        assert_eq!(picked[0]["shared"], true);
-        let mine = call(&app, &bob, Method::GET, "/api/shared/providers", None).await;
-        assert_eq!(mine.body["total"], 1);
-        let item = &mine.body["items"][0];
-        assert_eq!(item["models"][0]["id"], model_id.as_str());
-        for secret in ["baseUrl", "key", "headerNames", "headers", "tags"] {
-            assert!(item.get(secret).is_none(), "{secret}");
-        }
-        let manage = call(&app, &bob, Method::GET, "/api/providers", None).await;
-        assert_eq!(manage.body["total"], 0);
-        let uri = format!("/api/providers/{provider_id}");
-        for (method, path, body) in [
-            (Method::GET, uri.clone(), None),
-            (Method::PATCH, uri.clone(), Some(json!({ "name": "Mine" }))),
-            (Method::DELETE, uri.clone(), None),
-            (Method::POST, format!("{uri}/refresh"), None),
-            (Method::GET, access.clone(), None),
-            (
-                Method::PATCH,
-                format!("/api/models/{model_id}"),
-                Some(json!({ "enabled": false })),
-            ),
-        ] {
-            let response = call(&app, &bob, method.clone(), &path, body.clone()).await;
-            assert_eq!(response.status, StatusCode::FORBIDDEN, "{method} {path}");
-            let response = call(&app, &carol, method.clone(), &path, body).await;
-            assert_eq!(response.status, StatusCode::NOT_FOUND, "{method} {path}");
-        }
+        assert_eq!(picked[0]["id"], model_id);
+        assert!(!picked[0].to_string().contains(&server.uri()));
         assert!(picker(&app, &carol).await.is_empty());
 
         // A revoke takes the model away.
@@ -462,6 +394,72 @@ mod tests {
         )
         .await;
         assert_eq!(users.status, StatusCode::FORBIDDEN);
+    }
+
+    #[sqlx::test(migrations = false)]
+    #[ignore = "runs in the Postgres step of make check"]
+    async fn a_revoked_model_stops_its_live_answer(pool: DbPool) {
+        let server = provider().await;
+        // A provider that takes long to answer keeps the run live.
+        Mock::given(method("POST"))
+            .and(path("/v1/chat/completions"))
+            .respond_with(ResponseTemplate::new(200).set_delay(Duration::from_secs(60)))
+            .mount(&server)
+            .await;
+        let app = app_for_selected(pool, &server).await;
+        let admin = register(&app, "admin").await;
+        let model = granted_model(&app, &admin).await;
+        let chat = call(
+            &app,
+            &admin,
+            Method::POST,
+            "/api/chats",
+            Some(json!({ "modelId": model })),
+        )
+        .await;
+        let chat = chat.body["data"]["id"].as_str().expect("an id").to_owned();
+        let messages = format!("/api/chats/{chat}/messages");
+        let turn = tokio::spawn(read(
+            app.clone(),
+            request(
+                Method::POST,
+                &messages,
+                Some(&admin),
+                Some(json!({ "text": "Hello" })),
+            ),
+        ));
+        let started = Instant::now();
+        while !server
+            .received_requests()
+            .await
+            .unwrap_or_default()
+            .iter()
+            .any(|request| request.url.path() == "/v1/chat/completions")
+        {
+            assert!(
+                started.elapsed() < Duration::from_secs(10),
+                "the run starts"
+            );
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+
+        let user = id(&app, &admin).await;
+        let revoked = call(
+            &app,
+            &admin,
+            Method::PUT,
+            &format!("/api/users/{user}/access"),
+            Some(json!({})),
+        )
+        .await;
+        assert_eq!(revoked.status, StatusCode::OK, "{}", revoked.body);
+        let (_, _, body) = tokio::time::timeout(Duration::from_secs(10), turn)
+            .await
+            .expect("the run ended with the grant, long before the provider answered")
+            .expect("the turn task");
+        assert!(body.contains("\"cancelled\""), "{body}");
+        let saved = call(&app, &admin, Method::GET, &messages, None).await;
+        assert_eq!(saved.body["items"][1]["status"], "cancelled");
     }
 
     #[sqlx::test(migrations = false)]

@@ -55,8 +55,7 @@ use copilot_core::shared::constants::{
     RUN_BUFFER_MAX_BYTES,
 };
 use copilot_core::{
-    ChatId, DomainError, DomainResult, MessageStatus, ProviderId, TurnEvent, TurnOutcome, TurnSink,
-    UserId,
+    ChatId, DomainError, DomainResult, MessageStatus, TurnEvent, TurnOutcome, TurnSink, UserId,
 };
 use futures_util::stream::{self, Stream};
 use tokio::sync::broadcast::error::RecvError;
@@ -124,8 +123,6 @@ struct Entry {
     released: CancellationToken,
     /// The run's events, for streams that attach later.
     state: Arc<Mutex<Buffer>>,
-    /// The connection the run's model belongs to, once the turn is prepared.
-    provider: Option<ProviderId>,
 }
 
 impl RunRegistry {
@@ -255,7 +252,6 @@ impl RunRegistry {
                 cancel: cancel.clone(),
                 released: CancellationToken::new(),
                 state: Arc::clone(&sink.state),
-                provider: None,
             },
         );
         self.live.send_replace(runs.entries.len());
@@ -302,28 +298,12 @@ impl RunRegistry {
             .collect()
     }
 
-    /// The live runs on another user's connection: each chat with its owner and connection (a
-    /// shared connection's users, whose access may end while they run).
-    pub fn on_shared(&self) -> Vec<(ChatId, UserId, ProviderId)> {
+    /// Every chat that is answering now, with its owner.
+    pub fn all(&self) -> Vec<(ChatId, UserId)> {
         self.lock()
             .entries
             .iter()
-            .filter_map(|(chat, entry)| {
-                entry
-                    .provider
-                    .map(|provider| (*chat, entry.owner, provider))
-            })
-            .collect()
-    }
-
-    /// The chats, of every user, whose runs answer with a model of `provider` (a shared
-    /// connection answers other users' chats too).
-    pub fn chats_on(&self, provider: ProviderId) -> Vec<ChatId> {
-        self.lock()
-            .entries
-            .iter()
-            .filter(|(_, entry)| entry.provider == Some(provider))
-            .map(|(chat, _)| *chat)
+            .map(|(chat, entry)| (*chat, entry.owner))
             .collect()
     }
 
@@ -549,17 +529,6 @@ impl Reservation {
     /// `run.started`. Call it when the prepared turn is launched; the first event also does.
     pub fn start(&self) {
         self.sink.start();
-    }
-
-    /// Records the connection the run answers with, so deleting it stops the run first
-    /// ([`RunRegistry::chats_on`]).
-    pub fn serve(&self, provider: ProviderId) {
-        let mut runs = self.registry.lock();
-        if let Some(entry) = runs.entries.get_mut(&self.chat)
-            && entry.run == self.sink.run
-        {
-            entry.provider = Some(provider);
-        }
     }
 }
 

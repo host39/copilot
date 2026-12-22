@@ -5,6 +5,10 @@
  */
 export type CapabilitiesResponse = { 
 /**
+ * The providers file has a connection. Without one there is no model to chat with.
+ */
+ai: boolean, 
+/**
  * The caller may add and run stdio tool servers: `MCP_STDIO_ENABLED` is on and the caller
  * is an administrator.
  */

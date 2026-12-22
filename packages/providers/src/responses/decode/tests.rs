@@ -9,7 +9,7 @@ use super::*;
 
 /// Feeds `events` (each an event's data JSON; the SSE name is its `type`).
 fn decode(events: &[Value]) -> Out {
-    let mut decoder = Decoder::new(ProviderId::generate());
+    let mut decoder = Decoder::new(ProviderId::of_key("test"));
     let mut out = Vec::new();
     for event in events {
         let name = event.get("type").and_then(Value::as_str);
@@ -424,7 +424,7 @@ fn failures_end_the_answer_without_echoing_the_provider() {
     assert!(out[0].is_ok(), "text before the error stays");
     assert_eq!(failure(out).code(), crate::sse::PROVIDER_ERROR);
 
-    let mut decoder = Decoder::new(ProviderId::generate());
+    let mut decoder = Decoder::new(ProviderId::of_key("test"));
     let mut out = Vec::new();
     assert_eq!(decoder.feed(Some("error"), "", &mut out), Flow::Done);
     assert_eq!(failure(out).code(), crate::sse::PROVIDER_ERROR);
@@ -432,7 +432,7 @@ fn failures_end_the_answer_without_echoing_the_provider() {
 
 #[test]
 fn unreadable_events_fail_and_unknown_ones_are_skipped() {
-    let mut decoder = Decoder::new(ProviderId::generate());
+    let mut decoder = Decoder::new(ProviderId::of_key("test"));
     let mut out = Vec::new();
     assert_eq!(decoder.feed(None, "{not json", &mut out), Flow::Done);
     assert_eq!(failure(out).code(), PROVIDER_BAD_RESPONSE);
@@ -445,7 +445,7 @@ fn unreadable_events_fail_and_unknown_ones_are_skipped() {
     ]));
     assert_eq!(events.len(), 2);
 
-    let mut decoder = Decoder::new(ProviderId::generate());
+    let mut decoder = Decoder::new(ProviderId::of_key("test"));
     let mut out = Vec::new();
     let named = json!({ "output_index": 0, "delta": "Hi" }).to_string();
     decoder.feed(Some("response.output_text.delta"), &named, &mut out);

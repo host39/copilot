@@ -553,7 +553,7 @@ impl Tables {
         });
         let model_ok = chat
             .model_id()
-            .is_none_or(|id| self.referable_model(user, id));
+            .is_none_or(|id| self.models.contains_key(&id));
         let schedule_ok = chat.schedule_id().is_none_or(|id| {
             self.schedules
                 .get(&id)

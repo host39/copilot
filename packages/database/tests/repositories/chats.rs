@@ -27,7 +27,7 @@ async fn chats_round_trip_with_their_overrides_and_approvals(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
     let other = user(&store).await;
-    let model = model(&store, owner).await;
+    let model = model(&store).await;
     let docs = server(&store, owner, "docs").await;
     let web = server(&store, owner, "web").await;
 
@@ -280,7 +280,7 @@ async fn decide_applies_each_decision_once(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
     let other = user(&store).await;
-    let model = model(&store, owner).await;
+    let model = model(&store).await;
     let chat = chat(&store, owner).await;
     let docs = server(&store, owner, "docs").await;
     let call = |name: &str| ToolCallPart {
@@ -367,7 +367,7 @@ async fn decide_applies_each_decision_once(pool: DbPool) {
 async fn recover_marks_streaming_messages_interrupted(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
-    let model = model(&store, owner).await;
+    let model = model(&store).await;
     let chat = chat(&store, owner).await;
     let question = Message::user(
         owner,
@@ -455,7 +455,7 @@ async fn messages_keep_every_part_and_move_the_chat(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
     let other = user(&store).await;
-    let model = model(&store, owner).await;
+    let model = model(&store).await;
     let chat = chat(&store, owner).await;
     let docs = server(&store, owner, "docs").await;
 
@@ -512,6 +512,7 @@ async fn messages_keep_every_part_and_move_the_chat(pool: DbPool) {
             first_token_ms: Some(240),
             total_ms: Some(1_830),
             cost: Some(0.000_42),
+            cost_estimated: false,
             routing: Routing {
                 call_id: Some("call-7f3a".to_owned()),
                 model_id: Some("deployment-2".to_owned()),
@@ -726,7 +727,7 @@ async fn the_chat_list_pages_by_update_time_and_filters(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
     let other = user(&store).await;
-    let model = model(&store, owner).await;
+    let model = model(&store).await;
     let project = Project::create(owner, "Research", at(0)).unwrap();
     ProjectRepository::insert(&store, &project).await.unwrap();
     let daily = ScheduleId::new(schedule(&store, owner, model.id().uuid(), true).await);
@@ -872,7 +873,7 @@ async fn the_chat_list_pages_by_update_time_and_filters(pool: DbPool) {
 async fn list_rows_flag_unread_chats_and_pending_approvals(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
-    let model = model(&store, owner).await;
+    let model = model(&store).await;
     let row = |chat: ChatId| {
         let store = store.clone();
         async move {

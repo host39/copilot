@@ -24,7 +24,7 @@ fn gateway() -> Gateway {
 fn target(server: &MockServer, preset: Preset) -> ModelTarget {
     ModelTarget {
         provider: ProviderTarget {
-            provider_id: ProviderId::generate(),
+            provider_id: ProviderId::of_key("test"),
             kind: ProviderKind::OpenAi,
             preset,
             api: Some(OpenAiApi::Responses),

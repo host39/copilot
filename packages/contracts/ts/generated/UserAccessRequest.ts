@@ -2,6 +2,6 @@
 
 /**
  * `PUT /users/{id}/access` (administrators): replaces what the user is granted. Only models of
- * shared connections and shared tool servers.
+ * `selected` connections and shared tool servers.
  */
 export type UserAccessRequest = { modelIds: Array<string>, toolServerIds: Array<string>, };

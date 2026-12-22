@@ -39,9 +39,8 @@ pub mod tool;
 
 pub use crate::access::{
     Access, Audience, CredentialMode, ModelGrant, ProviderAccessRequest, ProviderAccessResponse,
-    ProviderSharing, SharedModel, SharedProviderResponse, SharedTool, SharedToolServerResponse,
-    ToolServerAccessRequest, ToolServerAccessResponse, ToolServerSharing, UserAccessRequest,
-    UserAccessResponse,
+    SharedTool, SharedToolServerResponse, ToolServerAccessRequest, ToolServerAccessResponse,
+    ToolServerSharing, UserAccessRequest, UserAccessResponse,
 };
 pub use crate::chat::{
     ApprovedTool, CallDecision, ChatListQuery, ChatResponse, ChatSummaryResponse,
@@ -61,17 +60,13 @@ pub use crate::message::{
     AnswerDetails, Approval, FinishReason, LitellmRouting, MessagePartDto, MessageResponse,
     MessageStatus, ResultContent, Role, ToolStatus, Usage,
 };
-pub use crate::model::{
-    Capabilities, Capability, CapabilityLock, CapabilityOverrides, ModelResponse,
-    UpdateModelRequest,
-};
+pub use crate::model::{Capabilities, Capability, ModelResponse};
 pub use crate::project::{
     CreateProjectRequest, ProjectDetailsResponse, ProjectListQuery, ProjectResponse,
     UpdateProjectRequest,
 };
 pub use crate::provider::{
-    CreateProviderRequest, DetectApiResponse, Preset, ProviderApi, ProviderDetailsResponse,
-    ProviderKind, ProviderResponse, ProviderUsage, RefreshResponse, UpdateProviderRequest,
+    Preset, ProviderApi, ProviderKind, ProviderModel, ProviderResponse, ProviderStatus,
 };
 pub use crate::schedule::{
     CreateScheduleRequest, CreatedBy, OnAsk, RunStatus, ScheduleListQuery, SchedulePreviewRequest,

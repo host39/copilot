@@ -137,6 +137,8 @@ impl fmt::Debug for StdioPatch {
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct CapabilitiesResponse {
+    /// The providers file has a connection. Without one there is no model to chat with.
+    pub ai: bool,
     /// The caller may add and run stdio tool servers: `MCP_STDIO_ENABLED` is on and the caller
     /// is an administrator.
     pub stdio_servers: bool,

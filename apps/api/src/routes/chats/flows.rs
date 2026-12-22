@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use axum::Router;
 use axum::http::{Method, StatusCode};
-use copilot_core::INTERRUPTED;
+use copilot_core::{INTERRUPTED, NewProvider};
 use copilot_database::DbPool;
 use serde_json::{Value, json};
 use wiremock::matchers::{method, path};
@@ -20,15 +20,20 @@ use crate::helpers::bootstrap::recover;
 use crate::helpers::llm_server::LlmServer;
 use crate::helpers::runs::SERVER_STOPPING;
 use crate::helpers::testing::{
-    self, Events, config, live, model_at, open, other_user, register, request, send,
+    self, Events, config_with, live, mock, model, open, other_user, register, request, send,
 };
 
 /// The app on `pool` with the first account (the administrator) and a model on `base_url`:
 /// the app, the account's token, and the model's id.
 pub(crate) async fn setup(pool: DbPool, base_url: &str) -> (App, String, String) {
-    let app = live(pool, config()).await;
+    setup_with(pool, mock(base_url)).await
+}
+
+/// [`setup`] with a connection of its own.
+pub(crate) async fn setup_with(pool: DbPool, connection: NewProvider) -> (App, String, String) {
+    let app = live(pool, config_with(vec![connection])).await;
     let token = register(&app.router, "admin").await;
-    let model = model_at(&app.router, &token, base_url).await;
+    let model = model(&app.router, &token).await;
     (app, token, model)
 }
 
@@ -632,7 +637,7 @@ async fn a_restart_marks_live_answers_interrupted_and_retry_answers_again(pool: 
     assert_eq!(saved[1]["status"], "streaming");
 
     // The new process recovers before it serves.
-    let after = live(pool, config()).await;
+    let after = live(pool, config_with(vec![mock(&llm.url)])).await;
     assert_eq!(recover(&after.state).await.expect("recovered"), 1);
     let app = after.router;
     let saved = messages(&app, &token, &chat).await;

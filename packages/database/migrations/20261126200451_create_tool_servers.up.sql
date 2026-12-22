@@ -1,7 +1,54 @@
 -- create_tool_servers: the `tool` domain, MCP servers, their sign-ins in progress, and the
 -- grants and per-user credentials of shared servers (docs/adr/005-copilot-architecture.md, MCP
 -- OAuth Sign-In and Built-In stdio Servers). Columns follow
--- .claude/rules/postgres-column-alignment.md; sharing works as create_providers describes.
+-- .claude/rules/postgres-column-alignment.md.
+--
+-- Tenant isolation is database-enforced. Every owner-scoped table has `user_id`, and a
+-- reference between owner-scoped rows is a composite foreign key on (id, user_id), so a row can
+-- never point at another user's row. Administrators share tool servers with everyone or with
+-- selected users (docs/adr/005-copilot-architecture.md, Shared Tool Servers). A shared server
+-- keeps its owner (`user_id`, the administrator whose rights it runs on), and a reference to a
+-- tool server carries its owner and whether it is shared: `<ref>_owner_id` and `<ref>_shared`,
+-- with a foreign key on (<ref>_id, <ref>_owner_id, <ref>_shared) to (id, user_id, shared) and a
+-- `CHECK` that the owner is the row's own user or the server is shared. A row can therefore name
+-- its own servers, or a shared one, and never another user's personal server.
+--
+-- The `reference_owner` trigger fills the two columns before every write: the referenced row's
+-- owner and `true` when it is shared, else the writing row's own user and `false`. Pointing at
+-- another user's personal server so gives a key that does not exist (a foreign key violation),
+-- whatever the statement wrote; the constraints, not the trigger, are what forbid it.
+--
+-- Changes cascade (`ON UPDATE CASCADE`): sharing marks every reference shared, and moving a
+-- shared server to another administrator moves its owner in every reference. Unsharing would turn
+-- other users' references into references to a personal server, which the constraints refuse, so
+-- the repository clears them first, as a delete would (`ToolServerRepository::share`). Grants are
+-- checked when a server is used, not when it is referenced: revoking one leaves the reference,
+-- and the server behaves like a removed one for that user until it is granted again.
+
+-- Fills `<ref>_owner_id` and `<ref>_shared` (TG_ARGV[1], TG_ARGV[2]) from the row of TG_ARGV[3]
+-- that `<ref>_id` (TG_ARGV[0]) names. A null reference clears both. The triggers fire on writes
+-- of `<ref>_id` only, which the cascades include.
+CREATE FUNCTION reference_owner() RETURNS trigger
+LANGUAGE plpgsql AS $$
+DECLARE
+  target uuid;
+  owner uuid;
+  shared boolean;
+BEGIN
+  EXECUTE format('SELECT ($1).%I', TG_ARGV[0]) INTO target USING NEW;
+  IF target IS NOT NULL THEN
+    EXECUTE format('SELECT user_id, shared FROM %I WHERE id = $1', TG_ARGV[3])
+      INTO owner, shared
+      USING target;
+    IF shared IS NOT TRUE THEN
+      owner := NEW.user_id;
+      shared := false;
+    END IF;
+  END IF;
+  NEW := jsonb_populate_record(NEW, jsonb_build_object(TG_ARGV[1], owner, TG_ARGV[2], shared));
+  RETURN NEW;
+END
+$$;
 
 -- A user's MCP server. `slug` is immutable (repositories never update it). `tools_cached` (the
 -- last `tools/list` result with `ttlMs`) and `tools_fetched_at` are set together.

@@ -23,7 +23,7 @@ fn gateway() -> Gateway {
 
 fn provider(base: &str, preset: Preset, key: Option<&str>) -> ProviderTarget {
     ProviderTarget {
-        provider_id: ProviderId::generate(),
+        provider_id: ProviderId::of_key("test"),
         kind: ProviderKind::Anthropic,
         preset,
         api: None,
@@ -695,11 +695,11 @@ async fn http_errors_fail_before_the_stream_without_echoing_the_body() {
         [
             (
                 "PROVIDER_AUTH",
-                "Key rejected: open provider settings.".to_owned()
+                "The provider rejected its API key.".to_owned()
             ),
             (
                 "PROVIDER_AUTH",
-                "Key rejected: open provider settings.".to_owned()
+                "The provider rejected its API key.".to_owned()
             ),
             (
                 "PROVIDER_HTTP",

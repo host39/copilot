@@ -19,17 +19,13 @@ use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
 use copilot_core::{
-    BaseUrl, Capabilities, ChatRepository, Clock, DetectedModel, Model, ModelQuery,
-    ModelRepository, NetworkScope, Preset, Provider, ProviderKind, ProviderRepository,
-    ReasoningLevel, RemoteModel, ReportedCapabilities, Slug, ToolServer, ToolServerRepository,
-    UserId,
+    Audience, BaseUrl, Capabilities, ChatRepository, Clock, Model, ModelRepository, NetworkScope,
+    NewProvider, OfferedModel, Preset, Provider, ProviderRepository, ReasoningLevel, Slug,
+    ToolServer, ToolServerRepository, UserId,
 };
 use copilot_database::operations::migrate;
 use copilot_database::{DbPool, PgStore};
 use uuid::Uuid;
-
-/// The models a connection keeps, as `ProviderService::refresh` passes it.
-pub const KEEP: usize = copilot_core::shared::constants::MAX_MODELS_PER_PROVIDER;
 
 /// The store clock's time, in seconds after [`at`]'s instant.
 pub const NOW: i64 = 86_400;
@@ -70,21 +66,13 @@ pub fn at(seconds: i64) -> DateTime<Utc> {
     DateTime::from_timestamp(1_800_000_000 + seconds, 123_456_000).expect("a valid instant")
 }
 
-/// A saved OpenAI-compatible connection of `user`.
-pub async fn provider(store: &PgStore, user: UserId) -> Provider {
-    let url = BaseUrl::parse("https://api.example.com/v1", NetworkScope::Public).unwrap();
-    let provider = Provider::create(
-        user,
-        ProviderKind::OpenAi,
-        Preset::Custom,
-        "Gateway",
-        url,
-        at(0),
-    )
-    .unwrap()
-    .with_key(Some(vec![1, 2, 3]));
-    ProviderRepository::insert(store, &provider).await.unwrap();
-    provider
+/// The connection `key` of a providers file, for `audience`.
+pub fn connection(key: &str, audience: Audience) -> Provider {
+    let input = NewProvider {
+        audience,
+        ..NewProvider::new(key, Preset::OpenAi)
+    };
+    Provider::define(input, NetworkScope::Public).unwrap()
 }
 
 /// A saved tool server of `owner` with the slug `slug`.
@@ -95,16 +83,13 @@ pub async fn server(store: &PgStore, owner: UserId, slug: &str) -> ToolServer {
     server
 }
 
-/// A listed model with reasoning levels.
-pub fn detected(remote_id: &str, context_window: Option<u32>) -> DetectedModel {
-    DetectedModel {
-        remote: RemoteModel {
-            remote_id: remote_id.to_owned(),
-            display_name: remote_id.to_uppercase(),
-            context_window,
-            max_output_tokens: None,
-            reported: ReportedCapabilities::default(),
-        },
+/// An offered model with reasoning levels.
+pub fn offered(remote_id: &str, context_window: Option<u32>) -> OfferedModel {
+    OfferedModel {
+        remote_id: remote_id.to_owned(),
+        display_name: remote_id.to_uppercase(),
+        context_window,
+        max_output_tokens: None,
         capabilities: Capabilities {
             tools: true,
             reasoning: true,
@@ -114,23 +99,21 @@ pub fn detected(remote_id: &str, context_window: Option<u32>) -> DetectedModel {
     }
 }
 
-/// An enabled model of a new connection of `user`.
-pub async fn model(store: &PgStore, user: UserId) -> Model {
-    let provider = provider(store, user).await;
-    store
-        .sync(
-            user,
-            provider.id(),
-            vec![detected("gpt", Some(128_000))],
-            true,
-            KEEP,
-        )
+/// The model of a new connection that everyone may use.
+pub async fn model(store: &PgStore) -> Model {
+    let key = format!("gateway-{}", Uuid::now_v7().simple());
+    let connection = connection(&key[..32], Audience::Everyone);
+    ProviderRepository::register(store, std::slice::from_ref(&connection))
         .await
         .unwrap();
-    ModelRepository::list(store, user, ModelQuery::provider(provider.id()))
+    let models = vec![offered("gpt", Some(128_000))];
+    store.sync(connection.id(), models).await.unwrap();
+    ModelRepository::all(store)
         .await
         .unwrap()
-        .remove(0)
+        .into_iter()
+        .find(|model| model.provider_id() == connection.id())
+        .expect("synced")
 }
 
 /// A small text file of `owner` in a project or a chat, written with SQL (the file repository

@@ -1,303 +1,226 @@
 //! Provider connections and their models.
 
+use std::collections::{BTreeMap, HashSet};
+use std::sync::Arc;
+
 use chrono::{DateTime, Utc};
 
 use crate::domains::access::Audience;
 use crate::domains::provider::capabilities::{Capabilities, CapabilityOverrides, Locks};
 use crate::domains::provider::headers::ProviderHeaders;
+use crate::domains::provider::price::Price;
 use crate::domains::provider::values::{Dialect, OpenAiApi, Preset, ProviderKind};
 use crate::ports::llm_gateway::{ModelTarget, ProviderTarget};
-use crate::ports::secret_cipher::{SECRET_UNREADABLE, SealContext, SecretCipher};
 use crate::shared::base_url::BaseUrl;
-use crate::shared::constants::NAME_MAX_CHARS;
+use crate::shared::constants::{MODEL_ID_MAX_CHARS, NAME_MAX_CHARS};
 use crate::shared::errors::{DomainError, DomainResult};
-use crate::shared::ids::{ModelId, ProviderId, UserId};
+use crate::shared::ids::{ModelId, ProviderId};
 use crate::shared::net::NetworkScope;
-use crate::shared::secret::Secret;
+use crate::shared::secret::{REDACTED, Secret};
 use crate::shared::tags::Tags;
 use crate::shared::text;
 
-/// A user's connection to a model provider (`providers`). The API key and the custom headers are
-/// stored sealed and bound to this row ([`Provider::key_context`], [`Provider::headers_context`]).
-#[derive(Clone, Debug, Eq, PartialEq)]
+/// Longest key of a connection.
+const KEY_MAX_CHARS: usize = 64;
+
+/// A connection as the providers file describes it, before [`Provider::define`] checks it.
+#[derive(Clone)]
+pub struct NewProvider {
+    /// Its key in the file, which it is known by across restarts: lowercase letters, digits,
+    /// and `-`.
+    pub key: String,
+    /// `None` takes the key.
+    pub name: Option<String>,
+    pub preset: Preset,
+    /// `None` takes `anthropic` for the preset of that name, else `openai`.
+    pub kind: Option<ProviderKind>,
+    /// `None` takes the preset's default ([`OpenAiApi::default_for`]).
+    pub api: Option<OpenAiApi>,
+    /// `None` takes the preset's base URL (`custom` has none).
+    pub base_url: Option<String>,
+    /// Blank means no key.
+    pub api_key: Option<String>,
+    pub headers: BTreeMap<String, String>,
+    pub tags: Vec<String>,
+    pub audience: Audience,
+    /// The models people may use; empty permits every model the provider lists.
+    pub models: Vec<ModelRule>,
+}
+
+impl NewProvider {
+    pub fn new(key: &str, preset: Preset) -> Self {
+        Self {
+            key: key.to_owned(),
+            name: None,
+            preset,
+            kind: None,
+            api: None,
+            base_url: None,
+            api_key: None,
+            headers: BTreeMap::new(),
+            tags: Vec::new(),
+            audience: Audience::Everyone,
+            models: Vec::new(),
+        }
+    }
+}
+
+/// Never prints the API key or a header value.
+impl std::fmt::Debug for NewProvider {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("NewProvider")
+            .field("key", &self.key)
+            .field("preset", &self.preset)
+            .field("api_key", &self.api_key.as_ref().map(|_| REDACTED))
+            .field("headers", &self.headers.keys().collect::<Vec<_>>())
+            .finish_non_exhaustive()
+    }
+}
+
+/// A model the providers file permits, with what the file says about it. Values it leaves out
+/// come from the provider's list.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ModelRule {
+    pub remote_id: String,
+    pub display_name: Option<String>,
+    pub context_window: Option<u32>,
+    pub max_output_tokens: Option<u32>,
+    pub capabilities: CapabilityOverrides,
+    pub price: Option<Price>,
+}
+
+impl ModelRule {
+    pub fn new(remote_id: &str) -> Self {
+        Self {
+            remote_id: remote_id.to_owned(),
+            ..Self::default()
+        }
+    }
+}
+
+/// A connection to a model provider, from the providers file. It lives in memory only: the
+/// database knows its id, name, and audience, never its address, key, or headers.
+#[derive(Clone, Debug, PartialEq)]
 pub struct Provider {
     id: ProviderId,
-    user_id: UserId,
+    key: String,
+    name: String,
     kind: ProviderKind,
     preset: Preset,
     /// `Some` exactly for `openai` connections.
     api: Option<OpenAiApi>,
-    name: String,
     base_url: BaseUrl,
-    api_key_sealed: Option<Vec<u8>>,
-    /// The sealed JSON object of custom headers (`ProviderHeaders`).
-    headers_sealed: Option<Vec<u8>>,
+    api_key: Option<Secret>,
+    headers: Vec<(String, Secret)>,
     /// LiteLLM tags sent with every answer of a chat that names none of its own.
     tags: Tags,
-    enabled: bool,
-    /// Who may use it besides its owner: `None` while it is personal. Only administrators share.
-    audience: Option<Audience>,
-    created_at: DateTime<Utc>,
-    updated_at: DateTime<Utc>,
-}
-
-/// Every field of a stored provider, for [`Provider::restore`].
-#[derive(Clone, Debug)]
-pub struct ProviderParts {
-    pub id: ProviderId,
-    pub user_id: UserId,
-    pub kind: ProviderKind,
-    pub preset: Preset,
-    pub api: Option<OpenAiApi>,
-    pub name: String,
-    pub base_url: BaseUrl,
-    pub api_key_sealed: Option<Vec<u8>>,
-    pub headers_sealed: Option<Vec<u8>>,
-    pub tags: Tags,
-    pub enabled: bool,
-    pub audience: Option<Audience>,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
-}
-
-/// Whether a provider's key can be used.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum KeyState {
-    /// No key stored.
-    Missing,
-    /// A key is stored and opens.
-    Set,
-    /// A key is stored but no longer opens (the `SECRET_KEY` changed): "Key must be re-entered".
-    Unreadable,
-}
-
-impl KeyState {
-    /// `Set` when a secret is stored, without opening it (lists and writes).
-    pub fn stored(sealed: Option<&[u8]>) -> Self {
-        if sealed.is_some() {
-            Self::Set
-        } else {
-            Self::Missing
-        }
-    }
-
-    /// Whether the stored secret opens under `context`: `Unreadable` when it no longer does
-    /// (`SECRET_UNREADABLE`); any other failure is returned.
-    pub fn check(
-        cipher: &dyn SecretCipher,
-        sealed: Option<&[u8]>,
-        context: &SealContext,
-    ) -> DomainResult<Self> {
-        let Some(sealed) = sealed else {
-            return Ok(Self::Missing);
-        };
-        match cipher.open(sealed, context) {
-            Ok(_) => Ok(Self::Set),
-            Err(error) if error.code() == SECRET_UNREADABLE => Ok(Self::Unreadable),
-            Err(error) => Err(error),
-        }
-    }
+    audience: Audience,
+    models: Vec<ModelRule>,
+    network: NetworkScope,
 }
 
 impl Provider {
-    /// A new, enabled connection without a key, on the preset's default API
-    /// ([`OpenAiApi::default_for`]). Validates the name and that the preset exists for the kind.
-    pub fn create(
-        user_id: UserId,
-        kind: ProviderKind,
-        preset: Preset,
-        name: &str,
-        base_url: BaseUrl,
-        now: DateTime<Utc>,
-    ) -> DomainResult<Self> {
+    /// Checks a connection of the providers file. `network` is where it may connect to.
+    pub fn define(input: NewProvider, network: NetworkScope) -> DomainResult<Self> {
+        let key = provider_key(&input.key)?;
+        let preset = input.preset;
+        let kind = input.kind.unwrap_or(match preset {
+            Preset::Anthropic => ProviderKind::Anthropic,
+            _ => ProviderKind::OpenAi,
+        });
         if !preset.fits(kind) {
             return Err(DomainError::validation(format!(
                 "The {preset} preset does not exist for {kind} connections."
-            ))
-            .with_field("preset"));
+            )));
+        }
+        if let Some(api) = input.api
+            && !api.fits(kind, preset)
+        {
+            return Err(DomainError::validation(match kind {
+                ProviderKind::Anthropic => {
+                    "Anthropic connections use the Messages API; there is no API to choose."
+                        .to_owned()
+                }
+                ProviderKind::OpenAi => format!("The {preset} preset uses Chat Completions."),
+            }));
+        }
+        let api = input.api.or(OpenAiApi::default_for(kind, preset));
+        let base_url = input
+            .base_url
+            .as_deref()
+            .or(preset.base_url())
+            .ok_or_else(|| {
+                DomainError::validation("Enter the base URL of this connection (base_url).")
+            })?;
+        let name = input.name.as_deref().unwrap_or(&key);
+        let mut seen = HashSet::new();
+        for rule in &input.models {
+            check_rule(rule, &Locks::new(kind, preset, api, &rule.remote_id))?;
+            if !seen.insert(rule.remote_id.as_str()) {
+                return Err(DomainError::validation(format!(
+                    "The model {} is listed twice.",
+                    rule.remote_id
+                )));
+            }
         }
         Ok(Self {
-            id: ProviderId::generate(),
-            user_id,
+            id: ProviderId::of_key(&key),
+            name: text::name(name, "Provider name", "name", NAME_MAX_CHARS)?,
+            key,
             kind,
             preset,
-            api: OpenAiApi::default_for(kind, preset),
-            name: provider_name(name)?,
-            base_url,
-            api_key_sealed: None,
-            headers_sealed: None,
-            tags: Tags::default(),
-            enabled: true,
-            audience: None,
-            created_at: now,
-            updated_at: now,
+            api,
+            base_url: BaseUrl::parse(base_url, network)?,
+            api_key: input
+                .api_key
+                .as_deref()
+                .map(str::trim)
+                .filter(|key| !key.is_empty())
+                .map(Secret::new),
+            headers: ProviderHeaders::new(&input.headers)?.into_secrets(),
+            tags: Tags::parse(&input.tags)?,
+            audience: input.audience,
+            models: input.models,
+            network,
         })
-    }
-
-    /// A row read back from storage.
-    pub fn restore(parts: ProviderParts) -> Self {
-        Self {
-            id: parts.id,
-            user_id: parts.user_id,
-            kind: parts.kind,
-            preset: parts.preset,
-            api: parts.api,
-            name: parts.name,
-            base_url: parts.base_url,
-            api_key_sealed: parts.api_key_sealed,
-            headers_sealed: parts.headers_sealed,
-            tags: parts.tags,
-            enabled: parts.enabled,
-            audience: parts.audience,
-            created_at: parts.created_at,
-            updated_at: parts.updated_at,
-        }
-    }
-
-    pub fn with_name(mut self, name: &str) -> DomainResult<Self> {
-        self.name = provider_name(name)?;
-        Ok(self)
-    }
-
-    /// Switches the OpenAI API its answers use. Only `openai` connections have one, and only the
-    /// `openai` and `custom` presets may use Responses ([`OpenAiApi::fits`]).
-    pub fn with_api(mut self, api: OpenAiApi) -> DomainResult<Self> {
-        if self.kind == ProviderKind::Anthropic {
-            return Err(DomainError::validation(
-                "Anthropic connections use the Messages API; there is no API to choose.",
-            )
-            .with_field("api"));
-        }
-        if !api.fits(self.kind, self.preset) {
-            return Err(DomainError::validation(format!(
-                "The {} preset uses Chat Completions.",
-                self.preset
-            ))
-            .with_field("api"));
-        }
-        self.api = Some(api);
-        Ok(self)
-    }
-
-    #[must_use]
-    pub fn with_base_url(mut self, base_url: BaseUrl) -> Self {
-        self.base_url = base_url;
-        self
-    }
-
-    /// Sets or clears the sealed key. Seal it with [`Provider::key_context`].
-    #[must_use]
-    pub fn with_key(mut self, sealed: Option<Vec<u8>>) -> Self {
-        self.api_key_sealed = sealed;
-        self
-    }
-
-    /// Sets or clears the sealed custom headers. Seal them with [`Provider::headers_context`].
-    #[must_use]
-    pub fn with_headers(mut self, sealed: Option<Vec<u8>>) -> Self {
-        self.headers_sealed = sealed;
-        self
-    }
-
-    /// The default LiteLLM tags (checked with `Tags::parse`).
-    #[must_use]
-    pub fn with_tags(mut self, tags: Tags) -> Self {
-        self.tags = tags;
-        self
-    }
-
-    #[must_use]
-    pub fn with_enabled(mut self, enabled: bool) -> Self {
-        self.enabled = enabled;
-        self
-    }
-
-    #[must_use]
-    pub fn touched(mut self, now: DateTime<Utc>) -> Self {
-        self.updated_at = now;
-        self
-    }
-
-    /// Hands a shared connection to another administrator, with `key` and `headers` sealed again
-    /// for the new owner (the old seals are bound to the old one and no longer open).
-    #[must_use]
-    pub fn with_owner(
-        mut self,
-        owner: UserId,
-        key: Option<Vec<u8>>,
-        headers: Option<Vec<u8>>,
-    ) -> Self {
-        self.user_id = owner;
-        self.api_key_sealed = key;
-        self.headers_sealed = headers;
-        self
-    }
-
-    /// The associated data that binds the sealed key to this row.
-    pub fn key_context(&self) -> SealContext {
-        SealContext {
-            table: "providers",
-            column: "api_key_sealed",
-            row_id: self.id.uuid(),
-            user_id: self.user_id,
-        }
-    }
-
-    /// The associated data that binds the sealed custom headers to this row.
-    pub fn headers_context(&self) -> SealContext {
-        SealContext {
-            column: "headers_sealed",
-            ..self.key_context()
-        }
     }
 
     pub fn dialect(&self) -> Dialect {
         Dialect::new(self.kind, self.preset)
     }
 
-    /// The adapter's view of this connection, with the opened key and custom headers.
-    pub fn target(
-        &self,
-        api_key: Option<Secret>,
-        headers: Vec<(String, Secret)>,
-        network: NetworkScope,
-    ) -> ProviderTarget {
+    /// The adapter's view of this connection.
+    pub fn target(&self) -> ProviderTarget {
         ProviderTarget {
             provider_id: self.id,
             kind: self.kind,
             preset: self.preset,
             api: self.api,
             base_url: self.base_url.clone(),
-            api_key,
-            headers,
-            network,
+            api_key: self.api_key.clone(),
+            headers: self.headers.clone(),
+            network: self.network,
         }
     }
 
-    /// [`Provider::target`] with the key and the custom headers opened by `cipher`. Fails with
-    /// `SECRET_UNREADABLE` when either no longer opens.
-    pub fn open(
-        &self,
-        cipher: &dyn SecretCipher,
-        network: NetworkScope,
-    ) -> DomainResult<ProviderTarget> {
-        let api_key = self
-            .api_key_sealed()
-            .map(|sealed| cipher.open(sealed, &self.key_context()))
-            .transpose()?;
-        let headers = match self.headers_sealed() {
-            Some(sealed) => ProviderHeaders::open(&cipher.open(sealed, &self.headers_context())?)?,
-            None => Vec::new(),
-        };
-        Ok(self.target(api_key, headers, network))
+    /// What the file says about a model.
+    pub fn rule(&self, remote_id: &str) -> Option<&ModelRule> {
+        self.models.iter().find(|rule| rule.remote_id == remote_id)
     }
 
+    /// Derived from the key, so it is the same after every start.
     pub fn id(&self) -> ProviderId {
         self.id
     }
 
-    pub fn user_id(&self) -> UserId {
-        self.user_id
+    /// Its key in the providers file.
+    pub fn key(&self) -> &str {
+        &self.key
+    }
+
+    pub fn name(&self) -> &str {
+        &self.name
     }
 
     pub fn kind(&self) -> ProviderKind {
@@ -313,20 +236,17 @@ impl Provider {
         self.api
     }
 
-    pub fn name(&self) -> &str {
-        &self.name
-    }
-
     pub fn base_url(&self) -> &BaseUrl {
         &self.base_url
     }
 
-    pub fn api_key_sealed(&self) -> Option<&[u8]> {
-        self.api_key_sealed.as_deref()
+    pub fn has_key(&self) -> bool {
+        self.api_key.is_some()
     }
 
-    pub fn headers_sealed(&self) -> Option<&[u8]> {
-        self.headers_sealed.as_deref()
+    /// The names of the custom headers; their values never leave the adapter.
+    pub fn header_names(&self) -> Vec<String> {
+        self.headers.iter().map(|(name, _)| name.clone()).collect()
     }
 
     /// The default LiteLLM tags of this connection's answers.
@@ -334,54 +254,155 @@ impl Provider {
         &self.tags
     }
 
-    pub fn has_key(&self) -> bool {
-        self.api_key_sealed.is_some()
-    }
-
-    pub fn enabled(&self) -> bool {
-        self.enabled
-    }
-
-    /// Who may use it besides its owner; `None` while it is personal.
-    pub fn audience(&self) -> Option<Audience> {
+    /// Who may use it: everyone, or the users granted its models.
+    pub fn audience(&self) -> Audience {
         self.audience
     }
 
-    pub fn shared(&self) -> bool {
-        self.audience.is_some()
-    }
-
-    pub fn created_at(&self) -> DateTime<Utc> {
-        self.created_at
-    }
-
-    pub fn updated_at(&self) -> DateTime<Utc> {
-        self.updated_at
+    /// The models the file permits; empty permits every model the provider lists.
+    pub fn models(&self) -> &[ModelRule] {
+        &self.models
     }
 }
 
-fn provider_name(name: &str) -> DomainResult<String> {
-    text::name(name, "Provider name", "name", NAME_MAX_CHARS)
+/// The connections of the providers file and the model new chats start with. Read once at
+/// startup and shared by every service.
+#[derive(Clone, Debug, Default)]
+pub struct Connections(Arc<Catalog>);
+
+#[derive(Debug, Default)]
+struct Catalog {
+    providers: Vec<Provider>,
+    default_model: Option<(ProviderId, String)>,
 }
 
-/// A model of a provider connection (`models`). Models are created by a refresh
-/// (`ModelRepository::sync`), never deleted by one: a model the provider no longer lists becomes
-/// unavailable.
+impl Connections {
+    /// `default_model` is `<connection key>/<model id>`.
+    pub fn new(providers: Vec<Provider>, default_model: Option<&str>) -> DomainResult<Self> {
+        let mut keys = HashSet::new();
+        if let Some(twice) = providers
+            .iter()
+            .find(|provider| !keys.insert(provider.key()))
+        {
+            return Err(DomainError::validation(format!(
+                "The connection {} is defined twice.",
+                twice.key()
+            )));
+        }
+        let default_model = default_model
+            .map(|text| {
+                text.split_once('/')
+                    .and_then(|(key, model)| {
+                        let provider = providers.iter().find(|provider| provider.key() == key)?;
+                        let permitted =
+                            provider.models.is_empty() || provider.rule(model).is_some();
+                        (permitted && !model.is_empty()).then(|| (provider.id(), model.to_owned()))
+                    })
+                    .ok_or_else(|| {
+                        DomainError::validation(
+                            "The default model must be <connection>/<model id>, with a model that \
+                             connection permits.",
+                        )
+                    })
+            })
+            .transpose()?;
+        Ok(Self(Arc::new(Catalog {
+            providers,
+            default_model,
+        })))
+    }
+
+    pub fn get(&self, id: ProviderId) -> Option<&Provider> {
+        self.0.providers.iter().find(|provider| provider.id() == id)
+    }
+
+    /// In the file's order.
+    pub fn all(&self) -> &[Provider] {
+        &self.0.providers
+    }
+
+    /// Whether no connection is configured, so Copilot has no AI to offer.
+    pub fn is_empty(&self) -> bool {
+        self.0.providers.is_empty()
+    }
+
+    /// Whether new chats start with `model`.
+    pub fn is_default(&self, model: &Model) -> bool {
+        self.0
+            .default_model
+            .as_ref()
+            .is_some_and(|(provider, remote_id)| {
+                *provider == model.provider_id() && remote_id == model.remote_id()
+            })
+    }
+}
+
+fn provider_key(key: &str) -> DomainResult<String> {
+    let valid = (1..=KEY_MAX_CHARS).contains(&key.len())
+        && key
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-');
+    if valid {
+        Ok(key.to_owned())
+    } else {
+        Err(DomainError::validation(format!(
+            "A connection's key is 1 to {KEY_MAX_CHARS} lowercase letters, digits, and dashes."
+        )))
+    }
+}
+
+fn check_rule(rule: &ModelRule, locks: &Locks) -> DomainResult<()> {
+    let id = &rule.remote_id;
+    if id.trim() != id || id.is_empty() || id.chars().count() > MODEL_ID_MAX_CHARS {
+        return Err(DomainError::validation(format!(
+            "A model id is 1 to {MODEL_ID_MAX_CHARS} characters, without spaces around it."
+        )));
+    }
+    let fail = |message: String| Err(DomainError::validation(format!("Model {id}: {message}")));
+    if let Some(name) = &rule.display_name {
+        text::name(name, "Model name", "name", NAME_MAX_CHARS)?;
+    }
+    // The columns are Postgres `integer`.
+    let limits = [rule.context_window, rule.max_output_tokens];
+    if limits
+        .into_iter()
+        .flatten()
+        .any(|value| value == 0 || i32::try_from(value).is_err())
+    {
+        return fail("token limits must be between 1 and 2147483647.".to_owned());
+    }
+    if let (Some(window), Some(output)) = (rule.context_window, rule.max_output_tokens)
+        && output >= window
+    {
+        return fail("max_output_tokens must be less than context_window.".to_owned());
+    }
+    if let Some(lock) = rule.capabilities.flags().find_map(|flag| locks.get(flag)) {
+        return fail(format!(
+            "{} cannot be changed. {}",
+            lock.capability.label(),
+            lock.reason
+        ));
+    }
+    if let Some(price) = rule.price
+        && let Err(error) = price.check()
+    {
+        return fail(error.to_string());
+    }
+    Ok(())
+}
+
+/// A model of a provider connection (`models`), written when the connection's list is read
+/// (`ModelRepository::sync`). One the connection no longer offers becomes unavailable.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Model {
     id: ModelId,
-    user_id: UserId,
     provider_id: ProviderId,
     remote_id: String,
     display_name: String,
-    enabled: bool,
     available: bool,
     context_window: Option<u32>,
     max_output_tokens: Option<u32>,
     capabilities: Capabilities,
-    overrides: CapabilityOverrides,
-    /// Its connection's audience: `None` while the connection is personal.
-    audience: Option<Audience>,
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
 }
@@ -390,77 +411,33 @@ pub struct Model {
 #[derive(Clone, Debug)]
 pub struct ModelParts {
     pub id: ModelId,
-    pub user_id: UserId,
     pub provider_id: ProviderId,
     pub remote_id: String,
     pub display_name: String,
-    pub enabled: bool,
+    /// Offered by its connection, which is still in the providers file.
     pub available: bool,
     pub context_window: Option<u32>,
     pub max_output_tokens: Option<u32>,
-    /// Detected capabilities (defaults and locks applied at refresh).
+    /// Detected capabilities, before the file's overrides and the locks.
     pub capabilities: Capabilities,
-    pub overrides: CapabilityOverrides,
-    /// The connection's audience.
-    pub audience: Option<Audience>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
 
 impl Model {
-    /// A row read back from storage (or created by a refresh).
     pub fn restore(parts: ModelParts) -> Self {
         Self {
             id: parts.id,
-            user_id: parts.user_id,
             provider_id: parts.provider_id,
             remote_id: parts.remote_id,
             display_name: parts.display_name,
-            enabled: parts.enabled,
             available: parts.available,
             context_window: parts.context_window,
             max_output_tokens: parts.max_output_tokens,
             capabilities: parts.capabilities,
-            overrides: parts.overrides,
-            audience: parts.audience,
             created_at: parts.created_at,
             updated_at: parts.updated_at,
         }
-    }
-
-    #[must_use]
-    pub fn with_enabled(mut self, enabled: bool) -> Self {
-        self.enabled = enabled;
-        self
-    }
-
-    #[must_use]
-    pub fn with_display_name(mut self, display_name: String) -> Self {
-        self.display_name = display_name;
-        self
-    }
-
-    #[must_use]
-    pub fn with_overrides(mut self, overrides: CapabilityOverrides) -> Self {
-        self.overrides = overrides;
-        self
-    }
-
-    #[must_use]
-    pub fn with_limits(
-        mut self,
-        context_window: Option<u32>,
-        max_output_tokens: Option<u32>,
-    ) -> Self {
-        self.context_window = context_window;
-        self.max_output_tokens = max_output_tokens;
-        self
-    }
-
-    #[must_use]
-    pub fn touched(mut self, now: DateTime<Utc>) -> Self {
-        self.updated_at = now;
-        self
     }
 
     /// The locked flags of this model on `provider`.
@@ -473,32 +450,27 @@ impl Model {
         )
     }
 
-    /// What the model can do once overrides and locks apply.
+    /// What the model can do once the file's overrides and the locks apply.
     pub fn effective(&self, provider: &Provider) -> Capabilities {
-        Capabilities::effective(&self.capabilities, &self.overrides, &self.locks(provider))
+        let overrides = provider
+            .rule(&self.remote_id)
+            .map(|rule| rule.capabilities.clone())
+            .unwrap_or_default();
+        Capabilities::effective(&self.capabilities, &overrides, &self.locks(provider))
     }
 
     /// The adapter's view of this model, without tags (a turn sets its effective tags).
-    pub fn target(&self, provider: ProviderTarget, dialect: Dialect) -> ModelTarget {
+    pub fn target(&self, provider: &Provider) -> ModelTarget {
         ModelTarget {
-            provider,
+            provider: provider.target(),
             remote_id: self.remote_id.clone(),
-            dialect,
+            dialect: provider.dialect(),
             tags: Tags::default(),
         }
     }
 
-    /// Enabled by the user and still listed by the provider: the picker shows it.
-    pub fn is_usable(&self) -> bool {
-        self.enabled && self.available
-    }
-
     pub fn id(&self) -> ModelId {
         self.id
-    }
-
-    pub fn user_id(&self) -> UserId {
-        self.user_id
     }
 
     pub fn provider_id(&self) -> ProviderId {
@@ -511,10 +483,6 @@ impl Model {
 
     pub fn display_name(&self) -> &str {
         &self.display_name
-    }
-
-    pub fn enabled(&self) -> bool {
-        self.enabled
     }
 
     pub fn available(&self) -> bool {
@@ -534,24 +502,6 @@ impl Model {
         &self.capabilities
     }
 
-    pub fn overrides(&self) -> &CapabilityOverrides {
-        &self.overrides
-    }
-
-    /// Its connection's audience; `None` while the connection is personal.
-    pub fn audience(&self) -> Option<Audience> {
-        self.audience
-    }
-
-    /// The same model on a connection now owned by `owner` (a shared connection taken over by
-    /// another administrator) or shared with `audience`.
-    #[must_use]
-    pub fn with_share(mut self, owner: UserId, audience: Option<Audience>) -> Self {
-        self.user_id = owner;
-        self.audience = audience;
-        self
-    }
-
     pub fn created_at(&self) -> DateTime<Utc> {
         self.created_at
     }
@@ -563,232 +513,146 @@ impl Model {
 
 #[cfg(test)]
 mod tests {
-    use chrono::TimeZone;
-    use uuid::Uuid;
-
-    use std::collections::BTreeMap;
-
     use super::*;
     use crate::domains::provider::capabilities::Capability;
-    use crate::testing::FakeCipher;
 
-    fn now() -> DateTime<Utc> {
-        Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap()
+    fn define(input: NewProvider) -> DomainResult<Provider> {
+        Provider::define(input, NetworkScope::Private)
     }
 
-    fn url(text: &str) -> BaseUrl {
-        BaseUrl::parse(text, NetworkScope::Private).unwrap()
-    }
-
-    fn user() -> UserId {
-        UserId::new(Uuid::now_v7())
+    fn message(input: NewProvider) -> String {
+        define(input).expect_err("refused").to_string()
     }
 
     #[test]
-    fn creates_an_enabled_connection_without_a_key() {
-        let provider = Provider::create(
-            user(),
-            ProviderKind::Anthropic,
-            Preset::Anthropic,
-            " Claude ",
-            url("https://api.anthropic.com"),
-            now(),
-        )
-        .unwrap();
-        assert_eq!(provider.name(), "Claude");
-        assert!(provider.enabled());
-        assert!(!provider.has_key());
-        assert_eq!(provider.dialect(), Dialect::Anthropic);
-        assert_eq!(provider.created_at(), provider.updated_at());
-    }
+    fn a_preset_fills_in_what_the_file_leaves_out() {
+        let claude = define(NewProvider::new("claude", Preset::Anthropic)).unwrap();
+        assert_eq!(claude.kind(), ProviderKind::Anthropic);
+        assert_eq!(claude.api(), None);
+        assert_eq!(claude.name(), "claude");
+        assert_eq!(claude.base_url().as_str(), "https://api.anthropic.com");
+        assert!(!claude.has_key());
 
-    #[test]
-    fn rejects_a_preset_of_another_kind() {
-        let error = Provider::create(
-            user(),
-            ProviderKind::Anthropic,
-            Preset::Ollama,
-            "Local",
-            url("http://localhost:11434/v1"),
-            now(),
-        )
-        .unwrap_err();
-        assert_eq!(
-            error.to_string(),
-            "The ollama preset does not exist for anthropic connections."
-        );
-    }
-
-    #[test]
-    fn takes_the_preset_default_api_and_checks_a_chosen_one() {
-        let openai = Provider::create(
-            user(),
-            ProviderKind::OpenAi,
-            Preset::OpenAi,
-            "OpenAI",
-            url("https://api.openai.com/v1"),
-            now(),
-        )
-        .unwrap();
+        let openai = define(NewProvider::new("openai", Preset::OpenAi)).unwrap();
         assert_eq!(openai.api(), Some(OpenAiApi::Responses));
-        let chat = openai.with_api(OpenAiApi::ChatCompletions).unwrap();
-        assert_eq!(chat.api(), Some(OpenAiApi::ChatCompletions));
-        assert_eq!(
-            chat.target(None, Vec::new(), NetworkScope::Public).api,
-            Some(OpenAiApi::ChatCompletions)
-        );
 
-        let custom = Provider::create(
-            user(),
-            ProviderKind::OpenAi,
-            Preset::Custom,
-            "Gateway",
-            url("https://gateway.example.com/v1"),
-            now(),
-        )
-        .unwrap();
-        assert_eq!(custom.api(), Some(OpenAiApi::ChatCompletions));
-        assert_eq!(
-            custom.with_api(OpenAiApi::Responses).unwrap().api(),
-            Some(OpenAiApi::Responses)
-        );
+        let ollama = define(NewProvider::new("local", Preset::Ollama)).unwrap();
+        assert_eq!(ollama.base_url().as_str(), "http://localhost:11434/v1");
+    }
 
-        let ollama = Provider::create(
-            user(),
-            ProviderKind::OpenAi,
-            Preset::Ollama,
-            "Local",
-            url("http://localhost:11434/v1"),
-            now(),
-        )
-        .unwrap();
-        let error = ollama.with_api(OpenAiApi::Responses).unwrap_err();
+    #[test]
+    fn a_connection_keeps_its_id_across_starts() {
+        let first = define(NewProvider::new("local", Preset::Ollama)).unwrap();
+        let mut moved = NewProvider::new("local", Preset::Custom);
+        moved.base_url = Some("https://llm.example.com/v1".to_owned());
+        assert_eq!(define(moved).unwrap().id(), first.id());
+        let other = define(NewProvider::new("other", Preset::Ollama)).unwrap();
+        assert_ne!(other.id(), first.id());
+    }
+
+    #[test]
+    fn refuses_settings_that_do_not_fit() {
+        for key in ["", "Up", "a b", "a/b", &"k".repeat(65)] {
+            assert!(
+                define(NewProvider::new(key, Preset::OpenAi)).is_err(),
+                "{key}"
+            );
+        }
+        assert!(message(NewProvider::new("own", Preset::Custom)).contains("base_url"));
         assert_eq!(
-            error.to_string(),
+            message(NewProvider {
+                api: Some(OpenAiApi::Responses),
+                ..NewProvider::new("local", Preset::Ollama)
+            }),
             "The ollama preset uses Chat Completions."
         );
-        assert!(matches!(
-            error,
-            DomainError::Validation { field: Some(ref field), .. } if field == "api"
-        ));
-
-        let claude = Provider::create(
-            user(),
-            ProviderKind::Anthropic,
-            Preset::Anthropic,
-            "Claude",
-            url("https://api.anthropic.com"),
-            now(),
-        )
-        .unwrap();
-        assert_eq!(claude.api(), None);
-        assert!(claude.with_api(OpenAiApi::ChatCompletions).is_err());
-    }
-
-    #[test]
-    fn binds_the_key_to_the_row_and_owner() {
-        let owner = user();
-        let provider = Provider::create(
-            owner,
-            ProviderKind::OpenAi,
-            Preset::OpenAi,
-            "OpenAI",
-            url("https://api.openai.com/v1"),
-            now(),
-        )
-        .unwrap();
-        let context = provider.key_context();
-        assert_eq!(context.table, "providers");
-        assert_eq!(context.column, "api_key_sealed");
-        assert_eq!(context.row_id, provider.id().uuid());
-        assert_eq!(context.user_id, owner);
-        let headers = provider.headers_context();
-        assert_eq!(headers.column, "headers_sealed");
-        assert_eq!(headers.row_id, provider.id().uuid());
-        assert_eq!(headers.user_id, owner);
-        assert_ne!(headers.aad(), context.aad(), "a key never opens as headers");
-    }
-
-    #[test]
-    fn opens_the_key_and_the_headers_for_the_adapter() {
-        let cipher = FakeCipher::new();
-        let provider = Provider::create(
-            user(),
-            ProviderKind::OpenAi,
-            Preset::Custom,
-            "Gateway",
-            url("https://gateway.example.com/v1"),
-            now(),
-        )
-        .unwrap();
-        let headers = ProviderHeaders::new(&BTreeMap::from([(
-            "CF-Access-Client-Id".to_owned(),
-            "id".to_owned(),
-        )]))
-        .unwrap();
-        let key = cipher.seal(b"sk-1", &provider.key_context()).unwrap();
-        let sealed = cipher
-            .seal(&headers.to_json(), &provider.headers_context())
-            .unwrap();
-        let provider = provider
-            .with_key(Some(key.clone()))
-            .with_headers(Some(sealed));
-        let target = provider.open(&cipher, NetworkScope::Public).unwrap();
-        assert_eq!(target.api_key, Some(Secret::new("sk-1")));
-        assert_eq!(
-            target.headers,
-            [("CF-Access-Client-Id".to_owned(), Secret::new("id"))]
+        assert!(
+            message(NewProvider {
+                kind: Some(ProviderKind::Anthropic),
+                ..NewProvider::new("g", Preset::Gemini)
+            })
+            .contains("does not exist")
         );
-
-        let swapped = provider.clone().with_headers(Some(key));
-        let error = swapped.open(&cipher, NetworkScope::Public).unwrap_err();
-        assert_eq!(error.code(), SECRET_UNREADABLE, "bound to its column");
-        let bare = provider.with_key(None).with_headers(None);
-        let target = bare.open(&cipher, NetworkScope::Public).unwrap();
-        assert_eq!(target.api_key, None);
-        assert!(target.headers.is_empty());
+        let private = NewProvider::new("local", Preset::Ollama);
+        assert!(Provider::define(private, NetworkScope::Public).is_err());
     }
 
     #[test]
-    fn computes_effective_capabilities_with_the_connection_locks() {
-        let provider = Provider::create(
-            user(),
-            ProviderKind::Anthropic,
-            Preset::Anthropic,
-            "Claude",
-            url("https://api.anthropic.com"),
-            now(),
-        )
-        .unwrap();
-        let model = Model::restore(ModelParts {
-            id: ModelId::generate(),
-            user_id: provider.user_id(),
-            provider_id: provider.id(),
-            remote_id: "claude-opus-5-5".to_owned(),
-            display_name: "Claude Opus 5.5".to_owned(),
-            enabled: true,
-            available: false,
-            context_window: Some(1_000_000),
-            max_output_tokens: Some(128_000),
-            capabilities: Capabilities {
-                tools: true,
-                audio_in: true,
-                ..Capabilities::default()
-            },
-            overrides: CapabilityOverrides::default(),
-            audience: None,
-            created_at: now(),
-            updated_at: now(),
-        });
-        assert!(model.locks(&provider).contains(Capability::AudioIn));
-        assert!(!model.effective(&provider).audio_in);
-        assert!(model.effective(&provider).tools);
-        assert!(!model.is_usable(), "an unavailable model is not usable");
-        let target = model.target(
-            provider.target(None, Vec::new(), NetworkScope::Public),
-            provider.dialect(),
+    fn refuses_model_rules_that_cannot_apply() {
+        let with = |rule: ModelRule| NewProvider {
+            models: vec![rule],
+            ..NewProvider::new("claude", Preset::Anthropic)
+        };
+        assert!(message(with(ModelRule::new(" x"))).contains("model id"));
+        assert!(
+            message(with(ModelRule {
+                context_window: Some(10),
+                max_output_tokens: Some(10),
+                ..ModelRule::new("m")
+            }))
+            .starts_with("Model m: max_output_tokens")
         );
-        assert_eq!(target.remote_id, "claude-opus-5-5");
-        assert_eq!(target.dialect, Dialect::Anthropic);
+        assert!(
+            message(with(ModelRule {
+                context_window: Some(0),
+                ..ModelRule::new("m")
+            }))
+            .contains("token limits")
+        );
+        assert!(
+            message(with(ModelRule {
+                capabilities: CapabilityOverrides {
+                    audio_in: Some(true),
+                    ..CapabilityOverrides::default()
+                },
+                ..ModelRule::new("m")
+            }))
+            .contains(Capability::AudioIn.label())
+        );
+        let twice = NewProvider {
+            models: vec![ModelRule::new("m"), ModelRule::new("m")],
+            ..NewProvider::new("claude", Preset::Anthropic)
+        };
+        assert_eq!(message(twice), "The model m is listed twice.");
+    }
+
+    #[test]
+    fn never_prints_secrets() {
+        let input = NewProvider {
+            api_key: Some("sk-secret".to_owned()),
+            headers: BTreeMap::from([("X-Access".to_owned(), "header-secret".to_owned())]),
+            ..NewProvider::new("claude", Preset::Anthropic)
+        };
+        let printed = format!("{input:?} {:?}", define(input.clone()).unwrap());
+        assert!(!printed.contains("sk-secret"), "{printed}");
+        assert!(!printed.contains("header-secret"), "{printed}");
+        assert!(printed.contains("X-Access"), "{printed}");
+    }
+
+    #[test]
+    fn the_default_model_is_one_a_connection_permits() {
+        let providers = || {
+            vec![
+                define(NewProvider::new("any", Preset::OpenRouter)).unwrap(),
+                define(NewProvider {
+                    models: vec![ModelRule::new("claude-a")],
+                    ..NewProvider::new("claude", Preset::Anthropic)
+                })
+                .unwrap(),
+            ]
+        };
+        for fits in ["any/vendor/model", "claude/claude-a"] {
+            assert!(Connections::new(providers(), Some(fits)).is_ok(), "{fits}");
+        }
+        for wrong in ["claude/claude-b", "gone/m", "any/", "any"] {
+            assert!(
+                Connections::new(providers(), Some(wrong)).is_err(),
+                "{wrong}"
+            );
+        }
+        let mut twice = providers();
+        twice.push(twice[0].clone());
+        assert!(Connections::new(twice, None).is_err());
+        assert!(Connections::default().is_empty());
     }
 }

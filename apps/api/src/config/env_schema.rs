@@ -5,10 +5,11 @@ use std::path::{Path, PathBuf};
 use url::{Host, Url};
 
 use copilot_core::shared::constants::{DEFAULT_MAX_STORAGE_MB_PER_USER, DEFAULT_MAX_UPLOAD_MB};
-use copilot_core::{Environment, FileLimits, LogLevel, PrivateNetwork};
-use copilot_database::{DbConfig, Env, EnvError, EnvParser};
+use copilot_core::{BoxError, Connections, Environment, FileLimits, LogLevel, PrivateNetwork};
+use copilot_database::{DbConfig, Env, EnvParser};
 use copilot_security::SecretKey;
 
+use crate::config::providers;
 use crate::helpers::auth::IdentityConfig;
 
 /// Largest `MAX_UPLOAD_MB`: file bytes live in one Postgres `bytea` value, which holds at most
@@ -26,7 +27,9 @@ pub struct AppConfig {
     /// Hostnames (or `.suffix` patterns) browsers may call the API from, besides localhost.
     pub cors_allowed_origins: Vec<String>,
     pub db: DbConfig,
-    /// `SECRET_KEY`: seals provider keys and tool server headers. Required everywhere.
+    /// The connections of `PROVIDERS_FILE`; none without it.
+    pub connections: Connections,
+    /// `SECRET_KEY`: seals tool server headers and sign-ins. Required everywhere.
     pub secret_key: SecretKey,
     /// `ALLOW_PRIVATE_NETWORK`: whose connections may reach private and loopback addresses.
     pub private_network: PrivateNetwork,
@@ -52,8 +55,9 @@ pub struct AppConfig {
 
 impl AppConfig {
     /// Reads every variable and fails with the names of all invalid ones at once
-    /// (`api.config.env.invalid SECRET_KEY, AUTH_SETUP_TOKEN`), then checks the `DB_*` ones.
-    pub fn parse(env: &Env) -> Result<Self, EnvError> {
+    /// (`api.config.env.invalid SECRET_KEY, AUTH_SETUP_TOKEN`), then checks the `DB_*` ones and reads
+    /// the providers file.
+    pub fn parse(env: &Env) -> Result<Self, BoxError> {
         let mut parser = EnvParser::new(env);
         let environment = parser.parse::<Environment>("ENVIRONMENT");
         let host = parser
@@ -75,6 +79,7 @@ impl AppConfig {
                 None
             }
         };
+        let providers_file = parser.optional("PROVIDERS_FILE").map(PathBuf::from);
         let private_network = parser.parse_or("ALLOW_PRIVATE_NETWORK", PrivateNetwork::Admins);
         let max_upload_mb = parser.parse_or("MAX_UPLOAD_MB", DEFAULT_MAX_UPLOAD_MB);
         let max_storage_mb =
@@ -125,6 +130,10 @@ impl AppConfig {
             cors_allowed_origins,
             db: DbConfig::parse(env)?,
             secret_key: secret_key.expect("finish() fails when SECRET_KEY is invalid"),
+            connections: match providers_file {
+                Some(path) => providers::load(&path, env, private_network)?,
+                None => Connections::default(),
+            },
             private_network,
             files: FileLimits {
                 max_upload_mb,
@@ -175,6 +184,8 @@ fn is_bundle(dir: &Path) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use copilot_database::EnvError;
+
     use super::*;
 
     /// `openssl rand -base64 32` of 32 zero bytes, for tests only.
@@ -201,8 +212,15 @@ mod tests {
             .collect()
     }
 
+    fn env_error(parsed: Result<AppConfig, BoxError>) -> EnvError {
+        *parsed
+            .expect_err("invalid")
+            .downcast()
+            .expect("a variable's error")
+    }
+
     fn invalid(extra: &[(&str, &str)]) -> Vec<&'static str> {
-        let error = AppConfig::parse(&env(extra)).expect_err("invalid");
+        let error = env_error(AppConfig::parse(&env(extra)));
         assert_eq!(error.key, "api.config.env.invalid");
         error.fields
     }
@@ -220,6 +238,7 @@ mod tests {
         assert_eq!(config.web_dir, None);
         assert_eq!(config.public_url, None);
         assert!(config.client_metadata);
+        assert!(config.connections.is_empty());
     }
 
     #[test]
@@ -334,6 +353,19 @@ mod tests {
     }
 
     #[test]
+    fn a_providers_file_that_cannot_be_read_is_named() {
+        let error = AppConfig::parse(&env(&[
+            ("ENVIRONMENT", "local"),
+            ("PROVIDERS_FILE", "/nowhere/providers.toml"),
+        ]))
+        .expect_err("invalid");
+        assert_eq!(
+            error.to_string(),
+            "api.config.providers.invalid Cannot read /nowhere/providers.toml: entity not found."
+        );
+    }
+
+    #[test]
     fn requires_a_32_byte_base64_secret_key() {
         let local = ("ENVIRONMENT", "local");
         assert_eq!(invalid(&[local, ("SECRET_KEY", "")]), ["SECRET_KEY"]);
@@ -348,7 +380,7 @@ mod tests {
         );
         let mut missing = env(&[local]).vars().clone();
         missing.remove("SECRET_KEY");
-        let error = AppConfig::parse(&missing.into_iter().collect()).expect_err("required");
+        let error = env_error(AppConfig::parse(&missing.into_iter().collect()));
         assert_eq!(error.fields, ["SECRET_KEY"]);
 
         let padded = format!("  {KEY}\n");

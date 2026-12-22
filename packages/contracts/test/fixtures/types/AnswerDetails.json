@@ -2,6 +2,7 @@
   {
     "apiBase": "https://llm.example.com",
     "cost": 0.00415,
+    "costEstimated": false,
     "firstTokenMs": 420,
     "litellm": {
       "attemptedFallbacks": 1,
@@ -25,7 +26,8 @@
   },
   {
     "apiBase": "https://api.openai.com",
-    "cost": null,
+    "cost": 0.0021,
+    "costEstimated": true,
     "firstTokenMs": 380,
     "litellm": null,
     "requestedModel": "gpt-5",
@@ -36,6 +38,7 @@
   {
     "apiBase": null,
     "cost": null,
+    "costEstimated": false,
     "firstTokenMs": null,
     "litellm": null,
     "requestedModel": null,

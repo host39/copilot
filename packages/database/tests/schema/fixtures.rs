@@ -42,6 +42,14 @@ pub const TABLES: &[&str] = &[
     "user_settings",
 ];
 
+/// Tables without an owner: connections belong to the instance, and a file's bytes to its file.
+pub const UNOWNED: &[&str] = &[
+    "file_contents",
+    "models",
+    "provider_deployments",
+    "providers",
+];
+
 /// Applies rsauth's migrations, then Copilot's, like `make migrate`.
 pub async fn migrated(pool: &DbPool) {
     migrate::run(pool).await.expect("migrations apply");
@@ -74,7 +82,7 @@ pub async fn tables(pool: &DbPool, schema: &str) -> Vec<String> {
     .expect("tables listed")
 }
 
-/// One of every Copilot row for one user, with the ids the tests look up.
+/// One of every Copilot row for one user, with a connection of their own, and the ids the tests look up.
 #[derive(Clone, Copy, Debug)]
 pub struct Graph {
     pub user: Uuid,
@@ -121,27 +129,22 @@ impl Graph {
             )
             .bind(user),
             sqlx::query(
-                "INSERT INTO providers \
-                 (created_at, updated_at, id, user_id, kind, preset, name, base_url, api_key_sealed, \
-                 api) VALUES (now(), now(), $1, $2, 'openai', 'openai', 'OpenAI', \
-                 'https://api.openai.com/v1', '\\x01', 'responses')",
+                "INSERT INTO providers (created_at, updated_at, id, in_use, key, audience) \
+                 VALUES (now(), now(), $1, true, $1::text, 'selected')",
             )
-            .bind(graph.provider)
-            .bind(user),
-            sqlx::query(
-                "INSERT INTO models \
-                 (created_at, updated_at, id, user_id, provider_id, remote_id, display_name, capabilities) \
-                 VALUES (now(), now(), $1, $2, $3, 'gpt-5', 'GPT-5', '{}')",
-            )
-            .bind(graph.model)
-            .bind(user)
             .bind(graph.provider),
             sqlx::query(
-                "INSERT INTO provider_deployments (updated_at, provider_id, user_id, id, name) \
-                 VALUES (now(), $1, $2, 'deployment-1', 'GPT-5 (EU)')",
+                "INSERT INTO models \
+                 (created_at, updated_at, id, provider_id, available, remote_id, display_name, \
+                  capabilities) VALUES (now(), now(), $1, $2, true, 'gpt-5', 'GPT-5', '{}')",
             )
-            .bind(graph.provider)
-            .bind(user),
+            .bind(graph.model)
+            .bind(graph.provider),
+            sqlx::query(
+                "INSERT INTO provider_deployments (updated_at, provider_id, id, name) \
+                 VALUES (now(), $1, 'deployment-1', 'GPT-5 (EU)')",
+            )
+            .bind(graph.provider),
             sqlx::query(
                 "INSERT INTO tool_servers \
                  (created_at, updated_at, oauth_expires_at, id, user_id, oauth_refreshable, \
@@ -261,15 +264,13 @@ impl Graph {
     }
 }
 
-/// Shares `owner`'s provider and tool server with selected users, grants both to `grantee`, and
-/// points every kind of `grantee`'s reference at them: the project's default model and tool
+/// Shares `owner`'s tool server with selected users, grants it and `owner`'s model to `grantee`,
+/// and points every kind of `grantee`'s reference at them: the project's default model and tool
 /// server, the schedule's and the standalone chat's model, the chat's tool server and approval,
 /// the reply's model and provider, a sign-in in progress, and `grantee`'s own credentials.
 pub async fn share(pool: &DbPool, owner: &Graph, grantee: &Graph) {
     let user = grantee.user;
     let statements = [
-        sqlx::query("UPDATE providers SET shared = true, audience = 'selected' WHERE id = $1")
-            .bind(owner.provider),
         sqlx::query(
             "UPDATE tool_servers SET shared = true, audience = 'selected', \
              oauth_tokens_sealed = NULL, oauth_expires_at = NULL, oauth_refreshable = false \

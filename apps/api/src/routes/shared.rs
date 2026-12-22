@@ -1,6 +1,5 @@
-//! `/api/shared`: the connections and tool servers other users shared with the caller, as the
-//! caller sees them (names, types, granted models, tools with their modes, and the caller's own
-//! credentials and sign-in), never their addresses, programs, keys, headers, or tags. The caller
+//! `/api/shared`: the tool servers other users shared with the caller, as the caller sees them
+//! (names, types, tools with their modes, and the caller's own credentials and sign-in), never their addresses, programs, keys, headers, or tags. The caller
 //! enters their own bearer token and headers here, and signs in to a shared OAuth server with
 //! their own account (each user's sign-in is theirs alone; the callback is the same public
 //! `/api/oauth/callback`).
@@ -9,8 +8,7 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use copilot_contracts::{
     Credentials, DetailsResponse, ErrorResponse, ListResponse, OAuthConfirmRequest,
-    OAuthStartRequest, OAuthStartResponse, SharedModel, SharedProviderResponse, SharedTool,
-    SharedToolServerResponse,
+    OAuthStartRequest, OAuthStartResponse, SharedTool, SharedToolServerResponse,
 };
 use copilot_core::{CredentialChange, LinkState, ToolServer, ToolServerId};
 use copilot_middleware::{HttpError, JsonBody};
@@ -24,7 +22,6 @@ use crate::wire::convert::ToDto;
 
 pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
-        .routes(routes!(providers))
         .routes(routes!(servers))
         .routes(routes!(server))
         .routes(routes!(set_credentials, clear_credentials))
@@ -63,43 +60,6 @@ fn shown(state: &AppState, server: &ToolServer) -> Result<SharedToolServerRespon
         sign_in: state.tools.sign_in_state(server).map(ToDto::to_dto),
         sign_in_expires_at: server.sign_in().and_then(|sign_in| sign_in.expires_at),
     })
-}
-
-#[utoipa::path(
-    get,
-    path = "/shared/providers",
-    operation_id = "shared_providers",
-    tag = "shared",
-    security(("bearerAuth" = [])),
-    responses(
-        (status = OK, description = "Connections other users shared with the caller, oldest first, with the enabled models granted to the caller", body = ListResponse<SharedProviderResponse>)
-    )
-)]
-pub async fn providers(
-    State(state): State<AppState>,
-    Caller(caller): Caller,
-) -> Result<axum::Json<ListResponse<SharedProviderResponse>>, HttpError> {
-    let shared = state.providers.shared_with(&caller).await?;
-    let items: Vec<SharedProviderResponse> = shared
-        .iter()
-        .map(|(provider, models)| SharedProviderResponse {
-            id: provider.id().uuid(),
-            name: provider.name().to_owned(),
-            kind: provider.kind().to_dto(),
-            preset: provider.preset().to_dto(),
-            models: models
-                .iter()
-                .map(|model| SharedModel {
-                    id: model.id().uuid(),
-                    display_name: model.display_name().to_owned(),
-                })
-                .collect(),
-        })
-        .collect();
-    Ok(axum::Json(ListResponse {
-        total: items.len() as u64,
-        items,
-    }))
 }
 
 #[utoipa::path(

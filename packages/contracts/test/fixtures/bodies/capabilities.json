@@ -1,6 +1,7 @@
 [
   {
     "data": {
+      "ai": true,
       "stdioServers": true
     }
   }

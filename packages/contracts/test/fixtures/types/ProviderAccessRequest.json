@@ -1,6 +1,5 @@
 [
   {
-    "audience": "selected",
     "grants": [
       {
         "modelIds": [
@@ -12,7 +11,6 @@
     ]
   },
   {
-    "audience": null,
     "grants": []
   }
 ]

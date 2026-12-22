@@ -3,3 +3,4 @@ DROP TABLE tool_server_credentials;
 DROP TABLE tool_server_grants;
 DROP TABLE oauth_flows;
 DROP TABLE tool_servers;
+DROP FUNCTION reference_owner;

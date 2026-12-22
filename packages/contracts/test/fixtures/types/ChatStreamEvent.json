@@ -82,6 +82,7 @@
     "details": {
       "apiBase": "https://llm.example.com",
       "cost": 0.00415,
+      "costEstimated": false,
       "firstTokenMs": 420,
       "litellm": {
         "attemptedFallbacks": 1,
@@ -134,6 +135,7 @@
     "details": {
       "apiBase": null,
       "cost": null,
+      "costEstimated": false,
       "firstTokenMs": null,
       "litellm": null,
       "requestedModel": null,
@@ -157,7 +159,7 @@
   },
   {
     "code": "PROVIDER_AUTH",
-    "message": "The provider rejected the API key.",
+    "message": "The provider rejected its API key.",
     "seq": 12,
     "type": "error"
   },

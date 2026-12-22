@@ -7,7 +7,6 @@ use std::time::{Duration, Instant};
 use axum::Router;
 use axum::http::{Method, StatusCode};
 use chrono::{DateTime, Utc};
-use copilot_core::PrivateNetwork;
 use copilot_database::DbPool;
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
@@ -19,7 +18,7 @@ use crate::helpers::auth::testing::identity;
 use crate::helpers::bootstrap::Adapters;
 use crate::helpers::llm_server::LlmServer;
 use crate::helpers::scheduler::Scheduler;
-use crate::helpers::testing::{self, config, live, other_user, request, send};
+use crate::helpers::testing::{self, config, config_with, live, mock, other_user, request, send};
 use crate::routes::chats::flows::{
     attach, call, content, messages, new_chat, requested, say, setup, text,
 };
@@ -305,7 +304,8 @@ async fn two_schedulers_on_one_database_fire_each_due_schedule_once(pool: DbPool
         .await;
     let (first, token, model) = setup(pool.clone(), &format!("{}/v1", provider.uri())).await;
     // Another server process on the same database: its own registry and slots.
-    let second_server = live(pool, config()).await;
+    let connection = mock(&format!("{}/v1", provider.uri()));
+    let second_server = live(pool, config_with(vec![connection])).await;
     let schedules = [
         schedule(&first.router, &token, &model, json!({})).await,
         schedule(&first.router, &token, &model, json!({ "name": "Other" })).await,
@@ -515,7 +515,7 @@ async fn three_failed_runs_in_a_row_turn_the_schedule_off(pool: DbPool) {
             assert_eq!(stored["lastError"], Value::Null);
         } else {
             assert_eq!(stored["lastStatus"], "error");
-            assert_eq!(stored["lastError"], "Key rejected: open provider settings.");
+            assert_eq!(stored["lastError"], "The provider rejected its API key.");
         }
         assert_eq!(stored["enabled"], failures < 3);
         if failures < 3 {
@@ -606,19 +606,15 @@ async fn run_now(app: &Router, token: &str, schedule: &Value) -> testing::TestRe
 #[ignore = "runs in the Postgres step of make check"]
 async fn one_users_runs_never_keep_another_users_due_schedule_waiting(pool: DbPool) {
     let llm = LlmServer::start().await;
-    let mut open = config();
-    // Bob is no administrator, and the scripted provider listens on loopback.
-    open.private_network = PrivateNetwork::All;
-    let app = live(pool, open).await;
+    let app = live(pool, config_with(vec![mock(&llm.url)])).await;
     let state = app.state.clone();
     let app = app.router;
     let alice = testing::register(&app, "admin").await;
-    let alices_model = testing::model_at(&app, &alice, &llm.url).await;
+    let model = testing::model(&app, &alice).await;
     let bob = other_user(&app, &alice, "bob").await;
-    let bobs_model = testing::model_at(&app, &bob, &llm.url).await;
-    let mine = schedule(&app, &alice, &alices_model, json!({ "name": "Mine" })).await;
-    let also_mine = schedule(&app, &alice, &alices_model, json!({ "name": "Also mine" })).await;
-    let theirs = schedule(&app, &bob, &bobs_model, json!({ "name": "Theirs" })).await;
+    let mine = schedule(&app, &alice, &model, json!({ "name": "Mine" })).await;
+    let also_mine = schedule(&app, &alice, &model, json!({ "name": "Also mine" })).await;
+    let theirs = schedule(&app, &bob, &model, json!({ "name": "Theirs" })).await;
     let writers = [llm.live(), llm.live()];
 
     // Alice's Run now holds a slot for as long as her provider keeps answering, and a second

@@ -14,8 +14,8 @@ pub const OUTBOUND_CONNECT_TIMEOUT_SECS: u64 = 10;
 /// Longest silence in a provider response. Reasoning models may think for minutes before the
 /// first byte.
 pub const PROVIDER_IDLE_TIMEOUT_SECS: u64 = 300;
-/// The whole request that asks a provider's server whether it has the Responses API
-/// (`LlmGateway::has_responses`): a slower answer counts as "cannot tell".
+/// A whole request for something a provider's server may not have (a LiteLLM proxy's
+/// deployments, llama.cpp's properties): a slower answer counts as none.
 pub const API_PROBE_TIMEOUT_SECS: u64 = 5;
 /// Timeout of one MCP tool call.
 pub const MCP_CALL_TIMEOUT_SECS: u64 = 60;
@@ -139,10 +139,9 @@ pub const SCHEDULE_MIN_INTERVAL_MINUTES: u32 = 15;
 pub const MAX_SCHEDULES_PER_USER: u32 = 20;
 /// Consecutive failed runs before a schedule disables itself.
 pub const SCHEDULE_MAX_FAILURES: u32 = 3;
-/// A refresh enables every listed model when the provider lists at most this many.
-pub const MODEL_AUTO_ENABLE_MAX: usize = 20;
-/// Models a refresh accepts, and the models a connection keeps: past this, a refresh deletes
-/// unavailable models that are off and unused, least recently updated first.
+/// Time between two reads of every provider's model list.
+pub const MODEL_REFRESH_SECS: u64 = 15 * 60;
+/// The longest model list a refresh accepts.
 pub const MAX_MODELS_PER_PROVIDER: usize = 2_000;
 /// Longest model id a refresh accepts (remote display names are cut to `NAME_MAX_CHARS`).
 pub const MODEL_ID_MAX_CHARS: usize = 256;

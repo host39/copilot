@@ -52,13 +52,6 @@ impl LlmGateway for Gateway {
         }
     }
 
-    async fn has_responses(&self, target: &ProviderTarget) -> Option<bool> {
-        match target.kind {
-            ProviderKind::OpenAi => responses::probe(&self.clients, target).await,
-            ProviderKind::Anthropic => Some(false),
-        }
-    }
-
     async fn deployments(&self, target: &ProviderTarget) -> Option<Vec<Deployment>> {
         match target.kind {
             ProviderKind::OpenAi => openai::deployments(&self.clients, target).await,

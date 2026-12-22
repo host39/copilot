@@ -1,18 +1,19 @@
-//! Sharing: administrators share provider connections and tool servers with everyone or with
-//! selected users (`/providers/{id}/access`, `/tool-servers/{id}/access`, `/users/{id}/access`),
-//! and what users see of the items shared with them (`/shared/*`). A shared item's secrets and
-//! addresses never reach the users it is shared with.
+//! Sharing: administrators grant the models of `selected` connections, share tool servers with
+//! everyone or with selected users (`/providers/{id}/access`, `/tool-servers/{id}/access`,
+//! `/users/{id}/access`), and what users see of the tool servers shared with them
+//! (`/shared/tool-servers`). A shared item's secrets and addresses never reach the users it is
+//! shared with.
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use crate::provider::{Preset, ProviderKind};
 use crate::shared::KeyState;
 use crate::tool::{AuthMode, SignInState, ToolMode, Transport};
 
-/// Who may use a shared item: every account, now and later, or the users granted it.
+/// Who may use a connection or a shared tool server: every account, now and later, or the users
+/// granted it.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "snake_case")]
@@ -42,14 +43,6 @@ pub enum CredentialMode {
     Shared,
 }
 
-/// How a connection is shared (`ProviderResponse.shared`).
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
-#[serde(rename_all = "camelCase")]
-pub struct ProviderSharing {
-    pub audience: Audience,
-}
-
 /// How a tool server is shared (`ToolServerResponse.shared`).
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
@@ -57,29 +50,6 @@ pub struct ProviderSharing {
 pub struct ToolServerSharing {
     pub audience: Audience,
     pub credentials: CredentialMode,
-}
-
-/// A model of a connection shared with the caller.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
-#[serde(rename_all = "camelCase")]
-pub struct SharedModel {
-    pub id: Uuid,
-    pub display_name: String,
-}
-
-/// `GET /shared/providers`: a connection another user shared with the caller, as they see it:
-/// its name, type, and the enabled models granted to them. Never its address, key, headers, or
-/// tags.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
-#[serde(rename_all = "camelCase")]
-pub struct SharedProviderResponse {
-    pub id: Uuid,
-    pub name: String,
-    pub kind: ProviderKind,
-    pub preset: Preset,
-    pub models: Vec<SharedModel>,
 }
 
 /// A tool of a tool server shared with the caller, with the mode its administrators chose.
@@ -134,22 +104,18 @@ pub struct ModelGrant {
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct ProviderAccessResponse {
-    /// `null` while the connection is not shared.
-    pub audience: Option<Audience>,
-    /// With `selected`: who may use which of its models. Kept, but unused, with `everyone`.
+    /// `access` of the connection in the providers file.
+    pub audience: Audience,
+    /// With `selected`: who may use which of its models.
     pub grants: Vec<ModelGrant>,
 }
 
-/// `PUT /providers/{id}/access` (administrators): shares the connection, changes its grants, or
-/// stops sharing it (`audience` `null`, which removes its models from every other user's chats,
-/// projects, and schedules, as deleting it would).
+/// `PUT /providers/{id}/access` (administrators): replaces every grant of a `selected`
+/// connection's models.
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct ProviderAccessRequest {
-    pub audience: Option<Audience>,
-    /// Replaces every grant of the connection's models; only with `selected`.
-    #[serde(default)]
     pub grants: Vec<ModelGrant>,
 }
 
@@ -191,7 +157,7 @@ pub struct UserAccessResponse {
 }
 
 /// `PUT /users/{id}/access` (administrators): replaces what the user is granted. Only models of
-/// shared connections and shared tool servers.
+/// `selected` connections and shared tool servers.
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, optional_fields))]
 #[serde(rename_all = "camelCase")]

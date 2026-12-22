@@ -21,15 +21,15 @@ use crate::config::AppState;
     tags(
         (name = "health", description = "Liveness and readiness checks"),
         (name = "settings", description = "The caller's personal instructions and what the server lets them do"),
-        (name = "providers", description = "Provider connections and their models"),
+        (name = "providers", description = "The connections of the providers file (administrators)"),
         (name = "models", description = "Models for the picker"),
         (name = "projects", description = "Projects: instructions, files, default model, tools"),
         (name = "files", description = "Project files and chat attachments"),
         (name = "chats", description = "Chats, messages, turns, and approvals"),
         (name = "search", description = "Search over chat titles and messages"),
         (name = "tool-servers", description = "MCP tool servers"),
-        (name = "shared", description = "Connections and tool servers other users shared with the caller"),
-        (name = "access", description = "Who may use shared connections and tool servers (administrators)"),
+        (name = "shared", description = "Tool servers other users shared with the caller"),
+        (name = "access", description = "Who may use connections and shared tool servers (administrators)"),
         (name = "schedules", description = "Prompts that run at set times"),
         (name = "events", description = "The caller's live updates")
     ),
@@ -133,8 +133,7 @@ mod tests {
             "/api/auth/login",
             "/api/admin/users",
             "/api/settings",
-            "/api/providers/{id}/refresh",
-            "/api/providers/{id}/detect-api",
+            "/api/providers",
             "/api/models",
             "/api/projects/{id}/files",
             "/api/files/{id}/content",
@@ -180,7 +179,7 @@ mod tests {
             }
         }
         // The routes of the spec's HTTP API table; adding one is an interface change.
-        assert_eq!(checked, 77, "every Copilot route of the spec");
+        assert_eq!(checked, 68, "every Copilot route of the spec");
     }
 
     #[tokio::test]

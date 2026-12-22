@@ -1,6 +1,7 @@
-//! `access`: sharing provider connections and tool servers. An administrator shares an item with
-//! everyone or with selected users, granted per model (connections) or per server (tool
-//! servers). Who may see, use, and change a shared item ([`Access`]), whose rights it runs on
+//! `access`: who may use provider connections and tool servers. The providers file says whether a
+//! connection is for everyone or for selected users, and an administrator grants those its
+//! models one by one. An administrator shares a tool server with everyone or with selected
+//! users. Who may see, use, and change a shared item ([`Access`]), whose rights it runs on
 //! ([`Owners`]), and the grants ([`GrantRepository`], [`AccessService`]).
 
 mod owners;

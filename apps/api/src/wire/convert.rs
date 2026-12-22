@@ -70,13 +70,13 @@ both_ways!(
     [Off, Low, Medium, High]
 );
 both_ways!(core::BuiltinTool, dto::BuiltinTool, [Schedules]);
-both_ways!(core::ProviderKind, dto::ProviderKind, [OpenAi, Anthropic]);
-both_ways!(
+out!(core::ProviderKind, dto::ProviderKind, [OpenAi, Anthropic]);
+out!(
     core::OpenAiApi,
     dto::ProviderApi,
     [ChatCompletions, Responses]
 );
-both_ways!(
+out!(
     core::Preset,
     dto::Preset,
     [OpenAi, Anthropic, Gemini, OpenRouter, Ollama, Custom]
@@ -215,6 +215,7 @@ impl ToDto for core::AnswerDetails {
             first_token_ms: self.first_token_ms,
             total_ms: self.total_ms,
             cost: self.cost,
+            cost_estimated: self.cost_estimated,
             litellm,
         }
     }
@@ -262,34 +263,6 @@ impl ToDto for &core::Capabilities {
     }
 }
 
-impl ToDto for &core::CapabilityOverrides {
-    type Dto = dto::CapabilityOverrides;
-    fn to_dto(self) -> dto::CapabilityOverrides {
-        dto::CapabilityOverrides {
-            vision: self.vision,
-            pdf: self.pdf,
-            tools: self.tools,
-            audio_in: self.audio_in,
-            audio_out: self.audio_out,
-            reasoning: self.reasoning,
-        }
-    }
-}
-
-impl ToCore for dto::CapabilityOverrides {
-    type Core = core::CapabilityOverrides;
-    fn to_core(self) -> core::CapabilityOverrides {
-        core::CapabilityOverrides {
-            vision: self.vision,
-            pdf: self.pdf,
-            tools: self.tools,
-            audio_in: self.audio_in,
-            audio_out: self.audio_out,
-            reasoning: self.reasoning,
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -297,7 +270,6 @@ mod tests {
     #[test]
     fn openai_apis_keep_their_names_on_the_wire() {
         for api in core::OpenAiApi::ALL {
-            assert_eq!(api.to_dto().to_core(), api);
             assert_eq!(serde_json::to_value(api.to_dto()).unwrap(), api.as_str());
         }
     }
@@ -335,7 +307,6 @@ mod tests {
             );
         }
         for preset in core::Preset::ALL {
-            assert_eq!(preset.to_dto().to_core(), preset);
             assert_eq!(
                 serde_json::to_value(preset.to_dto()).unwrap(),
                 preset.as_str()

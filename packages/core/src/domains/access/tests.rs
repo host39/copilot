@@ -7,13 +7,11 @@ use std::sync::Arc;
 use url::Url;
 
 use crate::domains::access::{
-    Access, AccessService, Audience, CredentialMode, Owners, ProviderAccess, ServerAccess,
-    UserGrants,
+    Access, AccessService, Audience, CredentialMode, Owners, ServerAccess, UserGrants,
 };
 use crate::domains::chat::{ChatRepositories, ChatService, NewChat, TurnInput};
 use crate::domains::provider::{
-    ModelQuery, ModelService, ModelUpdate, NewProvider, Preset, ProviderKind, ProviderService,
-    ProviderUpdate,
+    Connections, ModelService, NewProvider, OpenAiApi, Preset, ProviderService,
 };
 use crate::domains::tool::{
     AuthMode, CredentialChange, NewToolServer, ServerOverride, SignIn, SignInConfig, ToolSelection,
@@ -23,11 +21,11 @@ use crate::ports::secret_cipher::SecretCipher;
 use crate::ports::tool_auth::SIGN_IN_REQUIRED;
 use crate::shared::actor::Actor;
 use crate::shared::errors::DomainError;
-use crate::shared::ids::{ModelId, ProviderId, ToolServerId};
-use crate::shared::net::{NetworkScope, PrivateNetwork};
+use crate::shared::ids::{ChatId, ModelId, ProviderId, ToolServerId};
+use crate::shared::net::PrivateNetwork;
 use crate::testing::{
     FakeCipher, FixedClock, MemoryStore, ScriptedAuth, ScriptedGateway, ScriptedToolHost, actor,
-    admin, remote_model, remote_tool,
+    admin, connect, define, remote_model, remote_tool,
 };
 
 struct Fixture {
@@ -36,7 +34,7 @@ struct Fixture {
     models: ModelService,
     tools: ToolService,
     chats: ChatService,
-    gateway: Arc<ScriptedGateway>,
+    connections: Connections,
     host: Arc<ScriptedToolHost>,
     cipher: Arc<FakeCipher>,
     store: Arc<MemoryStore>,
@@ -53,7 +51,24 @@ struct Fixture {
 fn fixture() -> Fixture {
     let clock = Arc::new(FixedClock::default());
     let store = Arc::new(MemoryStore::new(clock.clone()));
-    let gateway = Arc::new(ScriptedGateway::new());
+    let gateway = |key: &str, audience: Audience| {
+        define(NewProvider {
+            api: Some(OpenAiApi::ChatCompletions),
+            base_url: Some("http://10.0.0.5:4000/v1".to_owned()),
+            api_key: Some("sk-shared".to_owned()),
+            tags: vec!["team-a".to_owned()],
+            audience,
+            ..NewProvider::new(key, Preset::Custom)
+        })
+    };
+    let connections = Connections::new(
+        vec![
+            gateway("open", Audience::Everyone),
+            gateway("team", Audience::Selected),
+        ],
+        None,
+    )
+    .unwrap();
     let host = Arc::new(ScriptedToolHost::new());
     let cipher = Arc::new(FakeCipher::new());
     let network = PrivateNetwork::Admins;
@@ -77,34 +92,28 @@ fn fixture() -> Fixture {
     }
     Fixture {
         access: AccessService::new(
+            connections.clone(),
             store.clone(),
             store.clone(),
             store.clone(),
-            store.clone(),
-            owners.clone(),
+            owners,
         ),
         providers: ProviderService::new(
             store.clone(),
             store.clone(),
-            store.clone(),
-            gateway.clone(),
-            cipher.clone(),
+            Arc::new(ScriptedGateway::new()),
             clock.clone(),
-            network,
-        )
-        .with_owners(owners.clone()),
-        models: ModelService::new(store.clone(), store.clone(), store.clone(), clock.clone())
-            .with_owners(owners.clone()),
+            connections.clone(),
+        ),
+        models: ModelService::new(store.clone(), connections.clone()),
         chats: ChatService::new(
             ChatRepositories::shared(store.clone()),
             tools.clone(),
-            cipher.clone(),
-            clock.clone(),
-            network,
-        )
-        .with_owners(owners),
+            clock,
+            connections.clone(),
+        ),
         tools,
-        gateway,
+        connections,
         host,
         cipher,
         store,
@@ -115,67 +124,30 @@ fn fixture() -> Fixture {
     }
 }
 
-/// A connection of `caller` with the models `ids`, all enabled.
-async fn connection(f: &Fixture, caller: &Actor, ids: &[&str]) -> (ProviderId, Vec<ModelId>) {
-    let provider = f
-        .providers
-        .create(
-            caller,
-            NewProvider {
-                kind: ProviderKind::OpenAi,
-                preset: Preset::Custom,
-                api: Some(crate::domains::provider::OpenAiApi::ChatCompletions),
-                name: "Gateway".to_owned(),
-                // Administrators may name a private address (ALLOW_PRIVATE_NETWORK=admins).
-                base_url: Some(if caller.is_admin {
-                    "http://10.0.0.5:4000/v1".to_owned()
-                } else {
-                    "https://gateway.example.com/v1".to_owned()
-                }),
-                api_key: Some("sk-shared".to_owned()),
-                headers: Default::default(),
-                tags: vec!["team-a".to_owned()],
-            },
-        )
-        .await
-        .unwrap();
-    f.gateway
-        .push_models(ids.iter().map(|id| remote_model(id)).collect());
-    f.providers.refresh(caller, provider.id()).await.unwrap();
-    let mut models: Vec<ModelId> = f
-        .models
-        .list(caller, ModelQuery::provider(provider.id()))
-        .await
-        .unwrap()
-        .iter()
-        .map(|view| view.model.id())
-        .collect();
-    models.sort();
-    (provider.id(), models)
-}
-
-/// The owner's connection with two models, shared with selected users, the first model granted
-/// to the viewer.
+/// The connection for selected users with two models, the first granted to the viewer.
 async fn shared(f: &Fixture) -> (ProviderId, Vec<ModelId>) {
-    let (provider, models) = connection(f, &f.owner, &["alpha", "beta"]).await;
+    let listed = [remote_model("alpha"), remote_model("beta")];
+    let (provider, models) = connect(&f.store, &f.connections, "team", &listed).await;
     f.access
-        .set_provider(
-            &f.owner,
-            provider,
-            ProviderAccess {
-                audience: Some(Audience::Selected),
-                grants: vec![(f.viewer.user_id, models[0])],
-            },
-        )
+        .set_provider(&f.owner, provider, vec![(f.viewer.user_id, models[0])])
         .await
         .unwrap();
     (provider, models)
 }
 
+/// A new chat of the viewer on `model`.
+async fn chat_on(f: &Fixture, model: ModelId) -> ChatId {
+    let input = NewChat {
+        model_id: Some(model),
+        ..NewChat::default()
+    };
+    f.chats.create(&f.viewer, input).await.unwrap().id()
+}
+
 async fn picker(f: &Fixture, caller: &Actor) -> Vec<ModelId> {
     let mut ids: Vec<ModelId> = f
         .models
-        .list(caller, ModelQuery::picker())
+        .list(caller)
         .await
         .unwrap()
         .iter()
@@ -201,149 +173,109 @@ fn missing(error: &DomainError) -> bool {
 }
 
 #[tokio::test]
-async fn only_administrators_share_and_grant() {
-    let f = fixture();
-    let (provider, models) = connection(&f, &f.viewer, &["alpha"]).await;
-    let error = f
-        .access
-        .set_provider(
-            &f.viewer,
-            provider,
-            ProviderAccess {
-                audience: Some(Audience::Everyone),
-                grants: Vec::new(),
-            },
-        )
-        .await
-        .unwrap_err();
-    assert!(forbidden(&error), "{error:?}");
-    let error = f
-        .access
-        .set_user(
-            &f.viewer,
-            f.stranger.user_id,
-            UserGrants {
-                models,
-                servers: Vec::new(),
-            },
-        )
-        .await
-        .unwrap_err();
-    assert!(forbidden(&error), "{error:?}");
-    // An administrator cannot share another user's personal connection: it does not exist for
-    // them.
-    let error = f.access.provider(&f.owner, provider).await.unwrap_err();
-    assert!(missing(&error), "{error:?}");
-}
-
-#[tokio::test]
-async fn viewers_see_and_use_exactly_their_granted_models() {
+async fn only_administrators_grant_and_manage() {
     let f = fixture();
     let (provider, models) = shared(&f).await;
-
-    assert_eq!(picker(&f, &f.viewer).await, [models[0]]);
-    assert!(picker(&f, &f.stranger).await.is_empty());
-    let mine = f.providers.shared_with(&f.viewer).await.unwrap();
-    assert_eq!(mine.len(), 1);
-    assert_eq!(mine[0].0.id(), provider);
-    assert_eq!(
-        mine[0].1.iter().map(|model| model.id()).collect::<Vec<_>>(),
-        [models[0]]
-    );
-    assert!(
-        f.providers
-            .shared_with(&f.stranger)
-            .await
-            .unwrap()
-            .is_empty()
-    );
-    assert!(
-        f.providers.list(&f.viewer).await.unwrap().is_empty(),
-        "a viewer manages no shared connection"
-    );
-
-    // The settings, and every change, are the administrators'.
+    let grants = UserGrants {
+        models: models.clone(),
+        servers: Vec::new(),
+    };
     for error in [
-        f.providers.get(&f.viewer, provider).await.unwrap_err(),
-        f.providers
-            .update(&f.viewer, provider, ProviderUpdate::default())
+        f.access
+            .set_provider(&f.viewer, provider, Vec::new())
             .await
             .unwrap_err(),
-        f.providers.delete(&f.viewer, provider).await.unwrap_err(),
-        f.providers.refresh(&f.viewer, provider).await.unwrap_err(),
+        f.access
+            .set_user(&f.viewer, f.stranger.user_id, grants)
+            .await
+            .unwrap_err(),
         f.access.provider(&f.viewer, provider).await.unwrap_err(),
-        f.models
-            .update(
-                &f.viewer,
-                models[0],
-                ModelUpdate {
-                    enabled: Some(false),
-                    ..ModelUpdate::default()
-                },
-            )
-            .await
-            .unwrap_err(),
+        f.providers.list(&f.viewer).await.unwrap_err(),
     ] {
         assert!(forbidden(&error), "{error:?}");
     }
-    // Without a grant it does not exist.
+    let access = f.access.provider(&f.other, provider).await.unwrap();
+    assert_eq!(access.audience, Audience::Selected);
+    assert_eq!(access.grants, [(f.viewer.user_id, models[0])]);
+    let listed = f.providers.list(&f.other).await.unwrap();
+    assert_eq!(listed.len(), 2, "every administrator sees every connection");
+}
+
+#[tokio::test]
+async fn users_use_exactly_their_granted_models() {
+    let f = fixture();
+    let (provider, models) = shared(&f).await;
+    assert_eq!(picker(&f, &f.viewer).await, [models[0]]);
+    assert!(picker(&f, &f.stranger).await.is_empty());
+    assert!(
+        picker(&f, &f.owner).await.is_empty(),
+        "administrators need a grant too"
+    );
     for error in [
-        f.providers.get(&f.stranger, provider).await.unwrap_err(),
-        f.providers
-            .update(&f.stranger, provider, ProviderUpdate::default())
-            .await
-            .unwrap_err(),
         f.models.get(&f.stranger, models[0]).await.unwrap_err(),
         f.models.get(&f.viewer, models[1]).await.unwrap_err(),
     ] {
         assert!(missing(&error), "{error:?}");
     }
 
-    // The viewer chats with the granted model; a revoke takes it away like a deleted model.
-    let chat = f
-        .chats
-        .create(
-            &f.viewer,
-            NewChat {
-                model_id: Some(models[0]),
-                ..NewChat::default()
-            },
-        )
-        .await
-        .unwrap();
-    let turn = f.chats.prepare(&f.viewer, chat.id(), send()).await.unwrap();
+    let chat = chat_on(&f, models[0]).await;
+    let turn = f.chats.prepare(&f.viewer, chat, send()).await.unwrap();
     assert_eq!(turn.model.id(), models[0]);
-    assert_eq!(
-        turn.target.tags.to_vec(),
-        ["team-a"],
-        "the connection's default tags"
-    );
+    assert_eq!(turn.target.tags.to_vec(), ["team-a"], "the default tags");
+
+    // A revoke takes the model away like a deleted one.
     f.access
-        .set_user(&f.owner, f.viewer.user_id, UserGrants::default())
+        .set_provider(&f.owner, provider, Vec::new())
         .await
         .unwrap();
     assert!(picker(&f, &f.viewer).await.is_empty());
+    let error = f.chats.prepare(&f.viewer, chat, send()).await.unwrap_err();
+    assert_eq!(error.to_string(), "Choose a model for this chat.");
+}
+
+#[tokio::test]
+async fn everyone_uses_an_open_connection_without_grants() {
+    let f = fixture();
+    let listed = [remote_model("alpha")];
+    let (provider, models) = connect(&f.store, &f.connections, "open", &listed).await;
+    for user in [&f.owner, &f.viewer, &f.stranger] {
+        assert_eq!(picker(&f, user).await, models);
+    }
+    let access = f.access.provider(&f.owner, provider).await.unwrap();
+    assert_eq!(access.audience, Audience::Everyone);
     let error = f
-        .chats
-        .prepare(&f.viewer, chat.id(), send())
+        .access
+        .set_provider(&f.owner, provider, vec![(f.viewer.user_id, models[0])])
         .await
         .unwrap_err();
-    assert_eq!(error.to_string(), "Choose a model for this chat.");
+    assert_eq!(field(&error), Some("grants"));
+}
 
-    // Everyone: every user, granted or not, gets every enabled model.
-    f.access
+#[tokio::test]
+async fn grants_name_models_of_the_connection_and_active_users() {
+    let f = fixture();
+    let (provider, _) = shared(&f).await;
+    let error = f
+        .access
         .set_provider(
             &f.owner,
             provider,
-            ProviderAccess {
-                audience: Some(Audience::Everyone),
-                grants: Vec::new(),
-            },
+            vec![(f.viewer.user_id, ModelId::generate())],
         )
         .await
-        .unwrap();
-    assert_eq!(picker(&f, &f.stranger).await, models);
-    assert_eq!(picker(&f, &f.viewer).await, models);
+        .unwrap_err();
+    assert_eq!(field(&error), Some("grants"));
+    let (_, granted) = f.access.provider(&f.owner, provider).await.unwrap().grants[0];
+    f.store.disable_user(f.stranger.user_id);
+    let error = f
+        .access
+        .set_provider(&f.owner, provider, vec![(f.stranger.user_id, granted)])
+        .await
+        .unwrap_err();
+    assert_eq!(field(&error), Some("users"));
+    let unknown = ProviderId::of_key("unknown");
+    let error = f.access.provider(&f.owner, unknown).await.unwrap_err();
+    assert!(missing(&error), "{error:?}");
 }
 
 fn send() -> TurnInput {
@@ -352,178 +284,6 @@ fn send() -> TurnInput {
         file_ids: Vec::new(),
         edit_from: None,
     }
-}
-
-#[tokio::test]
-async fn a_disabled_model_is_unavailable_to_everyone() {
-    let f = fixture();
-    let (_, models) = shared(&f).await;
-    f.models
-        .update(
-            &f.owner,
-            models[0],
-            ModelUpdate {
-                enabled: Some(false),
-                ..ModelUpdate::default()
-            },
-        )
-        .await
-        .unwrap();
-    assert!(picker(&f, &f.viewer).await.is_empty());
-    assert!(f.providers.shared_with(&f.viewer).await.unwrap().is_empty());
-}
-
-#[tokio::test]
-async fn every_administrator_manages_a_shared_connection() {
-    let f = fixture();
-    let (provider, models) = shared(&f).await;
-    let listed: Vec<ProviderId> = f
-        .providers
-        .list(&f.other)
-        .await
-        .unwrap()
-        .iter()
-        .map(|provider| provider.id())
-        .collect();
-    assert_eq!(listed, [provider]);
-    let details = f.providers.get(&f.other, provider).await.unwrap();
-    assert_eq!(details.access, Access::Admin);
-    assert_eq!(
-        f.providers.get(&f.owner, provider).await.unwrap().access,
-        Access::Owner
-    );
-    let renamed = f
-        .providers
-        .update(
-            &f.other,
-            provider,
-            ProviderUpdate {
-                name: Some("Team gateway".to_owned()),
-                ..ProviderUpdate::default()
-            },
-        )
-        .await
-        .unwrap();
-    assert_eq!(renamed.name(), "Team gateway");
-    assert_eq!(
-        renamed.user_id(),
-        f.owner.user_id,
-        "an active owner keeps the connection"
-    );
-    let all = f
-        .models
-        .list(&f.other, ModelQuery::provider(provider))
-        .await
-        .unwrap();
-    assert_eq!(all.len(), 2, "managers see every model");
-    let access = f.access.provider(&f.other, provider).await.unwrap();
-    assert_eq!(access.grants, [(f.viewer.user_id, models[0])]);
-    f.access
-        .set_provider(&f.other, provider, ProviderAccess::default())
-        .await
-        .unwrap();
-    assert!(picker(&f, &f.viewer).await.is_empty(), "unshared");
-    assert!(
-        f.providers.list(&f.other).await.unwrap().is_empty(),
-        "unshared, it is the owner's personal connection again"
-    );
-}
-
-#[tokio::test]
-async fn a_demoted_owners_connection_waits_for_another_administrator() {
-    let f = fixture();
-    let (provider, models) = shared(&f).await;
-    // The owner loses the administrator role.
-    let demoted = Actor::user(f.owner.user_id);
-    f.store.add_user(&demoted);
-    assert!(picker(&f, &f.viewer).await.is_empty());
-    let chat = f
-        .chats
-        .create(
-            &f.viewer,
-            NewChat {
-                model_id: Some(models[0]),
-                ..NewChat::default()
-            },
-        )
-        .await
-        .unwrap();
-    let error = f
-        .chats
-        .prepare(&f.viewer, chat.id(), send())
-        .await
-        .unwrap_err();
-    assert_eq!(error.code(), crate::domains::chat::MODEL_UNAVAILABLE);
-    // Nor can the demoted owner change it any more.
-    let error = f
-        .providers
-        .update(&demoted, provider, ProviderUpdate::default())
-        .await
-        .unwrap_err();
-    assert!(forbidden(&error), "{error:?}");
-
-    // Another administrator saves it and takes it over, with its key sealed for them.
-    let taken = f
-        .providers
-        .update(&f.other, provider, ProviderUpdate::default())
-        .await
-        .unwrap();
-    assert_eq!(taken.user_id(), f.other.user_id);
-    let details = f.providers.get(&f.other, provider).await.unwrap();
-    assert_eq!(details.key, crate::domains::provider::KeyState::Set);
-    assert_eq!(picker(&f, &f.viewer).await, [models[0]]);
-    let turn = f.chats.prepare(&f.viewer, chat.id(), send()).await.unwrap();
-    assert_eq!(
-        turn.target
-            .provider
-            .api_key
-            .as_ref()
-            .and_then(|key| key.text()),
-        Some("sk-shared")
-    );
-}
-
-#[tokio::test]
-async fn shared_connections_run_on_an_administrators_network_scope() {
-    let f = fixture();
-    let (_, models) = shared(&f).await;
-    let chat = f
-        .chats
-        .create(
-            &f.viewer,
-            NewChat {
-                model_id: Some(models[0]),
-                ..NewChat::default()
-            },
-        )
-        .await
-        .unwrap();
-    let turn = f.chats.prepare(&f.viewer, chat.id(), send()).await.unwrap();
-    // ALLOW_PRIVATE_NETWORK=admins: the private address an administrator set is reachable for
-    // the viewer's answers too.
-    assert_eq!(turn.target.provider.network, NetworkScope::Private);
-    let error = f
-        .providers
-        .create(
-            &f.viewer,
-            NewProvider {
-                kind: ProviderKind::OpenAi,
-                preset: Preset::Custom,
-                api: None,
-                name: "Mine".to_owned(),
-                base_url: Some("http://10.0.0.6/v1".to_owned()),
-                api_key: None,
-                headers: Default::default(),
-                tags: Vec::new(),
-            },
-        )
-        .await
-        .unwrap_err();
-    assert_eq!(
-        field(&error),
-        Some("baseUrl"),
-        "a viewer's own connection stays public"
-    );
 }
 
 /// The owner's Streamable HTTP server with a bearer token, tested, shared with everyone.
@@ -873,33 +633,5 @@ async fn every_administrator_keeps_credentials_of_their_own() {
         kept.auth(),
         AuthMode::Headers,
         "no headers of its own needed"
-    );
-}
-
-#[tokio::test]
-async fn deleting_a_shared_connection_counts_and_pauses_every_users_rows() {
-    let f = fixture();
-    let (provider, models) = shared(&f).await;
-    let viewer_chat = f
-        .chats
-        .create(
-            &f.viewer,
-            NewChat {
-                model_id: Some(models[0]),
-                ..NewChat::default()
-            },
-        )
-        .await
-        .unwrap();
-    let details = f.providers.get(&f.owner, provider).await.unwrap();
-    assert_eq!(details.usage.chats, 1, "the viewer's chat counts");
-    f.providers.delete(&f.other, provider).await.unwrap();
-    assert_eq!(
-        f.chats
-            .get(&f.viewer, viewer_chat.id())
-            .await
-            .unwrap()
-            .model_id(),
-        None
     );
 }
