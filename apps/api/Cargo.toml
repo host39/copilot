@@ -45,7 +45,7 @@ hyper-util = { workspace = true, features = ["http1", "server", "server-graceful
 # Reads marketplaces and plugins (`helpers::plugins`), on the injected outbound clients.
 reqwest = { workspace = true, optional = true }
 # Identity: the router, guard, and Postgres storage. Only `helpers/auth.rs` names it.
-rsauth = { workspace = true, features = ["axum", "postgres"] }
+rsauth = { workspace = true, features = ["axum", "password", "postgres"] }
 # Query strings (`routes::path::Params`).
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -75,7 +75,7 @@ http-body-util = { workspace = true }
 # An in-process MCP server for the tool server test route (needs Postgres).
 rmcp = { workspace = true, features = ["server", "transport-streamable-http-server"] }
 # The real router and guard on in-memory fakes, for route tests without Postgres.
-rsauth = { workspace = true, features = ["axum", "postgres", "testing"] }
+rsauth = { workspace = true, features = ["axum", "password", "postgres", "testing"] }
 # `#[sqlx::test]` database tests (needs Postgres).
 sqlx = { workspace = true, features = ["macros", "migrate", "postgres", "runtime-tokio"] }
 # A model provider for the end-to-end turn test.

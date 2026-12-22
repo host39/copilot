@@ -1,9 +1,12 @@
-//! Long-running HTTP server (the default entrypoint).
+//! Long-running HTTP server (the default entrypoint). `server opaque-setup` prints a new
+//! `AUTH_OPAQUE_SETUP` instead and exits.
 
+use std::io::Write;
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
 
+use copilot_api::helpers::auth::opaque_setup;
 use copilot_api::helpers::bootstrap::{ApiContext, drain};
 use copilot_api::helpers::serve::serve as run;
 use copilot_core::BoxError;
@@ -13,6 +16,12 @@ use tokio_util::sync::CancellationToken;
 
 #[tokio::main]
 async fn main() -> ExitCode {
+    if std::env::args().nth(1).as_deref() == Some("opaque-setup") {
+        return match writeln!(std::io::stdout(), "{}", opaque_setup()) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(_) => ExitCode::FAILURE,
+        };
+    }
     let context = match ApiContext::create().await {
         Ok(context) => context,
         Err(error) => {

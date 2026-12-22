@@ -51,6 +51,11 @@ impl IdentityConfig {
     }
 }
 
+/// A new OPAQUE server setup (`AUTH_OPAQUE_SETUP`), the root secret of password sign-in.
+pub fn opaque_setup() -> String {
+    rsauth::opaque::generate_setup()
+}
+
 /// rsauth, started on Copilot's pool. Cheap to clone.
 #[derive(Clone, Debug)]
 pub struct Identity(RsAuth);
@@ -257,29 +262,72 @@ fn build_error(error: BuildError) -> DomainError {
     }
 }
 
-/// rsauth on in-memory fakes with a known setup token, for route tests without Postgres.
+/// rsauth on in-memory fakes with a known setup token, for route tests without Postgres, and the
+/// client side of its password sign-in (OPAQUE).
 #[cfg(test)]
 pub(crate) mod testing {
+    use std::sync::Arc;
+
+    use rsauth::base64url::{decode, encode};
+    use rsauth::opaque::{Login, Registration, Server};
     use rsauth::testing::Fakes;
-    use rsauth::{AuthConfig, RsAuth};
+    use rsauth::{AuthConfig, EncryptionConfig, RsAuth};
 
     use crate::helpers::auth::{Identity, IdentityConfig};
 
     /// The setup token of [`identity`].
     pub const SETUP_TOKEN: &str = "test-setup-token-0123456789";
+    const OPAQUE_SETUP: &str = "opaque-v1:DWw2ywi8Dh-RJfqFNs_5RsxkbfyeQfn5uUZ6DPW3pkHGIpx6KDC6CMycZvafzNOKMm0cLNC9enf4uefaWHRcnVzp6m0XugmQTKiPo9eiXpGWtTxyqXb22LY1zFzRNIUBaLHB6pTEXh-qd-WVYYuuKi9K78YrnwDT9MRKZbpxPXs";
+    const ENCRYPTION_KEY: &str = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8";
 
     pub fn config() -> IdentityConfig {
         IdentityConfig(
             AuthConfig::builder()
                 .setup_token(SETUP_TOKEN)
+                .opaque_setup(OPAQUE_SETUP)
+                .encryption(EncryptionConfig::new(ENCRYPTION_KEY).expect("a valid key"))
                 .build()
                 .expect("valid auth config"),
         )
     }
 
+    /// A password the client registers: the request, then the record for the server's answer.
+    pub struct Registering(&'static str, Registration);
+
+    impl Registering {
+        pub fn start(password: &'static str) -> (Self, String) {
+            let (client, request) = Registration::start(password).expect("a registration");
+            (Self(password, client), encode(&request))
+        }
+
+        pub fn finish(self, response: &str) -> String {
+            let response = decode(response).expect("base64url");
+            let registered = self.1.finish(self.0, &response).expect("a record");
+            encode(&registered.upload)
+        }
+    }
+
+    /// A password the client signs in with: the request, then the proof for the server's answer.
+    pub struct SigningIn(&'static str, Login);
+
+    impl SigningIn {
+        pub fn start(password: &'static str) -> (Self, String) {
+            let (client, request) = Login::start(password).expect("a sign-in");
+            (Self(password, client), encode(&request))
+        }
+
+        pub fn finish(self, response: &str) -> String {
+            let response = decode(response).expect("base64url");
+            let signed = self.1.finish(self.0, &response).expect("the password");
+            encode(&signed.finalization)
+        }
+    }
+
     pub async fn identity() -> Identity {
+        let mut ports = Fakes::new().ports();
+        ports.opaque = Some(Arc::new(Server::new()));
         let auth = RsAuth::builder()
-            .ports(Fakes::new().ports())
+            .ports(ports)
             .config(config().0)
             .build()
             .await
@@ -492,12 +540,26 @@ mod tests {
         let env = Env::from([
             ("AUTH_SESSION_TTL_DAYS", "0"),
             ("AUTH_SETUP_TOKEN", "short"),
-            ("AUTH_REGISTRATION_OPEN", "true"),
+            ("AUTH_REGISTRATION", "maybe"),
+            ("AUTH_OPAQUE_SETUP", "opaque-v1:short"),
         ]);
         let mut fields = IdentityConfig::parse(&env).expect_err("invalid");
         fields.sort_unstable();
-        assert_eq!(fields, ["AUTH_SESSION_TTL_DAYS", "AUTH_SETUP_TOKEN"]);
-        assert!(IdentityConfig::parse(&Env::from([("AUTH_REGISTRATION_OPEN", "true")])).is_ok());
+        assert_eq!(
+            fields,
+            [
+                "AUTH_OPAQUE_SETUP",
+                "AUTH_REGISTRATION",
+                "AUTH_SESSION_TTL_DAYS",
+                "AUTH_SETUP_TOKEN"
+            ]
+        );
+        let setup = opaque_setup();
+        let env = Env::from([
+            ("AUTH_REGISTRATION", "open"),
+            ("AUTH_OPAQUE_SETUP", setup.as_str()),
+        ]);
+        assert!(IdentityConfig::parse(&env).is_ok());
     }
 
     #[sqlx::test(migrations = false)]

@@ -1,0 +1,34 @@
+meta {
+  name: 02-01 Me
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/api/auth/me
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+script:post-response {
+  if (res.status === 200) {
+    bru.setVar("userId", res.body.data.id);
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.data.id: isString
+  res.body.data.username: eq {{username}}
+}
+
+docs {
+  **Endpoint:** `GET /api/auth/me`
+
+  **This test verifies:** the session token that `scripts/test-bruno.sh` passes in signs the caller in; the
+  account's id is stored as `userId`.
+}

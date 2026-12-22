@@ -1,7 +1,6 @@
-import { registerRequestSchema } from "@copilot/contracts";
 import { register } from "@web/api/routes/auth";
 import { useSetupStatus, useSignIn, useToken } from "@web/auth/session";
-import { AccountFields, accountInput } from "@web/components/Auth/AccountFields";
+import { AccountFields, accountInput, accountSchema } from "@web/components/Auth/AccountFields";
 import { AuthCard } from "@web/components/Auth/AuthCard";
 import { SubmitButton } from "@web/components/Auth/SubmitButton";
 import { FormAlert } from "@web/components/Form/FormAlert";
@@ -13,8 +12,8 @@ import path from "@web/routes/path";
 import { Navigate, useNavigate } from "react-router-dom";
 import { z } from "zod";
 
-/** rsauth's register schema, with the setup token required. */
-const schema = registerRequestSchema.extend({
+/** The account fields and the setup token. */
+const schema = accountSchema.extend({
   setupToken: z.string().min(1, "Enter the setup token from the server log."),
 });
 

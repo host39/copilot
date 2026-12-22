@@ -10,6 +10,7 @@
   },
   "devDependencies": {
     "@playwright/test": "1.65.1",
+    "@serenity-kit/opaque": "^1.1.0",
     "@types/node": "catalog:",
     "typescript": "catalog:"
   }

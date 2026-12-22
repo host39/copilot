@@ -478,7 +478,7 @@ mod tests {
 
     use crate::helpers::mcp_server::McpServer;
     use crate::helpers::testing::{
-        TestResponse, config, live_app, live_app_with, other_user, register, request, send,
+        TestResponse, config, live_app, live_app_with, login, other_user, register, request, send,
     };
 
     async fn call(
@@ -1520,21 +1520,6 @@ mod tests {
                 "env": { "API_KEY": "sk-TOPSECRET", "MODE": "read" },
             },
         })
-    }
-
-    /// A new session for an account [`other_user`] made.
-    async fn login(app: &Router, username: &str) -> String {
-        let body = json!({ "username": username, "password": "another horse battery staple" });
-        let response = send(
-            app.clone(),
-            request(Method::POST, "/api/auth/login", None, Some(body)),
-        )
-        .await;
-        assert_eq!(response.status, StatusCode::OK, "{}", response.body);
-        response.body["data"]["token"]
-            .as_str()
-            .expect("a session token")
-            .to_owned()
     }
 
     async fn capabilities(app: &Router, token: &str) -> bool {

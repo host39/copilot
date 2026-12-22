@@ -8,10 +8,10 @@
 #
 # With BASE_URL set explicitly, it tests the server already running there and starts nothing.
 #
-# The "02 Auth" folder registers a run-unique account and later folders use its session token.
+# It registers three run-unique accounts and passes their session tokens to the collection.
 # On a database without accounts that first registration needs the setup token, and the account
 # becomes the administrator; afterwards it needs open registration. So the server this script
-# starts gets AUTH_REGISTRATION_OPEN=true and AUTH_SETUP_TOKEN (the env file's, or a generated
+# starts gets AUTH_REGISTRATION=open and AUTH_SETUP_TOKEN (the env file's, or a generated
 # one), unless the shell sets them, PUBLIC_URL set to its own base URL (the sign-in callback
 # tests), and stdio tool servers on (MCP_STDIO_ENABLED, MCP_STDIO_DIR in the run folder; the
 # stdio tests, which also need the run's account to be the administrator). Against BASE_URL, pass
@@ -111,7 +111,7 @@ else
     exit 1
   fi
 
-  export AUTH_REGISTRATION_OPEN="${AUTH_REGISTRATION_OPEN:-true}"
+  export AUTH_REGISTRATION="${AUTH_REGISTRATION:-open}"
   if [[ -z "${AUTH_SETUP_TOKEN:-}" ]]; then
     AUTH_SETUP_TOKEN="$(bash scripts/with-env.sh "$ENV_FILE" bash -c 'printf "%s" "${AUTH_SETUP_TOKEN:-}"')"
   fi
@@ -181,9 +181,23 @@ if [[ ! -x "$BRU" ]]; then
   pnpm --dir scripts/tests/bruno install --frozen-lockfile
 fi
 
+# The collection cannot run an OPAQUE client, so its three accounts (the caller, another user, and
+# the viewer of the sharing tests) are registered here.
+run_id="$(date +%s)_$$"
+account() {
+  node scripts/tests/e2e/session.mjs "$BASE_URL" "bruno_$1_$run_id" \
+    "bruno-$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')" "Bruno $1" "${2:-}"
+}
+token="$(account a "$setup_token")"
+other_token="$(account b)"
+viewer_token="$(account v)"
+
 cd apps/api/tests/bruno
 "$BRU" run --env development \
   --env-var "baseUrl=$BASE_URL" \
-  --env-var "setupToken=$setup_token" \
+  --env-var "username=bruno_a_$run_id" \
+  --env-var "token=$token" \
+  --env-var "otherToken=$other_token" \
+  --env-var "viewerToken=$viewer_token" \
   --env-var "mockUrl=$mock_url" \
   --env-var "mockKey=$mock_key"

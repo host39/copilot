@@ -70,7 +70,7 @@ async fn the_server_role_writes_rows_and_nothing_else(pool: DbPool) {
         .await
         .expect("role set");
     for sql in [
-        "UPDATE auth.users SET display_name = 'Renamed'",
+        "UPDATE auth.users SET updated_at = now()",
         "UPDATE chats SET title = 'Renamed'",
         // Sharing: the owner-key triggers read the referenced rows and the keys cascade.
         "INSERT INTO model_grants (created_at, model_id, user_id) \

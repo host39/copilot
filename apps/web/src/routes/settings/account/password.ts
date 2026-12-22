@@ -1,12 +1,13 @@
-import { changePasswordRequestSchema } from "@copilot/contracts";
+import { newPasswordSchema } from "@copilot/contracts";
 import { z } from "zod";
 
 /**
  * The change-password form: rsauth's rules for the new password, a required current one, and
- * a repeat that must match. It parses to the request body (`current`, `new`).
+ * a repeat that must match. It parses to `current` and `new`.
  */
-export const passwordSchema = changePasswordRequestSchema
-  .extend({
+export const passwordSchema = z
+  .object({
+    new: newPasswordSchema,
     current: z.string().min(1, "Enter your current password."),
     confirm: z.string(),
   })

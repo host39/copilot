@@ -15,7 +15,7 @@
 # E2E_BIN_DIR, a folder with prebuilt `server`, `migrate`, and `mockllm` (CI), otherwise this
 # checkout's debug builds. The web bundle is built for the run into target/e2e/web the way the
 # image builds it (no `.env` files, so no PUBLIC_API_URL: the app calls the server that served
-# it). Needs curl, jq, psql, and Google Chrome (Playwright's `chrome` channel).
+# it). Needs curl, jq, Node.js, psql, and Google Chrome (Playwright's `chrome` channel).
 #
 # Usage: bash scripts/tests/e2e.sh [playwright arguments]   (needs Postgres)
 set -euo pipefail
@@ -57,7 +57,7 @@ pass() {
   echo "scripts.e2e.passed $*"
 }
 
-for tool in curl jq; do
+for tool in curl jq node; do
   command -v "$tool" >/dev/null || fail "missing $tool"
 done
 for url in "$API" "$FAKE"; do
@@ -151,7 +151,9 @@ env -u CORS_ALLOWED_ORIGINS \
   DB_HOST="$DB_HOST" DB_PORT="$DB_PORT" DB_USER="$DB_USER" DB_PASSWORD="$DB_PASSWORD" DB_NAME="$DB" \
   SECRET_KEY="$(head -c 32 /dev/urandom | base64 | tr -d '\n')" \
   PROVIDERS_FILE="$RUN_DIR/providers.toml" \
-  ALLOW_PRIVATE_NETWORK=admins AUTH_REGISTRATION_OPEN=false AUTH_SETUP_TOKEN="$SETUP_TOKEN" \
+  ALLOW_PRIVATE_NETWORK=admins AUTH_REGISTRATION=off AUTH_SETUP_TOKEN="$SETUP_TOKEN" \
+  AUTH_OPAQUE_SETUP="$("$BIN/server" opaque-setup)" \
+  AUTH_ENCRYPTION_KEY="$(head -c 32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=\n')" \
   "$BIN/server" >"$RUN_DIR/api.log" 2>&1 &
 api_pid=$!
 wait_for "$API/health/ready" "$api_pid" || fail "the server did not get ready on $API"
@@ -170,9 +172,8 @@ request() {
   [[ "$status" == 2* ]] || fail "$1 $2: HTTP $status: $body"
 }
 
-request POST /auth/register \
-  "{\"username\":\"phone\",\"password\":\"$PASSWORD\",\"displayName\":\"Phone\",\"setupToken\":\"$SETUP_TOKEN\"}"
-token="$(jq -er .data.token <<<"$body")"
+token="$(node scripts/tests/e2e/session.mjs "$API" phone "$PASSWORD" Phone "$SETUP_TOKEN")" ||
+  fail "the first account"
 request POST /tool-servers "{\"name\":\"Fake tools\",\"url\":\"$FAKE/mcp\",\"approval\":\"ask\"}"
 server="$(jq -er .data.id <<<"$body")"
 request POST "/tool-servers/$server/test"

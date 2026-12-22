@@ -94,7 +94,11 @@ rsauth reads these itself (`AuthConfig::parse`); one startup error names every i
 
 | Variable | Required | Default | Description |
 | --- | --- | --- | --- |
-| `AUTH_REGISTRATION_OPEN` | No | `false` (`true` in `.env.sample`) | `true` or `false` (any letter case): allow sign-ups after the first account. Closed, an administrator adds people in Settings, Users |
+| `AUTH_OPAQUE_SETUP` | Yes | none | The server's side of password sign-in: `opaque-v1:` and base64url, printed by `server opaque-setup`. The same on every instance. Every password depends on it: keep it with your backups |
+| `AUTH_OPAQUE_SETUP_PREVIOUS` | No | none | The setup that `AUTH_OPAQUE_SETUP` replaced. Set it while people sign in once more, which moves their password to the new setup, then remove it |
+| `AUTH_OPAQUE_ENROLL_HOURS` | No | `72` | How long the link that sets the password of an invited or reset account works, 1 to 720 |
+| `AUTH_ENCRYPTION_KEY` | Yes | none | 32 random bytes in base64url (`openssl rand -base64 32 \| tr '+/' '-_' \| tr -d '='`). Seals display names in the database. Keep it with your backups: without it no account opens |
+| `AUTH_REGISTRATION` | No | `off` (`open` in `.env.sample`) | Sign-ups after the first account: `off` (an administrator adds people in Settings, Users), `pending` (an administrator approves each one), or `open` |
 | `AUTH_SETUP_TOKEN` | No | generated | The token the first registration needs (that account becomes the administrator): 16 or more characters without whitespace. Unset: the server generates one at each start and logs it (`rsauth.setup.token-issued`) while no account exists |
 | `AUTH_SESSION_TTL_DAYS` | No | `30` | Sliding session lifetime: a session unused this long ends. 1 to 3650 |
 | `AUTH_SESSION_MAX_DAYS` | No | `90` | Absolute session lifetime, 1 to 3650 and at least `AUTH_SESSION_TTL_DAYS` |
@@ -107,11 +111,11 @@ rsauth reads these itself (`AuthConfig::parse`); one startup error names every i
 
 ## Authentication
 
-Authentication comes from rsauth and has no bypass setting. Its routes live under `/api/auth/*` and `/api/admin/users*`, and its guard answers `401` on every other `/api` route without a valid `Authorization: Bearer <token>`. Public: `GET /api/auth/setup`, `POST /api/auth/register`, `POST /api/auth/login`, `/health`, `/health/ready`, the tool server sign-in's `GET /api/oauth/callback`, `GET /api/oauth/callback/{tag}`, and `GET /api/oauth/client` (with `PUBLIC_URL`), and the web bundle outside `/api`.
+Authentication comes from rsauth and has no bypass setting. Its routes live under `/api/auth/*` and `/api/admin/users*`, and its guard answers `401` on every other `/api` route without a valid `Authorization: Bearer <token>`. Public: `GET /api/auth/setup`, the sign-in, registration, and enrollment steps under `/api/auth/opaque/*`, `/health`, `/health/ready`, the tool server sign-in's `GET /api/oauth/callback`, `GET /api/oauth/callback/{tag}`, and `GET /api/oauth/client` (with `PUBLIC_URL`), and the web bundle outside `/api`.
 
-The server starts only when rsauth's `auth` migrations are applied (`migrate` runs them before Copilot's); otherwise it stops with `api.server.start.failed api.auth.start.failed: Auth schema is out of date: run migrations`. While no account exists, the first registration needs the setup token, and that account becomes the administrator.
+The server starts only when rsauth's `auth` migrations are applied (`migrate` runs them before Copilot's); otherwise it stops with `api.server.start.failed api.auth.start.failed: Auth schema is out of date: run migrations`. Passwords use OPAQUE ([RFC 9807](https://www.rfc-editor.org/rfc/rfc9807)): the password never leaves the device, and the server keeps a record it cannot open. An administrator invites or resets an account with a link that works once, on which the person sets their own password. While no account exists, the first registration needs the setup token, and that account becomes the administrator.
 
-`scripts/test-bruno.sh` registers a run-unique account in the database it tests (the first one becomes the administrator of an empty database), so register your own account first, or create a throwaway database and run `DB_NAME=<name> make migrate test-bruno`. The server it starts gets `AUTH_REGISTRATION_OPEN=true` and a setup token unless the shell sets them.
+`scripts/test-bruno.sh` registers three run-unique accounts in the database it tests (the first one becomes the administrator of an empty database), so register your own account first, or create a throwaway database and run `DB_NAME=<name> make migrate test-bruno`. The server it starts gets `AUTH_REGISTRATION=open` and a setup token unless the shell sets them.
 
 ## Compose
 
@@ -119,12 +123,12 @@ The server starts only when rsauth's `auth` migrations are applied (`migrate` ru
 
 | Variable | Required | Default | Description |
 | --- | --- | --- | --- |
-| `SECRET_KEY`, `DB_PASSWORD`, `DB_SERVER_PASSWORD` | Yes | none | The three secrets: `DB_PASSWORD` is the database owner's (Postgres and `migrate`), `DB_SERVER_PASSWORD` the server role's |
+| `SECRET_KEY`, `AUTH_OPAQUE_SETUP`, `AUTH_ENCRYPTION_KEY`, `DB_PASSWORD`, `DB_SERVER_PASSWORD` | Yes | none | The five secrets: `DB_PASSWORD` is the database owner's (Postgres and `migrate`), `DB_SERVER_PASSWORD` the server role's |
 | `COPILOT_IMAGE` | No | `copilot:local` | The image to run instead of building one from this checkout: a release's `ghcr.io/host39/copilot:<version>` |
 | `COPILOT_SUBNET`, `COPILOT_GATEWAY` | No | `172.31.239.0/24`, `172.31.239.1` | The compose network; change both (and `AUTH_TRUSTED_PROXIES`) when the subnet overlaps one of the host's networks |
 | `AUTH_TRUSTED_PROXIES` | No | `172.31.239.1` | The compose network's gateway, which is where Docker's port proxy connects from |
 | `PROVIDERS_FILE` | No | the sample (no connections) | The providers file on the host, relative to `deploy/`; mounted read-only. The provider keys it names go in `deploy/providers.env`, which is optional ([PROVIDERS.md](./PROVIDERS.md)) |
-| `ALLOW_PRIVATE_NETWORK`, `AUTH_REGISTRATION_OPEN`, `AUTH_SETUP_TOKEN`, `LOG_LEVEL` | No | `admins`, `false`, generated, `info` | Passed through |
+| `ALLOW_PRIVATE_NETWORK`, `AUTH_REGISTRATION`, `AUTH_SETUP_TOKEN`, `LOG_LEVEL` | No | `admins`, `off`, generated, `info` | Passed through |
 | `PUBLIC_URL`, `OAUTH_CLIENT_METADATA` | No | unset, `true` | Passed through (tool server sign-in) |
 | `FEATURE_MEMORY`, `FEATURE_RETRIEVAL`, `FEATURE_SPECIALISTS`, `FEATURE_PLUGINS` | No | `true` | Passed through ([optional features](#optional-features)) |
 | `MCP_STDIO_ENABLED`, `MCP_STDIO_DIR` | No | `false`, unset | Passed through (stdio tool servers; the default image has no runtimes for them, see [the recipes](./SELF-HOSTING.md#local-stdio-mcp-servers)) |

@@ -160,6 +160,18 @@ export function retryCut(messages: Pick<MessageResponse, "id" | "role" | "status
 }
 
 /**
+ * Whether the saved messages on screen may miss an answer that ended while no page followed it:
+ * they were read (from the cache) before the page asked for a run at `asked`, and no read is on
+ * its way.
+ */
+export function outdated(
+  read: { dataUpdatedAt: number; fetchStatus: string } | undefined,
+  asked: number
+): boolean {
+  return read !== undefined && read.fetchStatus === "idle" && read.dataUpdatedAt < asked;
+}
+
+/**
  * What a chat page does with a live user event while it follows no stream (`following` false): a
  * run that started in this chat (on another device, or a schedule's) is attached to; one that
  * ended or waits for approval changed the saved messages, which are read again. Events of other
@@ -272,7 +284,9 @@ export function useTurn(
 
   const reattach = useCallback(
     async (after: number | null): Promise<void> => {
+      const messagesKey = keys.chatMessages(chatId);
       if (!mounted.current) return;
+      const asked = Date.now();
       const outcome = await follow(
         (onEvent, signal) =>
           attach(chatId, onEvent, { after: after === null ? undefined : after, signal }),
@@ -297,13 +311,16 @@ export function useTurn(
         case "aborted":
           return;
         case "idle":
-          // Nothing runs: a run the page held ended while it was away.
+          // Nothing runs: a run the page held ended while it was away, or one it never saw.
+          if (!current.current && outdated(client.getQueryState(messagesKey), asked)) {
+            void client.invalidateQueries({ queryKey: messagesKey });
+          }
           return release();
         case "done":
           return settle();
       }
     },
-    [chatId, follow, release, settle]
+    [chatId, client, follow, release, settle]
   );
 
   /** A turn's stream dropped: follow the run again; `false` when nothing arrived (keep the text). */

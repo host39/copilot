@@ -19,8 +19,9 @@ use copilot_core::DomainError;
 use copilot_middleware::{HttpError, not_found};
 use tower_http::services::{ServeDir, ServeFile};
 
-/// The policy for every response of the bundle.
-pub const CSP: &str = "default-src 'self'; script-src 'self'; img-src 'self' blob: data:; \
+/// The policy for every response of the bundle. `wasm-unsafe-eval` lets the sign-in worker compile
+/// its OPAQUE client (WebAssembly); it does not allow `eval`.
+pub const CSP: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' blob: data:; \
 media-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; \
 frame-ancestors 'none'";
 

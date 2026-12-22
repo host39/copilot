@@ -28,6 +28,8 @@ umask 077
 cat >deploy/.env <<EOF
 COPILOT_IMAGE=ghcr.io/host39/copilot:0.1.0
 SECRET_KEY=$(openssl rand -base64 32)
+AUTH_OPAQUE_SETUP=$(docker run --rm ghcr.io/host39/copilot:0.1.0 server opaque-setup)
+AUTH_ENCRYPTION_KEY=$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=')
 DB_PASSWORD=$(openssl rand -hex 24)
 DB_SERVER_PASSWORD=$(openssl rand -hex 24)
 EOF
@@ -37,7 +39,7 @@ docker compose -f deploy/compose.yml up -d --no-build
 docker compose -f deploy/compose.yml logs copilot | grep rsauth.setup.token-issued
 ```
 
-`--no-build` makes a mistyped `COPILOT_IMAGE` fail instead of quietly building that name from the checkout. To build from source instead (any commit, or a machine the image does not support), leave `COPILOT_IMAGE` out of `deploy/.env` and run `docker compose -f deploy/compose.yml up -d --build`; the image is then `copilot:local`.
+`--no-build` makes a mistyped `COPILOT_IMAGE` fail instead of quietly building that name from the checkout. To build from source instead (any commit, or a machine the image does not support), run `docker build -t copilot:local .` first, use that image for `AUTH_OPAQUE_SETUP`, leave `COPILOT_IMAGE` out of `deploy/.env`, and run `docker compose -f deploy/compose.yml up -d --build`.
 
 Open <http://127.0.0.1:3000> on the same machine: the setup screen creates the administrator account with the setup token from the log. Copilot has no AI until you add a connection:
 
@@ -56,7 +58,7 @@ Compose reads `deploy/.env` (and the shell, which wins) for the variables it pas
 | Variable | Default | When to change it |
 | --- | --- | --- |
 | `AUTH_SETUP_TOKEN` | generated at each start while no account exists | Set your own (16 or more characters) instead of reading the log |
-| `AUTH_REGISTRATION_OPEN` | `false` | `true` lets anyone who reaches the server sign up. Closed, the administrator adds people in Settings, Users |
+| `AUTH_REGISTRATION` | `off` | `open` lets anyone who reaches the server sign up, `pending` lets them ask for an account that an administrator approves. With `off` the administrator adds people in Settings, Users, and gives each a link that sets their password |
 | `ALLOW_PRIVATE_NETWORK` | `admins` | See [Private Network and Ollama](#private-network-and-ollama) |
 | `AUTH_TRUSTED_PROXIES` | the compose gateway | See [Trusted Proxies](#trusted-proxies) |
 | `COPILOT_SUBNET`, `COPILOT_GATEWAY` | `172.31.239.0/24`, `172.31.239.1` | When the subnet overlaps one of the host's networks |
@@ -72,6 +74,8 @@ The compose file fixes `ENVIRONMENT=production` (JSON logs) and `DB_SSL=false` (
 | Secret | Used by | If it is lost or changed |
 | --- | --- | --- |
 | `SECRET_KEY` | The server: seals tool server headers and sign-ins (AES-256-GCM) | Every stored secret becomes unreadable; the app asks for it again on each tool server, and nothing else is lost. There is no key rotation: keep this value with your backups |
+| `AUTH_OPAQUE_SETUP` | The server: password sign-in (OPAQUE, so the server never sees a password) | Every password stops working, and people need a new link from an administrator. Keep this value with your backups. To replace it, set the old value as `AUTH_OPAQUE_SETUP_PREVIOUS` until everyone has signed in once |
+| `AUTH_ENCRYPTION_KEY` | The server: seals display names in the database | No account opens until the old value is back. Keep it with your backups |
 | `DB_PASSWORD` | Postgres and `migrate`: the database owner, which owns the schema | Postgres sets it only when it creates the volume. To change it later, run `ALTER ROLE copilot PASSWORD '...'` in `psql` first, then update `deploy/.env` |
 | `DB_SERVER_PASSWORD` | The server's role `copilot_server`: reads and writes rows only (no DDL, no superuser, no roles) | `migrate` sets the role's password on every `up`, so changing it in `deploy/.env` and running `up -d` rotates it |
 | Provider keys (`deploy/providers.env`) | The server: requests to the model providers | Change the key there and run `up -d` |

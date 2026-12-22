@@ -180,7 +180,7 @@ describe("apiFetch", () => {
 
   test("encodes ids in route paths", () => {
     expect(API.chatDecisions("a/b", "c?d")).toBe("/chats/a%2Fb/messages/c%3Fd/decisions");
-    expect(API.auth.login).toBe("/auth/login");
+    expect(API.auth.me).toBe("/auth/me");
   });
 
   test("parses a 204 answer as undefined", async () => {
@@ -202,7 +202,9 @@ describe("apiFetch", () => {
         400
       )
     );
-    const error = await failure(apiFetch(API.auth.register, z.unknown(), { method: "POST" }));
+    const error = await failure(
+      apiFetch(API.auth.opaqueRegisterStart, z.unknown(), { method: "POST" })
+    );
     expect(error.status).toBe(400);
     expect(error.message).toBe("Username must be 3 to 32 characters long.");
     expect(error.code).toBe("VALIDATION_ERROR");
@@ -217,7 +219,9 @@ describe("apiFetch", () => {
         429
       )
     );
-    expect((await failure(apiFetch(API.auth.login, z.unknown()))).retryAfterSecs).toBe(42);
+    expect((await failure(apiFetch(API.auth.opaqueLoginStart, z.unknown()))).retryAfterSecs).toBe(
+      42
+    );
 
     serve(() => json({ error: "Slow down.", code: "RATE_LIMITED" }, 429, { "Retry-After": "7" }));
     expect((await failure(apiFetch(API.chats, z.unknown()))).retryAfterSecs).toBe(7);
@@ -266,7 +270,7 @@ describe("signing out on 401", () => {
 
   test("keeps the session for a wrong password", async () => {
     serve(() => json({ error: "Wrong username or password.", code: "INVALID_CREDENTIALS" }, 401));
-    await failure(apiFetch(API.auth.login, z.unknown(), { method: "POST" }));
+    await failure(apiFetch(API.auth.opaqueLoginStart, z.unknown(), { method: "POST" }));
     expect(signedOut).toBe(0);
   });
 

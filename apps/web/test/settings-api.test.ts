@@ -4,7 +4,6 @@
 import { afterEach, describe, expect, test } from "@rstest/core";
 import { resetTransport, setTransport } from "@web/api/client";
 import {
-  changePassword,
   fetchSessions,
   revokeOtherSessions,
   revokeSession,
@@ -23,10 +22,11 @@ import {
   updateToolServer,
 } from "@web/api/routes/tool-servers";
 import {
-  createUser,
+  approveUser,
   deleteUser,
-  fetchUser,
+  enrollUser,
   fetchUsers,
+  inviteUser,
   unlockUser,
   updateUser,
 } from "@web/api/routes/users";
@@ -76,6 +76,7 @@ const user = {
   displayName: "Grace",
   role: "user",
   disabled: false,
+  pending: false,
   createdAt: AT,
   updatedAt: AT,
 };
@@ -167,16 +168,6 @@ describe("account", () => {
       url: "/api/auth/me",
       method: "PATCH",
       body: { displayName: "Grace H." },
-    });
-  });
-
-  test("changes the password with the current one", async () => {
-    serve(empty);
-    await changePassword({ current: "old password!", new: "new password!!" });
-    expect(sent()).toEqual({
-      url: "/api/auth/password",
-      method: "POST",
-      body: { current: "old password!", new: "new password!!" },
     });
   });
 
@@ -303,20 +294,21 @@ describe("users", () => {
     expect(sent().url).toBe("/api/admin/users?offset=100&limit=100");
   });
 
-  test("an unknown role from a newer server reads as user", async () => {
-    serve(() => json({ data: { ...user, role: "auditor" } }));
-    expect((await fetchUser(ID)).role).toBe("user");
-  });
-
-  test("creates, updates, unlocks, and deletes accounts", async () => {
-    serve(() => json({ data: user }, 201));
-    await createUser({
-      username: "grace",
-      displayName: "Grace",
-      temporaryPassword: "temporary password",
-      role: "user",
+  test("invites, resets, updates, approves, unlocks, and deletes accounts", async () => {
+    const enrollment = { user, enrollment: "secret", expiresAt: AT };
+    const invitation = { username: "grace", displayName: "Grace", role: "user" } as const;
+    serve(() => json({ data: enrollment }, 201));
+    expect((await inviteUser(invitation)).enrollment).toBe("secret");
+    expect(sent()).toEqual({
+      url: "/api/admin/users/invite",
+      method: "POST",
+      body: invitation,
     });
-    expect(sent()).toMatchObject({ url: "/api/admin/users", method: "POST" });
+
+    calls = [];
+    serve(() => json({ data: enrollment }));
+    await enrollUser(ID);
+    expect(sent()).toMatchObject({ url: `/api/admin/users/${ID}/enroll`, method: "POST" });
 
     calls = [];
     serve(() => json({ data: { ...user, disabled: true } }));
@@ -331,6 +323,10 @@ describe("users", () => {
     serve(empty);
     await unlockUser(ID);
     expect(sent()).toMatchObject({ url: `/api/admin/users/${ID}/unlock`, method: "POST" });
+
+    calls = [];
+    await approveUser(ID);
+    expect(sent()).toMatchObject({ url: `/api/admin/users/${ID}/approve`, method: "POST" });
 
     calls = [];
     await deleteUser(ID);

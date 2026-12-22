@@ -20,7 +20,9 @@ use tower::ServiceExt;
 
 use crate::config::{AppConfig, Features};
 use crate::helpers::auth::Identity;
-use crate::helpers::auth::testing::{SETUP_TOKEN, config as identity_config, identity};
+use crate::helpers::auth::testing::{
+    Registering, SETUP_TOKEN, SigningIn, config as identity_config, identity,
+};
 use crate::helpers::bootstrap::Adapters;
 use crate::{App, AppDependencies, assemble, create_app};
 
@@ -262,54 +264,76 @@ pub fn request(
     .expect("request")
 }
 
-/// Registers the first account (the administrator) through rsauth's route and returns its
-/// session token.
-pub async fn register(app: &Router, username: &str) -> String {
-    let body = json!({
-        "username": username,
-        "password": "correct horse battery staple",
-        "displayName": username,
-        "setupToken": SETUP_TOKEN,
-    });
-    let response = send(
-        app.clone(),
-        request(Method::POST, "/api/auth/register", None, Some(body)),
-    )
-    .await;
-    assert_eq!(response.status, StatusCode::CREATED, "{}", response.body);
-    response.body["data"]["token"]
-        .as_str()
-        .expect("a session token")
-        .to_owned()
+/// Posts `body` to `uri`, expects `status`, and returns the answer's `data`.
+async fn post(
+    app: &Router,
+    uri: &str,
+    token: Option<&str>,
+    body: Value,
+    status: StatusCode,
+) -> Value {
+    let mut response = send(app.clone(), request(Method::POST, uri, token, Some(body))).await;
+    assert_eq!(response.status, status, "{uri}: {}", response.body);
+    response.body["data"].take()
 }
 
-/// A second account (role `user`), created by the administrator whose token is `admin` through
-/// rsauth's admin route, and its session token.
-pub async fn other_user(app: &Router, admin: &str, username: &str) -> String {
-    let password = "another horse battery staple";
+fn field(data: &Value, name: &str) -> String {
+    data[name].as_str().expect(name).to_owned()
+}
+
+/// Registers the first account (the administrator) through rsauth's routes and returns its
+/// session token.
+pub async fn register(app: &Router, username: &str) -> String {
+    let (client, sent) = Registering::start("correct horse battery staple");
+    let body = json!({ "username": username, "registrationRequest": sent });
+    let uri = "/api/auth/opaque/register/start";
+    let started = post(app, uri, None, body, StatusCode::OK).await;
     let body = json!({
-        "username": username,
+        "registration": started["registration"],
         "displayName": username,
-        "temporaryPassword": password,
-        "role": "user",
+        "setupToken": SETUP_TOKEN,
+        "registrationRecord": client.finish(&field(&started, "registrationResponse")),
     });
-    let created = send(
-        app.clone(),
-        request(Method::POST, "/api/admin/users", Some(admin), Some(body)),
-    )
-    .await;
-    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
-    let body = json!({ "username": username, "password": password });
-    let response = send(
-        app.clone(),
-        request(Method::POST, "/api/auth/login", None, Some(body)),
-    )
-    .await;
-    assert_eq!(response.status, StatusCode::OK, "{}", response.body);
-    response.body["data"]["token"]
-        .as_str()
-        .expect("a session token")
-        .to_owned()
+    let uri = "/api/auth/opaque/register/finish";
+    let session = post(app, uri, None, body, StatusCode::CREATED).await;
+    field(&session, "token")
+}
+
+const OTHER_PASSWORD: &str = "another horse battery staple";
+
+/// A second account (role `user`), invited by the administrator whose token is `admin`, with the
+/// password it set from its enrollment, and its session token.
+pub async fn other_user(app: &Router, admin: &str, username: &str) -> String {
+    let body = json!({ "username": username, "displayName": username, "role": "user" });
+    let uri = "/api/admin/users/invite";
+    let invited = post(app, uri, Some(admin), body, StatusCode::CREATED).await;
+
+    let (client, sent) = Registering::start(OTHER_PASSWORD);
+    let body = json!({ "enrollment": invited["enrollment"], "registrationRequest": sent });
+    let uri = "/api/auth/opaque/enroll/start";
+    let started = post(app, uri, None, body, StatusCode::OK).await;
+    let body = json!({
+        "registration": started["registration"],
+        "registrationRecord": client.finish(&field(&started, "registrationResponse")),
+    });
+    let uri = "/api/auth/opaque/enroll/finish";
+    post(app, uri, None, body, StatusCode::NO_CONTENT).await;
+    login(app, username).await
+}
+
+/// A new session for an account [`other_user`] made.
+pub async fn login(app: &Router, username: &str) -> String {
+    let (client, sent) = SigningIn::start(OTHER_PASSWORD);
+    let body = json!({ "username": username, "credentialRequest": sent });
+    let uri = "/api/auth/opaque/login/start";
+    let started = post(app, uri, None, body, StatusCode::OK).await;
+    let body = json!({
+        "login": started["login"],
+        "credentialFinalization": client.finish(&field(&started, "credentialResponse")),
+    });
+    let uri = "/api/auth/opaque/login/finish";
+    let session = post(app, uri, None, body, StatusCode::OK).await;
+    field(&session, "token")
 }
 
 /// A provider that lists the model `mock-1` (the chat completions route is the caller's).

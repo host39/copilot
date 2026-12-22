@@ -156,7 +156,7 @@ Added on 2026-12-04 for issue #12. Administrators share a tool server with every
 
 - One context concept and one tool code path for every provider.
 - No in-memory state that matters across a restart: approvals, schedules, and messages are all persisted.
-- A self-hoster runs one image, one Postgres volume, and three secrets (`SECRET_KEY`, the database owner's password, and the server role's).
+- A self-hoster runs one image, one Postgres volume, and five secrets (`SECRET_KEY`, the two of RSAuth, the database owner's password, and the server role's).
 - The interfaces that parallel work depends on are fixed before tracks start.
 - Identity is shared with the owner's other apps: one implementation to review and test, and later sign-in methods arrive through a version bump.
 

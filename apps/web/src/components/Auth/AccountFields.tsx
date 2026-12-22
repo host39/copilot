@@ -1,4 +1,15 @@
+import {
+  newPasswordSchema,
+  opaqueRegisterFinishRequestSchema,
+  opaqueRegisterStartRequestSchema,
+} from "@copilot/contracts";
 import { TextField } from "@web/components/Form/TextField";
+
+/** The account fields under rsauth's rules; the password's are checked only here, on the device. */
+export const accountSchema = opaqueRegisterStartRequestSchema
+  .pick({ username: true })
+  .extend(opaqueRegisterFinishRequestSchema.pick({ displayName: true }).shape)
+  .extend({ password: newPasswordSchema });
 
 /** The display name, username, and new password fields of the setup and register forms. */
 export function AccountFields({ errors }: { errors: Record<string, string> }) {
@@ -35,7 +46,7 @@ export function AccountFields({ errors }: { errors: Record<string, string> }) {
   );
 }
 
-/** The account fields of a submitted form, as `RegisterRequest` input. */
+/** The account fields of a submitted form, as `accountSchema` input. */
 export function accountInput(data: FormData) {
   const value = (name: string) => {
     const field = data.get(name);
