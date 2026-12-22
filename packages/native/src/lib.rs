@@ -1,4 +1,4 @@
-//! The Tauri shell both Copilot apps share: the Linux desktop app (`apps/deb`) and the Android
+//! The Tauri shell both Copilot apps share: the Linux desktop app (`apps/dap`) and the Android
 //! app (`apps/apk`). Each app is one window with the web app's production build. API calls go
 //! through the HTTP plugin (`apps/web/src/native.ts`), and links in chats open in the system
 //! browser through the opener plugin. The window only ever shows the bundled app

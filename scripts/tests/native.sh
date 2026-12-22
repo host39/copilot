@@ -15,13 +15,13 @@ if ! pkg-config --exists webkit2gtk-4.1 2>/dev/null; then
     echo "scripts.native.webkitgtk-missing install libwebkit2gtk-4.1-dev" >&2
     exit 1
   fi
-  echo "scripts.native.skipped WebKitGTK 4.1 is not installed (packages/shell/README.md lists the packages)" >&2
+  echo "scripts.native.skipped WebKitGTK 4.1 is not installed (packages/native/README.md lists the packages)" >&2
   exit 0
 fi
 
 export CARGO_TARGET_DIR="$ROOT/target/tauri"
-CRATES=(packages/shell/Cargo.toml apps/deb/Cargo.toml apps/apk/Cargo.toml)
-TESTED=(packages/shell/Cargo.toml apps/deb/Cargo.toml)
+CRATES=(packages/native/Cargo.toml apps/dap/Cargo.toml apps/apk/Cargo.toml)
+TESTED=(packages/native/Cargo.toml apps/dap/Cargo.toml)
 
 for crate in "${CRATES[@]}"; do
   cargo fmt --manifest-path "$crate" --check

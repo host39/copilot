@@ -1,5 +1,5 @@
 // The Linux app's configuration and the shell it shares with the Android app
-// (packages/shell): what it bundles, its Content-Security-Policy (the web app's policy with API
+// (packages/native): what it bundles, its Content-Security-Policy (the web app's policy with API
 // traffic on IPC), the capability that scopes every plugin it ships, and its desktop links.
 
 import { readFileSync } from "node:fs";
@@ -30,7 +30,7 @@ const capability = JSON.parse(read("capabilities/default.json")) as {
 
 const main = read("src/main.rs");
 const manifest = read("Cargo.toml");
-const shell = read("../../packages/shell/src/lib.rs");
+const shell = read("../../packages/native/src/lib.rs");
 
 /** A policy as its directives, each with its sources in order. */
 function directives(policy: string): Map<string, string[]> {
@@ -93,7 +93,7 @@ describe("app", () => {
 
   test("uses the icons the shell keeps for both apps", () => {
     for (const icon of config.bundle.icon)
-      expect(icon).toMatch(/^\.\.\/\.\.\/packages\/shell\/icons\//);
+      expect(icon).toMatch(/^\.\.\/\.\.\/packages\/native\/icons\//);
   });
 });
 
@@ -157,7 +157,7 @@ describe("capability", () => {
 
 describe("shell", () => {
   test("ships only the deep-link, HTTP, opener, dialog, and file system plugins, and the navigation guard", () => {
-    expect(crates("[dependencies]", read("../../packages/shell/Cargo.toml"))).toEqual([
+    expect(crates("[dependencies]", read("../../packages/native/Cargo.toml"))).toEqual([
       "percent-encoding",
       "tauri",
       "tauri-plugin-deep-link",
@@ -179,7 +179,7 @@ describe("shell", () => {
   });
 
   test("the main web view stays on the bundle; other web links open in the system browser", () => {
-    const navigation = read("../../packages/shell/src/navigation.rs");
+    const navigation = read("../../packages/native/src/navigation.rs");
     // The rules themselves have Rust unit tests (`navigation.rs`).
     expect(navigation).toContain('"tauri" => url.host_str() == Some("localhost")');
     expect(navigation).toContain('"http" => url.host_str() == Some("tauri.localhost")');
@@ -191,13 +191,13 @@ describe("shell", () => {
   test("every permission request of the web view goes to the microphone-only answer", () => {
     expect(shell).toContain(".on_permission_request(|_, kind| microphone::answer(kind))");
     // The answer itself has Rust unit tests: allow the microphone, deny every other kind.
-    expect(read("../../packages/shell/src/microphone.rs")).toMatch(
+    expect(read("../../packages/native/src/microphone.rs")).toMatch(
       /match kind \{\s*PermissionKind::Microphone => PermissionResponse::Allow,\s*_ => PermissionResponse::Deny,\s*\}/
     );
   });
 
   test("the app uses the shell and names every plugin its capability grants", () => {
-    expect(main).toContain("copilot_shell::configure(builder)");
+    expect(main).toContain("copilot_native::configure(builder)");
     // Tauri's build script reads a plugin's permissions only from the app's own dependencies.
     expect(crates("[dependencies]")).toEqual(
       expect.arrayContaining(["tauri-plugin-deep-link", "tauri-plugin-http", "tauri-plugin-opener"])
@@ -250,7 +250,7 @@ describe("deep links", () => {
     // Registered before every other plugin (the shell's), so the second start goes no further.
     const single = main.indexOf("tauri_plugin_single_instance::init");
     expect(single).toBeGreaterThan(0);
-    expect(single).toBeLessThan(main.indexOf("copilot_shell::configure(builder)"));
+    expect(single).toBeLessThan(main.indexOf("copilot_native::configure(builder)"));
     expect(main).toContain("links::focus(app);");
   });
 
@@ -276,8 +276,8 @@ describe("microphone", () => {
 describe("workspace", () => {
   test("the app and the shell build outside the root Cargo workspace and inside the pnpm workspace", () => {
     expect(read("../../Cargo.toml")).toContain(
-      'exclude = ["apps/apk", "apps/deb", "packages/shell"]'
+      'exclude = ["apps/apk", "apps/dap", "packages/native"]'
     );
-    expect(read("../../pnpm-workspace.yaml")).toMatch(/^ {2}- apps\/deb$/m);
+    expect(read("../../pnpm-workspace.yaml")).toMatch(/^ {2}- apps\/dap$/m);
   });
 });

@@ -10,8 +10,8 @@ target
 **/.env
 **/.env*.local
 apps/apk
-apps/deb
-packages/shell
+apps/dap
+packages/native
 deploy
 docs
 backups

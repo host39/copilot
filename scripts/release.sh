@@ -8,7 +8,7 @@
 #   bash scripts/release.sh notes 0.1.0      # that version's CHANGELOG.md section, for the release body
 #
 # The version lives in the root Cargo.toml (`workspace.package.version`) and in
-# apps/deb/package.json and apps/apk/package.json (which Tauri reads); CHANGELOG.md explains the policy. `notes` falls
+# apps/dap/package.json and apps/apk/package.json (which Tauri reads); CHANGELOG.md explains the policy. `notes` falls
 # back to the Unreleased section, with a warning, when the version has no section yet. Needs jq.
 set -euo pipefail
 

@@ -16,7 +16,7 @@ Copilot: a lightweight self-hosted chat app for OpenAI-compatible, Anthropic, Ge
 | Models and assistant | [AI connections](docs/PROVIDERS.md), [ADR-008](docs/adr/008-connections-from-a-file.md) and [one assistant](docs/adr/007-one-assistant.md) |
 | Logs and errors | [Structured logging](.claude/rules/structured-logging.md) and [error messages](.claude/skills/dotted-error-messages/SKILL.md) |
 | Web and assets | [Page titles](.claude/rules/document-titles.md), [shared styles](.claude/rules/shared-css-styles.md), [illustrations](.claude/skills/undraw-illustrations/SKILL.md) and [brand assets](.claude/skills/brand-kit/SKILL.md) |
-| Apps | [Linux app](apps/deb/README.md), [Android app](apps/apk/README.md), [shared shell](packages/shell/README.md) and [ADR-005](docs/adr/005-copilot-architecture.md) |
+| Apps | [Linux app](apps/dap/README.md), [Android app](apps/apk/README.md), [shared shell](packages/native/README.md) and [ADR-005](docs/adr/005-copilot-architecture.md) |
 | Maintenance | [Version files and migration hook](.claude/skills/version-bump/SKILL.md), [dependency updates](docs/dependency-updates.md) and footprint budgets (`scripts/tests/footprint.sh`) |
 
 The [package map](docs/DEV.md#package-map) describes the checkout. Read applicable [path rules](.claude/rules/) for the files you touch. The API uses port 3000 and the web dev server uses 4000 by default.
@@ -32,7 +32,7 @@ Select checks using [DotMCP's verification guidance](https://github.com/atb00ker
 | Web | `pnpm check:all`, `pnpm type-check`, `pnpm test`, `pnpm --filter @copilot/web build` |
 | Contracts | `make contracts` regenerates `packages/contracts/ts/generated/` and `packages/contracts/test/fixtures/`. Review new files, update the Zod validators and check API and web consumers. |
 | Database or API behavior | `bash scripts/with-env.sh apps/api/.env.local bash scripts/tests/test-db.sh` runs PostgreSQL tests. `bash scripts/test-bruno.sh` runs API tests on its own database. `bash scripts/tests/integration.sh` runs both plus the smoke test (`scripts/tests/smoke.sh`) and the phone-size browser test (`scripts/tests/e2e.sh`, needs Google Chrome). It starts the development Postgres with Docker when nothing answers. |
-| Tauri apps | `make native-check` (needs WebKitGTK, [packages/shell/README.md](packages/shell/README.md)) |
+| Tauri apps | `make native-check` (needs WebKitGTK, [packages/native/README.md](packages/native/README.md)) |
 | Integrated workspace or dependency changes | `make check` formats files, runs lint, type checks, tests and boundaries. CI regenerates TypeScript bindings to check for drift. After a dependency change, `make audit` checks advisories, licenses and sources against [`deny.toml`](deny.toml); the Security workflow runs it too. |
 
 Use `make help` to discover optional targets. The Tauri shells build outside the Cargo workspace with platform-specific prerequisites. Consult [platform scope](https://github.com/atb00ker/dotmcp/blob/main/development/rules/PLATFORMS.md) before starting platform work.
