@@ -83,6 +83,8 @@ pub const DEVICE_NAME_MAX_CHARS: usize = 100;
 pub const DEVICE_LINK_SERVERS_MAX: usize = 64;
 /// Device links a user may have open; one more ends the oldest.
 pub const DEVICE_LINKS_PER_USER: usize = 8;
+/// Device replies of one user read into memory at the same time; the next ones wait unread.
+pub const DEVICE_REPLIES_PER_USER: usize = 4;
 /// Provider rounds per turn before tool calls get `cancelled` results.
 pub const MAX_TOOL_ROUNDS: u32 = 8;
 /// An answer may stream text, reasoning, and tool calls of up to its output token limit times

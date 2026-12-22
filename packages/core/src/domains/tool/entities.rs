@@ -99,8 +99,8 @@ pub struct ToolServerParts {
     pub updated_at: DateTime<Utc>,
 }
 
-/// Where a server is: its URL, the program that runs it, or the name of the computer that does. Set when the server is added; the
-/// transport never changes after that.
+/// Where a server is: its URL, the program that runs it, or the name of the computer that does.
+/// Set when the server is added; the transport never changes after that.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Location {
     Http(BaseUrl),

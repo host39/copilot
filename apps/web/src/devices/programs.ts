@@ -55,7 +55,7 @@ export async function saveProgram(program: ProgramToSave): Promise<boolean> {
 }
 
 export async function removeProgram(serverId: string): Promise<void> {
-  await call("remove", { serverId });
+  await call("remove", { origin: serverUrl(), serverId });
   changed();
 }
 

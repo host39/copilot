@@ -330,7 +330,7 @@ Then, as the administrator, add a tool server in Settings, Tool servers with the
 
 ### On Your Own Computer
 
-In the Linux app, open Settings, Tool Servers, Add Tool Server, choose **Program on This Computer**, and enter the program (a name such as `npx`, or a path), its arguments, and the variables it needs. The app shows the whole command in a dialog and saves it once you allow it. Any user may do this, with or without `MCP_STDIO_ENABLED`.
+In the Linux app, open Settings, Tool Servers, Add Tool Server, choose **Program on This Computer**, and enter the program (a name such as `npx`, or a path), its arguments, and the variables it needs. The app shows the whole command and its variables in a dialog and saves it once you allow it. Only the values of variables that hold a secret by their name (such as `API_KEY` or `GITHUB_TOKEN`) are left out. A command too long to show whole is refused: put it in a script. Any user may do this, with or without `MCP_STDIO_ENABLED`.
 
 - **Where it works.** In all your chats, from any device, while the Linux app is open and signed in on that computer. Otherwise the tool server reads Not Connected and chats go on without its tools. Android cannot run such programs itself, but a phone can use those of your computer.
 - **What the server knows.** The computer's name and the tools. The command and the variables stay on the computer, in `~/.config/com.host39.copilot/programs.json`, which only you can read. Nobody else can use the program, and it cannot be shared.

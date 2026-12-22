@@ -1,6 +1,6 @@
 //! One rmcp client connection to one tool server, over Streamable HTTP, a stdio server's process,
-//! or a device link: the dual-era lifecycle with era memory, the paged tool list with its caps, and tool
-//! calls with the unknown-tool refresh.
+//! or a device link: the dual-era lifecycle with era memory, the paged tool list with its caps, and
+//! tool calls with the unknown-tool refresh.
 
 use std::collections::{HashMap, HashSet};
 use std::future::Future;

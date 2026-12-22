@@ -197,26 +197,17 @@ impl Devices {
         let session = Uuid::new_v4();
         let stop = Stop::default();
         let (lines, replies) = mpsc::channel(QUEUE);
-        let (link, commands) = {
-            let mut users = self.lock();
-            let link = users
-                .get_mut(&user)
-                .and_then(|links| {
-                    links
-                        .iter_mut()
-                        .rev()
-                        .find(|link| link.servers.contains(&server_id))
-                })
-                .ok_or_else(offline)?;
-            let entry = Session {
-                lines,
-                stop: Arc::clone(&stop),
-            };
-            link.sessions.insert(session, entry);
-            (link.id, link.commands.clone())
+        let (link, commands) = self.serving(user, server_id).ok_or_else(offline)?;
+        // The session is added with its command, after the only wait: a caller that gives up on an
+        // app that reads no more leaves none behind.
+        let place = commands.reserve().await.map_err(|_| offline())?;
+        let entry = Session {
+            lines,
+            stop: Arc::clone(&stop),
         };
-        let open = DeviceCommand::Open { session, server_id };
-        commands.send(open).await.map_err(|_| offline())?;
+        self.with_link(user, link, |link| link.sessions.insert(session, entry))
+            .ok_or_else(offline)?;
+        place.send(DeviceCommand::Open { session, server_id });
         tracing::info!(server_id = %server_id, link_id = %link, session_id = %session, "mcp.device.opened");
 
         let (ours, theirs) = duplex(PIPE_BYTES);
@@ -232,6 +223,18 @@ impl Devices {
         let (read, write) = split(ours);
         let pipes = AsyncRwTransport::new_client(read, write).with_max_line_length(max_bytes);
         Ok((pipes, stop))
+    }
+
+    /// The newest link of `user` that has `server_id`, and where its commands go.
+    fn serving(
+        &self,
+        user: UserId,
+        server_id: ToolServerId,
+    ) -> Option<(Uuid, mpsc::Sender<DeviceCommand>)> {
+        let users = self.lock();
+        let mut links = users.get(&user)?.iter().rev();
+        let link = links.find(|link| link.servers.contains(&server_id))?;
+        Some((link.id, link.commands.clone()))
     }
 
     fn with_link<R>(&self, user: UserId, id: Uuid, with: impl FnOnce(&mut Link) -> R) -> Option<R> {
@@ -318,4 +321,31 @@ pub(crate) fn handshake_failed(
         None => return offline(),
     };
     DomainError::upstream(message, code)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::*;
+
+    #[tokio::test]
+    async fn a_caller_that_gives_up_on_a_silent_app_leaves_no_session() {
+        let devices = Arc::new(Devices::default());
+        let (user, server) = (UserId::new(Uuid::now_v7()), ToolServerId::generate());
+        let link = devices.link(user, [server]);
+        let mut open = Vec::new();
+        for _ in 0..QUEUE {
+            open.push(devices.connect(user, server, 1_024).await.expect("queued"));
+        }
+        let waiting = devices.connect(user, server, 1_024);
+        assert!(
+            tokio::time::timeout(Duration::from_millis(50), waiting)
+                .await
+                .is_err(),
+            "the app reads nothing"
+        );
+        let sessions = devices.with_link(user, link.id(), |link| link.sessions.len());
+        assert_eq!(sessions, Some(QUEUE));
+    }
 }

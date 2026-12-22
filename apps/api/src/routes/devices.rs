@@ -3,7 +3,7 @@
 //! programs for, starts and feeds them as the events say, and posts what they write. The links
 //! live in the MCP adapter ([`Devices`]), which speaks MCP over them.
 
-use axum::extract::{DefaultBodyLimit, State};
+use axum::extract::{DefaultBodyLimit, FromRequest, Request, State};
 use axum::http::StatusCode;
 use axum::response::Response;
 use copilot_contracts as dto;
@@ -122,8 +122,11 @@ pub async fn reply(
     State(state): State<AppState>,
     Caller(caller): Caller,
     Id(id): Id,
-    JsonBody(body): JsonBody<dto::DeviceReply>,
+    request: Request,
 ) -> Result<StatusCode, HttpError> {
+    // Before the body, which may be large, is read.
+    let _slot = state.replies.acquire(caller.user_id).await;
+    let JsonBody(body) = JsonBody::<dto::DeviceReply>::from_request(request, &state).await?;
     let (session, reply) = match body {
         dto::DeviceReply::Message { session_id, data } => (session_id, DeviceReply::Message(data)),
         dto::DeviceReply::Closed { session_id, reason } => {

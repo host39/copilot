@@ -398,6 +398,7 @@ pub fn wire(
         compactions: Arc::default(),
         uploads: Arc::new(Slots::uploads()),
         downloads: Arc::new(Slots::downloads()),
+        replies: Arc::new(Slots::replies()),
         identity,
         tasks: TaskTracker::new(),
     }

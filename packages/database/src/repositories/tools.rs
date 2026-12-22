@@ -1,6 +1,7 @@
 //! `ToolServerRepository` on Postgres (`tool_servers`) and `SignInRepository` (`oauth_flows`).
 //! A server is at a `url` (Streamable HTTP), runs a program (`command`, `args`, `env_sealed`,
-//! `cwd`; stdio), or runs on its owner's computer (`device`); `transport` says which and never changes.
+//! `cwd`; stdio), or runs on its owner's computer (`device`); `transport` says which and never
+//! changes.
 //! Deleting a server cascades to its `project_tool_servers`, `chat_tool_servers`,
 //! `chat_tool_approvals`, and `oauth_flows` rows. Only the user's review clears
 //! `tools_review_required`: a listing saved while a settings write was in flight keeps the flag
@@ -157,8 +158,8 @@ impl TryFrom<ViewRow> for ToolServer {
 }
 
 impl ServerRow {
-    /// The URL, the program, or the computer; the `tool_servers_transport_check_columns` constraint keeps them
-    /// apart.
+    /// The URL, the program, or the computer; the `tool_servers_transport_check_columns`
+    /// constraint keeps them apart.
     fn location(&mut self) -> DomainResult<Location> {
         let transport =
             text::<Transport>(&self.transport, "database.tool-servers.transport.invalid")?;
