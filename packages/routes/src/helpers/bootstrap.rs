@@ -24,6 +24,8 @@ use crate::helpers::gate::Gate;
 use crate::helpers::models;
 use crate::helpers::runs::RunRegistry;
 use crate::helpers::scheduler::{Scheduler, settle};
+#[cfg(feature = "rag")]
+use crate::helpers::services::DocumentStores;
 use crate::helpers::services::{Adapters, Setup, Stores, wire};
 use crate::{App, AppDependencies, assemble};
 

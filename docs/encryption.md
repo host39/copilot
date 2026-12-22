@@ -47,3 +47,22 @@ Sign-ins and passwords for tool servers that others share are deleted too, becau
 A plaintext record is the rows of one thing, by table: a chat with its tools, approvals and summary, for example. The same layout moves the rows in both directions, so a new column has to be added to it. The test `every_column_is_sealed_or_left_out_on_purpose` in `packages/database/tests/schema/encryption.rs` fails until it is there or listed as left out. A row whose project, chat or tool server is gone is dropped or loses the reference, as if that had been deleted on the server.
 
 The text that a search made from documents, and its vectors, are not moved. The server makes them again. The text of scanned pages is moved, because reading them costs money.
+
+## In the App
+
+The window of an app sends every request to the app itself (`packages/device`). The app answers `/app` and, for an unlocked account, everything about the person's own data. The rest goes to the server: sign-in, administration and accounts that are not encrypted.
+
+| Request | What it does |
+| --- | --- |
+| `GET`, `PUT /app` | The server that the app is connected to |
+| `GET /app/encryption` | Where encryption stands, how many changes wait, and the ways to unlock |
+| `POST /app/encryption/recovery-key` | Makes a recovery key, which the person writes down first |
+| `POST /app/encryption`, `DELETE /app/encryption` | Turns encryption on or off |
+| `PUT /app/encryption/key` | Replaces the key. Other devices have to unlock again |
+| `POST /app/encryption/unlock` | Unlocks with the passphrase, the recovery key or the sign-in password |
+| `/app/connections` | The account's own connections to AI providers |
+
+- The key stays in the secret store of the system. The database on the device has a key of its own, sealed with the key of the account.
+- The app works without the server. Changes wait and are sent later. When two devices changed the same record, the later change wins, and a deletion always wins.
+- Turning encryption on or off goes on after a lost connection or a restart, on this device or another one.
+- The models of the account's own connections end when encryption is turned off, because plain accounts use the operator's.
