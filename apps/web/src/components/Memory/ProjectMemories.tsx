@@ -18,7 +18,7 @@ export default function ProjectMemories({ project }: { project: ProjectResponse 
     queryKey: keys.memoryList(query),
     queryFn: ({ signal }) => fetchMemories(query, signal),
   });
-  const list = filterMemories(memories.data ?? [], { level: project.id, source: "any" });
+  const list = filterMemories(memories.data ?? [], { text: "", level: project.id, source: "any" });
   return (
     <ProjectTile
       title="Project Memories"

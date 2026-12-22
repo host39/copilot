@@ -47,6 +47,8 @@ export function memorySource(memory: Pick<MemoryResponse, "source" | "accepted">
 
 export type SourceFilter = "any" | "you" | "model" | "proposed";
 export type MemoryFilter = {
+  /** Words the memory must have, in any order. */
+  text: string;
   /** `any`, `user` for the memories of every chat, or a project's id. */
   level: string;
   source: SourceFilter;
@@ -54,7 +56,10 @@ export type MemoryFilter = {
 
 /** The memories a filter keeps; proposals come first, since they wait for the user. */
 export function filterMemories(memories: MemoryResponse[], filter: MemoryFilter) {
+  const words = filter.text.toLowerCase().split(/\s+/).filter(Boolean);
   const kept = memories.filter((memory) => {
+    const content = memory.content.toLowerCase();
+    if (!words.every((word) => content.includes(word))) return false;
     const level =
       filter.level === "any" ||
       (filter.level === "user" ? memory.projectId === null : memory.projectId === filter.level);

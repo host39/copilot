@@ -19,7 +19,14 @@ export function PluginText({
       <p className="flex flex-wrap items-center gap-2 text-sm">
         <Badge>{TYPE_LABELS[plugin.type]}</Badge>
         {plugin.version ? <span className="text-muted">{`Version ${plugin.version}`}</span> : null}
-        <span className="min-w-0 break-all text-muted">{refLabel(repository)}</span>
+        <a
+          href={repository.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-link min-w-0 break-all"
+        >
+          {refLabel(repository)}
+        </a>
       </p>
       <p className="text-sm break-words">{plugin.description}</p>
       <p className="text-sm text-muted">{TYPE_EFFECTS[plugin.type]}</p>
