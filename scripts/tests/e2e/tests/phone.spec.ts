@@ -8,10 +8,13 @@
 // Android's back gesture sends the open modal <dialog> a close request; desktop Chrome sends the
 // same close request for Escape, which is what the headless browser can press.
 
+import { resolve } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 
 const username = process.env.E2E_USERNAME ?? "";
 const password = process.env.E2E_PASSWORD ?? "";
+/** The picture the fake model draws, to attach. */
+const picture = resolve(import.meta.dirname, "../../mockllm/assets/drawing.png");
 
 test.beforeAll(() => {
   if (!process.env.E2E_BASE_URL || !username || !password) {
@@ -240,6 +243,41 @@ test("a phone signs in, chats, approves a tool call, and closes dialogs with bac
   await drawer.getByRole("link", { name: "New Chat" }).tap();
   await expect(drawer).not.toBeVisible();
   await expect(greeting(page)).toBeVisible();
+});
+
+// What a model gives back on a phone: a picture it draws shows in the answer and downloads, and a
+// file it writes waits under the answer. The picture a person attaches shows too.
+test("a phone gets a picture and a file from the model", async ({ page }) => {
+  await signIn(page);
+  await page.getByRole("button", { name: /^Model:/ }).tap();
+  const sheet = page.getByRole("dialog", { name: "Choose a Model" });
+  await sheet.getByText("Fake Artist").tap();
+  await page.keyboard.press("Escape");
+  await expect(sheet).not.toBeVisible();
+  const composer = page.getByRole("textbox", { name: "Message" });
+  const send = page.getByRole("button", { name: "Send" });
+
+  await page.locator('input[type="file"]').first().setInputFiles(picture);
+  await composer.fill("draw a hill");
+  await send.tap();
+  await expect(page.getByText("Tell me what to change.")).toBeVisible();
+  const drawn = page.getByRole("img", { name: "image.png" });
+  await expect(drawn).toBeVisible();
+  await expect(page.getByRole("img", { name: "drawing.png" })).toBeVisible();
+  expect(await drawn.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(480);
+  // The conversation still shows its end once the pictures made it longer.
+  await expect(page.getByText("Tell me what to change.")).toBeInViewport();
+  await fitsTheScreen(page);
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download image.png" }).tap();
+  expect((await download).suggestedFilename()).toBe("image.png");
+
+  await composer.fill('tool create_file {"name": "notes.md", "content": "# Notes"}');
+  await send.tap();
+  const file = page.waitForEvent("download");
+  await page.getByRole("button", { name: "notes.md" }).tap();
+  expect((await file).suggestedFilename()).toBe("notes.md");
+  await fitsTheScreen(page);
 });
 
 // A project's icon on a phone: the field opens the emoji picker as a sheet along the bottom of

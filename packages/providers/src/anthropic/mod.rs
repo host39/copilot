@@ -21,7 +21,7 @@ use reqwest::header::{ACCEPT, HeaderValue};
 use reqwest::{Client, RequestBuilder};
 
 use crate::anthropic::decode::{Decoder, Flow};
-use crate::http::{api_key, client};
+use crate::http::{RESPONSE_MAX_BYTES, api_key, client};
 use crate::served;
 use crate::sse::{events, is_json, json_reply};
 
@@ -65,7 +65,11 @@ pub(crate) async fn stream(
             .map(|served| Ok(LlmEvent::Served(Box::new(served))))
             .into_iter()
             .collect(),
-        events: events(provider.provider_id, response.bytes_stream()),
+        events: events(
+            provider.provider_id,
+            RESPONSE_MAX_BYTES,
+            response.bytes_stream(),
+        ),
         decoder: Decoder::new(provider.provider_id),
         done: false,
     };

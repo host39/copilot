@@ -3,4 +3,4 @@
 /**
  * The kind of a message part that starts streaming.
  */
-export type PartKind = "text" | "reasoning" | "toolCall" | "audio";
+export type PartKind = "text" | "reasoning" | "toolCall" | "audio" | "image";

@@ -4,4 +4,4 @@
  * One piece of a tool result. Tool output renders as preformatted text, never as Markdown or
  * HTML.
  */
-export type ResultContent = { "type": "text", text: string, } | { "type": "image", fileId: string, };
+export type ResultContent = { "type": "text", text: string, } | { "type": "image", fileId: string, } | { "type": "file", fileId: string, name: string, };

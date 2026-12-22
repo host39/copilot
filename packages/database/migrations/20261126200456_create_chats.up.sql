@@ -23,7 +23,7 @@ CREATE TABLE chats (
   title          text        NOT NULL,
   instructions   text        NOT NULL DEFAULT '',
   reasoning      text        CHECK (reasoning IN ('off', 'low', 'medium', 'high')),
-  builtin_tools  text[]      CHECK (builtin_tools <@ ARRAY['schedules']),
+  builtin_tools  text[]      CHECK (builtin_tools <@ ARRAY['schedules', 'files']),
   tags           text[]      CHECK (cardinality(tags) <= 16),
   UNIQUE (id, user_id),
   FOREIGN KEY (project_id, user_id) REFERENCES projects (id, user_id) ON DELETE CASCADE,

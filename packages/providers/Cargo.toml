@@ -25,6 +25,7 @@ sse-stream = { workspace = true }
 # The waits of a rate-limited embedding request.
 tokio = { workspace = true, optional = true }
 tracing = { workspace = true }
+uuid = { workspace = true }
 
 [dev-dependencies]
 # The tests send through the real hardened clients, as the composition root injects them.

@@ -119,10 +119,7 @@ pub async fn create(
         reasoning: body.reasoning.map(ToCore::to_core),
         builtin_tools: body
             .builtin_tools
-            .unwrap_or_default()
-            .into_iter()
-            .map(ToCore::to_core)
-            .collect(),
+            .map(|tools| tools.into_iter().map(ToCore::to_core).collect()),
         tool_server_ids: servers(body.tool_server_ids.unwrap_or_default()),
         pinned: body.pinned.unwrap_or(false),
     };

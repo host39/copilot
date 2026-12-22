@@ -3,7 +3,8 @@ import { isAdmin, useUser } from "@web/auth/session";
 import { copyText } from "@web/clipboard";
 import Button from "@web/components/Button/Button";
 import { AnswerInfo } from "@web/components/Chat/AnswerInfo";
-import { FileChip } from "@web/components/Chat/FileChip";
+import { FileView } from "@web/components/Chat/FileView";
+import { Drawing } from "@web/components/Chat/ImageView";
 import { Markdown } from "@web/components/Chat/Markdown";
 import {
   CONTINUE_TEXT,
@@ -200,6 +201,11 @@ function Reasoning({ text, writing }: { text: string; writing: boolean }) {
 
 type Part = ViewMessage["parts"][number];
 
+/** What `FileView` shows of a file part. */
+function shown({ fileId, name, mediaType }: Extract<Part, { type: "file" }>) {
+  return { fileId, name, image: mediaType.startsWith("image/") };
+}
+
 /** An answer's parts in order, with each run of consecutive tool calls as one group. */
 export function groupParts(
   parts: Part[]
@@ -261,7 +267,9 @@ function Assistant({
           case "reasoning":
             return part.text ? <Reasoning key={key} text={part.text} writing={unfinished} /> : null;
           case "file":
-            return <FileChip key={key} fileId={part.fileId} name={part.name} />;
+            return <FileView key={key} {...shown(part)} />;
+          case "drawing":
+            return <Drawing key={key} />;
           case "audio":
             return (
               <div key={key} className="space-y-1">
@@ -294,7 +302,7 @@ function UserFiles({ message }: { message: ViewMessage }) {
     <div className="flex flex-wrap justify-end gap-2">
       {files.map((part) =>
         part.type === "file" ? (
-          <FileChip key={part.fileId} fileId={part.fileId} name={part.name} />
+          <FileView key={part.fileId} {...shown(part)} />
         ) : (
           <div key={part.fileId} className="flex max-w-[85%] flex-col items-end gap-1">
             <AudioPart fileId={part.fileId} label={VOICE_MESSAGE} durationMs={part.durationMs} />

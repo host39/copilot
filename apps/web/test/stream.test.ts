@@ -362,6 +362,26 @@ describe("every event", () => {
     expect(view(result)[0]?.parts).toEqual([]);
   });
 
+  test("an image being drawn holds its place", () => {
+    const result = run([
+      {
+        type: "message.started",
+        seq: 1,
+        messageId: ANSWER,
+        role: "assistant",
+        windowStartId: null,
+      },
+      { type: "text.delta", seq: 2, messageId: ANSWER, index: 0, text: "Here:" },
+      { type: "part.started", seq: 3, messageId: ANSWER, index: 1, kind: "image" },
+      { type: "text.delta", seq: 4, messageId: ANSWER, index: 2, text: "Done." },
+    ]);
+    expect(view(result)[0]?.parts).toEqual([
+      { type: "text", text: "Here:" },
+      { type: "drawing" },
+      { type: "text", text: "Done." },
+    ]);
+  });
+
   test("a refusal's explanation replaces the partial answer", () => {
     const result = run([
       {

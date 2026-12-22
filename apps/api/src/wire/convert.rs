@@ -69,7 +69,7 @@ both_ways!(
     dto::ReasoningLevel,
     [Off, Low, Medium, High]
 );
-both_ways!(core::BuiltinTool, dto::BuiltinTool, [Schedules]);
+both_ways!(core::BuiltinTool, dto::BuiltinTool, [Schedules, Files]);
 out!(core::ProviderKind, dto::ProviderKind, [OpenAi, Anthropic]);
 out!(
     core::OpenAiApi,
@@ -178,12 +178,14 @@ out!(
 out!(
     core::PartKind,
     dto::PartKind,
-    [Text, Reasoning, ToolCall, Audio]
+    [Text, Reasoning, ToolCall, Audio, Image]
 );
 out!(
     core::Capability,
     dto::Capability,
-    [Vision, Pdf, Tools, AudioIn, AudioOut, Reasoning]
+    [
+        Vision, Pdf, Tools, AudioIn, AudioOut, ImageOut, ImageOnly, Reasoning
+    ]
 );
 out!(
     core::CapacityLevel,
@@ -276,6 +278,10 @@ impl ToDto for &core::ResultContent {
             core::ResultContent::Image { file_id } => dto::ResultContent::Image {
                 file_id: file_id.uuid(),
             },
+            core::ResultContent::File { file_id, name } => dto::ResultContent::File {
+                file_id: file_id.uuid(),
+                name: name.clone(),
+            },
         }
     }
 }
@@ -289,6 +295,8 @@ impl ToDto for &core::Capabilities {
             tools: self.tools,
             audio_in: self.audio_in,
             audio_out: self.audio_out,
+            image_out: self.image_out,
+            image_only: self.image_only,
             reasoning: self.reasoning,
             reasoning_levels: self
                 .reasoning_levels

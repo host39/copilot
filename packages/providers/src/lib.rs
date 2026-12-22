@@ -16,6 +16,9 @@
 //! capabilities. A part the protocol cannot carry fails with `PROVIDER_UNSUPPORTED` before
 //! anything is sent.
 //!
+//! Images: Chat Completions answers carry them as `images`, Responses answers through OpenAI's own
+//! `image_generation` tool, and models that only draw answer on the Images API (`images`).
+//!
 //! Rules:
 //!
 //! - Send every request through the client that `copilot_core::Outbound::pick` returns for the
@@ -43,6 +46,7 @@ mod anthropic;
 mod embeddings;
 mod gateway;
 mod http;
+mod images;
 mod openai;
 mod responses;
 mod schema;

@@ -137,7 +137,7 @@ describe("the tools menu", () => {
   test("built-in tools follow the project until the chat chooses its own", () => {
     expect(builtinOn(null, project)).toEqual(["schedules"]);
     expect(builtinOn([], project)).toEqual([]);
-    expect(builtinOn(null, null)).toEqual([]);
+    expect(builtinOn(null, null)).toEqual(["files"]);
     expect(setBuiltin([], "schedules", true)).toEqual(["schedules"]);
     expect(setBuiltin(["schedules"], "schedules", true)).toEqual(["schedules"]);
     expect(setBuiltin(["schedules"], "schedules", false)).toEqual([]);

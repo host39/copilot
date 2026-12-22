@@ -4,5 +4,7 @@
   "tools",
   "audioIn",
   "audioOut",
+  "imageOut",
+  "imageOnly",
   "reasoning"
 ]

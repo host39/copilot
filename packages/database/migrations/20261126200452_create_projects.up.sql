@@ -14,8 +14,8 @@ CREATE TABLE projects (
   icon             text        NOT NULL DEFAULT '',
   instructions     text        NOT NULL DEFAULT '',
   reasoning        text        CHECK (reasoning IN ('off', 'low', 'medium', 'high')),
-  builtin_tools    text[]      NOT NULL DEFAULT '{}'
-    CHECK (builtin_tools <@ ARRAY['schedules']),
+  builtin_tools    text[]      NOT NULL DEFAULT '{files}'
+    CHECK (builtin_tools <@ ARRAY['schedules', 'files']),
   UNIQUE (id, user_id)
 );
 

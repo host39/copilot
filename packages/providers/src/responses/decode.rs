@@ -13,6 +13,8 @@
 //! - **Function calls** start at `response.output_item.added` (`call_id` and `name`), take their
 //!   arguments from `response.function_call_arguments.delta` (or from `.done`, or the finished
 //!   item, when no delta came), and end at `response.output_item.done`.
+//! - **Images** (`image_generation_call` items, the work of OpenAI's own tool) start at
+//!   `output_item.added` and come whole at `output_item.done`.
 //! - **Whole items.** A server that skips deltas still shows its answer: an item finished with
 //!   text, a refusal, or a summary that streamed nothing reports it at `output_item.done`, and the
 //!   terminal event's `output` fills in items that never came.
@@ -36,11 +38,12 @@
 use std::collections::BTreeMap;
 
 use copilot_core::{
-    DomainError, DomainResult, FinishReason, LlmEvent, PartKind, ProviderId, Refusal, Usage,
+    DomainError, DomainResult, FinishReason, LlmEvent, PartKind, ProviderId, Refusal,
 };
 use serde_json::Value;
 
 use crate::http::{PROVIDER_BAD_RESPONSE, PROVIDER_RATE_LIMITED, bad_response};
+use crate::images::decode as decode_image;
 use crate::responses::replay;
 use crate::served::{self, ModelName};
 use crate::sse::failed;
@@ -97,6 +100,11 @@ enum Kind {
     Other,
     Message,
     Reasoning,
+    /// An image; `drawn` once its bytes came.
+    Image {
+        part: u32,
+        drawn: bool,
+    },
     Call {
         part: u32,
         /// Argument text sent so far.
@@ -259,6 +267,7 @@ impl Decoder {
             Some("message") => Kind::Message,
             Some("reasoning") => Kind::Reasoning,
             Some("function_call") => self.start_call(item, out),
+            Some(replay::IMAGE_CALL) => self.start_image(out),
             _ => Kind::Other,
         };
         self.items.insert(
@@ -287,8 +296,42 @@ impl Decoder {
         }
     }
 
+    /// Starts the part of an image, which takes a while to come.
+    fn start_image(&mut self, out: &mut Out) -> Kind {
+        let part = self.allocate();
+        self.run = None;
+        out.push(Ok(LlmEvent::PartStarted {
+            index: part,
+            kind: PartKind::Image,
+        }));
+        Kind::Image { part, drawn: false }
+    }
+
+    /// The image of a finished item, taken out of it: what is left is not worth its size. An item
+    /// without one failed, and the model says so itself.
+    fn draw(&mut self, output: u64, item: &mut Value, out: &mut Out) -> DomainResult<()> {
+        let result = item.get_mut("result").map(Value::take);
+        let Some(encoded) = result.as_ref().and_then(Value::as_str) else {
+            return Ok(());
+        };
+        let data = decode_image(encoded).ok_or_else(|| {
+            tracing::warn!(provider_id = %self.provider, "provider.stream.image-invalid");
+            bad_response()
+        })?;
+        if let Some(Item {
+            kind: Kind::Image { part, drawn },
+            ..
+        }) = self.items.get_mut(&output)
+            && !*drawn
+        {
+            *drawn = true;
+            out.push(Ok(LlmEvent::Image { index: *part, data }));
+        }
+        Ok(())
+    }
+
     /// An item is finished: keep it for replay, show what streamed nothing, end a call.
-    fn done(&mut self, output: u64, item: Value, out: &mut Out) -> DomainResult<()> {
+    fn done(&mut self, output: u64, mut item: Value, out: &mut Out) -> DomainResult<()> {
         if self
             .items
             .get(&output)
@@ -302,6 +345,7 @@ impl Decoder {
         match item.get("type").and_then(Value::as_str) {
             Some("message") => self.whole_message(output, &item, out),
             Some("reasoning") => self.whole_reasoning(output, &item, out),
+            Some(replay::IMAGE_CALL) => self.draw(output, &mut item, out)?,
             Some("function_call") => {
                 if self.streamed_arguments(output) == Some(false)
                     && let Some(json) = item.get("arguments").and_then(Value::as_str)
@@ -454,7 +498,7 @@ impl Decoder {
             self.end_call(output, out);
         }
         if let Some(usage) = response.get("usage").filter(|usage| usage.is_object()) {
-            out.push(Ok(LlmEvent::Usage(read_usage(usage))));
+            out.push(Ok(LlmEvent::Usage(served::usage(usage))));
             if let Some(served) = served::cost(usage) {
                 out.push(Ok(LlmEvent::Served(Box::new(served))));
             }
@@ -550,24 +594,6 @@ impl Decoder {
             ));
         }
         Ok(())
-    }
-}
-
-/// The token counts of a terminal event's `usage`.
-fn read_usage(usage: &Value) -> Usage {
-    let count = |value: Option<&Value>| {
-        value
-            .and_then(Value::as_u64)
-            .and_then(|value| u32::try_from(value).ok())
-    };
-    let input = usage.get("input_tokens_details");
-    let output = usage.get("output_tokens_details");
-    Usage {
-        input_tokens: count(usage.get("input_tokens")),
-        output_tokens: count(usage.get("output_tokens")),
-        reasoning_tokens: count(output.and_then(|details| details.get("reasoning_tokens"))),
-        cache_read_tokens: count(input.and_then(|details| details.get("cached_tokens"))),
-        cache_write_tokens: count(input.and_then(|details| details.get("cache_write_tokens"))),
     }
 }
 

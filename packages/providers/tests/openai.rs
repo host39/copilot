@@ -4,7 +4,7 @@
 
 use bytes::Bytes;
 use copilot_core::{
-    AudioOut, BaseUrl, CallId, Dialect, DomainResult, FinishReason, LlmEvent, LlmGateway,
+    AudioOut, BaseUrl, CallId, Dialect, DomainResult, FinishReason, ImageOut, LlmEvent, LlmGateway,
     LlmMessage, LlmPart, LlmRequest, ModelTarget, NetworkScope, OpenAiApi, Preset, ProviderId,
     ProviderKind, ProviderTarget, ReasoningLevel, Refusal, RemoteModel, ReportedCapabilities, Role,
     Secret, ToolAlias, ToolContent, ToolSpec, Usage,
@@ -59,6 +59,7 @@ fn request(text: &str) -> LlmRequest {
         reasoning: None,
         can_reason: false,
         audio_out: None,
+        image_out: None,
         cache_breakpoints: false,
     }
 }
@@ -943,6 +944,49 @@ async fn sends_binary_parts_and_streams_a_spoken_reply() {
 }
 
 #[tokio::test]
+async fn images_in_an_answer_are_parts_of_their_own() {
+    for (preset, modalities) in [
+        (Preset::OpenRouter, json!(["image", "text"])),
+        (Preset::Custom, Value::Null),
+    ] {
+        let server = MockServer::start().await;
+        let url = json!({ "type": "image_url", "image_url": { "url": "data:image/png;base64,iVBORw==" } });
+        Mock::given(method("POST"))
+            .respond_with(sse(&[
+                &chunk("Here:"),
+                &data(&json!({ "images": [url] })),
+                &chunk("Done"),
+                &finish("stop"),
+                "[DONE]",
+            ]))
+            .mount(&server)
+            .await;
+        let mut request = request("Draw");
+        request.image_out = Some(ImageOut::InAnswer);
+        let events = ok(stream_all(&target(&server, preset), request).await);
+        let expected = [
+            text("Here:"),
+            LlmEvent::Image {
+                index: 1,
+                data: Bytes::from_static(b"\x89PNG"),
+            },
+            LlmEvent::TextDelta {
+                index: 2,
+                text: "Done".to_owned(),
+            },
+            finished(FinishReason::Stop),
+        ];
+        let shown: Vec<LlmEvent> = events
+            .into_iter()
+            .filter(|event| expected.contains(event))
+            .collect();
+        assert_eq!(shown, expected);
+        let sent: Value = requests(&server).await[0].body_json().expect("a JSON body");
+        assert_eq!(sent["modalities"], modalities);
+    }
+}
+
+#[tokio::test]
 async fn maps_every_finish_reason_over_the_wire() {
     for (wire, reason) in [
         ("stop", FinishReason::Stop),
@@ -1097,6 +1141,8 @@ async fn lists_openrouter_models_with_their_reported_capabilities() {
                 tools: Some(true),
                 audio_in: Some(false),
                 audio_out: Some(false),
+                image_out: Some(false),
+                image_only: Some(false),
                 reasoning: Some(true),
                 ..ReportedCapabilities::default()
             },

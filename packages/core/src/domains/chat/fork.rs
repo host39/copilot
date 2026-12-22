@@ -111,8 +111,11 @@ fn copy(
             Part::File { file_id, .. } | Part::Audio { file_id, .. } => renamed(file_id),
             Part::ToolResult(result) => {
                 for content in &mut result.content {
-                    if let ResultContent::Image { file_id } = content {
-                        renamed(file_id);
+                    match content {
+                        ResultContent::Image { file_id } | ResultContent::File { file_id, .. } => {
+                            renamed(file_id)
+                        }
+                        ResultContent::Text(_) => {}
                     }
                 }
             }

@@ -107,6 +107,8 @@ function model(id: string, displayName: string): ModelResponse {
     tools: true,
     audioIn: false,
     audioOut: false,
+    imageOut: false,
+    imageOnly: false,
     reasoning: false,
     reasoningLevels: [],
     defaultReasoning: null,

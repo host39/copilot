@@ -81,6 +81,13 @@ Added in P7.2 (2026-11-27), after v0.1, for remote MCP servers that require OAut
 - A turn runs in a task that outlives the HTTP request. A per-process run registry gives single-flight per chat, cancellation, reattach with sequence numbers, and a per-user event stream.
 - **Exactly one API process.** The `lambda` entrypoint is removed. Shutdown cancels runs cooperatively so partial output is saved; startup marks interrupted messages as errors.
 
+### Images and Files From the Model
+
+- Images come only from models that draw. The adapters know three ways: OpenAI's `image_generation` tool on Responses, `images` in a Chat Completions answer, and the Images API for a model that does nothing else. An image must come in the answer itself: Copilot fetches no address a provider names.
+- An image is saved as a file of the chat when the answer ends, under the upload rules. No API takes an image in an earlier answer, so the next user message carries it back.
+- Files come from the built-in `create_file` tool, which writes text formats only. It asks nothing, because all it can do is add a file to its own chat. PDF and Office files would need a library that writes them, and are left out.
+- No video: the providers share no API for it. OpenAI closed its own, and Google's is a preview of its own kind.
+
 ### System-Clock Scheduler
 
 - An in-process loop fires due schedules. The model never decides when a run happens. Each schedule is claimed with a compare-and-set update and no row lock is held during the run. Missed fires collapse into one run. Each run creates a new chat.

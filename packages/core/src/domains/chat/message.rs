@@ -125,7 +125,7 @@ pub enum Part {
     Text {
         text: String,
     },
-    /// An attachment (a chat file).
+    /// An attachment, or an image the model drew (a chat file).
     File {
         file_id: FileId,
         name: String,
@@ -194,6 +194,11 @@ pub enum ResultContent {
     /// An image result, saved as a chat file.
     Image {
         file_id: FileId,
+    },
+    /// A file the tool made for the user, saved as a chat file. The model never gets it back.
+    File {
+        file_id: FileId,
+        name: String,
     },
 }
 
@@ -444,8 +449,8 @@ impl Message {
         })
     }
 
-    /// Every file the message names: its attachments, its spoken reply, and the images of its
-    /// tool results.
+    /// Every file the message names: its attachments, its spoken reply, the images it drew, and
+    /// the images and files of its tool results.
     pub fn named_files(&self) -> impl Iterator<Item = FileId> + '_ {
         self.parts.iter().flat_map(|part| {
             let ids: Vec<FileId> = match part {
@@ -454,7 +459,9 @@ impl Message {
                     .content
                     .iter()
                     .filter_map(|content| match content {
-                        ResultContent::Image { file_id } => Some(*file_id),
+                        ResultContent::Image { file_id } | ResultContent::File { file_id, .. } => {
+                            Some(*file_id)
+                        }
                         ResultContent::Text(_) => None,
                     })
                     .collect(),

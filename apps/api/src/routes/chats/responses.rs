@@ -173,7 +173,7 @@ async fn a_tool_round_on_the_responses_api_replays_encrypted_reasoning(pool: DbP
     let bodies = sent(&provider).await;
     assert_eq!(bodies.len(), 2);
     assert_eq!(bodies[0]["store"], false);
-    assert_eq!(bodies[0]["tools"][0]["name"], "docs__search");
+    assert_eq!(bodies[0]["tools"][1]["name"], "docs__search");
     let round = &bodies[1];
     assert_eq!(
         items(round, "reasoning"),

@@ -9,6 +9,8 @@ import type {
   ModelResponse,
   ProjectResponse,
 } from "@copilot/contracts";
+import { builtinOn } from "@web/components/Chat/tools";
+import type { ViewMessage } from "@web/routes/chat/stream";
 import { z } from "zod";
 
 /** Core's `NAME_MAX_CHARS`, which also bounds a chat's title. */
@@ -38,8 +40,8 @@ export function modelNotice(
 }
 
 /**
- * Whether the chat's next turn offers tools: the project's servers with the chat's overrides
- * applied, or any built-in tools (the chat's, else the project's).
+ * Whether tools were turned on for the chat's next turn: the project's servers with the chat's
+ * overrides applied, or a built-in tool other than Files, which is on unless turned off.
  */
 export function toolsOn(
   chat: Pick<ChatResponse, "toolOverrides" | "builtinTools">,
@@ -50,8 +52,8 @@ export function toolsOn(
     if (item.enabled) servers.add(item.serverId);
     else servers.delete(item.serverId);
   }
-  const builtin = chat.builtinTools ?? project?.builtinTools ?? [];
-  return servers.size > 0 || builtin.length > 0;
+  const builtin = builtinOn(chat.builtinTools, project);
+  return servers.size > 0 || builtin.some((tool) => tool !== "files");
 }
 
 export type MenuAction =
@@ -106,7 +108,7 @@ export function insertInstructions(current: string, addition: string): string {
 }
 
 /** The tool results of a chat by call id, for the history's tool calls. */
-export function toolResults(messages: Pick<MessageResponse, "parts">[]) {
+export function toolResults(messages: Pick<ViewMessage, "parts">[]) {
   const results = new Map<
     string,
     Extract<MessageResponse["parts"][number], { type: "toolResult" }>

@@ -21,7 +21,8 @@ pub struct NewProject {
     pub instructions: String,
     pub default_model_id: Option<ModelId>,
     pub reasoning: Option<ReasoningLevel>,
-    pub builtin_tools: Vec<BuiltinTool>,
+    /// `None` starts with the ones that are on by default.
+    pub builtin_tools: Option<Vec<BuiltinTool>>,
     pub tool_server_ids: Vec<ToolServerId>,
     pub pinned: bool,
 }
@@ -79,14 +80,16 @@ impl ProjectService {
     pub async fn create(&self, actor: &Actor, input: NewProject) -> DomainResult<Project> {
         self.check_model(actor, input.default_model_id).await?;
         self.check_servers(actor, &input.tool_server_ids).await?;
-        let project = Project::create(actor.user_id, &input.name, self.clock.now())?
+        let mut project = Project::create(actor.user_id, &input.name, self.clock.now())?
             .with_icon(&input.icon)?
             .with_instructions(&input.instructions)
             .with_default_model(input.default_model_id)
             .with_reasoning(input.reasoning)
-            .with_builtin_tools(input.builtin_tools)
             .with_tool_servers(input.tool_server_ids)
             .with_pinned(input.pinned);
+        if let Some(tools) = input.builtin_tools {
+            project = project.with_builtin_tools(tools);
+        }
         self.projects.insert(&project).await?;
         Ok(project)
     }
@@ -250,7 +253,7 @@ mod tests {
             instructions: " You review contracts. ".to_owned(),
             default_model_id: Some(model),
             reasoning: Some(ReasoningLevel::High),
-            builtin_tools: vec![BuiltinTool::Schedules, BuiltinTool::Schedules],
+            builtin_tools: Some(vec![BuiltinTool::Schedules, BuiltinTool::Schedules]),
             tool_server_ids: vec![server, server],
             pinned: true,
         };

@@ -554,6 +554,10 @@ async fn messages_keep_every_part_and_move_the_chat(pool: DbPool) {
                 ResultContent::Image {
                     file_id: FileId::generate(),
                 },
+                ResultContent::File {
+                    file_id: FileId::generate(),
+                    name: "notes.md".to_owned(),
+                },
             ],
             truncated: false,
         }],

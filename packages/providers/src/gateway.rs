@@ -4,13 +4,13 @@
 
 use async_trait::async_trait;
 use copilot_core::{
-    Deployment, DomainResult, LlmEvent, LlmGateway, LlmRequest, ModelTarget, OpenAiApi, Outbound,
-    ProviderKind, ProviderTarget, RemoteModel,
+    Deployment, DomainResult, ImageOut, LlmEvent, LlmGateway, LlmRequest, ModelTarget, OpenAiApi,
+    Outbound, ProviderKind, ProviderTarget, RemoteModel,
 };
 use futures_util::stream::BoxStream;
 use reqwest::Client;
 
-use crate::{anthropic, openai, responses};
+use crate::{anthropic, images, openai, responses};
 
 /// The code of a request the wire protocol cannot carry (for example audio to the Messages API,
 /// or an audio format `input_audio` does not name). Nothing reaches the provider.
@@ -43,6 +43,9 @@ impl LlmGateway for Gateway {
         target: &ModelTarget,
         request: LlmRequest,
     ) -> DomainResult<BoxStream<'static, DomainResult<LlmEvent>>> {
+        if request.image_out == Some(ImageOut::Only) {
+            return images::stream(&self.clients, target, request).await;
+        }
         match (target.provider.kind, target.provider.api) {
             (ProviderKind::OpenAi, Some(OpenAiApi::Responses)) => {
                 responses::stream(&self.clients, target, request).await

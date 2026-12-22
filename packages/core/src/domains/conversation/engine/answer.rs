@@ -1,9 +1,10 @@
 //! An assistant message while it streams: provider events become stored parts and live events,
 //! within the answer's [`Ceiling`].
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::time::Instant;
 
+use bytes::Bytes;
 use serde_json::{Map, Value};
 
 use crate::domains::chat::{
@@ -15,7 +16,7 @@ use crate::ports::llm_gateway::{LlmEvent, PartKind, Refusal};
 use crate::ports::turn_sink::TurnSink;
 use crate::shared::constants::{
     ANSWER_MAX_BYTES, ANSWER_MAX_PARTS, ANSWER_SLACK, AUDIO_OUT_FORMAT, AUDIO_OUT_MAX_BYTES,
-    BYTES_PER_TOKEN,
+    BYTES_PER_TOKEN, IMAGE_OUT_MAX_BYTES,
 };
 use crate::shared::errors::{DomainError, DomainResult};
 use crate::shared::ids::{CallId, MessageId};
@@ -32,6 +33,8 @@ pub(crate) struct Ceiling {
     pub(crate) bytes: u64,
     /// Spoken reply audio, in bytes.
     pub(crate) audio: u64,
+    /// Images, in bytes.
+    pub(crate) images: u64,
     pub(crate) parts: usize,
 }
 
@@ -42,6 +45,7 @@ impl Ceiling {
             bytes: (u64::from(output_tokens) * BYTES_PER_TOKEN * ANSWER_SLACK)
                 .min(ANSWER_MAX_BYTES),
             audio: AUDIO_OUT_MAX_BYTES,
+            images: IMAGE_OUT_MAX_BYTES,
             parts: ANSWER_MAX_PARTS,
         }
     }
@@ -57,6 +61,9 @@ pub(crate) struct Answer {
     /// ends it becomes a WAV chat file and the answer's last part, so it holds a part from its
     /// first byte on.
     speech: Vec<u8>,
+    /// The images by the position of the part that holds their place: an empty text until the
+    /// answer ends and they become chat files. `None` while one is being drawn.
+    images: BTreeMap<usize, Option<Bytes>>,
     pub(crate) parts: Vec<Part>,
     /// The adapter's part index to the stored part's position.
     slots: HashMap<u32, usize>,
@@ -78,6 +85,7 @@ impl Answer {
             ceiling,
             streamed: 0,
             speech: Vec::new(),
+            images: BTreeMap::new(),
             parts: Vec::new(),
             slots: HashMap::new(),
             transcript: None,
@@ -136,6 +144,7 @@ impl Answer {
             LlmEvent::TextDelta { .. }
                 | LlmEvent::ReasoningDelta { .. }
                 | LlmEvent::AudioDelta { .. }
+                | LlmEvent::Image { .. }
                 | LlmEvent::ToolCallStarted { .. }
         ) {
             self.first_output();
@@ -144,6 +153,9 @@ impl Answer {
             LlmEvent::PartStarted { index, kind } => match kind {
                 PartKind::Text | PartKind::Reasoning => {
                     self.slot(index, kind, sink);
+                }
+                PartKind::Image => {
+                    self.place(index, sink);
                 }
                 PartKind::ToolCall | PartKind::Audio => {}
             },
@@ -191,6 +203,10 @@ impl Answer {
                         text,
                     });
                 }
+            }
+            LlmEvent::Image { index, data } => {
+                let position = self.place(index, sink);
+                self.images.insert(position, Some(data));
             }
             LlmEvent::ToolCallStarted {
                 index,
@@ -252,9 +268,14 @@ impl Answer {
 
     /// Counts `event` toward the ceiling, or refuses it when it would go past.
     fn admit(&mut self, event: &LlmEvent) -> DomainResult<()> {
+        let image = match event {
+            LlmEvent::Image { data, .. } => data.len() as u64,
+            _ => 0,
+        };
         let (bytes, audio, opens) = match event {
             LlmEvent::PartStarted { index, kind } => match kind {
                 PartKind::Text | PartKind::Reasoning => (0, 0, self.opens(*index, *kind)),
+                PartKind::Image => (0, 0, !self.places(*index)),
                 PartKind::ToolCall | PartKind::Audio => (0, 0, false),
             },
             LlmEvent::TextDelta { index, text } => {
@@ -277,6 +298,7 @@ impl Answer {
                 0,
                 true,
             ),
+            LlmEvent::Image { index, .. } => (0, 0, !self.places(*index)),
             LlmEvent::ToolCallArgs { json, .. } => (size(json), 0, false),
             LlmEvent::ToolCallEnded { .. }
             | LlmEvent::ReplayState(_)
@@ -286,9 +308,12 @@ impl Answer {
         };
         let streamed = self.streamed + bytes;
         let spoken = self.speech.len() + audio;
+        let drawn = self.images.values().flatten().map(|data| data.len() as u64);
+        let drawn = drawn.sum::<u64>() + image;
         let parts = self.parts.len() + usize::from(opens) + usize::from(spoken > 0);
         if streamed > self.ceiling.bytes
             || spoken as u64 > self.ceiling.audio
+            || drawn > self.ceiling.images
             || parts > self.ceiling.parts
         {
             return Err(DomainError::new(TOO_LONG, TOO_LONG_CODE));
@@ -300,6 +325,34 @@ impl Answer {
     /// The spoken reply's PCM16 audio (empty when the answer spoke nothing).
     pub(crate) fn speech(&self) -> &[u8] {
         &self.speech
+    }
+
+    /// The images by the position of their part.
+    pub(crate) fn images(&self) -> &BTreeMap<usize, Option<Bytes>> {
+        &self.images
+    }
+
+    /// Whether adapter index `index` has an image's place.
+    fn places(&self, index: u32) -> bool {
+        self.slots
+            .get(&index)
+            .is_some_and(|position| self.images.contains_key(position))
+    }
+
+    /// The position of the image at adapter index `index`, announced when it is new.
+    fn place(&mut self, index: u32, sink: &dyn TurnSink) -> usize {
+        if self.places(index)
+            && let Some(&position) = self.slots.get(&index)
+        {
+            return position;
+        }
+        let position = self.start(Part::Text {
+            text: String::new(),
+        });
+        self.slots.insert(index, position);
+        self.images.insert(position, None);
+        self.started(position, PartKind::Image, sink);
+        position
     }
 
     /// Whether adapter index `index` as `kind` starts a new part (see [`Answer::slot`]).
@@ -420,6 +473,7 @@ mod tests {
             Ceiling {
                 bytes,
                 audio,
+                images: 4,
                 parts,
             },
         )
@@ -554,6 +608,20 @@ mod tests {
             "the transcript is a text part"
         );
         assert_eq!(answer.speech(), b"abcd", "the refused delta is not kept");
+    }
+
+    #[test]
+    fn images_have_their_own_ceiling() {
+        let image = |index, size: usize| LlmEvent::Image {
+            index,
+            data: Bytes::from(vec![0; size]),
+        };
+        let mut answer = small(0, 0, 8);
+        let sink = RecordingSink::new();
+        answer.apply(image(0, 3), &context(), &sink).unwrap();
+        answer.apply(image(1, 2), &context(), &sink).unwrap_err();
+        assert_eq!(answer.parts.len(), 1);
+        assert_eq!(answer.images().len(), 1);
     }
 
     #[test]

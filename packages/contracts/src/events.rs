@@ -24,6 +24,8 @@ pub enum PartKind {
     Reasoning,
     ToolCall,
     Audio,
+    /// An image being drawn; the stored message has it as a file part.
+    Image,
 }
 
 /// Why the model declined to answer.

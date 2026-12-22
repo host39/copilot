@@ -4,7 +4,15 @@ import type { ReasoningLevel } from "./ReasoningLevel";
 /**
  * What a model can take and return.
  */
-export type Capabilities = { vision: boolean, pdf: boolean, tools: boolean, audioIn: boolean, audioOut: boolean, reasoning: boolean, 
+export type Capabilities = { vision: boolean, pdf: boolean, tools: boolean, audioIn: boolean, audioOut: boolean, 
+/**
+ * Its answers may hold images.
+ */
+imageOut: boolean, 
+/**
+ * It only draws: the message is the prompt and its images are what to change.
+ */
+imageOnly: boolean, reasoning: boolean, 
 /**
  * Levels the picker offers; empty unless `reasoning`.
  */

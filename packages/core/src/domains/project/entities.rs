@@ -59,7 +59,7 @@ impl Project {
             instructions: String::new(),
             default_model_id: None,
             reasoning: None,
-            builtin_tools: Vec::new(),
+            builtin_tools: BuiltinTool::DEFAULT.to_vec(),
             tool_server_ids: Vec::new(),
             pinned: false,
             created_at: now,
@@ -240,7 +240,7 @@ mod tests {
         assert_eq!(project.icon(), "");
         assert_eq!(project.instructions(), "");
         assert_eq!(project.default_model_id(), None);
-        assert!(project.builtin_tools().is_empty());
+        assert_eq!(project.builtin_tools(), [BuiltinTool::Files]);
         assert!(project.tool_server_ids().is_empty());
         assert!(!project.pinned());
     }

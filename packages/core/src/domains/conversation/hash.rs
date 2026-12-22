@@ -51,6 +51,8 @@ pub(crate) fn hash(input: &HashInput<'_>) -> ContextHash {
             "tools": capabilities.tools,
             "audio_in": capabilities.audio_in,
             "audio_out": capabilities.audio_out,
+            "image_out": capabilities.image_out,
+            "image_only": capabilities.image_only,
             "reasoning": capabilities.reasoning,
             "reasoning_level": input.reasoning.map(ReasoningLevel::as_str),
         },

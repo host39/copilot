@@ -94,8 +94,28 @@ Without `models`, a connection offers every model its provider lists. With it, o
 | `id` | The provider's model id (required) |
 | `name` | The name people see |
 | `context_window`, `max_output_tokens` | Limits in tokens, when the provider reports none or a wrong one |
-| `vision`, `pdf`, `tools`, `audio_in`, `audio_out`, `reasoning` | `true` or `false`, in place of what the provider or the preset says |
+| `vision`, `pdf`, `tools`, `audio_in`, `audio_out`, `image_out`, `image_only`, `reasoning` | `true` or `false`, in place of what the provider or the preset says |
 | `price` | US dollars per million tokens: `input`, `output`, and optionally `cache_read` and `cache_write` (default: `input`) |
+
+### Models That Draw
+
+Two settings say that a model returns images. `image_out` is for a chat model that draws when asked. `image_only` is for a model that does nothing else: every message is a prompt, and it gets no instructions, tools, or earlier messages.
+
+| Provider | What works without a setting | What to add |
+| --- | --- | --- |
+| `openrouter` | Its list names the models that draw, and the ones that only draw | Nothing |
+| `openai` | `gpt-image-*` models | `image_out = true` on a chat model, which then draws with OpenAI's own image tool. It needs the Responses API, the default |
+| `gemini` | Models with `-image` in their id | Nothing. They cannot change an image: Google's OpenAI-compatible endpoint only makes new ones |
+| `custom` | `gpt-image-*` models | `image_out = true` for a model that returns images on Chat Completions (LiteLLM does so for Gemini's), or `image_only = true` for one behind `/images/generations` |
+| `anthropic` | Nothing | Claude models do not return images |
+
+```toml
+[[connection.models]]
+id = "gpt-5"
+image_out = true
+```
+
+Listing one model hides the others of the connection, so list every model you want to offer. To change an earlier image, the model must also read images (`vision`). A provider may charge for each image, and the estimate from `price` counts tokens only.
 
 ## Embeddings
 

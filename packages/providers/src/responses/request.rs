@@ -12,6 +12,7 @@
 //! - Tools are `{type: "function", name, description, parameters, strict: false}` with
 //!   `tool_choice: "auto"`. `strict` is sent explicitly: Responses otherwise tries strict mode,
 //!   which would make every optional argument of an MCP tool required.
+//! - A model with image output also gets OpenAI's own `image_generation` tool.
 //! - User parts: `input_text`, images as `input_image` with a base64 data URL, PDFs as
 //!   `input_file` with a `data:application/pdf;base64,` URL. Audio fails with
 //!   `PROVIDER_UNSUPPORTED`: the Responses API takes no audio yet (core locks `audio_in` on such
@@ -46,6 +47,9 @@ const MIN_OUTPUT_TOKENS: u32 = 16;
 /// What `include` asks for: reasoning a stateless request can send back.
 const ENCRYPTED_REASONING: &str = "reasoning.encrypted_content";
 
+/// OpenAI's own tool, with which its chat models draw.
+const IMAGE_GENERATION: &str = "image_generation";
+
 /// The request body for `request`.
 pub(crate) fn body(request: &LlmRequest) -> DomainResult<Value> {
     if request.audio_out.is_some() {
@@ -75,11 +79,12 @@ pub(crate) fn body(request: &LlmRequest) -> DomainResult<Value> {
         "max_output_tokens".to_owned(),
         Value::from(request.max_output_tokens.max(MIN_OUTPUT_TOKENS)),
     );
-    if !request.tools.is_empty() {
-        body.insert(
-            "tools".to_owned(),
-            Value::Array(request.tools.iter().map(tool_spec).collect()),
-        );
+    let mut tools: Vec<Value> = request.tools.iter().map(tool_spec).collect();
+    if request.image_out.is_some() {
+        tools.push(json!({ "type": IMAGE_GENERATION }));
+    }
+    if !tools.is_empty() {
+        body.insert("tools".to_owned(), Value::Array(tools));
         body.insert("tool_choice".to_owned(), Value::from("auto"));
     }
     if request.can_reason || request.reasoning.is_some() {

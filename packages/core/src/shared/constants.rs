@@ -101,6 +101,10 @@ pub const AUDIO_OUT_SAMPLE_RATE: u32 = 24_000;
 /// Spoken reply audio of one answer: five minutes of 24 kHz PCM16 (checked in P2.B against
 /// OpenAI's `pcm16` output).
 pub const AUDIO_OUT_MAX_BYTES: u64 = AUDIO_CLIP_MAX_SECS as u64 * AUDIO_OUT_SAMPLE_RATE as u64 * 2;
+/// Images one answer may hold.
+pub const IMAGE_OUT_MAX_BYTES: u64 = 32 * 1_024 * 1_024;
+/// The largest event or body of an answer that may hold images, which come as base64.
+pub const IMAGE_RESPONSE_MAX_BYTES: usize = 48 * 1_024 * 1_024;
 /// Output token limit of a model without one: this, or a quarter of its context window when
 /// that is smaller.
 pub const DEFAULT_MAX_OUTPUT_TOKENS: u32 = 8_192;

@@ -104,6 +104,8 @@ pub struct ReportedCapabilities {
     pub tools: Option<bool>,
     pub audio_in: Option<bool>,
     pub audio_out: Option<bool>,
+    pub image_out: Option<bool>,
+    pub image_only: Option<bool>,
     pub reasoning: Option<bool>,
     pub reasoning_levels: Option<Vec<ReasoningLevel>>,
     pub default_reasoning: Option<ReasoningLevel>,
@@ -130,6 +132,7 @@ pub struct LlmRequest {
     pub can_reason: bool,
     /// Spoken replies for `audio_out` models with Speak replies on.
     pub audio_out: Option<AudioOut>,
+    pub image_out: Option<ImageOut>,
     /// Mark the end of the file preamble and the last message as cache breakpoints (Anthropic
     /// `cache_control`).
     pub cache_breakpoints: bool,
@@ -191,6 +194,16 @@ pub struct AudioOut {
     pub format: String,
 }
 
+/// How a model draws (`image_out` models).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ImageOut {
+    /// It may add images to its answer.
+    InAnswer,
+    /// The answer is an image, made by the provider's Images API from the last user message: its
+    /// text is the prompt, and its images are what to change.
+    Only,
+}
+
 /// What a streamed part is.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum PartKind {
@@ -198,6 +211,7 @@ pub enum PartKind {
     Reasoning,
     ToolCall,
     Audio,
+    Image,
 }
 
 /// A refusal reported by the provider (Anthropic `stop_reason: refusal`, OpenAI `refusal`).
@@ -227,6 +241,12 @@ pub enum LlmEvent {
     AudioDelta {
         data: Bytes,
         transcript: Option<String>,
+    },
+    /// A finished image, as the provider encoded it. An image that takes a while is announced
+    /// with [`LlmEvent::PartStarted`] first.
+    Image {
+        index: u32,
+        data: Bytes,
     },
     ToolCallStarted {
         index: u32,

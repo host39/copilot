@@ -22,6 +22,8 @@ pub struct Script {
     pub refuse: bool,
     /// `audio`: a short tone with a transcript (models whose id contains `audio`).
     pub audio: bool,
+    /// `draw`: a picture between two texts (models that draw).
+    pub draw: bool,
     /// `tags`: answer with the request's `x-litellm-tags` header.
     pub tags: bool,
     pub tool: Option<ToolAsk>,
@@ -82,6 +84,7 @@ impl Script {
                 "think" => script.think = true,
                 "refuse" => script.refuse = true,
                 "audio" => script.audio = true,
+                "draw" => script.draw = true,
                 "tags" => script.tags = true,
                 _ => {}
             }

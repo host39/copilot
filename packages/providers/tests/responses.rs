@@ -6,9 +6,10 @@
 
 use bytes::Bytes;
 use copilot_core::{
-    BaseUrl, CallId, Dialect, DomainResult, FinishReason, LlmEvent, LlmGateway, LlmMessage,
-    LlmPart, LlmRequest, ModelTarget, NetworkScope, OpenAiApi, Preset, ProviderId, ProviderKind,
-    ProviderTarget, ReasoningLevel, Refusal, Role, Secret, ToolAlias, ToolContent, ToolSpec, Usage,
+    BaseUrl, CallId, Dialect, DomainResult, FinishReason, ImageOut, LlmEvent, LlmGateway,
+    LlmMessage, LlmPart, LlmRequest, ModelTarget, NetworkScope, OpenAiApi, Preset, ProviderId,
+    ProviderKind, ProviderTarget, ReasoningLevel, Refusal, Role, Secret, ToolAlias, ToolContent,
+    ToolSpec, Usage,
 };
 use copilot_providers::{Gateway, UNSUPPORTED};
 use copilot_security::{Purpose, clients};
@@ -50,6 +51,7 @@ fn request(messages: Vec<LlmMessage>) -> LlmRequest {
         reasoning: None,
         can_reason: false,
         audio_out: None,
+        image_out: None,
         cache_breakpoints: false,
     }
 }
@@ -626,4 +628,44 @@ async fn models_are_listed_from_models_on_the_responses_api() {
         .expect("listed");
     assert_eq!(listed.len(), 1);
     assert_eq!(listed[0].remote_id, "gpt-6.1-sol");
+}
+
+#[tokio::test]
+async fn a_drawing_model_gets_the_tool_and_its_image_is_a_part() {
+    let server = MockServer::start().await;
+    let image = |result: Value| json!({ "id": "ig_1", "type": "image_generation_call", "status": "completed", "result": result });
+    Mock::given(method("POST"))
+        .and(path("/v1/responses"))
+        .respond_with(sse(&[
+            created(),
+            added(0, reasoning()),
+            done(0, reasoning()),
+            added(1, image(Value::Null)),
+            done(1, image(json!("iVBORw=="))),
+            completed(&[reasoning(), image(json!("iVBORw=="))]),
+        ]))
+        .mount(&server)
+        .await;
+    let mut request = request(vec![user("Draw a cat")]);
+    request.image_out = Some(ImageOut::InAnswer);
+    let events = ok(stream_all(&target(&server, Preset::OpenAi), request).await);
+    let images: Vec<&LlmEvent> = events
+        .iter()
+        .filter(|event| matches!(event, LlmEvent::Image { .. }))
+        .collect();
+    assert_eq!(
+        images,
+        [&LlmEvent::Image {
+            index: 1,
+            data: Bytes::from_static(b"\x89PNG"),
+        }]
+    );
+    assert!(
+        !events
+            .iter()
+            .any(|event| matches!(event, LlmEvent::ReplayState(_))),
+        "the API would look the image up by its id"
+    );
+    let sent = body(&requests(&server).await[0]);
+    assert_eq!(sent["tools"], json!([{ "type": "image_generation" }]));
 }

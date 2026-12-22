@@ -99,8 +99,8 @@ pub use crate::domains::tool::{
 pub use crate::ports::accounts::Accounts;
 pub use crate::ports::clock::{Clock, SystemClock};
 pub use crate::ports::llm_gateway::{
-    AudioOut, Deployment, LlmEvent, LlmGateway, LlmMessage, LlmPart, LlmRequest, ModelTarget,
-    PartKind, ProviderTarget, Refusal, RemoteModel, ReportedCapabilities,
+    AudioOut, Deployment, ImageOut, LlmEvent, LlmGateway, LlmMessage, LlmPart, LlmRequest,
+    ModelTarget, PartKind, ProviderTarget, Refusal, RemoteModel, ReportedCapabilities,
 };
 pub use crate::ports::logger::LogLevel;
 pub use crate::ports::secret_cipher::{SECRET_UNREADABLE, SealContext, SecretCipher, unreadable};

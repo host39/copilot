@@ -12,7 +12,7 @@
 
 use copilot_core::{
     DomainError, DomainResult, LlmEvent, ModelTarget, Preset, ProviderTarget, Routing, Served,
-    TAGS_HEADER,
+    TAGS_HEADER, Usage,
 };
 use futures_util::stream::{self, BoxStream, StreamExt};
 use reqwest::header::{HeaderMap, HeaderValue};
@@ -139,6 +139,24 @@ pub(crate) fn model(model: &str) -> Served {
     Served {
         model: Some(model.to_owned()),
         ..Served::default()
+    }
+}
+
+/// The token counts of a `usage` as the Responses and Images APIs report it.
+pub(crate) fn usage(usage: &Value) -> Usage {
+    let count = |value: Option<&Value>| {
+        value
+            .and_then(Value::as_u64)
+            .and_then(|value| u32::try_from(value).ok())
+    };
+    let input = usage.get("input_tokens_details");
+    let output = usage.get("output_tokens_details");
+    Usage {
+        input_tokens: count(usage.get("input_tokens")),
+        output_tokens: count(usage.get("output_tokens")),
+        reasoning_tokens: count(output.and_then(|details| details.get("reasoning_tokens"))),
+        cache_read_tokens: count(input.and_then(|details| details.get("cached_tokens"))),
+        cache_write_tokens: count(input.and_then(|details| details.get("cache_write_tokens"))),
     }
 }
 

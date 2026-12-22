@@ -109,6 +109,8 @@ struct ModelEntry {
     tools: Option<bool>,
     audio_in: Option<bool>,
     audio_out: Option<bool>,
+    image_out: Option<bool>,
+    image_only: Option<bool>,
     reasoning: Option<bool>,
     price: Option<PriceEntry>,
 }
@@ -224,6 +226,8 @@ impl ModelEntry {
                 tools: self.tools,
                 audio_in: self.audio_in,
                 audio_out: self.audio_out,
+                image_out: self.image_out,
+                image_only: self.image_only,
                 reasoning: self.reasoning,
             },
             price: self.price.map(|price| Price {

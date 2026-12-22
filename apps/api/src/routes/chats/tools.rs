@@ -305,7 +305,7 @@ async fn an_auto_tool_runs_on_the_tool_server_and_the_answer_goes_on(pool: DbPoo
         .iter()
         .map(|tool| tool["function"]["name"].as_str().expect("a name"))
         .collect();
-    assert_eq!(offered, ["docs__delete", "docs__search"]);
+    assert_eq!(offered, ["create_file", "docs__delete", "docs__search"]);
     let call_id = sent_call(&sent[1]);
     assert_eq!(sent_result(&sent[1], &call_id), r#"search {"q":"rust"}"#);
 }
@@ -715,9 +715,7 @@ async fn a_server_turned_off_is_never_listed_or_offered(pool: DbPool) {
         "a server turned off is never listed"
     );
     let sent = completions(&provider).await;
-    assert!(
-        sent[0].get("tools").is_none_or(Value::is_null),
-        "{}",
-        sent[0]
-    );
+    let tools = sent[0]["tools"].as_array().expect("tools");
+    assert_eq!(tools.len(), 1, "{}", sent[0]);
+    assert_eq!(tools[0]["function"]["name"], "create_file");
 }

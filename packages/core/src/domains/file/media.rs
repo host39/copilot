@@ -110,6 +110,15 @@ impl MediaType {
             Err(unsupported())
         }
     }
+
+    /// A file name for an image without one, `stem` with the extension its content has; `None`
+    /// when it is no image on the allowlist.
+    pub(crate) fn image_name(stem: &str, bytes: &[u8]) -> Option<String> {
+        ["png", "jpg", "webp", "gif"]
+            .into_iter()
+            .map(|extension| format!("{stem}.{extension}"))
+            .find(|name| Self::detect(name, bytes).is_ok())
+    }
 }
 
 impl fmt::Display for MediaType {

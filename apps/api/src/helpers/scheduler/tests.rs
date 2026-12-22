@@ -193,6 +193,16 @@ async fn the_loop_stops_on_shutdown() {
         .expect("without a panic");
 }
 
+/// The names of the tools a request offers.
+fn offered(request: &Value) -> Vec<&str> {
+    request["tools"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|tool| tool["function"]["name"].as_str())
+        .collect()
+}
+
 #[sqlx::test(migrations = false)]
 #[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
 async fn a_due_schedule_runs_as_its_owner_in_a_new_chat_with_a_streamed_answer(pool: DbPool) {
@@ -267,9 +277,10 @@ async fn a_due_schedule_runs_as_its_owner_in_a_new_chat_with_a_streamed_answer(p
     );
 
     let request = &completions(&provider).await[0];
-    assert!(
-        request.get("tools").is_none(),
-        "a standalone schedule has no tools"
+    assert_eq!(
+        offered(request),
+        ["create_file"],
+        "a standalone schedule has no tool servers"
     );
 
     let schedule_updated = json!({ "type": "schedule.updated", "scheduleId": id });
@@ -719,8 +730,9 @@ async fn run_now_starts_an_unattended_run_and_keeps_the_next_run(pool: DbPool) {
     assert_eq!(listed.len(), 1);
     assert_eq!(listed[0]["id"], chat.as_str());
     let request = &completions(&provider).await[0];
-    assert!(
-        request.get("tools").is_none(),
+    assert_eq!(
+        offered(request),
+        ["create_file"],
         "unattended, like a scheduled fire"
     );
 }

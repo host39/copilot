@@ -13,6 +13,8 @@ pub struct CapabilitiesRecord {
     pub tools: bool,
     pub audio_in: bool,
     pub audio_out: bool,
+    pub image_out: bool,
+    pub image_only: bool,
     pub reasoning: bool,
     /// `off`, `low`, `medium`, `high`.
     pub reasoning_levels: Vec<String>,
@@ -28,6 +30,8 @@ impl From<&Capabilities> for CapabilitiesRecord {
             tools: capabilities.tools,
             audio_in: capabilities.audio_in,
             audio_out: capabilities.audio_out,
+            image_out: capabilities.image_out,
+            image_only: capabilities.image_only,
             reasoning: capabilities.reasoning,
             reasoning_levels: capabilities
                 .reasoning_levels
@@ -52,6 +56,8 @@ impl TryFrom<CapabilitiesRecord> for Capabilities {
             tools: record.tools,
             audio_in: record.audio_in,
             audio_out: record.audio_out,
+            image_out: record.image_out,
+            image_only: record.image_only,
             reasoning: record.reasoning,
             reasoning_levels: record
                 .reasoning_levels
@@ -81,6 +87,8 @@ mod tests {
             tools: true,
             audio_in: false,
             audio_out: true,
+            image_out: true,
+            image_only: false,
             reasoning: true,
             reasoning_levels: vec![ReasoningLevel::Low, ReasoningLevel::High],
             default_reasoning: Some(ReasoningLevel::Low),

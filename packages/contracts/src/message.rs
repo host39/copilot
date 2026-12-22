@@ -194,6 +194,12 @@ pub enum ResultContent {
     Image {
         file_id: Uuid,
     },
+    /// A file the tool made for the user, saved as a chat file.
+    #[serde(rename_all = "camelCase")]
+    File {
+        file_id: Uuid,
+        name: String,
+    },
 }
 
 /// One part of a message, tagged by `type`.
@@ -204,7 +210,7 @@ pub enum MessagePartDto {
     Text {
         text: String,
     },
-    /// An attachment (a chat file).
+    /// An attachment, or an image the model drew (a chat file).
     #[serde(rename_all = "camelCase")]
     File {
         file_id: Uuid,

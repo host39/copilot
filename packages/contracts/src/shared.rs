@@ -26,6 +26,8 @@ pub enum BuiltinTool {
     /// `schedule_prompt`, `list_schedules`, and `cancel_schedule`; offered to interactive runs
     /// only.
     Schedules,
+    /// `create_file`; on by default.
+    Files,
 }
 
 /// Whether a sealed secret (a provider's API key, a tool server's credentials) is stored.

@@ -235,6 +235,7 @@ fn turn(request: &Value) -> Result<Turn, String> {
             .unwrap_or_default()
             .to_owned(),
         input_chars,
+        no_images: true,
         ..Turn::default()
     };
     let blocks = blocks(last);
@@ -444,6 +445,8 @@ fn events(reply: &Reply, id: &str, model: &str) -> Vec<Event> {
                     json!({ "type": "signature_delta", "signature": signature(text) }),
                 ));
             }
+            // Claude models do not draw.
+            Block::Image => {}
             Block::Text(text)
             | Block::Audio {
                 transcript: text, ..
@@ -520,6 +523,8 @@ fn document(reply: &Reply, id: &str, model: &str) -> Response {
                 "thinking": text,
                 "signature": signature(text),
             }),
+            // Claude models do not draw.
+            Block::Image => Value::Null,
             Block::Text(text)
             | Block::Audio {
                 transcript: text, ..

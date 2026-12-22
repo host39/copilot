@@ -11,6 +11,11 @@
 #preset = "openai"
 #api_key = { env = "OPENAI_API_KEY" }
 
+# A listed model may be told to draw. Listing one hides the models that are not listed.
+#[[connection.models]]
+#id = "gpt-5"
+#image_out = true
+
 # Only the models listed here, for the people an administrator picks in Settings.
 #[[connection]]
 #id = "claude"

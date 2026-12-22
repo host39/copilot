@@ -10,8 +10,11 @@
 //! | `context_length`, `context_window`, `max_model_len`, `top_provider.context_length` | OpenRouter and Together, Groq, vLLM, OpenRouter | context window |
 //! | `max_completion_tokens`, `top_provider.max_completion_tokens` | Groq, OpenRouter | max output tokens |
 //! | `architecture.input_modalities` (`image`, `audio`, `file`) | OpenRouter | `vision`, `audio_in`, `pdf` (only when listed: OpenRouter reads PDFs for any model) |
-//! | `architecture.output_modalities` (`audio`) | OpenRouter | `audio_out` |
+//! | `architecture.output_modalities` (`audio`, `image`) | OpenRouter | `audio_out`, `image_out`, and `image_only` when there is nothing else |
 //! | `supported_parameters` (`tools`, `reasoning`) | OpenRouter | `tools`, `reasoning` |
+//!
+//! No other list says that a model draws, so the names of the models that only do tell
+//! ([`draws_only`]).
 //!
 //! The `gemini` preset lists ids as `models/<id>`; the prefix is dropped, and Google's native
 //! model list adds each model's limits (`crate::openai::gemini`). On the `ollama` preset each
@@ -45,7 +48,12 @@ pub(crate) async fn list(
     target: &ProviderTarget,
 ) -> DomainResult<Vec<RemoteModel>> {
     let client = client(clients, target)?;
-    let mut request = client.get(format!("{}/models", target.base_url.as_str()));
+    // OpenRouter's list leaves out the models that only draw unless asked.
+    let query = match target.preset {
+        Preset::OpenRouter => "?output_modalities=text,image",
+        _ => "",
+    };
+    let mut request = client.get(format!("{}/models{query}", target.base_url.as_str()));
     if let Some(value) = bearer(target)? {
         request = request.header(AUTHORIZATION, value);
     }
@@ -150,6 +158,9 @@ fn model(preset: Preset, item: &Value) -> Option<RemoteModel> {
         ..RemoteModel::default()
     };
     let reported = &mut model.reported;
+    if draws_only(preset, remote_id) {
+        reported.image_only = Some(true);
+    }
     if let Some(architecture) = item.get("architecture") {
         if let Some(input) = names(architecture.get("input_modalities")) {
             reported.vision = Some(input.contains(&"image"));
@@ -158,6 +169,8 @@ fn model(preset: Preset, item: &Value) -> Option<RemoteModel> {
         }
         if let Some(output) = names(architecture.get("output_modalities")) {
             reported.audio_out = Some(output.contains(&"audio"));
+            reported.image_out = Some(output.contains(&"image"));
+            reported.image_only = Some(output == ["image"]);
         }
     }
     if let Some(parameters) = names(item.get("supported_parameters")) {
@@ -166,6 +179,13 @@ fn model(preset: Preset, item: &Value) -> Option<RemoteModel> {
             Some(parameters.contains(&"reasoning") || parameters.contains(&"include_reasoning"));
     }
     Some(model)
+}
+
+/// Whether the id names a model that answers through the Images API alone: OpenAI's `gpt-image`
+/// models, behind a gateway too, and on Google's endpoint Gemini's `-image` models.
+fn draws_only(preset: Preset, remote_id: &str) -> bool {
+    let name = remote_id.rsplit('/').next().unwrap_or(remote_id);
+    name.starts_with("gpt-image-") || (preset == Preset::Gemini && name.contains("-image"))
 }
 
 /// The first of `fields` that holds a token count that fits a `u32`.
@@ -391,6 +411,8 @@ mod tests {
                 tools: Some(true),
                 audio_in: Some(true),
                 audio_out: Some(true),
+                image_out: Some(false),
+                image_only: Some(false),
                 reasoning: Some(true),
                 ..ReportedCapabilities::default()
             }
@@ -405,6 +427,8 @@ mod tests {
                 tools: Some(false),
                 audio_in: Some(false),
                 audio_out: Some(false),
+                image_out: Some(false),
+                image_only: Some(false),
                 reasoning: Some(false),
                 ..ReportedCapabilities::default()
             },
@@ -500,5 +524,22 @@ mod tests {
         let mut bare = model.clone();
         apply_show(&mut bare, &json!({ "license": "..." }));
         assert_eq!(bare, model, "details without capabilities change nothing");
+    }
+
+    #[test]
+    fn tells_the_models_that_only_draw() {
+        for (preset, id) in [
+            (Preset::OpenAi, "gpt-image-2"),
+            (Preset::Custom, "openai/gpt-image-2"),
+            (Preset::Gemini, "gemini-3-flash-image"),
+        ] {
+            assert!(draws_only(preset, id), "{id}");
+        }
+        for (preset, id) in [
+            (Preset::OpenAi, "gpt-6.3"),
+            (Preset::Custom, "gemini-3-flash-image"),
+        ] {
+            assert!(!draws_only(preset, id), "{id}");
+        }
     }
 }
