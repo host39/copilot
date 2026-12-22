@@ -400,7 +400,9 @@ fn app(fixtures: &mut Fixtures) {
         models,
     };
     let chosen = vec!["small".to_owned()];
-    fixtures.types("ConnectionResponse", &[answer(Vec::new()), answer(chosen)]);
+    let answers = [answer(Vec::new()), answer(chosen)];
+    fixtures.types("ConnectionResponse", &answers);
+    fixtures.bodies("connectionList", &[list(&answers)]);
 }
 
 fn memories(fixtures: &mut Fixtures) {
