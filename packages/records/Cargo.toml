@@ -1,0 +1,27 @@
+[package]
+name = "copilot-records"
+description = "The rows of Copilot's tables and the JSON in them, shared by the server's Postgres and the database of an encrypted account's device."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[features]
+memory = ["copilot-core/memory"]
+specialists = ["copilot-core/specialists"]
+plugins = ["copilot-core/plugins"]
+# Reads the rows from Postgres.
+sqlx = ["dep:sqlx"]
+
+[dependencies]
+chrono = { workspace = true }
+copilot-core = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sqlx = { workspace = true, optional = true, features = ["chrono", "json", "macros", "postgres", "uuid"] }
+thiserror = { workspace = true }
+uuid = { workspace = true }
+
+[lints]
+workspace = true

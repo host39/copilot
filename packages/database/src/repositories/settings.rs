@@ -1,26 +1,10 @@
 //! `SettingsRepository` on Postgres (`user_settings`).
 
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
-use copilot_core::{DomainResult, SettingsRepository, Switches, UserId, UserSettings};
-use uuid::Uuid;
+use copilot_core::{DomainResult, SettingsRepository, UserId, UserSettings};
+use copilot_records::rows::SettingsRow;
 
 use crate::repositories::store::{PgStore, failed};
-
-#[derive(sqlx::FromRow)]
-struct SettingsRow {
-    created_at: DateTime<Utc>,
-    updated_at: DateTime<Utc>,
-    user_id: Uuid,
-    summarize_chats: bool,
-    memories: bool,
-    propose_memories: bool,
-    search: bool,
-    documents: bool,
-    specialists: bool,
-    plugins: bool,
-    instructions: String,
-}
 
 #[async_trait]
 impl SettingsRepository for PgStore {
@@ -34,23 +18,7 @@ impl SettingsRepository for PgStore {
         .fetch_optional(self.pool())
         .await
         .map_err(failed("database.settings.get.failed"))?;
-        Ok(row.map(|row| {
-            UserSettings::restore(
-                UserId::new(row.user_id),
-                row.instructions,
-                Switches {
-                    summarize_chats: row.summarize_chats,
-                    memories: row.memories,
-                    propose_memories: row.propose_memories,
-                    search: row.search,
-                    documents: row.documents,
-                    specialists: row.specialists,
-                    plugins: row.plugins,
-                },
-                row.created_at,
-                row.updated_at,
-            )
-        }))
+        Ok(row.map(UserSettings::from))
     }
 
     async fn save(&self, settings: &UserSettings) -> DomainResult<()> {

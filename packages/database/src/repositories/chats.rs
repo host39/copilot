@@ -7,23 +7,21 @@
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use copilot_core::{
-    AnswerDetails, ApprovedTool, BuiltinTool, CallDecision, Chat, ChatCursor, ChatFork, ChatId,
-    ChatParts, ChatQuery, ChatRepository, ChatSummary, ContextHash, DomainError, DomainResult,
-    FileId, INTERRUPTED, MemoryId, Message, MessageId, MessageParts, MessageRepository, ModelId,
-    Page, Part, ProjectId, ProviderId, ReasoningLevel, ScheduleId, SearchHit, ServerOverride,
-    SnapshotFile, SnapshotTool, Tags, ToolServerId, TurnContext, TurnContextRepository, Usage,
-    UserId,
+    ApprovedTool, CallDecision, Chat, ChatCursor, ChatFork, ChatId, ChatQuery, ChatRepository,
+    ChatSummary, ContextHash, DomainError, DomainResult, FileId, INTERRUPTED, Message, MessageId,
+    MessageRepository, ModelId, Page, ProjectId, ProviderId, ReasoningLevel, ScheduleId, SearchHit,
+    Tags, TurnContext, TurnContextRepository, UserId,
 };
-use serde_json::Value;
-use sqlx::{Postgres, Transaction};
-use uuid::Uuid;
-
-use crate::records::{
+use copilot_records::rows::{ChatRow, ContextRow, MessageRow};
+use copilot_records::{
     DetailsRecord, PartRecord, ProviderStateRecord, SnapshotFileRecord, SnapshotToolRecord,
     UsageRecord,
 };
+use sqlx::{Postgres, Transaction};
+use uuid::Uuid;
+
 use crate::repositories::files::{copy_documents, lock_storage};
-use crate::repositories::store::{PgStore, failed, invalid, json, record, text};
+use crate::repositories::store::{PgStore, failed, json};
 
 /// Copies a chat's choices for the optional features to its fork: `$1` the fork, `$2` the chat,
 /// `$3` the user.
@@ -64,89 +62,6 @@ struct SummaryRow {
     chat: ChatRow,
     unread: bool,
     awaiting_approval: bool,
-}
-
-/// A chat with its tool overrides and approvals, each as parallel arrays.
-#[derive(sqlx::FromRow)]
-struct ChatRow {
-    created_at: DateTime<Utc>,
-    updated_at: DateTime<Utc>,
-    last_read_at: Option<DateTime<Utc>>,
-    id: Uuid,
-    user_id: Uuid,
-    project_id: Option<Uuid>,
-    model_id: Option<Uuid>,
-    schedule_id: Option<Uuid>,
-    forked_from_id: Option<Uuid>,
-    caller_chat_id: Option<Uuid>,
-    pinned: bool,
-    voice_replies: bool,
-    title: String,
-    instructions: String,
-    reasoning: Option<String>,
-    builtin_tools: Option<Vec<String>>,
-    tags: Option<Vec<String>>,
-    override_ids: Vec<Uuid>,
-    override_enabled: Vec<bool>,
-    approval_ids: Vec<Uuid>,
-    approval_names: Vec<String>,
-}
-
-impl TryFrom<ChatRow> for Chat {
-    type Error = DomainError;
-
-    fn try_from(row: ChatRow) -> DomainResult<Self> {
-        let builtin_tools = row
-            .builtin_tools
-            .map(|tools| {
-                tools
-                    .iter()
-                    .map(|tool| text::<BuiltinTool>(tool, "database.chats.builtin-tools.invalid"))
-                    .collect::<DomainResult<Vec<_>>>()
-            })
-            .transpose()?;
-        Ok(Self::restore(ChatParts {
-            id: ChatId::new(row.id),
-            user_id: UserId::new(row.user_id),
-            project_id: row.project_id.map(ProjectId::new),
-            model_id: row.model_id.map(ModelId::new),
-            schedule_id: row.schedule_id.map(ScheduleId::new),
-            forked_from_id: row.forked_from_id.map(ChatId::new),
-            caller_chat_id: row.caller_chat_id.map(ChatId::new),
-            title: row.title,
-            instructions: row.instructions,
-            reasoning: reasoning(row.reasoning.as_deref(), "database.chats.reasoning.invalid")?,
-            builtin_tools,
-            approved_tools: row
-                .approval_ids
-                .into_iter()
-                .zip(row.approval_names)
-                .map(|(server, name)| ApprovedTool {
-                    server_id: ToolServerId::new(server),
-                    name,
-                })
-                .collect(),
-            tool_overrides: row
-                .override_ids
-                .into_iter()
-                .zip(row.override_enabled)
-                .map(|(server, enabled)| ServerOverride {
-                    server_id: ToolServerId::new(server),
-                    enabled,
-                })
-                .collect(),
-            tags: row.tags.map(Tags::restore),
-            pinned: row.pinned,
-            voice_replies: row.voice_replies,
-            last_read_at: row.last_read_at,
-            created_at: row.created_at,
-            updated_at: row.updated_at,
-        }))
-    }
-}
-
-fn reasoning(value: Option<&str>, key: &'static str) -> DomainResult<Option<ReasoningLevel>> {
-    value.map(|level| text(level, key)).transpose()
 }
 
 fn builtin(chat: &Chat) -> Option<Vec<&'static str>> {
@@ -518,97 +433,6 @@ const MESSAGE_COLUMNS: &str = "created_at, updated_at, id, user_id, chat_id, mod
      provider_id, role, status, finish_reason, context_hash, parts, provider_state, usage, \
      details, error";
 
-#[derive(sqlx::FromRow)]
-struct MessageRow {
-    created_at: DateTime<Utc>,
-    updated_at: DateTime<Utc>,
-    id: Uuid,
-    user_id: Uuid,
-    chat_id: Uuid,
-    model_id: Option<Uuid>,
-    provider_id: Option<Uuid>,
-    role: String,
-    status: String,
-    finish_reason: Option<String>,
-    context_hash: Option<Vec<u8>>,
-    parts: Value,
-    provider_state: Option<Value>,
-    usage: Option<Value>,
-    details: Option<Value>,
-    error: Option<String>,
-}
-
-impl TryFrom<MessageRow> for Message {
-    type Error = DomainError;
-
-    fn try_from(row: MessageRow) -> DomainResult<Self> {
-        let parts: Vec<PartRecord> = record(row.parts, "database.messages.parts.invalid")?;
-        let parts = parts
-            .into_iter()
-            .map(Part::try_from)
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(invalid("database.messages.parts.invalid"))?;
-        let provider_state = row
-            .provider_state
-            .map(|value| {
-                record::<ProviderStateRecord>(value, "database.messages.provider-state.invalid")?
-                    .content()
-                    .map_err(invalid("database.messages.provider-state.invalid"))
-            })
-            .transpose()?;
-        let usage = row
-            .usage
-            .map(|value| {
-                Usage::try_from(record::<UsageRecord>(
-                    value,
-                    "database.messages.usage.invalid",
-                )?)
-                .map_err(invalid("database.messages.usage.invalid"))
-            })
-            .transpose()?;
-        let details = row
-            .details
-            .map(|value| {
-                AnswerDetails::try_from(record::<DetailsRecord>(
-                    value,
-                    "database.messages.details.invalid",
-                )?)
-                .map_err(invalid("database.messages.details.invalid"))
-            })
-            .transpose()?;
-        let context_hash = row
-            .context_hash
-            .map(|bytes| {
-                ContextHash::restore(&bytes).ok_or_else(|| DomainError::Internal {
-                    key: "database.messages.context-hash.invalid".to_owned(),
-                    source: None,
-                })
-            })
-            .transpose()?;
-        Ok(Self::restore(MessageParts {
-            id: MessageId::new(row.id),
-            user_id: UserId::new(row.user_id),
-            chat_id: ChatId::new(row.chat_id),
-            role: text(&row.role, "database.messages.role.invalid")?,
-            status: text(&row.status, "database.messages.status.invalid")?,
-            finish_reason: row
-                .finish_reason
-                .map(|reason| text(&reason, "database.messages.finish-reason.invalid"))
-                .transpose()?,
-            model_id: row.model_id.map(ModelId::new),
-            provider_id: row.provider_id.map(ProviderId::new),
-            context_hash,
-            parts,
-            provider_state,
-            usage,
-            details,
-            error: row.error,
-            created_at: row.created_at,
-            updated_at: row.updated_at,
-        }))
-    }
-}
-
 /// Full-text search over the user's chat titles and message text (`text_content`, whose GIN
 /// index is on `to_tsvector('simple', text_content)`). Every word of the search text matches as a
 /// prefix: Postgres parses the text into lexemes (`plainto_tsquery`, which accepts any input),
@@ -968,53 +792,6 @@ impl MessageRepository for PgStore {
         .map_err(failed("database.messages.recover.failed"))?
         .rows_affected();
         Ok(recovered)
-    }
-}
-
-#[derive(sqlx::FromRow)]
-struct ContextRow {
-    window_start_id: Option<Uuid>,
-    reasoning: Option<String>,
-    hash: Vec<u8>,
-    memories: Vec<Uuid>,
-    system: String,
-    summary: Option<String>,
-    tools: Value,
-    files: Value,
-}
-
-impl TryFrom<ContextRow> for TurnContext {
-    type Error = DomainError;
-
-    fn try_from(row: ContextRow) -> DomainResult<Self> {
-        let tools: Vec<SnapshotToolRecord> =
-            record(row.tools, "database.turn-contexts.tools.invalid")?;
-        let files: Vec<SnapshotFileRecord> =
-            record(row.files, "database.turn-contexts.files.invalid")?;
-        Ok(Self {
-            hash: ContextHash::restore(&row.hash).ok_or_else(|| DomainError::Internal {
-                key: "database.turn-contexts.hash.invalid".to_owned(),
-                source: None,
-            })?,
-            system: row.system,
-            memories: row.memories.into_iter().map(MemoryId::new).collect(),
-            summary: row.summary,
-            tools: tools
-                .into_iter()
-                .map(SnapshotTool::try_from)
-                .collect::<Result<_, _>>()
-                .map_err(invalid("database.turn-contexts.tools.invalid"))?,
-            files: files
-                .into_iter()
-                .map(SnapshotFile::try_from)
-                .collect::<Result<_, _>>()
-                .map_err(invalid("database.turn-contexts.files.invalid"))?,
-            window_start_id: row.window_start_id.map(MessageId::new),
-            reasoning: reasoning(
-                row.reasoning.as_deref(),
-                "database.turn-contexts.reasoning.invalid",
-            )?,
-        })
     }
 }
 

@@ -7,10 +7,11 @@ use copilot_core::{
     ChatAccess, ChatFilter, ChatId, ChatPassage, ChatScope, DomainResult, FileId, FilePassage, Hit,
     MessageId, Piece, ProjectId, ReadFrom, Reader, RetrievalRepository, UserId,
 };
+use copilot_records::values::{int, text, uint};
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
-use crate::repositories::store::{PgStore, failed, int, text, uint};
+use crate::repositories::store::{PgStore, failed};
 
 /// Any word of the question counts: a model's query rarely has every word of the passage.
 macro_rules! any_word {
@@ -24,7 +25,7 @@ macro_rules! any_word {
 }
 
 #[derive(sqlx::FromRow)]
-pub(crate) struct FileRow {
+pub(crate) struct PassageRow {
     file_id: Uuid,
     name: String,
     part: i32,
@@ -34,8 +35,8 @@ pub(crate) struct FileRow {
     scanned: bool,
 }
 
-impl From<FileRow> for FilePassage {
-    fn from(row: FileRow) -> Self {
+impl From<PassageRow> for FilePassage {
+    fn from(row: PassageRow) -> Self {
         Self {
             file_id: FileId::new(row.file_id),
             name: row.name,
@@ -51,7 +52,7 @@ impl From<FileRow> for FilePassage {
 #[derive(sqlx::FromRow)]
 pub(crate) struct HitRow {
     #[sqlx(flatten)]
-    row: FileRow,
+    row: PassageRow,
     score: f32,
 }
 
@@ -269,7 +270,7 @@ impl RetrievalRepository for PgStore {
             ReadFrom::Part(part) => (Some(part), None),
             ReadFrom::Page(page) => (None, Some(page)),
         };
-        let rows: Vec<FileRow> = sqlx::query_as(
+        let rows: Vec<PassageRow> = sqlx::query_as(
             "SELECT f.id AS file_id, f.name, c.part, c.page, c.heading, c.content, c.scanned \
              FROM file_chunks c JOIN files f ON f.id = c.file_id \
              WHERE f.user_id = $1 AND f.id = $2 \

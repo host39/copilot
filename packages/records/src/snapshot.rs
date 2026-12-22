@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
 
-use crate::records::{RecordError, VERSION, check, hex, parse, unhex};
+use crate::{RecordError, VERSION, check, hex, parse, unhex};
 
 /// A tool a turn offered: alias, server, original name, description, and input schema.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]

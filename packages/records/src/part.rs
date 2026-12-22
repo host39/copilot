@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
 
-use crate::records::{RecordError, VERSION, check, parse};
+use crate::{RecordError, VERSION, check, parse};
 
 /// A message part as stored. Tool calls keep the provider's call id and the alias, which never
 /// reach clients.

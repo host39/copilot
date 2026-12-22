@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
 
-use crate::records::{RecordError, VERSION, check};
+use crate::{RecordError, VERSION, check};
 
 /// Token counts of one answer; every count may be missing.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]

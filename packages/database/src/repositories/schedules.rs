@@ -8,81 +8,19 @@
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use copilot_core::{
-    ChatId, CronRule, DomainError, DomainResult, ModelId, ProjectId, ReasoningLevel, RunRecord,
-    RunStatus, Schedule, ScheduleId, ScheduleParts, ScheduleQuery, ScheduleRepository, UserId,
+    ChatId, DomainResult, ModelId, ProjectId, ReasoningLevel, RunRecord, RunStatus, Schedule,
+    ScheduleId, ScheduleQuery, ScheduleRepository, UserId,
 };
+use copilot_records::rows::ScheduleRow;
 use uuid::Uuid;
 
 use crate::repositories::encryption::changeable;
-use crate::repositories::store::{PgStore, failed, text};
+use crate::repositories::store::{PgStore, failed};
 
 const COLUMNS: &str = "s.created_at, s.updated_at, s.next_run_at, s.last_run_at, \
      s.consecutive_failures, s.id, s.user_id, s.project_id, s.model_id, s.source_chat_id, \
      s.enabled, s.name, s.cron, s.timezone, s.prompt, s.instructions, s.reasoning, s.on_ask, \
      s.created_by, s.last_status, s.last_error, s.disabled_reason";
-
-#[derive(sqlx::FromRow)]
-struct ScheduleRow {
-    created_at: DateTime<Utc>,
-    updated_at: DateTime<Utc>,
-    next_run_at: Option<DateTime<Utc>>,
-    last_run_at: Option<DateTime<Utc>>,
-    consecutive_failures: i32,
-    id: Uuid,
-    user_id: Uuid,
-    project_id: Option<Uuid>,
-    model_id: Option<Uuid>,
-    source_chat_id: Option<Uuid>,
-    enabled: bool,
-    name: String,
-    cron: String,
-    timezone: String,
-    prompt: String,
-    instructions: String,
-    reasoning: Option<String>,
-    on_ask: String,
-    created_by: String,
-    last_status: Option<String>,
-    last_error: Option<String>,
-    disabled_reason: Option<String>,
-}
-
-impl TryFrom<ScheduleRow> for Schedule {
-    type Error = DomainError;
-
-    fn try_from(row: ScheduleRow) -> DomainResult<Self> {
-        Ok(Self::restore(ScheduleParts {
-            id: ScheduleId::new(row.id),
-            user_id: UserId::new(row.user_id),
-            project_id: row.project_id.map(ProjectId::new),
-            model_id: row.model_id.map(ModelId::new),
-            source_chat_id: row.source_chat_id.map(ChatId::new),
-            name: row.name,
-            rule: CronRule::restore(&row.cron, &row.timezone)?,
-            prompt: row.prompt,
-            instructions: row.instructions,
-            reasoning: row
-                .reasoning
-                .map(|level| text(&level, "database.schedules.reasoning.invalid"))
-                .transpose()?,
-            on_ask: text(&row.on_ask, "database.schedules.on-ask.invalid")?,
-            created_by: text(&row.created_by, "database.schedules.created-by.invalid")?,
-            enabled: row.enabled,
-            next_run_at: row.next_run_at,
-            last_run_at: row.last_run_at,
-            last_status: row
-                .last_status
-                .map(|status| text(&status, "database.schedules.last-status.invalid"))
-                .transpose()?,
-            last_error: row.last_error,
-            // `CHECK (consecutive_failures >= 0)` holds it.
-            consecutive_failures: u32::try_from(row.consecutive_failures).unwrap_or(0),
-            disabled_reason: row.disabled_reason,
-            created_at: row.created_at,
-            updated_at: row.updated_at,
-        }))
-    }
-}
 
 /// An `integer` count column.
 fn count(value: u32) -> i32 {

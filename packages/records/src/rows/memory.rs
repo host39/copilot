@@ -1,0 +1,62 @@
+//! Memories.
+
+use chrono::{DateTime, Utc};
+use copilot_core::{
+    ChatId, DomainError, DomainResult, Memory, MemoryId, MemoryParts, ProjectId, UserId,
+};
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+use crate::values::text;
+
+#[derive(Deserialize, Serialize)]
+#[cfg_attr(feature = "sqlx", derive(sqlx::FromRow))]
+pub struct MemoryRow {
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+    pub id: Uuid,
+    pub user_id: Uuid,
+    pub project_id: Option<Uuid>,
+    pub chat_id: Option<Uuid>,
+    pub accepted: bool,
+    pub enabled: bool,
+    pub source: String,
+    pub content: String,
+}
+
+impl TryFrom<MemoryRow> for Memory {
+    type Error = DomainError;
+
+    fn try_from(row: MemoryRow) -> DomainResult<Self> {
+        Ok(Self::restore(MemoryParts {
+            id: MemoryId::new(row.id),
+            user_id: UserId::new(row.user_id),
+            project_id: row.project_id.map(ProjectId::new),
+            chat_id: row.chat_id.map(ChatId::new),
+            content: row.content,
+            source: text(&row.source, "database.memories.source.invalid")?,
+            accepted: row.accepted,
+            enabled: row.enabled,
+            created_at: row.created_at,
+            updated_at: row.updated_at,
+        }))
+    }
+}
+
+impl From<&Memory> for MemoryRow {
+    fn from(memory: &Memory) -> Self {
+        let parts = memory.parts();
+        Self {
+            created_at: parts.created_at,
+            updated_at: parts.updated_at,
+            id: parts.id.uuid(),
+            user_id: parts.user_id.uuid(),
+            project_id: parts.project_id.map(ProjectId::uuid),
+            chat_id: parts.chat_id.map(ChatId::uuid),
+            accepted: parts.accepted,
+            enabled: parts.enabled,
+            source: parts.source.as_str().to_owned(),
+            content: parts.content.clone(),
+        }
+    }
+}

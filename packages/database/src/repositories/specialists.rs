@@ -1,23 +1,10 @@
 //! `SpecialistRepository` on Postgres (`specialists`, with the names of `projects`).
 
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
 use copilot_core::{DomainResult, ProjectId, Specialist, SpecialistRepository, UserId};
-use uuid::Uuid;
+use copilot_records::rows::SpecialistRow;
 
-use crate::repositories::store::{PgStore, failed, text};
-
-#[derive(sqlx::FromRow)]
-struct SpecialistRow {
-    created_at: DateTime<Utc>,
-    updated_at: DateTime<Utc>,
-    project_id: Uuid,
-    user_id: Uuid,
-    parent_id: Option<Uuid>,
-    tier: String,
-    purpose: String,
-    name: String,
-}
+use crate::repositories::store::{PgStore, failed};
 
 #[async_trait]
 impl SpecialistRepository for PgStore {
@@ -31,20 +18,7 @@ impl SpecialistRepository for PgStore {
         .fetch_all(self.pool())
         .await
         .map_err(failed("database.specialists.list.failed"))?;
-        rows.into_iter()
-            .map(|row| {
-                Ok(Specialist {
-                    project_id: ProjectId::new(row.project_id),
-                    user_id: UserId::new(row.user_id),
-                    name: row.name,
-                    tier: text(&row.tier, "database.specialists.tier.invalid")?,
-                    parent_id: row.parent_id.map(ProjectId::new),
-                    purpose: row.purpose,
-                    created_at: row.created_at,
-                    updated_at: row.updated_at,
-                })
-            })
-            .collect()
+        rows.into_iter().map(Specialist::try_from).collect()
     }
 
     async fn save(&self, specialist: &Specialist) -> DomainResult<()> {

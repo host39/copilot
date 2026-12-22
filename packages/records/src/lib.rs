@@ -1,23 +1,27 @@
-//! The versioned JSON records of the `jsonb` columns. Repositories map them to and from `copilot-core` entities; nothing outside this crate
-//! sees them.
+//! The rows of Copilot's tables and the versioned JSON records in them, mapped to and from
+//! `copilot-core` entities. The server's Postgres and the database of an encrypted account's
+//! device store the same, so a row can move between them.
 //!
 //! Every record carries `"v": 1`; tagged records (message parts, result content) also carry
 //! `"type"`. The shapes are frozen with `p1-frozen`: a change adds a new version that readers
 //! accept next to the old one, because stored rows are never rewritten.
 
+pub mod bytea;
 mod capabilities;
 mod message;
 mod part;
+pub mod rows;
 mod snapshot;
 mod tool;
+pub mod values;
 
 use std::str::FromStr;
 
-pub use crate::records::capabilities::CapabilitiesRecord;
-pub use crate::records::message::{DetailsRecord, ProviderStateRecord, RoutingRecord, UsageRecord};
-pub use crate::records::part::{ContentRecord, PartRecord};
-pub use crate::records::snapshot::{SnapshotFileRecord, SnapshotToolRecord};
-pub use crate::records::tool::{RemoteToolRecord, ToolCacheRecord, modes, to_modes};
+pub use crate::capabilities::CapabilitiesRecord;
+pub use crate::message::{DetailsRecord, ProviderStateRecord, RoutingRecord, UsageRecord};
+pub use crate::part::{ContentRecord, PartRecord};
+pub use crate::snapshot::{SnapshotFileRecord, SnapshotToolRecord};
+pub use crate::tool::{RemoteToolRecord, ToolCacheRecord, modes, to_modes};
 
 /// The version every record is written with.
 pub const VERSION: u8 = 1;

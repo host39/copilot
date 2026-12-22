@@ -2,17 +2,17 @@
 //! `models`, `provider_deployments`).
 
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
 use copilot_core::{
-    Capabilities, Deployment, DeploymentRepository, DomainError, DomainResult, Model, ModelId,
-    ModelParts, ModelRepository, OfferedModel, Provider, ProviderId, ProviderRepository, UserId,
+    Deployment, DeploymentRepository, DomainError, DomainResult, Model, ModelId, ModelRepository,
+    OfferedModel, Provider, ProviderId, ProviderRepository, UserId,
 };
-use serde_json::Value;
+use copilot_records::CapabilitiesRecord;
+use copilot_records::rows::ModelRow;
+use copilot_records::values::int;
 use sqlx::types::Json;
 use uuid::Uuid;
 
-use crate::records::CapabilitiesRecord;
-use crate::repositories::store::{PgStore, failed, int, invalid, json, record, uint};
+use crate::repositories::store::{PgStore, failed, json};
 
 /// The models user `$1` may use: every one of a connection for everyone, and those granted to
 /// them.
@@ -22,41 +22,6 @@ const USABLE: &str = "(p.audience = 'everyone' OR EXISTS ( \
 const MODELS: &str = "SELECT m.created_at, m.updated_at, m.context_window, m.max_output_tokens, \
      m.id, m.provider_id, m.available AND p.in_use AS available, m.remote_id, m.display_name, \
      m.capabilities FROM models m JOIN providers p ON p.id = m.provider_id";
-
-#[derive(sqlx::FromRow)]
-struct ModelRow {
-    created_at: DateTime<Utc>,
-    updated_at: DateTime<Utc>,
-    context_window: Option<i32>,
-    max_output_tokens: Option<i32>,
-    id: Uuid,
-    provider_id: Uuid,
-    available: bool,
-    remote_id: String,
-    display_name: String,
-    capabilities: Value,
-}
-
-impl TryFrom<ModelRow> for Model {
-    type Error = DomainError;
-
-    fn try_from(row: ModelRow) -> DomainResult<Self> {
-        let key = "database.models.capabilities.invalid";
-        let capabilities: CapabilitiesRecord = record(row.capabilities, key)?;
-        Ok(Self::restore(ModelParts {
-            id: ModelId::new(row.id),
-            provider_id: ProviderId::new(row.provider_id),
-            remote_id: row.remote_id,
-            display_name: row.display_name,
-            available: row.available,
-            context_window: uint(row.context_window),
-            max_output_tokens: uint(row.max_output_tokens),
-            capabilities: Capabilities::try_from(capabilities).map_err(invalid(key))?,
-            created_at: row.created_at,
-            updated_at: row.updated_at,
-        }))
-    }
-}
 
 #[async_trait]
 impl ProviderRepository for PgStore {
