@@ -18,7 +18,7 @@ use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 use tower::ServiceExt;
 
-use crate::config::{AppConfig, Features};
+use crate::config::{AppConfig, Features, Providers};
 use crate::helpers::auth::Identity;
 use crate::helpers::auth::testing::{
     Registering, SETUP_TOKEN, SigningIn, config as identity_config, identity,
@@ -44,7 +44,7 @@ pub fn config() -> AppConfig {
             pool_max: 1,
             connection_timeout: Duration::from_millis(500),
         },
-        connections: Connections::default(),
+        providers: Providers::default(),
         secret_key: SecretKey::new(&[7; 32]),
         private_network: PrivateNetwork::Admins,
         files: FileLimits::default(),
@@ -368,10 +368,9 @@ pub fn config_with(connections: Vec<NewProvider>) -> AppConfig {
         .into_iter()
         .map(|input| Provider::define(input, NetworkScope::Private).expect("a connection"))
         .collect();
-    AppConfig {
-        connections: Connections::new(connections, None).expect("connections"),
-        ..config()
-    }
+    let mut config = config();
+    config.providers.connections = Connections::new(connections, None).expect("connections");
+    config
 }
 
 /// [`live_app`] with the connection [`mock`] to `server`.

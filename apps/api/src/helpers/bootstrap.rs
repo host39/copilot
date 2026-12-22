@@ -252,7 +252,7 @@ pub fn wire(
     let network = config.private_network;
 
     let settings = SettingsService::new(stores.settings.clone(), clock.clone());
-    let connections = config.connections.clone();
+    let connections = config.providers.connections.clone();
     let providers = ProviderService::new(
         store.clone(),
         stores.models.clone(),

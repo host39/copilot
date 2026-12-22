@@ -244,6 +244,14 @@ pub const DOCUMENT_READER_TIMEOUT_SECS: u64 = 120;
 pub const DOCUMENT_CHECK_SECS: u64 = 5 * 60;
 pub const DOCUMENT_RETRY_SECS: u64 = 5;
 
+/// How many texts one embedding request holds. Hosted services take 100 or more; a small local
+/// machine needs a while for each.
+pub const EMBEDDING_BATCH: usize = 32;
+/// How often a rate-limited embedding request is sent, and the longest wait between two. A
+/// service that asks for more gets an error instead, and the caller comes back later.
+pub const EMBEDDING_ATTEMPTS: u32 = 3;
+pub const EMBEDDING_WAIT_MAX_SECS: u64 = 20;
+
 /// What one search gives the model.
 pub const FILE_PASSAGES: u32 = 8;
 pub const CHAT_PASSAGES: u32 = 30;

@@ -97,6 +97,41 @@ Without `models`, a connection offers every model its provider lists. With it, o
 | `vision`, `pdf`, `tools`, `audio_in`, `audio_out`, `reasoning` | `true` or `false`, in place of what the provider or the preset says |
 | `price` | US dollars per million tokens: `input`, `output`, and optionally `cache_read` and `cache_write` (default: `input`) |
 
+## Embeddings
+
+With documents on (`FEATURE_RAG`, [ENV.md](./ENV.md#optional-features)), one embedding model turns the pieces of documents into vectors, so a search can find a passage that says the same in other words. The file names it once, for the whole server:
+
+```toml
+[[connection]]
+id = "local"
+preset = "ollama"
+base_url = "http://127.0.0.1:11434/v1"
+
+[embedding]
+model = "local/embeddinggemma"
+dimensions = 768
+query_prefix = "task: search result | query: "
+document_prefix = "title: {title} | text: "
+```
+
+Get the model first, with `ollama pull embeddinggemma`. A hosted one:
+
+```toml
+[embedding]
+model = "openai/text-embedding-3-small"
+dimensions = 1536
+price = 0.02
+```
+
+| Setting | Required | Meaning |
+| --- | --- | --- |
+| `model` | Yes | `<connection id>/<model id>`, on a connection that speaks the OpenAI API and has `/embeddings`. `anthropic` connections have none |
+| `dimensions` | Yes | How many numbers a vector has, 1 to 4096. An answer of another length is refused |
+| `query_prefix`, `document_prefix` | No | Text the model expects before a question and before a piece of a document (its model card says so). `{title}` becomes the file's name |
+| `price` | No | US dollars per million tokens (default `0`) |
+
+**The model receives the text of every document** of the users who turn documents on, whatever the `access` of its connection says. A local model keeps it at home.
+
 ## Answer Costs
 
 The details of an answer show what it cost. A cost the provider reports (LiteLLM, OpenRouter) always wins. Otherwise Copilot estimates it from the model's `price` and the token counts, and marks it as an estimate. A model without a price, or an answer without token counts, shows no cost.

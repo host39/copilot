@@ -5,6 +5,7 @@ use bytes::Bytes;
 
 use crate::domains::document::entities::Document;
 use crate::domains::file::{ReadFailure, StoredFile};
+use crate::ports::llm_gateway::ProviderTarget;
 use crate::shared::errors::DomainResult;
 use crate::shared::ids::UserId;
 
@@ -32,4 +33,24 @@ pub trait DocumentRepository: Send + Sync {
         file: &StoredFile,
         outcome: &Result<Document, ReadFailure>,
     ) -> DomainResult<()>;
+}
+
+/// Turns texts into vectors through a connection of the providers file.
+#[async_trait]
+pub trait EmbeddingGateway: Send + Sync {
+    /// One vector for each of `texts`, in their order, each `target.dimensions` long. An answer
+    /// that is anything else is an error.
+    async fn embed(
+        &self,
+        target: &EmbeddingTarget,
+        texts: &[String],
+    ) -> DomainResult<Vec<Vec<f32>>>;
+}
+
+/// Everything an adapter needs to reach an embedding model.
+#[derive(Clone, Debug)]
+pub struct EmbeddingTarget {
+    pub provider: ProviderTarget,
+    pub model: String,
+    pub dimensions: u32,
 }
