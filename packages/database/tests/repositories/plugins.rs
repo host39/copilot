@@ -36,7 +36,7 @@ fn plugin(owner: UserId, key: &str) -> Plugin {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
 async fn sources_are_their_owners(pool: DbPool) {
     let store = store(pool).await;
     let plugins: &dyn PluginRepository = &store;
@@ -90,7 +90,7 @@ async fn sources_are_their_owners(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
 async fn plugins_follow_their_owner_and_their_projects_choice(pool: DbPool) {
     let store = store(pool).await;
     let plugins: &dyn PluginRepository = &store;
@@ -140,7 +140,7 @@ async fn plugins_follow_their_owner_and_their_projects_choice(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
 async fn an_mcp_plugin_goes_with_its_server(pool: DbPool) {
     let store = store(pool).await;
     let plugins: &dyn PluginRepository = &store;

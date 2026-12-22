@@ -306,7 +306,7 @@ mod tests {
     }
 
     #[sqlx::test(migrations = false)]
-    #[ignore = "runs in the Postgres step of make check"]
+    #[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
     async fn schedules_are_created_listed_changed_and_deleted(pool: DbPool) {
         let server = provider().await;
         let app = app_for(pool, &server).await;
@@ -496,7 +496,7 @@ mod tests {
     }
 
     #[sqlx::test(migrations = false)]
-    #[ignore = "runs in the Postgres step of make check"]
+    #[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
     async fn a_user_has_at_most_twenty_schedules_turned_on(pool: DbPool) {
         let server = provider().await;
         let app = app_for(pool, &server).await;
@@ -560,7 +560,7 @@ mod tests {
     }
 
     #[sqlx::test(migrations = false)]
-    #[ignore = "runs in the Postgres step of make check"]
+    #[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
     async fn another_user_gets_404_for_schedules_and_for_ids_in_bodies(pool: DbPool) {
         let server = provider().await;
         let app = app_for_selected(pool, &server).await;
@@ -639,7 +639,7 @@ mod tests {
     }
 
     #[sqlx::test(migrations = false)]
-    #[ignore = "runs in the Postgres step of make check"]
+    #[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
     async fn preview_describes_a_rule_and_its_next_three_runs(pool: DbPool) {
         let app = live_app(pool).await;
         let token = register(&app, "admin").await;

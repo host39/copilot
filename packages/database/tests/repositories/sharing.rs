@@ -11,7 +11,7 @@ use uuid::Uuid;
 use crate::{at, server, store, user};
 
 #[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
 async fn grants_name_shared_servers_only(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -21,7 +21,7 @@ async fn grants_name_shared_servers_only(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
 async fn shared_tool_servers_keep_each_users_own_credentials(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
@@ -140,7 +140,7 @@ async fn shared_tool_servers_keep_each_users_own_credentials(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
 async fn sign_ins_of_a_shared_server_are_per_user(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;

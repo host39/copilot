@@ -25,7 +25,7 @@ An app's build script reads a plugin's permissions only from that app's own depe
 
 | Command | What it does |
 | --- | --- |
-| `bash scripts/tests/native.sh` | `rustfmt --check` and Clippy with `-D warnings` for the shell and both apps, then the Rust unit tests of the shell and the Linux app (also part of `make check`) |
+| `bash scripts/tests/native.sh` | `rustfmt --check` and Clippy with `-D warnings` for the shell and both apps, then the Rust unit tests of the shell and the Linux app (`make native-check`) |
 
 Loopback and private addresses (`localhost`, `10.x`, `172.16.x` to `172.31.x`, `192.168.x`, `100.64.x` to `100.127.x`, `fc00::/7`) connect over plain `http://` without a prompt. Any other `http://` address needs the user to confirm "Connect without encryption" first; use HTTPS through a reverse proxy for servers outside the local network. The sign-in screens show the server with a **Change** link back to the Connect screen; changing the server signs out.
 

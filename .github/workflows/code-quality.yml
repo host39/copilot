@@ -1,5 +1,7 @@
 name: Code quality
 
+# Pushes to main run too: GitHub shares only the default branch's caches with other branches,
+# so without them every pull request would start with a cold Cargo cache.
 on:
   pull_request:
   push:
@@ -8,19 +10,47 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  # A newer push replaces a branch's run.
   cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
+  scope:
+    name: CI scope
+    runs-on: ubuntu-slim
+    timeout-minutes: 3
+    outputs:
+      rust: ${{ steps.scope.outputs.rust }}
+      web: ${{ steps.scope.outputs.web }}
+      markdown: ${{ steps.scope.outputs.markdown }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Select checks
+        id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          bash scripts/test-ci-scope.sh
+          bash scripts/ci-scope.sh "$EVENT" "$BASE" >> "$GITHUB_OUTPUT"
+
   # Cheap checks on the smallest runner (1 vCPU, no Docker, no Rust), so they fail fast.
   lint:
     name: Lint and web
+    needs: scope
+    if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.web == 'true' || needs.scope.outputs.markdown == 'true') }}
     runs-on: ubuntu-slim
     timeout-minutes: 10
     steps:
+      - name: Require a successful scope check
+        if: needs.scope.result != 'success'
+        run: exit 1
+
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -30,18 +60,27 @@ jobs:
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        env:
+          WEB: ${{ needs.scope.outputs.web }}
+        run: |
+          if [ "$WEB" = true ]; then
+            pnpm install --frozen-lockfile
+          else
+            pnpm --filter copilot install --frozen-lockfile
+          fi
 
       - name: Run Biome
+        if: needs.scope.outputs.web == 'true'
         run: pnpm biome ci .
 
       - name: Run markdownlint
+        if: needs.scope.outputs.markdown == 'true'
         run: pnpm check:markdown
 
       # The release version agrees across Cargo.toml and both apps' package.json, the changelog
@@ -56,20 +95,26 @@ jobs:
           fi
 
       - name: Type check
+        if: needs.scope.outputs.web == 'true'
         run: pnpm type-check
 
       - name: Run TypeScript tests
+        if: needs.scope.outputs.web == 'true'
         run: pnpm test
 
       - name: Build web
+        if: needs.scope.outputs.web == 'true'
         run: pnpm --filter @copilot/web build
 
       - name: Web footprint
+        if: needs.scope.outputs.web == 'true'
         run: bash scripts/tests/footprint.sh web apps/web/dist
 
   # Everything that needs Rust or Postgres.
   rust:
     name: Rust and Postgres
+    needs: scope
+    if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.rust == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -88,6 +133,10 @@ jobs:
           --health-interval 2s
           --health-retries 10
     steps:
+      - name: Require a successful scope check
+        if: needs.scope.result != 'success'
+        run: exit 1
+
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -105,7 +154,7 @@ jobs:
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -127,7 +176,7 @@ jobs:
           cargo clippy -p copilot-api --all-targets --no-default-features --locked -- -D warnings
 
       - name: Check Rust import paths
-        run: bash scripts/lint.rust.dev.sh
+        run: bash scripts/lint-rust-imports.sh
 
       - name: Enforce dependency boundaries
         run: pnpm boundaries
@@ -143,13 +192,11 @@ jobs:
       - name: Run database tests
         run: bash scripts/with-env.sh apps/api/.env.local bash scripts/tests/test-db.sh
 
-      # The contract steps of `make check` rewrite the bindings and the conformance fixtures that the
+      # `make contracts` rewrites the bindings and the conformance fixtures that the
       # TypeScript tests (lint job) parse with the Zod schemas; the committed files must match.
       - name: Check contract bindings and fixtures are current
         run: |
-          rm -rf packages/contracts/ts/generated
-          cargo test -q -p copilot-contracts export_bindings
-          cargo test -q -p copilot-contracts --test fixtures
+          make contracts
           git diff --exit-code -- packages/contracts/ts/generated packages/contracts/test/fixtures
           test -z "$(git ls-files --others --exclude-standard -- packages/contracts/ts/generated packages/contracts/test/fixtures)"
 
@@ -193,4 +240,4 @@ jobs:
           retention-days: 7
 
       - name: Run Bruno smoke tests
-        run: bash scripts/tests/test-bruno.sh
+        run: bash scripts/test-bruno.sh

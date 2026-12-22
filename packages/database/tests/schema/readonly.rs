@@ -19,7 +19,7 @@ const READABLE: &[&str] = &[
 ];
 
 #[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
 async fn reads_registered_columns_only_and_nothing_in_auth(pool: DbPool) {
     fixtures::migrated(&pool).await;
     let user = fixtures::user(&pool).await;

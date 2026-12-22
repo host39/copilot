@@ -537,7 +537,7 @@ mod tests {
     use crate::helpers::testing::{live_app, other_user, register, request, send};
 
     #[sqlx::test(migrations = false)]
-    #[ignore = "runs in the Postgres step of make check"]
+    #[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
     async fn plugins_are_installed_as_reviewed_and_are_their_owners(pool: DbPool) {
         let app = live_app(pool).await;
         let alice = register(&app, "alice").await;

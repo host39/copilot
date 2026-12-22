@@ -24,11 +24,11 @@
 # connections to it that those folders expect ($RUN_DIR/providers.toml); a server at BASE_URL needs
 # them in its own.
 #
-# Usage: bash scripts/tests/test-bruno.sh                                  (part of `make check`, with Postgres up)
-#        BASE_URL=http://localhost:3001 bash scripts/tests/test-bruno.sh
+# Usage: bash scripts/test-bruno.sh                                  (with Postgres up)
+#        BASE_URL=http://localhost:3001 bash scripts/test-bruno.sh
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
 ENV_FILE="apps/api/.env.local"

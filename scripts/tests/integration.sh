@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# The checks that need Postgres, as the last step of `make check`: the database tests, the Bruno
-# collection, the smoke test, and (when Google Chrome is installed) the
-# phone-size browser test. Each creates its own throwaway database or account, so the
+# The checks that need Postgres: the database tests, the Bruno collection, the smoke test, and
+# (when Google Chrome is installed) the phone-size browser test. Each creates its own throwaway database or account, so the
 # development data is never touched.
 #
 # It sets up what it needs by itself: the env files (scripts/env.dev.sh, which never changes an
@@ -9,7 +8,7 @@
 # DB_HOST:DB_PORT. It fails, naming what to install, when a tool is missing, instead of
 # skipping. CI runs the scripts one by one instead.
 #
-# Usage: bash scripts/tests/integration.sh   (part of `make check`)
+# Usage: bash scripts/tests/integration.sh
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -50,7 +49,7 @@ if ! reachable; then
 fi
 
 bash scripts/with-env.sh "$ENV_FILE" bash scripts/tests/test-db.sh
-bash scripts/tests/test-bruno.sh
+bash scripts/test-bruno.sh
 bash scripts/tests/smoke.sh
 
 if command -v google-chrome >/dev/null 2>&1 || command -v google-chrome-stable >/dev/null 2>&1 ||

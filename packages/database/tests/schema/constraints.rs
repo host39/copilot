@@ -68,7 +68,7 @@ const NO_SIGN_IN: &str = "auth_mode = 'none', oauth_client_id = NULL, \
      oauth_refreshable = false";
 
 #[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
 async fn owner_scoped_tables_carry_a_user_id(pool: DbPool) {
     fixtures::migrated(&pool).await;
     let owned: Vec<String> = sqlx::query_scalar(
@@ -88,7 +88,7 @@ async fn owner_scoped_tables_carry_a_user_id(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
 async fn references_keep_rows_with_their_owner(pool: DbPool) {
     fixtures::migrated(&pool).await;
     let keys = foreign_keys(&pool).await;
@@ -173,7 +173,7 @@ async fn references_keep_rows_with_their_owner(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
 async fn rows_cannot_reference_another_users_rows(pool: DbPool) {
     fixtures::migrated(&pool).await;
     let first = fixtures::user(&pool).await;
@@ -258,7 +258,7 @@ async fn rows_cannot_reference_another_users_rows(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
 async fn rows_reference_shared_servers_but_never_personal_ones(pool: DbPool) {
     fixtures::migrated(&pool).await;
     let first = fixtures::user(&pool).await;
@@ -345,7 +345,7 @@ async fn rows_reference_shared_servers_but_never_personal_ones(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
 async fn a_new_owner_of_a_shared_server_moves_every_reference(pool: DbPool) {
     fixtures::migrated(&pool).await;
     let first = fixtures::user(&pool).await;
@@ -378,7 +378,7 @@ async fn a_new_owner_of_a_shared_server_moves_every_reference(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
 async fn checks_reject_values_core_cannot_read(pool: DbPool) {
     fixtures::migrated(&pool).await;
     let user = fixtures::user(&pool).await;
@@ -614,7 +614,7 @@ async fn checks_reject_values_core_cannot_read(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
 async fn columns_default_as_specified(pool: DbPool) {
     fixtures::migrated(&pool).await;
     let user = fixtures::user(&pool).await;

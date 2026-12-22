@@ -100,7 +100,7 @@ mod tests {
     }
 
     #[sqlx::test(migrations = false)]
-    #[ignore = "runs in the Postgres step of make check"]
+    #[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
     async fn administrators_see_every_connection_and_never_its_secrets(pool: DbPool) {
         let server = MockServer::start().await;
         // A gateway behind Cloudflare Access: nothing answers without the Access header.
@@ -157,7 +157,7 @@ mod tests {
     }
 
     #[sqlx::test(migrations = false)]
-    #[ignore = "runs in the Postgres step of make check"]
+    #[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
     async fn without_a_connection_there_is_no_ai(pool: DbPool) {
         let app = live_app(pool).await;
         let admin = register(&app, "admin").await;

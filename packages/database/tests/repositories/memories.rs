@@ -29,7 +29,7 @@ async fn on(memories: &dyn MemoryRepository, owner: UserId, chat: ChatId) -> Vec
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
 async fn memories_round_trip_and_filter_for_their_owner_only(pool: DbPool) {
     let store = store(pool).await;
     let memories: &dyn MemoryRepository = &store;
@@ -113,7 +113,7 @@ async fn memories_round_trip_and_filter_for_their_owner_only(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
 async fn a_full_level_takes_no_more_even_at_once(pool: DbPool) {
     let store = store(pool).await;
     let memories: &dyn MemoryRepository = &store;
@@ -153,7 +153,7 @@ async fn a_full_level_takes_no_more_even_at_once(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
 async fn a_memory_turned_off_in_a_chat_stays_off_in_its_fork(pool: DbPool) {
     let store = store(pool).await;
     let memories: &dyn MemoryRepository = &store;

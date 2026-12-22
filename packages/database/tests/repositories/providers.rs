@@ -11,7 +11,7 @@ fn remote_ids(models: &[Model]) -> Vec<&str> {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
 async fn a_connection_keeps_its_models_while_the_file_leaves_it_out(pool: DbPool) {
     let store = store(pool).await;
     let person = user(&store).await;
@@ -47,7 +47,7 @@ async fn a_connection_keeps_its_models_while_the_file_leaves_it_out(pool: DbPool
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
 async fn models_for_selected_users_need_a_grant(pool: DbPool) {
     let store = store(pool).await;
     let person = user(&store).await;
@@ -96,7 +96,7 @@ async fn models_for_selected_users_need_a_grant(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
 async fn a_refresh_updates_models_and_drops_the_ones_nothing_names(pool: DbPool) {
     let store = store(pool).await;
     let person = user(&store).await;
@@ -147,7 +147,7 @@ async fn a_refresh_updates_models_and_drops_the_ones_nothing_names(pool: DbPool)
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
 async fn a_refresh_writes_a_long_list(pool: DbPool) {
     let store = store(pool).await;
     let person = user(&store).await;
@@ -186,7 +186,7 @@ async fn name_of(store: &PgStore, connection: ProviderId, id: &str) -> Option<St
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
 async fn deployment_names_are_replaced_as_a_list(pool: DbPool) {
     let store = store(pool).await;
     let gateway = connection("gateway", Audience::Everyone);

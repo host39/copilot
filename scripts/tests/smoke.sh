@@ -39,7 +39,7 @@
 # SMOKE_BIN_DIR, a folder with prebuilt `server`, `migrate`, and `mockllm` binaries (CI),
 # otherwise this checkout's debug builds. Needs curl, jq, and psql.
 #
-# Usage: bash scripts/tests/smoke.sh   (part of `make check`, with Postgres up)
+# Usage: bash scripts/tests/smoke.sh   (needs Postgres)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -122,7 +122,7 @@ trap cleanup EXIT
 if [[ -n "${SMOKE_BIN_DIR:-}" ]]; then
   BIN="$(cd "$SMOKE_BIN_DIR" && pwd)"
 else
-  # One build per package, as `scripts/tests/test-bruno.sh`, `make migrate`, and `make mockllm` build them,
+  # One build per package, as `scripts/test-bruno.sh`, `make migrate`, and `make mockllm` build them,
   # so their artifacts are reused and mockllm's rmcp server features stay out of the server.
   cargo build -q -p copilot-api --bin server
   cargo build -q -p copilot-database --bin migrate

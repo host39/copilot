@@ -36,7 +36,7 @@ fn about(query: &str) -> ChatFilter {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
 async fn chats_are_searched_in_scope_and_never_across_users(pool: DbPool) {
     let store = store(pool).await;
     let search: &dyn RetrievalRepository = &store;
@@ -89,7 +89,7 @@ async fn chats_are_searched_in_scope_and_never_across_users(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
 async fn access_is_saved_for_own_chats_and_copied_to_a_fork(pool: DbPool) {
     let store = store(pool).await;
     let search: &dyn RetrievalRepository = &store;
@@ -172,7 +172,7 @@ async fn access_is_saved_for_own_chats_and_copied_to_a_fork(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
 async fn files_are_indexed_once_and_forgotten_with_the_file(pool: DbPool) {
     let store = store(pool).await;
     let search: &dyn RetrievalRepository = &store;
@@ -255,7 +255,7 @@ async fn files_are_indexed_once_and_forgotten_with_the_file(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = false)]
-#[ignore = "runs in the Postgres step of make check"]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
 async fn a_projects_access_is_kept_apart_from_its_chats(pool: DbPool) {
     let store = store(pool).await;
     let search: &dyn RetrievalRepository = &store;
