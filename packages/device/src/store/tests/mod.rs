@@ -1,3 +1,4 @@
+mod documents;
 mod sync;
 
 use std::collections::HashSet;

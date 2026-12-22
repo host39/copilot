@@ -17,13 +17,14 @@ use crate::shared::actor::Actor;
 use crate::shared::constants::{EMBEDDING_BATCH, EMBEDDING_QUERY_SECS};
 use crate::shared::errors::{DomainError, DomainResult};
 use crate::shared::ids::{FileId, UserId};
+use crate::shared::slot::Slot;
 
 /// A text every embedding model takes, which tells a refused text from a service in trouble.
 const PROBE: &str = "Hello";
 
-/// The embedding model with the vectors it gave.
+/// The embedding model, if there is one, with the vectors it gave.
 pub struct Embeddings {
-    model: EmbeddingModel,
+    model: Slot<EmbeddingModel>,
     vectors: Arc<dyn VectorRepository>,
     index: Arc<dyn RetrievalRepository>,
     files: Arc<dyn FileRepository>,
@@ -38,7 +39,6 @@ pub struct Embeddings {
 pub struct EmbeddingStatus {
     pub service: String,
     pub model: String,
-    pub dimensions: u32,
     /// Whether texts are sent. A model that has files to catch up on waits for an administrator.
     pub confirmed: bool,
     pub work: EmbeddingWork,
@@ -49,14 +49,14 @@ pub struct EmbeddingStatus {
 
 impl Embeddings {
     pub fn new(
-        model: EmbeddingModel,
+        model: Option<EmbeddingModel>,
         vectors: Arc<dyn VectorRepository>,
         index: Arc<dyn RetrievalRepository>,
         files: Arc<dyn FileRepository>,
         gateway: Arc<dyn EmbeddingGateway>,
     ) -> Self {
         Self {
-            model,
+            model: Slot::new(model),
             vectors,
             index,
             files,
@@ -74,24 +74,47 @@ impl Embeddings {
     }
 
     /// The name of the connection that receives the texts.
-    pub fn service(&self) -> &str {
-        self.model.service()
+    pub fn service(&self) -> Option<String> {
+        self.model.get().map(|model| model.service().to_owned())
+    }
+
+    /// Uses another model from now on, or none.
+    pub fn set_model(&self, model: Option<EmbeddingModel>) {
+        self.model.set(model);
+        self.set_trouble(None);
+    }
+
+    /// Whether `model` answers, before it is used.
+    pub async fn check(&self, model: &EmbeddingModel) -> DomainResult<()> {
+        let within = Duration::from_secs(EMBEDDING_QUERY_SECS);
+        let probe = [PROBE.to_owned()];
+        let answer = self.gateway.embed(model.target(), &probe, Some(within));
+        answer.await.map(drop)
+    }
+
+    fn set_trouble(&self, trouble: Option<String>) {
+        *self.trouble.lock().unwrap_or_else(PoisonError::into_inner) = trouble;
+    }
+
+    fn model(&self) -> DomainResult<Arc<EmbeddingModel>> {
+        let missing = || DomainError::not_found("Embedding model", "[embedding]");
+        self.model.get().ok_or_else(missing)
     }
 
     pub async fn status(&self, actor: &Actor) -> DomainResult<EmbeddingStatus> {
         if !actor.is_admin {
             return Err(admin_only("the embedding model"));
         }
-        let confirmed = self.confirmed().await?;
-        let work = self.vectors.work(self.model.tag()).await?;
+        let model = self.model()?;
+        let confirmed = self.confirmed(&model).await?;
+        let work = self.vectors.work(model.tag()).await?;
         let trouble = self.trouble.lock().unwrap_or_else(PoisonError::into_inner);
         Ok(EmbeddingStatus {
-            service: self.model.service().to_owned(),
-            model: self.model.name().to_owned(),
-            dimensions: self.model.target().dimensions,
+            service: model.service().to_owned(),
+            model: model.name().to_owned(),
             confirmed,
             work,
-            cost: self.model.cost(work.tokens),
+            cost: model.cost(work.tokens),
             error: trouble.clone(),
         })
     }
@@ -101,14 +124,14 @@ impl Embeddings {
         if !actor.is_admin {
             return Err(admin_only("the embedding model"));
         }
-        self.vectors.confirm(self.model.tag()).await?;
+        self.vectors.confirm(self.model()?.tag()).await?;
         tracing::info!(user_id = %actor.user_id, "core.embeddings.confirmed");
         self.status(actor).await
     }
 
     /// A model with nothing to catch up on needs no question: the operator named it.
-    async fn confirmed(&self) -> DomainResult<bool> {
-        let tag = self.model.tag();
+    async fn confirmed(&self, model: &EmbeddingModel) -> DomainResult<bool> {
+        let tag = model.tag();
         if self.vectors.confirmed(tag).await? {
             return Ok(true);
         }
@@ -122,14 +145,17 @@ impl Embeddings {
     /// Takes one step for the next user after `last`, and gives that user; `None` when nothing
     /// is left. Every step is stored, so a restart goes on where it stopped.
     pub(crate) async fn next(&self, last: Option<UserId>) -> DomainResult<Option<UserId>> {
-        if !self.confirmed().await? {
+        let Some(model) = self.model.get() else {
+            return Ok(None);
+        };
+        if !self.confirmed(&model).await? {
             return Ok(None);
         }
         if let Some(file) = self.vectors.unindexed_text(last).await? {
             self.index(&file).await?;
             return Ok(Some(file.user_id()));
         }
-        let tag = self.model.tag();
+        let tag = model.tag();
         let Some(file) = self.vectors.unfinished(tag, last).await? else {
             return Ok(None);
         };
@@ -143,10 +169,10 @@ impl Embeddings {
             tracing::info!(file_id = %file.id(), "core.embeddings.finished");
             return Ok(Some(user));
         }
-        let texts: Vec<String> = pieces.iter().map(|piece| self.document(piece)).collect();
-        let vectors = match self.embed(&texts, None).await {
+        let texts: Vec<String> = pieces.iter().map(|piece| sent(&model, piece)).collect();
+        let vectors = match self.embed(&model, &texts, None).await {
             Ok(vectors) => vectors.into_iter().map(Some).collect(),
-            Err(error) => self.one_by_one(&file, &texts, error).await?,
+            Err(error) => self.one_by_one(&model, &file, &texts, error).await?,
         };
         let parts = pieces.iter().map(|piece| piece.part);
         let vectors: Vec<(u32, Option<Vec<f32>>)> = parts.zip(vectors).collect();
@@ -159,20 +185,21 @@ impl Embeddings {
     /// service answers nothing at all.
     async fn one_by_one(
         &self,
+        model: &EmbeddingModel,
         file: &StoredFile,
         texts: &[String],
         error: DomainError,
     ) -> DomainResult<Vec<Option<Vec<f32>>>> {
         let probe = [PROBE.to_owned()];
-        if self.embed(&probe, None).await.is_err() {
+        if self.embed(model, &probe, None).await.is_err() {
             return Err(error);
         }
         let mut vectors = Vec::with_capacity(texts.len());
         for text in texts {
-            match self.embed(std::slice::from_ref(text), None).await {
+            match self.embed(model, std::slice::from_ref(text), None).await {
                 Ok(vector) => vectors.extend(vector.into_iter().map(Some)),
                 Err(error) => {
-                    if self.embed(&probe, None).await.is_err() {
+                    if self.embed(model, &probe, None).await.is_err() {
                         return Err(error);
                     }
                     vectors.push(None);
@@ -198,30 +225,32 @@ impl Embeddings {
         self.index.index(user, file.id(), &pieces).await
     }
 
-    fn document(&self, piece: &FilePassage) -> String {
-        match &piece.heading {
-            Some(heading) => {
-                let title = format!("{}, {heading}", piece.name);
-                self.model.document(&title, &piece.text)
-            }
-            None => self.model.document(&piece.name, &piece.text),
-        }
-    }
-
     async fn embed(
         &self,
+        model: &EmbeddingModel,
         texts: &[String],
         within: Option<Duration>,
     ) -> DomainResult<Vec<Vec<f32>>> {
-        let answer = self.gateway.embed(self.model.target(), texts, within).await;
+        let answer = self.gateway.embed(model.target(), texts, within).await;
         let trouble = match &answer {
             Ok(_) => None,
             // Only these are written for people.
             Err(error @ DomainError::Upstream { .. }) => Some(error.to_string()),
-            Err(_) => Some("The request failed. The server's log says why.".to_owned()),
+            Err(_) => Some("The request failed. The log says why.".to_owned()),
         };
-        *self.trouble.lock().unwrap_or_else(PoisonError::into_inner) = trouble;
+        self.set_trouble(trouble);
         answer
+    }
+}
+
+/// What `model` gets of a piece.
+fn sent(model: &EmbeddingModel, piece: &FilePassage) -> String {
+    match &piece.heading {
+        Some(heading) => {
+            let title = format!("{}, {heading}", piece.name);
+            model.document(&title, &piece.text)
+        }
+        None => model.document(&piece.name, &piece.text),
     }
 }
 
@@ -234,13 +263,16 @@ impl MeaningSearch for Embeddings {
         query: &str,
         limit: u32,
     ) -> DomainResult<Vec<Hit>> {
-        let tag = self.model.tag();
+        let Some(model) = self.model.get() else {
+            return Ok(Vec::new());
+        };
+        let tag = model.tag();
         if !self.vectors.any_vector(tag, user, files).await? {
             return Ok(Vec::new());
         }
         let within = Duration::from_secs(EMBEDDING_QUERY_SECS);
-        let query = [self.model.query(query)];
-        let vectors = self.embed(&query, Some(within)).await?;
+        let query = [model.query(query)];
+        let vectors = self.embed(&model, &query, Some(within)).await?;
         let Some(vector) = vectors.first() else {
             return Ok(Vec::new());
         };

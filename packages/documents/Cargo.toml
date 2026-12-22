@@ -23,6 +23,11 @@ tracing = { workspace = true }
 # Word files are zip archives; Word writes only stored and deflated entries.
 zip = { workspace = true }
 
+[[bin]]
+name = "copilot-reader"
+path = "src/main.rs"
+test = false
+
 # The test binary is its own reading process (`tests/reader.rs`).
 [[test]]
 name = "reader"

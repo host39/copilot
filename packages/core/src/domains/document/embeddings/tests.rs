@@ -33,7 +33,7 @@ fn model(id: &str) -> EmbeddingModel {
     let connections = Connections::new(vec![local], None).unwrap();
     let input = NewEmbedding {
         model: format!("local/{id}"),
-        dimensions: 64,
+        dimensions: Some(64),
         query_prefix: "query: ".to_owned(),
         document_prefix: "{title}: ".to_owned(),
         price: 1.0,
@@ -45,7 +45,7 @@ impl Fixture {
     /// The service as it is after a start with `model`.
     fn start(&self, id: &str) -> (Arc<Embeddings>, DocumentService) {
         let embeddings = Arc::new(Embeddings::new(
-            model(id),
+            Some(model(id)),
             self.store.clone(),
             self.store.clone(),
             self.store.clone(),

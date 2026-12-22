@@ -39,6 +39,10 @@ android {
             }
         }
     }
+    packaging {
+        // Installed as files, because the app starts one of them (libreader.so).
+        jniLibs.useLegacyPackaging = true
+    }
     buildTypes {
         getByName("debug") {
             manifestPlaceholders["usesCleartextTraffic"] = "true"

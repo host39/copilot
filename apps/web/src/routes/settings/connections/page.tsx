@@ -6,6 +6,7 @@ import { Badge } from "@web/components/Badge/Badge";
 import { QueryState } from "@web/components/Settings/QueryState";
 import { SettingsPage } from "@web/components/Settings/SettingsPage";
 import path, { link } from "@web/routes/path";
+import { BackgroundModelsSection } from "@web/routes/settings/connections/background-models";
 import { plural } from "@web/routes/settings/format";
 import { presetLabel } from "@web/routes/settings/providers/labels";
 import { LuChevronRight, LuPlug, LuPlus } from "react-icons/lu";
@@ -57,11 +58,14 @@ export default function ConnectionsPage() {
             <p className="text-sm text-muted">Add one to chat. You need a key of the provider.</p>
           </div>
         ) : (
-          <ul className="list-panel">
-            {list.map((connection) => (
-              <Row key={connection.provider.key} connection={connection} />
-            ))}
-          </ul>
+          <div className="space-y-8">
+            <ul className="list-panel">
+              {list.map((connection) => (
+                <Row key={connection.provider.key} connection={connection} />
+              ))}
+            </ul>
+            <BackgroundModelsSection connections={list} />
+          </div>
         )}
       </QueryState>
     </SettingsPage>

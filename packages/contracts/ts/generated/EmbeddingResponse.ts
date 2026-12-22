@@ -11,7 +11,7 @@ service: string,
 /**
  * `<connection id>/<model id>`, as the providers file names it.
  */
-model: string, dimensions: number, 
+model: string, 
 /**
  * Whether texts are sent. A model that has files to catch up on waits for an administrator.
  */

@@ -165,8 +165,18 @@ impl<'a> Db<'a> {
         sql: &str,
         params: impl Params,
     ) -> StoreResult<Vec<T>> {
+        self.map(sql, params, |row| row.get(0))
+    }
+
+    /// What `read` makes of every row.
+    pub(super) fn map<T>(
+        &self,
+        sql: &str,
+        params: impl Params,
+        read: impl FnMut(&Row<'_>) -> rusqlite::Result<T>,
+    ) -> StoreResult<Vec<T>> {
         let mut statement = self.connection.prepare_cached(sql)?;
-        let rows = statement.query_map(params, |row| row.get(0))?;
+        let rows = statement.query_map(params, read)?;
         Ok(rows.collect::<Result<_, _>>()?)
     }
 

@@ -12,7 +12,6 @@ pub struct EmbeddingResponse {
     pub service: String,
     /// `<connection id>/<model id>`, as the providers file names it.
     pub model: String,
-    pub dimensions: u32,
     /// Whether texts are sent. A model that has files to catch up on waits for an administrator.
     pub confirmed: bool,
     /// The files that are left.

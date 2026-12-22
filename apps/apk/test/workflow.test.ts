@@ -106,6 +106,8 @@ describe("app-android", () => {
       'test "$(cut -d/ -f2 "$RUNNER_TEMP/libs.txt" | sort -u)" = arm64-v8a'
     );
     expect(commands).toContain("grep -qx 'lib/arm64-v8a/libcopilot_apk_lib.so'");
+    expect(commands).toContain("grep -qx 'lib/arm64-v8a/libreader.so'");
+    expect(commands).toContain("grep -qE ':extractNativeLibs\\(0x[0-9a-f]+\\)=true'");
     expect(commands).toContain("package: name='com.host39.copilot' ");
   });
 

@@ -13,10 +13,10 @@ axum = { workspace = true }
 bytes = { workspace = true }
 chrono = { workspace = true }
 copilot-contracts = { workspace = true }
-copilot-core = { workspace = true, features = ["memory", "plugins", "retrieval", "specialists"] }
+copilot-core = { workspace = true, features = ["memory", "plugins", "rag", "retrieval", "specialists"] }
 copilot-middleware = { workspace = true }
 copilot-records = { workspace = true, features = ["memory", "plugins", "specialists"] }
-copilot-routes = { workspace = true, features = ["memory", "plugins", "retrieval", "specialists"] }
+copilot-routes = { workspace = true, features = ["memory", "plugins", "rag", "retrieval", "specialists"] }
 copilot-security = { workspace = true }
 futures-util = { workspace = true }
 reqwest = { workspace = true }

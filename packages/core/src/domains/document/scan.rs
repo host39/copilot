@@ -1,5 +1,5 @@
-//! Reading scanned pages: the text of a page that has none, from a vision model of the providers
-//! file that gets a picture of it.
+//! Reading scanned pages: the text of a page that has none, from a vision model that gets a picture
+//! of it.
 
 use std::sync::Arc;
 
@@ -17,6 +17,7 @@ use crate::ports::llm_gateway::{
 use crate::shared::constants::{DOCUMENT_MAX_PAGES, SCAN_BLANK, SCAN_OUTPUT_TOKENS, SCAN_PROMPT};
 use crate::shared::errors::{DomainError, DomainResult};
 use crate::shared::ids::UserId;
+use crate::shared::slot::Slot;
 use crate::shared::tags::Tags;
 
 const PROMPT_MAX_CHARS: usize = 4_000;
@@ -41,7 +42,7 @@ pub struct NewScans {
     pub page_price: f64,
 }
 
-/// The one model of this server that reads scans.
+/// The one model that reads scans.
 #[derive(Clone, Debug)]
 pub struct ScanModel {
     prompt: String,
@@ -96,9 +97,9 @@ pub struct ScanWork {
     pub cost: Option<f64>,
 }
 
-/// The model with the pages it reads.
+/// The model, if there is one, with the pages it reads.
 pub struct Scans {
-    model: ScanModel,
+    model: Slot<ScanModel>,
     store: Arc<dyn ScanRepository>,
     files: Arc<dyn FileRepository>,
     reader: Arc<dyn DocumentReader>,
@@ -107,14 +108,14 @@ pub struct Scans {
 
 impl Scans {
     pub fn new(
-        model: ScanModel,
+        model: Option<ScanModel>,
         store: Arc<dyn ScanRepository>,
         files: Arc<dyn FileRepository>,
         reader: Arc<dyn DocumentReader>,
         gateway: Arc<dyn LlmGateway>,
     ) -> Self {
         Self {
-            model,
+            model: Slot::new(model),
             store,
             files,
             reader,
@@ -123,12 +124,24 @@ impl Scans {
     }
 
     /// The name of the connection that receives the pictures.
-    pub fn service(&self) -> &str {
-        &self.model.service
+    pub fn service(&self) -> Option<String> {
+        self.model.get().map(|model| model.service.clone())
     }
 
-    /// What is left of `file`; `None` when nothing is.
+    /// Uses another model from now on, or none.
+    pub fn set_model(&self, model: Option<ScanModel>) {
+        self.model.set(model);
+    }
+
+    /// Whether `model` answers, before it is used.
+    pub async fn check(&self, model: &ScanModel) -> DomainResult<()> {
+        let probe = vec![LlmPart::Text(PROBE.to_owned())];
+        self.ask(model, probe).await.map(drop)
+    }
+
+    /// What is left of `file`; `None` when nothing is, or no model reads it.
     pub fn work(&self, file: &StoredFile) -> Option<ScanWork> {
+        let model = self.model.get()?;
         let Some(Reading::Ready {
             unscanned_pages: pages @ 1..,
             scan_requested,
@@ -137,75 +150,94 @@ impl Scans {
         else {
             return None;
         };
-        let price = self.model.page_price;
+        let price = model.page_price;
         Some(ScanWork {
             pages,
-            waits: !scan_requested && pages > self.model.max_pages,
+            waits: !scan_requested && pages > model.max_pages,
             cost: (price > 0.0).then(|| f64::from(pages) * price),
         })
     }
 
     pub(crate) async fn request(&self, file: &StoredFile) -> DomainResult<()> {
+        if self.model.get().is_none() {
+            return Err(DomainError::validation(
+                "No model is set up that reads scanned pages.",
+            ));
+        }
         self.store.request_scan(file).await
     }
 
     /// Reads one page for the next user after `last`, and gives that user; `None` when nothing is
     /// left. Every page is stored, so a restart goes on where it stopped.
     pub(crate) async fn next(&self, last: Option<UserId>) -> DomainResult<Option<UserId>> {
-        let next = self.store.unscanned(last, self.model.max_pages).await?;
+        if let Some((file, page, text)) = self.store.known_scan(last).await? {
+            self.finish(&file, page, &text).await?;
+            return Ok(Some(file.user_id()));
+        }
+        let Some(model) = self.model.get() else {
+            return Ok(None);
+        };
+        let next = self.store.unscanned(last, model.max_pages).await?;
         let Some((file, page)) = next else {
             return Ok(None);
         };
         let user = file.user_id();
-        let text = match self.store.known_scan(&file, page).await? {
-            Some(text) => text,
-            None => match self.files.content(user, file.id()).await? {
-                Some(bytes) => self.read(&file, bytes, page).await?,
-                // Deleted meanwhile.
-                None => return Ok(Some(user)),
-            },
-        };
+        // Without content it was deleted meanwhile.
+        if let Some(bytes) = self.files.content(user, file.id()).await? {
+            let text = self.read(&model, &file, bytes, page).await?;
+            self.finish(&file, page, &text).await?;
+        }
+        Ok(Some(user))
+    }
+
+    async fn finish(&self, file: &StoredFile, page: u32, text: &str) -> DomainResult<()> {
         let page = DocumentPage {
             page,
             text: text.replace('\0', "").trim().to_owned(),
             scanned: true,
         };
         let pieces = page_pieces(std::slice::from_ref(&page));
-        let mut pages = self.files.pages(user, file.id()).await?;
+        let mut pages = self.files.pages(file.user_id(), file.id()).await?;
         if !page.text.is_empty() {
             pages.push(page.clone());
         }
         let media = file.media();
         let size = media.map_or(0, |media| document_text(media, &pages).len() as u64);
-        self.store.finish_scan(&file, &page, &pieces, size).await?;
+        self.store.finish_scan(file, &page, &pieces, size).await?;
         tracing::info!(
             file_id = %file.id(),
             page = page.page,
             characters = page.text.chars().count(),
             "core.scans.read"
         );
-        Ok(Some(user))
+        Ok(())
     }
 
     /// The text of a page, empty when it has none or cannot be read. An `Err` is the service's
     /// trouble, not the page's.
-    async fn read(&self, file: &StoredFile, bytes: Bytes, page: u32) -> DomainResult<String> {
+    async fn read(
+        &self,
+        model: &ScanModel,
+        file: &StoredFile,
+        bytes: Bytes,
+        page: u32,
+    ) -> DomainResult<String> {
         let Some(picture) = self.reader.picture(bytes, page).await? else {
             tracing::warn!(file_id = %file.id(), page, "core.scans.no_picture");
             return Ok(String::new());
         };
         let parts = vec![
-            LlmPart::Text(self.model.prompt.clone()),
+            LlmPart::Text(model.prompt.clone()),
             LlmPart::Image {
                 media_type: "image/png".to_owned(),
                 data: picture,
             },
         ];
-        match self.ask(parts).await {
+        match self.ask(model, parts).await {
             Ok(text) => Ok(page_text(&text).to_owned()),
             Err(error) => {
                 // Tried again and again, one refused page would hold up every user's.
-                let probe = self.ask(vec![LlmPart::Text(PROBE.to_owned())]);
+                let probe = self.ask(model, vec![LlmPart::Text(PROBE.to_owned())]);
                 if probe.await.is_err() {
                     return Err(error);
                 }
@@ -215,9 +247,9 @@ impl Scans {
         }
     }
 
-    async fn ask(&self, parts: Vec<LlmPart>) -> DomainResult<String> {
+    async fn ask(&self, model: &ScanModel, parts: Vec<LlmPart>) -> DomainResult<String> {
         let request = LlmRequest {
-            model: self.model.target.remote_id.clone(),
+            model: model.target.remote_id.clone(),
             system: String::new(),
             messages: vec![LlmMessage {
                 role: Role::User,
@@ -233,14 +265,14 @@ impl Scans {
             cache_breakpoints: false,
         };
         let failed = |message: &str| DomainError::upstream(message, "PROVIDER_ERROR");
-        let mut stream = self.gateway.stream(&self.model.target, request).await?;
+        let mut stream = self.gateway.stream(&model.target, request).await?;
         let mut text = String::new();
         while let Some(event) = stream.next().await {
             match event? {
                 LlmEvent::TextDelta { text: more, .. } => {
                     text.push_str(&more);
                     if let Some(end) = repeats_from(&text) {
-                        tracing::warn!(model = %self.model.target.remote_id, "core.scans.repeats");
+                        tracing::warn!(model = %model.target.remote_id, "core.scans.repeats");
                         text.truncate(end);
                         return Ok(text);
                     }

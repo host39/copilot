@@ -9,28 +9,40 @@ use axum::Router;
 use axum::body::{Body, Bytes};
 use axum::http::{Method, Request, Response};
 use axum::response::IntoResponse;
-use copilot_contracts::{ConnectionResponse, UserEvent};
+use copilot_contracts::{
+    BackgroundModels, BackgroundModelsResponse, ConnectionResponse, UserEvent,
+};
+use copilot_core::shared::constants::SCAN_MAX_PAGES;
 use copilot_core::{
-    Accounts, Actor, BoxError, Clock, Connections, DomainError, DomainResult, PrivateNetwork,
-    SealContext, Secret, SecretCipher, UserId,
+    Accounts, Actor, BoxError, Clock, Connections, DocumentReader, DocumentService, DomainError,
+    DomainResult, EmbeddingModel, NewEmbedding, NewScans, PrivateNetwork, ScanModel, SealContext,
+    Secret, SecretCipher, UserId,
 };
 use copilot_middleware::{HttpError, catch_panics, method_not_allowed, not_found};
 use copilot_routes::AppState;
+use copilot_routes::config::Features;
 use copilot_routes::helpers::caller::{Caller, Session, Sessions};
+use copilot_routes::helpers::documents::Documents;
 use copilot_routes::helpers::models;
-use copilot_routes::helpers::services::{Adapters, Setup, Stores, wire};
+use copilot_routes::helpers::services::{Adapters, DocumentStores, Setup, Stores, wire};
 use copilot_routes::routes::{api, providers};
 use tokio::sync::Mutex;
 use tokio_util::sync::{CancellationToken, DropGuard};
 use tower::ServiceExt;
 use uuid::Uuid;
 
-use crate::connections::Definition;
+use crate::connections::{Definition, background_models};
 use crate::sign_in::{self, SignIns};
 use crate::store::Store;
 
 /// How long an answer that is being written may take to stop.
 const STOP: Duration = Duration::from_secs(10);
+
+/// The chosen models, or why one cannot be used.
+type Defined = (
+    Option<DomainResult<EmbeddingModel>>,
+    Option<DomainResult<ScanModel>>,
+);
 
 pub struct Local {
     user: UserId,
@@ -77,15 +89,32 @@ impl Sessions for Owner {
 }
 
 impl Local {
-    pub async fn open(user: UserId, store: Store, clock: Arc<dyn Clock>) -> Result<Self, BoxError> {
+    pub async fn open(
+        user: UserId,
+        store: Store,
+        clock: Arc<dyn Clock>,
+        reader: Arc<dyn DocumentReader>,
+    ) -> Result<Self, BoxError> {
         let connections = Connections::default();
+        let shared = Arc::new(store.clone());
         let setup = Setup {
+            features: Features {
+                rag: true,
+                ..Features::default()
+            },
+            documents: Some(DocumentStores {
+                documents: shared.clone(),
+                scans: shared.clone(),
+                vectors: shared.clone(),
+            }),
             connections: connections.clone(),
             sign_in: Some(sign_in::config()?),
             ..Setup::new(PrivateNetwork::All, Arc::new(Plain))
         };
-        let adapters = Adapters::create(&setup)?;
-        let shared = Arc::new(store.clone());
+        let adapters = Adapters {
+            reader,
+            ..Adapters::create(&setup)?
+        };
         let stores = Stores {
             chat: store.chat_repositories(),
             providers: shared.clone(),
@@ -128,7 +157,10 @@ impl Local {
         };
         local.state.chats.recover().await?;
         local.connect().await?;
-        models::refresh(Arc::clone(&local.state.providers), shutdown);
+        models::refresh(Arc::clone(&local.state.providers), shutdown.clone());
+        if let Some(documents) = &local.state.documents {
+            documents.clone().start(shutdown);
+        }
         Ok(local)
     }
 
@@ -163,8 +195,115 @@ impl Local {
         self.connections
             .replace(&Connections::new(providers.collect(), None)?);
         self.state.providers.register().await?;
+        self.use_models(&background_models(&all)).await?;
         *known = all;
         Ok(true)
+    }
+
+    /// Has documents searched and scanned pages read by these models from now on.
+    async fn use_models(&self, chosen: &BackgroundModels) -> DomainResult<()> {
+        let (search, scans) = self.define(chosen);
+        let usable = |error: &DomainError| {
+            tracing::warn!(error = %error, "device.background-model.invalid");
+        };
+        let search = search.and_then(|model| model.inspect_err(usable).ok());
+        let scans = scans.and_then(|model| model.inspect_err(usable).ok());
+        if search.is_none() {
+            self.store.forget_vectors().await?;
+        }
+        let documents = self.documents()?;
+        if let (Some(embeddings), Some(scanner)) = (documents.embeddings(), documents.scans()) {
+            embeddings.set_model(search);
+            scanner.set_model(scans);
+        }
+        self.state.files_changed();
+        Ok(())
+    }
+
+    fn define(&self, chosen: &BackgroundModels) -> Defined {
+        let search = chosen.search.as_ref().map(|choice| {
+            let input = NewEmbedding {
+                model: format!("{}/{}", choice.connection_id, choice.model),
+                query_prefix: choice.query_prefix.clone(),
+                document_prefix: choice.document_prefix.clone(),
+                ..NewEmbedding::default()
+            };
+            EmbeddingModel::define(input, &self.connections)
+        });
+        let scans = chosen.scans.as_ref().map(|choice| {
+            let input = NewScans {
+                model: format!("{}/{}", choice.connection_id, choice.model),
+                prompt: None,
+                max_pages: SCAN_MAX_PAGES,
+                page_price: 0.0,
+            };
+            ScanModel::define(input, &self.connections)
+        });
+        (search, scans)
+    }
+
+    fn documents(&self) -> DomainResult<&DocumentService> {
+        let documents = self.state.documents.as_deref().map(Documents::service);
+        documents.ok_or_else(|| DomainError::Internal {
+            key: "device.documents.missing".to_owned(),
+            source: None,
+        })
+    }
+
+    pub async fn background_models(&self) -> DomainResult<BackgroundModelsResponse> {
+        let models = background_models(&self.known.lock().await);
+        let owner = Actor::new(self.user, true);
+        let status = match self.documents()?.embeddings() {
+            Some(embeddings) if models.search.is_some() => Some(embeddings.status(&owner).await?),
+            _ => None,
+        };
+        Ok(BackgroundModelsResponse {
+            models,
+            files: status.as_ref().map_or(0, |status| status.work.files),
+            error: status.and_then(|status| status.error),
+        })
+    }
+
+    /// Saves the models once those that are new have answered.
+    pub async fn save_background_models(&self, chosen: BackgroundModels) -> DomainResult<()> {
+        let all = self.store.connections().await?;
+        let search = chosen.search.as_ref();
+        let search = search.map(|choice| ("search", choice.connection_id, &choice.model));
+        let scans = chosen.scans.as_ref();
+        let scans = scans.map(|choice| ("scans", choice.connection_id, &choice.model));
+        for (field, connection, model) in search.into_iter().chain(scans) {
+            if model.trim().is_empty() {
+                let error = DomainError::validation("Enter the id of the model.");
+                return Err(error.with_field(field));
+            }
+            if all.iter().all(|(id, _)| *id != connection) {
+                return Err(missing(connection));
+            }
+        }
+        let before = background_models(&all);
+        let (search, scans) = self.define(&chosen);
+        let (search, scans) = (search.transpose(), scans.transpose());
+        let search = search.map_err(|error| error.with_field("search"))?;
+        let scans = scans.map_err(|error| error.with_field("scans"))?;
+        let documents = self.documents()?;
+        if let (Some(embeddings), Some(model)) = (documents.embeddings(), search)
+            && before.search != chosen.search
+        {
+            let answer = embeddings.check(&model).await;
+            answer.map_err(|error| error.with_field("search"))?;
+        }
+        if let (Some(scanner), Some(model)) = (documents.scans(), scans)
+            && before.scans != chosen.scans
+        {
+            let answer = scanner.check(&model).await;
+            answer.map_err(|error| error.with_field("scans"))?;
+        }
+        let changed = all.into_iter().filter_map(|(id, definition)| {
+            let changed = definition.with_models(id, &chosen);
+            (changed != definition).then_some((id, changed))
+        });
+        self.store.change_connections(changed.collect()).await?;
+        self.connect().await.map(drop)
     }
 
     /// Takes over what the exchange with the server changed.
@@ -173,6 +312,8 @@ impl Local {
             let providers = Arc::clone(&self.state.providers);
             tokio::spawn(async move { providers.refresh().await });
         }
+        self.store.look_again();
+        self.state.files_changed();
         for chat_id in chats {
             let event = UserEvent::ChatUpdated { chat_id };
             self.state.runs.publish(self.user, event);

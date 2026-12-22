@@ -407,6 +407,22 @@ CREATE TABLE file_chunks (
   UNIQUE (file_id, part)
 );
 
+-- What the embedding model gave for the pieces, on each device for itself: numbers of four bytes,
+-- of length 1 together. `vector_files` are the files that it was given all of.
+CREATE TABLE vector_model (
+  id UUID PRIMARY KEY
+);
+
+CREATE TABLE vector_files (
+  file_id UUID PRIMARY KEY REFERENCES files (id) ON DELETE CASCADE
+);
+
+-- One that is NULL was refused.
+CREATE TABLE vectors (
+  no     INTEGER PRIMARY KEY REFERENCES file_chunks (no) ON DELETE CASCADE,
+  vector BYTEA
+);
+
 -- The text indexes hold no copy of the text.
 CREATE VIRTUAL TABLE chat_words USING fts5 (
   title, content = 'chats', content_rowid = 'no', tokenize = 'unicode61 remove_diacritics 0');

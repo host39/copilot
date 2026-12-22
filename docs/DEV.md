@@ -105,7 +105,7 @@ When it asks for the server, enter `http://localhost:3000`. To build an installa
 | `packages/logger` | tracing subscriber setup |
 | `packages/providers` | `copilot-providers`: OpenAI-compatible (Chat Completions and Responses) and Anthropic wire protocols over reqwest (implements `LlmGateway`) |
 | `packages/mcp` | `copilot-mcp`: MCP client over Streamable HTTP, stdio child processes, and the links of the Linux app (programs on the user's computer) with rmcp (implements `ToolHost`) and the OAuth requests of a tool server sign-in (implements `ToolAuth`) |
-| `packages/documents` | `copilot-documents`: the text of PDF and Word files, read in a child process of the server (`server read-document`; implements `DocumentReader`) |
+| `packages/documents` | `copilot-documents`: the text of PDF and Word files, read in a child process of the server (`server read-document`) or of an app (implements `DocumentReader`) |
 | `packages/security` | `copilot-security`: AES-256-GCM sealing (`SecretCipher`) and the hardened outbound reqwest client builder |
 | `scripts/tests/mockllm` | Dev only: a scriptable fake model server (OpenAI Chat Completions and Responses, and Anthropic) with an MCP server at `/mcp` (and over stdio with `--stdio`); no Copilot crate depends on it and it depends on none (`pnpm boundaries`), so it never reaches the image |
 

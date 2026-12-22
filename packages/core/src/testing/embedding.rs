@@ -263,7 +263,7 @@ impl EmbeddingGateway for WordEmbedder {
         if refused.is_some_and(|word| texts.iter().any(|text| text.contains(word))) {
             return Err(DomainError::upstream("Refused.", "PROVIDER_HTTP"));
         }
-        let size = target.dimensions as usize;
+        let size = target.dimensions.unwrap_or(256) as usize;
         Ok(texts.iter().map(|text| vector(text, size)).collect())
     }
 }

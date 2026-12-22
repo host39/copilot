@@ -9,8 +9,14 @@ mod links;
 mod microphone;
 mod programs;
 
-fn main() {
-    // First of all, so a second start (a link) hands its arguments over and exits before it
+use std::process::ExitCode;
+
+fn main() -> ExitCode {
+    // This program is also the process that reads a document.
+    if let Some(code) = copilot_native::read_document() {
+        return code;
+    }
+    // Before the rest, so a second start (a link) hands its arguments over and exits before it
     // starts anything else.
     let builder =
         tauri::Builder::default().plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
@@ -25,4 +31,5 @@ fn main() {
         })
         .run(tauri::generate_context!())
         .expect("the Tauri runtime starts with the bundled configuration");
+    ExitCode::SUCCESS
 }

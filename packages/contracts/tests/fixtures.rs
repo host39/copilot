@@ -20,36 +20,36 @@ use std::path::{Path, PathBuf};
 use chrono::{DateTime, Utc};
 use copilot_contracts::{
     Access, AnswerDetails, AnswerSource, AppEncryption, AppEncryptionState, AppStatus, Approval,
-    ApprovalMode, ApprovedTool, Audience, AuthMode, BuiltinTool, CallDecision, Capabilities,
-    CapabilitiesResponse, Capability, Capacity, CapacityLevel, ChatAccess, ChatAccessMode,
-    ChatListQuery, ChatMemoryRequest, ChatMemoryResponse, ChatResponse, ChatStreamEvent,
-    ChatSummaryResponse, ConnectRequest, ConnectionRequest, ConnectionResponse, CreateChatRequest,
-    CreateMemoryRequest, CreateProjectRequest, CreateScheduleRequest, CreateToolServerRequest,
-    CreatedBy, CredentialMode, Credentials, Decision, DecisionScope, DecisionsRequest,
-    DetailsResponse, DeviceEvent, DeviceLinkQuery, DeviceReply, DeviceStatus, DeviceStop,
-    DocumentFailure, DocumentReading, EmbeddingResponse, EncryptionPhase, EncryptionStatus,
-    ErrorResponse, Features, FileResponse, FinishReason, ForkChatRequest, HealthResponse,
-    HistorySummaryResponse, InstallPluginRequest, KeyState, ListResponse, LitellmRouting,
-    MemoryLevel, MemoryListQuery, MemoryResponse, MemorySource, MessagePartDto, MessageResponse,
-    MessageStatus, ModelGrant, ModelResponse, MoveFileRequest, NewKeyRequest,
-    NewPluginSourceRequest, OAuthClientInput, OAuthConfirmRequest, OAuthStartRequest,
-    OAuthStartResponse, OAuthStatus, OnAsk, PageResponse, PartKind, PassageResponse, PluginCatalog,
-    PluginListing, PluginRef, PluginResponse, PluginReviewResponse, PluginSourceKind,
-    PluginSourceResponse, PluginSummary, PluginType, Preset, ProjectDetailsResponse,
-    ProjectListQuery, ProjectPluginRequest, ProjectPluginResponse, ProjectResponse,
-    ProviderAccessRequest, ProviderAccessResponse, ProviderApi, ProviderKind, ProviderModel,
-    ProviderResponse, ProviderStatus, ReadyResponse, ReasoningLevel, RecoveryKeyResponse, Refusal,
-    ResultContent, ReviewPluginRequest, Role, RunStatus, ScannedPages, ScheduleListQuery,
-    SchedulePreviewRequest, SchedulePreviewResponse, ScheduleResponse, ScheduleRunResponse,
-    SearchHitResponse, SearchQuery, SendMessageRequest, ServerTool, SettingsResponse, SharedTool,
-    SharedToolServerResponse, SignInState, SpecialistRequest, SpecialistResponse, SpecialistTier,
-    StdioInput, StdioPatch, StdioProgram, StreamQuery, ToolChanges, ToolMode, ToolOverride,
-    ToolServerAccessRequest, ToolServerAccessResponse, ToolServerResponse, ToolServerSharing,
-    ToolStatus, ToolTestResponse, Transport, UnlockRequest, UnlockWay, UnlockWayKind,
-    UpdateChatRequest, UpdateFileRequest, UpdateMemoryRequest, UpdatePluginRequest,
-    UpdatePluginSourceRequest, UpdateProjectRequest, UpdateScheduleRequest, UpdateSettingsRequest,
-    UpdateToolServerRequest, UpgradePluginRequest, Usage, UserAccessRequest, UserAccessResponse,
-    UserEvent,
+    ApprovalMode, ApprovedTool, Audience, AuthMode, BackgroundModels, BackgroundModelsResponse,
+    BuiltinTool, CallDecision, Capabilities, CapabilitiesResponse, Capability, Capacity,
+    CapacityLevel, ChatAccess, ChatAccessMode, ChatListQuery, ChatMemoryRequest,
+    ChatMemoryResponse, ChatResponse, ChatStreamEvent, ChatSummaryResponse, ConnectRequest,
+    ConnectionRequest, ConnectionResponse, CreateChatRequest, CreateMemoryRequest,
+    CreateProjectRequest, CreateScheduleRequest, CreateToolServerRequest, CreatedBy,
+    CredentialMode, Credentials, Decision, DecisionScope, DecisionsRequest, DetailsResponse,
+    DeviceEvent, DeviceLinkQuery, DeviceReply, DeviceStatus, DeviceStop, DocumentFailure,
+    DocumentReading, EmbeddingResponse, EncryptionPhase, EncryptionStatus, ErrorResponse, Features,
+    FileResponse, FinishReason, ForkChatRequest, HealthResponse, HistorySummaryResponse,
+    InstallPluginRequest, KeyState, ListResponse, LitellmRouting, MemoryLevel, MemoryListQuery,
+    MemoryResponse, MemorySource, MessagePartDto, MessageResponse, MessageStatus, ModelChoice,
+    ModelGrant, ModelResponse, MoveFileRequest, NewKeyRequest, NewPluginSourceRequest,
+    OAuthClientInput, OAuthConfirmRequest, OAuthStartRequest, OAuthStartResponse, OAuthStatus,
+    OnAsk, PageResponse, PartKind, PassageResponse, PluginCatalog, PluginListing, PluginRef,
+    PluginResponse, PluginReviewResponse, PluginSourceKind, PluginSourceResponse, PluginSummary,
+    PluginType, Preset, ProjectDetailsResponse, ProjectListQuery, ProjectPluginRequest,
+    ProjectPluginResponse, ProjectResponse, ProviderAccessRequest, ProviderAccessResponse,
+    ProviderApi, ProviderKind, ProviderModel, ProviderResponse, ProviderStatus, ReadyResponse,
+    ReasoningLevel, RecoveryKeyResponse, Refusal, ResultContent, ReviewPluginRequest, Role,
+    RunStatus, ScannedPages, ScheduleListQuery, SchedulePreviewRequest, SchedulePreviewResponse,
+    ScheduleResponse, ScheduleRunResponse, SearchHitResponse, SearchModelChoice, SearchQuery,
+    SendMessageRequest, ServerTool, SettingsResponse, SharedTool, SharedToolServerResponse,
+    SignInState, SpecialistRequest, SpecialistResponse, SpecialistTier, StdioInput, StdioPatch,
+    StdioProgram, StreamQuery, ToolChanges, ToolMode, ToolOverride, ToolServerAccessRequest,
+    ToolServerAccessResponse, ToolServerResponse, ToolServerSharing, ToolStatus, ToolTestResponse,
+    Transport, UnlockRequest, UnlockWay, UnlockWayKind, UpdateChatRequest, UpdateFileRequest,
+    UpdateMemoryRequest, UpdatePluginRequest, UpdatePluginSourceRequest, UpdateProjectRequest,
+    UpdateScheduleRequest, UpdateSettingsRequest, UpdateToolServerRequest, UpgradePluginRequest,
+    Usage, UserAccessRequest, UserAccessResponse, UserEvent,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -403,6 +403,38 @@ fn app(fixtures: &mut Fixtures) {
     let answers = [answer(Vec::new()), answer(chosen)];
     fixtures.types("ConnectionResponse", &answers);
     fixtures.bodies("connectionList", &[list(&answers)]);
+    let search = SearchModelChoice {
+        connection_id: id(1),
+        model: "embeddinggemma".to_owned(),
+        query_prefix: "task: search result | query: ".to_owned(),
+        document_prefix: "title: {title} | text: ".to_owned(),
+    };
+    let scans = ModelChoice {
+        connection_id: id(2),
+        model: "gemma4".to_owned(),
+    };
+    fixtures.types("SearchModelChoice", std::slice::from_ref(&search));
+    fixtures.types("ModelChoice", std::slice::from_ref(&scans));
+    let both = BackgroundModels {
+        search: Some(search),
+        scans: Some(scans),
+    };
+    let models = [BackgroundModels::default(), both.clone()];
+    fixtures.types("BackgroundModels", &models);
+    let answer = |models, files, error: Option<&str>| BackgroundModelsResponse {
+        models,
+        files,
+        error: error.map(str::to_owned),
+    };
+    let answers = [
+        answer(BackgroundModels::default(), 0, None),
+        answer(both, 3, Some("Ollama is not reachable.")),
+    ];
+    fixtures.types("BackgroundModelsResponse", &answers);
+    fixtures.bodies(
+        "backgroundModels",
+        &answers.map(|data| DetailsResponse { data }),
+    );
 }
 
 fn memories(fixtures: &mut Fixtures) {
@@ -1346,7 +1378,6 @@ fn tool_servers(fixtures: &mut Fixtures) {
     let waiting = EmbeddingResponse {
         service: "OpenAI".to_owned(),
         model: "openai/text-embedding-3-small".to_owned(),
-        dimensions: 768,
         confirmed: false,
         files: 120,
         tokens: 1_500_000,

@@ -40,7 +40,7 @@ fn fixture() -> Fixture {
     let gateway = Arc::new(ScriptedGateway::new());
     let model = ScanModel::define(input(), &connections()).unwrap();
     let (files, pages) = (store.clone(), store.clone());
-    let scans = Scans::new(model, pages, files, reader.clone(), gateway.clone());
+    let scans = Scans::new(Some(model), pages, files, reader.clone(), gateway.clone());
     let documents = DocumentService::new(store.clone(), store.clone(), reader.clone())
         .with_scans(Some(Arc::new(scans)));
     Fixture {

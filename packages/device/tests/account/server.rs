@@ -1,14 +1,16 @@
 //! The real server on a throwaway database, which can lose requests, and the app of a person.
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use async_trait::async_trait;
 use axum::body::{Body, Bytes, to_bytes};
 use axum::extract::{Request as Received, State};
 use axum::http::{Method, Request, StatusCode, header};
 use axum::middleware::{Next, from_fn_with_state};
 use axum::response::{IntoResponse, Response};
+use copilot_core::{DocumentReader, DomainResult, ReadFailure};
 use copilot_database::{DbPool, Env};
 use copilot_device::{Device, MemoryStore, Options, SecretStore};
 use copilot_routes::config::AppConfig;
@@ -26,6 +28,23 @@ use tokio_util::sync::CancellationToken;
 const SETUP_TOKEN: &str = "test-setup-token-0123456789";
 const PASSWORD: &str = "correct horse battery staple";
 
+/// Reads a file that says its text itself, page by page, instead of in a process: that would be
+/// this test again (`packages/documents` tests it).
+struct Pages;
+
+#[async_trait]
+impl DocumentReader for Pages {
+    async fn read(&self, bytes: Bytes) -> DomainResult<Result<Vec<String>, ReadFailure>> {
+        let text = String::from_utf8_lossy(&bytes);
+        let pages = text.split('\u{C}').skip(1).map(str::to_owned);
+        Ok(Ok(pages.collect()))
+    }
+
+    async fn picture(&self, _bytes: Bytes, _page: u32) -> DomainResult<Option<Bytes>> {
+        Ok(Some(Bytes::from_static(b"a picture")))
+    }
+}
+
 /// Which request gets lost, counted from the last [`Server::lose`].
 #[derive(Default)]
 struct Losses {
@@ -33,6 +52,8 @@ struct Losses {
     /// The number of the request whose answer gets lost, or of the one that never arrives.
     after: AtomicUsize,
     before: AtomicUsize,
+    /// What the server got, as text.
+    got: Mutex<String>,
 }
 
 pub struct Server {
@@ -44,6 +65,11 @@ pub struct Server {
 /// Like a proxy that lost the server, only for what the device does by itself.
 async fn lose(State(losses): State<Arc<Losses>>, request: Received, next: Next) -> Response {
     let lost = || StatusCode::BAD_GATEWAY.into_response();
+    let (parts, body) = request.into_parts();
+    let body = to_bytes(body, usize::MAX).await.expect("a body");
+    let got = format!("{}\n{}\n", parts.uri, String::from_utf8_lossy(&body));
+    losses.got.lock().expect("the lock").push_str(&got);
+    let request = Received::from_parts(parts, Body::from(body));
     let path = request.uri().path();
     if !path.starts_with("/api/encryption") && !path.starts_with("/api/auth/vault") {
         return next.run(request).await;
@@ -124,6 +150,11 @@ impl Server {
         self.losses.after.store(after, Ordering::SeqCst);
     }
 
+    /// The paths and bodies of all requests until now.
+    pub fn got(&self) -> String {
+        self.losses.got.lock().expect("the lock").clone()
+    }
+
     /// How many requests came since [`lose`](Self::lose).
     pub fn count(&self) -> usize {
         self.losses.count.load(Ordering::SeqCst)
@@ -156,6 +187,7 @@ impl App {
             folder: folder.path().join("app"),
             name: "Copilot for Tests",
             secrets: Arc::clone(&secrets),
+            reader: Arc::new(Pages),
         });
         Self {
             device: device.expect("the app opens"),

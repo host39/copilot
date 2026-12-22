@@ -1,5 +1,8 @@
 //! Files, and their content as far as it is on this device.
 
+use std::collections::HashSet;
+use std::sync::{MutexGuard, PoisonError};
+
 use async_trait::async_trait;
 use bytes::Bytes;
 use copilot_core::{
@@ -22,15 +25,16 @@ pub trait FileSource: Send + Sync {
     async fn content(&self, id: FileId) -> DomainResult<Option<Bytes>>;
 }
 
-/// What a copy gets of the file it was made from: `?1` the file, `?2` the copy. All of them were
-/// read from the same bytes, so nothing is read twice.
-const COPIED: [&str; 5] = [
-    "INSERT INTO file_contents (file_id, sent, bytes) \
-     SELECT ?2, false, bytes FROM file_contents WHERE file_id = ?1",
+const COPIED_CONTENT: &str = "INSERT INTO file_contents (file_id, sent, bytes) \
+     SELECT ?2, false, bytes FROM file_contents WHERE file_id = ?1";
+
+/// What was read from the bytes of a file, for another one with the same: `?1` the file, `?2` the
+/// other one.
+pub(super) const COPIED_TEXT: [&str; 4] = [
     "INSERT INTO document_pages (file_id, page, scanned, content) \
      SELECT ?2, page, scanned, content FROM document_pages WHERE file_id = ?1",
     "INSERT INTO file_scans (file_id, page, content) \
-     SELECT ?2, page, content FROM file_scans WHERE file_id = ?1",
+     SELECT ?2, page, content FROM file_scans WHERE file_id = ?1 ON CONFLICT DO NOTHING",
     "INSERT INTO file_indexes (file_id) SELECT ?2 FROM file_indexes WHERE file_id = ?1",
     "INSERT INTO file_chunks (file_id, part, page, scanned, heading, content) \
      SELECT ?2, part, page, scanned, heading, content FROM file_chunks WHERE file_id = ?1",
@@ -61,7 +65,7 @@ pub(super) fn copy_files(db: &Db<'_>, chat: Uuid, files: &[(FileId, FileId)]) ->
             ..row
         };
         db.insert("files", &fields(copy)?)?;
-        for statement in COPIED {
+        for statement in [COPIED_CONTENT].into_iter().chain(COPIED_TEXT) {
             db.execute(statement, [from.to_string(), to.to_string()])?;
         }
     }
@@ -76,6 +80,16 @@ struct PageRow {
 }
 
 impl Store {
+    /// The files whose content nobody has.
+    pub(super) fn absent(&self) -> MutexGuard<'_, HashSet<FileId>> {
+        self.absent.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The server may have the content now.
+    pub fn look_again(&self) {
+        self.absent().clear();
+    }
+
     /// Makes sure that the content of a file is on this device, if anyone has it.
     pub(super) async fn fetch(&self, id: FileId) -> DomainResult<()> {
         let key = "device.files.fetch.failed";
@@ -92,6 +106,7 @@ impl Store {
             return Ok(());
         };
         let Some(bytes) = source.content(id).await? else {
+            self.absent().insert(id);
             return Ok(());
         };
         self.write_quietly(key, move |db| {

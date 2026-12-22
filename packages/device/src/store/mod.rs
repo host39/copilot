@@ -8,6 +8,7 @@
 mod chats;
 mod connections;
 mod db;
+mod documents;
 mod error;
 mod files;
 mod memories;
@@ -24,12 +25,14 @@ mod sync;
 #[cfg(test)]
 mod tests;
 mod tools;
+mod vectors;
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock, PoisonError};
 use std::time::Duration;
 
-use copilot_core::{ChatRepositories, Clock, DomainError, DomainResult, UserId};
+use copilot_core::{ChatRepositories, Clock, DomainError, DomainResult, FileId, UserId};
 use rusqlite::{Connection, OpenFlags, TransactionBehavior};
 use tokio::sync::{Mutex, Notify, Semaphore, oneshot};
 
@@ -69,6 +72,9 @@ pub struct Store {
     changed: Arc<Notify>,
     /// Who waits for the changes of other devices.
     waiting: Arc<std::sync::Mutex<Vec<Waiting>>>,
+    /// Files that the server has no content of, since the app started. They are not asked for again
+    /// and again.
+    absent: Arc<std::sync::Mutex<HashSet<FileId>>>,
     /// Where the content of files comes from that is not here yet.
     source: Arc<OnceLock<Arc<dyn FileSource>>>,
 }
@@ -120,6 +126,7 @@ impl Store {
             }),
             changed: Arc::default(),
             waiting: Arc::default(),
+            absent: Arc::default(),
             source: Arc::default(),
         })
     }

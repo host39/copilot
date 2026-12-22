@@ -17,7 +17,7 @@ use tokio::process::{Child, Command};
 
 use crate::child::{FAILURES, PAGE_BREAK};
 
-/// The argument that makes the server's program a reading process.
+/// The argument that makes a program a reading process.
 pub const READ_DOCUMENT: &str = "read-document";
 
 /// The exit code of a Rust program that panicked.
@@ -68,7 +68,7 @@ impl ChildReader {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
-            // Also when the server stops in the middle of a document.
+            // Also when this process stops in the middle of a document.
             .kill_on_drop(true)
             .spawn()
             .map_err(|error| DomainError::internal("documents.reader.start.failed", error))?;

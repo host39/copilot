@@ -22,7 +22,7 @@ pub(crate) const FAILURES: [(u8, ReadFailure); 3] = [
 ];
 
 /// Reads the document on stdin and writes its text to stdout, or, with the number of a page as the
-/// next argument, the picture of that page. The server's `main` calls it for
+/// next argument, the picture of that page. The program's `main` calls it for
 /// [`READ_DOCUMENT`](crate::READ_DOCUMENT) before it starts anything else.
 pub fn read_document() -> ExitCode {
     match read() {
@@ -76,8 +76,9 @@ fn read() -> io::Result<Result<(), ReadFailure>> {
 /// Limits this process: memory, processor time, no core dump, and no written or newly opened
 /// file.
 fn limit() -> io::Result<()> {
-    #[cfg(target_os = "linux")]
-    lower(Resource::RLIMIT_AS, DOCUMENT_READER_MEMORY_BYTES)?;
+    // Not the address space: Android's allocator reserves far more of it than it uses.
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    lower(Resource::RLIMIT_DATA, DOCUMENT_READER_MEMORY_BYTES)?;
     lower(Resource::RLIMIT_CPU, DOCUMENT_READER_CPU_SECS)?;
     lower(Resource::RLIMIT_CORE, 0)?;
     lower(Resource::RLIMIT_FSIZE, 0)?;

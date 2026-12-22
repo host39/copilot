@@ -20,6 +20,7 @@ const API = {
   appWays: "/app/encryption/ways",
   appWay: (wayId: string) => `/app/encryption/ways/${id(wayId)}`,
   appConnections: "/app/connections",
+  appBackgroundModels: "/app/background-models",
   appConnection: (connectionId: string) => `/app/connections/${id(connectionId)}`,
 
   encryption: "/encryption",

@@ -3,7 +3,7 @@
 
 use axum::extract::State;
 use copilot_contracts::{DetailsResponse, EmbeddingResponse, ErrorResponse};
-use copilot_core::{DomainError, EmbeddingStatus, Embeddings};
+use copilot_core::{EmbeddingStatus, Embeddings};
 use copilot_middleware::HttpError;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
@@ -23,9 +23,8 @@ pub fn router() -> OpenApiRouter<AppState> {
 fn embeddings(state: &AppState) -> Result<&Embeddings, HttpError> {
     let documents = state.documents.as_deref();
     let documents = documents.ok_or_else(|| feature_off("Reading documents"))?;
-    documents
-        .embeddings()
-        .ok_or_else(|| HttpError::Domain(DomainError::not_found("Embedding model", "[embedding]")))
+    let embeddings = documents.embeddings();
+    embeddings.ok_or_else(|| feature_off("Reading documents"))
 }
 
 fn response(status: EmbeddingStatus) -> axum::Json<DetailsResponse<EmbeddingResponse>> {
@@ -33,7 +32,6 @@ fn response(status: EmbeddingStatus) -> axum::Json<DetailsResponse<EmbeddingResp
         data: EmbeddingResponse {
             service: status.service,
             model: status.model,
-            dimensions: status.dimensions,
             confirmed: status.confirmed,
             files: status.work.files,
             tokens: status.work.tokens,

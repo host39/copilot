@@ -1,0 +1,26 @@
+[
+  {
+    "error": null,
+    "files": 0,
+    "models": {
+      "scans": null,
+      "search": null
+    }
+  },
+  {
+    "error": "Ollama is not reachable.",
+    "files": 3,
+    "models": {
+      "scans": {
+        "connectionId": "019abf6c-2f6e-7a51-8c3e-000000000002",
+        "model": "gemma4"
+      },
+      "search": {
+        "connectionId": "019abf6c-2f6e-7a51-8c3e-000000000001",
+        "documentPrefix": "title: {title} | text: ",
+        "model": "embeddinggemma",
+        "queryPrefix": "task: search result | query: "
+      }
+    }
+  }
+]

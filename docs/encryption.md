@@ -78,4 +78,15 @@ A sign-in with OAuth does not touch the Copilot server, which would see the toke
 - Another program on port 47823 stops the sign-in with a message.
 - Android may stop an app in the background. The page in the browser then loads only when Copilot is open again. This was not tried on a phone.
 
+### Documents
+
+Each device reads the account's documents itself, once Read Documents is on in Settings, Features. It works like the server does ([ADR-012](./adr/012-optional-rag.md)) and finds the same passages, with these differences:
+
+- The process that reads a file is the Linux app itself, or on Android a program inside the APK. Both have the limits that the server's has.
+- The text, the pieces for the search and their vectors stay on the device. Another device makes its own, so a person pays an embedding model once per device. The text of scanned pages is shared, sealed, so a page is paid for once unless two devices read it at the same time.
+- The models are chosen in Settings, AI Connections. Whoever chooses one is the person whose documents it gets, so there is no price and no question before it starts. A document with many scanned pages still waits until Read Scans is pressed.
+- Vectors are compared one by one, without an index.
+
+With 10,000 messages and 1,000 pages (2,000 pieces, 1,536 numbers each) in the encrypted database, the first search in files took 12 ms, in chats 33 ms and by meaning 45 ms, and later ones under 20 ms. This was measured on a server's processor with a release build. It was not measured on a phone.
+
 All devices share the tokens of a sign-in, and many refresh tokens work once. A device therefore asks the server for changes before it renews a token, and uses what another device renewed. Two devices that renew at the same moment can still end the sign-in. When two devices changed the same tool server, the tokens that last longer stay, whichever change wins.
