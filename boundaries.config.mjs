@@ -6,6 +6,8 @@
 // build dependencies; dev-dependencies are only compiled for tests and are not checked). A `to`
 // entry may name a crate that is not a dependency of anything yet.
 //
+// `only` lists everything a crate may depend on, so a new dependency fails until it is approved.
+//
 // `limited`: `from` may depend on `to` only with default features off and no features beyond
 // `features`.
 //
@@ -65,12 +67,38 @@ function adapterRule(crate) {
 }
 
 /**
- * @typedef {{ name: string, severity: "error" | "warn", comment: string, from: string, to: string[] }} Forbidden
+ * @typedef {{ name: string, severity: "error" | "warn", comment: string, from: string, to?: string[], only?: string[] }} Forbidden
  * @typedef {{ name: string, severity: "error" | "warn", comment: string, from: string, to: string, features: string[] }} Limited
  * @type {{ forbidden: Forbidden[], limited: Limited[] }}
  */
 export default {
   forbidden: [
+    {
+      name: "core-approved-only",
+      severity: "error",
+      comment:
+        "packages/core may depend on these crates only. Put IO, frameworks and SDKs behind a port in an adapter crate; only the owner approves a new one (DotMCP domain-driven-design skill)",
+      from: "copilot-core",
+      only: [
+        "async-trait",
+        "base64",
+        "bytes",
+        "chrono",
+        "croner",
+        "futures-util",
+        "getrandom",
+        "idna_adapter",
+        "jiff",
+        "miniz_oxide",
+        "serde_json",
+        "sha2",
+        "thiserror",
+        "tokio-util",
+        "tracing",
+        "url",
+        "uuid",
+      ],
+    },
     {
       name: "core-no-infrastructure",
       severity: "error",
