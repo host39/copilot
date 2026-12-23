@@ -19,11 +19,11 @@ Where each part of [the requirements](./requirements.md) stands, checked against
 | Go on past the context window, soft and hard limit | Built | [#18](https://github.com/host39/copilot/issues/18) |
 | Compact or delete history | Built | Summaries and whole chats. Deleting single messages is not planned |
 | See specialist activity and history | Open | [#24](https://github.com/host39/copilot/issues/24), [#25](https://github.com/host39/copilot/issues/25) |
-| Optional optimizer, retention, and a storage cap | Open, research first | [#29](https://github.com/host39/copilot/issues/29). A storage limit per user exists for files |
+| Optional optimizer, retention, and a storage cap | Designed, waits for the owner | [ADR-015](../adr/015-retention-and-optimizer.md), [#29](https://github.com/host39/copilot/issues/29). A storage limit per user exists for files |
 | Phone and desktop chat | Built | Web app, Linux app, and Android app, with the same chats, tools, and approvals. The Linux app can also run tool servers on the user's computer |
 | iOS | Waiting | [#32](https://github.com/host39/copilot/issues/32), held for the owner |
-| Local inference | Partly built | Ollama, llama.cpp, vLLM, and LiteLLM connect. Hardware advice is [#34](https://github.com/host39/copilot/issues/34) |
-| Voice-first home device | Later | [#34](https://github.com/host39/copilot/issues/34) |
+| Local inference | Partly built | Ollama, llama.cpp, vLLM, and LiteLLM connect. Hardware advice is in [Local Models and Voice Hardware](./local-inference.md) |
+| Voice-first home device | Later | Home Assistant's device first ([recommendation](./local-inference.md#voice)) |
 
 ## Overlaps to Avoid
 
