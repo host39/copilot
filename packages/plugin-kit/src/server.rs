@@ -83,8 +83,15 @@ pub fn receive<P: Plugin>(line: &[u8]) {
 
 /// Lets every call go on as far as it can, and answers those that finished.
 pub fn advance() {
+    // An earlier call may have waited for what the finished one held.
+    while finish() {}
+}
+
+/// Polls every call once; whether one finished.
+fn finish() -> bool {
     let mut context = Context::from_waker(Waker::noop());
     let mut calls = CALLS.take();
+    let before = calls.len();
     calls.retain_mut(|call| match call.future.as_mut().poll(&mut context) {
         std::task::Poll::Pending => true,
         std::task::Poll::Ready(result) => {
@@ -103,10 +110,12 @@ pub fn advance() {
             false
         }
     });
+    let finished = calls.len() < before;
     CALLS.with_borrow_mut(|current| {
         calls.append(current);
         *current = mem::take(&mut calls);
     });
+    finished
 }
 
 fn reply(id: &Value, result: Value) {
