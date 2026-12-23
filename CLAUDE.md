@@ -17,6 +17,7 @@ Copilot: a lightweight self-hosted chat app for OpenAI-compatible, Anthropic, Ge
 | Logs and errors | [Structured logging](.claude/rules/structured-logging.md) and [error messages](.claude/skills/dotted-error-messages/SKILL.md) |
 | Web and assets | [Page titles](.claude/rules/document-titles.md), [shared styles](.claude/rules/shared-css-styles.md), [illustrations](.claude/skills/undraw-illustrations/SKILL.md) and [brand assets](.claude/skills/brand-kit/SKILL.md) |
 | Apps | [Linux app](apps/dap/README.md), [Android app](apps/apk/README.md), [shared shell](packages/native/README.md) and [ADR-005](docs/adr/005-copilot-architecture.md) |
+| Install and offline use | [Progressive web app](docs/PWA.md): list every path the server answers in `serverPaths` |
 | Maintenance | [Version files and migration hook](.claude/skills/version-bump/SKILL.md), [dependency updates](docs/dependency-updates.md) and footprint budgets (`scripts/tests/footprint.sh`) |
 
 The [package map](docs/DEV.md#package-map) describes the checkout. Read applicable [path rules](.claude/rules/) for the files you touch. The API uses port 3000 and the web dev server uses 4000 by default.
