@@ -30,6 +30,36 @@
       "name": "Calendar",
       "description": "Reads and writes the calendar.",
       "url": "https://mcp.example.com/mcp"
+    },
+    {
+      "id": "notes",
+      "type": "wasm",
+      "name": "Notes",
+      "description": "Reads encrypted notes on the user's device.",
+      "path": "plugins/notes.wasm",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size": 115288,
+      "hosts": ["https://notes.example.com"],
+      "address": "The address of your notes server",
+      "tools": [
+        {
+          "name": "find_notes",
+          "title": "Find Notes",
+          "description": "Finds notes by their text.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": ["text"]
+          },
+          "annotations": {
+            "readOnlyHint": true
+          }
+        }
+      ]
     }
   ]
 }

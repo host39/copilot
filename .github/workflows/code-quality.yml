@@ -191,6 +191,9 @@ jobs:
           cargo test --workspace --locked
           cargo test -q -p copilot-routes --no-default-features --features accounts --locked
 
+      - name: Test the plugin kit
+        run: bash scripts/tests/plugin-kit.sh
+
       - name: Run migrations
         run: make migrate
 

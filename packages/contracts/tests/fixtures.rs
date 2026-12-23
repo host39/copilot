@@ -35,22 +35,22 @@ use copilot_contracts::{
     ModelGrant, ModelResponse, MoveFileRequest, NewKeyRequest, NewPluginSourceRequest,
     OAuthClientInput, OAuthConfirmRequest, OAuthStartRequest, OAuthStartResponse, OAuthStatus,
     OnAsk, OnMissed, PageResponse, PartKind, PassageResponse, PluginCatalog, PluginListing,
-    PluginRef, PluginResponse, PluginReviewResponse, PluginSourceKind, PluginSourceResponse,
-    PluginSummary, PluginType, Preset, ProjectDetailsResponse, ProjectListQuery,
-    ProjectPluginRequest, ProjectPluginResponse, ProjectResponse, ProviderAccessRequest,
-    ProviderAccessResponse, ProviderApi, ProviderKind, ProviderModel, ProviderResponse,
-    ProviderStatus, ReadyResponse, ReasoningLevel, RecoveryKeyResponse, Refusal, ResultContent,
-    ReviewPluginRequest, Role, RunStatus, ScannedPages, ScheduleListQuery, SchedulePreviewRequest,
-    SchedulePreviewResponse, ScheduleResponse, ScheduleRunResponse, SearchHitResponse,
-    SearchModelChoice, SearchQuery, SendMessageRequest, ServerTool, SettingsResponse, SharedTool,
-    SharedToolServerResponse, SignInState, SpecialistRequest, SpecialistResponse, SpecialistTier,
-    StdioInput, StdioPatch, StdioProgram, StreamQuery, ToolChanges, ToolMode, ToolOverride,
-    ToolServerAccessRequest, ToolServerAccessResponse, ToolServerResponse, ToolServerSharing,
-    ToolStatus, ToolTestResponse, Transport, UnlockRequest, UnlockWay, UnlockWayKind,
-    UpdateChatRequest, UpdateFileRequest, UpdateMemoryRequest, UpdatePluginRequest,
-    UpdatePluginSourceRequest, UpdateProjectRequest, UpdateScheduleRequest, UpdateSettingsRequest,
-    UpdateToolServerRequest, UpgradePluginRequest, Usage, UserAccessRequest, UserAccessResponse,
-    UserEvent,
+    PluginModule, PluginRef, PluginResponse, PluginReviewResponse, PluginSourceKind,
+    PluginSourceResponse, PluginSummary, PluginType, Preset, ProjectDetailsResponse,
+    ProjectListQuery, ProjectPluginRequest, ProjectPluginResponse, ProjectResponse,
+    ProviderAccessRequest, ProviderAccessResponse, ProviderApi, ProviderKind, ProviderModel,
+    ProviderResponse, ProviderStatus, ReadyResponse, ReasoningLevel, RecoveryKeyResponse, Refusal,
+    ResultContent, ReviewPluginRequest, Role, RunStatus, ScannedPages, ScheduleListQuery,
+    SchedulePreviewRequest, SchedulePreviewResponse, ScheduleResponse, ScheduleRunResponse,
+    SearchHitResponse, SearchModelChoice, SearchQuery, SendMessageRequest, ServerTool,
+    SettingsResponse, SharedTool, SharedToolServerResponse, SignInState, SpecialistRequest,
+    SpecialistResponse, SpecialistTier, StdioInput, StdioPatch, StdioProgram, StreamQuery,
+    ToolChanges, ToolMode, ToolOverride, ToolServerAccessRequest, ToolServerAccessResponse,
+    ToolServerResponse, ToolServerSharing, ToolStatus, ToolTestResponse, Transport, UnlockRequest,
+    UnlockWay, UnlockWayKind, UpdateChatRequest, UpdateFileRequest, UpdateMemoryRequest,
+    UpdatePluginRequest, UpdatePluginSourceRequest, UpdateProjectRequest, UpdateScheduleRequest,
+    UpdateSettingsRequest, UpdateToolServerRequest, UpgradePluginRequest, Usage, UserAccessRequest,
+    UserAccessResponse, UserEvent,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -564,8 +564,8 @@ fn specialists(fixtures: &mut Fixtures) {
 }
 
 fn plugins(fixtures: &mut Fixtures) {
-    use PluginType::{Mcp, Rule, Skill, Workflow};
-    let types = [Skill, Rule, Workflow, Mcp];
+    use PluginType::{Mcp, Rule, Skill, Wasm, Workflow};
+    let types = [Skill, Rule, Workflow, Mcp, Wasm];
     let kinds = [PluginSourceKind::Marketplace, PluginSourceKind::Repository];
     fixtures.types("PluginType", &types);
     fixtures.types("PluginSourceKind", &kinds);
@@ -585,6 +585,7 @@ fn plugins(fixtures: &mut Fixtures) {
         description: "Writes meeting notes".to_owned(),
         version: Some("1.0.0".to_owned()),
         location: "skills/meeting-notes/SKILL.md".to_owned(),
+        module: None,
     };
     let home = PluginListing {
         key: "home".to_owned(),
@@ -593,7 +594,32 @@ fn plugins(fixtures: &mut Fixtures) {
         location: "https://mcp.example.com/mcp".to_owned(),
         ..notes.clone()
     };
-    fixtures.types("PluginListing", &[notes.clone(), home.clone()]);
+    let module = PluginModule {
+        sha256: "0a".repeat(32),
+        size: 81_920,
+        hosts: vec!["https://api.example.com".to_owned()],
+        address: Some("The address of your app".to_owned()),
+        tools: vec![ServerTool {
+            name: "find".to_owned(),
+            title: None,
+            description: "Finds a task.".to_owned(),
+            input_schema: json!({ "type": "object" }),
+            read_only: true,
+        }],
+    };
+    let hosted = PluginModule {
+        address: None,
+        ..module.clone()
+    };
+    fixtures.types("PluginModule", &[module.clone(), hosted]);
+    let tasks = PluginListing {
+        key: "tasks".to_owned(),
+        kind: Wasm,
+        location: "tasks.wasm".to_owned(),
+        module: Some(module),
+        ..notes.clone()
+    };
+    fixtures.types("PluginListing", &[notes.clone(), home.clone(), tasks]);
     let catalog = PluginCatalog {
         repository: repository.clone(),
         name: "Acme".to_owned(),
@@ -1281,7 +1307,7 @@ fn tool_servers(fixtures: &mut Fixtures) {
         transport: Transport::Device,
         url: None,
         device: Some(DeviceStatus {
-            name: "laptop".to_owned(),
+            name: Some("laptop".to_owned()),
             online: true,
         }),
         credentials: KeyState::Missing,
@@ -1293,14 +1319,19 @@ fn tool_servers(fixtures: &mut Fixtures) {
         &[
             device.device.clone().expect("a computer"),
             DeviceStatus {
-                name: "desk".to_owned(),
+                name: None,
                 online: false,
             },
         ],
     );
     fixtures.types(
         "Transport",
-        &[Transport::Http, Transport::Stdio, Transport::Device],
+        &[
+            Transport::Http,
+            Transport::Stdio,
+            Transport::Device,
+            Transport::Plugin,
+        ],
     );
 
     fixtures.types(

@@ -47,6 +47,7 @@ git rm -q apps/web/src/page.tsx
 commit
 expect push "$(git rev-parse HEAD^)" 'true true false'
 change packages/contracts/schema.rs 'true true false'
+change packages/plugin-kit/src/lib.rs 'true true false'
 change packages/core/src/lib.rs 'true false false'
 change packages/device/src/lib.rs 'true false false'
 change packages/mcp/src/lib.rs 'true false false'

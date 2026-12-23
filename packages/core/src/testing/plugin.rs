@@ -70,6 +70,15 @@ impl PluginRepository for MemoryStore {
         Ok(())
     }
 
+    async fn save_module(&self, _user: UserId, id: PluginId, file: &[u8]) -> DomainResult<()> {
+        self.tables().plugin_modules.insert(id, file.to_vec());
+        Ok(())
+    }
+
+    async fn module(&self, _user: UserId, id: PluginId) -> DomainResult<Option<Vec<u8>>> {
+        Ok(self.tables().plugin_modules.get(&id).cloned())
+    }
+
     async fn delete_plugin(&self, user: UserId, id: PluginId) -> DomainResult<bool> {
         let plugins = &mut self.tables().plugins;
         let own = plugins.get(&id).is_some_and(|row| row.user_id == user);
@@ -92,17 +101,24 @@ impl PluginRepository for MemoryStore {
     }
 }
 
+impl MemoryStore {
+    /// As on another device, which does not have the file.
+    pub fn forget_module(&self, id: PluginId) {
+        self.tables().plugin_modules.remove(&id);
+    }
+}
+
 /// Serves the files a test puts in, and records what was asked for.
 #[derive(Debug, Default)]
 pub struct FakeFiles {
-    files: Mutex<HashMap<String, String>>,
+    files: Mutex<HashMap<String, Vec<u8>>>,
     asked: Mutex<Vec<(String, NetworkScope)>>,
 }
 
 impl FakeFiles {
-    pub fn put(&self, url: &str, text: impl Into<String>) {
+    pub fn put(&self, url: &str, file: impl Into<Vec<u8>>) {
         let mut files = self.files.lock().expect("the lock is not poisoned");
-        files.insert(url.to_owned(), text.into());
+        files.insert(url.to_owned(), file.into());
     }
 
     pub fn asked(&self) -> Vec<(String, NetworkScope)> {
@@ -112,7 +128,7 @@ impl FakeFiles {
 
 #[async_trait]
 impl PluginFetcher for FakeFiles {
-    async fn get(&self, url: &Url, scope: NetworkScope, _limit: usize) -> DomainResult<String> {
+    async fn get(&self, url: &Url, scope: NetworkScope, _limit: usize) -> DomainResult<Vec<u8>> {
         let mut asked = self.asked.lock().expect("the lock is not poisoned");
         asked.push((url.to_string(), scope));
         let files = self.files.lock().expect("the lock is not poisoned");

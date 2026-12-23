@@ -1,7 +1,8 @@
 use copilot_core::{
-    Audience, BaseUrl, Catalog, CredentialMode, Listed, NetworkScope, Plugin, PluginId, PluginKind,
-    PluginRepository, PluginSource, PluginSourceId, Project, ProjectRepository, Repository, Slug,
-    SourceKind, ToolServer, ToolServerRepository, UserId,
+    Audience, BaseUrl, Catalog, CredentialMode, Listed, Location, Module, NetworkScope, Plugin,
+    PluginId, PluginKind, PluginRepository, PluginSource, PluginSourceId, Project,
+    ProjectRepository, RemoteTool, Repository, Slug, SourceKind, ToolServer, ToolServerRepository,
+    UserId,
 };
 use copilot_database::DbPool;
 
@@ -26,6 +27,7 @@ fn plugin(owner: UserId, key: &str) -> Plugin {
             description: "Takes notes".to_owned(),
             version: Some("1".to_owned()),
             location: "notes.md".to_owned(),
+            module: None,
         },
         content: "Take notes.".to_owned(),
         tool_server_id: None,
@@ -192,4 +194,67 @@ async fn an_mcp_plugin_goes_with_its_server(pool: DbPool) {
         .await
         .unwrap();
     assert!(plugins.plugins(other, None).await.unwrap().is_empty());
+}
+
+#[sqlx::test(migrations = false)]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
+async fn a_module_is_its_owners_and_goes_with_its_plugin(pool: DbPool) {
+    let store = store(pool.clone()).await;
+    let plugins: &dyn PluginRepository = &store;
+    let owner = user(&store).await;
+    let other = user(&store).await;
+    let tool = RemoteTool {
+        name: "find".to_owned(),
+        title: None,
+        description: "Finds".to_owned(),
+        // Another order and number format than `jsonb` keeps.
+        input_schema: serde_json::from_str(r#"{"type":"object","b":1.50,"a":1e2}"#).unwrap(),
+        read_only: true,
+    };
+    let slug = Slug::parse("tasks").unwrap();
+    let tools = vec![tool.clone()];
+    let server = ToolServer::create_plugin(owner, "Tasks", slug, tools, at(1)).unwrap();
+    ToolServerRepository::insert(&store, &server).await.unwrap();
+    let stored = ToolServerRepository::get(&store, owner, server.id()).await;
+    assert_eq!(stored.unwrap().unwrap().location(), &Location::Plugin);
+
+    let mut tasks = plugin(owner, "tasks");
+    tasks.listed.kind = PluginKind::Wasm;
+    tasks.tool_server_id = Some(server.id());
+    assert!(
+        plugins.save_plugin(&tasks).await.is_err(),
+        "needs its module"
+    );
+    tasks.listed.module = Some(Module {
+        sha256: "0a".repeat(32),
+        size: 100,
+        hosts: vec!["https://api.example.com".to_owned()],
+        address: None,
+        tools: vec![tool],
+    });
+    plugins.save_plugin(&tasks).await.unwrap();
+    let found = plugins.plugins(owner, None).await.unwrap().remove(0).plugin;
+    assert_eq!(found, tasks);
+    assert_eq!(found.digest(), tasks.digest());
+
+    plugins
+        .save_module(other, tasks.id, b"theirs")
+        .await
+        .unwrap();
+    assert_eq!(plugins.module(owner, tasks.id).await.unwrap(), None);
+    for file in [b"first", b"other"] {
+        plugins.save_module(owner, tasks.id, file).await.unwrap();
+        let found = plugins.module(owner, tasks.id).await.unwrap();
+        assert_eq!(found.as_deref(), Some(file.as_slice()));
+    }
+    assert_eq!(plugins.module(other, tasks.id).await.unwrap(), None);
+
+    ToolServerRepository::delete(&store, owner, server.id())
+        .await
+        .unwrap();
+    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM plugin_modules")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(left, 0);
 }

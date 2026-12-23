@@ -1,5 +1,6 @@
 [
   "http",
   "stdio",
-  "device"
+  "device",
+  "plugin"
 ]

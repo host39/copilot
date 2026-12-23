@@ -170,6 +170,7 @@ const PLUGIN: &[Part] = &[Part {
         "version",
         "location",
         "content",
+        "module",
     ],
     references: &[drop("tool_server_id", "tool_servers")],
 }];

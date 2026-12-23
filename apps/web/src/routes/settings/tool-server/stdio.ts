@@ -61,7 +61,7 @@ export function programLine(program: Pick<StdioProgram, "command" | "args">): st
 
 /** Where a server is: its URL, its computer, or the command line of its program. */
 export function location(server: ToolServerResponse): string {
-  if (server.device) return `On ${server.device.name}`;
+  if (server.device) return `On ${server.device.name ?? "Your Devices"}`;
   return server.url ?? (server.stdio ? programLine(server.stdio) : "");
 }
 

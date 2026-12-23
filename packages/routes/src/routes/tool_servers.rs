@@ -16,8 +16,8 @@ use axum::http::StatusCode;
 use copilot_contracts::{
     CreateToolServerRequest, Credentials, DetailsResponse, DeviceStatus, ErrorResponse,
     ListResponse, OAuthClientInput, OAuthConfirmRequest, OAuthStartRequest, OAuthStartResponse,
-    OAuthStatus, ServerTool, StdioPatch, StdioProgram, ToolChanges, ToolServerResponse,
-    ToolServerSharing, ToolTestResponse, UpdateToolServerRequest,
+    OAuthStatus, StdioPatch, StdioProgram, ToolChanges, ToolServerResponse, ToolServerSharing,
+    ToolTestResponse, UpdateToolServerRequest,
 };
 use copilot_core::{
     Actor, ClientChange, ClientInput, CredentialChange, KeyState, LinkState, NewToolServer,
@@ -73,8 +73,12 @@ fn response(caller: &Actor, server: &ToolServer, secrets: Secrets) -> ToolServer
             env: secrets.env.to_dto(),
             cwd: stdio.cwd.clone(),
         }),
-        device: server.device().map(|name| DeviceStatus {
-            name: name.to_owned(),
+        device: matches!(
+            server.transport(),
+            copilot_core::Transport::Device | copilot_core::Transport::Plugin
+        )
+        .then(|| DeviceStatus {
+            name: server.device().map(ToOwned::to_owned),
             online: secrets.online,
         }),
         approval: server.approval().to_dto(),
@@ -94,19 +98,7 @@ fn response(caller: &Actor, server: &ToolServer, secrets: Secrets) -> ToolServer
             redirect_uri: secrets.redirect.clone(),
         }),
         protocol_version: server.protocol_version().map(ToOwned::to_owned),
-        tools: cache.map(|cache| {
-            cache
-                .tools
-                .iter()
-                .map(|tool| ServerTool {
-                    name: tool.name.clone(),
-                    title: tool.title.clone(),
-                    description: tool.description.clone(),
-                    input_schema: tool.input_schema.clone(),
-                    read_only: tool.read_only,
-                })
-                .collect()
-        }),
+        tools: cache.map(|cache| cache.tools.iter().map(ToDto::to_dto).collect()),
         tools_fetched_at: cache.map(|cache| cache.fetched_at),
         review_required: server.review_required(),
         shared: server.audience().map(|audience| ToolServerSharing {

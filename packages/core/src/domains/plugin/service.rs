@@ -9,6 +9,7 @@ use crate::domains::plugin::entities::{
     Catalog, Listed, Plugin, PluginKind, PluginSource, Repository, SourceKind, digest,
 };
 use crate::domains::plugin::manifest::{self, MANIFEST};
+use crate::domains::plugin::module::Module;
 use crate::domains::plugin::ports::{PluginFetcher, PluginRepository, ProjectPlugin};
 use crate::domains::project::ProjectService;
 use crate::domains::tool::{ApprovalMode, NewToolServer, ToolServerUpdate, ToolService};
@@ -16,12 +17,12 @@ use crate::ports::clock::Clock;
 use crate::shared::actor::Actor;
 use crate::shared::base_url::BaseUrl;
 use crate::shared::constants::{
-    NAME_MAX_CHARS, PLUGIN_FILE_BYTES, PLUGIN_MANIFEST_BYTES, PLUGIN_RULE_MAX_CHARS,
-    PLUGIN_RULES_MAX, PLUGIN_SOURCES_MAX, PLUGIN_TEXT_MAX_CHARS, PLUGINS_MAX,
-    PLUGINS_PER_MARKETPLACE,
+    NAME_MAX_CHARS, PLUGIN_FILE_BYTES, PLUGIN_MANIFEST_BYTES, PLUGIN_MODULE_BYTES,
+    PLUGIN_MODULES_MAX, PLUGIN_RULE_MAX_CHARS, PLUGIN_RULES_MAX, PLUGIN_SOURCES_MAX,
+    PLUGIN_TEXT_MAX_CHARS, PLUGINS_MAX, PLUGINS_PER_MARKETPLACE,
 };
 use crate::shared::errors::{DomainError, DomainResult};
-use crate::shared::ids::{PluginId, PluginSourceId, ProjectId};
+use crate::shared::ids::{PluginId, PluginSourceId, ProjectId, ToolServerId};
 use crate::shared::net::{NetworkScope, PrivateNetwork};
 use crate::shared::text;
 
@@ -49,15 +50,22 @@ pub struct PluginChoice {
     pub key: String,
 }
 
-/// What the user approves: everything of the plugin that reaches a model.
+/// What the user approves: everything of the plugin that reaches a model, and what it runs.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PluginReview {
     pub repository: Repository,
     pub listed: Listed,
-    /// The full text, or the URL of the MCP server.
+    /// The full text, or the URL of the MCP server. Empty for a `Wasm` plugin.
     pub content: String,
-    /// Names this text; installing or updating needs it back.
+    /// Names all of this; installing or updating needs it back.
     pub digest: String,
+}
+
+/// What a repository has now.
+struct Fetched {
+    review: PluginReview,
+    /// The file of a `Wasm` plugin.
+    module: Option<Vec<u8>>,
 }
 
 /// What a link leads to.
@@ -183,6 +191,10 @@ impl PluginService {
 
     /// What installing the plugin would add, read now.
     pub async fn review(&self, actor: &Actor, choice: &PluginChoice) -> DomainResult<PluginReview> {
+        Ok(self.fetch_choice(actor, choice).await?.review)
+    }
+
+    async fn fetch_choice(&self, actor: &Actor, choice: &PluginChoice) -> DomainResult<Fetched> {
         let source = self.source(actor, choice.source).await?;
         // Only a repository the source lists, so this reads no address the user did not add.
         let known = |catalog: &&Catalog| catalog.repository == choice.repository;
@@ -202,7 +214,8 @@ impl PluginService {
         choice: &PluginChoice,
         digest: &str,
     ) -> DomainResult<Plugin> {
-        let review = reviewed(self.review(actor, choice).await?, digest)?;
+        let fetched = self.fetch_choice(actor, choice).await?;
+        let review = reviewed(fetched.review, digest)?;
         let installed = self.list(actor).await?;
         let same = |plugin: &Plugin| {
             plugin.repository == review.repository && plugin.listed.key == review.listed.key
@@ -226,23 +239,80 @@ impl PluginService {
             created_at: now,
             updated_at: now,
         };
-        if plugin.listed.kind == PluginKind::Mcp {
-            let server = NewToolServer {
-                name: plugin.listed.name.clone(),
-                url: plugin.content.clone(),
-                approval: ApprovalMode::Ask,
-                ..NewToolServer::default()
-            };
-            let server = self.tools.create(actor, server).await?;
-            plugin.tool_server_id = Some(server.id());
-        }
-        if let Err(error) = self.store.save_plugin(&plugin).await {
+        plugin.tool_server_id = self.add_server(actor, &plugin).await?;
+        if let Err(error) = self.save(&plugin, fetched.module).await {
             if let Some(server) = plugin.tool_server_id {
                 self.tools.delete(actor, server).await?;
             }
             return Err(error);
         }
         Ok(plugin)
+    }
+
+    /// The tool server of a plugin that has tools.
+    async fn add_server(
+        &self,
+        actor: &Actor,
+        plugin: &Plugin,
+    ) -> DomainResult<Option<ToolServerId>> {
+        let name = plugin.listed.name.clone();
+        let server = match (plugin.listed.kind, &plugin.listed.module) {
+            (PluginKind::Mcp, _) => {
+                let server = NewToolServer {
+                    name,
+                    url: plugin.content.clone(),
+                    approval: ApprovalMode::Ask,
+                    ..NewToolServer::default()
+                };
+                self.tools.create(actor, server).await?
+            }
+            (_, Some(module)) => {
+                let tools = module.tools.clone();
+                self.tools.create_plugin(actor, &name, tools).await?
+            }
+            _ => return Ok(None),
+        };
+        Ok(Some(server.id()))
+    }
+
+    async fn save(&self, plugin: &Plugin, module: Option<Vec<u8>>) -> DomainResult<()> {
+        self.store.save_plugin(plugin).await?;
+        if let Some(file) = module {
+            let (user, id) = (plugin.user_id, plugin.id);
+            self.store.save_module(user, id, &file).await?;
+        }
+        Ok(())
+    }
+
+    /// The file of a `Wasm` plugin, for a device that runs it: always the one the user reviewed.
+    /// It is read from the repository again when the stored one is missing.
+    pub async fn module(&self, actor: &Actor, id: PluginId) -> DomainResult<Vec<u8>> {
+        let plugin = self.get(actor, id).await?;
+        let Some(module) = &plugin.listed.module else {
+            return Err(DomainError::validation("This plugin has no module."));
+        };
+        let stored = self.store.module(actor.user_id, id).await?;
+        if let Some(file) = stored.filter(|file| module.names(file)) {
+            return Ok(file);
+        }
+        let scope = self.update_scope(actor, &plugin.repository).await?;
+        let file = self.module_file(scope, &plugin.repository, &plugin.listed.location, module);
+        let file = file.await?;
+        self.store.save_module(actor.user_id, id, &file).await?;
+        Ok(file)
+    }
+
+    async fn module_file(
+        &self,
+        scope: NetworkScope,
+        repository: &Repository,
+        path: &str,
+        module: &Module,
+    ) -> DomainResult<Vec<u8>> {
+        let url = repository.file(path, scope)?;
+        let file = self.fetcher.get(&url, scope, PLUGIN_MODULE_BYTES).await?;
+        module.check(&file)?;
+        Ok(file)
     }
 
     pub async fn list(&self, actor: &Actor) -> DomainResult<Vec<Plugin>> {
@@ -290,37 +360,49 @@ impl PluginService {
     /// What the plugin's repository has now. Its digest is the plugin's own when nothing changed.
     pub async fn review_update(&self, actor: &Actor, id: PluginId) -> DomainResult<PluginReview> {
         let plugin = self.get(actor, id).await?;
+        Ok(self.fetch_update(actor, &plugin).await?.review)
+    }
+
+    async fn fetch_update(&self, actor: &Actor, plugin: &Plugin) -> DomainResult<Fetched> {
         let scope = self.update_scope(actor, &plugin.repository).await?;
-        let review = self
+        let fetched = self
             .fetch(actor, scope, &plugin.repository, &plugin.listed.key)
             .await?;
-        if review.listed.kind != plugin.listed.kind {
+        if fetched.review.listed.kind != plugin.listed.kind {
             return Err(DomainError::business_rule(
                 "The plugin has another type now. Uninstall it and install the new one.",
                 PLUGIN_CHANGED,
             ));
         }
-        Ok(review)
+        Ok(fetched)
     }
 
     /// Replaces the plugin with what `digest` names.
     pub async fn update(&self, actor: &Actor, id: PluginId, digest: &str) -> DomainResult<Plugin> {
-        let review = reviewed(self.review_update(actor, id).await?, digest)?;
         let mut plugin = self.get(actor, id).await?;
-        if let Some(server) = plugin.tool_server_id
-            && review.content != plugin.content
-        {
-            // A new address drops the credentials, and its tools are reviewed again.
-            let change = ToolServerUpdate {
-                url: Some(review.content.clone()),
-                ..ToolServerUpdate::default()
-            };
-            self.tools.update(actor, server, change).await?;
+        let fetched = self.fetch_update(actor, &plugin).await?;
+        let review = reviewed(fetched.review, digest)?;
+        if let Some(server) = plugin.tool_server_id {
+            match &review.listed.module {
+                Some(module) if review.listed.module != plugin.listed.module => {
+                    let tools = module.tools.clone();
+                    self.tools.replace_plugin(actor, server, tools).await?;
+                }
+                None if review.content != plugin.content => {
+                    // A new address drops the credentials, and its tools are reviewed again.
+                    let change = ToolServerUpdate {
+                        url: Some(review.content.clone()),
+                        ..ToolServerUpdate::default()
+                    };
+                    self.tools.update(actor, server, change).await?;
+                }
+                _ => {}
+            }
         }
         plugin.listed = review.listed;
         plugin.content = review.content;
         plugin.updated_at = self.clock.now();
-        self.store.save_plugin(&plugin).await?;
+        self.save(&plugin, fetched.module).await?;
         Ok(plugin)
     }
 
@@ -359,7 +441,7 @@ impl PluginService {
         let plugins = self.store.plugins(actor.user_id, project).await?;
         Ok(plugins
             .into_iter()
-            .filter(|entry| entry.enabled() && entry.plugin.listed.kind != PluginKind::Mcp)
+            .filter(|entry| entry.enabled() && !entry.plugin.listed.kind.has_tools())
             .map(|entry| entry.plugin)
             .collect())
     }
@@ -416,7 +498,8 @@ impl PluginService {
     ) -> DomainResult<Found> {
         let scope = self.network.scope(actor);
         if kind == SourceKind::Repository {
-            let catalog = self.catalog(scope, link, None).await?;
+            let mut catalog = self.catalog(scope, link, None).await?;
+            catalog.trim();
             return Ok(Found {
                 name: catalog.name.clone(),
                 catalogs: vec![catalog],
@@ -428,12 +511,15 @@ impl PluginService {
             .fetcher
             .get(url.url(), scope, PLUGIN_MANIFEST_BYTES)
             .await?;
-        let found = manifest::marketplace(&file)?;
+        let found = manifest::marketplace(&utf8(file)?)?;
         let scope = self.scope_of(actor, kind, link);
         let mut catalogs: Vec<Catalog> = stream::iter(found.repositories)
             .map(|(repository, name)| async move {
                 match self.catalog(scope, &repository, name.clone()).await {
-                    Ok(catalog) => Ok(catalog),
+                    Ok(mut catalog) => {
+                        catalog.trim();
+                        Ok(catalog)
+                    }
                     Err(error @ DomainError::Internal { .. }) => Err(error),
                     Err(error) => Ok(Catalog {
                         name: name.unwrap_or_else(|| repository.url.clone()),
@@ -465,7 +551,7 @@ impl PluginService {
     ) -> DomainResult<Catalog> {
         let url = repository.file(MANIFEST, scope)?;
         let file = self.fetcher.get(&url, scope, PLUGIN_MANIFEST_BYTES).await?;
-        manifest::catalog(repository.clone(), name, &file)
+        manifest::catalog(repository.clone(), name, &utf8(file)?)
     }
 
     async fn fetch(
@@ -474,14 +560,19 @@ impl PluginService {
         scope: NetworkScope,
         repository: &Repository,
         key: &str,
-    ) -> DomainResult<PluginReview> {
+    ) -> DomainResult<Fetched> {
         let catalog = self.catalog(scope, repository, None).await?;
         let listed = catalog
             .plugins
             .into_iter()
             .find(|plugin| plugin.key == key)
             .ok_or_else(|| DomainError::not_found("Plugin", key))?;
-        let content = if listed.kind == PluginKind::Mcp {
+        let mut module = None;
+        let content = if let Some(named) = &listed.module {
+            let file = self.module_file(scope, repository, &listed.location, named);
+            module = Some(file.await?);
+            String::new()
+        } else if listed.kind == PluginKind::Mcp {
             // The user sees this address before it is used, so their own rights decide.
             BaseUrl::parse(&listed.location, self.network.scope(actor))?
                 .as_str()
@@ -489,14 +580,15 @@ impl PluginService {
         } else {
             let url = repository.file(&listed.location, scope)?;
             let file = self.fetcher.get(&url, scope, PLUGIN_FILE_BYTES).await?;
-            content(&file, listed.kind)?
+            content(&utf8(file)?, listed.kind)?
         };
-        Ok(PluginReview {
+        let review = PluginReview {
             repository: repository.clone(),
             digest: digest(&listed, &content),
             listed,
             content,
-        })
+        };
+        Ok(Fetched { review, module })
     }
 }
 
@@ -530,6 +622,10 @@ fn reviewed(review: PluginReview, digest: &str) -> DomainResult<PluginReview> {
     }
 }
 
+fn utf8(file: Vec<u8>) -> DomainResult<String> {
+    String::from_utf8(file).map_err(|_| DomainError::validation("The file is not UTF-8 text."))
+}
+
 /// The text without characters that do not show, which the review could not show either.
 fn content(file: &str, kind: PluginKind) -> DomainResult<String> {
     let lines: Vec<String> = file
@@ -558,14 +654,18 @@ fn content(file: &str, kind: PluginKind) -> DomainResult<String> {
 }
 
 fn room(installed: &[Plugin], kind: PluginKind) -> DomainResult<()> {
-    let rules = installed
-        .iter()
-        .filter(|plugin| plugin.listed.kind == PluginKind::Rule)
-        .count();
+    let has = |kind: PluginKind, max: usize| {
+        let same = installed.iter().filter(|plugin| plugin.listed.kind == kind);
+        same.count() >= max
+    };
     let full = if installed.len() >= PLUGINS_MAX {
         format!("You have {PLUGINS_MAX} plugins. Uninstall one first.")
-    } else if kind == PluginKind::Rule && rules >= PLUGIN_RULES_MAX {
+    } else if kind == PluginKind::Rule && has(kind, PLUGIN_RULES_MAX) {
         format!("You have {PLUGIN_RULES_MAX} rules. Uninstall one first.")
+    } else if kind == PluginKind::Wasm && has(kind, PLUGIN_MODULES_MAX) {
+        format!(
+            "You have {PLUGIN_MODULES_MAX} plugins that run on your devices. Uninstall one first."
+        )
     } else {
         return Ok(());
     };
@@ -574,7 +674,7 @@ fn room(installed: &[Plugin], kind: PluginKind) -> DomainResult<()> {
 
 /// Tool servers have switches of their own, in chats, projects, and settings.
 fn switchable(plugin: &Plugin) -> DomainResult<()> {
-    if plugin.listed.kind == PluginKind::Mcp {
+    if plugin.listed.kind.has_tools() {
         Err(DomainError::validation(
             "Turn this plugin on or off as a tool server.",
         ))

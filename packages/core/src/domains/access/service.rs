@@ -200,9 +200,9 @@ impl AccessService {
                 ..ServerAccess::default()
             });
         }
-        if server.transport() == Transport::Device {
+        if matches!(server.transport(), Transport::Device | Transport::Plugin) {
             return Err(DomainError::validation(
-                "A tool server that runs on your computer cannot be shared.",
+                "A tool server that runs on your own devices cannot be shared.",
             )
             .with_field("audience"));
         }

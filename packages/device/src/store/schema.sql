@@ -123,7 +123,14 @@ CREATE TABLE plugins (
   description    TEXT        NOT NULL,
   version        TEXT,
   location       TEXT        NOT NULL,
-  content        TEXT        NOT NULL
+  content        TEXT        NOT NULL,
+  module         TEXT
+);
+
+-- Only on this device: another one reads the file from the plugin's repository.
+CREATE TABLE plugin_modules (
+  plugin_id UUID  PRIMARY KEY REFERENCES plugins (id) ON DELETE CASCADE,
+  file      BYTEA NOT NULL
 );
 
 CREATE INDEX plugins_tool_server_id_idx ON plugins (tool_server_id);

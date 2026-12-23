@@ -1,0 +1,112 @@
+# ADR-014: Plugins on the User's Device
+
+## Status
+
+Accepted, 2026-12-22 (issue #79). The server's part and the kit are built. The apps' part (the worker, the dialogs, the secure storage, and the screens) is issue #82.
+
+## Context
+
+An app such as Taskies can encrypt an account end to end. Its MCP server then needs the account's key, so today it runs on a computer or a host the user trusts. The user wants to install a plugin in Copilot that opens the records on their own device, on Android and Linux first, and in the browser.
+
+The owner accepted that what a tool returns reaches the AI provider and stays in the chat history on the Copilot server. The app's keys never leave the device.
+
+## Decision
+
+### Where It Runs
+
+- **The turn stays on the server.** A plugin is an MCP server compiled to WebAssembly that answers over the device link ([ADR-011](./011-tools-on-your-computer.md)). Tool lists, approvals, limits, and errors are the ones every tool server has.
+- **One implementation.** The plugin runs in a Web Worker of the web view, the same on Linux, Android, and in the browser, and later on Windows and macOS. What iOS does not allow holds nobody else back.
+- **The newest linked device answers**, of those where the user allowed the plugin. With none open, the chat goes on and says that the tool server is not connected.
+- **In the background.** Android may stop a page that is not on the screen. The call then fails like any call to a device that went away, and the chat goes on. Nothing keeps the phone awake.
+
+### What the User Installs
+
+- **The manifest names one exact file.** An entry of the type `wasm` in `copilot-plugins.json` has the file's path, SHA-256, and size, the hosts it may call, and its tools ([schema](../schemas/copilot-plugins.schema.json)). Copilot shows all of it in the review and refuses a file that does not match.
+- **The server keeps a copy** and hands it to the user's devices. A repository that disappears takes nothing with it. An encrypted account keeps the copy on the device.
+- **Each device checks for itself.** The user allows the plugin on every device that runs it. In the apps, the dialog comes from the app's own Rust code, as for programs. The device remembers the digest the user allowed and runs no other file, so an upgrade is allowed again on each device.
+- **The reviewed tools are the tools.** When the module lists other ones, all of them ask until the user reviewed them.
+
+### What a Plugin Can Do
+
+A module imports four functions from `copilot`, and nothing else exists for it: no page, no session, no other plugin, no files.
+
+| Import | What it does |
+| --- | --- |
+| `send(pointer, length)` | Sends one MCP message to the server |
+| `request(pointer, length) -> number` | Starts a request, whose answer arrives later under that number |
+| `now() -> milliseconds` | The time |
+| `random(pointer, length)` | Random bytes |
+
+| Export | What Copilot calls it for |
+| --- | --- |
+| `memory` | Reading and writing the messages |
+| `copilot_allocate(length) -> pointer` | Room for the next message, which the module owns afterwards |
+| `copilot_receive(pointer, length)` | One MCP message from the server |
+| `copilot_answer(number, pointer, length)` | The answer to a request: `{"value": ...}` or `{"error": "..."}` |
+
+Requests are JSON objects with one of these types:
+
+| Type | Fields | Value |
+| --- | --- | --- |
+| `fetch` | `method`, `url`, `headers` (pairs), `body` (Base64 or `null`) | `status`, `body` (Base64) |
+| `address` | | The address the user entered, or `null` |
+| `read`, `readSecret` | `key` | The text, or `null` |
+| `write`, `writeSecret` | `key`, `value` (`null` deletes) | `null` |
+
+- **Hosts.** `fetch` reaches the public HTTPS origins the manifest names, and the address the user entered, without following redirects. A manifest names at most 16 origins, without wildcards.
+- **A self-hosted app** has no address its publisher could name. The manifest asks for it with a label (`address`), and the user enters it on the device. The Copilot server never gets it: a server that could change it could send a plugin that holds a key to a host of its own.
+- **Secrets** go to the system's secure storage in the apps, and stay in memory in the browser until the page closes.
+- **Limits.** A module has at most 4 MB, and a user 20 of them. The worker limits memory, message size, and time, and stops a plugin that hangs.
+- **Revision.** A module speaks MCP `2026-07-28` and needs no older handshake. The kit in `packages/plugin-kit` does all of this for a plugin in Rust.
+
+### The Web Page
+
+- **In the apps**, the page reaches the network only through Rust. A plugin's requests go the same way, after a check of the origin, so they need no CORS.
+- **In the browser**, the worker gets a policy of its own that allows WebAssembly and the plugin's hosts. The page's policy stays as it is. The app's server has to allow Copilot's origin with CORS.
+
+## Threat Model
+
+| Who | What they can do | What stops them, or remains |
+| --- | --- | --- |
+| The plugin's publisher | Ship a harmful module | It reaches only the reviewed hosts and its own storage. **Remains:** it can send what it opens to those hosts and to the chat |
+| Whoever takes over the repository | Swap the file | The digest. Nothing changes without a review of the new file |
+| A person in the network | Change the file on its way | HTTPS and the digest |
+| The Copilot server | Send another file | The device's own digest. **Remains:** the first file the user allows comes from the server. The dialog shows its digest, to compare with the publisher's |
+| The Copilot server | Call the plugin's tools without asking the user | **Remains**, as in ADR-011: approvals are the server's. It can read what the tools return and never gets the key. The user trusts it with these results already |
+| The Copilot server, in the browser | Deliver a page that leaks the key | **Remains**, since the server delivers the page. The apps bundle theirs. The browser has to say so before a plugin takes a secret |
+| Text that a tool returns (prompt injection) | Make the model send private data out with another tool of the chat | Tools ask first. **Remains** for tools the user set to Auto |
+| Someone with the lost device | Read the secrets | The system's secure storage and the device's lock. The app's own sign-out ends the access |
+
+## Security Review
+
+The server's part was reviewed on 2026-12-22 with the `copilot-security-review` skill. The apps' part gets its own review once it is built (issue #83).
+
+| Checked | Result |
+| --- | --- |
+| Files from repositories | Read through the hardened client with a size limit, no redirects, and the network rights of the source |
+| Digest | Covers the entry and the module. Checked on install, on upgrade, and each time the copy is read. A changed copy is never served |
+| Isolation | Only the owner reads the module and the tool server, and neither can be shared or created through the tool server routes |
+| Encrypted accounts | The routes refuse such an account on the server like every other plaintext route. The entry is sealed, and the file is read again on a new device |
+| Hidden text | A tool with characters that do not show is refused |
+| Secrets | The server has no field for a plugin's address, secrets, or storage |
+| Storage | Copies do not count toward the user's storage limit. Accepted: at most 80 MB for each user |
+
+## Consequences
+
+- A publisher needs no server for an encrypted app's tools, and has to publish the new digest, size, and tools with each version.
+- A schedule that needs a plugin works only while a device with it is open.
+- The user allows a plugin once per device, and again after each upgrade.
+- What a tool returns is on the Copilot server in plain text, unless the account is encrypted.
+
+## Alternatives Considered
+
+| Alternative | Why rejected |
+| --- | --- |
+| The app's MCP server on a host | Needs a computer or a host that holds the key |
+| JavaScript plugins | A worker with JavaScript has the network and more by default. A module has what it imports |
+| A WebAssembly runtime in Rust inside the apps | A second implementation next to the browser's, and a larger app |
+| Running the module on the Copilot server | The server would get the key |
+| WASI | Files, environment, and sockets that a plugin should not have, and a browser would need a layer for it |
+| Storing the self-hosted app's address on the server | The server could send the plugin's secrets elsewhere |
+| Not storing the file on the server | Every device would depend on the repository and its CORS headers |
+| Signatures of publishers | Needs keys and trust in them. The digest already names what the user reviewed |

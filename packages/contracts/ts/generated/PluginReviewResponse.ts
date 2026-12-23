@@ -3,14 +3,15 @@ import type { PluginListing } from "./PluginListing";
 import type { PluginRef } from "./PluginRef";
 
 /**
- * What the user approves: everything of the plugin that reaches a model.
+ * What the user approves: everything of the plugin that reaches a model, and what it runs.
  */
 export type PluginReviewResponse = { repository: PluginRef, plugin: PluginListing, 
 /**
- * The full text, or the URL of the MCP server.
+ * The full text, or the URL of the MCP server. Empty for a `wasm` plugin, which
+ * `plugin.module` describes.
  */
 content: string, 
 /**
- * Names exactly this text. Installing or upgrading needs it back.
+ * Names exactly this content and module. Installing or upgrading needs it back.
  */
 digest: string, };

@@ -20,6 +20,8 @@ classify() (
       *.md) markdown=true ;;
       # The smoke and browser tests in the Rust job serve the web bundle.
       apps/web/*|packages/contracts/*) rust=true web=true ;;
+      # The Rust job builds the kit, and Biome in the web job reads its scripts.
+      packages/plugin-kit/*) rust=true web=true ;;
       # The Tauri apps build in the Apps workflow; here only their configuration tests run.
       apps/apk/*|apps/dap/*|packages/native/*) web=true ;;
       apps/api/*|packages/core/*|packages/database/*|packages/device/*|packages/logger/*|packages/mcp/*|\

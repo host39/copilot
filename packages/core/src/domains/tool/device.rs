@@ -6,6 +6,9 @@
 //! app is open it keeps a link to the server ([`DeviceLinks`]) that carries the MCP messages.
 //! Every user may add their own; a device server is never shared, since other users' chats would
 //! then run programs on its owner's computer.
+//!
+//! A plugin's module (docs/adr/014-plugins-on-your-device.md) answers over the same link, on any
+//! of the user's devices that allows it.
 
 use crate::shared::constants::DEVICE_NAME_MAX_CHARS;
 use crate::shared::errors::{DomainError, DomainResult};
@@ -26,10 +29,10 @@ pub(crate) fn device_name(name: &str) -> DomainResult<String> {
     text::name(name, "Computer name", "device", DEVICE_NAME_MAX_CHARS)
 }
 
-/// The failure of a device server that cannot be reached because its computer has no open link.
+/// The failure of a server on a device, while none that runs it has an open link.
 pub fn offline() -> DomainError {
     DomainError::upstream(
-        "The computer that runs this tool server is not connected. Open the Copilot app on it.",
+        "No device that runs this tool server is connected. Open Copilot on one.",
         DEVICE_OFFLINE,
     )
 }

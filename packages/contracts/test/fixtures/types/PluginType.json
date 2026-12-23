@@ -2,5 +2,6 @@
   "skill",
   "rule",
   "workflow",
-  "mcp"
+  "mcp",
+  "wasm"
 ]

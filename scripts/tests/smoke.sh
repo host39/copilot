@@ -29,7 +29,9 @@
 #   7. a chat hands a task to an expert, whose tool call waits in the expert's own chat; once
 #      approved there, the chat that asked reads the answer;
 #   8. a marketplace is added, one plugin of each type is reviewed and installed, a chat reads the
-#      installed skill, and removing the MCP plugin removes its tool server.
+#      installed skill, and removing the MCP plugin removes its tool server;
+#   9. a WASM plugin runs on a device (scripts/tests/plugin-device.mjs), and once that device is
+#      gone the chat goes on without its tools.
 #
 # Both servers stop and the database is dropped when the script exits. The dev database (DB_NAME in
 # apps/api/.env.local) is never used.
@@ -60,6 +62,7 @@ export DB_USER="${DB_USER:-postgres}"
 export DB_PASSWORD="${DB_PASSWORD:-postgres}"
 API_PORT="${SMOKE_API_PORT:-3091}"
 FAKE_PORT="${SMOKE_FAKE_PORT:-4091}"
+DEVICE_PORT="${SMOKE_DEVICE_PORT:-4093}"
 API="http://127.0.0.1:$API_PORT"
 FAKE="http://127.0.0.1:$FAKE_PORT"
 FAKE_KEY="smoke-key-$(head -c 8 /dev/urandom | od -An -tx1 | tr -d ' \n')"
@@ -94,17 +97,18 @@ sql() {
 
 fake_pid=""
 api_pid=""
+device_pid=""
 created=""
 cleanup() {
   local code=$?
-  for pid in "$api_pid" "$fake_pid"; do
+  for pid in "$device_pid" "$api_pid" "$fake_pid"; do
     if [[ -n "$pid" ]]; then
       kill "$pid" 2>/dev/null || true
       wait "$pid" 2>/dev/null || true
     fi
   done
   if [[ $code -ne 0 ]]; then
-    for log in api mockllm; do
+    for log in api mockllm device; do
       if [[ -s "$RUN_DIR/$log.log" ]]; then
         echo "--- last lines of $RUN_DIR/$log.log" >&2
         tail -n 25 "$RUN_DIR/$log.log" >&2
@@ -131,6 +135,7 @@ else
   [[ "$target" == /* ]] || target="$ROOT/$target"
   BIN="$target/debug"
 fi
+(cd packages/plugin-kit && cargo build -q --workspace --release --target wasm32-unknown-unknown --locked)
 for binary in server migrate mockllm; do
   [[ -x "$BIN/$binary" ]] || fail "no executable $BIN/$binary"
 done
@@ -845,5 +850,41 @@ expect 204 "remove the MCP plugin"
 request GET "/tool-servers/$plugin_server"
 expect 404 "its tool server went with it"
 pass "plugins: installed as reviewed, and the model reads a skill"
+
+# --- 11. A WASM plugin on a device -------------------------------------------------------------
+
+API="$API" TOKEN="$token" PORT="$DEVICE_PORT" \
+  MODULE=packages/plugin-kit/target/wasm32-unknown-unknown/release/copilot_plugin_example.wasm \
+  node scripts/tests/plugin-device.mjs >"$RUN_DIR/device.id" 2>"$RUN_DIR/device.log" &
+device_pid=$!
+for _ in $(seq 1 100); do
+  [[ -s "$RUN_DIR/device.id" ]] && break
+  kill -0 "$device_pid" 2>/dev/null || fail "the device did not link"
+  sleep 0.1
+done
+plugin_server="$(cat "$RUN_DIR/device.id")"
+[[ -n "$plugin_server" ]] || fail "the device did not link in time"
+request POST "/tool-servers/$plugin_server/test"
+expect 200 "test the WASM plugin's tool server"
+field '.data.server | .tools | select(length == 3)' >/dev/null
+
+request POST /chats "{\"modelId\":\"$openai_model\",\"toolOverrides\":[{\"serverId\":\"$plugin_server\",\"enabled\":true}]}"
+expect 201 "create a chat with the WASM plugin"
+plugin_chat="$(field .data.id)"
+stream "/chats/$plugin_chat/messages" '{"text":"tool save_note {\"text\":\"water\"}"}'
+check "the plugin's tool asks for approval" '
+  any(.[]; .type == "tool.requested" and .toolName == "save_note" and .needsApproval)
+'
+message="$(jq -er '.[] | select(.type == "tool.requested") | .messageId' <<<"$events")"
+call="$(jq -er '.[] | select(.type == "tool.requested") | .callId' <<<"$events")"
+stream "/chats/$plugin_chat/messages/$message/decisions" "{\"decisions\":[{\"callId\":\"$call\",\"decision\":\"approve\"}]}"
+[[ "$(text)" == "Tool said: Saved." ]] || fail "after the plugin's tool: streamed $(text)"
+
+kill "$device_pid"
+wait "$device_pid" 2>/dev/null || true
+device_pid=""
+stream "/chats/$plugin_chat/messages" '{"text":"still here"}'
+check "the chat goes on without the device" 'any(.[]; .type == "message.finished")'
+pass "plugins: a WASM plugin answers on a device, and the chat goes on once it is gone"
 
 pass "all steps"

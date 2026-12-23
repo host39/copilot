@@ -11,6 +11,7 @@
             "description": "Writes meeting notes",
             "key": "meeting-notes",
             "location": "skills/meeting-notes/SKILL.md",
+            "module": null,
             "name": "meeting-notes",
             "type": "skill",
             "version": "1.0.0"
@@ -19,6 +20,7 @@
             "description": "Writes meeting notes",
             "key": "home",
             "location": "https://mcp.example.com/mcp",
+            "module": null,
             "name": "meeting-notes",
             "type": "mcp",
             "version": null

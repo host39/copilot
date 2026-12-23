@@ -106,6 +106,7 @@ fn plugin(user: UserId) -> Plugin {
             description: "Takes notes".to_owned(),
             version: None,
             location: "notes.md".to_owned(),
+            module: None,
         },
         content: "Take notes.".to_owned(),
         tool_server_id: None,

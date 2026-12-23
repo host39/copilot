@@ -3,6 +3,7 @@
     "description": "Writes meeting notes",
     "key": "meeting-notes",
     "location": "skills/meeting-notes/SKILL.md",
+    "module": null,
     "name": "meeting-notes",
     "type": "skill",
     "version": "1.0.0"
@@ -11,8 +12,36 @@
     "description": "Writes meeting notes",
     "key": "home",
     "location": "https://mcp.example.com/mcp",
+    "module": null,
     "name": "meeting-notes",
     "type": "mcp",
     "version": null
+  },
+  {
+    "description": "Writes meeting notes",
+    "key": "tasks",
+    "location": "tasks.wasm",
+    "module": {
+      "address": "The address of your app",
+      "hosts": [
+        "https://api.example.com"
+      ],
+      "sha256": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+      "size": 81920,
+      "tools": [
+        {
+          "description": "Finds a task.",
+          "inputSchema": {
+            "type": "object"
+          },
+          "name": "find",
+          "readOnly": true,
+          "title": null
+        }
+      ]
+    },
+    "name": "meeting-notes",
+    "type": "wasm",
+    "version": "1.0.0"
   }
 ]

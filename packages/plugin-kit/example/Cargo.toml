@@ -1,0 +1,15 @@
+[package]
+name = "copilot-plugin-example"
+version = "0.1.0"
+description = "An example plugin: notes that stay on the device, and a page read from one host"
+edition = "2024"
+rust-version = "1.94"
+publish = false
+license = "PolyForm-Noncommercial-1.0.0"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+copilot-plugin = { path = ".." }
+serde_json = "1.0.157"

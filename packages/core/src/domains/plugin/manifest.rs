@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 use url::Url;
 
 use crate::domains::plugin::entities::{Catalog, Listed, PluginKind, Repository};
+use crate::domains::plugin::module::Module;
 use crate::shared::base_url::BaseUrl;
 use crate::shared::constants::{
     NAME_MAX_CHARS, PLUGIN_DESCRIPTION_MAX_CHARS, PLUGIN_REPOSITORIES_MAX, PLUGINS_PER_REPOSITORY,
@@ -76,7 +77,7 @@ pub fn catalog(repository: Repository, name: Option<String>, file: &str) -> Doma
         errors: Vec::new(),
     };
     for (index, entry) in entries.iter().enumerate() {
-        match listed(entry) {
+        match offered(entry) {
             Ok(plugin) if catalog.plugins.iter().any(|other| other.key == plugin.key) => {
                 catalog
                     .errors
@@ -89,6 +90,15 @@ pub fn catalog(repository: Repository, name: Option<String>, file: &str) -> Doma
         }
     }
     Ok(catalog)
+}
+
+/// A plugin with its module, which a stored catalog leaves out ([`Catalog::to_json`]).
+fn offered(entry: &Value) -> DomainResult<Listed> {
+    let mut plugin = listed(entry)?;
+    if plugin.kind == PluginKind::Wasm {
+        plugin.module = Some(Module::parse(entry)?);
+    }
+    Ok(plugin)
 }
 
 fn listed(entry: &Value) -> DomainResult<Listed> {
@@ -120,6 +130,7 @@ fn listed(entry: &Value) -> DomainResult<Listed> {
         description: required(entry, "description", PLUGIN_DESCRIPTION_MAX_CHARS)?,
         version: optional(entry, "version", KEY_MAX_CHARS)?,
         location,
+        module: None,
     })
 }
 
@@ -191,8 +202,15 @@ impl Repository {
     }
 }
 
-/// The stored form of a catalog: the manifest's own fields, with where it came from.
 impl Catalog {
+    /// Without the modules, whose tools could make a marketplace large. The review reads them.
+    pub(super) fn trim(&mut self) {
+        for plugin in &mut self.plugins {
+            plugin.module = None;
+        }
+    }
+
+    /// The stored form of a trimmed catalog: the manifest's own fields, with where it came from.
     pub fn to_json(&self) -> Value {
         let plugins: Vec<Value> = self
             .plugins
@@ -262,14 +280,14 @@ fn list<'a>(file: &'a Value, name: &str, max: usize) -> DomainResult<&'a [Value]
 }
 
 /// One line without invisible characters, which would hide text from the review.
-fn required(entry: &Value, name: &str, max: usize) -> DomainResult<String> {
+pub(super) fn required(entry: &Value, name: &str, max: usize) -> DomainResult<String> {
     let value = entry[name]
         .as_str()
         .ok_or_else(|| DomainError::validation(format!("{name} is missing.")))?;
     text::name(&text::visible(value), name, name, max)
 }
 
-fn optional(entry: &Value, name: &str, max: usize) -> DomainResult<Option<String>> {
+pub(super) fn optional(entry: &Value, name: &str, max: usize) -> DomainResult<Option<String>> {
     match &entry[name] {
         Value::Null => Ok(None),
         _ => required(entry, name, max).map(Some),
@@ -373,15 +391,23 @@ mod tests {
             with("path", json!("skills/%2e%2e/x")),
             with("path", json!("notes.md?token=1")),
             with("path", json!("/notes.md")),
+            // A module without what the review has to show.
+            with("type", json!("wasm")),
         ];
-        let mut plugins = vec![skill.clone(), server];
+        let module = json!({
+            "id": "tasks", "type": "wasm", "name": "Tasks", "description": "Reads tasks",
+            "path": "tasks.wasm", "sha256": "0".repeat(64), "size": 100,
+            "hosts": ["https://api.example.com"],
+            "tools": [{ "name": "find", "description": "Finds", "inputSchema": {} }],
+        });
+        let mut plugins = vec![skill.clone(), server, module];
         plugins.extend(bad.iter().cloned());
         let file = json!({ "schemaVersion": 1, "plugins": plugins });
         let repository = github("https://github.com/acme/tools", None);
-        let catalog = catalog(repository, None, &file.to_string()).unwrap();
+        let mut catalog = catalog(repository, None, &file.to_string()).unwrap();
         assert_eq!(catalog.name, "github.com/acme/tools");
         assert_eq!(catalog.errors.len(), bad.len(), "{:?}", catalog.errors);
-        let [notes, home] = &catalog.plugins[..] else {
+        let [notes, home, tasks] = &catalog.plugins[..] else {
             panic!("{:?}", catalog.plugins);
         };
         assert_eq!(
@@ -391,6 +417,8 @@ mod tests {
         assert_eq!(notes.location, "skills/notes/SKILL.md");
         assert_eq!(home.location, "https://mcp.example.com/mcp");
         assert_eq!(home.version.as_deref(), Some("1.2.0"));
+        assert_eq!(tasks.module.as_ref().map(|module| module.size), Some(100));
+        catalog.trim();
         assert_eq!(Catalog::from_json(&catalog.to_json()).unwrap(), catalog);
     }
 }

@@ -17,8 +17,9 @@ CREATE TABLE plugin_sources (
   UNIQUE NULLS NOT DISTINCT (user_id, kind, url, revision)
 );
 
--- Installed plugins, each with a copy of the text the user reviewed. An MCP plugin goes with the
--- tool server it made.
+-- Installed plugins, each with a copy of the text the user reviewed. An MCP or WASM plugin goes
+-- with the tool server it made. `module` is what the user reviewed of a WASM plugin, as JSON text
+-- (`Module::to_json`): `jsonb` would change the text its digest names.
 CREATE TABLE plugins (
   created_at           timestamptz NOT NULL,
   updated_at           timestamptz NOT NULL,
@@ -28,7 +29,7 @@ CREATE TABLE plugins (
   tool_server_owner_id uuid,
   tool_server_shared   boolean,
   enabled              boolean     NOT NULL,
-  kind                 text        NOT NULL CHECK (kind IN ('skill', 'rule', 'workflow', 'mcp')),
+  kind                 text        NOT NULL CHECK (kind IN ('skill', 'rule', 'workflow', 'mcp', 'wasm')),
   url                  text        NOT NULL,
   revision             text,
   key                  text        NOT NULL,
@@ -37,9 +38,11 @@ CREATE TABLE plugins (
   version              text,
   location             text        NOT NULL,
   content              text        NOT NULL,
+  module               text,
   UNIQUE (id, user_id),
   UNIQUE NULLS NOT DISTINCT (user_id, url, revision, key),
-  CONSTRAINT plugins_tool_server_id_check CHECK ((kind = 'mcp') = (tool_server_id IS NOT NULL)),
+  CONSTRAINT plugins_tool_server_id_check CHECK ((kind IN ('mcp', 'wasm')) = (tool_server_id IS NOT NULL)),
+  CONSTRAINT plugins_module_check CHECK ((kind = 'wasm') = (module IS NOT NULL)),
   CONSTRAINT plugins_tool_server_owner
     CHECK (tool_server_owner_id = user_id OR tool_server_shared),
   CONSTRAINT plugins_tool_server_id_fkey
@@ -52,6 +55,14 @@ CREATE TRIGGER plugins_tool_server_owner BEFORE INSERT OR UPDATE OF tool_server_
     'tool_server_id', 'tool_server_owner_id', 'tool_server_shared', 'tool_servers');
 
 CREATE INDEX plugins_tool_server_id_idx ON plugins (tool_server_id);
+
+-- The file of a WASM plugin, which the user's devices fetch and check before they run it.
+CREATE TABLE plugin_modules (
+  plugin_id uuid  PRIMARY KEY,
+  user_id   uuid  NOT NULL,
+  file      bytea NOT NULL,
+  FOREIGN KEY (plugin_id, user_id) REFERENCES plugins (id, user_id) ON DELETE CASCADE
+);
 
 -- What one project chose for a plugin, in place of the plugin's own `enabled`.
 CREATE TABLE project_plugins (

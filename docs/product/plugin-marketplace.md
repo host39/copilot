@@ -8,7 +8,7 @@ Users install plugins that tell the assistant how to get something done. They fi
 
 ## Plugins
 
-A plugin is one of four types:
+A plugin is one of five types:
 
 | Type | What it does |
 | --- | --- |
@@ -16,6 +16,7 @@ A plugin is one of four types:
 | Rule | Instructions that always apply, like personal or project instructions |
 | Workflow | Predefined steps the assistant follows to get something done |
 | MCP server | A tool server, which gives the assistant tools |
+| WASM | A tool server that runs on the user's own device, so an encrypted app's key stays there. The apps do not run it yet ([ADR-014](../adr/014-plugins-on-your-device.md)) |
 
 ## How It Works
 

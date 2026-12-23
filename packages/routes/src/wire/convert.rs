@@ -83,7 +83,11 @@ both_ways!(
 );
 both_ways!(core::ApprovalMode, dto::ApprovalMode, [Ask, Auto]);
 both_ways!(core::ToolMode, dto::ToolMode, [Off, Ask, Auto]);
-both_ways!(core::Transport, dto::Transport, [Http, Stdio, Device]);
+both_ways!(
+    core::Transport,
+    dto::Transport,
+    [Http, Stdio, Device, Plugin]
+);
 both_ways!(core::OnAsk, dto::OnAsk, [Deny, Pause]);
 both_ways!(core::OnMissed, dto::OnMissed, [Run, Skip]);
 both_ways!(core::Audience, dto::Audience, [Everyone, Selected]);
@@ -112,11 +116,24 @@ both_ways!(
     [None, Selected, Project, Account]
 );
 
+impl ToDto for &core::RemoteTool {
+    type Dto = dto::ServerTool;
+    fn to_dto(self) -> dto::ServerTool {
+        dto::ServerTool {
+            name: self.name.clone(),
+            title: self.title.clone(),
+            description: self.description.clone(),
+            input_schema: self.input_schema.clone(),
+            read_only: self.read_only,
+        }
+    }
+}
+
 #[cfg(feature = "plugins")]
 both_ways!(
     core::PluginKind,
     dto::PluginType,
-    [Skill, Rule, Workflow, Mcp]
+    [Skill, Rule, Workflow, Mcp, Wasm]
 );
 #[cfg(feature = "plugins")]
 both_ways!(
@@ -339,6 +356,7 @@ mod tests {
             core::Transport::Http,
             core::Transport::Stdio,
             core::Transport::Device,
+            core::Transport::Plugin,
         ] {
             assert_eq!(transport.to_dto().to_core(), transport);
             assert_eq!(

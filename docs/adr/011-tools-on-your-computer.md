@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-12-22 (issue #19).
+Accepted, 2026-12-22 (issue #19). [ADR-014](./014-plugins-on-your-device.md) uses the same link for plugins on any device.
 
 ## Context
 

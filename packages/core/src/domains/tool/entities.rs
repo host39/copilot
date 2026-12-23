@@ -106,6 +106,8 @@ pub enum Location {
     Http(BaseUrl),
     Stdio(StdioCommand),
     Device(String),
+    /// A module that a plugin brought. Which file it is stands in the plugin.
+    Plugin,
 }
 
 impl Location {
@@ -114,6 +116,7 @@ impl Location {
             Self::Http(_) => Transport::Http,
             Self::Stdio(_) => Transport::Stdio,
             Self::Device(_) => Transport::Device,
+            Self::Plugin => Transport::Plugin,
         }
     }
 }
@@ -188,6 +191,25 @@ impl ToolServer {
     ) -> DomainResult<Self> {
         let location = Location::Device(device_name(device)?);
         Self::new(user_id, name, slug, location, now)
+    }
+
+    /// A new, enabled server that a plugin's module is, with the tools the user reviewed.
+    pub fn create_plugin(
+        user_id: UserId,
+        name: &str,
+        slug: Slug,
+        tools: Vec<RemoteTool>,
+        now: DateTime<Utc>,
+    ) -> DomainResult<Self> {
+        let mut server = Self::new(user_id, name, slug, Location::Plugin, now)?;
+        // Without a protocol version the list does not count as the server's own yet, so the
+        // first turn lists the module and compares.
+        server.cache = Some(ToolCache {
+            tools,
+            ttl: None,
+            fetched_at: now,
+        });
+        Ok(server)
     }
 
     fn new(
@@ -657,14 +679,14 @@ impl ToolServer {
     pub fn url(&self) -> Option<&BaseUrl> {
         match &self.location {
             Location::Http(url) => Some(url),
-            Location::Stdio(_) | Location::Device(_) => None,
+            Location::Stdio(_) | Location::Device(_) | Location::Plugin => None,
         }
     }
 
     /// The program of a stdio server; `None` for any other.
     pub fn stdio(&self) -> Option<&StdioCommand> {
         match &self.location {
-            Location::Http(_) | Location::Device(_) => None,
+            Location::Http(_) | Location::Device(_) | Location::Plugin => None,
             Location::Stdio(command) => Some(command),
         }
     }
@@ -672,7 +694,7 @@ impl ToolServer {
     /// The computer that runs a device server; `None` for any other.
     pub fn device(&self) -> Option<&str> {
         match &self.location {
-            Location::Http(_) | Location::Stdio(_) => None,
+            Location::Http(_) | Location::Stdio(_) | Location::Plugin => None,
             Location::Device(name) => Some(name),
         }
     }

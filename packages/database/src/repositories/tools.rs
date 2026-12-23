@@ -418,7 +418,7 @@ impl ToolServerRepository for PgStore {
         let (url, stdio) = match location {
             Location::Http(url) => (Some(url.as_str()), None),
             Location::Stdio(command) => (None, Some(command)),
-            Location::Device(_) => (None, None),
+            Location::Device(_) | Location::Plugin => (None, None),
         };
         let sql = format!(
             "UPDATE tool_servers SET tools_cached = $3, tools_fetched_at = $4, \

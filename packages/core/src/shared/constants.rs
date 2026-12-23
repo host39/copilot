@@ -312,6 +312,15 @@ pub const PLUGINS_PER_MARKETPLACE: usize = 1_000;
 /// Largest marketplace file or repository manifest, and largest plugin file.
 pub const PLUGIN_MANIFEST_BYTES: usize = 512 * 1024;
 pub const PLUGIN_FILE_BYTES: usize = 256 * 1024;
+/// Largest WebAssembly module of a plugin, and how many a user installs: the server keeps a copy
+/// of each.
+pub const PLUGIN_MODULE_BYTES: usize = 4 * 1_024 * 1_024;
+pub const PLUGIN_MODULES_MAX: usize = 20;
+/// Hosts and tools of one module, and the JSON of all its tools. A chat with the plugin on sends
+/// them with every request.
+pub const PLUGIN_HOSTS_MAX: usize = 16;
+pub const PLUGIN_TOOLS_MAX: usize = 64;
+pub const PLUGIN_TOOLS_BYTES: usize = 64 * 1_024;
 /// Installed plugins per user: a turn lists every skill and workflow that is on.
 pub const PLUGINS_MAX: usize = 100;
 /// Installed rules per user, and the longest: together they bound what rules add to a prompt.

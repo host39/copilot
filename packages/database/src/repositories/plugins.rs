@@ -67,7 +67,7 @@ impl PluginRepository for PgStore {
         let rows: Vec<PluginRow> = sqlx::query_as(
             "SELECT p.created_at, p.updated_at, p.id, p.user_id, p.tool_server_id, p.enabled, \
              p.kind, p.url, p.revision, p.key, p.name, p.description, p.version, p.location, \
-             p.content, c.enabled AS choice FROM plugins p \
+             p.content, p.module, c.enabled AS choice FROM plugins p \
              LEFT JOIN project_plugins c ON c.plugin_id = p.id AND c.project_id = $2 \
              AND c.user_id = p.user_id \
              WHERE p.user_id = $1 ORDER BY p.id",
@@ -84,12 +84,15 @@ impl PluginRepository for PgStore {
         let listed = &plugin.listed;
         sqlx::query(
             "INSERT INTO plugins (created_at, updated_at, id, user_id, tool_server_id, enabled, \
-             kind, url, revision, key, name, description, version, location, content) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) \
+             kind, url, revision, key, name, description, version, location, content, \
+             module) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, \
+             $16) \
              ON CONFLICT (id) DO UPDATE SET updated_at = EXCLUDED.updated_at, \
              enabled = EXCLUDED.enabled, name = EXCLUDED.name, \
              description = EXCLUDED.description, version = EXCLUDED.version, \
-             location = EXCLUDED.location, content = EXCLUDED.content \
+             location = EXCLUDED.location, content = EXCLUDED.content, \
+             module = EXCLUDED.module \
              WHERE plugins.user_id = EXCLUDED.user_id",
         )
         .bind(plugin.created_at)
@@ -107,10 +110,41 @@ impl PluginRepository for PgStore {
         .bind(&listed.version)
         .bind(&listed.location)
         .bind(&plugin.content)
+        .bind(
+            listed
+                .module
+                .as_ref()
+                .map(|module| module.to_json().to_string()),
+        )
         .execute(self.pool())
         .await
         .map_err(failed("database.plugins.save.failed"))?;
         Ok(())
+    }
+
+    async fn save_module(&self, user: UserId, id: PluginId, file: &[u8]) -> DomainResult<()> {
+        // Nothing is stored for a plugin that went away meanwhile.
+        sqlx::query(
+            "INSERT INTO plugin_modules (plugin_id, user_id, file) \
+             SELECT id, user_id, $3 FROM plugins WHERE id = $1 AND user_id = $2 \
+             ON CONFLICT (plugin_id) DO UPDATE SET file = EXCLUDED.file",
+        )
+        .bind(id.uuid())
+        .bind(user.uuid())
+        .bind(file)
+        .execute(self.pool())
+        .await
+        .map_err(failed("database.plugin-modules.save.failed"))?;
+        Ok(())
+    }
+
+    async fn module(&self, user: UserId, id: PluginId) -> DomainResult<Option<Vec<u8>>> {
+        sqlx::query_scalar("SELECT file FROM plugin_modules WHERE plugin_id = $1 AND user_id = $2")
+            .bind(id.uuid())
+            .bind(user.uuid())
+            .fetch_optional(self.pool())
+            .await
+            .map_err(failed("database.plugin-modules.get.failed"))
     }
 
     async fn delete_plugin(&self, user: UserId, id: PluginId) -> DomainResult<bool> {

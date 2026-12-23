@@ -66,13 +66,14 @@ pub enum DeviceStop {
     Exited,
 }
 
-/// Where a `device` tool server runs.
+/// Where a `device` or a `plugin` tool server runs.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct DeviceStatus {
-    /// The computer's name, as its app sent it.
-    pub name: String,
-    /// The app is open there now, so the server's tools can be used.
+    /// The computer's name, as its app sent it; `null` for a plugin, which runs on any device
+    /// that allows it.
+    pub name: Option<String>,
+    /// Copilot is open there now, so the server's tools can be used.
     pub online: bool,
 }

@@ -47,6 +47,7 @@ const NOT_SEALED: &[&str] = &[
     "oauth_flows",
     "opening_files",
     "opening_records",
+    "plugin_modules",
     "provider_deployments",
     "providers",
     "sealed_accounts",
