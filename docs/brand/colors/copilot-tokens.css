@@ -1,24 +1,25 @@
-/* Copilot brand tokens, the same values as apps/web/src/assets/styles/main.css.
-   Every text token below is 4.5:1 or more on canvas and surface in its theme (WCAG AA). */
+/* Copilot brand tokens, the same values as apps/web/src/assets/styles/main.css (a test compares
+   them). Every text token below is 4.5:1 or more on canvas and surface in its theme (WCAG AA). */
 :root {
   color-scheme: light dark;
-  --color-canvas: light-dark(#ffffff, #1c1d20); /* White / Night */
-  --color-surface: light-dark(#f7f7f8, #151619);
-  --color-raised: light-dark(#eeeff2, #2a2c31);
-  --color-line: light-dark(#e3e5e9, #33363c); /* dividers, the light tile's edge */
-  --color-fg: light-dark(#111318, #e9eaee); /* 18.6:1 on white / 14.0:1 on Night */
-  --color-muted: light-dark(#596070, #a2a8b4); /* 6.3:1 / 7.1:1 */
-  --color-accent: light-dark(#2457d6, #7aa5ff); /* 6.2:1 on white / 6.9:1 on Night */
-  --color-accent-hover: light-dark(#1c47b4, #9bbcff);
-  --color-on-accent: light-dark(#ffffff, #0d1426); /* 6.2:1 / 7.6:1 on the accent fill */
-  --color-danger: light-dark(#b42318, #ff8a80); /* 6.6:1 / 7.4:1 */
-  --color-warn: light-dark(#a15c07, #f5c26b); /* 5.2:1 / 10.3:1 */
-  --color-ok: light-dark(#067647, #5fd3a0); /* 5.7:1 / 9.1:1 */
-  --font-sans: Inter, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --color-canvas: light-dark(#ffffff, #0f1b33); /* White / Night */
+  --color-surface: light-dark(#faf6ee, #16243f); /* Paper */
+  --color-raised: light-dark(#f3ede2, #1f3050);
+  --color-line: light-dark(#e6ded0, #2c3e63); /* dividers */
+  --color-fg: light-dark(#16213a, #f1f5fd); /* 16.0:1 on white / 15.7:1 on Night */
+  --color-muted: light-dark(#55617a, #a6b3cc); /* 6.2:1 / 8.1:1 */
+  --accent: light-dark(#2f5fd6, #8cb4ff); /* 5.6:1 / 8.2:1; blue until the user picks another */
+  --accent-hover: light-dark(#2550bd, #a9c7ff);
+  --color-on-accent: light-dark(#ffffff, #0f1b33); /* 5.6:1 / 8.2:1 on the accent fill */
+  --color-danger: light-dark(#b42318, #ff8a80); /* 6.6:1 / 7.5:1 */
+  --color-warn: light-dark(#8f5106, #f5c26b); /* 6.3:1 / 10.5:1 */
+  --color-attention: light-dark(#f29a1f, #f5c26b); /* marks and dots only, never text */
+  --color-ok: light-dark(#16794c, #6ee7b7); /* 5.4:1 / 11.3:1 */
+  --font-sans: "Inter Variable", Inter, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-display: "Outfit Variable", var(--font-sans);
 
   /* Brand core, for the logo and artwork only */
   --copilot-blue: #2457d6; /* icon tile, spark */
-  --copilot-sky: #7aa5ff; /* accent on dark */
   --copilot-ink: #111318; /* wordmark, monochrome mark */
   --copilot-white: #ffffff; /* bubble */
 }

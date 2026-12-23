@@ -16,7 +16,7 @@ Use the [DotMCP brand workflow](https://github.com/atb00ker/dotmcp/blob/main/dev
 | `icons` | `favicon.ico`, `favicon.svg`, sizes 16 to 1024, Apple touch icon at 180, Android Chrome at 192 and 512, maskable at 512 |
 | `social` | GitHub avatar at 500 and banner at 1280 × 640 |
 | `colors` | CSS and JSON tokens, optionally a palette image |
-| `scripts` | Reproducible asset generation when applicable |
+| `scripts` | `icons.sh` (`make icons`), which writes the icons of the kit, the web app, and the apps from `logo/svg` |
 
 ## Verification
 

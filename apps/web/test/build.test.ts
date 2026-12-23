@@ -58,6 +58,34 @@ describe("web app manifest", () => {
   });
 });
 
+describe("brand kit", () => {
+  test("names the colors and fonts the app uses", () => {
+    const tokens = (file: string) =>
+      new Map(
+        [...readFileSync(file, "utf8").matchAll(/^ {2}(--[\w-]+): ([^;]+);/gm)].map(
+          ([, name, value]) => [name, value] as const
+        )
+      );
+    const app = tokens("src/assets/styles/main.css");
+    const kit = [...tokens("../../docs/brand/colors/copilot-tokens.css")].filter(
+      ([name]) => !name?.startsWith("--copilot-")
+    );
+    expect(kit.length).toBeGreaterThan(10);
+    // The blue accent comes first in the stylesheet, and the other accents after it.
+    for (const [name, value] of kit.filter(([name]) => !name?.startsWith("--accent"))) {
+      expect([name, app.get(name)]).toEqual([name, value]);
+    }
+    const css = readFileSync("src/assets/styles/main.css", "utf8");
+    const blue = css.slice(
+      css.indexOf('[data-accent="blue"]'),
+      css.indexOf('[data-accent="orange"]')
+    );
+    for (const [name, value] of kit.filter(([name]) => name?.startsWith("--accent"))) {
+      expect(blue).toContain(`${name}: ${value};`);
+    }
+  });
+});
+
 describe("dev server", () => {
   test("proxies the API and the health checks to the API on port 3000", () => {
     expect(config).toContain('|| "http://localhost:3000"');

@@ -2,7 +2,7 @@
 
 The brand for **Copilot**, a lightweight, self-hosted chat app for the models you already pay for or run yourself.
 
-The mark is a **speech bubble with a spark**: a white chat bubble for the conversation, with a four-point spark cut into it for the model answering, on a Copilot Blue tile. It is the app's existing icon (`apps/web/public/icons/icon.svg`), redrawn here as the single source for every variant.
+The mark is a **speech bubble with a spark**: a white chat bubble for the conversation, with a four-point spark cut into it for the model answering, on a Copilot Blue tile. The SVG files in `logo/svg` are its only source: `make icons` writes every icon of the kit, the web app, and the Linux and Android apps from them.
 
 ## What's Inside
 
@@ -14,7 +14,8 @@ The mark is a **speech bubble with a spark**: a white chat bubble for the conver
   - `copilot-monochrome`: the bubble in one colour with the spark knocked out, on a transparent background, for stamps and single-colour print. `-white` for dark backgrounds.
   - `copilot-favicon` (SVG only): a simplified mark (bigger bubble and spark) for 16 to 48 px.
   - `copilot-maskable` (SVG only): full-bleed Blue square with the mark inside the safe zone.
-- `icons`: `favicon.ico` (16, 32, 48), `favicon.svg`, `icon-16` to `icon-1024` PNGs, `apple-touch-icon-180.png`, `android-chrome-192.png`, `android-chrome-512.png`, `maskable-512.png`.
+  - `copilot-android-foreground`, `-background`, `-monochrome` (SVG only): the layers of Android's launcher icon. The monochrome one is for themed icons, which Android tints.
+- `icons`: `favicon.ico` (16 to 256), `favicon.svg`, `icon-16` to `icon-1024` PNGs, `apple-touch-icon-180.png`, `android-chrome-192.png`, `android-chrome-512.png`, `maskable-512.png`.
 - `social`: `github-avatar-500.png` and `banner-1280x640` (repo social preview).
 - `colors`: `copilot-tokens.css` (CSS variables with light and dark values, the same as `apps/web/src/assets/styles/main.css`) and `tokens.json`.
 
@@ -39,6 +40,14 @@ Web manifest icons:
 ]
 ```
 
+After a change to a mark, regenerate the icons and look at the changed files:
+
+```bash
+make icons
+```
+
+`scripts/icons.sh` runs the Tauri CLI of the workspace, and `scripts/icons.json` names the Android layers. The PNG files in `logo/png` and the banner are exported by hand, since they hold outlined text and other sizes.
+
 Repo social preview: Settings, General, Social preview, upload `social/banner-1280x640.png`.
 
 ## Icon Sizes
@@ -47,7 +56,7 @@ Repo social preview: Settings, General, Social preview, upload `social/banner-12
 | --- | --- | --- |
 | 16, 32, 48 | `icon-16/32/48.png`, `favicon.ico` | Built from the simplified favicon mark |
 | 64 to 1024 | `icon-64` … `icon-1024.png` | Full mark on the rounded Blue tile |
-| 180 | `apple-touch-icon-180.png` | Square, iOS rounds the corners |
+| 180 | `apple-touch-icon-180.png` | Square, the system rounds the corners |
 | 192, 512 | `android-chrome-*.png` | Rounded tile |
 | 512 | `maskable-512.png` | Square; keep the mark inside the centre 80% circle |
 
@@ -55,24 +64,37 @@ Below 24 px always use the favicon mark; the spark gets too thin to read.
 
 ## Colors
 
+The logo has colors of its own, which never change with the theme or the accent:
+
 | Name | Hex | Use |
 | --- | --- | --- |
-| Blue | #2457D6 | Icon tile and spark; accent text and buttons on light (6.2:1 on white) |
-| Sky | #7AA5FF | Accent on dark (6.9:1 on Night) |
-| Ink | #111318 | Wordmark, monochrome mark, body text (18.6:1 on white) |
-| White | #FFFFFF | Speech bubble; light canvas |
-| Surface | #F7F7F8 | Light surface; banner background |
-| Line | #E3E5E9 | Dividers; edge of the light tile |
-| Muted | #596070 | Secondary text on light (6.3:1 on white) |
-| Night | #1C1D20 | Dark canvas |
+| Blue | #2457D6 | Icon tile and spark |
+| Ink | #111318 | Wordmark, monochrome mark |
+| White | #FFFFFF | Speech bubble |
 
-Status colors, light and dark: danger #B42318 / #FF8A80, warn #A15C07 / #F5C26B, ok #067647 / #5FD3A0. Every text color is 4.5:1 or more on its canvas (WCAG AA); the ratios are in `colors/copilot-tokens.css`.
+The app uses these (contrast on its canvas in brackets):
+
+| Token | Light | Dark | Use |
+| --- | --- | --- | --- |
+| `canvas` | #FFFFFF | #0F1B33 | Page background |
+| `surface` | #FAF6EE | #16243F | Sidebar and panels |
+| `raised` | #F3EDE2 | #1F3050 | Raised and hovered areas |
+| `line` | #E6DED0 | #2C3E63 | Dividers |
+| `fg` | #16213A (16.0:1) | #F1F5FD (15.7:1) | Text |
+| `muted` | #55617A (6.2:1) | #A6B3CC (8.1:1) | Secondary text |
+| `accent` | #2F5FD6 (5.6:1) | #8CB4FF (8.2:1) | Links and buttons, until the user picks another accent |
+| `danger` | #B42318 (6.6:1) | #FF8A80 (7.5:1) | Errors |
+| `warn` | #8F5106 (6.3:1) | #F5C26B (10.5:1) | Warnings |
+| `ok` | #16794C (5.4:1) | #6EE7B7 (11.3:1) | Success |
+| `attention` | #F29A1F (2.2:1) | #F5C26B (10.5:1) | Marks and dots, never text |
+
+Every text color is 4.5:1 or more on canvas and surface (WCAG AA). A test of the web app compares `colors/copilot-tokens.css` with its stylesheet.
 
 ## Typography
 
-- Headings, body and the wordmark: **Inter** (Bold 700 for the wordmark, Regular 400 and Medium 500 for text), with `"Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif` as fallbacks.
+- Headings: **Outfit**. Body: **Inter** (Regular 400 and Medium 500), with `"Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif` as fallbacks. Wordmark: Inter Bold 700.
 
-Inter is free on Google Fonts. The logo SVGs have text converted to outlines.
+Both fonts are free (SIL Open Font License) and bundled with the web app, so nothing loads from another server. The logo SVGs have text converted to outlines.
 
 ## Illustrations
 

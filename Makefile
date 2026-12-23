@@ -1,4 +1,4 @@
-.PHONY: help install update update-latest setup dev dev-api dev-web run-api mockllm migrate seed migrations contracts test audit check build clean
+.PHONY: help install update update-latest setup dev dev-api dev-web run-api mockllm migrate seed migrations contracts icons test audit check build clean
 
 .DEFAULT_GOAL := help
 
@@ -20,6 +20,7 @@ help:
 	@echo "  seed           Apply local SQL seed files"
 	@echo "  migrations     Scaffold a migration pair (name=<name>)"
 	@echo "  contracts      Regenerate TypeScript bindings and fixtures from Rust contracts"
+	@echo "  icons          Regenerate every icon from the brand kit (docs/brand/README.md)"
 	@echo "  test           Rust and TypeScript unit tests"
 	@echo "  audit          Dependency advisories, licenses, and sources (needs cargo-deny and the network)"
 	@echo "  check          Format, lint, type-check, test, and check dependency boundaries"
@@ -79,6 +80,9 @@ contracts:
 	rm -rf $(CONTRACTS_TS)
 	cargo test -q -p copilot-contracts export_bindings
 	cargo test -q -p copilot-contracts --test fixtures
+
+icons:
+	bash docs/brand/scripts/icons.sh
 
 test:
 	cargo test --workspace
