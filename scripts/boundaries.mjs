@@ -51,8 +51,11 @@ for (const rule of config.forbidden) {
     continue;
   }
 
-  for (const target of rule.to) {
-    if (deps.has(target)) report(rule, `${rule.from} -> ${target}`);
+  const broken = rule.only
+    ? [...deps].filter((name) => !rule.only.includes(name))
+    : rule.to.filter((name) => deps.has(name));
+  for (const target of broken) {
+    report(rule, `${rule.from} -> ${target}`);
   }
 }
 
