@@ -18,7 +18,7 @@
 
 Copilot is a ChatGPT-style app you run on your own server. It talks to OpenAI-compatible, Anthropic, Gemini, and Ollama-type models, keeps your chats, projects, and files in your own Postgres database, and works in the browser and as Linux and Android apps.
 
-It is deliberately small: the server only **forwards** requests to model providers and never runs a model, an embedding, or speech processing itself. One Rust binary serves the API and the web app, Postgres holds everything else, and the server idles at about 20 MB of memory. There is no Python, no GPU, and no plugin runtime.
+It is deliberately small: the server only **forwards** requests to model providers and never runs a model, an embedding, or speech processing itself. One Rust binary serves the API and the web app, Postgres holds everything else, and the server idles at about 31 MB of memory. There is no Python, no GPU, and no plugin runtime.
 
 ## Features
 
