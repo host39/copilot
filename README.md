@@ -223,6 +223,7 @@ Accounts, sessions, passwords, roles, and user administration come from [rsauth]
 | Self-hosting: compose, secrets, proxy, stdio MCP servers, upgrades, backups, logs | [docs/SELF-HOSTING.md](./docs/SELF-HOSTING.md) |
 | Release notes and upgrade notes | [CHANGELOG.md](./CHANGELOG.md) |
 | Environment variables | [docs/ENV.md](./docs/ENV.md) |
+| Data on the server and what encryption covers | [docs/server-data.md](./docs/server-data.md) |
 | Decisions | [docs/adr/](./docs/adr/README.md) |
 | Plugin marketplace | [docs/product/plugin-marketplace.md](./docs/product/plugin-marketplace.md) |
 | Running Copilot on your desktop | [docs/DEV.md](./docs/DEV.md) |
