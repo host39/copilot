@@ -1,42 +1,15 @@
 // A device with the example plugin (packages/plugin-kit/example), for scripts/tests/smoke.sh:
-// publishes it as a repository, installs it, and answers its tools over the device link, as an
-// app does. Writes the tool server's id to its standard output once it is linked, then runs until
-// it is stopped.
+// installs it and answers its tools over the device link, as an app does. Writes the tool server's
+// id to its standard output once it is linked, then runs until it is stopped.
 //
-// Environment: API (the API's origin), TOKEN (a session's), MODULE (the built module), PORT (of
-// the repository).
+// Environment: API (the API's origin), TOKEN (a session's), REPOSITORY (the address of
+// plugin-repository.mjs).
 
 import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
-import { createServer } from "node:http";
 import { start } from "../../packages/plugin-kit/tests/host.mjs";
 
-const { API, TOKEN, MODULE, PORT } = process.env;
-const tools = new URL("../../packages/plugin-kit/example/tools.json", import.meta.url);
-const file = await readFile(MODULE);
+const { API, TOKEN, REPOSITORY } = process.env;
 const digest = (bytes) => createHash("sha256").update(bytes).digest("hex");
-
-const manifest = JSON.stringify({
-  schemaVersion: 1,
-  plugins: [
-    {
-      id: "example",
-      type: "wasm",
-      name: "Example",
-      description: "Keeps a note on the device.",
-      path: "example.wasm",
-      sha256: digest(file),
-      size: file.length,
-      hosts: ["https://example.com"],
-      tools: JSON.parse(await readFile(tools)),
-    },
-  ],
-});
-const files = { "/copilot-plugins.json": manifest, "/example.wasm": file };
-createServer((request, response) => {
-  const found = files[request.url];
-  response.writeHead(found ? 200 : 404).end(found);
-}).listen(PORT, "127.0.0.1");
 
 async function call(path, body) {
   const response = await fetch(`${API}/api${path}`, {
@@ -49,8 +22,7 @@ async function call(path, body) {
 }
 const send = async (path, body) => (await (await call(path, body)).json()).data;
 
-const url = `http://127.0.0.1:${PORT}`;
-const source = await send("/plugin-sources", { kind: "repository", link: { url } });
+const source = await send("/plugin-sources", { kind: "repository", link: { url: REPOSITORY } });
 const plugin = {
   sourceId: source.id,
   repository: source.catalogs[0].repository,

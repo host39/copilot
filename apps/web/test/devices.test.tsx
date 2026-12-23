@@ -214,7 +214,7 @@ describe("the link", () => {
   test("opens with the saved programs, and again when they change", async () => {
     let programs: LocalProgram[] = [];
     invoke.mockImplementation(async (command) =>
-      command === "plugin:programs|list" ? programs : undefined
+      command === "plugin:programs|list" ? programs : []
     );
     const urls: string[] = [];
     setTransport({
@@ -243,7 +243,9 @@ describe("the link", () => {
   });
 
   test("ends with the session", async () => {
-    invoke.mockResolvedValue([program]);
+    invoke.mockImplementation(async (command) =>
+      command === "plugin:programs|list" ? [program] : []
+    );
     setTransport({ fetch: async () => json({ error: "Sign in.", code: "UNAUTHORIZED" }, 401) });
     await runDeviceLink(new AbortController().signal, () => undefined);
   });
@@ -278,6 +280,8 @@ describe("adding a program on this computer", () => {
           return "laptop";
         case "plugin:programs|save":
           return allowed;
+        case "plugin:modules|list":
+          return [];
         default:
           return [program];
       }

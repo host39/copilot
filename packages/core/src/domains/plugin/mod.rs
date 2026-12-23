@@ -13,7 +13,7 @@ pub use crate::domains::plugin::entities::{
     Catalog, Listed, Plugin, PluginKind, PluginSource, Repository, SourceKind,
 };
 pub use crate::domains::plugin::extension::USE_PLUGIN;
-pub use crate::domains::plugin::module::Module;
+pub use crate::domains::plugin::module::{Module, ModuleSecret};
 pub use crate::domains::plugin::ports::{PluginFetcher, PluginRepository, ProjectPlugin};
 pub use crate::domains::plugin::service::{
     NewSource, PLUGIN_CHANGED, PluginChoice, PluginReview, PluginService,

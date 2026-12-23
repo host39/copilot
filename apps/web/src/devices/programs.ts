@@ -50,23 +50,24 @@ export function listPrograms(): Promise<LocalProgram[]> {
 /** Saves a program; `false` when the user did not allow it. */
 export async function saveProgram(program: ProgramToSave): Promise<boolean> {
   const saved = await call<boolean>("save", { origin: serverUrl(), program });
-  if (saved) changed();
+  if (saved) serversChanged();
   return saved;
 }
 
 export async function removeProgram(serverId: string): Promise<void> {
   await call("remove", { origin: serverUrl(), serverId });
-  changed();
+  serversChanged();
 }
 
 const listeners = new Set<() => void>();
 
-function changed(): void {
+/** Says that the tool servers of this device changed: its programs or its plugins. */
+export function serversChanged(): void {
   for (const listener of [...listeners]) listener();
 }
 
-/** Hears when the saved programs changed; returns the unsubscribe. */
-export function onProgramsChanged(listener: () => void): () => void {
+/** Hears when the tool servers of this device changed; returns the unsubscribe. */
+export function onServersChanged(listener: () => void): () => void {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);

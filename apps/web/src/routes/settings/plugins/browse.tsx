@@ -17,10 +17,10 @@ import {
 } from "@web/components/Plugins/plugins";
 import { QueryState } from "@web/components/Settings/QueryState";
 import { SettingsPage } from "@web/components/Settings/SettingsPage";
-import path from "@web/routes/path";
+import path, { link } from "@web/routes/path";
 import { useState } from "react";
 import { LuSearch } from "react-icons/lu";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 
 const TYPES: { value: PluginType | "any"; label: string }[] = [
   { value: "any", label: "All" },
@@ -79,6 +79,7 @@ export function OfferRow({
 /** Settings, Plugins, Browse: what the user's sources offer, each reviewed before it installs. */
 export default function BrowsePage() {
   const changed = usePluginsChanged();
+  const navigate = useNavigate();
   const [text, setText] = useState("");
   const [type, setType] = useState<PluginType | "any">("any");
   const [limit, setLimit] = useState(PAGE);
@@ -197,9 +198,12 @@ export default function BrowsePage() {
               })
             }
             onCancel={() => setOpen(null)}
-            onDone={() => {
+            onDone={(installed) => {
               setOpen(null);
               changed();
+              // It runs nowhere until the user allows it on a device.
+              if (installed.plugin.type === "wasm" && installed.toolServerId)
+                navigate(link.toolServer(installed.toolServerId));
             }}
           />
         ) : null}

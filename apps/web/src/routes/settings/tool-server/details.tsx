@@ -37,6 +37,7 @@ import { ProgramPreview } from "@web/components/Settings/ProgramPreview";
 import { QueryState } from "@web/components/Settings/QueryState";
 import { Section } from "@web/components/Settings/Section";
 import { SettingsPage } from "@web/components/Settings/SettingsPage";
+import { canRunPlugins, forgetPlugin } from "@web/devices/plugins";
 import { canRunPrograms, removeProgram } from "@web/devices/programs";
 import { text } from "@web/forms";
 import { useManages } from "@web/hooks/useEncryption";
@@ -59,6 +60,7 @@ import {
   sortTools,
   testSummary,
 } from "@web/routes/settings/tool-server/modes";
+import { DevicePlugin } from "@web/routes/settings/tool-server/plugin-panel";
 import { SharedToolServerDetails } from "@web/routes/settings/tool-server/shared";
 import { signInMark } from "@web/routes/settings/tool-server/sign-in";
 import { SignInPanel } from "@web/routes/settings/tool-server/sign-in-panel";
@@ -762,7 +764,8 @@ function Remove({ server }: { server: ToolServerResponse }) {
   const remove = useMutation({
     mutationFn: async () => {
       await deleteToolServer(server.id);
-      if (server.device && canRunPrograms()) await removeProgram(server.id);
+      if (server.transport === "device" && canRunPrograms()) await removeProgram(server.id);
+      if (server.transport === "plugin" && canRunPlugins()) await forgetPlugin(server.id);
     },
     onSuccess: () => {
       client.removeQueries({ queryKey: keys.toolServer(server.id) });
@@ -828,6 +831,7 @@ export function ToolServerDetails({ id }: { id: string }) {
       <QueryState query={server} back={BACK}>
         {data ? (
           <>
+            {data.transport === "plugin" ? <DevicePlugin server={data} /> : null}
             <Tools server={data} state={state} />
             <Settings server={data} />
             {data.transport === "stdio" ? <Program server={data} /> : null}
@@ -835,7 +839,7 @@ export function ToolServerDetails({ id }: { id: string }) {
             {data.transport === "http" ? (
               <Authentication key={data.authMode} server={data} />
             ) : null}
-            {manages && data.transport !== "device" ? <ToolServerAccess server={data} /> : null}
+            {manages && !data.device ? <ToolServerAccess server={data} /> : null}
             <Remove server={data} />
           </>
         ) : null}

@@ -53,6 +53,7 @@ const API = {
   plugins: "/plugins",
   pluginReview: "/plugins/review",
   plugin: (pluginId: string) => `/plugins/${id(pluginId)}`,
+  pluginModule: (pluginId: string) => `/plugins/${id(pluginId)}/module`,
   pluginUpgrade: (pluginId: string) => `/plugins/${id(pluginId)}/upgrade`,
 
   file: (fileId: string) => `/files/${id(fileId)}`,

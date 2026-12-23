@@ -57,9 +57,9 @@ pub use crate::domains::memory::{
 };
 #[cfg(feature = "plugins")]
 pub use crate::domains::plugin::{
-    Catalog, Listed, Module, NewSource, Plugin, PluginChoice, PluginFetcher, PluginKind,
-    PluginRepository, PluginReview, PluginService, PluginSource, ProjectPlugin, Repository,
-    SourceKind,
+    Catalog, Listed, Module, ModuleSecret, NewSource, Plugin, PluginChoice, PluginFetcher,
+    PluginKind, PluginRepository, PluginReview, PluginService, PluginSource, ProjectPlugin,
+    Repository, SourceKind,
 };
 pub use crate::domains::project::{
     NewProject, Project, ProjectParts, ProjectQuery, ProjectRepository, ProjectService,

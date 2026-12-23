@@ -6,16 +6,18 @@
 # WEB_DIR pointing at the built bundle, as in the image), and prepares over HTTP what a person
 # would have set up before picking up their phone: the administrator account, a
 # providers file with a connection to the fake server (the `openai` preset, so the Responses API)
-# that offers only fake-chat, and the fake MCP server as a tool server that asks before each
-# call. Then `pnpm --filter @copilot/e2e e2e` runs the tests in scripts/tests/e2e/tests against
-# it, and everything stops and the database is dropped (E2E_KEEP=1 keeps the database).
+# that offers only fake-chat, the fake MCP server as a tool server that asks before each call, and
+# a repository with the plugin kit's example (scripts/tests/plugin-repository.mjs). Then
+# `pnpm --filter @copilot/e2e e2e` runs the tests in scripts/tests/e2e/tests against it, and
+# everything stops and the database is dropped (E2E_KEEP=1 keeps the database).
 #
 # Settings: DB_HOST, DB_PORT, DB_USER, DB_PASSWORD (the shell, then apps/api/.env.local, then
-# localhost:5432 and postgres/postgres); E2E_API_PORT (3095) and E2E_FAKE_PORT (4095);
-# E2E_BIN_DIR, a folder with prebuilt `server`, `migrate`, and `mockllm` (CI), otherwise this
+# localhost:5432 and postgres/postgres); E2E_API_PORT (3095), E2E_FAKE_PORT (4095), and
+# E2E_PLUGINS_PORT (4094); E2E_BIN_DIR, a folder with prebuilt `server`, `migrate`, and `mockllm` (CI), otherwise this
 # checkout's debug builds. The web bundle is built for the run into target/e2e/web the way the
 # image builds it (no `.env` files, so no PUBLIC_API_URL: the app calls the server that served
-# it). Needs curl, jq, Node.js, psql, and Google Chrome (Playwright's `chrome` channel).
+# it). Needs curl, jq, Node.js, psql, the wasm32-unknown-unknown target, and Google Chrome
+# (Playwright's `chrome` channel).
 #
 # Usage: bash scripts/tests/e2e.sh [playwright arguments]   (needs Postgres)
 set -euo pipefail
@@ -40,8 +42,10 @@ export DB_USER="${DB_USER:-postgres}"
 export DB_PASSWORD="${DB_PASSWORD:-postgres}"
 API_PORT="${E2E_API_PORT:-3095}"
 FAKE_PORT="${E2E_FAKE_PORT:-4095}"
+PLUGINS_PORT="${E2E_PLUGINS_PORT:-4094}"
 API="http://127.0.0.1:$API_PORT"
 FAKE="http://127.0.0.1:$FAKE_PORT"
+PLUGINS="http://127.0.0.1:$PLUGINS_PORT"
 WEB="$RUN_DIR/web"
 FAKE_KEY="e2e-key-$(head -c 8 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 SETUP_TOKEN="e2e-setup-$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')"
@@ -60,9 +64,9 @@ pass() {
 for tool in curl jq node; do
   command -v "$tool" >/dev/null || fail "missing $tool"
 done
-for url in "$API" "$FAKE"; do
+for url in "$API" "$FAKE" "$PLUGINS"; do
   if curl -s -o /dev/null "$url"; then
-    fail "something already answers on $url (stop it, or set E2E_API_PORT / E2E_FAKE_PORT)"
+    fail "something already answers on $url (stop it, or set E2E_API_PORT / E2E_FAKE_PORT / E2E_PLUGINS_PORT)"
   fi
 done
 
@@ -73,10 +77,11 @@ sql() {
 
 fake_pid=""
 api_pid=""
+plugins_pid=""
 created=""
 cleanup() {
   local code=$?
-  for pid in "$api_pid" "$fake_pid"; do
+  for pid in "$api_pid" "$fake_pid" "$plugins_pid"; do
     if [[ -n "$pid" ]]; then
       kill "$pid" 2>/dev/null || true
       wait "$pid" 2>/dev/null || true
@@ -113,6 +118,7 @@ fi
 for binary in server migrate mockllm; do
   [[ -x "$BIN/$binary" ]] || fail "no executable $BIN/$binary"
 done
+(cd packages/plugin-kit && cargo build -q --workspace --release --target wasm32-unknown-unknown --locked)
 rm -rf "$WEB"
 env -u PUBLIC_API_URL pnpm --filter @copilot/web exec rsbuild build --no-env --dist-path "$WEB" \
   >"$RUN_DIR/web.log" 2>&1 || fail "the web build (see $RUN_DIR/web.log)"
@@ -144,6 +150,11 @@ wait_for() {
   done
   return 1
 }
+PORT="$PLUGINS_PORT" \
+  MODULE=packages/plugin-kit/target/wasm32-unknown-unknown/release/copilot_plugin_example.wasm \
+  node scripts/tests/plugin-repository.mjs >"$RUN_DIR/plugins.log" 2>&1 &
+plugins_pid=$!
+wait_for "$PLUGINS/copilot-plugins.json" "$plugins_pid" || fail "the plugin's repository did not start"
 # The server reads the models right after it starts, so the fake server comes first.
 wait_for "$FAKE/health" "$fake_pid" || fail "mockllm did not start on $FAKE"
 env -u CORS_ALLOWED_ORIGINS \
@@ -177,10 +188,11 @@ token="$(node scripts/tests/e2e/session.mjs "$API" phone "$PASSWORD" Phone "$SET
 request POST /tool-servers "{\"name\":\"Fake tools\",\"url\":\"$FAKE/mcp\",\"approval\":\"ask\"}"
 server="$(jq -er .data.id <<<"$body")"
 request POST "/tool-servers/$server/test"
-pass "server on $API with the administrator, a connection, and a tool server"
+request POST /plugin-sources "{\"kind\":\"repository\",\"link\":{\"url\":\"$PLUGINS\"}}"
+pass "server on $API with the administrator, a connection, a tool server, and a plugin source"
 
 # --- The browser -------------------------------------------------------------------------------
 
-E2E_BASE_URL="$API" E2E_USERNAME=phone E2E_PASSWORD="$PASSWORD" E2E_OUTPUT="$RUN_DIR/results" \
+E2E_BASE_URL="$API" E2E_PLUGINS="$PLUGINS" E2E_USERNAME=phone E2E_PASSWORD="$PASSWORD" E2E_OUTPUT="$RUN_DIR/results" \
   pnpm --filter @copilot/e2e e2e "$@"
 pass "the phone-size browser tests"

@@ -80,7 +80,10 @@ export function useSignIn(): (response: SignInResponse) => void {
   );
 }
 
-/** Revokes the session on the server, then forgets it and every cached response here. */
+/**
+ * Revokes the session on the server, then forgets it, every cached response, and what the plugins
+ * of this device kept.
+ */
 export function useSignOut(): () => Promise<void> {
   const client = useQueryClient();
   return useCallback(async () => {
@@ -89,6 +92,12 @@ export function useSignOut(): () => Promise<void> {
     } catch (error) {
       // The local sign-out still happens; the session expires on the server.
       log("warn", "web.auth.logout.failed", { reason: String(error) });
+    }
+    try {
+      const { forgetPlugins } = await import("@web/devices/plugins");
+      await forgetPlugins();
+    } catch (error) {
+      log("error", "web.plugins.forget.failed", { reason: String(error) });
     }
     clearToken();
     client.clear();

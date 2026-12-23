@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "The main window: API calls through the app itself, links opened in the system browser, downloads saved through the system's save dialog, Android's back button, the copilot:// links that hand a tool server sign-in back to the app, the tool servers the user added on this computer, and staying when the window is closed.",
+  "description": "The main window: API calls through the app itself, links opened in the system browser, downloads saved through the system's save dialog, Android's back button, the copilot:// links that hand a tool server sign-in back to the app, the plugins the user allowed on this device, the tool servers the user added on this computer, and staying when the window is closed.",
   "windows": ["main"],
   "permissions": [
     "core:app:default",
@@ -9,6 +9,7 @@
     "allow-api",
     "allow-cancel",
     "allow-save-file",
+    "modules:default",
     "programs:default",
     "background:default",
     "deep-link:allow-get-current",

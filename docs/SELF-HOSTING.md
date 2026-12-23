@@ -339,6 +339,17 @@ In the Linux app, open Settings, Tool Servers, Add Tool Server, choose **Program
 
 The design is in [ADR-011](./adr/011-tools-on-your-computer.md).
 
+### Plugins on Your Devices
+
+A plugin of the type **On Your Device** opens an app's data on your own device, for example an account that is encrypted end to end. After you install it (Settings, Plugins, Browse), its tool server's page opens. Allow it there on each device that should run it, enter what it asks for, and turn its tools on in a chat.
+
+- **Where it works.** In the Linux app, the Android app, and a browser. Its tools work in all your chats while Copilot is open on a device where you allowed it. Android may stop the app in the background.
+- **What the server knows.** The plugin's file, its tools, and what they return. The address and the secrets you enter stay on the device. A browser gets its page from the server, so use an app where you do not trust the server with a secret.
+- **HTTPS.** A browser runs plugins only over HTTPS or on `localhost`. The app that a plugin opens has to be on HTTPS as well then, and its server has to allow Copilot's origin with CORS. The Linux and Android apps need neither.
+- **Reverse proxy.** Pass on the `Content-Security-Policy` header that Copilot sends. The file `plugin-worker.*.js` under `/static/` has one of its own, and a proxy that sets one policy for every file stops the plugins from calling their hosts.
+
+The design and its limits are in [ADR-014](./adr/014-plugins-on-your-device.md).
+
 ## Tool Server Sign-In (OAuth)
 
 Some remote MCP servers take no static token: they ask you to sign in at their sign-in page (OAuth). Copilot handles that sign-in on the server, so it needs to know the address you reach it at:
@@ -482,7 +493,7 @@ Each line's `message` is a stable dotted key (`api.server.listening`, `middlewar
 | `GET /health` | Liveness |
 | `GET /health/ready` | Readiness (`503` while Postgres is unreachable) |
 | `/api/*` | The API: rsauth's `/api/auth/*` and `/api/admin/users*`, and Copilot's routes; public besides the sign-in routes: `/api/oauth/callback`, `/api/oauth/callback/<tag>`, and `/api/oauth/client` (with `PUBLIC_URL`) |
-| Any other `GET` | The web app (`WEB_DIR`), with `index.html` for client routes, the web Content-Security-Policy, and a year-long cache on the hashed files under `/static/` |
+| Any other `GET` | The web app (`WEB_DIR`), with `index.html` for client routes, the web Content-Security-Policy (one of its own for the worker that runs plugins), and a year-long cache on the hashed files under `/static/` |
 
 On `SIGTERM` the server stops accepting connections, gives answers being written 5 seconds to finish and up to 10 more to save what they have, ends open streams, finishes in-flight requests, then closes the pool. A run cut off by a crash is marked interrupted at the next start, so Retry can answer it.
 

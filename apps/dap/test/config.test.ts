@@ -127,6 +127,7 @@ describe("capability", () => {
       "core:event:allow-listen",
       "core:event:allow-unlisten",
       "deep-link:allow-get-current",
+      "modules:default",
       "opener:allow-open-url",
       "programs:default",
     ]);

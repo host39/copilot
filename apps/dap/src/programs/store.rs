@@ -2,17 +2,15 @@
 //! only, since a program's variables may hold an API key.
 
 use std::collections::BTreeMap;
-use std::io::{self, ErrorKind, Write};
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::io;
 use std::path::PathBuf;
 
+use copilot_native::{SettingsFile, visible};
 use serde::{Deserialize, Serialize};
 
 /// The server's limits for a program on its own host (`STDIO_*` in core's constants).
 const ARGS_MAX: usize = 64;
 const TEXT_MAX_CHARS: usize = 8_192;
-/// Letters to Unicode, but blank on the screen (Hangul fillers).
-const BLANK_LETTERS: [char; 4] = ['\u{115F}', '\u{1160}', '\u{3164}', '\u{FFA0}'];
 
 /// Programs by tool server id.
 pub type Programs = BTreeMap<String, Program>;
@@ -62,14 +60,6 @@ impl Program {
     }
 }
 
-/// Whether a reader sees `character` as it is. Line breaks, invisible marks, and characters that
-/// turn the direction of the text could make a dialog read as something else.
-pub fn visible(character: char) -> bool {
-    character == ' '
-        || character.is_ascii_graphic()
-        || (character.is_alphanumeric() && !BLANK_LETTERS.contains(&character))
-}
-
 /// `word` as a shell would need it written, on one line, with every character that is not
 /// [`visible`] as an escape.
 pub fn quote(word: &str) -> String {
@@ -94,21 +84,18 @@ pub fn quote(word: &str) -> String {
 }
 
 pub struct Store {
-    file: PathBuf,
+    file: SettingsFile<Programs>,
 }
 
 impl Store {
     pub fn new(file: PathBuf) -> Self {
-        Self { file }
+        Self {
+            file: SettingsFile::new(file),
+        }
     }
 
-    /// Every saved program; none when there is no file yet.
     pub fn read(&self) -> io::Result<Programs> {
-        match std::fs::read(&self.file) {
-            Ok(bytes) => Ok(serde_json::from_slice(&bytes)?),
-            Err(error) if error.kind() == ErrorKind::NotFound => Ok(Programs::new()),
-            Err(error) => Err(error),
-        }
+        self.file.read()
     }
 
     /// The program saved for a tool server of the Copilot server at `origin`.
@@ -120,7 +107,7 @@ impl Store {
     pub fn save(&self, server_id: String, program: Program) -> io::Result<()> {
         let mut programs = self.read()?;
         programs.insert(server_id, program);
-        self.write(&programs)
+        self.file.write(&programs)
     }
 
     pub fn remove(&self, origin: &str, server_id: &str) -> io::Result<()> {
@@ -129,31 +116,7 @@ impl Store {
         }
         let mut programs = self.read()?;
         programs.remove(server_id);
-        self.write(&programs)
-    }
-
-    /// Replaces the file as a whole, so a crash never leaves half of it.
-    fn write(&self, programs: &Programs) -> io::Result<()> {
-        if let Some(folder) = self.file.parent() {
-            std::fs::DirBuilder::new()
-                .recursive(true)
-                .mode(0o700)
-                .create(folder)?;
-        }
-        let next = self.file.with_extension("json.new");
-        // A leftover of a crash may have other permissions.
-        match std::fs::remove_file(&next) {
-            Err(error) if error.kind() != ErrorKind::NotFound => return Err(error),
-            _ => {}
-        }
-        let mut file = std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(&next)?;
-        file.write_all(&serde_json::to_vec_pretty(programs)?)?;
-        file.sync_all()?;
-        std::fs::rename(&next, &self.file)
+        self.file.write(&programs)
     }
 }
 

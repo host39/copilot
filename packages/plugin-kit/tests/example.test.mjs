@@ -72,6 +72,22 @@ test("calls overlap, and a refused request is the tool's error", async () => {
   assert.equal(order.at(-1), "slow");
 });
 
+test("calls the user's own server with their token", async () => {
+  const kept = { address: "http://192.168.1.4/pages", readSecret: "opensesame" };
+  const { call } = await client(({ type, url, headers }) =>
+    type === "fetch" ? { status: 200, body: btoa(`${url} ${headers[1]}`) } : kept[type]
+  );
+  assert.deepEqual(await call("read_own_page", { path: "hello" }), [
+    "http://192.168.1.4/pages/hello authorization,Bearer opensesame",
+    false,
+  ]);
+  delete kept.readSecret;
+  assert.deepEqual(await call("read_own_page", { path: "hello" }), [
+    "Enter the token first.",
+    true,
+  ]);
+});
+
 test("a cancelled call is not answered", async () => {
   let release;
   const { ask, call, receive, waiting } = await client(({ type }) =>

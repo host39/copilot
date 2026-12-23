@@ -25,6 +25,16 @@ pub const CSP: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval';
 media-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; \
 frame-ancestors 'none'";
 
+/// The policy of the worker that runs plugins, the one file that may call other hosts: which ones is
+/// up to the user, so the worker checks each URL itself
+/// (`apps/web/src/devices/plugin-fetch.ts`). A plugin is WebAssembly and reaches only what the
+/// worker gives it.
+const PLUGIN_WORKER_CSP: &str =
+    "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src https: http:";
+
+/// The start of that file's name (`apps/web/src/devices/plugin-host.ts`).
+const PLUGIN_WORKER: &str = "plugin-worker.";
+
 /// The files of the bundle in `dir`, with `index.html` for paths that name no file.
 pub fn files(dir: &Path) -> ServeDir<ServeFile> {
     let index = ServeFile::new(dir.join("index.html"))
@@ -45,6 +55,11 @@ pub async fn serve(mut files: ServeDir<ServeFile>, request: Request) -> Response
     let path = request.uri().path();
     let api = path == "/api" || path.starts_with("/api/");
     let hashed = path.starts_with("/static/");
+    let plugin_worker = hashed
+        && path
+            .rsplit('/')
+            .next()
+            .is_some_and(|name| name.starts_with(PLUGIN_WORKER));
     if api || !matches!(*request.method(), Method::GET | Method::HEAD) {
         return not_found().await;
     }
@@ -57,7 +72,13 @@ pub async fn serve(mut files: ServeDir<ServeFile>, request: Request) -> Response
                 .get(CONTENT_TYPE)
                 .and_then(|value| value.to_str().ok())
                 .is_some_and(|value| value.starts_with("text/html"));
-            headers.insert(CONTENT_SECURITY_POLICY, HeaderValue::from_static(CSP));
+            // A name that is gone gets the page, with the page's policy.
+            let policy = if plugin_worker && found && !html {
+                PLUGIN_WORKER_CSP
+            } else {
+                CSP
+            };
+            headers.insert(CONTENT_SECURITY_POLICY, HeaderValue::from_static(policy));
             headers.insert(X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
             if html {
                 // A new deploy changes the asset names `index.html` points at.
@@ -183,6 +204,22 @@ mod tests {
             text(bundle.app().await, Method::GET, "/static/js/gone.js").await;
         assert_eq!(status, StatusCode::OK, "the index for a name that is gone");
         assert_eq!(headers[CACHE_CONTROL], "no-cache");
+    }
+
+    #[tokio::test]
+    async fn only_the_worker_of_plugins_may_call_other_hosts() {
+        let bundle = Bundle::new("spa-worker");
+        std::fs::write(bundle.0.join("static/js/plugin-worker.1a2b.js"), "").expect("worker");
+        let app = bundle.app().await;
+        for (uri, policy) in [
+            ("/static/js/plugin-worker.1a2b.js", PLUGIN_WORKER_CSP),
+            ("/static/js/plugin-worker.gone.js", CSP),
+            ("/plugin-worker.html", CSP),
+            ("/static/js/app.js", CSP),
+        ] {
+            let (_, headers, _) = text(app.clone(), Method::GET, uri).await;
+            assert_eq!(headers[CONTENT_SECURITY_POLICY], policy, "{uri}");
+        }
     }
 
     #[tokio::test]

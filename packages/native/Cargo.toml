@@ -11,13 +11,18 @@ license = "PolyForm-Noncommercial-1.0.0"
 # WebKitGTK headers. Its Cargo.lock pins what `scripts/tests/native.sh` builds.
 [dependencies]
 axum = { version = "0.8.9", default-features = false }
+base64 = "0.23.1"
 bytes = "1.11.0"
+copilot-core = { path = "../core", features = ["plugins"] }
 copilot-device = { path = "../device" }
 copilot-documents = { path = "../documents" }
+copilot-security = { path = "../security" }
 futures-util = { version = "0.3.31", default-features = false }
 keyring-core = "1.1.0"
 percent-encoding = "2.3.2"
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider", "stream"] }
 serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
 tauri = { version = "2.12.7", features = [] }
 tauri-plugin-deep-link = "2.6.3"
 tauri-plugin-dialog = "2.8.4"

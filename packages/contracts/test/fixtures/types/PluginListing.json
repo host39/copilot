@@ -26,6 +26,12 @@
       "hosts": [
         "https://api.example.com"
       ],
+      "secrets": [
+        {
+          "label": "Access Token",
+          "name": "token"
+        }
+      ],
       "sha256": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
       "size": 81920,
       "tools": [

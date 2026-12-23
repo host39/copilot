@@ -9,7 +9,7 @@ use axum::response::{IntoResponse, Response};
 use copilot_contracts::{
     DetailsResponse, ErrorResponse, InstallPluginRequest, ListResponse, NewPluginSourceRequest,
     PluginCatalog, PluginListing, PluginModule, PluginRef, PluginResponse, PluginReviewResponse,
-    PluginSourceResponse, PluginSummary, ProjectPluginRequest, ProjectPluginResponse,
+    PluginSecret, PluginSourceResponse, PluginSummary, ProjectPluginRequest, ProjectPluginResponse,
     ReviewPluginRequest, UpdatePluginRequest, UpdatePluginSourceRequest, UpgradePluginRequest,
 };
 use copilot_core::{
@@ -88,6 +88,14 @@ fn module(module: Module) -> PluginModule {
         size: u32::try_from(module.size).unwrap_or(u32::MAX),
         hosts: module.hosts,
         address: module.address,
+        secrets: module
+            .secrets
+            .into_iter()
+            .map(|secret| PluginSecret {
+                name: secret.name,
+                label: secret.label,
+            })
+            .collect(),
         tools: module.tools.iter().map(ToDto::to_dto).collect(),
     }
 }

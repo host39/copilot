@@ -10,7 +10,8 @@ use crate::domains::plugin::manifest::{optional, required};
 use crate::ports::tool_host::RemoteTool;
 use crate::shared::base_url::BaseUrl;
 use crate::shared::constants::{
-    NAME_MAX_CHARS, PLUGIN_HOSTS_MAX, PLUGIN_MODULE_BYTES, PLUGIN_TOOLS_BYTES, PLUGIN_TOOLS_MAX,
+    NAME_MAX_CHARS, PLUGIN_HOSTS_MAX, PLUGIN_MODULE_BYTES, PLUGIN_SECRETS_MAX, PLUGIN_TOOLS_BYTES,
+    PLUGIN_TOOLS_MAX,
 };
 use crate::shared::errors::{DomainError, DomainResult};
 use crate::shared::net::NetworkScope;
@@ -20,6 +21,7 @@ use crate::shared::text;
 const MAGIC: &[u8] = b"\0asm\x01\0\0\0";
 /// Longest name of a tool, as MCP recommends.
 const TOOL_NAME_MAX_CHARS: usize = 128;
+const SECRET_NAME_MAX_CHARS: usize = 64;
 
 /// What a manifest says about a module.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -33,8 +35,18 @@ pub struct Module {
     /// What to ask the user for when the app it belongs to is self-hosted, such as "The address
     /// of your Taskies". The answer stays on the device.
     pub address: Option<String>,
+    /// What else to ask the user for, such as an access token. The answers stay on the device.
+    pub secrets: Vec<ModuleSecret>,
     /// Its tools, as `tools/list` returns them.
     pub tools: Vec<RemoteTool>,
+}
+
+/// A secret the module reads by its name.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ModuleSecret {
+    pub name: String,
+    /// What the user reads above the field.
+    pub label: String,
 }
 
 impl Module {
@@ -64,6 +76,7 @@ impl Module {
             size,
             hosts: hosts(&entry["hosts"])?,
             address: optional(entry, "address", NAME_MAX_CHARS)?,
+            secrets: secrets(&entry["secrets"])?,
             tools: tools(&entry["tools"])?,
         })
     }
@@ -83,11 +96,17 @@ impl Module {
                 })
             })
             .collect();
+        let secrets: Vec<Value> = self
+            .secrets
+            .iter()
+            .map(|secret| json!({ "name": secret.name, "label": secret.label }))
+            .collect();
         json!({
             "sha256": self.sha256,
             "size": self.size,
             "hosts": self.hosts,
             "address": self.address,
+            "secrets": secrets,
             "tools": tools,
         })
     }
@@ -148,6 +167,40 @@ fn hosts(value: &Value) -> DomainResult<Vec<String>> {
         }
     }
     Ok(hosts)
+}
+
+fn secrets(value: &Value) -> DomainResult<Vec<ModuleSecret>> {
+    let entries = match value {
+        Value::Null => return Ok(Vec::new()),
+        value => value.as_array(),
+    };
+    let entries = entries
+        .filter(|entries| entries.len() <= PLUGIN_SECRETS_MAX)
+        .ok_or_else(|| {
+            DomainError::validation(format!(
+                "secrets is a list of at most {PLUGIN_SECRETS_MAX}."
+            ))
+        })?;
+    let mut secrets: Vec<ModuleSecret> = Vec::with_capacity(entries.len());
+    for entry in entries {
+        let name = required(entry, "name", SECRET_NAME_MAX_CHARS)?;
+        if !name
+            .bytes()
+            .all(|byte| matches!(byte, b'a'..=b'z' | b'0'..=b'9' | b'_' | b'-'))
+        {
+            return Err(DomainError::validation(
+                "The name of a secret has lowercase letters, digits, - and _ only.",
+            ));
+        }
+        if secrets.iter().any(|other| other.name == name) {
+            return Err(DomainError::validation(format!(
+                "Two secrets have the name {name}."
+            )));
+        }
+        let label = required(entry, "label", NAME_MAX_CHARS)?;
+        secrets.push(ModuleSecret { name, label });
+    }
+    Ok(secrets)
 }
 
 fn tools(value: &Value) -> DomainResult<Vec<RemoteTool>> {
@@ -213,6 +266,7 @@ mod tests {
             "size": file.len(),
             "hosts": ["https://api.example.com", "https://api.example.com"],
             "address": "The address of your app",
+            "secrets": [{ "name": "token", "label": "Access Token" }],
             "tools": [{
                 "name": "find",
                 "description": "Finds a task.\nSay which one.",
@@ -252,6 +306,19 @@ mod tests {
             (
                 "hosts",
                 json!(vec!["https://example.com"; PLUGIN_HOSTS_MAX + 1]),
+            ),
+            ("secrets", json!("token")),
+            ("secrets", json!([{ "name": "token" }])),
+            ("secrets", json!([{ "name": "To ken", "label": "Token" }])),
+            (
+                "secrets",
+                json!(vec![json!({ "name": "token", "label": "Token" }); 2]),
+            ),
+            (
+                "secrets",
+                (0..=PLUGIN_SECRETS_MAX)
+                    .map(|index| json!({ "name": index.to_string(), "label": "Token" }))
+                    .collect(),
             ),
             ("tools", json!([])),
             ("tools", json!([{ "name": "find", "description": "Finds" }])),

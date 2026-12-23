@@ -20,6 +20,8 @@ import { PluginReview, PluginText } from "@web/components/Plugins/PluginReview";
 import { refLabel, TYPE_LABELS, usePluginsChanged } from "@web/components/Plugins/plugins";
 import { QueryState } from "@web/components/Settings/QueryState";
 import { SettingsPage } from "@web/components/Settings/SettingsPage";
+import { canRunPlugins, forgetPlugin } from "@web/devices/plugins";
+import { serversChanged } from "@web/devices/programs";
 import { useSettingsQuery } from "@web/hooks/useSwitches";
 import path, { link } from "@web/routes/path";
 import { useState } from "react";
@@ -148,7 +150,11 @@ export default function PluginsPage() {
     },
   });
   const remove = useMutation({
-    mutationFn: (plugin: PluginSummary) => deletePlugin(plugin.id),
+    mutationFn: async (plugin: PluginSummary) => {
+      await deletePlugin(plugin.id);
+      if (plugin.plugin.type === "wasm" && plugin.toolServerId && canRunPlugins())
+        await forgetPlugin(plugin.toolServerId);
+    },
     onSuccess: () => {
       setRemoving(null);
       changed();
@@ -234,7 +240,12 @@ export default function PluginsPage() {
             onConfirm={() => upgradePlugin(upgrade.plugin.id, upgrade.review.digest)}
             onCancel={() => setUpgrade(null)}
             onDone={() => {
-              setNotice(`${upgrade.review.plugin.name} was upgraded.`);
+              setNotice(
+                upgrade.review.plugin.module
+                  ? `${upgrade.review.plugin.name} was upgraded. Open its tool server to allow it again on this device.`
+                  : `${upgrade.review.plugin.name} was upgraded.`
+              );
+              serversChanged();
               setUpgrade(null);
               changed();
             }}
@@ -255,6 +266,9 @@ export default function PluginsPage() {
         <p>
           {`${removing?.plugin.name ?? "It"} is removed from every chat and project`}
           {removing?.toolServerId ? ", with its tool server and the keys saved there." : "."}
+          {removing?.plugin.type === "wasm"
+            ? " Another device forgets what it kept the next time Copilot opens there."
+            : ""}
         </p>
       </ConfirmDialog>
     </SettingsPage>

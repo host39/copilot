@@ -7,7 +7,8 @@
 //! downloads through the system's save dialog (`files.rs`). `copilot://` links (a tool server
 //! sign-in handed back by the browser) reach the page through the deep-link plugin. The key of an
 //! encrypted account stays in the secret store of the system (`secrets.rs`), and its documents are
-//! read in a process of their own (`reader.rs`).
+//! read in a process of their own (`reader.rs`). What the plugins of this device may do is decided
+//! and done here (`modules.rs`), while the page runs them.
 //!
 //! Each app starts its own `tauri::Builder` (the desktop app registers the single-instance plugin
 //! on it first), passes it through [`configure`], and runs it with its own `tauri.conf.json` and
@@ -17,9 +18,12 @@ mod api;
 mod files;
 mod ipc;
 mod microphone;
+mod modules;
 mod navigation;
 mod reader;
 mod secrets;
+mod settings;
+mod text;
 
 use std::sync::Arc;
 
@@ -29,6 +33,8 @@ use tauri::webview::PageLoadEvent;
 use tauri::{Manager, Wry};
 
 pub use crate::reader::read_document;
+pub use crate::settings::SettingsFile;
+pub use crate::text::{shown_name, visible};
 
 use crate::api::Requests;
 use crate::secrets::SystemSecrets;
@@ -36,13 +42,15 @@ use crate::secrets::SystemSecrets;
 /// Adds what both apps share: the plugins, the navigation guard, the commands, and the
 /// microphone-only permission answer. `name` is how the app shows in the list of sessions.
 pub fn configure(builder: tauri::Builder<Wry>, name: &'static str) -> tauri::Builder<Wry> {
+    let secrets = Arc::new(SystemSecrets::new());
     builder
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(navigation::init())
-        .plugin(device(name))
+        .plugin(device(name, secrets.clone()))
+        .plugin(modules::init(secrets))
         .invoke_handler(tauri::generate_handler![
             api::api,
             api::cancel,
@@ -52,14 +60,14 @@ pub fn configure(builder: tauri::Builder<Wry>, name: &'static str) -> tauri::Bui
 }
 
 /// Opens what the app keeps on this device before the page asks for it.
-fn device(name: &'static str) -> TauriPlugin<Wry> {
+fn device(name: &'static str, secrets: Arc<SystemSecrets>) -> TauriPlugin<Wry> {
     Builder::new("device")
         .setup(move |app, _| {
             let folder = app.path().app_local_data_dir()?.join("device");
             let options = Options {
                 folder,
                 name,
-                secrets: Arc::new(SystemSecrets::new()),
+                secrets,
                 reader: Arc::new(reader::reader()?),
             };
             // Its tasks run on the runtime of the app.

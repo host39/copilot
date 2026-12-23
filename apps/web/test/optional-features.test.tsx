@@ -429,7 +429,7 @@ describe("plugins", () => {
       <PluginReview
         review={{ repository, plugin: listing("Notes"), content: "# Do <b>this</b>", digest: "d" }}
         confirm="Install"
-        onConfirm={async () => undefined}
+        onConfirm={async () => installed}
         onDone={idle}
         onCancel={idle}
       />
