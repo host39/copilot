@@ -28,8 +28,9 @@ set -euo pipefail
 # rose to 40 MiB with encrypted accounts (ADR-013): their routes and rows, and the RSAuth that
 # shares between them, which it has no feature to leave out; 41,628,464 bytes. The web budget rose
 # to 184 KB with them, 180,131 bytes: whether an account can be read here is asked before anything
-# else, and the rest of their code loads on demand.
-SERVER_MAX=$((40 * 1024 * 1024))
+# else, and the rest of their code loads on demand. The server budget rose to 41 MiB with plugins
+# that run on the user's device (ADR-014), about 155 KB of code; 41,965,480 bytes.
+SERVER_MAX=$((41 * 1024 * 1024))
 MIGRATE_MAX=$((6 * 1024 * 1024))
 WEB_FIRST_LOAD_MAX=$((184 * 1000))
 IMAGE_MAX=$((31 * 1000 * 1000))
