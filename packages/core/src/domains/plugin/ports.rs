@@ -38,6 +38,9 @@ pub trait PluginRepository: Send + Sync {
     ) -> DomainResult<Vec<ProjectPlugin>>;
     /// Adds the plugin, or replaces what an update or the user changes of it.
     async fn save_plugin(&self, plugin: &Plugin) -> DomainResult<()>;
+    /// Stores the module of a `Wasm` plugin, in place of the one before.
+    async fn save_module(&self, user: UserId, id: PluginId, file: &[u8]) -> DomainResult<()>;
+    async fn module(&self, user: UserId, id: PluginId) -> DomainResult<Option<Vec<u8>>>;
     async fn delete_plugin(&self, user: UserId, id: PluginId) -> DomainResult<bool>;
     /// Stores a project's choice, or takes it back with `None`.
     async fn choose(
@@ -49,10 +52,10 @@ pub trait PluginRepository: Send + Sync {
     ) -> DomainResult<()>;
 }
 
-/// Reads one text file over HTTP, without credentials, redirects, or cookies.
+/// Reads one file over HTTP, without credentials, redirects, or cookies.
 #[async_trait]
 pub trait PluginFetcher: Send + Sync {
-    /// Fails with a message for the user when the file is missing, not UTF-8, over `limit`
-    /// bytes, slow, or at an address `scope` does not allow.
-    async fn get(&self, url: &Url, scope: NetworkScope, limit: usize) -> DomainResult<String>;
+    /// Fails with a message for the user when the file is missing, over `limit` bytes,
+    /// slow, or at an address `scope` does not allow.
+    async fn get(&self, url: &Url, scope: NetworkScope, limit: usize) -> DomainResult<Vec<u8>>;
 }

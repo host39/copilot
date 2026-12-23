@@ -100,6 +100,7 @@ import type { PartKind } from "@contracts/generated/PartKind";
 import type { PassageResponse } from "@contracts/generated/PassageResponse";
 import type { PluginCatalog } from "@contracts/generated/PluginCatalog";
 import type { PluginListing } from "@contracts/generated/PluginListing";
+import type { PluginModule } from "@contracts/generated/PluginModule";
 import type { PluginRef } from "@contracts/generated/PluginRef";
 import type { PluginResponse } from "@contracts/generated/PluginResponse";
 import type { PluginReviewResponse } from "@contracts/generated/PluginReviewResponse";
@@ -266,6 +267,7 @@ export type { PartKind } from "@contracts/generated/PartKind";
 export type { PassageResponse } from "@contracts/generated/PassageResponse";
 export type { PluginCatalog } from "@contracts/generated/PluginCatalog";
 export type { PluginListing } from "@contracts/generated/PluginListing";
+export type { PluginModule } from "@contracts/generated/PluginModule";
 export type { PluginRef } from "@contracts/generated/PluginRef";
 export type { PluginResponse } from "@contracts/generated/PluginResponse";
 export type { PluginReviewResponse } from "@contracts/generated/PluginReviewResponse";
@@ -826,7 +828,12 @@ export const serverToolSchema = z.object({
 
 export const authModeSchema = z.enum(["none", "headers", "oauth"]) satisfies z.ZodType<AuthMode>;
 
-export const transportSchema = z.enum(["http", "stdio", "device"]) satisfies z.ZodType<Transport>;
+export const transportSchema = z.enum([
+  "http",
+  "stdio",
+  "device",
+  "plugin",
+]) satisfies z.ZodType<Transport>;
 
 export const stdioProgramSchema = z.object({
   command: z.string(),
@@ -877,6 +884,7 @@ export const pluginTypeSchema = z.enum([
   "rule",
   "workflow",
   "mcp",
+  "wasm",
 ]) satisfies z.ZodType<PluginType>;
 
 export const pluginSourceKindSchema = z.enum([
@@ -889,6 +897,15 @@ export const pluginRefSchema = z.object({
   ref: z.string().optional(),
 }) satisfies z.ZodType<PluginRef>;
 
+/** What a `wasm` plugin runs on the user's devices, and what it may do there. */
+export const pluginModuleSchema = z.object({
+  sha256: z.string(),
+  size: z.number(),
+  hosts: z.array(z.string()),
+  address: z.string().nullable(),
+  tools: z.array(serverToolSchema),
+}) satisfies z.ZodType<PluginModule>;
+
 export const pluginListingSchema = z.object({
   key: z.string(),
   type: pluginTypeSchema,
@@ -896,6 +913,7 @@ export const pluginListingSchema = z.object({
   description: z.string(),
   version: z.string().nullable(),
   location: z.string(),
+  module: pluginModuleSchema.nullable(),
 }) satisfies z.ZodType<PluginListing>;
 
 export const pluginCatalogSchema = z.object({
@@ -1035,9 +1053,9 @@ export const oauthStartResponseSchema = z.object({
   expiresAt: timestamp,
 }) satisfies z.ZodType<OAuthStartResponse>;
 
-/** Where a `device` tool server runs, and whether the app is open there now. */
+/** Where a `device` or a `plugin` tool server runs, and whether Copilot is open there now. */
 export const deviceStatusSchema = z.object({
-  name: z.string(),
+  name: z.string().nullable(),
   online: z.boolean(),
 }) satisfies z.ZodType<DeviceStatus>;
 

@@ -295,27 +295,27 @@ pub(crate) fn handshake_failed(
 ) -> DomainError {
     let (message, code) = match stop {
         Some(DeviceStop::Unknown) => (
-            "The computer no longer has this tool server's program. Add it again there.",
+            "The device no longer has this tool server. Add it again there.",
             TOOL_SERVER_START,
         ),
         Some(DeviceStop::NotFound) => (
-            "The tool server's program was not found on the computer. Check the command.",
+            "The tool server's program was not found on the device. Check the command.",
             TOOL_SERVER_START,
         ),
         Some(DeviceStop::NotStarted) => (
-            "The tool server's program could not be started on the computer.",
+            "The tool server could not be started on the device.",
             TOOL_SERVER_START,
         ),
         Some(DeviceStop::Exited) => (
-            "The tool server's program on the computer ended before the MCP handshake finished. Run the command in a terminal there to see why.",
+            "The tool server on the device ended before the MCP handshake finished. If it is a program, run its command in a terminal there to see why.",
             TOOL_SERVER_FAILED,
         ),
         None if timeout => (
-            "The tool server's program on the computer did not finish the MCP handshake in time, so it was stopped.",
+            "The tool server on the device did not finish the MCP handshake in time, so it was stopped.",
             TOOL_SERVER_TIMEOUT,
         ),
         None if protocol => (
-            "The tool server's program on the computer did not answer with MCP on its standard output. Check its arguments.",
+            "The tool server on the device did not answer with MCP. If it is a program, check its arguments.",
             TOOL_SERVER_PROTOCOL,
         ),
         None => return offline(),

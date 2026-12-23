@@ -193,7 +193,7 @@ pub struct ToolListing {
 }
 
 /// A tool as the server lists it. Everything here is untrusted server input.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RemoteTool {
     pub name: String,
     pub title: Option<String>,

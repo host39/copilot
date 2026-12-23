@@ -4,15 +4,18 @@
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
+use axum::http::header::{CONTENT_TYPE, X_CONTENT_TYPE_OPTIONS};
+use axum::response::{IntoResponse, Response};
 use copilot_contracts::{
     DetailsResponse, ErrorResponse, InstallPluginRequest, ListResponse, NewPluginSourceRequest,
-    PluginCatalog, PluginListing, PluginRef, PluginResponse, PluginReviewResponse,
+    PluginCatalog, PluginListing, PluginModule, PluginRef, PluginResponse, PluginReviewResponse,
     PluginSourceResponse, PluginSummary, ProjectPluginRequest, ProjectPluginResponse,
     ReviewPluginRequest, UpdatePluginRequest, UpdatePluginSourceRequest, UpgradePluginRequest,
 };
 use copilot_core::{
-    Catalog, Listed, NewSource, Plugin, PluginChoice, PluginId, PluginReview, PluginService,
-    PluginSource, PluginSourceId, ProjectId, ProjectPlugin, Repository, ToolServerId,
+    Catalog, Listed, Module, NewSource, Plugin, PluginChoice, PluginId, PluginReview,
+    PluginService, PluginSource, PluginSourceId, ProjectId, ProjectPlugin, Repository,
+    ToolServerId,
 };
 use copilot_middleware::{HttpError, JsonBody};
 use utoipa_axum::router::OpenApiRouter;
@@ -33,6 +36,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(list, install))
         .routes(routes!(get, update, uninstall))
         .routes(routes!(review_upgrade, upgrade))
+        .routes(routes!(get_module))
         .routes(routes!(of_project))
         .routes(routes!(choose))
 }
@@ -74,6 +78,17 @@ fn listing(listed: Listed) -> PluginListing {
         description: listed.description,
         version: listed.version,
         location: listed.location,
+        module: listed.module.map(module),
+    }
+}
+
+fn module(module: Module) -> PluginModule {
+    PluginModule {
+        sha256: module.sha256,
+        size: u32::try_from(module.size).unwrap_or(u32::MAX),
+        hosts: module.hosts,
+        address: module.address,
+        tools: module.tools.iter().map(ToDto::to_dto).collect(),
     }
 }
 
@@ -378,7 +393,7 @@ pub async fn get(
     responses(
         (status = OK, description = "The plugin", body = DetailsResponse<PluginSummary>),
         (status = NOT_FOUND, description = "The caller has no such plugin", body = ErrorResponse),
-        (status = UNPROCESSABLE_ENTITY, description = "An `mcp` plugin has its tool server's switches. The server has the feature turned off (`FEATURE_OFF`)", body = ErrorResponse)
+        (status = UNPROCESSABLE_ENTITY, description = "An `mcp` or a `wasm` plugin has its tool server's switches. The server has the feature turned off (`FEATURE_OFF`)", body = ErrorResponse)
     )
 )]
 pub async fn update(
@@ -403,7 +418,7 @@ pub async fn update(
     security(("bearerAuth" = [])),
     params(("id" = Uuid, Path, description = "The plugin's id")),
     responses(
-        (status = NO_CONTENT, description = "Removed, with the tool server of an `mcp` plugin"),
+        (status = NO_CONTENT, description = "Removed, with the tool server of an `mcp` or a `wasm` plugin"),
         (status = NOT_FOUND, description = "The caller has no such plugin", body = ErrorResponse),
         (status = UNPROCESSABLE_ENTITY, description = "The server has the feature turned off (`FEATURE_OFF`)", body = ErrorResponse)
     )
@@ -417,6 +432,35 @@ pub async fn uninstall(
         .uninstall(&caller, PluginId::new(id))
         .await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(
+    get,
+    path = "/plugins/{id}/module",
+    operation_id = "plugins_get_module",
+    tag = "plugins",
+    security(("bearerAuth" = [])),
+    params(("id" = Uuid, Path, description = "The plugin's id")),
+    responses(
+        (status = OK, description = "The WebAssembly module the caller reviewed. The device compares its SHA-256 with the one the user allowed there", content_type = "application/wasm"),
+        (status = BAD_REQUEST, description = "The plugin has no module, or its repository has another file by now", body = ErrorResponse),
+        (status = NOT_FOUND, description = "The caller has no such plugin", body = ErrorResponse),
+        (status = BAD_GATEWAY, description = "The file cannot be read (`PLUGIN_FETCH`)", body = ErrorResponse),
+        (status = UNPROCESSABLE_ENTITY, description = "The server has the feature turned off (`FEATURE_OFF`)", body = ErrorResponse)
+    )
+)]
+pub async fn get_module(
+    State(state): State<AppState>,
+    Caller(caller): Caller,
+    Id(id): Id,
+) -> Result<Response, HttpError> {
+    let _slot = state.downloads.acquire(caller.user_id).await;
+    let file = service(&state)?.module(&caller, PluginId::new(id)).await?;
+    let headers = [
+        (CONTENT_TYPE, "application/wasm"),
+        (X_CONTENT_TYPE_OPTIONS, "nosniff"),
+    ];
+    Ok((headers, file).into_response())
 }
 
 #[utoipa::path(
@@ -510,7 +554,7 @@ pub async fn of_project(
     responses(
         (status = OK, description = "The caller's plugins with the project's choices", body = ListResponse<ProjectPluginResponse>),
         (status = NOT_FOUND, description = "The caller has no such project or plugin", body = ErrorResponse),
-        (status = UNPROCESSABLE_ENTITY, description = "An `mcp` plugin has its tool server's switches. The server has the feature turned off (`FEATURE_OFF`)", body = ErrorResponse)
+        (status = UNPROCESSABLE_ENTITY, description = "An `mcp` or a `wasm` plugin has its tool server's switches. The server has the feature turned off (`FEATURE_OFF`)", body = ErrorResponse)
     )
 )]
 pub async fn choose(

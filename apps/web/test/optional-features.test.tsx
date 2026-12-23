@@ -356,6 +356,7 @@ describe("plugins", () => {
     description: "Writes notes.",
     version: "1.0.0",
     location: `${key}.md`,
+    module: null,
     ...extra,
   });
   const source = (id: string): PluginSourceResponse => ({

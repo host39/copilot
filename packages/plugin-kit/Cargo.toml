@@ -1,0 +1,31 @@
+[package]
+name = "copilot-plugin"
+version = "0.1.0"
+description = "Write a Copilot plugin that runs on the user's device, as WebAssembly"
+edition = "2024"
+rust-version = "1.94"
+publish = false
+license = "PolyForm-Noncommercial-1.0.0"
+
+# Outside the root Cargo workspace: it is built for wasm32 only, and calling the host needs the
+# `unsafe` that the workspace forbids.
+[workspace]
+members = ["example"]
+
+[dependencies]
+base64 = "0.23.1"
+serde_json = "1.0.157"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+dbg_macro = "deny"
+print_stderr = "deny"
+print_stdout = "deny"
+todo = "warn"
+
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true

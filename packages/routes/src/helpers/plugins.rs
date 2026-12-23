@@ -21,7 +21,7 @@ fn failed(message: impl Into<String>) -> DomainError {
 }
 
 impl PluginFiles {
-    async fn read(&self, url: &Url, scope: NetworkScope, limit: usize) -> DomainResult<String> {
+    async fn read(&self, url: &Url, scope: NetworkScope, limit: usize) -> DomainResult<Vec<u8>> {
         let blocked = || failed("The file's address is not allowed.");
         let client = self.0.pick(url, scope).map_err(|_| blocked())?;
         let response = client.get(url.clone()).send().await.map_err(|error| {
@@ -46,21 +46,21 @@ impl PluginFiles {
                 )));
             }
         }
-        let body = read_capped(response.content_length(), response.bytes_stream(), limit)
+        read_capped(response.content_length(), response.bytes_stream(), limit)
             .await
+            .map(|body| body.to_vec())
             .map_err(|error| match error {
                 CapError::TooLarge { .. } => {
                     failed(format!("The file is larger than {} KB.", limit / 1024))
                 }
                 CapError::Stream(_) => failed("The file's server stopped answering."),
-            })?;
-        String::from_utf8(body.to_vec()).map_err(|_| failed("The file is not UTF-8 text."))
+            })
     }
 }
 
 #[async_trait]
 impl PluginFetcher for PluginFiles {
-    async fn get(&self, url: &Url, scope: NetworkScope, limit: usize) -> DomainResult<String> {
+    async fn get(&self, url: &Url, scope: NetworkScope, limit: usize) -> DomainResult<Vec<u8>> {
         tokio::time::timeout(
             Duration::from_secs(FETCH_SECS),
             self.read(url, scope, limit),
@@ -79,12 +79,11 @@ mod tests {
     use super::*;
 
     #[tokio::test]
-    async fn reads_small_text_files_and_nothing_else() {
+    async fn reads_small_files_and_nothing_else() {
         let server = MockServer::start().await;
         for (file, answer) in [
             ("/ok", ResponseTemplate::new(200).set_body_string("Hé")),
             ("/big", ResponseTemplate::new(200).set_body_string("12345")),
-            ("/binary", ResponseTemplate::new(200).set_body_bytes([0xff])),
             (
                 "/moved",
                 ResponseTemplate::new(302).insert_header("location", "/ok"),
@@ -103,10 +102,9 @@ mod tests {
             read.map_err(|error| error.to_string())
         };
         let private = NetworkScope::Private;
-        assert_eq!(get("/ok", private).await.unwrap(), "Hé");
+        assert_eq!(get("/ok", private).await.unwrap(), "Hé".as_bytes());
         for (file, message) in [
             ("/big", "larger than"),
-            ("/binary", "not UTF-8"),
             ("/moved", "has moved"),
             ("/broken", "status 500"),
             ("/none", "does not exist"),

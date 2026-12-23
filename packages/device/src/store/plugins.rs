@@ -67,8 +67,31 @@ impl PluginRepository for Store {
                 "version",
                 "location",
                 "content",
+                "module",
             ];
             db.upsert("plugins", "id", &fields(row)?, &columns)
+        })
+        .await
+    }
+
+    async fn save_module(&self, _user: UserId, id: PluginId, file: &[u8]) -> DomainResult<()> {
+        let file = file.to_vec();
+        self.write("device.plugin-modules.save.failed", move |db| {
+            db.execute(
+                "INSERT INTO plugin_modules (plugin_id, file) \
+                 SELECT id, ?2 FROM plugins WHERE id = ?1 \
+                 ON CONFLICT (plugin_id) DO UPDATE SET file = excluded.file",
+                params![id.to_string(), file],
+            )?;
+            Ok(())
+        })
+        .await
+    }
+
+    async fn module(&self, _user: UserId, id: PluginId) -> DomainResult<Option<Vec<u8>>> {
+        self.read("device.plugin-modules.get.failed", move |db| {
+            let sql = "SELECT file FROM plugin_modules WHERE plugin_id = ?1";
+            db.value(sql, [id.to_string()])
         })
         .await
     }

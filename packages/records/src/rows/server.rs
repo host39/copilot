@@ -76,6 +76,7 @@ impl ServerRow {
                 let device = self.device.take().ok_or_else(invalid)?;
                 Ok(Location::Device(device))
             }
+            Transport::Plugin => Ok(Location::Plugin),
         }
     }
 }

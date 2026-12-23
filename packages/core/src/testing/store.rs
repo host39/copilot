@@ -66,6 +66,8 @@ pub(crate) struct Tables {
         BTreeMap<crate::shared::ids::PluginSourceId, crate::domains::plugin::PluginSource>,
     #[cfg(feature = "plugins")]
     pub(crate) plugins: BTreeMap<crate::shared::ids::PluginId, crate::domains::plugin::Plugin>,
+    #[cfg(feature = "plugins")]
+    pub(crate) plugin_modules: BTreeMap<crate::shared::ids::PluginId, Vec<u8>>,
     /// `project_plugins`: a project's own choices.
     #[cfg(feature = "plugins")]
     pub(crate) project_plugins: BTreeMap<(ProjectId, crate::shared::ids::PluginId), bool>,

@@ -1,0 +1,40 @@
+[
+  {
+    "address": "The address of your app",
+    "hosts": [
+      "https://api.example.com"
+    ],
+    "sha256": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+    "size": 81920,
+    "tools": [
+      {
+        "description": "Finds a task.",
+        "inputSchema": {
+          "type": "object"
+        },
+        "name": "find",
+        "readOnly": true,
+        "title": null
+      }
+    ]
+  },
+  {
+    "address": null,
+    "hosts": [
+      "https://api.example.com"
+    ],
+    "sha256": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+    "size": 81920,
+    "tools": [
+      {
+        "description": "Finds a task.",
+        "inputSchema": {
+          "type": "object"
+        },
+        "name": "find",
+        "readOnly": true,
+        "title": null
+      }
+    ]
+  }
+]

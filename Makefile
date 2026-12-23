@@ -95,13 +95,14 @@ check:
 	bash scripts/lint-rust-imports.sh
 	pnpm type-check
 	$(MAKE) --no-print-directory test
+	bash scripts/tests/plugin-kit.sh
 	pnpm boundaries
 
 # The Security workflow runs the same checks; `deny.toml` holds the rules.
 audit:
 	@command -v cargo-deny >/dev/null || (echo "Install cargo-deny first: cargo install --locked cargo-deny" && false)
 	cargo deny --all-features check
-	for crate in apps/dap apps/apk packages/native; do cargo deny --manifest-path $$crate/Cargo.toml check || exit 1; done
+	for crate in apps/dap apps/apk packages/native packages/plugin-kit; do cargo deny --manifest-path $$crate/Cargo.toml check || exit 1; done
 	pnpm audit --prod
 
 build:

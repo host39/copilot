@@ -54,6 +54,9 @@ pub enum Transport {
     /// A program on the user's own computer, started by the Copilot app there (`/devices`). The
     /// server knows the computer's name, never the program.
     Device,
+    /// The module of a `wasm` plugin, on any of the user's devices that allows it (`/devices`).
+    /// Installing the plugin adds it.
+    Plugin,
 }
 
 /// A stdio server's program as stored. The environment's values never come out.

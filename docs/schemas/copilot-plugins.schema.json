@@ -73,6 +73,84 @@
                 "pattern": "^https?://"
               }
             }
+          },
+          {
+            "required": ["path", "sha256", "size", "tools"],
+            "properties": {
+              "type": {
+                "description": "An MCP server that runs on the user's device.",
+                "const": "wasm"
+              },
+              "path": {
+                "description": "The WebAssembly file, from the repository's root.",
+                "type": "string",
+                "maxLength": 200,
+                "pattern": "^(\\./)?[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$"
+              },
+              "sha256": {
+                "description": "The file's SHA-256 in lowercase hex. Copilot runs no other file.",
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "size": {
+                "description": "The file's size in bytes.",
+                "type": "integer",
+                "minimum": 8,
+                "maximum": 4194304
+              },
+              "hosts": {
+                "description": "The public HTTPS origins it may call, without a path or a wildcard.",
+                "type": "array",
+                "maxItems": 16,
+                "items": {
+                  "type": "string",
+                  "pattern": "^https://[^/*]+$"
+                }
+              },
+              "address": {
+                "description": "What to ask the user for when the app is self-hosted, such as \"The address of your notes server\". The answer stays on the device.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100
+              },
+              "tools": {
+                "description": "What the module answers to the MCP request tools/list, at most 64 KB.",
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 64,
+                "items": {
+                  "type": "object",
+                  "required": ["name", "description", "inputSchema"],
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "title": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 100
+                    },
+                    "description": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "inputSchema": {
+                      "type": "object"
+                    },
+                    "annotations": {
+                      "type": "object",
+                      "properties": {
+                        "readOnlyHint": {
+                          "type": "boolean"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
           }
         ]
       }

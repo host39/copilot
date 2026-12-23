@@ -40,6 +40,7 @@ pub const TABLES: &[&str] = &[
     "oauth_flows",
     "opening_files",
     "opening_records",
+    "plugin_modules",
     "plugin_sources",
     "plugins",
     "project_access",
@@ -351,6 +352,11 @@ impl Graph {
             .bind(plugin)
             .bind(user)
             .bind(graph.tool_server),
+            sqlx::query(
+                "INSERT INTO plugin_modules (plugin_id, user_id, file) VALUES ($1, $2, '\\x00')",
+            )
+            .bind(plugin)
+            .bind(user),
             sqlx::query(
                 "INSERT INTO project_plugins (project_id, plugin_id, user_id, enabled) \
                  VALUES ($1, $2, $3, false)",

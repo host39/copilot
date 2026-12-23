@@ -373,6 +373,8 @@ mod tests {
         #[cfg(feature = "plugins")]
         ("DELETE", "/api/plugins/{id}"),
         #[cfg(feature = "plugins")]
+        ("GET", "/api/plugins/{id}/module"),
+        #[cfg(feature = "plugins")]
         ("GET", "/api/plugins/{id}/upgrade"),
         #[cfg(feature = "plugins")]
         ("POST", "/api/plugins/{id}/upgrade"),

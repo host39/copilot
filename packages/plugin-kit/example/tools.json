@@ -1,0 +1,30 @@
+[
+  {
+    "name": "save_note",
+    "title": "Save Note",
+    "description": "Saves a short note on the user's device.",
+    "inputSchema": {
+      "type": "object",
+      "properties": { "text": { "type": "string" } },
+      "required": ["text"]
+    }
+  },
+  {
+    "name": "read_note",
+    "title": "Read Note",
+    "description": "Reads the saved note.",
+    "inputSchema": { "type": "object" },
+    "annotations": { "readOnlyHint": true }
+  },
+  {
+    "name": "read_page",
+    "title": "Read Page",
+    "description": "Reads a page of example.com.",
+    "inputSchema": {
+      "type": "object",
+      "properties": { "path": { "type": "string" } },
+      "required": ["path"]
+    },
+    "annotations": { "readOnlyHint": true }
+  }
+]

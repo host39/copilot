@@ -156,7 +156,7 @@ mod tests {
             + if cfg!(feature = "retrieval") { 6 } else { 0 }
             + if cfg!(feature = "rag") { 6 } else { 0 }
             + if cfg!(feature = "specialists") { 3 } else { 0 }
-            + if cfg!(feature = "plugins") { 15 } else { 0 };
+            + if cfg!(feature = "plugins") { 16 } else { 0 };
         assert_eq!(checked, 87 + optional, "every Copilot route of the spec");
     }
 

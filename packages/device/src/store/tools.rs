@@ -43,6 +43,7 @@ fn is_at(row: &ServerRow, location: &Location) -> bool {
                 && row.cwd.as_ref() == Some(&stdio.cwd)
         }
         Location::Device(device) => row.device.as_ref() == Some(device),
+        Location::Plugin => true,
     }
 }
 

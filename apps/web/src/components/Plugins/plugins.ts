@@ -16,6 +16,7 @@ export const TYPE_LABELS: Record<PluginType, string> = {
   rule: "Rule",
   workflow: "Workflow",
   mcp: "MCP Server",
+  wasm: "On Your Device",
 };
 
 /** What installing one does, by type. */
@@ -24,6 +25,7 @@ export const TYPE_EFFECTS: Record<PluginType, string> = {
   rule: "The model gets this text with every message.",
   workflow: "The model reads these steps when a task calls for them, and follows them in order.",
   mcp: "Adds this server to your tool servers. Its tools ask before they run.",
+  wasm: "Runs on your devices as a tool server. Its tools ask before they run.",
 };
 
 /** A repository's address as people read it: `owner/name` on GitHub, with its ref. */
@@ -53,6 +55,8 @@ export function offers(sources: PluginSourceResponse[], installed: PluginSummary
   for (const source of sources) {
     for (const catalog of source.catalogs) {
       for (const plugin of catalog.plugins) {
+        // Not offered until the review shows its hosts and tools, and a device can run it (#82).
+        if (plugin.type === "wasm") continue;
         const id = `${catalog.repository.url} ${catalog.repository.ref ?? ""} ${plugin.key}`;
         if (all.has(id)) continue;
         all.set(id, {

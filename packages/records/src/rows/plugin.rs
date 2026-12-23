@@ -2,8 +2,8 @@
 
 use chrono::{DateTime, Utc};
 use copilot_core::{
-    Catalog, DomainError, DomainResult, Listed, Plugin, PluginId, PluginSource, PluginSourceId,
-    ProjectPlugin, Repository, ToolServerId, UserId,
+    Catalog, DomainError, DomainResult, Listed, Module, Plugin, PluginId, PluginSource,
+    PluginSourceId, ProjectPlugin, Repository, ToolServerId, UserId,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -68,6 +68,7 @@ pub struct PluginRow {
     pub version: Option<String>,
     pub location: String,
     pub content: String,
+    pub module: Option<String>,
     pub choice: Option<bool>,
 }
 
@@ -90,6 +91,7 @@ impl TryFrom<PluginRow> for ProjectPlugin {
                     description: row.description,
                     version: row.version,
                     location: row.location,
+                    module: row.module.as_deref().map(Module::from_text).transpose()?,
                 },
                 content: row.content,
                 tool_server_id: row.tool_server_id.map(ToolServerId::new),
@@ -138,6 +140,7 @@ impl From<&Plugin> for PluginRow {
             version: listed.version,
             location: listed.location,
             content: plugin.content.clone(),
+            module: listed.module.map(|module| module.to_json().to_string()),
             choice: None,
         }
     }

@@ -10,13 +10,14 @@ updates:
       dev-dependencies:
         dependency-type: development
 
-  # The Tauri crates keep their own lock files outside the workspace.
+  # The Tauri crates and the plugin kit keep their own lock files outside the workspace.
   - package-ecosystem: cargo
     directories:
       - /
       - /apps/dap
       - /apps/apk
       - /packages/native
+      - /packages/plugin-kit
     schedule:
       interval: weekly
     cooldown:

@@ -266,9 +266,10 @@ impl ToolService {
         self
     }
 
-    /// Whether the computer of a device server is linked now; `false` for any other server.
+    /// Whether a device that runs the server is linked now; `false` for a server that runs
+    /// elsewhere.
     pub fn online(&self, server: &ToolServer) -> bool {
-        server.transport() == Transport::Device
+        matches!(server.transport(), Transport::Device | Transport::Plugin)
             && self
                 .devices
                 .as_ref()
@@ -407,6 +408,12 @@ impl ToolService {
         match input.transport {
             Transport::Stdio => return self.create_stdio(actor, input).await,
             Transport::Device => return self.create_device(actor, input).await,
+            Transport::Plugin => {
+                return Err(DomainError::validation(
+                    "Install a plugin to add a tool server of this kind.",
+                )
+                .with_field("transport"));
+            }
             Transport::Http => {}
         }
         if input.stdio.is_some() {
@@ -487,6 +494,49 @@ impl ToolService {
         Ok(server)
     }
 
+    /// The server of a plugin's module, with the tools the user reviewed. Every call asks first.
+    #[cfg(feature = "plugins")]
+    pub(crate) async fn create_plugin(
+        &self,
+        actor: &Actor,
+        name: &str,
+        tools: Vec<crate::ports::tool_host::RemoteTool>,
+    ) -> DomainResult<ToolServer> {
+        let input = NewToolServer {
+            name: name.to_owned(),
+            ..NewToolServer::default()
+        };
+        let slug = self.slug(actor, &input).await?;
+        let server = ToolServer::create_plugin(actor.user_id, name, slug, tools, self.clock.now())?;
+        self.servers.insert(&server).await?;
+        tracing::info!(server_id = %server.id(), user_id = %actor.user_id, "core.tools.plugin.created");
+        Ok(server)
+    }
+
+    /// The user reviewed another module of the plugin, with these tools. The next turn lists the
+    /// module, and what differs from them asks.
+    #[cfg(feature = "plugins")]
+    pub(crate) async fn replace_plugin(
+        &self,
+        actor: &Actor,
+        id: ToolServerId,
+        tools: Vec<crate::ports::tool_host::RemoteTool>,
+    ) -> DomainResult<()> {
+        let now = self.clock.now();
+        let server = self.load(actor, id).await?.reviewed().touched(now);
+        self.servers.update(&server).await?;
+        let listing = ToolListing {
+            tools,
+            protocol_version: server.protocol_version().unwrap_or_default().to_owned(),
+            ttl: Some(std::time::Duration::ZERO),
+        };
+        self.servers
+            .save_listing(actor.user_id, id, server.location(), &listing, false, now)
+            .await?;
+        self.failures().remove(&id);
+        Ok(())
+    }
+
     /// The slug the input asks for, or a free one derived from the name.
     async fn slug(&self, actor: &Actor, input: &NewToolServer) -> DomainResult<Slug> {
         let taken: Vec<Slug> = self
@@ -549,7 +599,7 @@ impl ToolService {
         }
         match transport {
             Transport::Http => {}
-            Transport::Stdio | Transport::Device => {
+            Transport::Stdio | Transport::Device | Transport::Plugin => {
                 if changes.url.is_some() {
                     return Err(no_url());
                 }
@@ -725,7 +775,7 @@ impl ToolService {
             self.load(actor, id).await?;
             let changed = match transport {
                 Transport::Http => "The server's URL changed during the test. Test it again.",
-                Transport::Stdio | Transport::Device => {
+                Transport::Stdio | Transport::Device | Transport::Plugin => {
                     "The server's program changed during the test. Test it again."
                 }
             };
@@ -788,7 +838,7 @@ impl ToolService {
                 Some(rights) => match server.transport() {
                     Transport::Http => true,
                     Transport::Stdio => self.stdio_available(&rights),
-                    Transport::Device => self.online(&server),
+                    Transport::Device | Transport::Plugin => self.online(&server),
                 },
                 None => false,
             };
@@ -799,7 +849,7 @@ impl ToolService {
             }
         }
         // A stdio server runs only for an administrator while stdio is on: never listed or
-        // offered otherwise. A device server is offered only while its computer is linked.
+        // offered otherwise. A server on a device is offered only while the device is linked.
         effective
             .unavailable
             .extend(blocked.iter().map(|server| UnavailableServer {
@@ -924,7 +974,7 @@ impl ToolService {
         let network = self.network.scope(rights);
         let url = match server.location() {
             Location::Http(url) => url.clone(),
-            Location::Device(_) => {
+            Location::Device(_) | Location::Plugin => {
                 if !self.online(server) {
                     return Err(device::offline());
                 }

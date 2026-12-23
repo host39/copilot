@@ -3,4 +3,4 @@
 /**
  * How Copilot reaches a server. Set when the server is added; it never changes.
  */
-export type Transport = "http" | "stdio" | "device";
+export type Transport = "http" | "stdio" | "device" | "plugin";

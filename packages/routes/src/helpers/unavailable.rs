@@ -70,7 +70,7 @@ impl copilot_core::PluginFetcher for Unavailable {
         _url: &url::Url,
         _scope: NetworkScope,
         _limit: usize,
-    ) -> DomainResult<String> {
+    ) -> DomainResult<Vec<u8>> {
         Err(tools())
     }
 }

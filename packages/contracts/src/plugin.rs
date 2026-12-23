@@ -7,6 +7,8 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use crate::tool::ServerTool;
+
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "snake_case")]
@@ -19,6 +21,8 @@ pub enum PluginType {
     Workflow,
     /// A remote tool server.
     Mcp,
+    /// A tool server that runs on the user's devices.
+    Wasm,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
@@ -43,8 +47,25 @@ pub struct PluginRef {
     pub revision: Option<String>,
 }
 
+/// What a `wasm` plugin runs on the user's devices, and what it may do there.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize, ToSchema)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "camelCase")]
+pub struct PluginModule {
+    /// The file's SHA-256 in lowercase hex. A device checks it each time it loads the file.
+    pub sha256: String,
+    /// The file's size in bytes.
+    pub size: u32,
+    /// The HTTPS origins it may call.
+    pub hosts: Vec<String>,
+    /// What to ask the user for when its app is self-hosted, such as "The address of your
+    /// Taskies". The device keeps the answer and never sends it to the server.
+    pub address: Option<String>,
+    pub tools: Vec<ServerTool>,
+}
+
 /// One plugin as its repository describes it.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize, ToSchema)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct PluginListing {
@@ -55,12 +76,14 @@ pub struct PluginListing {
     pub name: String,
     pub description: String,
     pub version: Option<String>,
-    /// The path of its text file in the repository, or the URL of an MCP server.
+    /// The path of its file in the repository, or the URL of an MCP server.
     pub location: String,
+    /// Set for a `wasm` plugin, except in the catalogs of a source: review it to see this.
+    pub module: Option<PluginModule>,
 }
 
 /// The plugins of one repository.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize, ToSchema)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct PluginCatalog {
@@ -71,7 +94,7 @@ pub struct PluginCatalog {
     pub errors: Vec<String>,
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize, ToSchema)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct PluginSourceResponse {
@@ -118,16 +141,17 @@ pub struct ReviewPluginRequest {
     pub key: String,
 }
 
-/// What the user approves: everything of the plugin that reaches a model.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+/// What the user approves: everything of the plugin that reaches a model, and what it runs.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize, ToSchema)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct PluginReviewResponse {
     pub repository: PluginRef,
     pub plugin: PluginListing,
-    /// The full text, or the URL of the MCP server.
+    /// The full text, or the URL of the MCP server. Empty for a `wasm` plugin, which
+    /// `plugin.module` describes.
     pub content: String,
-    /// Names exactly this text. Installing or upgrading needs it back.
+    /// Names exactly this content and module. Installing or upgrading needs it back.
     pub digest: String,
 }
 
@@ -144,24 +168,24 @@ pub struct InstallPluginRequest {
 }
 
 /// An installed plugin, without its text.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize, ToSchema)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct PluginSummary {
     pub id: Uuid,
     pub repository: PluginRef,
     pub plugin: PluginListing,
-    /// The tool server made from an `mcp` plugin.
+    /// The tool server made from an `mcp` or a `wasm` plugin.
     pub tool_server_id: Option<Uuid>,
-    /// Whether it applies where a project does not choose. Always `true` for an `mcp` plugin,
-    /// which has a tool server's switches.
+    /// Whether it applies where a project does not choose. Always `true` for an `mcp`
+    /// or a `wasm` plugin, which has a tool server's switches.
     pub enabled: bool,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
 
 /// `GET /plugins/{id}`.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize, ToSchema)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct PluginResponse {
@@ -189,7 +213,7 @@ pub struct UpgradePluginRequest {
 }
 
 /// An installed plugin in one project.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize, ToSchema)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectPluginResponse {

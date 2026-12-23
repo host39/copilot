@@ -7,11 +7,11 @@ import type { PluginRef } from "./PluginRef";
  */
 export type PluginSummary = { id: string, repository: PluginRef, plugin: PluginListing, 
 /**
- * The tool server made from an `mcp` plugin.
+ * The tool server made from an `mcp` or a `wasm` plugin.
  */
 toolServerId: string | null, 
 /**
- * Whether it applies where a project does not choose. Always `true` for an `mcp` plugin,
- * which has a tool server's switches.
+ * Whether it applies where a project does not choose. Always `true` for an `mcp`
+ * or a `wasm` plugin, which has a tool server's switches.
  */
 enabled: boolean, createdAt: string, updatedAt: string, };

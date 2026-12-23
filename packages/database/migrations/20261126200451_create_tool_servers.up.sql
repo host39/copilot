@@ -60,7 +60,8 @@ $$;
 -- relative to `MCP_STDIO_DIR` (`cwd`). A stdio server takes no credentials (`auth_mode` `none`):
 -- its program reads them from its environment. A device server is a program on its owner's own
 -- computer: only the computer's name (`device`) is stored, never the program, and it is never
--- shared.
+-- shared. A plugin server is the module of a plugin (`plugins`), which runs on its owner's
+-- devices, and is never shared either.
 --
 -- How an HTTP server's requests authenticate (`auth_mode`): no credentials, the sealed JSON map
 -- of the bearer token and custom headers (`headers_sealed`), or an OAuth sign-in.
@@ -92,7 +93,7 @@ CREATE TABLE tool_servers (
   name                       text        NOT NULL,
   slug                       text        NOT NULL CHECK (slug ~ '^[a-z0-9]{1,12}$'),
   transport                  text        NOT NULL DEFAULT 'http'
-    CHECK (transport IN ('http', 'stdio', 'device')),
+    CHECK (transport IN ('http', 'stdio', 'device', 'plugin')),
   url                        text,
   command                    text,
   args                       text[],
@@ -123,6 +124,9 @@ CREATE TABLE tool_servers (
     OR (transport = 'stdio' AND url IS NULL AND command IS NOT NULL AND args IS NOT NULL
       AND cwd IS NOT NULL AND auth_mode = 'none' AND device IS NULL)
     OR (transport = 'device' AND device IS NOT NULL AND url IS NULL AND command IS NULL
+      AND args IS NULL AND env_sealed IS NULL AND cwd IS NULL AND auth_mode = 'none'
+      AND NOT shared)
+    OR (transport = 'plugin' AND device IS NULL AND url IS NULL AND command IS NULL
       AND args IS NULL AND env_sealed IS NULL AND cwd IS NULL AND auth_mode = 'none'
       AND NOT shared)
   ),

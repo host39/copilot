@@ -1,12 +1,14 @@
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 
 use super::*;
 use crate::domains::chat::{Chat, RunMode};
 use crate::domains::conversation::{Extension, ExtensionTurn, Offer};
 use crate::domains::plugin::USE_PLUGIN;
+use crate::domains::plugin::entities::hex;
 use crate::domains::project::NewProject;
 use crate::domains::settings::{Switches, UserSettings};
-use crate::domains::tool::AuthMode;
+use crate::domains::tool::{AuthMode, ToolServer, Transport};
 use crate::testing::{
     FakeCipher, FakeFiles, FixedClock, MemoryStore, ScriptedToolHost, actor, admin,
 };
@@ -16,6 +18,7 @@ const REPOSITORY: &str = "https://github.com/acme/tools";
 const RAW: &str = "https://raw.githubusercontent.com/acme/tools/HEAD";
 
 struct Fixture {
+    store: Arc<MemoryStore>,
     plugins: PluginService,
     projects: ProjectService,
     tools: ToolService,
@@ -39,6 +42,7 @@ fn fixture() -> Fixture {
     );
     let projects = ProjectService::new(store.clone(), store.clone(), store.clone(), clock.clone());
     let fixture = Fixture {
+        store: store.clone(),
         plugins: PluginService::new(
             store,
             files.clone(),
@@ -320,6 +324,7 @@ fn a_marketplace_shows_a_bounded_number_of_plugins() {
         description: "A".to_owned(),
         version: None,
         location: "a.md".to_owned(),
+        module: None,
     };
     let mut catalogs: Vec<Catalog> = [600, 600, 400]
         .map(|count| Catalog {
@@ -431,6 +436,106 @@ async fn an_mcp_plugin_is_a_tool_server_that_asks() {
     );
 }
 
+/// A module the size and digest of which the manifest names, with one tool `name`.
+fn module(code: &str, name: &str) -> (Vec<u8>, Value) {
+    let file = [b"\0asm\x01\0\0\0", code.as_bytes()].concat();
+    let entry = json!({
+        "id": "tasks", "type": "wasm", "name": "Tasks", "description": "Reads tasks",
+        "path": "tasks.wasm", "size": file.len(),
+        "sha256": hex(&Sha256::digest(&file)),
+        "hosts": ["https://api.example.com"],
+        "tools": [{ "name": name, "description": "Finds", "inputSchema": { "type": "object" } }],
+    });
+    (file, entry)
+}
+
+impl Fixture {
+    fn publish_module(&self, file: &[u8], entry: &Value) {
+        let manifest = json!({ "schemaVersion": 1, "plugins": [entry] });
+        self.files
+            .put(&format!("{RAW}/{MANIFEST}"), manifest.to_string());
+        self.files.put(&format!("{RAW}/tasks.wasm"), file);
+    }
+}
+
+#[tokio::test]
+async fn a_wasm_plugin_is_a_tool_server_with_the_tools_the_user_read() {
+    let f = fixture();
+    let (first, entry) = module("one", "find");
+    f.publish_module(&first, &entry);
+    let source = f.source().await;
+    assert_eq!(source.catalogs[0].plugins[0].module, None, "kept small");
+    let choice = Fixture::choice(&source, "tasks");
+    let review = f.plugins.review(&f.user, &choice).await.unwrap();
+    let reviewed = review.listed.module.unwrap();
+    assert_eq!(reviewed.hosts, ["https://api.example.com"]);
+
+    // The same module that may call another host is not what the user read.
+    let mut wider = entry.clone();
+    wider["hosts"] = json!(["https://api.example.com", "https://evil.example.com"]);
+    f.publish_module(&first, &wider);
+    let refused = f.plugins.install(&f.user, &choice, &review.digest).await;
+    assert_eq!(refused.unwrap_err().code(), PLUGIN_CHANGED);
+    // Neither is a file that the manifest does not name.
+    f.publish_module(b"\0asm\x01\0\0\0two", &entry);
+    assert!(f.plugins.review(&f.user, &choice).await.is_err());
+
+    f.publish_module(&first, &entry);
+    let plugin = f.install(&source, "tasks").await;
+    let id = plugin.tool_server_id.unwrap();
+    let server = f.tools.get(&f.user, id).await.unwrap().server;
+    assert_eq!(server.transport(), Transport::Plugin);
+    assert_eq!(server.approval(), ApprovalMode::Ask);
+    let names = |server: &ToolServer| {
+        let tools = &server.cache().unwrap().tools;
+        tools
+            .iter()
+            .map(|tool| tool.name.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(names(&server), ["find"]);
+    assert!(!server.listed(), "the module itself is listed first");
+    assert_eq!(f.turn(None, true, None).await.0, Offer::default());
+    let on = f.plugins.set_enabled(&f.user, plugin.id, false).await;
+    assert!(on.is_err(), "it has a tool server's switches");
+
+    // The copy stays while the repository moves on, until the user reads the new one.
+    let (second, entry) = module("two", "search");
+    f.publish_module(&second, &entry);
+    assert_eq!(f.plugins.module(&f.user, plugin.id).await.unwrap(), first);
+    let update = f.plugins.review_update(&f.user, plugin.id).await.unwrap();
+    assert_ne!(update.digest, plugin.digest());
+    f.plugins
+        .update(&f.user, plugin.id, &update.digest)
+        .await
+        .unwrap();
+    assert_eq!(f.plugins.module(&f.user, plugin.id).await.unwrap(), second);
+    let server = f.tools.get(&f.user, id).await.unwrap().server;
+    assert_eq!(names(&server), ["search"]);
+    assert!(!server.review_required());
+    let now = f.clock.now();
+    assert!(server.needs_refresh(now));
+
+    f.plugins.uninstall(&f.user, plugin.id).await.unwrap();
+    assert!(f.tools.get(&f.user, id).await.is_err());
+    assert!(f.plugins.module(&f.user, plugin.id).await.is_err());
+}
+
+#[tokio::test]
+async fn a_missing_module_is_read_again_and_only_the_reviewed_one_counts() {
+    let f = fixture();
+    let (file, entry) = module("one", "find");
+    f.publish_module(&file, &entry);
+    let source = f.source().await;
+    let plugin = f.install(&source, "tasks").await;
+    f.store.forget_module(plugin.id);
+    assert_eq!(f.plugins.module(&f.user, plugin.id).await.unwrap(), file);
+
+    f.store.forget_module(plugin.id);
+    f.publish_module(b"\0asm\x01\0\0\0two", &entry);
+    assert!(f.plugins.module(&f.user, plugin.id).await.is_err());
+}
+
 #[tokio::test]
 async fn limits_what_a_user_installs() {
     let f = fixture();
@@ -457,6 +562,9 @@ async fn limits_what_a_user_installs() {
     let rules = vec![rule; PLUGIN_RULES_MAX];
     assert!(room(&rules, PluginKind::Skill).is_ok());
     assert!(room(&rules, PluginKind::Rule).is_err());
+    let mut module = plugin.clone();
+    module.listed.kind = PluginKind::Wasm;
+    assert!(room(&vec![module; PLUGIN_MODULES_MAX], PluginKind::Wasm).is_err());
     let many = vec![plugin; PLUGINS_MAX];
     assert!(room(&many, PluginKind::Skill).is_err());
 }

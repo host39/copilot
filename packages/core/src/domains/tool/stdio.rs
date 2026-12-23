@@ -39,6 +39,8 @@ pub enum Transport {
     Stdio,
     /// A program on the user's own computer, through the desktop app (`device`).
     Device,
+    /// A plugin's module, on any of the user's devices with Copilot open that allows it.
+    Plugin,
 }
 
 impl Transport {
@@ -47,6 +49,7 @@ impl Transport {
             Self::Http => "http",
             Self::Stdio => "stdio",
             Self::Device => "device",
+            Self::Plugin => "plugin",
         }
     }
 }
@@ -59,6 +62,7 @@ impl FromStr for Transport {
             "http" => Ok(Self::Http),
             "stdio" => Ok(Self::Stdio),
             "device" => Ok(Self::Device),
+            "plugin" => Ok(Self::Plugin),
             other => Err(other.to_owned()),
         }
     }
@@ -416,7 +420,12 @@ mod tests {
 
     #[test]
     fn transport_round_trips() {
-        for transport in [Transport::Http, Transport::Stdio, Transport::Device] {
+        for transport in [
+            Transport::Http,
+            Transport::Stdio,
+            Transport::Device,
+            Transport::Plugin,
+        ] {
             assert_eq!(transport.as_str().parse::<Transport>(), Ok(transport));
         }
         assert!("ws".parse::<Transport>().is_err());
