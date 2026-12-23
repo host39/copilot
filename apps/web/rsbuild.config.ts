@@ -1,6 +1,7 @@
 import path from "node:path";
 import { defineConfig } from "@rsbuild/core";
 import { pluginReact } from "@rsbuild/plugin-react";
+import { pluginPwa } from "#pwa";
 
 // Where the dev server forwards `/api` and `/health`: the API of this checkout. The web client calls
 // its own origin, so development needs no CORS.
@@ -24,7 +25,13 @@ const features = Object.fromEntries(
 );
 
 export default defineConfig({
-  plugins: [pluginReact()],
+  plugins: [
+    pluginReact(),
+    pluginPwa({
+      serverPaths: ["/api", "/health", "/.well-known", "/mcp"],
+      publicFiles: ["/theme.js"],
+    }),
+  ],
   source: { define: features },
   html: {
     title: "Copilot",

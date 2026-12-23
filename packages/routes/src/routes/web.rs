@@ -80,12 +80,13 @@ pub async fn serve(mut files: ServeDir<ServeFile>, request: Request) -> Response
             };
             headers.insert(CONTENT_SECURITY_POLICY, HeaderValue::from_static(policy));
             headers.insert(X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
-            if html {
-                // A new deploy changes the asset names `index.html` points at.
-                headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-cache"));
-            } else if hashed && found {
-                headers.insert(CACHE_CONTROL, HeaderValue::from_static(IMMUTABLE));
-            }
+            // Every other name stays the same in the next release: `index.html`, the service worker.
+            let cache = if hashed && found && !html {
+                IMMUTABLE
+            } else {
+                "no-cache"
+            };
+            headers.insert(CACHE_CONTROL, HeaderValue::from_static(cache));
             response
         }
         Err(error) => {
