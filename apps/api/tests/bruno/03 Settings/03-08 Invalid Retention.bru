@@ -1,0 +1,35 @@
+meta {
+  name: 03-08 Invalid Retention
+  type: http
+  seq: 9
+}
+
+put {
+  url: {{baseUrl}}/api/retention
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "chatDays": 1,
+    "messageDays": null,
+    "limitMb": 500
+  }
+}
+
+assert {
+  res.status: eq 400
+  res.body.code: eq VALIDATION_ERROR
+  res.body.field: eq chatDays
+}
+
+docs {
+  **Endpoint:** `PUT /api/retention`
+
+  **This test verifies:** a number out of range names its field.
+}

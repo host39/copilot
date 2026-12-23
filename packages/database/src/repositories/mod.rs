@@ -23,6 +23,7 @@ mod memories;
 mod plugins;
 mod projects;
 mod providers;
+mod retention;
 #[cfg(feature = "retrieval")]
 mod retrieval;
 mod schedules;

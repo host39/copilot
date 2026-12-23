@@ -16,6 +16,19 @@ CREATE TABLE user_settings (
   instructions     TEXT        NOT NULL
 );
 
+CREATE TABLE retention (
+  created_at       TIMESTAMPTZ NOT NULL,
+  updated_at       TIMESTAMPTZ NOT NULL,
+  starts_at        TIMESTAMPTZ,
+  ran_at           TIMESTAMPTZ,
+  chat_days        INTEGER,
+  message_days     INTEGER,
+  limit_mb         INTEGER,
+  removed_chats    INTEGER     NOT NULL,
+  removed_messages INTEGER     NOT NULL,
+  user_id          UUID        PRIMARY KEY
+);
+
 -- The person's own connections, each with its key. `id` is made from the connection's name, and a
 -- model's from its connection and name, so all devices give them the same ids.
 CREATE TABLE connections (

@@ -10,7 +10,7 @@ use copilot_core::RetrievalService;
 use copilot_core::SpecialistService;
 use copilot_core::{
     ChatEngine, ChatService, FileLimits, FileService, ModelService, ProjectService,
-    ProviderService, ScheduleService, SettingsService, ToolService,
+    ProviderService, RetentionService, ScheduleService, SettingsService, ToolService,
 };
 use copilot_mcp::Devices;
 use tokio_util::sync::CancellationToken;
@@ -34,6 +34,7 @@ pub struct AppState {
     /// Cancelled when the server shuts down: streams end with it (`take_until`) and runs stop.
     pub shutdown: CancellationToken,
     pub settings: Arc<SettingsService>,
+    pub retention: Arc<RetentionService>,
     pub providers: Arc<ProviderService>,
     pub models: Arc<ModelService>,
     pub projects: Arc<ProjectService>,

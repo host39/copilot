@@ -40,17 +40,18 @@ use copilot_contracts::{
     ProjectListQuery, ProjectPluginRequest, ProjectPluginResponse, ProjectResponse,
     ProviderAccessRequest, ProviderAccessResponse, ProviderApi, ProviderKind, ProviderModel,
     ProviderResponse, ProviderStatus, ReadyResponse, ReasoningLevel, RecoveryKeyResponse, Refusal,
-    ResultContent, ReviewPluginRequest, Role, RunStatus, ScannedPages, ScheduleListQuery,
-    SchedulePreviewRequest, SchedulePreviewResponse, ScheduleResponse, ScheduleRunResponse,
-    SearchHitResponse, SearchModelChoice, SearchQuery, SendMessageRequest, ServerTool,
-    SettingsResponse, SharedTool, SharedToolServerResponse, SignInState, SpecialistRequest,
-    SpecialistResponse, SpecialistTier, StdioInput, StdioPatch, StdioProgram, StreamQuery,
-    ToolChanges, ToolMode, ToolOverride, ToolServerAccessRequest, ToolServerAccessResponse,
-    ToolServerResponse, ToolServerSharing, ToolStatus, ToolTestResponse, Transport, UnlockRequest,
-    UnlockWay, UnlockWayKind, UpdateChatRequest, UpdateFileRequest, UpdateMemoryRequest,
-    UpdatePluginRequest, UpdatePluginSourceRequest, UpdateProjectRequest, UpdateScheduleRequest,
-    UpdateSettingsRequest, UpdateToolServerRequest, UpgradePluginRequest, Usage, UserAccessRequest,
-    UserAccessResponse, UserEvent,
+    ResultContent, RetentionPreviewResponse, RetentionResponse, RetentionRules, RetentionRun,
+    ReviewPluginRequest, Role, RunStatus, ScannedPages, ScheduleListQuery, SchedulePreviewRequest,
+    SchedulePreviewResponse, ScheduleResponse, ScheduleRunResponse, SearchHitResponse,
+    SearchModelChoice, SearchQuery, SendMessageRequest, ServerTool, SettingsResponse, SharedTool,
+    SharedToolServerResponse, SignInState, SpecialistRequest, SpecialistResponse, SpecialistTier,
+    StdioInput, StdioPatch, StdioProgram, StreamQuery, ToolChanges, ToolMode, ToolOverride,
+    ToolServerAccessRequest, ToolServerAccessResponse, ToolServerResponse, ToolServerSharing,
+    ToolStatus, ToolTestResponse, Transport, UnlockRequest, UnlockWay, UnlockWayKind,
+    UpdateChatRequest, UpdateFileRequest, UpdateMemoryRequest, UpdatePluginRequest,
+    UpdatePluginSourceRequest, UpdateProjectRequest, UpdateScheduleRequest, UpdateSettingsRequest,
+    UpdateToolServerRequest, UpgradePluginRequest, Usage, UserAccessRequest, UserAccessResponse,
+    UserEvent,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -150,6 +151,7 @@ fn at(minute: u32) -> DateTime<Utc> {
 fn export_fixtures() {
     let mut fixtures = Fixtures::new();
     shared(&mut fixtures);
+    retention(&mut fixtures);
     encryption(&mut fixtures);
     app(&mut fixtures);
     memories(&mut fixtures);
@@ -239,6 +241,44 @@ fn shared(fixtures: &mut Fixtures) {
         ],
     );
     fixtures.bodies("settings", &[DetailsResponse { data: settings }]);
+}
+
+fn retention(fixtures: &mut Fixtures) {
+    let off = RetentionRules::default();
+    let on = RetentionRules {
+        chat_days: Some(365),
+        message_days: Some(90),
+        limit_mb: Some(2_000),
+    };
+    fixtures.types("RetentionRules", &[on, off]);
+    let run = RetentionRun {
+        at: at(2),
+        chats: 3,
+        messages: 40,
+    };
+    fixtures.types("RetentionRun", std::slice::from_ref(&run));
+    let responses = [
+        RetentionResponse {
+            rules: on,
+            starts_at: Some(at(1)),
+            last_run: Some(run),
+        },
+        RetentionResponse {
+            rules: off,
+            starts_at: None,
+            last_run: None,
+        },
+    ];
+    fixtures.types("RetentionResponse", &responses);
+    let bodies = responses.map(|data| DetailsResponse { data });
+    fixtures.bodies("retention", &bodies);
+    let preview = RetentionPreviewResponse {
+        chats: 3,
+        messages: 40,
+        used_bytes: 120_000_000,
+    };
+    fixtures.types("RetentionPreviewResponse", std::slice::from_ref(&preview));
+    fixtures.bodies("retentionPreview", &[DetailsResponse { data: preview }]);
 }
 
 fn memory() -> MemoryResponse {

@@ -15,6 +15,8 @@ export type ChatFilter = Omit<ChatListQuery, "cursor">;
 export const keys = {
   sessions: ["auth", "sessions"] as const,
   settings: ["settings"] as const,
+  /** What is removed after a time or above a size. */
+  retention: ["retention"] as const,
   /** How the end-to-end encryption of the account stands. */
   encryption: ["encryption"] as const,
   /** The AI connections of an encrypted account. */

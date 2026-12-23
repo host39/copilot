@@ -43,7 +43,7 @@ const DELETE_OPENING: [&str; 2] = [
     "DELETE FROM opening_files WHERE user_id = $1",
 ];
 /// What else there is goes with these. Grants stay: they are the administrators'.
-const DELETE_PLAINTEXT: [&str; 9] = [
+const DELETE_PLAINTEXT: [&str; 10] = [
     "DELETE FROM chats WHERE user_id = $1",
     "DELETE FROM projects WHERE user_id = $1",
     "DELETE FROM schedules WHERE user_id = $1",
@@ -53,6 +53,7 @@ const DELETE_PLAINTEXT: [&str; 9] = [
     "DELETE FROM tool_server_credentials WHERE user_id = $1",
     "DELETE FROM tool_servers WHERE user_id = $1 AND NOT shared",
     "DELETE FROM user_settings WHERE user_id = $1",
+    "DELETE FROM retention WHERE user_id = $1",
 ];
 
 #[derive(sqlx::FromRow)]

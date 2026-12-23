@@ -21,6 +21,8 @@ pub enum RecordKind {
     Message = 10,
     TurnContext = 11,
     File = 12,
+    /// The rules that remove old chats.
+    Retention = 13,
 }
 
 text_enum!(RecordKind {
@@ -36,6 +38,7 @@ text_enum!(RecordKind {
     Message => "message",
     TurnContext => "turn-context",
     File => "file",
+    Retention => "retention",
 });
 
 /// What becomes of a row whose column names something that is gone, for example because another
@@ -98,6 +101,23 @@ const SETTINGS: &[Part] = &[Part {
         "specialists",
         "plugins",
         "instructions",
+    ],
+    references: &[],
+}];
+
+const RETENTION: &[Part] = &[Part {
+    table: "retention",
+    id: "user_id",
+    columns: &[
+        "created_at",
+        "updated_at",
+        "starts_at",
+        "ran_at",
+        "chat_days",
+        "message_days",
+        "limit_mb",
+        "removed_chats",
+        "removed_messages",
     ],
     references: &[],
 }];
@@ -429,7 +449,7 @@ const FILE: &[Part] = &[
 
 impl RecordKind {
     /// The kinds with rows on the server, each after the ones that most of its rows name.
-    pub const PLAIN: [Self; 11] = [
+    pub const PLAIN: [Self; 12] = [
         Self::Settings,
         Self::ToolServer,
         Self::PluginSource,
@@ -441,6 +461,7 @@ impl RecordKind {
         Self::Message,
         Self::TurnContext,
         Self::File,
+        Self::Retention,
     ];
 
     pub fn number(self) -> i16 {
@@ -466,6 +487,7 @@ impl RecordKind {
             Self::Message => MESSAGE,
             Self::TurnContext => TURN_CONTEXT,
             Self::File => FILE,
+            Self::Retention => RETENTION,
         }
     }
 }

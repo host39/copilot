@@ -27,6 +27,7 @@ use crate::config::ServerState;
     tags(
         (name = "health", description = "Liveness and readiness checks"),
         (name = "settings", description = "The caller's personal instructions and what the server lets them do"),
+        (name = "retention", description = "What the caller wants removed after a time or above a size"),
         (name = "providers", description = "The connections of the providers file (administrators)"),
         (name = "models", description = "Models for the picker"),
         (name = "projects", description = "Projects: instructions, files, default model, tools"),
@@ -157,7 +158,7 @@ mod tests {
             + if cfg!(feature = "rag") { 6 } else { 0 }
             + if cfg!(feature = "specialists") { 3 } else { 0 }
             + if cfg!(feature = "plugins") { 16 } else { 0 };
-        assert_eq!(checked, 87 + optional, "every Copilot route of the spec");
+        assert_eq!(checked, 90 + optional, "every Copilot route of the spec");
     }
 
     #[tokio::test]

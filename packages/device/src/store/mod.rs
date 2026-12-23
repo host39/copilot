@@ -17,6 +17,7 @@ mod plugins;
 mod projects;
 mod providers;
 mod records;
+mod retention;
 mod retrieval;
 mod schedules;
 mod settings;
@@ -43,7 +44,7 @@ pub use crate::store::sync::{Content, Incoming, Outgoing, Server, Standing, Tabl
 const SCHEMA: &str = include_str!("schema.sql");
 /// Goes up with every change of the schema. A database of another version is made again from the
 /// server's records.
-const VERSION: i64 = 2;
+const VERSION: i64 = 3;
 /// Requests that read at once.
 const READERS: usize = 3;
 /// What each connection keeps decrypted in memory, in KiB.

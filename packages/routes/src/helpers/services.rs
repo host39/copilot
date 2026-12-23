@@ -8,8 +8,8 @@ use copilot_core::{
     Accounts, BoxError, ChatEngine, ChatRepositories, ChatService, Clock, Connections,
     DeploymentRepository, DeploymentService, Extensions, FileLimits, FileService, LlmGateway,
     ModelService, Owners, PrivateNetwork, ProjectService, ProviderRepository, ProviderService,
-    ScheduleService, SecretCipher, SettingsService, SignInConfig, SignInRepository, StdioPolicy,
-    ToolAuth, ToolHost, ToolService,
+    RetentionRepository, RetentionService, ScheduleService, SecretCipher, SettingsService,
+    SignInConfig, SignInRepository, StdioPolicy, ToolAuth, ToolHost, ToolService,
 };
 #[cfg(feature = "rag")]
 use copilot_core::{
@@ -97,6 +97,7 @@ pub struct Stores {
     pub providers: Arc<dyn ProviderRepository>,
     pub deployments: Arc<dyn DeploymentRepository>,
     pub sign_ins: Arc<dyn SignInRepository>,
+    pub retention: Arc<dyn RetentionRepository>,
     #[cfg(feature = "memory")]
     pub memories: Arc<dyn MemoryRepository>,
     #[cfg(feature = "retrieval")]
@@ -199,6 +200,12 @@ pub fn wire(
         DeploymentService::new(storage.deployments, adapters.gateway.clone(), clock.clone());
 
     let settings = SettingsService::new(stores.settings.clone(), clock.clone());
+    let retention = RetentionService::new(
+        storage.retention,
+        stores.messages.clone(),
+        stores.settings.clone(),
+        clock.clone(),
+    );
     let connections = setup.connections;
     let providers = ProviderService::new(
         storage.providers,
@@ -377,6 +384,7 @@ pub fn wire(
         limits,
         shutdown,
         settings: Arc::new(settings),
+        retention: Arc::new(retention),
         providers: Arc::new(providers),
         models: Arc::new(models),
         projects: Arc::new(projects),

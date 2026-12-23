@@ -18,6 +18,7 @@ Encryption is a switch for the whole account and off by default. It works in the
 | Projects, agents and experts | Name, icon, instructions, purpose, defaults | Readable | Encrypted |
 | Memories | Text, source, project, chat | Readable | Encrypted |
 | Schedules | Name, prompt, rule, time zone, last result and error | Readable | Encrypted |
+| Retention | The rules that remove old chats, and what the last run removed | Readable | Encrypted |
 | Files | Name, type, size, checksum | Readable | Encrypted |
 | File contents | The bytes | Readable | Encrypted |
 | Read documents | Text of pages, pieces for the search, vectors | Readable | Not on the server. Each device makes its own. The text of scanned pages is shared, encrypted |

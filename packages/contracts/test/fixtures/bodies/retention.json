@@ -1,0 +1,28 @@
+[
+  {
+    "data": {
+      "lastRun": {
+        "at": "2026-11-26T12:02:00.123456Z",
+        "chats": 3,
+        "messages": 40
+      },
+      "rules": {
+        "chatDays": 365,
+        "limitMb": 2000,
+        "messageDays": 90
+      },
+      "startsAt": "2026-11-26T12:01:00.123456Z"
+    }
+  },
+  {
+    "data": {
+      "lastRun": null,
+      "rules": {
+        "chatDays": null,
+        "limitMb": null,
+        "messageDays": null
+      },
+      "startsAt": null
+    }
+  }
+]

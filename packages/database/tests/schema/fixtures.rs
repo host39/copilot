@@ -50,6 +50,7 @@ pub const TABLES: &[&str] = &[
     "projects",
     "provider_deployments",
     "providers",
+    "retention",
     "schedules",
     "sealed_accounts",
     "sealed_files",
@@ -207,6 +208,11 @@ impl Graph {
             )
             .bind(graph.project)
             .bind(graph.tool_server)
+            .bind(user),
+            sqlx::query(
+                "INSERT INTO retention (created_at, updated_at, starts_at, chat_days, user_id) \
+                 VALUES (now(), now(), now(), 90, $1)",
+            )
             .bind(user),
             sqlx::query(
                 "INSERT INTO schedules \

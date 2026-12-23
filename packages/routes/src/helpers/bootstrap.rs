@@ -22,6 +22,7 @@ use crate::config::{AppConfig, AppState, ServerState};
 use crate::helpers::auth::Identity;
 use crate::helpers::gate::Gate;
 use crate::helpers::models;
+use crate::helpers::retention;
 use crate::helpers::runs::RunRegistry;
 use crate::helpers::scheduler::{Scheduler, settle};
 #[cfg(feature = "rag")]
@@ -72,11 +73,12 @@ impl ApiContext {
         let refresh = models::refresh(Arc::clone(&state.providers), shutdown.clone());
         // After recovery: a run it starts must not be marked interrupted.
         let scheduler = Scheduler::new(state.clone()).start(shutdown.clone());
+        let retention = retention::start(state.clone(), shutdown.clone());
         #[cfg_attr(
             not(feature = "rag"),
             expect(unused_mut, reason = "a light build reads no documents")
         )]
-        let mut tasks = vec![scheduler, refresh, purge];
+        let mut tasks = vec![scheduler, retention, refresh, purge];
         #[cfg(feature = "rag")]
         if let Some(documents) = &state.documents {
             tasks.push(Arc::clone(documents).start(shutdown.clone()));
@@ -196,6 +198,7 @@ pub fn state(dependencies: AppDependencies) -> ServerState {
         providers: store.clone(),
         deployments: store.clone(),
         sign_ins: store.clone(),
+        retention: store.clone(),
         #[cfg(feature = "memory")]
         memories: store.clone(),
         #[cfg(feature = "retrieval")]

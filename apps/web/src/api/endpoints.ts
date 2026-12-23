@@ -28,6 +28,9 @@ const API = {
   settings: "/settings",
   capabilities: "/capabilities",
 
+  retention: "/retention",
+  retentionPreview: "/retention/preview",
+
   providers: "/providers",
   providerAccess: (providerId: string) => `/providers/${id(providerId)}/access`,
 

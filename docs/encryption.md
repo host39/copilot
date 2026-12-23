@@ -119,6 +119,10 @@ The server cannot run a schedule it cannot read, so an open app does, with the s
 - **Linux:** Keep Running When the Window Is Closed, in Scheduled, hides the window instead of ending the app. Opening Copilot again brings it back. Quit Copilot, on the same page or in the menu of the app's icon, ends it. The app does not start with the computer, which the desktop's own settings for startup programs can do.
 - **Android:** schedules run only while Copilot is on the screen, or for a moment after. Since Android 14 the system [freezes an app](https://source.android.com/docs/core/perf/cached-apps-freezer) ten seconds after it is out of use and closes its connections. The ways around that are a permanent notification, which Android [ends after six hours a day](https://developer.android.com/develop/background-work/services/fgs/timeout) for work that moves data, or short jobs at times that Android chooses. Neither keeps a schedule on time, so Copilot does not use them. For schedules that have to run on time, keep the Linux app open on a computer that stays on.
 
+### Retention
+
+The rules of Settings, Retention are sealed like everything else, so an open app applies them, once a day and on one device only. That device has to reach the server, reads the changes of the others first, and goes by its own clock. The server learns that chats were deleted, not why.
+
 ### Shared Sign-Ins
 
 All devices share the tokens of a sign-in, and many refresh tokens work once. A device therefore asks the server for changes before it renews a token, and uses what another device renewed. Two devices that renew at the same moment can still end the sign-in. When two devices changed the same tool server, the tokens that last longer stay, whichever change wins.

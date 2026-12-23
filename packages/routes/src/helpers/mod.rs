@@ -11,6 +11,7 @@ pub mod gate;
 pub mod models;
 #[cfg(feature = "plugins")]
 pub mod plugins;
+pub mod retention;
 pub mod runs;
 pub mod scheduler;
 #[cfg(feature = "accounts")]
