@@ -19,17 +19,17 @@ use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, Utc};
 use copilot_contracts::{
-    Access, AnswerDetails, AnswerSource, AppEncryption, AppEncryptionState, AppStatus, Approval,
-    ApprovalMode, ApprovedTool, Audience, AuthMode, BackgroundModels, BackgroundModelsResponse,
-    BuiltinTool, CallDecision, Capabilities, CapabilitiesResponse, Capability, Capacity,
-    CapacityLevel, ChatAccess, ChatAccessMode, ChatListQuery, ChatMemoryRequest,
-    ChatMemoryResponse, ChatResponse, ChatStreamEvent, ChatSummaryResponse, ConnectRequest,
-    ConnectionRequest, ConnectionResponse, CreateChatRequest, CreateMemoryRequest,
+    Access, AnswerDetails, AnswerSource, AnswerTotals, AppEncryption, AppEncryptionState,
+    AppStatus, Approval, ApprovalMode, ApprovedTool, Audience, AuthMode, BackgroundModels,
+    BackgroundModelsResponse, BuiltinTool, CallDecision, Capabilities, CapabilitiesResponse,
+    Capability, Capacity, CapacityLevel, ChatAccess, ChatAccessMode, ChatListQuery,
+    ChatMemoryRequest, ChatMemoryResponse, ChatResponse, ChatStreamEvent, ChatSummaryResponse,
+    ConnectRequest, ConnectionRequest, ConnectionResponse, CreateChatRequest, CreateMemoryRequest,
     CreateProjectRequest, CreateScheduleRequest, CreateToolServerRequest, CreatedBy,
     CredentialMode, Credentials, Decision, DecisionScope, DecisionsRequest, DetailsResponse,
     DeviceEvent, DeviceLinkQuery, DeviceReply, DeviceStatus, DeviceStop, DocumentFailure,
     DocumentReading, EmbeddingResponse, EncryptionPhase, EncryptionStatus, ErrorResponse, Features,
-    FileResponse, FinishReason, ForkChatRequest, HealthResponse, HistorySummaryResponse,
+    FileResponse, FinishReason, ForkChatRequest, FullChat, HealthResponse, HistorySummaryResponse,
     InstallPluginRequest, KeyState, ListResponse, LitellmRouting, MemoryLevel, MemoryListQuery,
     MemoryResponse, MemorySource, MessagePartDto, MessageResponse, MessageStatus, ModelChoice,
     ModelGrant, ModelResponse, MoveFileRequest, NewKeyRequest, NewPluginSourceRequest,
@@ -45,13 +45,13 @@ use copilot_contracts::{
     SchedulePreviewResponse, ScheduleResponse, ScheduleRunResponse, SearchHitResponse,
     SearchModelChoice, SearchQuery, SendMessageRequest, ServerTool, SettingsResponse, SharedTool,
     SharedToolServerResponse, SignInState, SpecialistRequest, SpecialistResponse, SpecialistTier,
-    StdioInput, StdioPatch, StdioProgram, StreamQuery, ToolChanges, ToolMode, ToolOverride,
-    ToolServerAccessRequest, ToolServerAccessResponse, ToolServerResponse, ToolServerSharing,
-    ToolStatus, ToolTestResponse, Transport, UnlockRequest, UnlockWay, UnlockWayKind,
-    UpdateChatRequest, UpdateFileRequest, UpdateMemoryRequest, UpdatePluginRequest,
-    UpdatePluginSourceRequest, UpdateProjectRequest, UpdateScheduleRequest, UpdateSettingsRequest,
-    UpdateToolServerRequest, UpgradePluginRequest, Usage, UserAccessRequest, UserAccessResponse,
-    UserEvent,
+    StatisticsLine, StatisticsQuery, StatisticsResponse, StdioInput, StdioPatch, StdioProgram,
+    StreamQuery, ToolCallTotals, ToolChanges, ToolMode, ToolOverride, ToolServerAccessRequest,
+    ToolServerAccessResponse, ToolServerResponse, ToolServerSharing, ToolStatus, ToolTestResponse,
+    Transport, UnlockRequest, UnlockWay, UnlockWayKind, UpdateChatRequest, UpdateFileRequest,
+    UpdateMemoryRequest, UpdatePluginRequest, UpdatePluginSourceRequest, UpdateProjectRequest,
+    UpdateScheduleRequest, UpdateSettingsRequest, UpdateToolServerRequest, UpgradePluginRequest,
+    Usage, UserAccessRequest, UserAccessResponse, UserEvent,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -152,6 +152,7 @@ fn export_fixtures() {
     let mut fixtures = Fixtures::new();
     shared(&mut fixtures);
     retention(&mut fixtures);
+    statistics(&mut fixtures);
     encryption(&mut fixtures);
     app(&mut fixtures);
     memories(&mut fixtures);
@@ -222,6 +223,7 @@ fn shared(fixtures: &mut Fixtures) {
         documents: false,
         specialists: false,
         plugins: false,
+        statistics: false,
     };
     fixtures.types("SettingsResponse", std::slice::from_ref(&settings));
     fixtures.types(
@@ -236,11 +238,60 @@ fn shared(fixtures: &mut Fixtures) {
                 documents: Some(true),
                 specialists: Some(true),
                 plugins: Some(true),
+                statistics: Some(true),
             },
             UpdateSettingsRequest::default(),
         ],
     );
     fixtures.bodies("settings", &[DetailsResponse { data: settings }]);
+}
+
+fn statistics(fixtures: &mut Fixtures) {
+    fixtures.types("StatisticsQuery", &[StatisticsQuery { days: 30 }]);
+    let all = AnswerTotals {
+        answers: 120,
+        failed: 3,
+        average_ms: Some(4_200),
+        slowest_ms: 61_000,
+        input_tokens: 900_000,
+        output_tokens: 80_000,
+        cost: 1.25,
+    };
+    let unknown = AnswerTotals {
+        average_ms: None,
+        ..all
+    };
+    fixtures.types("AnswerTotals", &[all, unknown]);
+    let line = |name: Option<&str>, totals| StatisticsLine {
+        name: name.map(ToOwned::to_owned),
+        totals,
+    };
+    let models = vec![line(Some("gpt-5-mini"), all)];
+    let projects = vec![line(Some("Home Server"), all), line(None, unknown)];
+    fixtures.types("StatisticsLine", &projects);
+    let tool = ToolCallTotals {
+        name: "web__search".to_owned(),
+        calls: 40,
+        failed: 2,
+    };
+    fixtures.types("ToolCallTotals", std::slice::from_ref(&tool));
+    let chat = FullChat {
+        id: id(3),
+        title: "Backup Plan".to_owned(),
+        tokens: 118_000,
+        context_window: 128_000,
+    };
+    fixtures.types("FullChat", std::slice::from_ref(&chat));
+    let response = StatisticsResponse {
+        all,
+        models,
+        projects,
+        specialists: vec![line(Some("Researcher"), all)],
+        tools: vec![tool],
+        full_chats: vec![chat],
+    };
+    fixtures.types("StatisticsResponse", std::slice::from_ref(&response));
+    fixtures.bodies("statistics", &[DetailsResponse { data: response }]);
 }
 
 fn retention(fixtures: &mut Fixtures) {

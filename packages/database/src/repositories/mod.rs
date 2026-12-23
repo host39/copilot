@@ -30,6 +30,7 @@ mod schedules;
 mod settings;
 #[cfg(feature = "specialists")]
 mod specialists;
+mod statistics;
 pub mod store;
 mod summaries;
 mod tools;

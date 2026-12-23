@@ -46,6 +46,7 @@ describe("responses", () => {
           documents: false,
           specialists: false,
           plugins: true,
+          statistics: false,
         },
       }).data.instructions
     ).toBe("");

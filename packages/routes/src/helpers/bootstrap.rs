@@ -199,6 +199,7 @@ pub fn state(dependencies: AppDependencies) -> ServerState {
         deployments: store.clone(),
         sign_ins: store.clone(),
         retention: store.clone(),
+        statistics: store.clone(),
         #[cfg(feature = "memory")]
         memories: store.clone(),
         #[cfg(feature = "retrieval")]

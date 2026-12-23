@@ -157,6 +157,7 @@ describe("the account, instructions, and devices screens", () => {
       documents: false,
       specialists: false,
       plugins: true,
+      statistics: false,
     });
     client.setQueryData(keys.sessions, [
       session("a", {

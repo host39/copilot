@@ -18,6 +18,7 @@ pub struct SettingsRow {
     pub documents: bool,
     pub specialists: bool,
     pub plugins: bool,
+    pub statistics: bool,
     pub instructions: String,
 }
 
@@ -34,6 +35,7 @@ impl From<SettingsRow> for UserSettings {
                 documents: row.documents,
                 specialists: row.specialists,
                 plugins: row.plugins,
+                statistics: row.statistics,
             },
             row.created_at,
             row.updated_at,
@@ -55,6 +57,7 @@ impl From<&UserSettings> for SettingsRow {
             documents: switches.documents,
             specialists: switches.specialists,
             plugins: switches.plugins,
+            statistics: switches.statistics,
             instructions: settings.instructions().to_owned(),
         }
     }

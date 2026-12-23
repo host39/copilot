@@ -38,4 +38,8 @@ specialists: boolean,
 /**
  * Whether installed plugins apply.
  */
-plugins: boolean, };
+plugins: boolean, 
+/**
+ * Whether models may read the numbers of `GET /statistics`. Off until the first change.
+ */
+statistics: boolean, };

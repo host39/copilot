@@ -9,7 +9,8 @@ use copilot_core::{
     DeploymentRepository, DeploymentService, Extensions, FileLimits, FileService, LlmGateway,
     ModelService, Owners, PrivateNetwork, ProjectService, ProviderRepository, ProviderService,
     RetentionRepository, RetentionService, ScheduleService, SecretCipher, SettingsService,
-    SignInConfig, SignInRepository, StdioPolicy, ToolAuth, ToolHost, ToolService,
+    SignInConfig, SignInRepository, StatisticsRepository, StatisticsService, StdioPolicy, ToolAuth,
+    ToolHost, ToolService,
 };
 #[cfg(feature = "rag")]
 use copilot_core::{
@@ -98,6 +99,7 @@ pub struct Stores {
     pub deployments: Arc<dyn DeploymentRepository>,
     pub sign_ins: Arc<dyn SignInRepository>,
     pub retention: Arc<dyn RetentionRepository>,
+    pub statistics: Arc<dyn StatisticsRepository>,
     #[cfg(feature = "memory")]
     pub memories: Arc<dyn MemoryRepository>,
     #[cfg(feature = "retrieval")]
@@ -206,6 +208,7 @@ pub fn wire(
         stores.settings.clone(),
         clock.clone(),
     );
+    let statistics = Arc::new(StatisticsService::new(storage.statistics, clock.clone()));
     let connections = setup.connections;
     let providers = ProviderService::new(
         storage.providers,
@@ -262,9 +265,9 @@ pub fn wire(
             feature = "specialists",
             feature = "plugins"
         )),
-        expect(unused_mut, reason = "a light build has no extension")
+        expect(unused_mut, reason = "a light build adds no other extension")
     )]
-    let mut extensions = Extensions::default();
+    let mut extensions = Extensions::default().with(statistics.clone());
     #[cfg(feature = "memory")]
     let memories = features.memory.then(|| {
         Arc::new(MemoryService::new(
@@ -385,6 +388,7 @@ pub fn wire(
         shutdown,
         settings: Arc::new(settings),
         retention: Arc::new(retention),
+        statistics,
         providers: Arc::new(providers),
         models: Arc::new(models),
         projects: Arc::new(projects),

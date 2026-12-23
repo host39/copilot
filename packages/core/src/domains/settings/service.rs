@@ -19,6 +19,7 @@ pub struct SettingsUpdate {
     pub documents: Option<bool>,
     pub specialists: Option<bool>,
     pub plugins: Option<bool>,
+    pub statistics: Option<bool>,
 }
 
 /// The caller's personal settings. Account, session, and user administration operations are
@@ -65,6 +66,7 @@ impl SettingsService {
                 documents: changes.documents.unwrap_or(saved.documents),
                 specialists: changes.specialists.unwrap_or(saved.specialists),
                 plugins: changes.plugins.unwrap_or(saved.plugins),
+                statistics: changes.statistics.unwrap_or(saved.statistics),
             },
             now,
         );

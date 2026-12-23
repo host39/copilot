@@ -1,0 +1,82 @@
+[
+  {
+    "all": {
+      "answers": 120,
+      "averageMs": 4200,
+      "cost": 1.25,
+      "failed": 3,
+      "inputTokens": 900000,
+      "outputTokens": 80000,
+      "slowestMs": 61000
+    },
+    "fullChats": [
+      {
+        "contextWindow": 128000,
+        "id": "019abf6c-2f6e-7a51-8c3e-000000000003",
+        "title": "Backup Plan",
+        "tokens": 118000
+      }
+    ],
+    "models": [
+      {
+        "name": "gpt-5-mini",
+        "totals": {
+          "answers": 120,
+          "averageMs": 4200,
+          "cost": 1.25,
+          "failed": 3,
+          "inputTokens": 900000,
+          "outputTokens": 80000,
+          "slowestMs": 61000
+        }
+      }
+    ],
+    "projects": [
+      {
+        "name": "Home Server",
+        "totals": {
+          "answers": 120,
+          "averageMs": 4200,
+          "cost": 1.25,
+          "failed": 3,
+          "inputTokens": 900000,
+          "outputTokens": 80000,
+          "slowestMs": 61000
+        }
+      },
+      {
+        "name": null,
+        "totals": {
+          "answers": 120,
+          "averageMs": null,
+          "cost": 1.25,
+          "failed": 3,
+          "inputTokens": 900000,
+          "outputTokens": 80000,
+          "slowestMs": 61000
+        }
+      }
+    ],
+    "specialists": [
+      {
+        "name": "Researcher",
+        "totals": {
+          "answers": 120,
+          "averageMs": 4200,
+          "cost": 1.25,
+          "failed": 3,
+          "inputTokens": 900000,
+          "outputTokens": 80000,
+          "slowestMs": 61000
+        }
+      }
+    ],
+    "tools": [
+      {
+        "calls": 40,
+        "failed": 2,
+        "name": "web__search"
+      }
+    ]
+  }
+]

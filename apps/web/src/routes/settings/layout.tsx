@@ -10,6 +10,7 @@ import type { IconType } from "react-icons";
 import {
   LuBlocks,
   LuBrain,
+  LuChartColumn,
   LuChevronRight,
   LuHistory,
   LuHouse,
@@ -43,6 +44,7 @@ export function settingsSections(
     { to: path.instructions, label: "Personal Instructions", icon: LuScrollText },
     ...(features.memory ? [{ to: path.memory, label: "Memory", icon: LuBrain }] : []),
     { to: path.features, label: "Features", icon: LuToggleRight },
+    { to: path.usage, label: "Usage", icon: LuChartColumn },
     { to: path.retention, label: "Retention", icon: LuHistory },
     ...(features.plugins ? [{ to: path.plugins, label: "Plugins", icon: LuBlocks }] : []),
     ...(encrypted ? [{ to: path.connections, label: "AI Connections", icon: LuPlug }] : []),

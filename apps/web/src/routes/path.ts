@@ -23,6 +23,7 @@ const path = {
   instructions: "/settings/instructions",
   memory: "/settings/memory",
   features: "/settings/features",
+  usage: "/settings/usage",
   retention: "/settings/retention",
   plugins: "/settings/plugins",
   pluginBrowse: "/settings/plugins/browse",

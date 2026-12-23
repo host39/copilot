@@ -28,6 +28,8 @@ pub struct SettingsResponse {
     pub specialists: bool,
     /// Whether installed plugins apply.
     pub plugins: bool,
+    /// Whether models may read the numbers of `GET /statistics`. Off until the first change.
+    pub statistics: bool,
 }
 
 /// `PATCH /settings`: only the given fields change.
@@ -52,6 +54,8 @@ pub struct UpdateSettingsRequest {
     pub specialists: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plugins: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub statistics: Option<bool>,
 }
 
 #[cfg(test)]

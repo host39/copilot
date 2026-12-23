@@ -100,6 +100,7 @@ const SETTINGS: &[Part] = &[Part {
         "documents",
         "specialists",
         "plugins",
+        "statistics",
         "instructions",
     ],
     references: &[],

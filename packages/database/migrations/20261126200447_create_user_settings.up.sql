@@ -14,5 +14,6 @@ CREATE TABLE user_settings (
   documents        boolean     NOT NULL DEFAULT false,
   specialists      boolean     NOT NULL DEFAULT false,
   plugins          boolean     NOT NULL DEFAULT true,
+  statistics       boolean     NOT NULL DEFAULT false,
   instructions     text        NOT NULL DEFAULT ''
 );

@@ -27,6 +27,7 @@ fn response(settings: &UserSettings) -> DetailsResponse<SettingsResponse> {
             documents: switches.documents,
             specialists: switches.specialists,
             plugins: switches.plugins,
+            statistics: switches.statistics,
         },
     }
 }
@@ -75,6 +76,7 @@ pub async fn update(
         documents: body.documents,
         specialists: body.specialists,
         plugins: body.plugins,
+        statistics: body.statistics,
     };
     let settings = state.settings.update(&caller, changes).await?;
     if settings.switches().documents {
@@ -115,6 +117,7 @@ mod tests {
                 "documents": false,
                 "specialists": false,
                 "plugins": true,
+                "statistics": false,
             })
         );
 
@@ -133,6 +136,7 @@ mod tests {
                     "documents": false,
                     "specialists": true,
                     "plugins": true,
+                    "statistics": true,
                 })),
             ),
         )
@@ -173,6 +177,7 @@ mod tests {
                 "documents": false,
                 "specialists": true,
                 "plugins": true,
+                "statistics": true,
             })
         );
 

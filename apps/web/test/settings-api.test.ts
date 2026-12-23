@@ -201,6 +201,7 @@ describe("account", () => {
           documents: false,
           specialists: false,
           plugins: true,
+          statistics: false,
         },
       })
     );
@@ -213,6 +214,7 @@ describe("account", () => {
       documents: false,
       specialists: false,
       plugins: true,
+      statistics: false,
     });
     calls = [];
     await updateSettings({ instructions: "Be brief." });

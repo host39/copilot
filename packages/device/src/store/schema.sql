@@ -13,6 +13,7 @@ CREATE TABLE user_settings (
   documents        BOOLEAN     NOT NULL,
   specialists      BOOLEAN     NOT NULL,
   plugins          BOOLEAN     NOT NULL,
+  statistics       BOOLEAN     NOT NULL,
   instructions     TEXT        NOT NULL
 );
 

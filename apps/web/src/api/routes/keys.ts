@@ -17,6 +17,8 @@ export const keys = {
   settings: ["settings"] as const,
   /** What is removed after a time or above a size. */
   retention: ["retention"] as const,
+  /** What the answers of the last `days` add up to. */
+  statistics: (days: number) => ["statistics", days] as const,
   /** How the end-to-end encryption of the account stands. */
   encryption: ["encryption"] as const,
   /** The AI connections of an encrypted account. */

@@ -1,5 +1,6 @@
 mod documents;
 mod retention;
+mod statistics;
 mod sync;
 
 use std::collections::HashSet;
