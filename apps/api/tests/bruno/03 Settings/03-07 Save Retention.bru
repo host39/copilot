@@ -1,0 +1,35 @@
+meta {
+  name: 03-07 Save Retention
+  type: http
+  seq: 8
+}
+
+put {
+  url: {{baseUrl}}/api/retention
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "chatDays": 90,
+    "messageDays": null,
+    "limitMb": 500
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.data.rules.chatDays: eq 90
+  res.body.data.startsAt: isString
+}
+
+docs {
+  **Endpoint:** `PUT /api/retention`
+
+  **This test verifies:** the rules are saved and start later.
+}

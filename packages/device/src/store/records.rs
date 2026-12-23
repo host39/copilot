@@ -3,7 +3,7 @@
 
 use copilot_core::{RecordKind, RecordPart};
 
-pub(super) const ALL: [RecordKind; 12] = [
+pub(super) const ALL: [RecordKind; 13] = [
     RecordKind::Settings,
     RecordKind::Connection,
     RecordKind::ToolServer,
@@ -16,6 +16,7 @@ pub(super) const ALL: [RecordKind; 12] = [
     RecordKind::Message,
     RecordKind::TurnContext,
     RecordKind::File,
+    RecordKind::Retention,
 ];
 
 const CONNECTION: &[RecordPart] = &[RecordPart {

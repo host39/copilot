@@ -38,6 +38,7 @@ mod patch;
 pub mod plugin;
 pub mod project;
 pub mod provider;
+pub mod retention;
 pub mod schedule;
 pub mod settings;
 pub mod shared;
@@ -95,6 +96,9 @@ pub use crate::project::{
 };
 pub use crate::provider::{
     Preset, ProviderApi, ProviderKind, ProviderModel, ProviderResponse, ProviderStatus,
+};
+pub use crate::retention::{
+    RetentionPreviewResponse, RetentionResponse, RetentionRules, RetentionRun,
 };
 pub use crate::schedule::{
     CreateScheduleRequest, CreatedBy, OnAsk, OnMissed, RunStatus, ScheduleListQuery,

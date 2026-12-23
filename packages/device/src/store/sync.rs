@@ -724,7 +724,7 @@ impl Store {
         let _turn = self.turn().await;
         // Like the triggers, which date every other change.
         let now = Utc::now();
-        let table = records::main(kind).0;
+        let (table, column) = records::main(kind);
         let claim = self.read(key, move |db| {
             let Some(mut tables) = tables(db, kind, id)? else {
                 return Ok(None);
@@ -772,9 +772,11 @@ impl Store {
             });
             let columns: Vec<String> = changed.keys().cloned().collect();
             let columns: Vec<&str> = columns.iter().map(String::as_str).collect();
-            changed.insert("id".to_owned(), id.to_string().into());
+            changed.insert(column.to_owned(), id.to_string().into());
             if !columns.is_empty() {
-                quietly(db, || db.update(table, "id", &changed, &columns).map(drop))?;
+                quietly(db, || {
+                    db.update(table, column, &changed, &columns).map(drop)
+                })?;
             }
             db.execute(
                 "UPDATE records SET rev = rev + 1 WHERE kind = ?1 AND id = ?2",

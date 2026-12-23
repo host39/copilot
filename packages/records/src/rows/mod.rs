@@ -8,6 +8,7 @@ mod model;
 #[cfg(feature = "plugins")]
 mod plugin;
 mod project;
+mod retention;
 mod schedule;
 mod server;
 mod settings;
@@ -23,6 +24,7 @@ pub use crate::rows::model::ModelRow;
 #[cfg(feature = "plugins")]
 pub use crate::rows::plugin::{PluginRow, SourceRow};
 pub use crate::rows::project::ProjectRow;
+pub use crate::rows::retention::{CoveredRow, RetentionRow, StoredChatRow};
 pub use crate::rows::schedule::ScheduleRow;
 pub use crate::rows::server::{FlowRow, ServerRow};
 pub use crate::rows::settings::SettingsRow;

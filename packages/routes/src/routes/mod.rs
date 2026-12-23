@@ -36,6 +36,7 @@ pub mod projects;
 pub mod providers;
 #[cfg(feature = "rag")]
 pub mod reading;
+pub mod retention;
 pub mod schedules;
 pub mod search;
 pub mod settings;
@@ -101,6 +102,7 @@ pub fn router(identity: &Identity, state: &ServerState) -> OpenApiRouter<ServerS
 pub fn api() -> OpenApiRouter<AppState> {
     let api = OpenApiRouter::new()
         .merge(settings::router())
+        .merge(retention::router())
         .merge(capabilities::router())
         .merge(models::router())
         .merge(projects::router())
@@ -229,6 +231,9 @@ mod tests {
     const WRITTEN: &[(&str, &str)] = &[
         ("GET", "/api/settings"),
         ("PATCH", "/api/settings"),
+        ("GET", "/api/retention"),
+        ("PUT", "/api/retention"),
+        ("POST", "/api/retention/preview"),
         ("GET", "/api/capabilities"),
         ("GET", "/api/providers"),
         ("GET", "/api/models"),

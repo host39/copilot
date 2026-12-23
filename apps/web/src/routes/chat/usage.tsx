@@ -156,7 +156,8 @@ export function UsagePanel({ chatId, meter, usage, summary, running }: UsageProp
         ) : null}
       </div>
       <p className="text-xs text-muted">
-        Compacting sends the model a summary in place of earlier messages. They stay in the chat.
+        Compacting sends the model a summary in place of earlier messages. They stay in the chat,
+        until your Retention settings remove them.
       </p>
     </div>
   );

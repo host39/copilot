@@ -24,6 +24,7 @@ use copilot_routes::config::Features;
 use copilot_routes::helpers::caller::{Caller, Session, Sessions};
 use copilot_routes::helpers::documents::Documents;
 use copilot_routes::helpers::models;
+use copilot_routes::helpers::retention;
 use copilot_routes::helpers::scheduler::Scheduler;
 use copilot_routes::helpers::services::{Adapters, DocumentStores, Setup, Stores, wire};
 use copilot_routes::routes::{api, providers};
@@ -121,6 +122,7 @@ impl Local {
             providers: shared.clone(),
             deployments: shared.clone(),
             sign_ins: shared.clone(),
+            retention: shared.clone(),
             memories: shared.clone(),
             retrieval: shared.clone(),
             specialists: shared.clone(),
@@ -162,6 +164,7 @@ impl Local {
         if let Some(documents) = &local.state.documents {
             documents.clone().start(shutdown.clone());
         }
+        retention::start(local.state.clone(), shutdown.clone());
         Scheduler::new(local.state.clone()).start(shutdown);
         Ok(local)
     }

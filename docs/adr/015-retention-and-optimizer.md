@@ -2,11 +2,11 @@
 
 ## Status
 
-Proposed, 2026-12-22 (issue #29). The owner decides the questions at the end. Nothing is built.
+Accepted, 2026-12-23 (issue #29), with the recommended answers to the questions at the end, which the owner can still change. Retention is built. The numbers and the review are not.
 
 ## Context
 
-Chats stay until the user deletes them, also the messages that a summary already covers. Only files have a storage limit. The requirements ask for an optimizer that is off by default, reviews chats the user opted in, reports what could be better, and clears stale history under a limit the user sets. Chat must not depend on it.
+Chats stay until the user deletes them, also the messages that a summary already covers. Only files had a storage limit. The requirements ask for an optimizer that is off by default, reviews chats the user opted in, reports what could be better, and clears stale history under a limit the user sets. Chat must not depend on it.
 
 These are two things with different risks. Deleting cannot be undone but needs no model. A review costs money and shows chats to a model, but changes nothing.
 
@@ -22,10 +22,12 @@ Three settings of each user, all off by default:
 | Delete messages that a summary covers after a number of days (30 to 3,650) | The original messages | The summary and the messages after it |
 | Limit for chats, in megabytes | The chats that were not used the longest, until the rest fits | Everything under the limit |
 
-- **Kept in any case:** pinned chats, chats with an answer running or waiting for approval, chats a schedule still writes to, and the chats of agents and experts that such a chat uses.
-- **Nobody is surprised.** Turning a setting on shows how many chats it would remove now, and asks. The first removal comes a week later. Settings show what the last run removed, as numbers.
-- **One job a day** removes in small steps. Memories, projects, and project files are never removed.
-- **Encrypted accounts** do this on a device, since the server cannot read dates or sizes inside sealed records. The other devices follow through sync.
+- **Kept in any case:** pinned chats, and chats with an answer running or waiting for approval. A chat and the chats that its agents and experts work in are used, kept, and removed as one. A schedule starts a chat for each run, so no chat has to stay for one.
+- **Used** means that the chat got a message or was opened. The limit for the size never removes a chat of the last 7 days, or a single large file could empty the list.
+- **Messages:** the last question that the summary covers stays with everything after it, because the summary needs the message it ends with. Files go when only removed messages name them. While the user has summaries turned off, nothing is removed, since the models then read the messages themselves. Trimming a chat does not count as using it.
+- **Nobody is surprised.** Turning a setting on shows how many chats it would remove now, and asks. The first removal comes a week later, and again a week after each stricter rule. Settings show what the last run removed, as numbers.
+- **One job a day** removes in small steps, one chat at a time, and leaves a chat alone that was used since it looked. Memories, projects, and project files are never removed.
+- **Encrypted accounts** do this on a device, since the server cannot read dates or sizes inside sealed records. The device asks the server first, so only one of them does each run, and the others follow through sync.
 - **An operator sets no retention for others** in the first version. The storage limit for files stays the operator's.
 
 ### Optimizer: Numbers First, Then a Review
@@ -59,6 +61,8 @@ Three settings of each user, all off by default:
 | An archive before deletion | A second place for old chats that needs a limit too. An export can come later if it is missed |
 
 ## Questions for the Owner
+
+Built with the recommended answers.
 
 | Question | Recommended |
 | --- | --- |

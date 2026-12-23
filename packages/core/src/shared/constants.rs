@@ -155,6 +155,21 @@ pub const SCHEDULE_MIN_INTERVAL_MINUTES: u32 = 15;
 pub const MAX_SCHEDULES_PER_USER: u32 = 20;
 /// Consecutive failed runs before a schedule disables itself.
 pub const SCHEDULE_MAX_FAILURES: u32 = 3;
+/// The days a user can set for chats that are not used, and for summarized messages.
+pub const RETENTION_DAYS_MIN: u32 = 30;
+pub const RETENTION_DAYS_MAX: u32 = 3_650;
+/// The limits a user can set for the size of all chats, in megabytes.
+pub const RETENTION_LIMIT_MB_MIN: u32 = 10;
+pub const RETENTION_LIMIT_MB_MAX: u32 = 1_000_000;
+/// How long new rules wait before they remove anything.
+pub const RETENTION_NOTICE_DAYS: i64 = 7;
+/// Chats used in this many days stay, whatever the limit for their size.
+pub const RETENTION_RECENT_DAYS: i64 = 7;
+/// Hours between two runs of a user's rules.
+pub const RETENTION_RUN_HOURS: i64 = 24;
+/// How often runs that are due are looked for, and for how many users at once.
+pub const RETENTION_TICK_SECS: u64 = 60 * 60;
+pub const RETENTION_USERS_PER_TICK: u32 = 1_000;
 /// Time between two reads of every provider's model list.
 pub const MODEL_REFRESH_SECS: u64 = 15 * 60;
 /// The longest model list a refresh accepts.

@@ -16,6 +16,7 @@ const OWNERS: &[&str] = &[
     "plugin_sources",
     "plugins",
     "projects",
+    "retention",
     "schedules",
     "sealed_accounts",
     "tool_server_credentials",

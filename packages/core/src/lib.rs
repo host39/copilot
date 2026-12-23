@@ -72,6 +72,10 @@ pub use crate::domains::provider::{
     Preset, Price, Provider, ProviderDetails, ProviderHeaders, ProviderKind, ProviderRepository,
     ProviderService, ProviderStatus, reasoning_off_with_tools,
 };
+pub use crate::domains::retention::{
+    Cleaned, CoveredMessages, Removed, Retention, RetentionPreview, RetentionRepository,
+    RetentionRules, RetentionService, StoredChat,
+};
 #[cfg(feature = "retrieval")]
 pub use crate::domains::retrieval::{
     ChatAccess, ChatAccessMode, ChatFilter, ChatPassage, ChatScope, FilePassage, Hit,

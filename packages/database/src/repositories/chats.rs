@@ -529,7 +529,7 @@ async fn touch(
 
 /// Deletes the files of `ids` that `chat` still owns (a file moved to a project stays), inside
 /// `tx`. Their bytes go with them (`ON DELETE CASCADE`).
-async fn drop_orphans(
+pub(crate) async fn drop_orphans(
     tx: &mut Transaction<'_, Postgres>,
     user: UserId,
     chat: ChatId,

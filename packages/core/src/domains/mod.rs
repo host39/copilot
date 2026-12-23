@@ -14,6 +14,7 @@ pub mod memory;
 pub mod plugin;
 pub mod project;
 pub mod provider;
+pub mod retention;
 #[cfg(feature = "retrieval")]
 pub mod retrieval;
 pub mod schedule;

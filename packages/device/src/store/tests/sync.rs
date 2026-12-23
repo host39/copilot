@@ -11,7 +11,7 @@ use crate::store::{Content, Incoming, Outgoing, Task};
 const KID: &str = "key-1";
 
 #[derive(Default)]
-struct Server {
+pub(super) struct Server {
     version: i64,
     records: BTreeMap<(i16, Uuid), (i64, String, Content)>,
 }
@@ -82,7 +82,7 @@ async fn push(store: &Store, server: &mut Server, kid: &str, batches: usize) {
     }
 }
 
-async fn sync(store: &Store, server: &mut Server) {
+pub(super) async fn sync(store: &Store, server: &mut Server) {
     for _ in 0..5 {
         pull(store, server).await;
         push(store, server, KID, 100).await;
@@ -103,7 +103,7 @@ async fn everything(store: &Store) -> BTreeMap<(i16, Uuid), String> {
     all
 }
 
-fn pair() -> ([TempDir; 2], Store, Store, Server, UserId) {
+pub(super) fn pair() -> ([TempDir; 2], Store, Store, Server, UserId) {
     let (one, first, user) = store();
     let two = tempfile::tempdir().unwrap();
     let second = open(&two, user).unwrap();
@@ -247,7 +247,7 @@ async fn the_newer_tokens_stay_whichever_change_of_a_tool_server_wins() {
 }
 
 /// The server as a device asks it on its own.
-struct Direct(Arc<Mutex<Server>>);
+pub(super) struct Direct(pub(super) Arc<Mutex<Server>>);
 
 #[async_trait::async_trait]
 impl crate::store::Server for Direct {

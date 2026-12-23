@@ -127,6 +127,10 @@ import type { ReasoningLevel } from "@contracts/generated/ReasoningLevel";
 import type { RecoveryKeyResponse } from "@contracts/generated/RecoveryKeyResponse";
 import type { Refusal } from "@contracts/generated/Refusal";
 import type { ResultContent } from "@contracts/generated/ResultContent";
+import type { RetentionPreviewResponse } from "@contracts/generated/RetentionPreviewResponse";
+import type { RetentionResponse } from "@contracts/generated/RetentionResponse";
+import type { RetentionRules } from "@contracts/generated/RetentionRules";
+import type { RetentionRun } from "@contracts/generated/RetentionRun";
 import type { ReviewPluginRequest } from "@contracts/generated/ReviewPluginRequest";
 import type { Role } from "@contracts/generated/Role";
 import type { RunStatus } from "@contracts/generated/RunStatus";
@@ -294,6 +298,10 @@ export type { ReasoningLevel } from "@contracts/generated/ReasoningLevel";
 export type { RecoveryKeyResponse } from "@contracts/generated/RecoveryKeyResponse";
 export type { Refusal } from "@contracts/generated/Refusal";
 export type { ResultContent } from "@contracts/generated/ResultContent";
+export type { RetentionPreviewResponse } from "@contracts/generated/RetentionPreviewResponse";
+export type { RetentionResponse } from "@contracts/generated/RetentionResponse";
+export type { RetentionRules } from "@contracts/generated/RetentionRules";
+export type { RetentionRun } from "@contracts/generated/RetentionRun";
 export type { ReviewPluginRequest } from "@contracts/generated/ReviewPluginRequest";
 export type { Role } from "@contracts/generated/Role";
 export type { RunStatus } from "@contracts/generated/RunStatus";
@@ -438,6 +446,41 @@ export const updateSettingsRequestSchema = z.object({
   specialists: z.boolean().optional(),
   plugins: z.boolean().optional(),
 }) satisfies z.ZodType<UpdateSettingsRequest>;
+
+// Retention
+
+const retentionDays = z
+  .int("Enter 30 to 3650 days.")
+  .min(30, "Enter 30 to 3650 days.")
+  .max(3650, "Enter 30 to 3650 days.");
+
+export const retentionRulesSchema = z.object({
+  chatDays: retentionDays.nullable(),
+  messageDays: retentionDays.nullable(),
+  limitMb: z
+    .int("Enter 10 to 1000000 MB.")
+    .min(10, "Enter 10 to 1000000 MB.")
+    .max(1_000_000, "Enter 10 to 1000000 MB.")
+    .nullable(),
+}) satisfies z.ZodType<RetentionRules>;
+
+export const retentionRunSchema = z.object({
+  at: timestamp,
+  chats: z.number().int(),
+  messages: z.number().int(),
+}) satisfies z.ZodType<RetentionRun>;
+
+export const retentionResponseSchema = z.object({
+  rules: retentionRulesSchema,
+  startsAt: timestamp.nullable(),
+  lastRun: retentionRunSchema.nullable(),
+}) satisfies z.ZodType<RetentionResponse>;
+
+export const retentionPreviewResponseSchema = z.object({
+  chats: z.number().int(),
+  messages: z.number().int(),
+  usedBytes: z.number().int(),
+}) satisfies z.ZodType<RetentionPreviewResponse>;
 
 // End-to-end encryption
 
@@ -1689,6 +1732,9 @@ export const userEventSchema = z.discriminatedUnion("type", [
 
 /** `GET` and `PATCH /settings` */
 export const settingsBodySchema = detailsResponseSchema(settingsResponseSchema);
+
+export const retentionBodySchema = detailsResponseSchema(retentionResponseSchema);
+export const retentionPreviewBodySchema = detailsResponseSchema(retentionPreviewResponseSchema);
 /** `GET /chats/{id}/summary`, `POST /chats/{id}/compact` */
 export const encryptionBodySchema = detailsResponseSchema(encryptionStatusSchema);
 export const appBodySchema = detailsResponseSchema(appStatusSchema);

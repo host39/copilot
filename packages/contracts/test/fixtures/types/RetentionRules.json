@@ -1,0 +1,12 @@
+[
+  {
+    "chatDays": 365,
+    "limitMb": 2000,
+    "messageDays": 90
+  },
+  {
+    "chatDays": null,
+    "limitMb": null,
+    "messageDays": null
+  }
+]
