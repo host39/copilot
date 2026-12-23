@@ -30,7 +30,9 @@ function Row({ server }: { server: ToolServerResponse }) {
               <Badge tone="warn">{signInBadge(server.oauth?.state ?? "needs_sign_in").label}</Badge>
             ) : null}
             {server.approval === "auto" ? <Badge tone="accent">Auto</Badge> : null}
-            {server.transport === "http" ? null : <Badge>Program</Badge>}
+            {server.transport === "http" ? null : (
+              <Badge>{server.transport === "plugin" ? "Plugin" : "Program"}</Badge>
+            )}
             {server.device && !server.device.online ? <Badge>Not Connected</Badge> : null}
           </p>
           <p className="truncate text-sm text-muted">{`${tools} · ${location(server)}`}</p>

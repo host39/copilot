@@ -113,6 +113,26 @@
                 "minLength": 1,
                 "maxLength": 100
               },
+              "secrets": {
+                "description": "What else to ask the user for, such as an access token. The plugin reads it by its name, and it stays on the device.",
+                "type": "array",
+                "maxItems": 8,
+                "items": {
+                  "type": "object",
+                  "required": ["name", "label"],
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9_-]{1,64}$"
+                    },
+                    "label": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 100
+                    }
+                  }
+                }
+              },
               "tools": {
                 "description": "What the module answers to the MCP request tools/list, at most 64 KB.",
                 "type": "array",

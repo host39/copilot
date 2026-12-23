@@ -1,7 +1,8 @@
-//! An example plugin: a note that stays on the device, and a page read from one host.
+//! An example plugin: a note that stays on the device, a page of one host, and a page of the user's
+//! own server, for which the user enters an address and a token.
 
 use copilot_plugin::serde_json::Value;
-use copilot_plugin::{HttpRequest, Plugin, fetch, plugin, read, write};
+use copilot_plugin::{HttpRequest, Plugin, address, fetch, plugin, read, read_secret, write};
 
 struct Example;
 
@@ -17,7 +18,18 @@ impl Plugin for Example {
             "read_note" => Ok(read("note")
                 .await?
                 .unwrap_or_else(|| "There is no note.".to_owned())),
-            "read_page" => read_page(argument(&arguments, "path")?).await,
+            "read_page" => {
+                let path = argument(&arguments, "path")?;
+                read_page("https://example.com", path, None).await
+            }
+            "read_own_page" => {
+                let path = argument(&arguments, "path")?;
+                let address = address().await?.ok_or("Enter the address first.")?;
+                let token = read_secret("token")
+                    .await?
+                    .ok_or("Enter the token first.")?;
+                read_page(&address, path, Some(&token)).await
+            }
             _ => Err("There is no such tool.".to_owned()),
         }
     }
@@ -25,12 +37,17 @@ impl Plugin for Example {
 
 plugin!(Example);
 
-async fn read_page(path: &str) -> Result<String, String> {
-    let url = format!("https://example.com/{}", path.trim_start_matches('/'));
+async fn read_page(site: &str, path: &str, token: Option<&str>) -> Result<String, String> {
+    let url = format!("{site}/{}", path.trim_start_matches('/'));
+    let authorization = token.map(|token| format!("Bearer {token}"));
+    let mut headers = vec![("accept", "text/plain")];
+    if let Some(authorization) = &authorization {
+        headers.push(("authorization", authorization));
+    }
     let response = fetch(HttpRequest {
         method: "GET",
         url: &url,
-        headers: &[("accept", "text/plain")],
+        headers: &headers,
         body: None,
     })
     .await?;

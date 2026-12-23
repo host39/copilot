@@ -10,17 +10,10 @@
 
 import { resolve } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
+import { greeting, signIn } from "#steps";
 
-const username = process.env.E2E_USERNAME ?? "";
-const password = process.env.E2E_PASSWORD ?? "";
 /** The picture the fake model draws, to attach. */
 const picture = resolve(import.meta.dirname, "../../mockllm/assets/drawing.png");
-
-test.beforeAll(() => {
-  if (!process.env.E2E_BASE_URL || !username || !password) {
-    throw new Error("Run through scripts/tests/e2e.sh, which sets E2E_BASE_URL and the account");
-  }
-});
 
 /** The page never scrolls sideways at phone width. */
 async function fitsTheScreen(page: Page) {
@@ -53,11 +46,6 @@ async function alongTheBottom(page: Page, panel: ReturnType<Page["getByRole"]>) 
   expect(Math.abs(box.y + box.height - size.height)).toBeLessThan(2);
 }
 
-/** The new chat screen's greeting ("Good Evening, Ada"). */
-function greeting(page: Page) {
-  return page.getByRole("heading", { level: 1, name: /^Good (Morning|Afternoon|Evening)/ });
-}
-
 /** The model picker and Send share the composer's bottom row, inside the screen. */
 async function pickerBesideSend(page: Page) {
   const picker = await page.getByRole("button", { name: /^Model:/ }).boundingBox();
@@ -77,15 +65,6 @@ async function pickerBesideSend(page: Page) {
 /** The visible drawer button (the shell's, or a page's own top bar). */
 function menuButton(page: Page) {
   return page.getByRole("button", { name: "Open Menu" }).filter({ visible: true }).first();
-}
-
-async function signIn(page: Page) {
-  await page.goto("/");
-  await expect(page).toHaveURL(/\/login/);
-  await page.getByRole("textbox", { name: "Username" }).fill(username);
-  await page.getByRole("textbox", { name: "Password" }).fill(password);
-  await page.getByRole("button", { name: "Sign In" }).tap();
-  await expect(greeting(page)).toBeVisible();
 }
 
 test("a phone signs in, chats, approves a tool call, and closes dialogs with back", async ({

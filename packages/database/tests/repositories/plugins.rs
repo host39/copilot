@@ -230,6 +230,7 @@ async fn a_module_is_its_owners_and_goes_with_its_plugin(pool: DbPool) {
         size: 100,
         hosts: vec!["https://api.example.com".to_owned()],
         address: None,
+        secrets: Vec::new(),
         tools: vec![tool],
     });
     plugins.save_plugin(&tasks).await.unwrap();

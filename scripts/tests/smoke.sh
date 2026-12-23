@@ -98,10 +98,11 @@ sql() {
 fake_pid=""
 api_pid=""
 device_pid=""
+repository_pid=""
 created=""
 cleanup() {
   local code=$?
-  for pid in "$device_pid" "$api_pid" "$fake_pid"; do
+  for pid in "$device_pid" "$repository_pid" "$api_pid" "$fake_pid"; do
     if [[ -n "$pid" ]]; then
       kill "$pid" 2>/dev/null || true
       wait "$pid" 2>/dev/null || true
@@ -853,8 +854,12 @@ pass "plugins: installed as reviewed, and the model reads a skill"
 
 # --- 11. A WASM plugin on a device -------------------------------------------------------------
 
-API="$API" TOKEN="$token" PORT="$DEVICE_PORT" \
+PORT="$DEVICE_PORT" \
   MODULE=packages/plugin-kit/target/wasm32-unknown-unknown/release/copilot_plugin_example.wasm \
+  node scripts/tests/plugin-repository.mjs 2>"$RUN_DIR/repository.log" &
+repository_pid=$!
+wait_for "http://127.0.0.1:$DEVICE_PORT/copilot-plugins.json" "$repository_pid" || fail "the plugin's repository did not start"
+API="$API" TOKEN="$token" REPOSITORY="http://127.0.0.1:$DEVICE_PORT" \
   node scripts/tests/plugin-device.mjs >"$RUN_DIR/device.id" 2>"$RUN_DIR/device.log" &
 device_pid=$!
 for _ in $(seq 1 100); do
@@ -866,7 +871,7 @@ plugin_server="$(cat "$RUN_DIR/device.id")"
 [[ -n "$plugin_server" ]] || fail "the device did not link in time"
 request POST "/tool-servers/$plugin_server/test"
 expect 200 "test the WASM plugin's tool server"
-field '.data.server | .tools | select(length == 3)' >/dev/null
+field '.data.server | .tools | select(length == 4)' >/dev/null
 
 request POST /chats "{\"modelId\":\"$openai_model\",\"toolOverrides\":[{\"serverId\":\"$plugin_server\",\"enabled\":true}]}"
 expect 201 "create a chat with the WASM plugin"

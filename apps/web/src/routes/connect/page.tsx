@@ -6,7 +6,9 @@ import { SubmitButton } from "@web/components/Auth/SubmitButton";
 import { FormAlert } from "@web/components/Form/FormAlert";
 import { TextField } from "@web/components/Form/TextField";
 import { parseServerUrl, serverUrl, setServerUrl } from "@web/config";
+import { forgetPlugins } from "@web/devices/plugins";
 import { text } from "@web/forms";
+import { log } from "@web/logging";
 import { needsHttpWarning } from "@web/routes/connect/address";
 import path from "@web/routes/path";
 import { useState } from "react";
@@ -45,8 +47,13 @@ export default function ConnectPage() {
       setBusy(false);
       return;
     }
-    // Another server never sees the session of the one before.
-    if (url !== current) clearToken();
+    // Another server never sees the session of the one before, and its plugins end with it.
+    if (url !== current) {
+      clearToken();
+      await forgetPlugins().catch((error: unknown) => {
+        log("error", "web.plugins.forget.failed", { reason: String(error) });
+      });
+    }
     setServerUrl(url);
     navigate(path.login, { replace: true });
   }

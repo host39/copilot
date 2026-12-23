@@ -16,6 +16,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
+use copilot_native::shown_name;
 use serde::{Deserialize, Serialize};
 use tauri::ipc::Channel;
 use tauri::plugin::TauriPlugin;
@@ -24,14 +25,13 @@ use tauri::{AppHandle, Manager, RunEvent, Runtime, State};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 use crate::programs::process::{Groups, Running};
-use crate::programs::store::{Program, Store, quote, visible};
+use crate::programs::store::{Program, Store, quote};
 
 /// Programs running at once, with those that are ending; one more is refused.
 const SESSIONS_MAX: usize = 16;
 /// The longest question the dialog shows: a longer one could leave the screen with a part of the
 /// command.
 const QUESTION_MAX_CHARS: usize = 2_000;
-const NAME_MAX_CHARS: usize = 100;
 /// A variable with a name that ends like this holds a secret, so the dialog leaves its value out.
 const SECRET_ENDINGS: [&str; 6] = [
     "KEY",
@@ -208,11 +208,7 @@ async fn save<R: Runtime>(
 /// variable can make a harmless command run something else (`NODE_OPTIONS`, `PATH`), so only the
 /// values of secrets are left out. Refuses a program that is too long to be shown whole.
 fn question(name: &str, program: &Program) -> Result<String, String> {
-    let name: String = name
-        .chars()
-        .filter(|character| visible(*character))
-        .take(NAME_MAX_CHARS)
-        .collect();
+    let name = shown_name(name);
     let mut lines = vec![
         format!("Copilot will run this program on this computer for the tool server \"{name}\":"),
         String::new(),

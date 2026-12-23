@@ -85,9 +85,9 @@ pub use crate::message::{
 pub use crate::model::{Capabilities, Capability, ModelResponse};
 pub use crate::plugin::{
     InstallPluginRequest, NewPluginSourceRequest, PluginCatalog, PluginListing, PluginModule,
-    PluginRef, PluginResponse, PluginReviewResponse, PluginSourceKind, PluginSourceResponse,
-    PluginSummary, PluginType, ProjectPluginRequest, ProjectPluginResponse, ReviewPluginRequest,
-    UpdatePluginRequest, UpdatePluginSourceRequest, UpgradePluginRequest,
+    PluginRef, PluginResponse, PluginReviewResponse, PluginSecret, PluginSourceKind,
+    PluginSourceResponse, PluginSummary, PluginType, ProjectPluginRequest, ProjectPluginResponse,
+    ReviewPluginRequest, UpdatePluginRequest, UpdatePluginSourceRequest, UpgradePluginRequest,
 };
 pub use crate::project::{
     CreateProjectRequest, ProjectDetailsResponse, ProjectListQuery, ProjectResponse,

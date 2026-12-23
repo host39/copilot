@@ -295,7 +295,7 @@ pub(crate) fn handshake_failed(
 ) -> DomainError {
     let (message, code) = match stop {
         Some(DeviceStop::Unknown) => (
-            "The device no longer has this tool server. Add it again there.",
+            "The device no longer has this tool server. Add it there again, or allow it again.",
             TOOL_SERVER_START,
         ),
         Some(DeviceStop::NotFound) => (

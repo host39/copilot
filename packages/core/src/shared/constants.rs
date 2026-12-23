@@ -319,6 +319,7 @@ pub const PLUGIN_MODULES_MAX: usize = 20;
 /// Hosts and tools of one module, and the JSON of all its tools. A chat with the plugin on sends
 /// them with every request.
 pub const PLUGIN_HOSTS_MAX: usize = 16;
+pub const PLUGIN_SECRETS_MAX: usize = 8;
 pub const PLUGIN_TOOLS_MAX: usize = 64;
 pub const PLUGIN_TOOLS_BYTES: usize = 64 * 1_024;
 /// Installed plugins per user: a turn lists every skill and workflow that is on.

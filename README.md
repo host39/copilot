@@ -224,7 +224,7 @@ Accounts, sessions, passwords, roles, and user administration come from [rsauth]
 | Release notes and upgrade notes | [CHANGELOG.md](./CHANGELOG.md) |
 | Environment variables | [docs/ENV.md](./docs/ENV.md) |
 | Decisions | [docs/adr/](./docs/adr/README.md) |
-| Planned: plugin marketplace | [docs/product/plugin-marketplace.md](./docs/product/plugin-marketplace.md) |
+| Plugin marketplace | [docs/product/plugin-marketplace.md](./docs/product/plugin-marketplace.md) |
 | Running Copilot on your desktop | [docs/DEV.md](./docs/DEV.md) |
 | Native apps | [apps/dap](./apps/dap/README.md), [apps/apk](./apps/apk/README.md), and the shared [packages/native](./packages/native/README.md) |
 | Contributing with AI assistants | [CLAUDE.md](./CLAUDE.md) (rules in `.claude/rules/`, skills in `.claude/skills/`) |

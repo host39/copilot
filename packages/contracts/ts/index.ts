@@ -104,6 +104,7 @@ import type { PluginModule } from "@contracts/generated/PluginModule";
 import type { PluginRef } from "@contracts/generated/PluginRef";
 import type { PluginResponse } from "@contracts/generated/PluginResponse";
 import type { PluginReviewResponse } from "@contracts/generated/PluginReviewResponse";
+import type { PluginSecret } from "@contracts/generated/PluginSecret";
 import type { PluginSourceKind } from "@contracts/generated/PluginSourceKind";
 import type { PluginSourceResponse } from "@contracts/generated/PluginSourceResponse";
 import type { PluginSummary } from "@contracts/generated/PluginSummary";
@@ -271,6 +272,7 @@ export type { PluginModule } from "@contracts/generated/PluginModule";
 export type { PluginRef } from "@contracts/generated/PluginRef";
 export type { PluginResponse } from "@contracts/generated/PluginResponse";
 export type { PluginReviewResponse } from "@contracts/generated/PluginReviewResponse";
+export type { PluginSecret } from "@contracts/generated/PluginSecret";
 export type { PluginSourceKind } from "@contracts/generated/PluginSourceKind";
 export type { PluginSourceResponse } from "@contracts/generated/PluginSourceResponse";
 export type { PluginSummary } from "@contracts/generated/PluginSummary";
@@ -898,11 +900,17 @@ export const pluginRefSchema = z.object({
 }) satisfies z.ZodType<PluginRef>;
 
 /** What a `wasm` plugin runs on the user's devices, and what it may do there. */
+export const pluginSecretSchema = z.object({
+  name: z.string(),
+  label: z.string(),
+}) satisfies z.ZodType<PluginSecret>;
+
 export const pluginModuleSchema = z.object({
   sha256: z.string(),
   size: z.number(),
   hosts: z.array(z.string()),
   address: z.string().nullable(),
+  secrets: z.array(pluginSecretSchema),
   tools: z.array(serverToolSchema),
 }) satisfies z.ZodType<PluginModule>;
 

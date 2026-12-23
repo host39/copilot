@@ -61,7 +61,20 @@ pub struct PluginModule {
     /// What to ask the user for when its app is self-hosted, such as "The address of your
     /// Taskies". The device keeps the answer and never sends it to the server.
     pub address: Option<String>,
+    /// What else to ask the user for. The device keeps the answers and never sends them to the
+    /// server.
+    pub secrets: Vec<PluginSecret>,
     pub tools: Vec<ServerTool>,
+}
+
+/// A secret a `wasm` plugin asks the user for, such as an access token.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize, ToSchema)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "camelCase")]
+pub struct PluginSecret {
+    /// The name the plugin reads it by.
+    pub name: String,
+    pub label: String,
 }
 
 /// One plugin as its repository describes it.

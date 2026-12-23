@@ -54,7 +54,7 @@ export function PluginChoices({
   );
 }
 
-/** Which installed plugins apply to the project's chats. MCP plugins are among its tools. */
+/** Which installed plugins apply to the project's chats. Plugins with a tool server are among its tools. */
 export default function ProjectPlugins({ project }: { project: ProjectResponse }) {
   const client = useQueryClient();
   const queryKey = keys.projectPlugins(project.id);
@@ -67,7 +67,7 @@ export default function ProjectPlugins({ project }: { project: ProjectResponse }
       chooseProjectPlugin(project.id, id, choice),
     onSuccess: (list) => client.setQueryData(queryKey, list),
   });
-  const items = (plugins.data ?? []).filter((item) => item.plugin.plugin.type !== "mcp");
+  const items = (plugins.data ?? []).filter((item) => !item.plugin.toolServerId);
   const failure = plugins.error ?? choose.error;
   return (
     <ProjectTile

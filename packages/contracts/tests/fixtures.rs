@@ -35,7 +35,7 @@ use copilot_contracts::{
     ModelGrant, ModelResponse, MoveFileRequest, NewKeyRequest, NewPluginSourceRequest,
     OAuthClientInput, OAuthConfirmRequest, OAuthStartRequest, OAuthStartResponse, OAuthStatus,
     OnAsk, OnMissed, PageResponse, PartKind, PassageResponse, PluginCatalog, PluginListing,
-    PluginModule, PluginRef, PluginResponse, PluginReviewResponse, PluginSourceKind,
+    PluginModule, PluginRef, PluginResponse, PluginReviewResponse, PluginSecret, PluginSourceKind,
     PluginSourceResponse, PluginSummary, PluginType, Preset, ProjectDetailsResponse,
     ProjectListQuery, ProjectPluginRequest, ProjectPluginResponse, ProjectResponse,
     ProviderAccessRequest, ProviderAccessResponse, ProviderApi, ProviderKind, ProviderModel,
@@ -599,6 +599,10 @@ fn plugins(fixtures: &mut Fixtures) {
         size: 81_920,
         hosts: vec!["https://api.example.com".to_owned()],
         address: Some("The address of your app".to_owned()),
+        secrets: vec![PluginSecret {
+            name: "token".to_owned(),
+            label: "Access Token".to_owned(),
+        }],
         tools: vec![ServerTool {
             name: "find".to_owned(),
             title: None,
@@ -609,8 +613,10 @@ fn plugins(fixtures: &mut Fixtures) {
     };
     let hosted = PluginModule {
         address: None,
+        secrets: Vec::new(),
         ..module.clone()
     };
+    fixtures.types("PluginSecret", &module.secrets);
     fixtures.types("PluginModule", &[module.clone(), hosted]);
     let tasks = PluginListing {
         key: "tasks".to_owned(),

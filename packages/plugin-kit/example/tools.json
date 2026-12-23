@@ -26,5 +26,16 @@
       "required": ["path"]
     },
     "annotations": { "readOnlyHint": true }
+  },
+  {
+    "name": "read_own_page",
+    "title": "Read My Page",
+    "description": "Reads a page of the user's own server.",
+    "inputSchema": {
+      "type": "object",
+      "properties": { "path": { "type": "string" } },
+      "required": ["path"]
+    },
+    "annotations": { "readOnlyHint": true }
   }
 ]

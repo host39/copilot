@@ -13,6 +13,8 @@ Each app starts its own `tauri::Builder`, passes it through `copilot_native::con
 | `src/api.rs` | `api` and `cancel`: a request of the page, whose answer comes back in pieces so that a chat streams |
 | `src/ipc.rs` | The bytes and headers of a command. Android delivers bytes as a list of numbers, so a command that takes only raw bytes fails there |
 | `src/secrets.rs` | The secret store of the system (Secret Service on Linux, the Keystore on Android), which holds the key of an encrypted account |
+| `src/modules.rs` | The plugins of this device (`modules:default`): what the user allowed, in `plugins.json` of the app's configuration folder, the dialog that asks, their requests, and their secrets. The page runs the plugins themselves ([ADR-014](../../docs/adr/014-plugins-on-your-device.md)) |
+| `src/settings.rs`, `src/text.rs` | A settings file that only its owner reads, and what a dialog shows of text from elsewhere |
 | `src/reader.rs` | The process that reads a document of an encrypted account: the Linux app again, or on Android `libreader.so` from the APK |
 | `src/navigation.rs` | The navigation guard (see [Security](#security)), with unit tests |
 | `src/files.rs` | `save_file`: saves a download through the system's save dialog (see [Security](#security)), with unit tests |
@@ -57,6 +59,7 @@ Outside tags, each runner signs with a debug key of its own, so an APK from a la
   - `core:app:default` and `core:app:allow-exit`, for Android's back button (`onBackButtonPress`) and leaving the app from the chat list.
   - `allow-save-file`, the shell's own command for downloads (below); each app's `build.rs` declares it.
   - `deep-link:allow-get-current`, `core:event:allow-listen`, and `core:event:allow-unlisten`: the page reads the `copilot://` link the app started with and listens for the deep-link plugin's event for each later one (see [Sign-In Links](#sign-in-links)). Not the plugin's `register`, `unregister`, or `is-registered`: only the shell registers an AppImage, from Rust.
+  - `modules:default`: the commands of the plugins on this device. The page can allow a plugin only through the app's own dialog. A plugin's request goes only to a host that dialog showed, without redirects, and to a private address only when the user entered it.
   - `programs:default` (Linux only): the commands of the tool servers on this computer ([apps/dap](../../apps/dap/README.md#programs-as-tool-servers)). The page can start only a program the user allowed in the app's own dialog.
   - Nothing else: no file system, dialog, shell, or window permissions, and no event permission beyond listening. `build.removeUnusedCommands` strips the commands no capability allows, including every command of the `fs` and `dialog` plugins, which only the shell's Rust code uses.
 - **Navigation guard** (`packages/native/src/navigation.rs`): the main web view only shows the bundle (`tauri://localhost` on Linux, `http://tauri.localhost` on Android, and the dev server under `tauri dev`). Any other navigation is cancelled, and an `http` or `https` one opens in the system browser instead. So no remote page ever runs in the window that holds the session token and may use the microphone.
