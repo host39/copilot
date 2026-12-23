@@ -15,7 +15,7 @@ The owner accepted that what a tool returns reaches the AI provider and stays in
 ### Where It Runs
 
 - **The turn stays on the server.** A plugin is an MCP server compiled to WebAssembly that answers over the device link ([ADR-011](./011-tools-on-your-computer.md)). Tool lists, approvals, limits, and errors are the ones every tool server has.
-- **One implementation.** The plugin runs in a Web Worker of the web view, the same on Linux, Android, and in the browser, and later on Windows and macOS. What iOS does not allow holds nobody else back.
+- **One implementation.** The plugin runs in a Web Worker of the web view, the same on Linux, Android, and in the browser, and later on Windows and macOS.
 - **The newest linked device answers**, of those where the user allowed the plugin. Of several tabs of a browser, one has the link. With none open, the chat goes on and says that the tool server is not connected.
 - **In the background.** Android may stop a page that is not on the screen. The call then fails like any call to a device that went away, and the chat goes on. Nothing keeps the phone awake.
 
