@@ -55,7 +55,7 @@ Requests are JSON objects with one of these types:
 
 - **Hosts.** `fetch` reaches the public HTTPS origins the manifest names, and the address the user entered, without following redirects. A manifest names at most 16 origins, without wildcards.
 - **A self-hosted app** has no address its publisher could name. The manifest asks for it with a label (`address`), and the user enters it on the device. The Copilot server never gets it: a server that could change it could send a plugin that holds a key to a host of its own.
-- **What the plugin needs to know**, such as a token, the manifest lists as `secrets`, each with a name and a label (at most 8). The user enters them on the device. As a tool's argument, they would pass the server and the model.
+- **What the plugin needs to know**, such as a token, the manifest lists as `secrets`, each with a name and a label (at most 8). The user enters them on the device. An `optional` one is never reported as missing, so a plugin can take a password, sign in once, and delete it. As a tool's argument, they would pass the server and the model.
 - **Secrets** go to the system's secure storage in the apps. A browser keeps them in memory and shares them between its tabs with Copilot until the last one closes.
 - **Storage** (`read`, `write`) is the page's IndexedDB on every platform, at most 5 MB for each plugin, and not encrypted.
 - **The end.** Signing out, forgetting the plugin, or connecting the app to another server deletes what the device kept. A device where an uninstalled plugin was allowed forgets it the next time Copilot opens there.

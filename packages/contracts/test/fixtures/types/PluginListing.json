@@ -29,7 +29,8 @@
       "secrets": [
         {
           "label": "Access Token",
-          "name": "token"
+          "name": "token",
+          "optional": false
         }
       ],
       "sha256": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",

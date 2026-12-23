@@ -196,7 +196,7 @@ export async function writeSecret(
   else tell({ type: "secret", serverId, key, value });
 }
 
-/** The secrets the plugin asks for that this device does not have. */
+/** The secrets the plugin asks for that this device does not have, optional ones too. */
 export async function missingSecrets(
   grant: Grant | undefined,
   module: PluginModule

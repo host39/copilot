@@ -75,6 +75,8 @@ pub struct PluginSecret {
     /// The name the plugin reads it by.
     pub name: String,
     pub label: String,
+    /// The plugin does without it, or uses it once and deletes it.
+    pub optional: bool,
 }
 
 /// One plugin as its repository describes it.

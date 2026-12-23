@@ -47,6 +47,8 @@ pub struct ModuleSecret {
     pub name: String,
     /// What the user reads above the field.
     pub label: String,
+    /// The module does without it, or uses it once and deletes it, such as a password.
+    pub optional: bool,
 }
 
 impl Module {
@@ -99,7 +101,13 @@ impl Module {
         let secrets: Vec<Value> = self
             .secrets
             .iter()
-            .map(|secret| json!({ "name": secret.name, "label": secret.label }))
+            .map(|secret| {
+                json!({
+                    "name": secret.name,
+                    "label": secret.label,
+                    "optional": secret.optional,
+                })
+            })
             .collect();
         json!({
             "sha256": self.sha256,
@@ -198,7 +206,20 @@ fn secrets(value: &Value) -> DomainResult<Vec<ModuleSecret>> {
             )));
         }
         let label = required(entry, "label", NAME_MAX_CHARS)?;
-        secrets.push(ModuleSecret { name, label });
+        let optional = match &entry["optional"] {
+            Value::Null => false,
+            Value::Bool(optional) => *optional,
+            _ => {
+                return Err(DomainError::validation(
+                    "optional of a secret is true or false.",
+                ));
+            }
+        };
+        secrets.push(ModuleSecret {
+            name,
+            label,
+            optional,
+        });
     }
     Ok(secrets)
 }
@@ -266,7 +287,10 @@ mod tests {
             "size": file.len(),
             "hosts": ["https://api.example.com", "https://api.example.com"],
             "address": "The address of your app",
-            "secrets": [{ "name": "token", "label": "Access Token" }],
+            "secrets": [
+                { "name": "token", "label": "Access Token" },
+                { "name": "code", "label": "Code", "optional": true },
+            ],
             "tools": [{
                 "name": "find",
                 "description": "Finds a task.\nSay which one.",
@@ -282,6 +306,7 @@ mod tests {
         let module = Module::parse(&entry(&file)).unwrap();
         assert_eq!(module.hosts, ["https://api.example.com"]);
         assert!(module.tools[0].read_only);
+        assert!(!module.secrets[0].optional && module.secrets[1].optional);
         let stored = module.to_json().to_string();
         assert_eq!(Module::from_text(&stored).unwrap(), module);
 
@@ -310,6 +335,10 @@ mod tests {
             ("secrets", json!("token")),
             ("secrets", json!([{ "name": "token" }])),
             ("secrets", json!([{ "name": "To ken", "label": "Token" }])),
+            (
+                "secrets",
+                json!([{ "name": "token", "label": "Token", "optional": "yes" }]),
+            ),
             (
                 "secrets",
                 json!(vec![json!({ "name": "token", "label": "Token" }); 2]),

@@ -602,6 +602,7 @@ fn plugins(fixtures: &mut Fixtures) {
         secrets: vec![PluginSecret {
             name: "token".to_owned(),
             label: "Access Token".to_owned(),
+            optional: false,
         }],
         tools: vec![ServerTool {
             name: "find".to_owned(),

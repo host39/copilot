@@ -50,7 +50,10 @@ const module: PluginModule = {
   size: ECHO.length,
   hosts: ["https://api.example.com"],
   address: "The address of your notes",
-  secrets: [{ name: "token", label: "Access Token" }],
+  secrets: [
+    { name: "token", label: "Access Token", optional: false },
+    { name: "code", label: "Code", optional: true },
+  ],
   tools: [],
 };
 const grant: Grant = {
@@ -328,11 +331,11 @@ describe("what this device remembers", () => {
   });
 
   test("a browser never stores a secret, and forgets all of it on sign-out", async () => {
-    expect(await missingSecrets(undefined, module)).toEqual(["token"]);
+    expect(await missingSecrets(undefined, module)).toEqual(["token", "code"]);
     await allowPlugin("Notes", grant);
-    expect(await missingSecrets(grant, module)).toEqual(["token"]);
+    expect(await missingSecrets(grant, module)).toEqual(["token", "code"]);
     await writeSecret("server", "token", "very secret");
-    expect(await missingSecrets(grant, module)).toEqual([]);
+    expect(await missingSecrets(grant, module)).toEqual(["code"]);
     expect(await readSecret("other", "token")).toBeNull();
     expect(localStorage.getItem("copilot.plugins")).not.toContain("very secret");
     await forgetPlugins().catch(() => undefined);
@@ -387,12 +390,13 @@ describe("the panel", () => {
 
   test("asks for the address and the secrets it does not have", () => {
     const parse = (address: string, token: string, missing: string[]) =>
-      allowSchema(module, missing).safeParse({ address, "secret.token": token });
+      allowSchema(module, missing).safeParse({ address, "secret.token": token, "secret.code": "" });
     expect(parse("https://notes.example.com/", "x", ["token"]).data?.address).toBe(
       "https://notes.example.com"
     );
     expect(parse("notes", "x", []).success).toBe(false);
     expect(parse("https://notes.example.com", "", ["token"]).success).toBe(false);
+    expect(parse("https://notes.example.com", "x", ["token", "code"]).success).toBe(true);
     expect(parse("https://notes.example.com", "", []).success).toBe(true);
     expect(
       allowSchema({ ...module, address: null, secrets: [] }, []).parse({ address: null })

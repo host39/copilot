@@ -29,9 +29,12 @@ import { z } from "zod";
 
 /** What the user enters for a plugin on this device. */
 export function allowSchema(module: PluginModule, missing: readonly string[]) {
-  const secrets = module.secrets.map(({ name }) => {
+  const secrets = module.secrets.map(({ name, optional }) => {
     const value = z.string().max(4_096, "This is too long.");
-    return [name, missing.includes(name) ? value.min(1, "Enter this.") : value] as const;
+    return [
+      name,
+      !optional && missing.includes(name) ? value.min(1, "Enter this.") : value,
+    ] as const;
   });
   const address = z.string().transform((value, context) => {
     const url = parseServerUrl(value);
@@ -143,11 +146,11 @@ function SecretFields({
           app does not have this risk. This browser forgets a secret when you close Copilot.
         </p>
       )}
-      {module.secrets.map(({ name, label }) => (
+      {module.secrets.map(({ name, label, optional }) => (
         <TextField
           key={name}
           name={secretField(name)}
-          label={label}
+          label={optional ? `${label} (Optional)` : label}
           type="password"
           autoComplete="off"
           error={errors[secretField(name)]}
@@ -166,11 +169,11 @@ function SecretFields({
 function Standing({
   grant,
   allowed,
-  missing,
+  lacks,
 }: {
   grant: Grant | undefined;
   allowed: boolean;
-  missing: readonly string[];
+  lacks: boolean;
 }) {
   return (
     <>
@@ -183,7 +186,7 @@ function Standing({
           The plugin was upgraded. Read what it may do now, and allow it again.
         </p>
       ) : null}
-      {allowed && missing.length > 0 ? (
+      {allowed && lacks ? (
         <p className="form-warning">
           The plugin needs a secret that this device does not have any more. Enter it again.
         </p>
@@ -200,6 +203,7 @@ function OnThisDevice({ plugin, module, serverId, grant }: OnThisDeviceProps) {
     queryKey: [...GRANTS_QUERY, serverId, "missing", grant?.sha256],
     queryFn: () => missingSecrets(grant, module),
   });
+  const required = module.secrets.filter(({ optional }) => !optional);
   const refresh = () => client.invalidateQueries({ queryKey: GRANTS_QUERY });
 
   const form = useSubmit(
@@ -235,7 +239,11 @@ function OnThisDevice({ plugin, module, serverId, grant }: OnThisDeviceProps) {
         });
       }}
     >
-      <Standing grant={grant} allowed={allowed} missing={missing.data ?? []} />
+      <Standing
+        grant={grant}
+        allowed={allowed}
+        lacks={required.some(({ name }) => missing.data?.includes(name))}
+      />
       <PluginRights module={module} />
       <FormAlert>{form.alert ?? (failure ? describeError(failure).message : null)}</FormAlert>
       <FormNotice>{notice}</FormNotice>

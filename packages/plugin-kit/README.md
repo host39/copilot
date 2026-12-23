@@ -14,7 +14,7 @@ Write a Copilot plugin that runs on the user's device: an MCP server in Rust, co
 | `read_secret`, `write_secret` | The system's secure storage, also for what the user entered under the manifest's `secrets`. A browser forgets secrets when Copilot is closed, so expect `None` and say what to do |
 | `now`, `random` | The time and random bytes |
 
-`read` and `write` are not encrypted: keep keys and tokens as secrets. A plugin that runs 10 seconds without a pause, or takes more than 256 MB, is stopped. In a browser, your server has to allow Copilot's origin with CORS.
+`read` and `write` are not encrypted: keep keys and tokens as secrets. Mark a secret as `optional` when the plugin does without it, or uses it once and deletes it: a password that opens a session is better forgotten. A plugin that runs 10 seconds without a pause, or takes more than 256 MB, is stopped. In a browser, your server has to allow Copilot's origin with CORS.
 
 A call may wait for any of these while other calls go on. The kit's exports need `unsafe`, so the crate cannot forbid it.
 

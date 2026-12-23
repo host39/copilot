@@ -41,6 +41,8 @@ pub fn receive<P: Plugin>(line: &[u8]) {
     let Some(id) = message.get("id").cloned() else {
         if method == "notifications/cancelled" {
             CALLS.with_borrow_mut(|calls| calls.retain(|call| call.id != params["requestId"]));
+            // Another call may have waited for what this one held.
+            advance();
         }
         return;
     };

@@ -7,4 +7,8 @@ export type PluginSecret = {
 /**
  * The name the plugin reads it by.
  */
-name: string, label: string, };
+name: string, label: string, 
+/**
+ * The plugin does without it, or uses it once and deletes it.
+ */
+optional: boolean, };
