@@ -103,6 +103,8 @@ The server's part was reviewed on 2026-12-22 and the devices' part on 2026-12-23
 | Another user of the browser | A plugin that the signed-in user does not have is forgotten before the link opens. **Fixed in the review:** connecting an app to another server kept the plugins of the one before |
 | A module that floods | Accepted: it can fill its own device's memory with messages, or grow past 256 MB within one call, until the browser stops the worker. The server limits what one user sends |
 
+The first published plugin, [Taskies](https://github.com/host39/taskies/blob/main/docs/copilot.md), was reviewed on 2026-12-23 with the skill `taskies-security-review`. Its password, session and key stay in the device's secret store, and a session ended in Taskies stops the plugin at its next call. **Fixed in the review:** on a first sign-in, a server that hid the key vault could have made the plugin write in plain text although the user had entered a passphrase. Accepted: without a passphrase, a first sign-in trusts the server's answer that the account has no encryption.
+
 ## Consequences
 
 - A publisher needs no server for an encrypted app's tools, and has to publish the new digest, size, and tools with each version.
