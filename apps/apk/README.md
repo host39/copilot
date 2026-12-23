@@ -65,12 +65,12 @@ Release builds keep `usesCleartextTraffic="false"` for the WebView. That does no
 Regenerating:
 
 ```bash
-# Icons (also writes the Android launcher icons); then delete the ones the apps do not use
-pnpm --filter @copilot/apk tauri icon ../web/public/icons/icon.svg --output ../../packages/native/icons
-rm -rf packages/native/icons/ios packages/native/icons/Square*Logo.png packages/native/icons/StoreLogo.png
+# Icons, from the brand kit (docs/brand/README.md)
+make icons
 
 # Android project (overwrites the four customizations above)
 pnpm --filter @copilot/apk tauri android init
+make icons
 ```
 
 ## Changing the Identifier to `in.host39.copilot`

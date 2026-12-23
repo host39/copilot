@@ -1,0 +1,7 @@
+{
+  "default": "../logo/svg/copilot-icon.svg",
+  "android_bg": "../logo/svg/copilot-android-background.svg",
+  "android_fg": "../logo/svg/copilot-android-foreground.svg",
+  "android_fg_scale": 65,
+  "android_monochrome": "../logo/svg/copilot-android-monochrome.svg"
+}
