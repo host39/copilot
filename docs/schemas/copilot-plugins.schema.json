@@ -129,6 +129,11 @@
                       "type": "string",
                       "minLength": 1,
                       "maxLength": 100
+                    },
+                    "optional": {
+                      "description": "The plugin does without it, or uses it once and deletes it, such as a password. Copilot then never says that it is missing.",
+                      "type": "boolean",
+                      "default": false
                     }
                   }
                 }

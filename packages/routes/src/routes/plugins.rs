@@ -94,6 +94,7 @@ fn module(module: Module) -> PluginModule {
             .map(|secret| PluginSecret {
                 name: secret.name,
                 label: secret.label,
+                optional: secret.optional,
             })
             .collect(),
         tools: module.tools.iter().map(ToDto::to_dto).collect(),

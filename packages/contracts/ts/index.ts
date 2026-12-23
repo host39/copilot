@@ -903,6 +903,7 @@ export const pluginRefSchema = z.object({
 export const pluginSecretSchema = z.object({
   name: z.string(),
   label: z.string(),
+  optional: z.boolean(),
 }) satisfies z.ZodType<PluginSecret>;
 
 export const pluginModuleSchema = z.object({
