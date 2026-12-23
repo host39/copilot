@@ -123,6 +123,7 @@ const schedule: ScheduleResponse = {
   lastError: null,
   consecutiveFailures: 0,
   disabledReason: null,
+  review: null,
   createdAt: AT,
   updatedAt: AT,
 };

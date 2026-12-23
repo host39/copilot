@@ -2,13 +2,14 @@
 
 use chrono::{DateTime, Utc};
 use copilot_core::{
-    ChatId, CronRule, DomainError, DomainResult, ModelId, ProjectId, Schedule, ScheduleId,
+    ChatId, CronRule, DomainError, DomainResult, ModelId, ProjectId, Review, Schedule, ScheduleId,
     ScheduleParts, UserId,
 };
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use uuid::Uuid;
 
-use crate::values::{int, text};
+use crate::values::{int, json, record, text};
 
 #[derive(Deserialize, Serialize)]
 #[cfg_attr(feature = "sqlx", derive(sqlx::FromRow))]
@@ -36,6 +37,25 @@ pub struct ScheduleRow {
     pub last_status: Option<String>,
     pub last_error: Option<String>,
     pub disabled_reason: Option<String>,
+    pub review: Option<Value>,
+}
+
+#[derive(Deserialize, Serialize)]
+struct ReviewRecord {
+    projects: Vec<Uuid>,
+    chats: Vec<Uuid>,
+    tokens: u32,
+}
+
+/// The `review` column of a schedule.
+pub fn schedule_review(schedule: &Schedule) -> Option<Value> {
+    schedule.review().map(|review| {
+        json(ReviewRecord {
+            projects: review.projects.iter().map(|id| id.uuid()).collect(),
+            chats: review.chats.iter().map(|id| id.uuid()).collect(),
+            tokens: review.tokens,
+        })
+    })
 }
 
 impl TryFrom<ScheduleRow> for Schedule {
@@ -58,6 +78,15 @@ impl TryFrom<ScheduleRow> for Schedule {
                 .transpose()?,
             on_ask: text(&row.on_ask, "database.schedules.on-ask.invalid")?,
             on_missed: text(&row.on_missed, "database.schedules.on-missed.invalid")?,
+            review: row
+                .review
+                .map(|review| record(review, "database.schedules.review.invalid"))
+                .transpose()?
+                .map(|review: ReviewRecord| Review {
+                    projects: review.projects.into_iter().map(ProjectId::new).collect(),
+                    chats: review.chats.into_iter().map(ChatId::new).collect(),
+                    tokens: review.tokens,
+                }),
             created_by: text(&row.created_by, "database.schedules.created-by.invalid")?,
             enabled: row.enabled,
             next_run_at: row.next_run_at,
@@ -103,6 +132,7 @@ impl From<&Schedule> for ScheduleRow {
             last_status: schedule.last_status().map(|item| item.as_str().to_owned()),
             last_error: owned(schedule.last_error()),
             disabled_reason: owned(schedule.disabled_reason()),
+            review: schedule_review(schedule),
         }
     }
 }

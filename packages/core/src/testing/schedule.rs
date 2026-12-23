@@ -276,6 +276,7 @@ pub(crate) fn parts(schedule: &Schedule) -> ScheduleParts {
         reasoning: schedule.reasoning(),
         on_ask: schedule.on_ask(),
         on_missed: schedule.on_missed(),
+        review: schedule.review().cloned(),
         created_by: schedule.created_by(),
         enabled: schedule.enabled(),
         next_run_at: schedule.next_run_at(),

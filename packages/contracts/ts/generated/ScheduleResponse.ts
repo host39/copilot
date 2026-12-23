@@ -4,6 +4,7 @@ import type { OnAsk } from "./OnAsk";
 import type { OnMissed } from "./OnMissed";
 import type { ReasoningLevel } from "./ReasoningLevel";
 import type { RunStatus } from "./RunStatus";
+import type { ScheduleReview } from "./ScheduleReview";
 
 /**
  * A schedule.
@@ -53,4 +54,8 @@ lastError: string | null, consecutiveFailures: number,
  * Why the schedule turned itself off, for example "Model removed" or "Failed 3 times in a
  * row".
  */
-disabledReason: string | null, createdAt: string, updatedAt: string, };
+disabledReason: string | null, 
+/**
+ * Set for a review: a schedule that reads picked chats and writes a report, without tools.
+ */
+review: ScheduleReview | null, createdAt: string, updatedAt: string, };

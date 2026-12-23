@@ -46,6 +46,7 @@ const Instructions = lazy(() => import("@web/routes/settings/instructions/page")
 const Memory = BUILD_MEMORY ? lazy(() => import("@web/routes/settings/memory/page")) : null;
 const FeatureSettings = lazy(() => import("@web/routes/settings/features/page"));
 const Usage = lazy(() => import("@web/routes/settings/usage/page"));
+const Review = lazy(() => import("@web/routes/settings/review/page"));
 const Retention = lazy(() => import("@web/routes/settings/retention/page"));
 const Plugins = BUILD_PLUGINS ? lazy(() => import("@web/routes/settings/plugins/page")) : null;
 const PluginBrowse = BUILD_PLUGINS
@@ -109,6 +110,7 @@ const dialogs = (
         <Route path={path.memory} element={Memory ? <Memory /> : <MissingSection />} />
         <Route path={path.features} element={<FeatureSettings />} />
         <Route path={path.usage} element={<Usage />} />
+        <Route path={path.review} element={<Review />} />
         <Route path={path.retention} element={<Retention />} />
         <Route path={path.plugins} element={Plugins ? <Plugins /> : <MissingSection />} />
         <Route

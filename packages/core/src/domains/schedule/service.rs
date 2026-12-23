@@ -15,6 +15,7 @@ use crate::domains::schedule::entities::{
     CreatedBy, OnAsk, OnMissed, RUN_INTERRUPTED, RunOutcome, RunRecord, RunStatus, Schedule,
 };
 use crate::domains::schedule::ports::{ScheduleQuery, ScheduleRepository};
+use crate::domains::schedule::review::{REVIEW_PROMPT, Review};
 use crate::ports::accounts::Accounts;
 use crate::ports::clock::Clock;
 use crate::shared::actor::Actor;
@@ -47,6 +48,8 @@ pub struct NewSchedule {
     pub reasoning: Option<ReasoningLevel>,
     pub on_ask: OnAsk,
     pub on_missed: OnMissed,
+    /// Makes it a review, which has no project and brings its own prompt and instructions.
+    pub review: Option<Review>,
 }
 
 /// Input of [`ScheduleService::update`]; `None` keeps a field. The target (project or
@@ -62,6 +65,8 @@ pub struct ScheduleUpdate {
     pub reasoning: Option<Option<ReasoningLevel>>,
     pub on_ask: Option<OnAsk>,
     pub on_missed: Option<OnMissed>,
+    /// Only for a schedule that is a review.
+    pub review: Option<Review>,
     pub enabled: Option<bool>,
 }
 
@@ -170,6 +175,17 @@ impl ScheduleService {
     ) -> DomainResult<(Schedule, bool)> {
         let now = self.clock.now();
         let mut rescheduled = false;
+        if schedule.review().is_some() {
+            if changes.prompt.is_some() || changes.instructions.is_some() {
+                return Err(DomainError::validation(
+                    "The prompt and instructions of a review cannot be changed.",
+                ));
+            }
+        } else if changes.review.is_some() {
+            return Err(
+                DomainError::validation("This schedule is not a review.").with_field("review")
+            );
+        }
         if let Some(name) = &changes.name {
             schedule = schedule.with_name(name)?;
         }
@@ -204,6 +220,9 @@ impl ScheduleService {
         }
         if let Some(on_missed) = changes.on_missed {
             schedule = schedule.with_on_missed(on_missed);
+        }
+        if let Some(review) = changes.review.clone() {
+            schedule = schedule.reviewing(review.checked()?);
         }
         match changes.enabled {
             Some(true) if !schedule.enabled() => {
@@ -421,6 +440,7 @@ impl ScheduleService {
             reasoning: None,
             on_ask: OnAsk::Deny,
             on_missed: OnMissed::Run,
+            review: None,
         };
         self.add(actor, new, Some(origin.chat_id)).await
     }
@@ -478,7 +498,16 @@ impl ScheduleService {
     ) -> DomainResult<Schedule> {
         let now = self.clock.now();
         let rule = CronRule::parse(&input.cron, &input.timezone, now)?;
-        let mut schedule = Schedule::create(actor.user_id, &input.name, rule, &input.prompt, now)?;
+        let review = input.review.map(Review::checked).transpose()?;
+        let prompt = match review {
+            Some(_) if input.project_id.is_some() => {
+                return Err(DomainError::validation("A review cannot be in a project.")
+                    .with_field("projectId"));
+            }
+            Some(_) => REVIEW_PROMPT,
+            None => &input.prompt,
+        };
+        let mut schedule = Schedule::create(actor.user_id, &input.name, rule, prompt, now)?;
         if let Some(project) = input.project_id {
             self.check_project(actor, project).await?;
         }
@@ -491,6 +520,9 @@ impl ScheduleService {
             .with_reasoning(input.reasoning)
             .with_on_ask(input.on_ask)
             .with_on_missed(input.on_missed);
+        if let Some(review) = review {
+            schedule = schedule.reviewing(review);
+        }
         if let Some(chat) = assistant_chat {
             schedule = schedule.by_assistant(chat);
         }
@@ -973,6 +1005,53 @@ mod tests {
                 .unwrap()
                 .is_empty()
         );
+    }
+
+    #[tokio::test]
+    async fn a_review_keeps_its_own_prompt_and_has_no_project() {
+        let f = fixture();
+        let caller = actor();
+        let model = model(&f, &caller).await;
+        let review = Review {
+            projects: vec![ProjectId::generate()],
+            chats: Vec::new(),
+            tokens: 20_000,
+        };
+        let input = NewSchedule {
+            review: Some(review.clone()),
+            ..daily(model)
+        };
+        let created = f.service.create(&caller, input.clone()).await.unwrap();
+        assert_eq!(created.prompt(), REVIEW_PROMPT);
+        assert_eq!(created.review(), Some(&review));
+
+        let refused = async |id, changes| f.service.update(&caller, id, changes).await.is_err();
+        let prompt = ScheduleUpdate {
+            prompt: Some("Delete everything.".to_owned()),
+            ..ScheduleUpdate::default()
+        };
+        assert!(refused(created.id(), prompt).await);
+        let plain = f.service.create(&caller, daily(model)).await.unwrap();
+        let turn_into_review = ScheduleUpdate {
+            review: Some(review.clone()),
+            ..ScheduleUpdate::default()
+        };
+        assert!(refused(plain.id(), turn_into_review).await);
+        let more = ScheduleUpdate {
+            review: Some(Review {
+                tokens: 50_000,
+                ..review
+            }),
+            ..ScheduleUpdate::default()
+        };
+        let updated = f.service.update(&caller, created.id(), more).await.unwrap();
+        assert_eq!(updated.review().map(|review| review.tokens), Some(50_000));
+
+        let in_project = NewSchedule {
+            project_id: Some(ProjectId::generate()),
+            ..input
+        };
+        assert!(f.service.create(&caller, in_project).await.is_err());
     }
 
     #[tokio::test]

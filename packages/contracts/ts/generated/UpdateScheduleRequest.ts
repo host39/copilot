@@ -2,9 +2,14 @@
 import type { OnAsk } from "./OnAsk";
 import type { OnMissed } from "./OnMissed";
 import type { ReasoningLevel } from "./ReasoningLevel";
+import type { ScheduleReview } from "./ScheduleReview";
 
 /**
  * `PATCH /schedules/{id}`: only the given fields change. A new rule moves the next run;
  * turning a schedule on clears its failure count and pause reason.
  */
-export type UpdateScheduleRequest = { name?: string, cron?: string, timezone?: string, prompt?: string, instructions?: string, modelId?: string, reasoning?: ReasoningLevel | null, onAsk?: OnAsk, onMissed?: OnMissed, enabled?: boolean, };
+export type UpdateScheduleRequest = { name?: string, cron?: string, timezone?: string, prompt?: string, instructions?: string, modelId?: string, reasoning?: ReasoningLevel | null, onAsk?: OnAsk, onMissed?: OnMissed, 
+/**
+ * Only for a review.
+ */
+review?: ScheduleReview, enabled?: boolean, };

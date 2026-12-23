@@ -270,6 +270,7 @@ const SCHEDULE: &[Part] = &[Part {
         "last_status",
         "last_error",
         "disabled_reason",
+        "review",
     ],
     references: &[
         drop("project_id", "projects"),

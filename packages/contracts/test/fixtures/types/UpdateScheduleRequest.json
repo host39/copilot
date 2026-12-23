@@ -9,6 +9,15 @@
     "onMissed": "run",
     "prompt": "Summarize the day.",
     "reasoning": "high",
+    "review": {
+      "chatIds": [
+        "019abf6c-2f6e-7a51-8c3e-000000000005"
+      ],
+      "projectIds": [
+        "019abf6c-2f6e-7a51-8c3e-000000000004"
+      ],
+      "tokens": 20000
+    },
     "timezone": "America/New_York"
   },
   {

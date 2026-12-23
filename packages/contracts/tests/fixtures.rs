@@ -42,16 +42,17 @@ use copilot_contracts::{
     ProviderResponse, ProviderStatus, ReadyResponse, ReasoningLevel, RecoveryKeyResponse, Refusal,
     ResultContent, RetentionPreviewResponse, RetentionResponse, RetentionRules, RetentionRun,
     ReviewPluginRequest, Role, RunStatus, ScannedPages, ScheduleListQuery, SchedulePreviewRequest,
-    SchedulePreviewResponse, ScheduleResponse, ScheduleRunResponse, SearchHitResponse,
-    SearchModelChoice, SearchQuery, SendMessageRequest, ServerTool, SettingsResponse, SharedTool,
-    SharedToolServerResponse, SignInState, SpecialistRequest, SpecialistResponse, SpecialistTier,
-    StatisticsLine, StatisticsQuery, StatisticsResponse, StdioInput, StdioPatch, StdioProgram,
-    StreamQuery, ToolCallTotals, ToolChanges, ToolMode, ToolOverride, ToolServerAccessRequest,
-    ToolServerAccessResponse, ToolServerResponse, ToolServerSharing, ToolStatus, ToolTestResponse,
-    Transport, UnlockRequest, UnlockWay, UnlockWayKind, UpdateChatRequest, UpdateFileRequest,
-    UpdateMemoryRequest, UpdatePluginRequest, UpdatePluginSourceRequest, UpdateProjectRequest,
-    UpdateScheduleRequest, UpdateSettingsRequest, UpdateToolServerRequest, UpgradePluginRequest,
-    Usage, UserAccessRequest, UserAccessResponse, UserEvent,
+    SchedulePreviewResponse, ScheduleResponse, ScheduleReview, ScheduleRunResponse,
+    SearchHitResponse, SearchModelChoice, SearchQuery, SendMessageRequest, ServerTool,
+    SettingsResponse, SharedTool, SharedToolServerResponse, SignInState, SpecialistRequest,
+    SpecialistResponse, SpecialistTier, StatisticsLine, StatisticsQuery, StatisticsResponse,
+    StdioInput, StdioPatch, StdioProgram, StreamQuery, ToolCallTotals, ToolChanges, ToolMode,
+    ToolOverride, ToolServerAccessRequest, ToolServerAccessResponse, ToolServerResponse,
+    ToolServerSharing, ToolStatus, ToolTestResponse, Transport, UnlockRequest, UnlockWay,
+    UnlockWayKind, UpdateChatRequest, UpdateFileRequest, UpdateMemoryRequest, UpdatePluginRequest,
+    UpdatePluginSourceRequest, UpdateProjectRequest, UpdateScheduleRequest, UpdateSettingsRequest,
+    UpdateToolServerRequest, UpgradePluginRequest, Usage, UserAccessRequest, UserAccessResponse,
+    UserEvent,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -1734,12 +1735,22 @@ fn schedule() -> ScheduleResponse {
         last_error: Some("The provider is overloaded.".to_owned()),
         consecutive_failures: 1,
         disabled_reason: None,
+        review: None,
         created_at: at(9),
         updated_at: at(10),
     }
 }
 
+fn review() -> ScheduleReview {
+    ScheduleReview {
+        project_ids: vec![id(4)],
+        chat_ids: vec![id(5)],
+        tokens: 20_000,
+    }
+}
+
 fn schedules(fixtures: &mut Fixtures) {
+    fixtures.types("ScheduleReview", &[review()]);
     fixtures.types("OnAsk", &[OnAsk::Deny, OnAsk::Pause]);
     fixtures.types("OnMissed", &[OnMissed::Run, OnMissed::Skip]);
     fixtures.types("CreatedBy", &[CreatedBy::User, CreatedBy::Assistant]);
@@ -1769,6 +1780,7 @@ fn schedules(fixtures: &mut Fixtures) {
         last_error: None,
         consecutive_failures: 0,
         disabled_reason: Some("The model was removed.".to_owned()),
+        review: Some(review()),
         ..schedule()
     };
     let preview = SchedulePreviewResponse {
@@ -1810,12 +1822,14 @@ fn schedules(fixtures: &mut Fixtures) {
                 reasoning: Some(ReasoningLevel::Medium),
                 on_ask: Some(OnAsk::Pause),
                 on_missed: Some(OnMissed::Skip),
+                review: None,
             },
             CreateScheduleRequest {
                 name: "Weekly review".to_owned(),
                 cron: "0 9 * * 1".to_owned(),
                 timezone: "UTC".to_owned(),
-                prompt: "Review the week.".to_owned(),
+                prompt: String::new(),
+                review: Some(review()),
                 ..CreateScheduleRequest::default()
             },
         ],
@@ -1833,6 +1847,7 @@ fn schedules(fixtures: &mut Fixtures) {
                 reasoning: Some(Some(ReasoningLevel::High)),
                 on_ask: Some(OnAsk::Deny),
                 on_missed: Some(OnMissed::Run),
+                review: Some(review()),
                 enabled: Some(true),
             },
             UpdateScheduleRequest {

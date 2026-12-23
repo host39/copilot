@@ -446,6 +446,7 @@ describe("Settings' sections", () => {
       "Personal Instructions",
       "Features",
       "Usage",
+      "Review",
       "Retention",
       "Tool Servers",
       "Devices",

@@ -208,7 +208,7 @@ impl ChatService {
     /// Starts the unattended run of a claimed schedule (or a Run now): the new chat
     /// `firing.chat_id`, titled `<schedule name> · <local date>`, with the schedule's project,
     /// model, and reasoning, and the prompt as its user message. A standalone schedule runs
-    /// without tools. A schedule whose model was removed or turned off (or whose connection is
+    /// without tools. A review gets the chats it reads as a file. A schedule whose model was removed or turned off (or whose connection is
     /// off) writes nothing and gives [`ScheduledTurn::Paused`].
     pub async fn prepare_scheduled(&self, firing: Firing) -> DomainResult<ScheduledTurn> {
         let Firing {
@@ -245,7 +245,8 @@ impl ChatService {
             }
         };
         // The run's chat is new, so its answers send the connection's tags.
-        let (capabilities, target) = target(&model, &provider, None);
+        let (mut capabilities, target) = target(&model, &provider, None);
+        capabilities.tools &= schedule.review().is_none();
         let files = self.project_files(&actor, project.as_ref()).await?;
 
         let title = format!("{} · {}", schedule.name(), schedule.rule().local_date(at));
@@ -255,14 +256,27 @@ impl ChatService {
             .with_project(schedule.project_id())
             .with_model(schedule.model_id())
             .with_reasoning(schedule.reasoning());
-        let prompt = Message::user(
-            user,
-            chat.id(),
-            vec![Part::Text {
-                text: schedule.prompt().to_owned(),
-            }],
-            self.clock.now(),
-        );
+        let mut parts = vec![Part::Text {
+            text: schedule.prompt().to_owned(),
+        }];
+        let reviews = schedule.review().is_some();
+        if let Some(review) = schedule.review() {
+            // The file belongs to the chat, so the chat comes first.
+            self.stores.chats.insert(&chat).await?;
+            let stored = self.review_file(&actor, review, &schedule, chat_id, &model);
+            match stored.await {
+                Ok(file) => parts.push(Part::File {
+                    file_id: file.id(),
+                    name: file.name().to_owned(),
+                    media_type: file.media_type().to_owned(),
+                }),
+                Err(error) => {
+                    self.stores.chats.delete(user, chat_id).await?;
+                    return Err(error);
+                }
+            }
+        }
+        let prompt = Message::user(user, chat.id(), parts, self.clock.now());
         let mode = RunMode::Unattended {
             on_ask: schedule.on_ask(),
         };
@@ -287,9 +301,20 @@ impl ChatService {
                 std::slice::from_ref(&prompt),
                 None,
             )
-            .await?;
+            .await;
+        let staged = match staged {
+            Ok(staged) => staged,
+            Err(error) => {
+                if reviews {
+                    self.stores.chats.delete(user, chat_id).await?;
+                }
+                return Err(error);
+            }
+        };
 
-        self.stores.chats.insert(&chat).await?;
+        if !reviews {
+            self.stores.chats.insert(&chat).await?;
+        }
         self.stores.messages.append(user, &prompt).await?;
         let turn = self.finish(&actor, chat, loaded, staged, mode).await?;
         Ok(ScheduledTurn::Ready(Box::new(turn)))
@@ -809,7 +834,12 @@ impl ChatService {
             );
         };
         let provider = self.provider(&model)?;
-        let (capabilities, target) = target(&model, &provider, Some(chat));
+        let (mut capabilities, target) = target(&model, &provider, Some(chat));
+        // What a review read can hold anything, so nothing in its chat can act.
+        let reviews = schedule
+            .as_ref()
+            .is_some_and(|item| item.review().is_some());
+        capabilities.tools &= !reviews;
         Ok(Loaded {
             settings,
             project,

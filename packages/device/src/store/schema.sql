@@ -212,7 +212,8 @@ CREATE TABLE schedules (
   created_by           TEXT        NOT NULL,
   last_status          TEXT,
   last_error           TEXT,
-  disabled_reason      TEXT
+  disabled_reason      TEXT,
+  review               JSON
 );
 
 CREATE INDEX schedules_project_id_idx ON schedules (project_id);
