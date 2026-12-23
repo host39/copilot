@@ -26,7 +26,7 @@ pub use crate::rows::model::ModelRow;
 pub use crate::rows::plugin::{PluginRow, SourceRow};
 pub use crate::rows::project::ProjectRow;
 pub use crate::rows::retention::{CoveredRow, RetentionRow, StoredChatRow};
-pub use crate::rows::schedule::ScheduleRow;
+pub use crate::rows::schedule::{ScheduleRow, schedule_review};
 pub use crate::rows::server::{FlowRow, ServerRow};
 pub use crate::rows::settings::SettingsRow;
 #[cfg(feature = "specialists")]

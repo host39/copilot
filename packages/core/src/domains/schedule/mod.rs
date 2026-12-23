@@ -5,6 +5,7 @@ mod builtin;
 mod cron;
 mod entities;
 mod ports;
+mod review;
 mod service;
 
 pub use crate::domains::schedule::builtin::{
@@ -16,6 +17,7 @@ pub use crate::domains::schedule::entities::{
     RUN_TIMED_OUT, RunOutcome, RunRecord, RunStatus, START_FAILED, Schedule, ScheduleParts,
 };
 pub use crate::domains::schedule::ports::{ScheduleQuery, ScheduleRepository};
+pub use crate::domains::schedule::review::{REVIEW_INSTRUCTIONS, REVIEW_PROMPT, Review};
 pub use crate::domains::schedule::service::{
     Firing, NewSchedule, SchedulePreview, ScheduleService, ScheduleUpdate,
 };

@@ -24,6 +24,7 @@ const path = {
   memory: "/settings/memory",
   features: "/settings/features",
   usage: "/settings/usage",
+  review: "/settings/review",
   retention: "/settings/retention",
   plugins: "/settings/plugins",
   pluginBrowse: "/settings/plugins/browse",

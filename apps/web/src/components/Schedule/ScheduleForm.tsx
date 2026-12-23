@@ -98,7 +98,7 @@ const ON_MISSED: readonly { value: OnMissed; label: string; hint: string }[] = [
 ];
 
 /** What happens with a run whose time passed while nothing could start it. */
-function OnMissedPicker({
+export function OnMissedPicker({
   value,
   onChange,
 }: {
@@ -169,7 +169,7 @@ function TargetField({
 }
 
 /** The model a schedule runs with and, for reasoning models, its level. */
-function ModelFields({
+export function ModelFields({
   models,
   values,
   errors,

@@ -155,6 +155,13 @@ pub const SCHEDULE_MIN_INTERVAL_MINUTES: u32 = 15;
 pub const MAX_SCHEDULES_PER_USER: u32 = 20;
 /// Consecutive failed runs before a schedule disables itself.
 pub const SCHEDULE_MAX_FAILURES: u32 = 3;
+/// Projects, and chats, that a review can read.
+pub const REVIEW_PICKS_MAX: usize = 50;
+/// Chats that one run of a review reads at most, the ones used last first.
+pub const REVIEW_CHATS_MAX: usize = 50;
+/// The tokens that the chats may take in one run of a review.
+pub const REVIEW_TOKENS_MIN: u32 = 1_000;
+pub const REVIEW_TOKENS_MAX: u32 = 200_000;
 /// The days a user can set for chats that are not used, and for summarized messages.
 pub const RETENTION_DAYS_MIN: u32 = 30;
 pub const RETENTION_DAYS_MAX: u32 = 3_650;

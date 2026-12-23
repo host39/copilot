@@ -54,6 +54,18 @@ pub enum RunStatus {
     Missed,
 }
 
+/// What a review reads. In a request, what the caller does not have is skipped when it runs.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "camelCase")]
+pub struct ScheduleReview {
+    /// All chats of these projects.
+    pub project_ids: Vec<Uuid>,
+    pub chat_ids: Vec<Uuid>,
+    /// Tokens the chats may take in one run, 1,000 to 200,000.
+    pub tokens: u32,
+}
+
 /// A schedule.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
@@ -92,6 +104,8 @@ pub struct ScheduleResponse {
     /// Why the schedule turned itself off, for example "Model removed" or "Failed 3 times in a
     /// row".
     pub disabled_reason: Option<String>,
+    /// Set for a review: a schedule that reads picked chats and writes a report, without tools.
+    pub review: Option<ScheduleReview>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -132,6 +146,9 @@ pub struct CreateScheduleRequest {
     pub on_ask: Option<OnAsk>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on_missed: Option<OnMissed>,
+    /// Makes it a review, which has no project and brings its own prompt and instructions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review: Option<ScheduleReview>,
 }
 
 /// `PATCH /schedules/{id}`: only the given fields change. A new rule moves the next run;
@@ -162,6 +179,9 @@ pub struct UpdateScheduleRequest {
     pub on_ask: Option<OnAsk>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on_missed: Option<OnMissed>,
+    /// Only for a review.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review: Option<ScheduleReview>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub enabled: Option<bool>,
 }

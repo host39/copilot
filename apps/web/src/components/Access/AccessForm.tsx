@@ -1,5 +1,5 @@
 import type { ChatAccess, ChatAccessMode } from "@copilot/contracts";
-import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { describeError } from "@web/api/errors";
 import {
   type AccessOwner,
@@ -8,19 +8,14 @@ import {
   resetAccess,
   saveAccess,
 } from "@web/api/routes/access";
-import { fetchChat } from "@web/api/routes/chats";
-import { keys } from "@web/api/routes/keys";
 import Button from "@web/components/Button/Button";
-import { chatTitle } from "@web/components/Chats/ChatRow";
-import { useChatPages } from "@web/components/Chats/pages";
+import { ChatPicks } from "@web/components/Chats/ChatPicks";
 import { useModalBusy } from "@web/components/Dialog/Modal";
 import { FormAlert } from "@web/components/Form/FormAlert";
-import { Select } from "@web/components/Form/Select";
 import { QueryState } from "@web/components/Settings/QueryState";
 import { useSettingsQuery } from "@web/hooks/useSwitches";
 import path from "@web/routes/path";
 import { useId, useState } from "react";
-import { LuX } from "react-icons/lu";
 import { Link } from "react-router-dom";
 
 /** The modes in words. `project` is only for a chat or project that has one. */
@@ -50,24 +45,6 @@ export function AccessPicker({
   self?: string;
 }) {
   const name = useId();
-  const recent = useChatPages({ scheduled: false }, value.mode === "selected");
-  // Picked chats that are not on the first page are read one by one, for their titles.
-  const listed = new Map(recent.chats.map((chat) => [chat.id, chatTitle(chat)]));
-  const others = value.chatIds.filter((id) => recent.isSuccess && !listed.has(id));
-  const found = useQueries({
-    queries: others.map((id) => ({
-      queryKey: keys.chat(id),
-      queryFn: ({ signal }: { signal: AbortSignal }) => fetchChat(id, signal),
-    })),
-  });
-  const title = (id: string) => {
-    const chat = found[others.indexOf(id)]?.data;
-    return listed.get(id) ?? (chat ? chatTitle(chat) : "Chat");
-  };
-  const offered = recent.chats.filter(
-    (chat) => chat.id !== self && !value.chatIds.includes(chat.id)
-  );
-
   return (
     <fieldset className="space-y-2.5">
       <legend className="field-label mb-1.5">Access to Other Chats</legend>
@@ -87,50 +64,11 @@ export function AccessPicker({
         ))}
       </div>
       {value.mode === "selected" ? (
-        <>
-          <ul className="flex flex-wrap gap-1.5 empty:hidden">
-            {value.chatIds.map((id) => (
-              <li key={id} className="chip bg-raised pr-1 font-medium">
-                <span className="truncate">{title(id)}</span>
-                <button
-                  type="button"
-                  aria-label={`Remove ${title(id)}`}
-                  className="flex size-5 items-center justify-center rounded hover:bg-line pointer-coarse:size-8"
-                  onClick={() =>
-                    onChange({ ...value, chatIds: value.chatIds.filter((item) => item !== id) })
-                  }
-                >
-                  <LuX aria-hidden />
-                </button>
-              </li>
-            ))}
-          </ul>
-          <Select
-            label="Add Chat"
-            value=""
-            disabled={offered.length === 0}
-            onChange={(event) =>
-              onChange({ ...value, chatIds: [...value.chatIds, event.target.value] })
-            }
-          >
-            <option value="">Choose a Chat</option>
-            {offered.map((chat) => (
-              <option key={chat.id} value={chat.id}>
-                {chatTitle(chat)}
-              </option>
-            ))}
-          </Select>
-          {recent.hasNextPage ? (
-            <button
-              type="button"
-              className="text-link text-sm"
-              disabled={recent.isFetchingNextPage}
-              onClick={() => void recent.fetchNextPage()}
-            >
-              Load Older Chats
-            </button>
-          ) : null}
-        </>
+        <ChatPicks
+          value={value.chatIds}
+          onChange={(chatIds) => onChange({ ...value, chatIds })}
+          self={self}
+        />
       ) : null}
     </fieldset>
   );

@@ -21,6 +21,7 @@
       "projectId": "019abf6c-2f6e-7a51-8c3e-000000000004",
       "prompt": "Summarize the news.",
       "reasoning": "low",
+      "review": null,
       "sourceChatId": "019abf6c-2f6e-7a51-8c3e-000000000005",
       "timezone": "Europe/Berlin",
       "updatedAt": "2026-11-26T12:10:00.123456Z"

@@ -1,8 +1,8 @@
 use chrono::{DateTime, Utc};
 use copilot_core::{
-    Chat, ChatRepository, CreatedBy, CronRule, OnAsk, OnMissed, Project, ProjectRepository,
-    ReasoningLevel, RunOutcome, RunRecord, RunStatus, Schedule, ScheduleId, ScheduleParts,
-    ScheduleQuery, ScheduleRepository, UserId,
+    Chat, ChatId, ChatRepository, CreatedBy, CronRule, OnAsk, OnMissed, Project, ProjectId,
+    ProjectRepository, ReasoningLevel, Review, RunOutcome, RunRecord, RunStatus, Schedule,
+    ScheduleId, ScheduleParts, ScheduleQuery, ScheduleRepository, UserId,
 };
 use copilot_database::{DbPool, PgStore};
 use uuid::Uuid;
@@ -188,6 +188,27 @@ async fn schedules_round_trip_and_list_by_target(pool: DbPool) {
             .unwrap()
     );
     assert_eq!(list(ScheduleQuery::default()).await, vec![assistant.id()]);
+}
+
+#[sqlx::test(migrations = false)]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
+async fn what_a_review_reads_is_stored_with_each_kind_of_write(pool: DbPool) {
+    let store = store(pool).await;
+    let owner = user(&store).await;
+    let review = |tokens| Review {
+        projects: vec![ProjectId::generate()],
+        chats: vec![ChatId::generate(), ChatId::generate()],
+        tokens,
+    };
+    let created = daily(owner, &model(&store).await).reviewing(review(1_000));
+    ScheduleRepository::insert(&store, &created).await.unwrap();
+    assert_eq!(stored(&store, owner, created.id()).await, created);
+    let updated = created.clone().reviewing(review(2_000));
+    ScheduleRepository::update(&store, &updated).await.unwrap();
+    assert_eq!(stored(&store, owner, created.id()).await, updated);
+    let moved = updated.clone().reviewing(review(3_000)).disabled(None);
+    assert!(store.reschedule(&moved, &updated).await.unwrap());
+    assert_eq!(stored(&store, owner, created.id()).await, moved);
 }
 
 #[sqlx::test(migrations = false)]
@@ -517,6 +538,7 @@ fn parts(schedule: &Schedule) -> ScheduleParts {
         reasoning: schedule.reasoning(),
         on_ask: schedule.on_ask(),
         on_missed: schedule.on_missed(),
+        review: schedule.review().cloned(),
         created_by: schedule.created_by(),
         enabled: schedule.enabled(),
         next_run_at: schedule.next_run_at(),

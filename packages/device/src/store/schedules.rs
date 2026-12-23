@@ -15,7 +15,7 @@ use crate::store::Store;
 use crate::store::db::{Fields, fields, time};
 
 /// What a person changes of a schedule.
-const SETTINGS: [&str; 8] = [
+const SETTINGS: [&str; 9] = [
     "updated_at",
     "model_id",
     "name",
@@ -24,6 +24,7 @@ const SETTINGS: [&str; 8] = [
     "reasoning",
     "on_ask",
     "on_missed",
+    "review",
 ];
 
 const ONE: &str = "SELECT * FROM schedules WHERE id = ?1";

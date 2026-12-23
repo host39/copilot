@@ -2,6 +2,7 @@
 import type { OnAsk } from "./OnAsk";
 import type { OnMissed } from "./OnMissed";
 import type { ReasoningLevel } from "./ReasoningLevel";
+import type { ScheduleReview } from "./ScheduleReview";
 
 /**
  * `POST /schedules`. The shortest gap between fires is 15 minutes, and a user has at most 20
@@ -19,4 +20,8 @@ instructions?: string, reasoning?: ReasoningLevel,
 /**
  * Default `deny`.
  */
-onAsk?: OnAsk, onMissed?: OnMissed, };
+onAsk?: OnAsk, onMissed?: OnMissed, 
+/**
+ * Makes it a review, which has no project and brings its own prompt and instructions.
+ */
+review?: ScheduleReview, };

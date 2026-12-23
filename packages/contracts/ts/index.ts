@@ -141,6 +141,7 @@ import type { ScheduleListQuery } from "@contracts/generated/ScheduleListQuery";
 import type { SchedulePreviewRequest } from "@contracts/generated/SchedulePreviewRequest";
 import type { SchedulePreviewResponse } from "@contracts/generated/SchedulePreviewResponse";
 import type { ScheduleResponse } from "@contracts/generated/ScheduleResponse";
+import type { ScheduleReview } from "@contracts/generated/ScheduleReview";
 import type { ScheduleRunResponse } from "@contracts/generated/ScheduleRunResponse";
 import type { SearchHitResponse } from "@contracts/generated/SearchHitResponse";
 import type { SearchModelChoice } from "@contracts/generated/SearchModelChoice";
@@ -318,6 +319,7 @@ export type { ScheduleListQuery } from "@contracts/generated/ScheduleListQuery";
 export type { SchedulePreviewRequest } from "@contracts/generated/SchedulePreviewRequest";
 export type { SchedulePreviewResponse } from "@contracts/generated/SchedulePreviewResponse";
 export type { ScheduleResponse } from "@contracts/generated/ScheduleResponse";
+export type { ScheduleReview } from "@contracts/generated/ScheduleReview";
 export type { ScheduleRunResponse } from "@contracts/generated/ScheduleRunResponse";
 export type { SearchHitResponse } from "@contracts/generated/SearchHitResponse";
 export type { SearchModelChoice } from "@contracts/generated/SearchModelChoice";
@@ -1335,6 +1337,12 @@ export const runStatusSchema = z.enum([
   "missed",
 ]) satisfies z.ZodType<RunStatus>;
 
+export const scheduleReviewSchema = z.object({
+  projectIds: z.array(id),
+  chatIds: z.array(id),
+  tokens: count,
+}) satisfies z.ZodType<ScheduleReview>;
+
 export const scheduleResponseSchema = z.object({
   id,
   projectId: id.nullable(),
@@ -1357,6 +1365,7 @@ export const scheduleResponseSchema = z.object({
   lastError: z.string().nullable(),
   consecutiveFailures: count,
   disabledReason: z.string().nullable(),
+  review: scheduleReviewSchema.nullable(),
   createdAt: timestamp,
   updatedAt: timestamp,
 }) satisfies z.ZodType<ScheduleResponse>;
@@ -1376,6 +1385,7 @@ export const createScheduleRequestSchema = z.object({
   reasoning: reasoningLevelSchema.optional(),
   onAsk: onAskSchema.optional(),
   onMissed: onMissedSchema.optional(),
+  review: scheduleReviewSchema.optional(),
 }) satisfies z.ZodType<CreateScheduleRequest>;
 
 export const updateScheduleRequestSchema = z.object({
@@ -1388,6 +1398,7 @@ export const updateScheduleRequestSchema = z.object({
   reasoning: reasoningLevelSchema.nullable().optional(),
   onAsk: onAskSchema.optional(),
   onMissed: onMissedSchema.optional(),
+  review: scheduleReviewSchema.optional(),
   enabled: z.boolean().optional(),
 }) satisfies z.ZodType<UpdateScheduleRequest>;
 

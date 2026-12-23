@@ -11,7 +11,7 @@ use copilot_core::{
     ChatId, DomainResult, ModelId, ProjectId, ReasoningLevel, RunRecord, RunStatus, Schedule,
     ScheduleId, ScheduleQuery, ScheduleRepository, UserId,
 };
-use copilot_records::rows::ScheduleRow;
+use copilot_records::rows::{ScheduleRow, schedule_review};
 use uuid::Uuid;
 
 use crate::repositories::encryption::changeable;
@@ -20,7 +20,8 @@ use crate::repositories::store::{PgStore, failed};
 const COLUMNS: &str = "s.created_at, s.updated_at, s.next_run_at, s.last_run_at, \
      s.consecutive_failures, s.id, s.user_id, s.project_id, s.model_id, s.source_chat_id, \
      s.enabled, s.name, s.cron, s.timezone, s.prompt, s.instructions, s.reasoning, s.on_ask, \
-     s.on_missed, s.created_by, s.last_status, s.last_error, s.disabled_reason";
+     s.on_missed, s.created_by, s.last_status, s.last_error, s.disabled_reason, \
+     s.review";
 
 /// An `integer` count column.
 fn count(value: u32) -> i32 {
@@ -64,9 +65,9 @@ impl ScheduleRepository for PgStore {
             "INSERT INTO schedules (created_at, updated_at, next_run_at, last_run_at, \
              consecutive_failures, id, user_id, project_id, model_id, source_chat_id, enabled, \
              name, cron, timezone, prompt, instructions, reasoning, on_ask, on_missed, \
-             created_by, last_status, last_error, disabled_reason) \
+             created_by, last_status, last_error, disabled_reason, review) \
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, \
-             $18, $19, $20, $21, $22, $23)",
+             $18, $19, $20, $21, $22, $23, $24)",
         )
         .bind(schedule.created_at())
         .bind(schedule.updated_at())
@@ -91,6 +92,7 @@ impl ScheduleRepository for PgStore {
         .bind(schedule.last_status().map(|status| status.as_str()))
         .bind(schedule.last_error())
         .bind(schedule.disabled_reason())
+        .bind(schedule_review(schedule))
         .execute(self.pool())
         .await
         .map_err(failed("database.schedules.insert.failed"))?;
@@ -100,7 +102,7 @@ impl ScheduleRepository for PgStore {
     async fn update(&self, schedule: &Schedule) -> DomainResult<()> {
         sqlx::query(
             "UPDATE schedules SET updated_at = $3, model_id = $4, name = $5, prompt = $6, \
-             instructions = $7, reasoning = $8, on_ask = $9, on_missed = $10 \
+             instructions = $7, reasoning = $8, on_ask = $9, on_missed = $10, review = $11 \
              WHERE id = $1 AND user_id = $2",
         )
         .bind(schedule.id().uuid())
@@ -113,6 +115,7 @@ impl ScheduleRepository for PgStore {
         .bind(schedule.reasoning().map(ReasoningLevel::as_str))
         .bind(schedule.on_ask().as_str())
         .bind(schedule.on_missed().as_str())
+        .bind(schedule_review(schedule))
         .execute(self.pool())
         .await
         .map_err(failed("database.schedules.update.failed"))?;
@@ -124,7 +127,7 @@ impl ScheduleRepository for PgStore {
             "UPDATE schedules SET updated_at = $3, model_id = $4, name = $5, prompt = $6, \
              instructions = $7, reasoning = $8, on_ask = $9, cron = $10, timezone = $11, \
              enabled = $12, next_run_at = $13, consecutive_failures = $14, \
-             disabled_reason = $15, on_missed = $16 \
+             disabled_reason = $15, on_missed = $16, review = $20 \
              WHERE id = $1 AND user_id = $2 AND enabled = $17 \
              AND next_run_at IS NOT DISTINCT FROM $18 AND consecutive_failures = $19",
         )
@@ -147,6 +150,7 @@ impl ScheduleRepository for PgStore {
         .bind(read.enabled())
         .bind(read.next_run_at())
         .bind(count(read.consecutive_failures()))
+        .bind(schedule_review(schedule))
         .execute(self.pool())
         .await
         .map_err(failed("database.schedules.reschedule.failed"))?

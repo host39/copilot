@@ -103,8 +103,8 @@ pub use crate::retention::{
 };
 pub use crate::schedule::{
     CreateScheduleRequest, CreatedBy, OnAsk, OnMissed, RunStatus, ScheduleListQuery,
-    SchedulePreviewRequest, SchedulePreviewResponse, ScheduleResponse, ScheduleRunResponse,
-    UpdateScheduleRequest,
+    SchedulePreviewRequest, SchedulePreviewResponse, ScheduleResponse, ScheduleReview,
+    ScheduleRunResponse, UpdateScheduleRequest,
 };
 pub use crate::settings::{SettingsResponse, UpdateSettingsRequest};
 pub use crate::shared::{BuiltinTool, KeyState, ReasoningLevel};

@@ -241,6 +241,7 @@ describe("responses", () => {
         lastError: null,
         consecutiveFailures: 0,
         disabledReason: "Model removed",
+        review: null,
         createdAt: AT,
         updatedAt: AT,
       },

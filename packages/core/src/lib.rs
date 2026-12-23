@@ -82,10 +82,11 @@ pub use crate::domains::retrieval::{
     MeaningSearch, Piece, ReadFrom, Reader, RetrievalRepository, RetrievalService,
 };
 pub use crate::domains::schedule::{
-    CreatedBy, CronRule, Firing, MODEL_REMOVED, NewSchedule, OnAsk, OnMissed, RUN_DELETED,
-    RUN_FAILED, RUN_INTERRUPTED, RUN_TIMED_OUT, RunOutcome, RunRecord, RunStatus, START_FAILED,
-    Schedule, ScheduleParts, SchedulePreview, SchedulePrompt, ScheduleQuery, ScheduleRepository,
-    ScheduleService, ScheduleTool, ScheduleUpdate, ToolOrigin, cancel_target,
+    CreatedBy, CronRule, Firing, MODEL_REMOVED, NewSchedule, OnAsk, OnMissed, REVIEW_INSTRUCTIONS,
+    REVIEW_PROMPT, RUN_DELETED, RUN_FAILED, RUN_INTERRUPTED, RUN_TIMED_OUT, Review, RunOutcome,
+    RunRecord, RunStatus, START_FAILED, Schedule, ScheduleParts, SchedulePreview, SchedulePrompt,
+    ScheduleQuery, ScheduleRepository, ScheduleService, ScheduleTool, ScheduleUpdate, ToolOrigin,
+    cancel_target,
 };
 pub use crate::domains::settings::{
     SettingsRepository, SettingsService, SettingsUpdate, Switches, UserSettings,

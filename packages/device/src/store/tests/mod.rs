@@ -538,6 +538,7 @@ fn schedule(user: UserId) -> Schedule {
         reasoning: None,
         on_ask: copilot_core::OnAsk::Deny,
         on_missed: copilot_core::OnMissed::Run,
+        review: None,
         created_by: CreatedBy::User,
         enabled: true,
         next_run_at: Some(at(10)),
@@ -549,6 +550,22 @@ fn schedule(user: UserId) -> Schedule {
         created_at: at(0),
         updated_at: at(0),
     })
+}
+
+#[tokio::test]
+async fn what_a_review_reads_is_stored() {
+    let (_folder, store, user) = store();
+    let review = |tokens| copilot_core::Review {
+        projects: vec![copilot_core::ProjectId::generate()],
+        chats: vec![ChatId::generate()],
+        tokens,
+    };
+    let created = schedule(user).reviewing(review(1_000));
+    ScheduleRepository::insert(&store, &created).await.unwrap();
+    let changed = created.reviewing(review(2_000));
+    ScheduleRepository::update(&store, &changed).await.unwrap();
+    let read = ScheduleRepository::get(&store, user, changed.id()).await;
+    assert_eq!(read.unwrap(), Some(changed));
 }
 
 #[tokio::test]

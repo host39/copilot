@@ -3,6 +3,7 @@
 use chrono::{DateTime, TimeDelta, Utc};
 
 use crate::domains::schedule::cron::CronRule;
+use crate::domains::schedule::review::{REVIEW_INSTRUCTIONS, REVIEW_PROMPT, Review};
 use crate::shared::constants::{NAME_MAX_CHARS, SCHEDULE_MAX_FAILURES, SCHEDULE_MISSED_SECS};
 use crate::shared::errors::{DomainError, DomainResult};
 use crate::shared::ids::{ChatId, ModelId, ProjectId, ScheduleId, UserId};
@@ -166,7 +167,8 @@ impl RunRecord {
 
 /// A schedule (`schedules`). In a project it runs with the project's instructions, files, tools,
 /// and default reasoning plus its own model; standalone it runs with its own instructions, no
-/// files, and no tools. `next_run_at` is `None` while disabled.
+/// files, and no tools. A review ([`Review`]) is standalone and reads chats. `next_run_at` is
+/// `None` while disabled.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Schedule {
     id: ScheduleId,
@@ -181,6 +183,7 @@ pub struct Schedule {
     reasoning: Option<ReasoningLevel>,
     on_ask: OnAsk,
     on_missed: OnMissed,
+    review: Option<Review>,
     created_by: CreatedBy,
     enabled: bool,
     next_run_at: Option<DateTime<Utc>>,
@@ -208,6 +211,7 @@ pub struct ScheduleParts {
     pub reasoning: Option<ReasoningLevel>,
     pub on_ask: OnAsk,
     pub on_missed: OnMissed,
+    pub review: Option<Review>,
     pub created_by: CreatedBy,
     pub enabled: bool,
     pub next_run_at: Option<DateTime<Utc>>,
@@ -243,6 +247,7 @@ impl Schedule {
             reasoning: None,
             on_ask: OnAsk::Deny,
             on_missed: OnMissed::Run,
+            review: None,
             created_by: CreatedBy::User,
             enabled: true,
             last_run_at: None,
@@ -270,6 +275,7 @@ impl Schedule {
             reasoning: parts.reasoning,
             on_ask: parts.on_ask,
             on_missed: parts.on_missed,
+            review: parts.review,
             created_by: parts.created_by,
             enabled: parts.enabled,
             next_run_at: parts.next_run_at,
@@ -346,6 +352,16 @@ impl Schedule {
     #[must_use]
     pub fn with_on_missed(mut self, on_missed: OnMissed) -> Self {
         self.on_missed = on_missed;
+        self
+    }
+
+    /// Reviews chats, in no project and with the prompt and instructions of every review.
+    #[must_use]
+    pub fn reviewing(mut self, review: Review) -> Self {
+        self.project_id = None;
+        REVIEW_PROMPT.clone_into(&mut self.prompt);
+        REVIEW_INSTRUCTIONS.clone_into(&mut self.instructions);
+        self.review = Some(review);
         self
     }
 
@@ -476,6 +492,11 @@ impl Schedule {
 
     pub fn on_missed(&self) -> OnMissed {
         self.on_missed
+    }
+
+    /// What it reviews; `None` for every other schedule.
+    pub fn review(&self) -> Option<&Review> {
+        self.review.as_ref()
     }
 
     pub fn created_by(&self) -> CreatedBy {

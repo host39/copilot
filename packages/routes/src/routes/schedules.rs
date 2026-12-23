@@ -5,12 +5,12 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use copilot_contracts::{
     CreateScheduleRequest, DetailsResponse, ErrorResponse, ListResponse, ScheduleListQuery,
-    SchedulePreviewRequest, SchedulePreviewResponse, ScheduleResponse, ScheduleRunResponse,
-    UpdateScheduleRequest,
+    SchedulePreviewRequest, SchedulePreviewResponse, ScheduleResponse, ScheduleReview,
+    ScheduleRunResponse, UpdateScheduleRequest,
 };
 use copilot_core::{
-    DomainError, ModelId, NewSchedule, ProjectId, Schedule, ScheduleId, ScheduleQuery,
-    ScheduleUpdate,
+    ChatId, DomainError, ModelId, NewSchedule, ProjectId, Review, Schedule, ScheduleId,
+    ScheduleQuery, ScheduleUpdate,
 };
 use copilot_middleware::{HttpError, JsonBody};
 use utoipa_axum::router::OpenApiRouter;
@@ -28,6 +28,14 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(get, update, delete))
         .routes(routes!(run))
         .routes(routes!(preview))
+}
+
+fn review(body: ScheduleReview) -> Review {
+    Review {
+        projects: body.project_ids.into_iter().map(ProjectId::new).collect(),
+        chats: body.chat_ids.into_iter().map(ChatId::new).collect(),
+        tokens: body.tokens,
+    }
 }
 
 /// A schedule as the API shows it, with its rule in plain words.
@@ -54,6 +62,11 @@ pub fn response(schedule: &Schedule) -> ScheduleResponse {
         last_error: schedule.last_error().map(ToOwned::to_owned),
         consecutive_failures: schedule.consecutive_failures(),
         disabled_reason: schedule.disabled_reason().map(ToOwned::to_owned),
+        review: schedule.review().map(|review| ScheduleReview {
+            project_ids: review.projects.iter().map(|id| id.uuid()).collect(),
+            chat_ids: review.chats.iter().map(|id| id.uuid()).collect(),
+            tokens: review.tokens,
+        }),
         created_at: schedule.created_at(),
         updated_at: schedule.updated_at(),
     }
@@ -119,6 +132,7 @@ pub async fn create(
         reasoning: body.reasoning.map(ToCore::to_core),
         on_ask: body.on_ask.unwrap_or_default().to_core(),
         on_missed: body.on_missed.unwrap_or_default().to_core(),
+        review: body.review.map(review),
     };
     let schedule = state.schedules.create(&caller, input).await?;
     let data = response(&schedule);
@@ -179,6 +193,7 @@ pub async fn update(
         reasoning: body.reasoning.map(|level| level.map(ToCore::to_core)),
         on_ask: body.on_ask.map(ToCore::to_core),
         on_missed: body.on_missed.map(ToCore::to_core),
+        review: body.review.map(review),
         enabled: body.enabled,
     };
     let schedule = state

@@ -18,6 +18,7 @@ import {
   ScheduleState,
   useScheduleSaved,
 } from "@web/components/Schedule/controls";
+import { ReviewForm } from "@web/components/Schedule/ReviewForm";
 import { ScheduleForm } from "@web/components/Schedule/ScheduleForm";
 import { QueryState } from "@web/components/Settings/QueryState";
 import path, { link } from "@web/routes/path";
@@ -106,6 +107,7 @@ function EditSchedule({ schedule }: { schedule: ScheduleResponse }) {
   const client = useQueryClient();
   const saved = useScheduleSaved();
   const [confirming, setConfirming] = useState(false);
+  const Form = schedule.review ? ReviewForm : ScheduleForm;
   const remove = useMutation({
     mutationFn: () => deleteSchedule(schedule.id),
     onSuccess: () => {
@@ -147,7 +149,7 @@ function EditSchedule({ schedule }: { schedule: ScheduleResponse }) {
         <h2 id="schedule-settings" className="mb-4 border-b border-line pb-2 text-sm font-semibold">
           Settings
         </h2>
-        <ScheduleForm
+        <Form
           key={schedule.updatedAt}
           initial={scheduleValues(schedule)}
           schedule={schedule}

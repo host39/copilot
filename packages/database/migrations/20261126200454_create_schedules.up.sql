@@ -3,7 +3,8 @@
 
 -- Prompts that run on a cron rule, each firing in a new chat. `next_run_at` is null while
 -- disabled. `source_chat_id` (the chat whose assistant created the schedule) references
--- `chats`, which does not exist yet: create_chats adds that foreign key.
+-- `chats`, which does not exist yet: create_chats adds that foreign key. `review` names the
+-- projects and chats that a review reads.
 CREATE TABLE schedules (
   created_at           timestamptz NOT NULL,
   updated_at           timestamptz NOT NULL,
@@ -28,6 +29,7 @@ CREATE TABLE schedules (
   last_status          text        CHECK (last_status IN ('running', 'ok', 'error', 'awaiting_approval', 'missed')),
   last_error           text,
   disabled_reason      text,
+  review               jsonb,
   UNIQUE (id, user_id),
   CHECK (enabled OR next_run_at IS NULL),
   FOREIGN KEY (project_id, user_id) REFERENCES projects (id, user_id) ON DELETE CASCADE
