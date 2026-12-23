@@ -90,6 +90,8 @@ struct Memory {
     /// The highest epoch of the vault that a key confirmed. A server that shows an older one is
     /// not believed.
     seen: i64,
+    /// Encryption was turned off with the key, so that no vault is an answer to believe.
+    is_off: bool,
     /// The key was made here, and the server has not said yet that it knows it.
     is_new: bool,
     /// The key of the database, sealed with the key of the account.
@@ -240,15 +242,36 @@ impl Encryption {
         let header = vault.as_ref().map(|vault| &vault.header);
         if memory.is_new && header.is_none() {
             // The server never got it.
-            self.forget(account.user, 0);
-            (held, memory) = (None, Memory::default());
+            self.forget(account.user, memory.seen, true);
+            held = None;
+            memory = Memory {
+                seen: memory.seen,
+                is_off: true,
+                ..Memory::default()
+            };
         }
-        match standing(held.as_ref(), memory.seen, header, &retired) {
+        let is_known = memory.is_off && held.is_none() && header.is_none();
+        let seen = if is_known { 0 } else { memory.seen };
+        match standing(held.as_ref(), seen, header, &retired) {
             Ok(Standing::Off) => {
                 self.set_state(account, State::Off).await;
-                self.forget(account.user, 0);
+                let kid = held.as_ref().map(|held| held.kid().to_string());
+                let ended = retired
+                    .iter()
+                    .find(|retired| Some(&retired.kid) == kid.as_ref());
+                let after = ended.map_or(0, |ended| ended.epoch + 1);
+                self.forget(account.user, memory.seen.max(after), true);
             }
-            Ok(Standing::Locked) => self.set_state(account, State::Locked).await,
+            Ok(Standing::Locked) => {
+                if memory.is_off {
+                    // Another device turned it on again.
+                    memory.is_off = false;
+                    self.memory(account.user)
+                        .write(&memory)
+                        .map_err(folder_failed)?;
+                }
+                self.set_state(account, State::Locked).await;
+            }
             Ok(Standing::Unlocked) => {
                 let (Some(keys), Some(header)) = (held, header) else {
                     return Ok(());
@@ -320,7 +343,7 @@ impl Encryption {
         if memory.is_new {
             store.set_task(Some(Task::Start)).await?;
         }
-        memory.is_new = false;
+        (memory.is_new, memory.is_off) = (false, false);
         memory.store = Some(ring.seal_here(user.uuid(), &base64url::encode(&key))?);
         self.memory(user).write(&memory).map_err(folder_failed)?;
         let remembered = self.remember(user, &ring.current, &account.client.token());
@@ -376,6 +399,11 @@ impl Encryption {
         Box::pin(async move {
             let _turn = self.turn.lock().await;
             tracing::info!(?outcome, "device.encryption.changed");
+            if let Outcome::Off(Some(epoch)) = outcome
+                && let Err(error) = self.note_end(account.user, epoch)
+            {
+                tracing::warn!(error = %error, "device.memory.write.failed");
+            }
             if let Err(error) = self.look(&account).await {
                 tracing::warn!(error = %error, "device.encryption.look.failed");
                 self.set_state(&account, State::Unknown).await;
@@ -519,7 +547,7 @@ impl Encryption {
             let disable = keys.disable(&vault_header(&account).await?, None);
             let disable = disable.map_err(|error| refused(&error))?;
             account.client.disable(&disable).await?;
-            self.forget(account.user, 0);
+            self.forget(account.user, epoch + 1, true);
             return Err(error);
         }
         self.open(&account, Ring::new(keys, &[]), memory).await
@@ -591,17 +619,26 @@ impl Encryption {
         if !matches!(&*account.state.read().await, State::Unproven) {
             return Err(changed().into());
         }
-        self.forget(account.user, 0);
+        self.forget(account.user, 0, false);
         self.look(&account).await
     }
 
+    /// A server that keeps the vault of `epoch` after this device ended it is not believed.
+    fn note_end(&self, user: UserId, epoch: i64) -> std::io::Result<()> {
+        let file = self.memory(user);
+        let mut memory = file.read()?;
+        memory.seen = memory.seen.max(epoch) + 1;
+        file.write(&memory)
+    }
+
     /// Deletes what the device has of an account. `seen` stays, so that the server cannot say at
-    /// the next sign-in that the account was never encrypted.
-    fn forget(&self, user: UserId, seen: i64) {
+    /// the next sign-in that the account was never encrypted, or bring back a vault that ended.
+    fn forget(&self, user: UserId, seen: i64, is_off: bool) {
         self.secrets.delete(&user.to_string());
         self.delete_database(user);
         let memory = Memory {
             seen,
+            is_off,
             ..Memory::default()
         };
         let memory = self.memory(user).write(&memory);
@@ -630,8 +667,12 @@ impl Encryption {
         let rotated = keys.rotate(&mut OsRandom, old, &vault.header, slots, seen);
         let (rotation, header) = rotated.map_err(|error| refused(&error))?;
         account.client.rotate(&rotation).await?;
-        let retired = account.client.retired().await?;
+        // First of all, so that the server cannot go back to the old key when the rest fails.
         memory.seen = header.epoch;
+        self.memory(account.user)
+            .write(&memory)
+            .map_err(folder_failed)?;
+        let retired = account.client.retired().await?;
         drop(open);
         self.open(&account, Ring::new(keys, &retired), memory).await
     }
@@ -760,7 +801,7 @@ impl Encryption {
         };
         self.set_state(&account, State::Unknown).await;
         let memory = self.memory(account.user).read().unwrap_or_default();
-        self.forget(account.user, memory.seen);
+        self.forget(account.user, memory.seen, memory.is_off);
     }
 }
 

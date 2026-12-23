@@ -107,6 +107,7 @@ Reviewed on 2026-12-22 against a server that lies, a lost device with a replaced
 | Medium | After signing out, a device forgot that the account was encrypted |
 | Medium | Records sealed with a replaced key were accepted for ever |
 | Medium | A device did not notice a server that was restored from a backup, and stopped sending |
+| Medium | A server could confirm a new key or the end of encryption, and go on with the vault from before |
 | Low | A connection to an AI provider kept its key when its address changed |
 | Low | A tool server on the internet could name sign-in addresses in the person's own network |
 | Low | Errors in the app's log could repeat a value that could not be read |
