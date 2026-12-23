@@ -108,3 +108,59 @@ async fn a_server_cannot_pretend_that_the_account_is_another_one(pool: DbPool) {
     app = app.restart();
     unlock(&app, "recovery_key", &recovery_key).await;
 }
+
+/// Makes the server keep the vault it has now, and say that every change was made.
+async fn keep_vault(server: &Server, app: &App) {
+    let vault = json!({ "data": app.get("/api/auth/vault").await });
+    server.lie("/api/auth/vault", StatusCode::OK, vault);
+    for path in ["rotate", "disable"] {
+        let path = format!("/api/auth/vault/{path}");
+        server.lie(&path, StatusCode::NO_CONTENT, Value::Null);
+    }
+}
+
+/// The app neither uses the vault that the server has, nor sends anything.
+async fn assert_refused(server: &Server, app: &App, recovery_key: &str) {
+    let (status, answer) = app.ask(Method::GET, "/app/encryption", Value::Null).await;
+    assert!(!status.is_success(), "{answer}");
+    let old = json!({ "kind": "recovery_key", "secret": recovery_key });
+    let (status, _) = app.ask(Method::POST, "/app/encryption/unlock", old).await;
+    assert!(!status.is_success());
+    assert!(!write(app).await.is_success());
+    assert!(!server.got().contains(SECRET));
+}
+
+#[sqlx::test(migrations = false)]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
+async fn a_replaced_vault_does_not_come_back(pool: DbPool) {
+    let server = Server::start(pool, None).await;
+    let (mut app, recovery_key) = encrypted(&server).await;
+    let (_, body) = new_key(&app, None).await;
+    keep_vault(&server, &app).await;
+    // Also when nothing answers after the change.
+    let retired = "/api/auth/vault/retired";
+    server.lie(retired, StatusCode::BAD_GATEWAY, Value::Null);
+    let (status, _) = app.ask(Method::PUT, "/app/encryption/key", body).await;
+    assert!(!status.is_success());
+    server.tell_the_truth();
+    app = app.restart();
+    assert_refused(&server, &app, &recovery_key).await;
+}
+
+#[sqlx::test(migrations = false)]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
+async fn a_vault_that_ended_does_not_come_back(pool: DbPool) {
+    let server = Server::start(pool, None).await;
+    let (mut app, recovery_key) = encrypted(&server).await;
+    keep_vault(&server, &app).await;
+    app.done(Method::DELETE, "/app/encryption", Value::Null)
+        .await;
+    for _ in 0..400 {
+        if server.got().contains("/api/auth/vault/disable") {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    app = start_again(app).await;
+    assert_refused(&server, &app, &recovery_key).await;
+}

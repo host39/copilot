@@ -47,8 +47,8 @@ pub enum Outcome {
     Same,
     /// The account has another key or none.
     KeyChanged,
-    /// Encryption is off, and this device may forget the account.
-    Off,
+    /// This device turned encryption off, and may forget the account. The vault had this epoch.
+    Off(Option<i64>),
 }
 
 #[derive(Clone)]
@@ -188,8 +188,7 @@ impl Sync {
         match (status.phase, task) {
             // The key is there, and nothing was sealed with it.
             (None | Some(EncryptionPhase::Opened), Some(Task::TurnOff)) => {
-                self.disable().await?;
-                return Ok(Some(Outcome::Off));
+                return Ok(Some(Outcome::Off(self.disable().await?)));
             }
             (None, Some(Task::Start | Task::TurnOn))
             | (Some(EncryptionPhase::Sealing), Some(Task::Start)) => {
@@ -301,14 +300,15 @@ impl Sync {
     }
 
     /// Deletes the key, which nothing needs any more.
-    async fn disable(&self) -> Answer<()> {
-        if let Some(vault) = self.client.vault().await? {
-            let disable = self.ring.current.disable(&vault.header, None);
-            let disable = disable
-                .map_err(|error| DomainError::business_rule(error.to_string(), "VAULT_REFUSED"))?;
-            self.client.disable(&disable).await?;
-        }
-        Ok(())
+    async fn disable(&self) -> Answer<Option<i64>> {
+        let Some(vault) = self.client.vault().await? else {
+            return Ok(None);
+        };
+        let disable = self.ring.current.disable(&vault.header, None);
+        let disable = disable
+            .map_err(|error| DomainError::business_rule(error.to_string(), "VAULT_REFUSED"))?;
+        self.client.disable(&disable).await?;
+        Ok(Some(vault.header.epoch))
     }
 
     /// Loads what the server has up to `version` or later.
