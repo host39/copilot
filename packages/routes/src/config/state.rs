@@ -10,7 +10,8 @@ use copilot_core::RetrievalService;
 use copilot_core::SpecialistService;
 use copilot_core::{
     ChatEngine, ChatService, FileLimits, FileService, ModelService, ProjectService,
-    ProviderService, RetentionService, ScheduleService, SettingsService, ToolService,
+    ProviderService, RetentionService, ScheduleService, SettingsService, StatisticsService,
+    ToolService,
 };
 use copilot_mcp::Devices;
 use tokio_util::sync::CancellationToken;
@@ -35,6 +36,7 @@ pub struct AppState {
     pub shutdown: CancellationToken,
     pub settings: Arc<SettingsService>,
     pub retention: Arc<RetentionService>,
+    pub statistics: Arc<StatisticsService>,
     pub providers: Arc<ProviderService>,
     pub models: Arc<ModelService>,
     pub projects: Arc<ProjectService>,

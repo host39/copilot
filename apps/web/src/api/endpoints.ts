@@ -31,6 +31,8 @@ const API = {
   retention: "/retention",
   retentionPreview: "/retention/preview",
 
+  statistics: "/statistics",
+
   providers: "/providers",
   providerAccess: (providerId: string) => `/providers/${id(providerId)}/access`,
 

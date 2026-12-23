@@ -24,6 +24,7 @@ mod settings;
 mod sharing;
 #[cfg(feature = "specialists")]
 mod specialists;
+mod statistics;
 mod tools;
 #[cfg(feature = "rag")]
 mod vectors;

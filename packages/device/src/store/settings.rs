@@ -30,6 +30,7 @@ impl SettingsRepository for Store {
                 "documents",
                 "specialists",
                 "plugins",
+                "statistics",
                 "instructions",
             ];
             db.upsert("user_settings", "user_id", &fields(row)?, &columns)

@@ -11,7 +11,7 @@ impl SettingsRepository for PgStore {
     async fn get(&self, user: UserId) -> DomainResult<Option<UserSettings>> {
         let row: Option<SettingsRow> = sqlx::query_as(
             "SELECT created_at, updated_at, user_id, summarize_chats, memories, \
-             propose_memories, search, documents, specialists, plugins, instructions \
+             propose_memories, search, documents, specialists, plugins, statistics, instructions \
              FROM user_settings WHERE user_id = $1",
         )
         .bind(user.uuid())
@@ -25,14 +25,15 @@ impl SettingsRepository for PgStore {
         let switches = settings.switches();
         sqlx::query(
             "INSERT INTO user_settings (created_at, updated_at, user_id, summarize_chats, \
-             memories, propose_memories, search, documents, specialists, plugins, instructions) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) \
+             memories, propose_memories, search, documents, specialists, plugins, statistics, instructions) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) \
              ON CONFLICT (user_id) DO UPDATE \
              SET updated_at = EXCLUDED.updated_at, \
              summarize_chats = EXCLUDED.summarize_chats, memories = EXCLUDED.memories, \
              propose_memories = EXCLUDED.propose_memories, search = EXCLUDED.search, \
              documents = EXCLUDED.documents, \
              specialists = EXCLUDED.specialists, plugins = EXCLUDED.plugins, \
+             statistics = EXCLUDED.statistics, \
              instructions = EXCLUDED.instructions",
         )
         .bind(settings.created_at())
@@ -45,6 +46,7 @@ impl SettingsRepository for PgStore {
         .bind(switches.documents)
         .bind(switches.specialists)
         .bind(switches.plugins)
+        .bind(switches.statistics)
         .bind(settings.instructions())
         .execute(self.pool())
         .await

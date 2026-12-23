@@ -59,6 +59,7 @@ const settings: SettingsResponse = {
   documents: false,
   specialists: false,
   plugins: true,
+  statistics: false,
 };
 const all: Features = {
   memory: true,

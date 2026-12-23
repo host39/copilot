@@ -94,6 +94,10 @@ pub use crate::domains::settings::{
 pub use crate::domains::specialist::{
     NewRole, Specialist, SpecialistRepository, SpecialistService, Tier,
 };
+pub use crate::domains::statistics::{
+    AnswerGroup, AnswerTotals, FullChat, READ_STATISTICS, Statistics, StatisticsLine,
+    StatisticsRepository, StatisticsService, ToolCalls,
+};
 pub use crate::domains::tool::{
     ALIAS_MAX_CHARS, ApprovalMode, AuthMode, CLIENT_ID_REQUIRED, CLIENT_ISSUER_CHANGED,
     CLIENT_NAME, Callback, ClientChange, ClientConfig, ClientInput, CredentialChange,

@@ -1,0 +1,20 @@
+[
+  {
+    "answers": 120,
+    "averageMs": 4200,
+    "cost": 1.25,
+    "failed": 3,
+    "inputTokens": 900000,
+    "outputTokens": 80000,
+    "slowestMs": 61000
+  },
+  {
+    "answers": 120,
+    "averageMs": null,
+    "cost": 1.25,
+    "failed": 3,
+    "inputTokens": 900000,
+    "outputTokens": 80000,
+    "slowestMs": 61000
+  }
+]

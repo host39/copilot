@@ -45,6 +45,7 @@ pub mod shared;
 #[cfg(feature = "specialists")]
 pub mod specialists;
 pub mod sse;
+pub mod statistics;
 pub mod tool_servers;
 #[cfg(feature = "accounts")]
 pub mod web;
@@ -103,6 +104,7 @@ pub fn api() -> OpenApiRouter<AppState> {
     let api = OpenApiRouter::new()
         .merge(settings::router())
         .merge(retention::router())
+        .merge(statistics::router())
         .merge(capabilities::router())
         .merge(models::router())
         .merge(projects::router())
@@ -234,6 +236,7 @@ mod tests {
         ("GET", "/api/retention"),
         ("PUT", "/api/retention"),
         ("POST", "/api/retention/preview"),
+        ("GET", "/api/statistics"),
         ("GET", "/api/capabilities"),
         ("GET", "/api/providers"),
         ("GET", "/api/models"),

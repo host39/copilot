@@ -167,6 +167,13 @@ pub const RETENTION_NOTICE_DAYS: i64 = 7;
 pub const RETENTION_RECENT_DAYS: i64 = 7;
 /// Hours between two runs of a user's rules.
 pub const RETENTION_RUN_HOURS: i64 = 24;
+/// The days the usage numbers go back, unless asked for others, and at most.
+pub const STATISTICS_DAYS: u32 = 30;
+pub const STATISTICS_DAYS_MAX: u32 = 365;
+/// From this much of its model's context window on, a chat counts as close to its limit.
+pub const STATISTICS_FULL_PERCENT: u32 = 80;
+/// The tools and chats the usage numbers name.
+pub const STATISTICS_ROWS: u32 = 10;
 /// How often runs that are due are looked for, and for how many users at once.
 pub const RETENTION_TICK_SECS: u64 = 60 * 60;
 pub const RETENTION_USERS_PER_TICK: u32 = 1_000;

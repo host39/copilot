@@ -1,0 +1,27 @@
+meta {
+  name: 03-09 Get Usage Numbers
+  type: http
+  seq: 10
+}
+
+get {
+  url: {{baseUrl}}/api/statistics?days=30
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.data.all.answers: gte 0
+  res.body.data.models: isArray
+}
+
+docs {
+  **Endpoint:** `GET /api/statistics`
+
+  **This test verifies:** the numbers of a user's own answers are readable.
+}

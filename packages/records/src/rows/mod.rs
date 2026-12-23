@@ -14,6 +14,7 @@ mod server;
 mod settings;
 #[cfg(feature = "specialists")]
 mod specialist;
+mod statistics;
 mod summary;
 
 pub use crate::rows::chat::{ChatRow, ContextRow, MessageRow};
@@ -30,4 +31,5 @@ pub use crate::rows::server::{FlowRow, ServerRow};
 pub use crate::rows::settings::SettingsRow;
 #[cfg(feature = "specialists")]
 pub use crate::rows::specialist::SpecialistRow;
+pub use crate::rows::statistics::{AnswerGroupRow, FullChatRow, ToolCallsRow};
 pub use crate::rows::summary::SummaryRow;

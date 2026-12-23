@@ -106,6 +106,7 @@ describe("apiFetch", () => {
           documents: false,
           specialists: false,
           plugins: true,
+          statistics: false,
         },
       })
     );
@@ -133,6 +134,7 @@ describe("apiFetch", () => {
           documents: false,
           specialists: false,
           plugins: true,
+          statistics: false,
         },
       })
     );
@@ -152,6 +154,7 @@ describe("apiFetch", () => {
           documents: false,
           specialists: false,
           plugins: true,
+          statistics: false,
         },
       })
     );

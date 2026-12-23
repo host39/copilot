@@ -12,7 +12,14 @@ import { useSettingsQuery, useSwitches } from "@web/hooks/useSwitches";
 import { LuLock } from "react-icons/lu";
 
 type Feature = {
-  setting: "search" | "documents" | "memories" | "specialists" | "plugins" | "summarizeChats";
+  setting:
+    | "search"
+    | "documents"
+    | "memories"
+    | "specialists"
+    | "plugins"
+    | "summarizeChats"
+    | "statistics";
   /** What the server must have on; missing for what every server has. */
   needs?: keyof Features;
   label: string;
@@ -54,6 +61,11 @@ export const FEATURES: Feature[] = [
     setting: "summarizeChats",
     label: "Summarize Long Chats",
     hint: "Earlier messages that no longer fit a model are summarized for it, not left out.",
+  },
+  {
+    setting: "statistics",
+    label: "Answer Questions About Usage",
+    hint: "Models can read the numbers in Settings, Usage, with the names of your projects, tools, and fullest chats. They get no messages this way.",
   },
 ];
 

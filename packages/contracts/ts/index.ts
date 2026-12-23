@@ -17,6 +17,7 @@ export * from "@rsauth/contracts";
 import type { Access } from "@contracts/generated/Access";
 import type { AnswerDetails } from "@contracts/generated/AnswerDetails";
 import type { AnswerSource } from "@contracts/generated/AnswerSource";
+import type { AnswerTotals } from "@contracts/generated/AnswerTotals";
 import type { AppEncryption } from "@contracts/generated/AppEncryption";
 import type { AppEncryptionState } from "@contracts/generated/AppEncryptionState";
 import type { Approval } from "@contracts/generated/Approval";
@@ -71,6 +72,7 @@ import type { Features } from "@contracts/generated/Features";
 import type { FileResponse } from "@contracts/generated/FileResponse";
 import type { FinishReason } from "@contracts/generated/FinishReason";
 import type { ForkChatRequest } from "@contracts/generated/ForkChatRequest";
+import type { FullChat } from "@contracts/generated/FullChat";
 import type { HealthResponse } from "@contracts/generated/HealthResponse";
 import type { HistorySummaryResponse } from "@contracts/generated/HistorySummaryResponse";
 import type { InstallPluginRequest } from "@contracts/generated/InstallPluginRequest";
@@ -152,10 +154,14 @@ import type { SignInState } from "@contracts/generated/SignInState";
 import type { SpecialistRequest } from "@contracts/generated/SpecialistRequest";
 import type { SpecialistResponse } from "@contracts/generated/SpecialistResponse";
 import type { SpecialistTier } from "@contracts/generated/SpecialistTier";
+import type { StatisticsLine } from "@contracts/generated/StatisticsLine";
+import type { StatisticsQuery } from "@contracts/generated/StatisticsQuery";
+import type { StatisticsResponse } from "@contracts/generated/StatisticsResponse";
 import type { StdioInput } from "@contracts/generated/StdioInput";
 import type { StdioPatch } from "@contracts/generated/StdioPatch";
 import type { StdioProgram } from "@contracts/generated/StdioProgram";
 import type { StreamQuery } from "@contracts/generated/StreamQuery";
+import type { ToolCallTotals } from "@contracts/generated/ToolCallTotals";
 import type { ToolChanges } from "@contracts/generated/ToolChanges";
 import type { ToolMode } from "@contracts/generated/ToolMode";
 import type { ToolOverride } from "@contracts/generated/ToolOverride";
@@ -188,6 +194,7 @@ import { z } from "zod";
 export type { Access } from "@contracts/generated/Access";
 export type { AnswerDetails } from "@contracts/generated/AnswerDetails";
 export type { AnswerSource } from "@contracts/generated/AnswerSource";
+export type { AnswerTotals } from "@contracts/generated/AnswerTotals";
 export type { AppEncryption } from "@contracts/generated/AppEncryption";
 export type { AppEncryptionState } from "@contracts/generated/AppEncryptionState";
 export type { Approval } from "@contracts/generated/Approval";
@@ -242,6 +249,7 @@ export type { Features } from "@contracts/generated/Features";
 export type { FileResponse } from "@contracts/generated/FileResponse";
 export type { FinishReason } from "@contracts/generated/FinishReason";
 export type { ForkChatRequest } from "@contracts/generated/ForkChatRequest";
+export type { FullChat } from "@contracts/generated/FullChat";
 export type { HealthResponse } from "@contracts/generated/HealthResponse";
 export type { HistorySummaryResponse } from "@contracts/generated/HistorySummaryResponse";
 export type { InstallPluginRequest } from "@contracts/generated/InstallPluginRequest";
@@ -323,10 +331,14 @@ export type { SignInState } from "@contracts/generated/SignInState";
 export type { SpecialistRequest } from "@contracts/generated/SpecialistRequest";
 export type { SpecialistResponse } from "@contracts/generated/SpecialistResponse";
 export type { SpecialistTier } from "@contracts/generated/SpecialistTier";
+export type { StatisticsLine } from "@contracts/generated/StatisticsLine";
+export type { StatisticsQuery } from "@contracts/generated/StatisticsQuery";
+export type { StatisticsResponse } from "@contracts/generated/StatisticsResponse";
 export type { StdioInput } from "@contracts/generated/StdioInput";
 export type { StdioPatch } from "@contracts/generated/StdioPatch";
 export type { StdioProgram } from "@contracts/generated/StdioProgram";
 export type { StreamQuery } from "@contracts/generated/StreamQuery";
+export type { ToolCallTotals } from "@contracts/generated/ToolCallTotals";
 export type { ToolChanges } from "@contracts/generated/ToolChanges";
 export type { ToolMode } from "@contracts/generated/ToolMode";
 export type { ToolOverride } from "@contracts/generated/ToolOverride";
@@ -434,6 +446,7 @@ export const settingsResponseSchema = z.object({
   documents: z.boolean(),
   specialists: z.boolean(),
   plugins: z.boolean(),
+  statistics: z.boolean(),
 }) satisfies z.ZodType<SettingsResponse>;
 
 export const updateSettingsRequestSchema = z.object({
@@ -445,6 +458,7 @@ export const updateSettingsRequestSchema = z.object({
   documents: z.boolean().optional(),
   specialists: z.boolean().optional(),
   plugins: z.boolean().optional(),
+  statistics: z.boolean().optional(),
 }) satisfies z.ZodType<UpdateSettingsRequest>;
 
 // Retention
@@ -481,6 +495,49 @@ export const retentionPreviewResponseSchema = z.object({
   messages: z.number().int(),
   usedBytes: z.number().int(),
 }) satisfies z.ZodType<RetentionPreviewResponse>;
+
+// Usage numbers
+
+export const statisticsQuerySchema = z.object({
+  days: z.number().int().min(1).max(365),
+}) satisfies z.ZodType<StatisticsQuery>;
+
+export const answerTotalsSchema = z.object({
+  answers: z.number().int(),
+  failed: z.number().int(),
+  averageMs: z.number().int().nullable(),
+  slowestMs: z.number().int(),
+  inputTokens: z.number().int(),
+  outputTokens: z.number().int(),
+  cost: z.number(),
+}) satisfies z.ZodType<AnswerTotals>;
+
+export const statisticsLineSchema = z.object({
+  name: z.string().nullable(),
+  totals: answerTotalsSchema,
+}) satisfies z.ZodType<StatisticsLine>;
+
+export const toolCallTotalsSchema = z.object({
+  name: z.string(),
+  calls: z.number().int(),
+  failed: z.number().int(),
+}) satisfies z.ZodType<ToolCallTotals>;
+
+export const fullChatSchema = z.object({
+  id,
+  title: z.string(),
+  tokens: z.number().int(),
+  contextWindow: z.number().int(),
+}) satisfies z.ZodType<FullChat>;
+
+export const statisticsResponseSchema = z.object({
+  all: answerTotalsSchema,
+  models: z.array(statisticsLineSchema),
+  projects: z.array(statisticsLineSchema),
+  specialists: z.array(statisticsLineSchema),
+  tools: z.array(toolCallTotalsSchema),
+  fullChats: z.array(fullChatSchema),
+}) satisfies z.ZodType<StatisticsResponse>;
 
 // End-to-end encryption
 
@@ -1734,6 +1791,7 @@ export const userEventSchema = z.discriminatedUnion("type", [
 export const settingsBodySchema = detailsResponseSchema(settingsResponseSchema);
 
 export const retentionBodySchema = detailsResponseSchema(retentionResponseSchema);
+export const statisticsBodySchema = detailsResponseSchema(statisticsResponseSchema);
 export const retentionPreviewBodySchema = detailsResponseSchema(retentionPreviewResponseSchema);
 /** `GET /chats/{id}/summary`, `POST /chats/{id}/compact` */
 export const encryptionBodySchema = detailsResponseSchema(encryptionStatusSchema);

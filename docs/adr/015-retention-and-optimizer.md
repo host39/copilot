@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-12-23 (issue #29), with the recommended answers to the questions at the end, which the owner can still change. Retention is built. The numbers and the review are not.
+Accepted, 2026-12-23 (issue #29), with the recommended answers to the questions at the end, which the owner can still change. Retention and the numbers are built. The review is not.
 
 ## Context
 
@@ -32,7 +32,7 @@ Three settings of each user, all off by default:
 
 ### Optimizer: Numbers First, Then a Review
 
-- **Numbers without a model.** Copilot already keeps the time, tokens, cost, and errors of each answer. A page and a tool for the assistant sum them up by model, project, and specialist: slow answers, failed tool calls, chats close to their limit. This needs no opt-in, because it reads no message text and only the user sees it.
+- **Numbers without a model.** Copilot already keeps the time, tokens, cost, and errors of each answer. A page and a tool for the assistant sum them up by model, project, and specialist: slow answers, failed tool calls, chats close to their limit. The page needs no opt-in, because it reads no message text and only the user sees it. The tool is a switch in Settings, Features, off by default: its answer goes to the model's provider with the names of projects, tools, and the fullest chats, and offering a tool costs tokens in every request. Agents and experts never get it, because these names go beyond the chats they may read. Removed chats and the cost of summaries are not in the numbers.
 - **A review by a model, off by default.** The user picks projects or chats and a model. The review runs as a schedule, weekly unless changed, in a chat of its own, with read-only access to the picked chats and no other tools. It has a token budget for each run.
 - **It suggests, and changes nothing.** Its report names a prompt, a limit, or a model to change, with the reason. The user takes a suggestion to the assistant, whose changes ask for approval as they do today.
 - **Never up for suggestion by the review:** permissions, approvals of tools, retention, and which chats it may read.

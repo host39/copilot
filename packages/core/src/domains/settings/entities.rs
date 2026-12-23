@@ -23,6 +23,8 @@ pub struct Switches {
     pub specialists: bool,
     /// Whether installed plugins apply.
     pub plugins: bool,
+    /// Whether models may read how fast, costly, and reliable the user's answers were.
+    pub statistics: bool,
 }
 
 impl Default for Switches {
@@ -37,6 +39,7 @@ impl Default for Switches {
             documents: false,
             specialists: false,
             plugins: true,
+            statistics: false,
         }
     }
 }

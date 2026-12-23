@@ -8,6 +8,7 @@
       "proposeMemories": false,
       "search": false,
       "specialists": false,
+      "statistics": false,
       "summarizeChats": true
     }
   }

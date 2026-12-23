@@ -123,6 +123,7 @@ impl Local {
             deployments: shared.clone(),
             sign_ins: shared.clone(),
             retention: shared.clone(),
+            statistics: shared.clone(),
             memories: shared.clone(),
             retrieval: shared.clone(),
             specialists: shared.clone(),

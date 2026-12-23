@@ -43,6 +43,7 @@ pub mod schedule;
 pub mod settings;
 pub mod shared;
 pub mod specialist;
+pub mod statistics;
 pub mod tool;
 
 pub use crate::access::{
@@ -108,6 +109,9 @@ pub use crate::schedule::{
 pub use crate::settings::{SettingsResponse, UpdateSettingsRequest};
 pub use crate::shared::{BuiltinTool, KeyState, ReasoningLevel};
 pub use crate::specialist::{SpecialistRequest, SpecialistResponse, SpecialistTier};
+pub use crate::statistics::{
+    AnswerTotals, FullChat, StatisticsLine, StatisticsQuery, StatisticsResponse, ToolCallTotals,
+};
 pub use crate::tool::{
     ApprovalMode, AuthMode, CapabilitiesResponse, CreateToolServerRequest, Credentials, Features,
     OAuthClientInput, OAuthConfirmRequest, OAuthStartRequest, OAuthStartResponse, OAuthStatus,

@@ -21,4 +21,5 @@ pub mod schedule;
 pub mod settings;
 #[cfg(feature = "specialists")]
 pub mod specialist;
+pub mod statistics;
 pub mod tool;
