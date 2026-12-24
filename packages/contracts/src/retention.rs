@@ -4,19 +4,17 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-/// `PUT /retention` and `POST /retention/preview`. `null` turns a rule off, and all are off until
-/// the first change.
+/// `PUT /retention` and `POST /retention/preview`. `null` turns a rule off. Until the first change,
+/// messages go after 90 days.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct RetentionRules {
-    /// Removes chats that were not used for this many days, with their files.
-    #[schema(minimum = 30, maximum = 3650)]
-    pub chat_days: Option<u32>,
-    /// Removes messages this many days old that a summary covers.
+    /// Removes messages this many days old that notes cover.
     #[schema(minimum = 30, maximum = 3650)]
     pub message_days: Option<u32>,
-    /// Removes the chats unused for longest until the rest takes no more than this.
+    /// Closes the threads unused for longest, and deletes them once they have notes, until the rest
+    /// takes no more than this. Files are not counted, because they stay.
     #[schema(minimum = 10, maximum = 1_000_000)]
     pub limit_mb: Option<u32>,
 }
@@ -39,7 +37,7 @@ pub struct RetentionResponse {
 pub struct RetentionRun {
     pub at: DateTime<Utc>,
     pub chats: u32,
-    /// Those of chats that stay.
+    /// Those of threads that stay.
     pub messages: u32,
 }
 
@@ -49,9 +47,9 @@ pub struct RetentionRun {
 #[serde(rename_all = "camelCase")]
 pub struct RetentionPreviewResponse {
     pub chats: u32,
-    /// Those of chats that stay.
+    /// Those of threads that stay.
     pub messages: u32,
-    /// The size of all chats with their files.
+    /// The size of all threads without their files.
     #[cfg_attr(test, ts(type = "number"))]
     pub used_bytes: u64,
 }

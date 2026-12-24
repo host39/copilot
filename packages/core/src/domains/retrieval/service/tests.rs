@@ -703,6 +703,7 @@ fn entry(user: crate::shared::ids::UserId, number: u32) -> NoteEntry {
         },
         chat_title: String::new(),
         persona_id: PersonaId::first(user),
+        chat_ended: false,
     }
 }
 

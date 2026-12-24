@@ -184,7 +184,7 @@ impl ChatRepository for PgStore {
     async fn list(&self, user: UserId, query: ChatQuery) -> DomainResult<Page<ChatSummary>> {
         let sql = format!(
             "SELECT {CHAT_COLUMNS}, {SUMMARY_COLUMNS} FROM chats c \
-             WHERE c.user_id = $1 \
+             WHERE c.user_id = $1 AND NOT c.ended \
              AND ($2::uuid IS NULL OR c.persona_id = $2) \
              AND ($3::uuid IS NULL OR c.schedule_id = $3) \
              AND ($4::boolean IS NULL OR c.pinned = $4) \
@@ -238,7 +238,10 @@ impl ChatRepository for PgStore {
     }
 
     async fn get(&self, user: UserId, id: ChatId) -> DomainResult<Option<Chat>> {
-        let sql = format!("SELECT {CHAT_COLUMNS} FROM chats c WHERE c.id = $1 AND c.user_id = $2");
+        let sql = format!(
+            "SELECT {CHAT_COLUMNS} FROM chats c \
+             WHERE c.id = $1 AND c.user_id = $2 AND NOT c.ended"
+        );
         let row: Option<ChatRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
             .bind(id.uuid())
             .bind(user.uuid())
@@ -468,7 +471,7 @@ impl ChatRepository for PgStore {
         let mut tx = self.pool().begin().await.map_err(failed(key))?;
         let closed_at: Option<DateTime<Utc>> = sqlx::query_scalar(
             "SELECT closed_at FROM chats \
-             WHERE id = $1 AND user_id = $2 AND closed_at IS NOT NULL FOR UPDATE",
+             WHERE id = $1 AND user_id = $2 AND closed_at IS NOT NULL AND NOT ended FOR UPDATE",
         )
         .bind(id.uuid())
         .bind(user.uuid())
@@ -529,7 +532,7 @@ hits AS (
   (SELECT c.id AS chat_id, NULL::uuid AS message_id, c.title AS body, 0 AS kind,
      1::real AS rank, c.updated_at AS at
    FROM chats c, q
-   WHERE c.user_id = $1 AND to_tsvector('simple', c.title) @@ q.query
+   WHERE c.user_id = $1 AND NOT c.ended AND to_tsvector('simple', c.title) @@ q.query
    ORDER BY c.updated_at DESC, c.id DESC LIMIT $3)
   UNION ALL
   (SELECT m.chat_id, m.id, m.text_content, 1,
@@ -611,7 +614,7 @@ async fn touch(
 
 /// Deletes the files of `ids` that `chat` still owns (a file moved to a persona stays), inside
 /// `tx`. Their bytes go with them (`ON DELETE CASCADE`).
-pub(crate) async fn drop_orphans(
+async fn drop_orphans(
     tx: &mut Transaction<'_, Postgres>,
     user: UserId,
     chat: ChatId,

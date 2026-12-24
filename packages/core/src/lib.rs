@@ -76,7 +76,7 @@ pub use crate::domains::provider::{
     ProviderService, ProviderStatus, reasoning_off_with_tools,
 };
 pub use crate::domains::retention::{
-    Cleaned, CoveredMessages, Removed, Retention, RetentionPreview, RetentionRepository,
+    Cleaned, CoveredMessages, Leftovers, Removed, Retention, RetentionPreview, RetentionRepository,
     RetentionRules, RetentionService, StoredChat,
 };
 #[cfg(feature = "retrieval")]
@@ -97,8 +97,8 @@ pub use crate::domains::settings::{
 #[cfg(feature = "specialists")]
 pub use crate::domains::specialist::SpecialistService;
 pub use crate::domains::statistics::{
-    AnswerGroup, AnswerTotals, FullChat, READ_STATISTICS, Statistics, StatisticsLine,
-    StatisticsRepository, StatisticsService, ToolCalls,
+    AnswerGroup, AnswerTotals, FullChat, PastAnswers, PastCalls, PastUsage, READ_STATISTICS,
+    Statistics, StatisticsLine, StatisticsRepository, StatisticsService, ToolCalls,
 };
 pub use crate::domains::tool::{
     ALIAS_MAX_CHARS, ApprovalMode, AuthMode, CLIENT_ID_REQUIRED, CLIENT_ISSUER_CHANGED,

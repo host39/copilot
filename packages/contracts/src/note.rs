@@ -14,6 +14,8 @@ pub struct NoteResponse {
     pub chat_title: String,
     /// The persona of the chat.
     pub persona_id: Uuid,
+    /// The chat was closed and is gone; only its notes are left, so there is nothing to open.
+    pub chat_ended: bool,
     /// When the first and the last message it covers were written.
     pub starts_at: DateTime<Utc>,
     pub ends_at: DateTime<Utc>,

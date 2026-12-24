@@ -12,6 +12,7 @@ const note: NoteResponse = {
   id: "note",
   chatId: "chat",
   chatTitle: "Garden",
+  chatEnded: false,
   personaId: "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708200",
   startsAt: "2026-12-01T10:00:00Z",
   endsAt: "2026-12-04T10:00:00Z",
@@ -37,6 +38,13 @@ describe("notes", () => {
     expect(html).toContain("<strong>two</strong>");
     expect(html).not.toContain("Corrected");
     expect(render({ ...note, correctedAt: note.createdAt })).toContain("Corrected");
+  });
+
+  test("the note of a deleted thread leads nowhere", () => {
+    const html = render({ ...note, chatEnded: true });
+    expect(html).toContain("Garden");
+    expect(html).toContain("Thread Deleted");
+    expect(html).not.toContain("href=");
   });
 
   test("a note of one day has one date", () => {

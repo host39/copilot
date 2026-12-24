@@ -16,15 +16,14 @@ auth:bearer {
 
 body:json {
   {
-    "chatDays": 90,
-    "messageDays": null,
+    "messageDays": 60,
     "limitMb": 500
   }
 }
 
 assert {
   res.status: eq 200
-  res.body.data.rules.chatDays: eq 90
+  res.body.data.rules.messageDays: eq 60
   res.body.data.startsAt: isString
 }
 

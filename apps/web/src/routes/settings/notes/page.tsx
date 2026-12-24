@@ -61,11 +61,16 @@ export function NoteItem({
     <li className="space-y-2 py-3 text-sm">
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
-          <Link to={link.chat(note.chatId)} className="text-link block truncate font-medium">
-            {note.chatTitle}
-          </Link>
+          {note.chatEnded ? (
+            <p className="truncate font-medium">{note.chatTitle}</p>
+          ) : (
+            <Link to={link.chat(note.chatId)} className="text-link block truncate font-medium">
+              {note.chatTitle}
+            </Link>
+          )}
           <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted">
             {noteDates(note)}
+            {note.chatEnded ? <Badge tone="neutral">Thread Deleted</Badge> : null}
             {note.correctedAt ? <Badge tone="neutral">Corrected</Badge> : null}
           </p>
         </div>

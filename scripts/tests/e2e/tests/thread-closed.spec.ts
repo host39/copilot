@@ -30,6 +30,7 @@ test("the assistant closes a thread, and it can be opened again", async ({ page 
   await page.getByRole("button", { name: "Threads" }).tap();
   const list = page.getByRole("dialog", { name: "Threads" });
   await expect(list.getByRole("heading", { name: "Closed" })).toBeVisible();
+  await expect(list.getByText(/until /)).toBeVisible();
   await list.getByRole("button", { name: "Restore" }).tap();
   await expect(list.getByRole("heading", { name: "Closed" })).toBeHidden();
   await expect(list.getByRole("link", { name: "Porto Trip" })).toBeVisible();

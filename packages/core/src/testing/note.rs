@@ -17,6 +17,7 @@ impl Tables {
                 note: note.clone(),
                 chat_title: chat.title().to_owned(),
                 persona_id: chat.persona_id(),
+                chat_ended: false,
             })
         })
     }

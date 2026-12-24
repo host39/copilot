@@ -7,6 +7,8 @@ use crate::domains::statistics::entities::{AnswerGroup, FullChat, ToolCalls};
 use crate::shared::errors::DomainResult;
 use crate::shared::ids::UserId;
 
+/// `answers` and `tool_calls` count deleted messages too, by the numbers they left
+/// ([`crate::PastUsage`]).
 #[async_trait]
 pub trait StatisticsRepository: Send + Sync {
     /// The ended answers since `since`, one group for each model, persona, and whether another

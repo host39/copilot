@@ -29,5 +29,5 @@ pub use crate::rows::retention::{CoveredRow, RetentionRow, StoredChatRow};
 pub use crate::rows::schedule::{ScheduleRow, schedule_review};
 pub use crate::rows::server::{FlowRow, ServerRow};
 pub use crate::rows::settings::SettingsRow;
-pub use crate::rows::statistics::{AnswerGroupRow, FullChatRow, ToolCallsRow};
+pub use crate::rows::statistics::{AnswerGroupRow, FullChatRow, ToolCallsRow, past_usage};
 pub use crate::rows::summary::SummaryRow;

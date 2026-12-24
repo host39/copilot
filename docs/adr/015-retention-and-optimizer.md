@@ -4,6 +4,8 @@
 
 Accepted, 2026-12-23 (issue #29), with the recommended answers to the questions at the end, which the owner can still change. Retention, the numbers, and the review are built.
 
+[ADR-017](./017-lasting-chats.md#when-messages-go) replaces the part about retention: the rule for unused chats is gone, messages go after 90 days unless the user chooses otherwise, files stay, and deleted messages stay in the numbers. The notice of a week, the daily run, and the review are as described here.
+
 ## Context
 
 Chats stay until the user deletes them, also the messages that a summary already covers. Only files had a storage limit. The requirements ask for an optimizer that is off by default, reviews chats the user opted in, reports what could be better, and clears stale history under a limit the user sets. Chat must not depend on it.

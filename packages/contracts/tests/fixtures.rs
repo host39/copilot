@@ -302,8 +302,7 @@ fn statistics(fixtures: &mut Fixtures) {
 fn retention(fixtures: &mut Fixtures) {
     let off = RetentionRules::default();
     let on = RetentionRules {
-        chat_days: Some(365),
-        message_days: Some(90),
+        message_days: Some(60),
         limit_mb: Some(2_000),
     };
     fixtures.types("RetentionRules", &[on, off]);
@@ -540,6 +539,7 @@ fn notes(fixtures: &mut Fixtures) {
         chat_id: id(5),
         chat_title: "Lisbon Trip".to_owned(),
         persona_id: id(2),
+        chat_ended: false,
         starts_at: at(1),
         ends_at: at(9),
         content: "The hotel is booked from June 3 to June 7.".to_owned(),
@@ -549,6 +549,7 @@ fn notes(fixtures: &mut Fixtures) {
     let corrected = NoteResponse {
         id: id(62),
         corrected_at: Some(at(30)),
+        chat_ended: true,
         ..written.clone()
     };
     fixtures.types("NoteResponse", &[written.clone(), corrected.clone()]);

@@ -16,7 +16,6 @@ pub struct RetentionRow {
     pub updated_at: DateTime<Utc>,
     pub starts_at: Option<DateTime<Utc>>,
     pub ran_at: Option<DateTime<Utc>>,
-    pub chat_days: Option<i32>,
     pub message_days: Option<i32>,
     pub limit_mb: Option<i32>,
     pub removed_chats: i32,
@@ -29,7 +28,6 @@ impl From<RetentionRow> for Retention {
         Self {
             user_id: UserId::new(row.user_id),
             rules: RetentionRules {
-                chat_days: uint(row.chat_days),
                 message_days: uint(row.message_days),
                 limit_mb: uint(row.limit_mb),
             },
@@ -53,7 +51,6 @@ impl From<&Retention> for RetentionRow {
             updated_at: retention.updated_at,
             starts_at: retention.starts_at,
             ran_at: retention.ran_at,
-            chat_days: int(rules.chat_days),
             message_days: int(rules.message_days),
             limit_mb: int(rules.limit_mb),
             removed_chats: int(Some(removed.chats)).unwrap_or_default(),
@@ -67,7 +64,7 @@ impl From<&Retention> for RetentionRow {
 #[cfg_attr(feature = "sqlx", derive(sqlx::FromRow))]
 pub struct StoredChatRow {
     pub id: Uuid,
-    pub caller_chat_id: Option<Uuid>,
+    pub is_main: bool,
     pub used_at: DateTime<Utc>,
     pub pinned: bool,
     pub is_open: bool,
@@ -78,7 +75,7 @@ impl From<StoredChatRow> for StoredChat {
     fn from(row: StoredChatRow) -> Self {
         Self {
             id: ChatId::new(row.id),
-            caller: row.caller_chat_id.map(ChatId::new),
+            is_main: row.is_main,
             used_at: row.used_at,
             pinned: row.pinned,
             is_open: row.is_open,

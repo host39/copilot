@@ -1,4 +1,4 @@
-//! `/api/retention`: which old chats and messages the caller wants removed (`RetentionService`).
+//! `/api/retention`: which old messages the caller wants removed (`RetentionService`).
 
 use axum::extract::State;
 use copilot_contracts::{
@@ -24,7 +24,6 @@ fn response(retention: &Retention) -> DetailsResponse<RetentionResponse> {
     DetailsResponse {
         data: RetentionResponse {
             rules: RetentionRules {
-                chat_days: rules.chat_days,
                 message_days: rules.message_days,
                 limit_mb: rules.limit_mb,
             },
@@ -40,7 +39,6 @@ fn response(retention: &Retention) -> DetailsResponse<RetentionResponse> {
 
 fn rules(body: RetentionRules) -> copilot_core::RetentionRules {
     copilot_core::RetentionRules {
-        chat_days: body.chat_days,
         message_days: body.message_days,
         limit_mb: body.limit_mb,
     }
@@ -93,7 +91,7 @@ pub async fn update(
     security(("bearerAuth" = [])),
     request_body = RetentionRules,
     responses(
-        (status = OK, description = "What these rules would remove now, and what all chats take", body = DetailsResponse<RetentionPreviewResponse>),
+        (status = OK, description = "What these rules would remove now, and what all threads take", body = DetailsResponse<RetentionPreviewResponse>),
         (status = BAD_REQUEST, description = "A number is out of range", body = ErrorResponse)
     )
 )]
@@ -122,7 +120,7 @@ mod tests {
 
     #[sqlx::test(migrations = false)]
     #[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
-    async fn each_user_sets_their_own_rules_and_nothing_is_removed_until_then(pool: DbPool) {
+    async fn each_user_sets_their_own_rules_and_messages_go_after_90_days_until_then(pool: DbPool) {
         let app = live_app(pool).await;
         let alice = register(&app, "alice").await;
         let bob = other_user(&app, &alice, "bob").await;
@@ -130,17 +128,14 @@ mod tests {
             let uri = format!("/api/retention{path}");
             send(app.clone(), request(method, &uri, Some(token), body)).await
         };
-        let off = json!({
-            "rules": { "chatDays": null, "messageDays": null, "limitMb": null },
-            "startsAt": null,
-            "lastRun": null,
-        });
+        let usual = json!({ "messageDays": 90, "limitMb": null });
 
         let empty = call(&alice, Method::GET, "", None).await;
         assert_eq!(empty.status, StatusCode::OK);
-        assert_eq!(empty.body["data"], off);
+        assert_eq!(empty.body["data"]["rules"], usual);
+        assert_eq!(empty.body["data"]["lastRun"], Value::Null);
 
-        let rules = json!({ "chatDays": 90, "messageDays": null, "limitMb": 500 });
+        let rules = json!({ "messageDays": 60, "limitMb": 500 });
         let preview = call(&alice, Method::POST, "/preview", Some(rules.clone())).await;
         let nothing = json!({ "chats": 0, "messages": 0, "usedBytes": 0 });
         assert_eq!(preview.body["data"], nothing);
@@ -152,12 +147,12 @@ mod tests {
         let read = call(&alice, Method::GET, "", None).await;
         assert_eq!(read.body["data"], saved.body["data"]);
 
-        let wrong = json!({ "chatDays": 1, "messageDays": null, "limitMb": null });
+        let wrong = json!({ "messageDays": 1, "limitMb": null });
         let refused = call(&alice, Method::PUT, "", Some(wrong)).await;
         assert_eq!(refused.status, StatusCode::BAD_REQUEST);
-        assert_eq!(refused.body["field"], "chatDays");
+        assert_eq!(refused.body["field"], "messageDays");
 
         let other = call(&bob, Method::GET, "", None).await;
-        assert_eq!(other.body["data"], off);
+        assert_eq!(other.body["data"]["rules"], usual);
     }
 }

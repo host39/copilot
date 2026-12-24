@@ -57,6 +57,7 @@ pub struct NoteEntryRow {
     pub note: NoteRow,
     pub chat_title: String,
     pub persona_id: Uuid,
+    pub chat_ended: bool,
 }
 
 impl NoteEntryRow {
@@ -65,6 +66,7 @@ impl NoteEntryRow {
             note: self.note.note(user),
             chat_title: self.chat_title,
             persona_id: PersonaId::new(self.persona_id),
+            chat_ended: self.chat_ended,
         }
     }
 }

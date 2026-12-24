@@ -11,7 +11,7 @@ import { FormAlert } from "@web/components/Form/FormAlert";
 import { usePersonas } from "@web/hooks/usePersonas";
 import type { ToolCall } from "@web/routes/chat/stream";
 import path, { link } from "@web/routes/path";
-import { ago } from "@web/routes/settings/format";
+import { ago, date } from "@web/routes/settings/format";
 import { type ReactNode, useEffect, useState } from "react";
 import { LuMessageSquare, LuPlus } from "react-icons/lu";
 import { Link, useLocation } from "react-router-dom";
@@ -79,6 +79,15 @@ function kept(notes: number): string {
   return notes === 1 ? "1 note" : `${notes} notes`;
 }
 
+/** `CLOSED_DAYS` in copilot-core: then a closed thread is deleted. */
+const CLOSED_DAYS = 7;
+
+/** Until when a closed thread can be restored. Nothing once that is over and its notes are late. */
+export function restorable(closedAt: string, now = Date.now()): string {
+  const until = Date.parse(closedAt) + CLOSED_DAYS * 24 * 60 * 60 * 1000;
+  return until > now ? `until ${date(new Date(until).toISOString())}` : "";
+}
+
 type CardProps = { chatId: string; name: string; detail?: ReactNode; children?: ReactNode };
 
 /** The way into a thread. `children` stand beside its name. */
@@ -126,6 +135,7 @@ export function ThreadCard({ thread }: { thread: ChatSummaryResponse }) {
           <span className="flex flex-wrap items-center gap-x-2">
             {detail}
             <Reopen chatId={thread.id} label="Restore" />
+            {restorable(thread.closedAt)}
           </span>
         }
       />

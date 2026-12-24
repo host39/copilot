@@ -14,7 +14,7 @@ use crate::store::error::StoreResult;
 
 /// The columns of a [`NoteEntryRow`] from the notes `n` and their chats `c`.
 pub(super) const ENTRY: &str = "n.starts_at, n.ends_at, n.created_at, n.corrected_at, n.id, \
-     n.chat_id, n.deleted, n.content, c.title AS chat_title, c.persona_id";
+     n.chat_id, n.deleted, n.content, c.title AS chat_title, c.persona_id, c.ended AS chat_ended";
 
 #[async_trait]
 impl NoteRepository for Store {
@@ -79,8 +79,18 @@ impl NoteRepository for Store {
             if db.execute(sql, [&id])? > 0 {
                 return Ok(true);
             }
-            let sql = "DELETE FROM notes WHERE id = ?1 AND NOT deleted";
-            Ok(db.execute(sql, [&id])? > 0)
+            let sql = "SELECT chat_id FROM notes WHERE id = ?1 AND NOT deleted";
+            let Some(chat) = db.value::<String>(sql, [&id])? else {
+                return Ok(false);
+            };
+            db.execute("DELETE FROM notes WHERE id = ?1", [&id])?;
+            // The last note of an ended thread takes with it what the thread was kept for.
+            db.execute(
+                "DELETE FROM chats WHERE id = ?1 AND ended \
+                 AND NOT EXISTS (SELECT 1 FROM notes n WHERE n.chat_id = chats.id)",
+                [&chat],
+            )?;
+            Ok(true)
         })
         .await
     }

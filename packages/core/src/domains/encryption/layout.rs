@@ -21,7 +21,7 @@ pub enum RecordKind {
     Message = 10,
     TurnContext = 11,
     File = 12,
-    /// The rules that remove old chats.
+    /// The rules that remove old messages.
     Retention = 13,
     Note = 14,
 }
@@ -116,7 +116,6 @@ const RETENTION: &[Part] = &[Part {
         "updated_at",
         "starts_at",
         "ran_at",
-        "chat_days",
         "message_days",
         "limit_mb",
         "removed_chats",
@@ -290,6 +289,7 @@ const CHAT: &[Part] = &[
             "updated_at",
             "last_read_at",
             "closed_at",
+            "ended",
             "persona_id",
             "model_id",
             "schedule_id",
@@ -302,6 +302,8 @@ const CHAT: &[Part] = &[
             "reasoning",
             "builtin_tools",
             "tags",
+            "past_answers",
+            "past_calls",
         ],
         references: &[
             drop("persona_id", "personas"),

@@ -8,14 +8,16 @@ use chrono::{DateTime, Duration, Utc};
 use crate::domains::access::Owners;
 use crate::domains::chat::{Message, MessageRepository};
 use crate::domains::retention::entities::{
-    CoveredMessages, Removed, Retention, RetentionPreview, RetentionRules, plan,
+    CoveredMessages, Excess, Leftovers, Removed, Retention, RetentionPreview, RetentionRules,
+    StoredChat, excess, recent,
 };
 use crate::domains::retention::ports::RetentionRepository;
+use crate::domains::statistics::PastUsage;
 use crate::ports::clock::Clock;
 use crate::shared::actor::Actor;
 use crate::shared::constants::{
-    CLOSE_AFTER_DAYS, CLOSE_PER_TICK, CLOSE_TASK_AFTER_HOURS, FOLD_AFTER_DAYS, FOLD_CHATS_PER_RUN,
-    RETENTION_RUN_HOURS, RETENTION_USERS_PER_TICK,
+    CLOSE_AFTER_DAYS, CLOSE_PER_TICK, CLOSE_TASK_AFTER_HOURS, CLOSED_DAYS, FOLD_AFTER_DAYS,
+    FOLD_CHATS_PER_RUN, RETENTION_RUN_HOURS, RETENTION_USERS_PER_TICK, STATISTICS_DAYS_MAX,
 };
 use crate::shared::errors::{DomainError, DomainResult};
 use crate::shared::ids::{ChatId, FileId, UserId};
@@ -25,7 +27,7 @@ use crate::shared::ids::{ChatId, FileId, UserId};
 pub struct Cleaned {
     pub user_id: UserId,
     pub removed: Removed,
-    /// The chats that are gone or lost messages.
+    /// The threads that closed, are gone, or lost messages.
     pub changed: Vec<ChatId>,
 }
 
@@ -66,8 +68,8 @@ impl RetentionService {
         now: DateTime<Utc>,
     ) -> DomainResult<Option<(Actor, Vec<ChatId>)>> {
         let retention = self.store.get(user).await?;
-        let removes = retention.is_some_and(|it| it.rules.message_days.is_some());
-        if !removes {
+        let rules = retention.map_or_else(RetentionRules::usual, |it| it.rules);
+        if rules.message_days.is_none() {
             return Ok(None);
         }
         if self.owners.active(&[user]).await?.is_empty() {
@@ -91,6 +93,32 @@ impl RetentionService {
             .await
     }
 
+    /// System: deletes the threads whose time to be restored is over and that have their notes.
+    /// One thread's failure does not hold up the others; `failed` hears of it.
+    pub async fn end_closed(
+        &self,
+        now: DateTime<Utc>,
+        failed: impl Fn(UserId, DomainError) + Send,
+    ) -> DomainResult<Vec<(UserId, ChatId)>> {
+        let before = now - Duration::days(CLOSED_DAYS);
+        let mut ended = Vec::new();
+        for (user, chat) in self.store.expired(before, CLOSE_PER_TICK).await? {
+            match self.end(user, chat, before).await {
+                Ok(true) => ended.push((user, chat)),
+                Ok(false) => {}
+                Err(error) => failed(user, error),
+            }
+        }
+        let numbers = now - Duration::days(STATISTICS_DAYS_MAX.into());
+        self.store.forget(numbers).await?;
+        Ok(ended)
+    }
+
+    async fn end(&self, user: UserId, chat: ChatId, before: DateTime<Utc>) -> DomainResult<bool> {
+        let usage = PastUsage::of(&self.messages.history(user, chat).await?);
+        self.store.end(user, chat, before, &usage).await
+    }
+
     /// System: the closed threads that still need their notes, and the user to write them as.
     pub async fn unfolded(&self) -> DomainResult<Vec<(Actor, ChatId)>> {
         let chats = self.store.unfolded(CLOSE_PER_TICK).await?;
@@ -107,7 +135,7 @@ impl RetentionService {
 
     pub async fn get(&self, actor: &Actor) -> DomainResult<Retention> {
         let stored = self.store.get(actor.user_id).await?;
-        Ok(stored.unwrap_or_else(|| Retention::off(actor.user_id, self.clock.now())))
+        Ok(stored.unwrap_or_else(|| Retention::usual(actor.user_id, self.clock.now())))
     }
 
     /// What `rules` would remove if they applied now.
@@ -120,21 +148,26 @@ impl RetentionService {
         let (user, now) = (actor.user_id, self.clock.now());
         let chats = self.store.chats(user).await?;
         let used_bytes = chats.iter().map(|chat| chat.bytes).sum();
-        let gone: HashSet<ChatId> = plan(chats, &rules, now)
-            .into_iter()
-            .flatten()
-            .map(|chat| chat.id)
-            .collect();
-        let covered = self.covered(user, &rules, now).await?;
-        let messages = covered
-            .iter()
-            .filter(|covered| !gone.contains(&covered.chat_id))
-            .map(|covered| covered.count)
-            .sum();
+        let excess = excess(chats, &rules, now);
+        let mut messages: HashMap<ChatId, u32> = HashMap::new();
+        for covered in self.covered(user, &rules, now).await? {
+            messages.insert(covered.chat_id, covered.count);
+        }
+        if !excess.mains.is_empty() {
+            let mains: HashSet<ChatId> = excess.mains.iter().map(|chat| chat.id).collect();
+            for covered in self.store.covered(user, recent(now)).await? {
+                if mains.contains(&covered.chat_id) {
+                    messages.insert(covered.chat_id, covered.count);
+                }
+            }
+        }
+        for chat in &excess.threads {
+            messages.remove(&chat.id);
+        }
         Ok(RetentionPreview {
             removed: Removed {
-                chats: u32::try_from(gone.len()).unwrap_or(u32::MAX),
-                messages,
+                chats: u32::try_from(excess.threads.len()).unwrap_or(u32::MAX),
+                messages: messages.values().sum(),
             },
             used_bytes,
         })
@@ -155,6 +188,7 @@ impl RetentionService {
         now: DateTime<Utc>,
         failed: impl Fn(UserId, DomainError) + Send,
     ) -> DomainResult<Vec<Cleaned>> {
+        self.store.begin(now).await?;
         let before = now - Duration::hours(RETENTION_RUN_HOURS);
         let due = self
             .store
@@ -192,7 +226,7 @@ impl RetentionService {
         result.map(|()| Some(cleaned))
     }
 
-    /// Messages go first, so the limit counts what is left.
+    /// Messages that are too old go first, so the limit counts what is left.
     async fn clean(
         &self,
         rules: &RetentionRules,
@@ -201,22 +235,58 @@ impl RetentionService {
     ) -> DomainResult<()> {
         let user = cleaned.user_id;
         for covered in self.covered(user, rules, now).await? {
-            let orphans = self.orphans(user, &covered).await?;
-            let count = self.store.remove_covered(user, &covered, &orphans).await?;
-            if count > 0 {
-                cleaned.removed.messages += count;
-                cleaned.changed.push(covered.chat_id);
-            }
+            self.trim(&covered, cleaned).await?;
         }
-        if rules.chat_days.is_none() && rules.limit_mb.is_none() {
+        if rules.limit_mb.is_none() {
             return Ok(());
         }
-        let chats = self.store.chats(user).await?;
-        for family in plan(chats, rules, now) {
-            if self.store.remove_chats(user, &family).await? {
-                cleaned.removed.chats += u32::try_from(family.len()).unwrap_or(u32::MAX);
-                cleaned.changed.extend(family.iter().map(|chat| chat.id));
+        let Excess {
+            threads,
+            mains,
+            mut bytes,
+        } = excess(self.store.chats(user).await?, rules, now);
+        for thread in threads {
+            // One without notes closes now, gets them, and goes with a later run.
+            self.store.close_seen(user, &thread, now).await?;
+            if self.end(user, thread.id, now).await? {
+                cleaned.removed.chats += 1;
             }
+            cleaned.changed.push(thread.id);
+        }
+        for main in mains {
+            if bytes == 0 {
+                break;
+            }
+            bytes = bytes.saturating_sub(self.shorten(&main, now, cleaned).await?);
+        }
+        Ok(())
+    }
+
+    /// Removes the covered messages of a main thread that are not recent; how many bytes went.
+    async fn shorten(
+        &self,
+        main: &StoredChat,
+        now: DateTime<Utc>,
+        cleaned: &mut Cleaned,
+    ) -> DomainResult<u64> {
+        let user = cleaned.user_id;
+        let covered = self.store.covered(user, recent(now)).await?;
+        let Some(covered) = covered.iter().find(|covered| covered.chat_id == main.id) else {
+            return Ok(0);
+        };
+        self.trim(covered, cleaned).await?;
+        let chats = self.store.chats(user).await?;
+        let left = chats.iter().find(|chat| chat.id == main.id);
+        Ok(main.bytes.saturating_sub(left.map_or(0, |chat| chat.bytes)))
+    }
+
+    async fn trim(&self, covered: &CoveredMessages, cleaned: &mut Cleaned) -> DomainResult<()> {
+        let user = cleaned.user_id;
+        let left = self.leftovers(user, covered).await?;
+        let count = self.store.remove_covered(user, covered, &left).await?;
+        if count > 0 {
+            cleaned.removed.messages += count;
+            cleaned.changed.push(covered.chat_id);
         }
         Ok(())
     }
@@ -234,14 +304,17 @@ impl RetentionService {
         self.store.covered(user, before).await
     }
 
-    /// The files that only the messages that go name.
-    async fn orphans(&self, user: UserId, covered: &CoveredMessages) -> DomainResult<Vec<FileId>> {
+    /// What the messages that go leave behind.
+    async fn leftovers(&self, user: UserId, covered: &CoveredMessages) -> DomainResult<Leftovers> {
         let history = self.messages.history(user, covered.chat_id).await?;
         let is_first = |message: &Message| message.id() == covered.first_kept;
         let start = history.iter().position(is_first).unwrap_or_default();
         let (gone, kept) = history.split_at(start);
         let kept: HashSet<FileId> = kept.iter().flat_map(Message::named_files).collect();
-        let gone = gone.iter().flat_map(Message::named_files);
-        Ok(gone.filter(|file| !kept.contains(file)).collect())
+        let files = gone.iter().flat_map(Message::named_files);
+        Ok(Leftovers {
+            files: files.filter(|file| !kept.contains(file)).collect(),
+            usage: PastUsage::of(gone),
+        })
     }
 }

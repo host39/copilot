@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-12-24, by the owner. Steps 1 to 3 of the [build order](#build-order) are built, and of step 4 the main thread, its screens, and removing Recents. It supersedes [ADR-010](./010-specialists-are-projects.md) where that keeps plain projects, and changes [ADR-009](./009-memories-and-search.md), [ADR-015](./015-retention-and-optimizer.md), and [ADR-016](./016-several-assistants.md) as described below.
+Accepted, 2026-12-24, by the owner. Steps 1 to 5 of the [build order](#build-order) are built. It supersedes [ADR-010](./010-specialists-are-projects.md) where that keeps plain projects, and changes [ADR-009](./009-memories-and-search.md), [ADR-015](./015-retention-and-optimizer.md), and [ADR-016](./016-several-assistants.md) as described below.
 
 ## Context
 
@@ -69,7 +69,7 @@ Every thread but the main one is for a subject that is being worked on.
 - **The assistant closes a thread when its subject is done:** the user says so, or the question is clearly settled. It can do that only in a turn the user is in. A line in the thread and in the main thread says that it was closed, with Undo.
 - **A thread nobody used for 14 days closes too.** So does one that worked on a handed-over task, a day after its answer, because a follow-up often comes soon. The user can close any thread by hand.
 - **Closing writes the notes** of everything that has none yet. What was still open is in them. They are written in the background, right after the thread closed. What fails is tried again every hour, and the messages stay until it worked.
-- **A closed thread leaves the list of open ones at once and is deleted after 7 days.** Until then it can be restored from its card or the list. Restoring it, writing in it, or a follow-up task brings it back. Then its notes from closing go, and the next closing writes them again. After the 7 days only the notes and the files are left.
+- **A closed thread leaves the list of open ones at once and is deleted after 7 days.** Until then it can be restored from its card or the list. Restoring it, writing in it, or a follow-up task brings it back. Then its notes from closing go, and the next closing writes them again. After the 7 days only the notes and the files are left. Its name and its assistant stay with the notes, so a search still says where they are from and only finds them for who may read them. Deleting the last note deletes the rest.
 - **Approvals of a thread end when it closes,** and do not come back with it.
 - **These never close by themselves:** the main thread, pinned threads, and threads with an answer running or waiting for approval.
 
@@ -102,7 +102,10 @@ Every thread but the main one is for a subject that is being worked on.
 - **Nothing goes without a note.** A message is removed only after the notes and the summary cover it. When the model fails, the messages stay and the next run tries again. A stretch with nothing worth keeping is marked as read.
 - **Age starts a folding too,** not only size. Otherwise a chat with a large window would never be ready.
 - **Too much text for one folding is spread over several.** Today the oldest part is left out of the summary, which must not happen to text that is about to be removed.
-- **Files stay.** A document sent in a chat becomes the assistant's file when its message goes. It counts toward the storage limit until the user deletes it.
+- **Files stay.** A file sent or made in a chat becomes the assistant's when its message goes, left out of the prompt but found by a search. It counts toward the storage limit until the user deletes it.
+- **Usage numbers stay.** Deleted messages leave how many answers there were on a day, with their time, tokens, cost, and failures, for the 365 days that Settings, Usage goes back.
+- **The size limit spares files,** because deleting messages does not free their space. Above it, the threads unused for longest close, and go with the next daily run that finds their notes written. When that is not enough, the main threads lose the messages that notes cover, but none of the last 7 days.
+- **A thread whose assistant only draws pictures stays closed and is not deleted,** because no model can write its notes.
 - **These days matter for the main thread and for threads that stay open long.** A closed thread goes after its 7 days.
 - **Deleting a thread by hand deletes its notes too,** unlike closing it. The main thread can be cleared the same way.
 - **Encrypted accounts** do all of this on the device, as with retention today.

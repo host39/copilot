@@ -10,6 +10,8 @@ type QueryStateProps = {
   query: { isPending: boolean; isError: boolean; error: unknown; refetch: () => unknown };
   /** Where "not found" sends the user back to. */
   back?: { to: string; label: string };
+  /** What "not found" says. */
+  missing?: string;
   children: ReactNode;
 };
 
@@ -18,17 +20,20 @@ type QueryStateProps = {
  * message for a `404` (another user's id, or something deleted meanwhile), or the server's error
  * with a retry button. The children render once the data is there.
  */
-export function QueryState({ query, back, children }: QueryStateProps) {
+export function QueryState({
+  query,
+  back,
+  missing = "This item does not exist anymore.",
+  children,
+}: QueryStateProps) {
   if (query.isPending) return <PageLoading />;
   if (query.isError) {
-    const missing = query.error instanceof ApiError && query.error.status === 404;
+    const isMissing = query.error instanceof ApiError && query.error.status === 404;
     return (
       <div role="alert" className="card-panel space-y-4">
-        <p className="text-sm">
-          {missing ? "This item does not exist anymore." : describeError(query.error).message}
-        </p>
+        <p className="text-sm">{isMissing ? missing : describeError(query.error).message}</p>
         <div className="flex flex-wrap gap-2">
-          {missing ? null : (
+          {isMissing ? null : (
             <Button variant="secondary" onClick={() => void query.refetch()}>
               Try Again
             </Button>

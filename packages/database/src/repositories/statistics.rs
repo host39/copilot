@@ -11,22 +11,35 @@ use crate::repositories::store::{PgStore, failed};
 impl StatisticsRepository for PgStore {
     async fn answers(&self, user: UserId, since: DateTime<Utc>) -> DomainResult<Vec<AnswerGroup>> {
         let rows: Vec<AnswerGroupRow> = sqlx::query_as(
-            "SELECT a.model, a.persona_id, p.name AS persona, a.delegated, a.answers, a.failed, \
-               a.timed, a.total_ms, a.slowest_ms, a.input_tokens, a.output_tokens, a.cost \
-             FROM (SELECT m.details->>'requested_model' AS model, c.persona_id, \
-                 c.caller_chat_id IS NOT NULL AS delegated, count(*) AS answers, \
+            "WITH counted AS ( \
+               SELECT m.chat_id, m.details->>'requested_model' AS model, count(*) AS answers, \
                  count(*) FILTER (WHERE m.status IN ('error', 'refused')) AS failed, \
                  count(m.details->>'total_ms') AS timed, \
-                 COALESCE(sum((m.details->>'total_ms')::bigint), 0)::bigint AS total_ms, \
-                 COALESCE(max((m.details->>'total_ms')::bigint), 0) AS slowest_ms, \
-                 COALESCE(sum((m.usage->>'input_tokens')::bigint), 0)::bigint AS input_tokens, \
-                 COALESCE(sum((m.usage->>'output_tokens')::bigint), 0)::bigint AS output_tokens, \
-                 COALESCE(sum((m.details->>'cost')::float8), 0) AS cost \
-               FROM messages m JOIN chats c ON c.id = m.chat_id \
-               WHERE c.user_id = $1 AND m.role = 'assistant' AND m.status <> 'streaming' \
-                 AND m.created_at >= $2 \
-               GROUP BY 1, 2, 3) a \
-             JOIN personas p ON p.id = a.persona_id",
+                 sum((m.details->>'total_ms')::bigint) AS total_ms, \
+                 max((m.details->>'total_ms')::bigint) AS slowest_ms, \
+                 sum((m.usage->>'input_tokens')::bigint) AS input_tokens, \
+                 sum((m.usage->>'output_tokens')::bigint) AS output_tokens, \
+                 sum((m.details->>'cost')::float8) AS cost \
+               FROM messages m WHERE m.user_id = $1 AND m.role = 'assistant' \
+                 AND m.status <> 'streaming' AND m.created_at >= $2 GROUP BY 1, 2 \
+               UNION ALL \
+               SELECT c.id, past.model, past.answers, past.failed, past.timed, past.total_ms, \
+                 past.slowest_ms, past.input_tokens, past.output_tokens, past.cost \
+               FROM chats c CROSS JOIN LATERAL jsonb_to_recordset(c.past_answers) \
+                 AS past (at timestamptz, model text, answers bigint, failed bigint, \
+                   timed bigint, total_ms bigint, slowest_ms bigint, input_tokens bigint, \
+                   output_tokens bigint, cost float8) \
+               WHERE c.user_id = $1 AND past.at >= $2) \
+             SELECT a.model, c.persona_id, p.name AS persona, \
+               c.caller_chat_id IS NOT NULL AS delegated, sum(a.answers)::bigint AS answers, \
+               sum(a.failed)::bigint AS failed, sum(a.timed)::bigint AS timed, \
+               COALESCE(sum(a.total_ms), 0)::bigint AS total_ms, \
+               COALESCE(max(a.slowest_ms), 0) AS slowest_ms, \
+               COALESCE(sum(a.input_tokens), 0)::bigint AS input_tokens, \
+               COALESCE(sum(a.output_tokens), 0)::bigint AS output_tokens, \
+               COALESCE(sum(a.cost), 0) AS cost \
+             FROM counted a JOIN chats c ON c.id = a.chat_id \
+             JOIN personas p ON p.id = c.persona_id GROUP BY 1, 2, 3, 4",
         )
         .bind(user.uuid())
         .bind(since)
@@ -48,11 +61,18 @@ impl StatisticsRepository for PgStore {
                  CROSS JOIN LATERAL jsonb_array_elements(m.parts) part \
                WHERE c.user_id = $1 AND m.role <> 'user' AND m.created_at >= $2 \
                  AND part->>'type' IN ('tool_call', 'tool_result')) \
-             SELECT call.part->>'alias' AS name, count(*) AS calls, \
-               count(*) FILTER (WHERE result.part->>'status' IN ('error', 'timeout')) AS failed \
-             FROM parts call JOIN parts result ON result.part->>'call_id' = call.part->>'id' \
-             WHERE call.part->>'type' = 'tool_call' AND result.part->>'type' = 'tool_result' \
-             GROUP BY 1 ORDER BY failed DESC, calls DESC, name LIMIT $3",
+             SELECT name, sum(calls)::bigint AS calls, sum(failed)::bigint AS failed FROM ( \
+               SELECT call.part->>'alias' AS name, count(*) AS calls, \
+                 count(*) FILTER (WHERE result.part->>'status' IN ('error', 'timeout')) AS failed \
+               FROM parts call JOIN parts result ON result.part->>'call_id' = call.part->>'id' \
+               WHERE call.part->>'type' = 'tool_call' AND result.part->>'type' = 'tool_result' \
+               GROUP BY 1 \
+               UNION ALL \
+               SELECT past.name, past.calls, past.failed FROM chats c \
+               CROSS JOIN LATERAL jsonb_to_recordset(c.past_calls) \
+                 AS past (at timestamptz, name text, calls bigint, failed bigint) \
+               WHERE c.user_id = $1 AND past.at >= $2) counted \
+             GROUP BY name ORDER BY failed DESC, calls DESC, name LIMIT $3",
         )
         .bind(user.uuid())
         .bind(since)

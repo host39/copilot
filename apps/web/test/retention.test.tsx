@@ -19,20 +19,20 @@ const off: RetentionResponse = { rules: NO_RULES, startsAt: null, lastRun: null 
 
 describe("retention", () => {
   test("asks only before rules that remove more", () => {
-    const saved = { ...NO_RULES, chatDays: 90 };
+    const saved = { ...NO_RULES, messageDays: 90 };
     expect(isStricter(saved, NO_RULES)).toBe(true);
-    expect(isStricter({ ...saved, chatDays: 60 }, saved)).toBe(true);
+    expect(isStricter({ ...saved, messageDays: 60 }, saved)).toBe(true);
     expect(isStricter({ ...saved, limitMb: 500 }, saved)).toBe(true);
     expect(isStricter(saved, saved)).toBe(false);
-    expect(isStricter({ ...saved, chatDays: 120 }, saved)).toBe(false);
+    expect(isStricter({ ...saved, messageDays: 120 }, saved)).toBe(false);
     expect(isStricter(NO_RULES, saved)).toBe(false);
   });
 
   test("reads the fields and refuses what is no number in range", () => {
-    const rules = { chatDays: 365, messageDays: null, limitMb: 1000 };
+    const rules = { messageDays: 365, limitMb: 1000 };
     expect(toRules(toDraft(rules))).toEqual(rules);
-    const valid = (chatDays: string) =>
-      retentionRulesSchema.safeParse(toRules({ ...toDraft(NO_RULES), chatDays })).success;
+    const valid = (messageDays: string) =>
+      retentionRulesSchema.safeParse(toRules({ ...toDraft(NO_RULES), messageDays })).success;
     expect(["30", "3650"].map(valid)).toEqual([true, true]);
     expect(["", "29", "3651", "40.5"].map(valid)).toEqual([false, false, false, false]);
   });
@@ -41,14 +41,14 @@ describe("retention", () => {
     const usedBytes = 0;
     expect(removes({ chats: 0, messages: 0, usedBytes })).toContain("remove nothing");
     expect(removes({ chats: 1, messages: 12, usedBytes })).toBe(
-      "Today, these rules would remove 1 thread and 12 summarized messages."
+      "Today, these rules would remove 1 thread and 12 old messages."
     );
     expect(standing(off, NOW)).toBe("Nothing is removed.");
     const waits = { ...off, startsAt: "2026-12-12T10:00:00Z" };
     expect(standing(waits, NOW)).toContain("Nothing is removed before");
     const lastRun = { at: "2026-12-09T10:00:00Z", chats: 2, messages: 1 };
     expect(standing({ ...off, startsAt: "2026-12-01T10:00:00Z", lastRun }, NOW)).toContain(
-      "removed 2 threads and 1 summarized message."
+      "removed 2 threads and 1 old message."
     );
   });
 

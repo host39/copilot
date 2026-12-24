@@ -477,7 +477,6 @@ const retentionDays = z
   .max(3650, "Enter 30 to 3650 days.");
 
 export const retentionRulesSchema = z.object({
-  chatDays: retentionDays.nullable(),
   messageDays: retentionDays.nullable(),
   limitMb: z
     .int("Enter 10 to 1000000 MB.")
@@ -614,6 +613,7 @@ export const noteResponseSchema = z.object({
   chatId: id,
   chatTitle: z.string(),
   personaId: id,
+  chatEnded: z.boolean(),
   startsAt: timestamp,
   endsAt: timestamp,
   content: z.string(),

@@ -757,7 +757,11 @@ export function ChatView({ chatId, main = false }: { chatId: string; main?: bool
       <div className="relative flex min-h-0 flex-1 flex-col">
         <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto">
           <div className="chat-column pt-5 pb-8">
-            <QueryState query={chat} back={{ to: path.home, label: "Your Assistant" }}>
+            <QueryState
+              query={chat}
+              back={{ to: path.home, label: "Your Assistant" }}
+              missing="This thread was deleted. If it was closed first, what mattered in it is in Settings, Notes."
+            >
               {data ? <Origin chat={data} /> : null}
               <QueryState query={conversation}>
                 {main && messages.isSuccess && shown.length === 0 ? <Greeting /> : null}
