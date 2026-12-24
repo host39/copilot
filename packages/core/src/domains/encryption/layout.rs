@@ -496,7 +496,7 @@ impl RecordKind {
         Self::PLAIN.into_iter().find(|kind| kind.number() == number)
     }
 
-    pub fn parts(self) -> &'static [Part] {
+    pub const fn parts(self) -> &'static [Part] {
         match self {
             Self::Settings => SETTINGS,
             Self::Connection => &[],

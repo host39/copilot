@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-12-24, by the owner. Steps 1 to 5 of the [build order](#build-order) are built. It supersedes [ADR-010](./010-specialists-are-projects.md) where that keeps plain projects, and changes [ADR-009](./009-memories-and-search.md), [ADR-015](./015-retention-and-optimizer.md), and [ADR-016](./016-several-assistants.md) as described below.
+Accepted, 2026-12-24, by the owner. All steps of the [build order](#build-order) are built. It supersedes [ADR-010](./010-specialists-are-projects.md) where that keeps plain projects, and changes [ADR-009](./009-memories-and-search.md), [ADR-015](./015-retention-and-optimizer.md), and [ADR-016](./016-several-assistants.md) as described below.
 
 ## Context
 
@@ -134,7 +134,7 @@ Checked on 2026-12-24 against the code, the changelog, the [requirements](../pro
 | Long documents and research with cited sources | Same. Sources in expired messages go with them, so a note names the file and page |
 | The weekly review of picked chats | Has to read by date, since it picks chats that were used |
 | Retention by unused chats and by size | Closing takes the place of the first. The size limit stays. In the main thread it removes the oldest messages that notes cover |
-| Encrypted accounts on two devices, both offline | Worse in the main thread, where both now write: their messages have to be put in order, and the later summary replaces the other. The messages are folded again |
+| Encrypted accounts on two devices, both offline | Worse in the main thread, where both now write: their questions are put in order by time, each with its answers, and one of the two summaries stays. What it did not read is folded again ([rules](../encryption.md#threads-on-two-devices)) |
 | Model, tools, tags, and instructions for one chat | Same in a thread. The main thread uses the assistant's |
 | Forking a chat to try another way | Same: the fork is another thread |
 | Moving a chat to a project, Save as Project | Lost. The assistant can set up another assistant or agent instead |

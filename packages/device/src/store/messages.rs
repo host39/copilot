@@ -64,7 +64,7 @@ impl ContextFields {
 }
 
 /// Two devices that save the same context write the same record.
-fn context_id(chat: ChatId, hash: &ContextHash) -> Uuid {
+pub(super) fn context_id(chat: ChatId, hash: &ContextHash) -> Uuid {
     let mut digest = Sha256::new();
     digest.update(chat.uuid().as_bytes());
     digest.update(hash.as_bytes());
@@ -73,10 +73,15 @@ fn context_id(chat: ChatId, hash: &ContextHash) -> Uuid {
     Uuid::from_bytes(bytes)
 }
 
-/// Adds the message at the end of its chat.
+/// Adds the message at the end of its chat. The place of a question is the time it was asked at,
+/// and its answer follows it directly, so the turns that two devices wrote stay whole and in order.
 pub(super) fn insert_message(db: &Db<'_>, message: MessageFields) -> StoreResult<()> {
-    let sql = "SELECT COALESCE(MAX(seq), 0) + 1 FROM messages WHERE chat_id = ?1";
-    let seq: Option<i64> = db.value(sql, [message.row.chat_id.to_string()])?;
+    let asked = match message.row.role.as_str() {
+        "user" => message.row.created_at.timestamp_micros(),
+        _ => 0,
+    };
+    let sql = "SELECT max(COALESCE(max(seq), 0) + 1, ?2) FROM messages WHERE chat_id = ?1";
+    let seq: Option<i64> = db.value(sql, params![message.row.chat_id.to_string(), asked])?;
     let mut row = fields(message)?;
     row.insert("seq".to_owned(), seq.into());
     db.insert("messages", &row)
@@ -103,13 +108,18 @@ fn delete_tail(
     including: bool,
     orphans: &str,
 ) -> StoreResult<usize> {
-    let sign = if including { ">=" } else { ">" };
+    let (sign, behind) = if including { (">=", ">") } else { (">", ">=") };
     let sql = format!(
         "DELETE FROM messages WHERE chat_id = ?1 AND (seq, id) {sign} \
          (SELECT seq, id FROM messages WHERE id = ?2 AND chat_id = ?1)"
     );
+    // Behind the summary may be a message that another device wrote before what is covered. No note
+    // is on it.
     let gone = format!(
-        "DELETE FROM notes WHERE chat_id = ?1 AND ends_at >= \
+        "DELETE FROM notes WHERE chat_id = ?1 AND NOT EXISTS (SELECT 1 FROM chat_summaries s \
+           JOIN messages through ON through.id = s.through_message_id \
+           JOIN messages first ON first.id = ?2 WHERE s.chat_id = ?1 \
+           AND (first.seq, first.id) {behind} (through.seq, through.id)) AND ends_at >= \
          (SELECT min(created_at) FROM messages WHERE chat_id = ?1 AND (seq, id) {sign} \
            (SELECT seq, id FROM messages WHERE id = ?2 AND chat_id = ?1))"
     );
@@ -367,6 +377,11 @@ impl HistorySummaryRepository for Store {
             let sql = "SELECT EXISTS (SELECT 1 FROM messages WHERE id = ?1 AND chat_id = ?2)";
             let through = row.through_message_id.to_string();
             if db.value(sql, [&through, &chat])? != Some(true) {
+                return Ok(false);
+            }
+            // Neither is one that began without the summary another device sent meanwhile.
+            let sql = "SELECT EXISTS (SELECT 1 FROM chat_summaries WHERE chat_id = ?1)";
+            if since.is_some() && db.value(sql, [&chat])? == Some(true) {
                 return Ok(false);
             }
             let sql = "DELETE FROM chat_summaries WHERE chat_id = ?1";

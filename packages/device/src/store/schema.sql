@@ -376,6 +376,8 @@ CREATE TABLE notes (
   id           UUID        NOT NULL UNIQUE,
   chat_id      UUID        NOT NULL REFERENCES chats (id) ON DELETE CASCADE,
   deleted      BOOLEAN     NOT NULL DEFAULT false,
+  -- Another note says the same. It goes with the messages, and counts again if they went without it.
+  replaced     BOOLEAN     NOT NULL DEFAULT false,
   content      TEXT        NOT NULL
 );
 

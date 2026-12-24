@@ -3,6 +3,7 @@ mod notes;
 mod retention;
 mod statistics;
 mod sync;
+mod threads;
 
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicUsize, Ordering};

@@ -561,7 +561,8 @@ impl HistorySummaryRepository for MemoryStore {
         }
         tables.chat_summaries.insert(chat, folded.summary.clone());
         tables.notes.retain(|id, (note, _)| {
-            let is_replaced = note.starts_at >= folded.since && note.corrected_at.is_none();
+            let is_replaced = folded.since.is_some_and(|since| note.starts_at >= since)
+                && note.corrected_at.is_none();
             note.chat_id != chat || !(is_replaced || folded.forgotten.contains(id))
         });
         for note in &folded.notes {

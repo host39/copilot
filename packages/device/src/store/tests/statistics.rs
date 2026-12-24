@@ -7,6 +7,7 @@ use copilot_core::{
 
 use super::*;
 use crate::store::tests::notes::folded;
+use crate::store::tests::sync::{Direct, Server};
 
 fn details(total_ms: Option<u32>, cost: Option<f64>) -> AnswerDetails {
     AnswerDetails {
@@ -177,6 +178,8 @@ async fn answers_tools_and_full_chats_add_up() {
     assert!(store.answers(owner, at(25)).await.unwrap().is_empty());
 
     // The numbers stay when the messages go.
+    let server = Arc::new(tokio::sync::Mutex::new(Server::default()));
+    store.set_server(Arc::new(Direct(server)));
     store.recover(at(25)).await.unwrap();
     let count = async || {
         let mut groups = store.answers(owner, at(0)).await.unwrap();

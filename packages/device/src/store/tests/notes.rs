@@ -22,7 +22,7 @@ pub(super) fn folded(summary: &HistorySummary, notes: &[(i64, &str)]) -> Folded 
     Folded {
         summary: summary.clone(),
         notes: notes.iter().map(note).collect(),
-        since: notes.first().map_or(summary.created_at, |note| at(note.0)),
+        since: notes.first().map(|note| at(note.0)),
         forgotten: Vec::new(),
     }
 }
@@ -109,6 +109,7 @@ async fn the_next_summary_takes_the_changes_of_the_user() {
 
     let mut second = folded(&summary(owner, chat, said[2], 12), &[(3, "Dog")]);
     second.forgotten = vec![car.id];
+    second.since = None;
     save(&store, &second).await;
     assert_eq!(contents(&store, owner, &all).await, ["Dog", "Green house"]);
     let changes = store.changes(owner, chat).await.unwrap();

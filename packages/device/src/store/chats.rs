@@ -16,6 +16,7 @@ use crate::store::db::{Db, fields, time};
 use crate::store::error::StoreResult;
 use crate::store::files::{copy_files, stored_bytes};
 use crate::store::messages::{ContextFields, MessageFields, insert_context, insert_message};
+use crate::store::threads::undo_close;
 
 const CHAT: &str = "SELECT c.*, \
      (SELECT json_group_array(s.tool_server_id ORDER BY s.tool_server_id) \
@@ -36,7 +37,7 @@ const FLAGS: &str = "c.last_read_at IS NULL OR c.updated_at > c.last_read_at \
        AND NOT EXISTS (SELECT 1 FROM messages later WHERE later.chat_id = m.chat_id \
          AND later.role = 'assistant' AND (later.seq, later.id) > (m.seq, m.id))) \
      AS \"awaiting_approval [boolean]\", \
-     (SELECT count(*) FROM notes n WHERE n.chat_id = c.id AND NOT n.deleted) AS notes";
+     (SELECT count(*) FROM notes n WHERE n.chat_id = c.id AND NOT n.deleted AND NOT n.replaced) AS notes";
 
 /// What the person turned off or narrowed for a chat holds for its copy too.
 const FORKED_CHOICES: [&str; 3] = [
@@ -54,6 +55,11 @@ struct SummaryRow {
     unread: bool,
     awaiting_approval: bool,
     notes: u32,
+}
+
+#[derive(Deserialize)]
+struct ClosedRow {
+    closed_at: DateTime<Utc>,
 }
 
 /// Adds the chat's tool choices and approvals, except those for servers that are gone.
@@ -301,20 +307,13 @@ impl ChatRepository for Store {
     async fn reopen(&self, _user: UserId, id: ChatId, at: DateTime<Utc>) -> DomainResult<bool> {
         self.write("device.chats.reopen.failed", move |db| {
             let id = id.to_string();
-            let ended = "SELECT ended FROM chats WHERE id = ?1";
-            if db.value::<bool>(ended, [&id])? != Some(false) {
+            let sql = "SELECT closed_at FROM chats \
+                       WHERE id = ?1 AND closed_at IS NOT NULL AND NOT ended";
+            let Some(closed_at) = db.one::<ClosedRow>(sql, [&id])?.map(|row| row.closed_at) else {
                 return Ok(false);
-            }
-            for sql in [
-                "DELETE FROM notes WHERE chat_id = ?1 AND corrected_at IS NULL \
-                 AND created_at >= (SELECT closed_at FROM chats WHERE id = ?1)",
-                "DELETE FROM chat_summaries WHERE chat_id = ?1 \
-                 AND created_at >= (SELECT closed_at FROM chats WHERE id = ?1)",
-            ] {
-                db.execute(sql, [&id])?;
-            }
-            let sql = "UPDATE chats SET closed_at = NULL, last_read_at = ?2 \
-                       WHERE id = ?1 AND closed_at IS NOT NULL";
+            };
+            undo_close(db, &id, closed_at)?;
+            let sql = "UPDATE chats SET closed_at = NULL, last_read_at = ?2 WHERE id = ?1";
             Ok(db.execute(sql, [&id, &time(at)])? > 0)
         })
         .await

@@ -1,6 +1,6 @@
 //! What goes to the server and what comes from it, still in plaintext (docs/encryption.md).
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use async_trait::async_trait;
 use bytes::Bytes;
@@ -17,6 +17,7 @@ use crate::store::db::{Db, Fields, time};
 use crate::store::error::{StoreError, StoreResult};
 use crate::store::messages::UNFINISHED;
 use crate::store::records;
+use crate::store::threads::{self, Theirs};
 
 /// The version up to which the server's changes are here.
 const VERSION: &str = "version";
@@ -224,13 +225,19 @@ fn pending(db: &Db<'_>, kid: &str) -> StoreResult<Vec<Outgoing>> {
         id: Uuid,
         key_id: Option<String>,
     }
-    // What the other records name comes first.
+    // What the other records name comes first. Notes wait until the server has their chat, because it
+    // may have a summary there that these notes do not belong to.
     let sql = format!(
         "SELECT changed_at, version, rev, kind, id, key_id FROM records r \
          WHERE (dirty OR (version > 0 AND key_id IS NOT ?1)) AND NOT (kind = {} AND EXISTS \
            (SELECT 1 FROM messages m WHERE m.id = r.id AND {UNFINISHED})) \
+         AND NOT (kind = {} AND EXISTS (SELECT 1 FROM notes n \
+           JOIN records chat ON chat.kind = {} AND chat.id = n.chat_id AND chat.dirty \
+           WHERE n.id = r.id)) \
          ORDER BY kind, id LIMIT {BATCH}",
-        RecordKind::Message.number()
+        RecordKind::Message.number(),
+        RecordKind::Note.number(),
+        RecordKind::Chat.number()
     );
     let mut bytes = 0;
     let mut batch = Vec::new();
@@ -522,7 +529,7 @@ fn staged(db: &Db<'_>) -> StoreResult<Vec<Staged>> {
 }
 
 fn staged_tables(db: &Db<'_>, staged: &Staged) -> StoreResult<Tables> {
-    let sql = "SELECT tables FROM incoming WHERE kind = ?1 AND id = ?2";
+    let sql = "SELECT COALESCE(tables, '{}') FROM incoming WHERE kind = ?1 AND id = ?2";
     let text: Option<String> =
         db.value(sql, params![staged.kind.number(), staged.id.to_string()])?;
     Ok(serde_json::from_str(text.as_deref().unwrap_or("{}"))?)
@@ -572,13 +579,121 @@ fn arrived(db: &Db<'_>, mut staged: Vec<Staged>) -> StoreResult<Vec<Staged>> {
     Ok(staged)
 }
 
+/// The chat that a message belongs to, here or on the server.
+fn chat_of(db: &Db<'_>, staged: &Staged) -> StoreResult<Option<Uuid>> {
+    let table = match staged.kind {
+        RecordKind::Message => "messages",
+        RecordKind::TurnContext => "turn_contexts",
+        RecordKind::Note => "notes",
+        _ => return Ok(None),
+    };
+    let sql = format!("SELECT chat_id FROM {table} WHERE id = ?1");
+    let here: Option<String> = db.value(&sql, [staged.id.to_string()])?;
+    let there = staged_tables(db, staged)?.remove(table);
+    let there = there
+        .as_ref()
+        .and_then(|rows| rows.first()?.get("chat_id")?.as_str());
+    Ok(here.as_deref().or(there).and_then(|id| id.parse().ok()))
+}
+
+/// What another device did to the messages of a chat waits while an answer is written in it here.
+/// The next exchange after the answer brings it into place.
+fn ready(db: &Db<'_>) -> StoreResult<Vec<Staged>> {
+    let mut staged = staged(db)?;
+    let is_part =
+        |item: &Staged| matches!(item.kind, RecordKind::Message | RecordKind::TurnContext);
+    if !staged
+        .iter()
+        .any(|item| is_part(item) || item.kind == RecordKind::Chat)
+    {
+        return Ok(staged);
+    }
+    let answering = threads::answering(db)?;
+    if answering.is_empty() {
+        return Ok(staged);
+    }
+    let mut waiting = HashSet::new();
+    for item in &staged {
+        let chat = match item.kind {
+            RecordKind::Chat if is_ended(&staged_tables(db, item)?) => Some(item.id),
+            _ if is_part(item) => chat_of(db, item)?,
+            _ => None,
+        };
+        if chat.is_some_and(|chat| answering.contains(&chat)) {
+            waiting.insert((item.kind, item.id));
+        }
+    }
+    staged.retain(|item| !waiting.contains(&(item.kind, item.id)));
+    Ok(staged)
+}
+
+fn is_ended(tables: &Tables) -> bool {
+    let row = tables.get("chats").and_then(|rows| rows.first());
+    row.and_then(|row| row.get("ended")?.as_bool()) == Some(true)
+}
+
+/// The staged messages and notes that this device never had, by chat.
+fn new_parts(
+    db: &Db<'_>,
+    staged: &[Staged],
+    kind: RecordKind,
+) -> StoreResult<HashMap<Uuid, HashSet<Uuid>>> {
+    let mut parts: HashMap<Uuid, HashSet<Uuid>> = HashMap::new();
+    for item in staged
+        .iter()
+        .filter(|item| item.kind == kind && !item.deleted)
+    {
+        if known(db, kind, item.id)?.is_none()
+            && let Some(chat) = chat_of(db, item)?
+        {
+            parts.entry(chat).or_default().insert(item.id);
+        }
+    }
+    Ok(parts)
+}
+
+/// The notes that count here and are replaced on the server, by chat.
+fn replaced_there(db: &Db<'_>, staged: &[Staged]) -> StoreResult<HashMap<Uuid, HashSet<Uuid>>> {
+    let is_replaced = |tables: &Tables| {
+        let row = tables.get("notes").and_then(|rows| rows.first());
+        row.and_then(|row| row.get("replaced")?.as_bool()) == Some(true)
+    };
+    let counts = "SELECT EXISTS (SELECT 1 FROM notes WHERE id = ?1 AND NOT replaced)";
+    let mut replaced: HashMap<Uuid, HashSet<Uuid>> = HashMap::new();
+    for item in staged.iter().filter(|item| item.kind == RecordKind::Note) {
+        if is_replaced(&staged_tables(db, item)?)
+            && db.value(counts, [item.id.to_string()])? == Some(true)
+            && let Some(chat) = chat_of(db, item)?
+        {
+            replaced.entry(chat).or_default().insert(item.id);
+        }
+    }
+    Ok(replaced)
+}
+
 /// Brings what was staged together with what is here, after everything has arrived.
 fn settle(db: &Db<'_>) -> StoreResult<()> {
+    let ready = ready(db)?;
+    let messages = new_parts(db, &ready, RecordKind::Message)?;
+    let mut notes = new_parts(db, &ready, RecordKind::Note)?;
+    let mut replaced = replaced_there(db, &ready)?;
+    let mut covered = HashMap::new();
+    for item in &ready {
+        let chat = match item.kind {
+            RecordKind::Chat => Some(item.id),
+            RecordKind::Message => chat_of(db, item)?,
+            _ => None,
+        };
+        if let Some(chat) = chat.filter(|chat| !covered.contains_key(chat)) {
+            covered.insert(chat, threads::covered(db, chat)?);
+        }
+    }
+    let mut met = Vec::new();
     let mut accepted = Vec::new();
     let mut sign_ins = Vec::new();
     let mut schedules = Vec::new();
     let mut scans = Vec::new();
-    for item in staged(db)? {
+    for item in ready {
         let known = known(db, item.kind, item.id)?;
         if known.as_ref().is_some_and(|known| known.dirty) {
             sign_ins.extend(later_sign_in(db, &item)?);
@@ -588,6 +703,28 @@ fn settle(db: &Db<'_>) -> StoreResult<()> {
         match known {
             Some(known) if item.version <= known.version && item.kid.is_some() => {
                 unstage(db, &item)?;
+            }
+            Some(known)
+                if known.dirty
+                    && item.kind == RecordKind::Chat
+                    && !item.deleted
+                    && is_live(db, item.kind, item.id)? =>
+            {
+                let here = tables(db, item.kind, item.id)?.unwrap_or_default();
+                let theirs = Theirs {
+                    tables: &staged_tables(db, &item)?,
+                    has_messages: messages.contains_key(&item.id),
+                    notes: notes.remove(&item.id).unwrap_or_default(),
+                    replaced: replaced.remove(&item.id).unwrap_or_default(),
+                };
+                let both = threads::meet(db, item.id, &here, &theirs)?;
+                if both.is_theirs.unwrap_or(wins(db, &known, &item)?) {
+                    accepted.push(item);
+                } else {
+                    keep(db, &known, &item)?;
+                    unstage(db, &item)?;
+                }
+                met.push(both);
             }
             Some(known) if !wins(db, &known, &item)? => {
                 keep(db, &known, &item)?;
@@ -641,6 +778,14 @@ fn settle(db: &Db<'_>) -> StoreResult<()> {
             db.insert_new(SCANS, &scan)?;
         }
     }
+    for met in met {
+        met.settle(db)?;
+    }
+    for (chat, before) in &covered {
+        threads::put_unread_last(db, *chat, before)?;
+    }
+    threads::clear_ended(db)?;
+    threads::restore_replaced(db)?;
     if accepted.is_empty() {
         return Ok(());
     }
@@ -951,8 +1096,14 @@ impl Store {
     ) -> DomainResult<Vec<PlainRecord>> {
         self.read("device.sync.export.failed", move |db| {
             let (table, column) = records::main(kind);
+            // Only devices need a note that another one replaced.
+            let counts = if kind == RecordKind::Note {
+                "NOT replaced"
+            } else {
+                "true"
+            };
             let sql = format!(
-                "SELECT {column} FROM {table} WHERE ?1 IS NULL OR {column} > ?1 \
+                "SELECT {column} FROM {table} WHERE (?1 IS NULL OR {column} > ?1) AND {counts} \
                  ORDER BY {column} LIMIT {BATCH}"
             );
             let mut bytes = 0;
