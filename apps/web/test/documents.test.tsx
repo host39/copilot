@@ -57,7 +57,7 @@ const care: AnswerSource = {
 };
 const settings: SettingsResponse = {
   instructions: "",
-  summarizeChats: true,
+  messageTokens: 50_000,
   memories: true,
   proposeMemories: false,
   search: true,

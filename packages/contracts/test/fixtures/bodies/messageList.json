@@ -1,5 +1,6 @@
 [
   {
+    "earlier": true,
     "items": [
       {
         "chatId": "019abf6c-2f6e-7a51-8c3e-000000000005",
@@ -146,7 +147,6 @@
           "reasoningTokens": 120
         }
       }
-    ],
-    "total": 2
+    ]
   }
 ]

@@ -3,11 +3,11 @@
     "documents": false,
     "instructions": "Answer in English.",
     "memories": true,
+    "messageTokens": 50000,
     "plugins": false,
     "proposeMemories": false,
     "search": false,
     "specialists": false,
-    "statistics": false,
-    "summarizeChats": true
+    "statistics": false
   }
 ]

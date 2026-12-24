@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
+use crate::message::MessageResponse;
 use crate::shared::{BuiltinTool, ReasoningLevel};
 
 /// A tool server added to (`enabled: true`) or removed from (`false`) the persona's servers in
@@ -114,6 +115,31 @@ pub struct ChatListQuery {
     /// Page size; the server caps it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limit: Option<u32>,
+}
+
+/// Query of `GET /chats/{id}/messages`. Without parameters, the newest 20 turns.
+#[derive(Clone, Debug, Default, Deserialize, Eq, IntoParams, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, optional_fields))]
+#[serde(rename_all = "camelCase")]
+#[into_params(parameter_in = Query)]
+pub struct MessageListQuery {
+    /// Only messages before this one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<Uuid>,
+    /// All from the turn of this message on, instead of the newest 20 turns. Ignored when the
+    /// chat no longer has it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<Uuid>,
+}
+
+/// `GET /chats/{id}/messages`: whole turns, oldest first.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize, ToSchema)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "camelCase")]
+pub struct MessageListResponse {
+    pub items: Vec<MessageResponse>,
+    /// The chat has messages before these.
+    pub earlier: bool,
 }
 
 /// `POST /chats`: a new thread's draft, sent with the first message so empty chats never

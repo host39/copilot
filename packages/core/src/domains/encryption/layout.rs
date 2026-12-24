@@ -95,7 +95,7 @@ const SETTINGS: &[Part] = &[Part {
     columns: &[
         "created_at",
         "updated_at",
-        "summarize_chats",
+        "message_tokens",
         "memories",
         "propose_memories",
         "search",

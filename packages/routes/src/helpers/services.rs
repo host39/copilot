@@ -200,13 +200,9 @@ pub fn wire(
         DeploymentService::new(storage.deployments, adapters.gateway.clone(), clock.clone());
 
     let settings = SettingsService::new(stores.settings.clone(), clock.clone());
-    let retention = RetentionService::new(
-        storage.retention,
-        stores.messages.clone(),
-        stores.settings.clone(),
-        clock.clone(),
-    )
-    .with_owners(owners.clone());
+    let retention =
+        RetentionService::new(storage.retention, stores.messages.clone(), clock.clone())
+            .with_owners(owners.clone());
     let notes = NoteService::new(stores.notes.clone(), clock.clone());
     let statistics = Arc::new(StatisticsService::new(storage.statistics, clock.clone()));
     let connections = setup.connections;

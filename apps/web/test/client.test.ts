@@ -99,7 +99,7 @@ describe("apiFetch", () => {
       json({
         data: {
           instructions: "Be brief.",
-          summarizeChats: true,
+          messageTokens: 50_000,
           memories: true,
           proposeMemories: false,
           search: false,
@@ -127,7 +127,7 @@ describe("apiFetch", () => {
       json({
         data: {
           instructions: "",
-          summarizeChats: true,
+          messageTokens: 50_000,
           memories: true,
           proposeMemories: false,
           search: false,
@@ -147,7 +147,7 @@ describe("apiFetch", () => {
       json({
         data: {
           instructions: "New",
-          summarizeChats: true,
+          messageTokens: 50_000,
           memories: true,
           proposeMemories: false,
           search: false,

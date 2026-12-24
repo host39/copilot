@@ -6,6 +6,7 @@ import { describe, expect, test } from "@rstest/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { began, MessageList } from "@web/components/Chat/MessageList";
 import { usedIn, usedNothing } from "@web/components/Chat/used";
+import { joined } from "@web/routes/chat/messages";
 import type { ToolCall, ToolResult } from "@web/routes/chat/stream";
 import { chatUsage, summarizedCount, usageText } from "@web/routes/chat/usage";
 import { type ComponentProps, createElement } from "react";
@@ -59,9 +60,59 @@ const conversation = [
   message("a2", "assistant", { details: served({ totalMs: 2_800, cost: null }) }),
 ];
 
+const render = (props: Partial<ComponentProps<typeof MessageList>>) =>
+  renderToString(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter>
+        {createElement(MessageList, { messages: conversation, ...props })}
+      </MemoryRouter>
+    </QueryClientProvider>
+  );
+
+describe("earlier messages", () => {
+  const [q1, a1, t1, q2, a2] = conversation as [
+    MessageResponse,
+    MessageResponse,
+    MessageResponse,
+    MessageResponse,
+    MessageResponse,
+  ];
+  const part = { items: [q1, a1, t1], earlier: false };
+
+  test("go in front of what is on screen", () => {
+    const current = { items: [q2, a2], earlier: true };
+    expect(joined(part, "q2", current)).toEqual({ items: conversation, earlier: false });
+  });
+
+  test("are dropped when the screen starts somewhere else by now", () => {
+    const current = { items: [a2], earlier: true };
+    expect(joined(part, "q2", current)).toBe(current);
+    expect(joined(part, "q2", undefined)).toBeUndefined();
+  });
+
+  test("are offered, also below a summary once its messages show", () => {
+    const earlier = { busy: false, load: () => {} };
+    const shows = (props: Partial<ComponentProps<typeof MessageList>>) =>
+      render({ messages: conversation, ...props }).includes("Show Earlier Messages");
+    expect(shows({})).toBe(false);
+    expect(shows({ earlier })).toBe(true);
+    expect(shows({ earlier, summary })).toBe(false);
+    expect(shows({ earlier, summary, target: "message-q1" })).toBe(true);
+    expect(render({ messages: conversation, earlier, summary })).toContain(
+      "Summary of Earlier Messages"
+    );
+  });
+
+  test("are not in the numbers, which say so", () => {
+    expect(chatUsage(conversation, null, true).partial).toBe(true);
+    expect(chatUsage(conversation, null).partial).toBe(false);
+  });
+});
+
 describe("chat usage", () => {
   test("counts messages without tool results, and averages what is known", () => {
     expect(chatUsage(conversation, summary)).toEqual({
+      partial: false,
       messages: 4,
       summarized: 2,
       replyMs: 1_900,
@@ -148,15 +199,6 @@ describe("what an answer used", () => {
 });
 
 describe("the conversation", () => {
-  const render = (props: Partial<ComponentProps<typeof MessageList>>) =>
-    renderToString(
-      <QueryClientProvider client={new QueryClient()}>
-        <MemoryRouter>
-          {createElement(MessageList, { messages: conversation, ...props })}
-        </MemoryRouter>
-      </QueryClientProvider>
-    );
-
   test("the summary stands in for the messages it covers", () => {
     const html = render({ summary });
     expect(html).toContain("They planned a trip.");

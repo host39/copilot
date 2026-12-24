@@ -34,14 +34,14 @@ use axum::response::{IntoResponse, Response};
 use copilot_contracts::{
     ChatListQuery, ChatResponse, ChatStreamEvent, ChatSummaryResponse, CreateChatRequest,
     DecisionsRequest, DetailsResponse, ErrorResponse, ForkChatRequest, HistorySummaryResponse,
-    ListResponse, MessageResponse, PageResponse, PersonaResponse, SendMessageRequest, StreamQuery,
-    ToolOverride, UpdateChatRequest, UserEvent,
+    MessageListQuery, MessageListResponse, PageResponse, PersonaResponse, SendMessageRequest,
+    StreamQuery, ToolOverride, UpdateChatRequest, UserEvent,
 };
 use copilot_core::shared::constants::{DEFAULT_PAGE_SIZE, SHUTDOWN_DRAIN_SECS};
 use copilot_core::{
     Actor, CallDecision, CallId, ChatId, ChatQuery, ChatUpdate, CompactionTrigger, DomainError,
-    FileId, MessageId, ModelId, NewChat, PersonaId, PreparedTurn, RUN_DELETED, RunOutcome,
-    ScheduleId, ServerOverride, ToolServerId, TurnInput, UserId,
+    FileId, MessageId, MessageRange, ModelId, NewChat, PersonaId, PreparedTurn, RUN_DELETED,
+    RunOutcome, ScheduleId, ServerOverride, ToolServerId, TurnInput, UserId,
 };
 use copilot_middleware::{HttpError, JsonBody};
 use futures_util::StreamExt;
@@ -357,7 +357,7 @@ pub async fn fork(
     responses(
         (status = OK, description = "Everything before the last turn is folded into the chat's summary, which later requests send in its place. The chat's model writes it, and the chat cannot answer meanwhile; it goes on when the client disconnects", body = DetailsResponse<HistorySummaryResponse>),
         (status = NOT_FOUND, description = "The caller has no such chat", body = ErrorResponse),
-        (status = UNPROCESSABLE_ENTITY, description = "The chat is answering (`CHAT_BUSY`), has no earlier messages to summarize (`NOTHING_TO_SUMMARIZE`), or summaries are off (`SUMMARIES_OFF`)", body = ErrorResponse),
+        (status = UNPROCESSABLE_ENTITY, description = "The chat is answering (`CHAT_BUSY`) or has no earlier messages to summarize (`NOTHING_TO_SUMMARIZE`)", body = ErrorResponse),
         (status = BAD_GATEWAY, description = "The model failed", body = ErrorResponse)
     )
 )]
@@ -473,9 +473,10 @@ pub async fn read(
     operation_id = "chats_messages",
     tag = "chats",
     security(("bearerAuth" = [])),
-    params(("id" = Uuid, Path, description = "The chat's id")),
+    params(("id" = Uuid, Path, description = "The chat's id"), MessageListQuery),
     responses(
-        (status = OK, description = "The chat's messages, oldest first", body = ListResponse<MessageResponse>),
+        (status = OK, description = "A part of the chat's messages, in whole turns, oldest first", body = MessageListResponse),
+        (status = BAD_REQUEST, description = "A query parameter is not valid", body = ErrorResponse),
         (status = NOT_FOUND, description = "The caller has no such chat", body = ErrorResponse)
     )
 )]
@@ -483,11 +484,19 @@ pub async fn messages(
     State(state): State<AppState>,
     Caller(caller): Caller,
     Id(id): Id,
-) -> Result<axum::Json<ListResponse<MessageResponse>>, HttpError> {
-    let messages = state.chats.messages(&caller, ChatId::new(id)).await?;
-    Ok(axum::Json(ListResponse {
-        total: messages.len() as u64,
-        items: messages.iter().map(serializer::message).collect(),
+    Params(query): Params<MessageListQuery>,
+) -> Result<axum::Json<MessageListResponse>, HttpError> {
+    let range = MessageRange {
+        before: query.before.map(MessageId::new),
+        from: query.from.map(MessageId::new),
+    };
+    let page = state
+        .chats
+        .messages(&caller, ChatId::new(id), range)
+        .await?;
+    Ok(axum::Json(MessageListResponse {
+        items: page.items.iter().map(serializer::message).collect(),
+        earlier: page.earlier,
     }))
 }
 

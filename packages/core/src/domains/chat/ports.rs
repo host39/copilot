@@ -6,9 +6,9 @@ use chrono::{DateTime, Utc};
 use crate::domains::chat::context::{ContextHash, TurnContext};
 use crate::domains::chat::entities::{ApprovedTool, Chat};
 use crate::domains::chat::fork::ChatFork;
-use crate::domains::chat::message::{CallDecision, Message};
+use crate::domains::chat::message::{CallDecision, Message, Role};
 use crate::domains::chat::summary::{Folded, HistorySummary};
-use crate::shared::constants::DEFAULT_PAGE_SIZE;
+use crate::shared::constants::{DEFAULT_PAGE_SIZE, MESSAGE_TURNS};
 use crate::shared::errors::DomainResult;
 use crate::shared::ids::{ChatId, FileId, MessageId, PersonaId, ScheduleId, UserId};
 
@@ -60,6 +60,13 @@ pub trait ChatRepository: Send + Sync {
 pub trait MessageRepository: Send + Sync {
     /// The chat's messages, ordered by `seq`.
     async fn history(&self, user: UserId, chat: ChatId) -> DomainResult<Vec<Message>>;
+    /// The part of them that `range` names, ordered by `seq`.
+    async fn page(
+        &self,
+        user: UserId,
+        chat: ChatId,
+        range: MessageRange,
+    ) -> DomainResult<MessagePage>;
     /// Inserts the message (next `seq`) and bumps the chat, in one transaction.
     async fn append(&self, user: UserId, message: &Message) -> DomainResult<()>;
     /// Writes the message's status, parts, and results; its model and connection never change
@@ -169,6 +176,44 @@ impl Default for ChatQuery {
 pub struct ChatCursor {
     pub updated_at: DateTime<Utc>,
     pub id: ChatId,
+}
+
+/// A part of a chat's messages. It starts with a question, so no answer is cut from its own.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct MessageRange {
+    /// Only messages before this one; none when the chat no longer has it.
+    pub before: Option<MessageId>,
+    /// From the turn of this one on. Without it, or when the chat no longer has it, the newest
+    /// [`MESSAGE_TURNS`] turns.
+    pub from: Option<MessageId>,
+}
+
+impl MessageRange {
+    /// The part of `history`, a chat's messages ordered by `seq`: what
+    /// [`MessageRepository::page`] answers.
+    pub fn of(&self, mut history: Vec<Message>) -> MessagePage {
+        let place = |items: &[Message], id| items.iter().position(|item| item.id() == id);
+        if let Some(before) = self.before {
+            history.truncate(place(&history, before).unwrap_or(0));
+        }
+        let mut turns = (0..history.len()).filter(|index| history[*index].role() == Role::User);
+        let start = match self.from.and_then(|from| place(&history, from)) {
+            Some(from) => turns.rfind(|turn| *turn <= from),
+            None => turns.nth_back(MESSAGE_TURNS - 1),
+        };
+        let start = start.unwrap_or(0);
+        MessagePage {
+            items: history.split_off(start),
+            earlier: start > 0,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct MessagePage {
+    pub items: Vec<Message>,
+    /// The chat has messages before these.
+    pub earlier: bool,
 }
 
 /// One page of a list; `next` is set when more items follow.

@@ -45,8 +45,6 @@ const NOT_AWAITING_APPROVAL: &str = "NOT_AWAITING_APPROVAL";
 const AWAITING_APPROVAL: &str = "AWAITING_APPROVAL";
 /// Code of a Retry when the turn's last answer did not fail.
 const NOTHING_TO_RETRY: &str = "NOTHING_TO_RETRY";
-/// Code of a compaction asked for while the user has summaries off.
-const SUMMARIES_OFF: &str = "SUMMARIES_OFF";
 /// Longest reason for a denial, in characters.
 const REASON_MAX_CHARS: usize = 500;
 
@@ -61,7 +59,6 @@ struct Loaded {
     target: ModelTarget,
     files: Vec<StoredFile>,
     history: Vec<Message>,
-    /// `None` while the user has summaries off.
     summary: Option<HistorySummary>,
 }
 
@@ -163,9 +160,9 @@ impl ChatService {
         }
     }
 
-    /// What `trigger` folds into the summary of `chat`, with the chat's model to write it;
-    /// `None` when there is nothing to fold. Without the tools a turn would list, so the idle
-    /// check may count a little less than the next turn sends.
+    /// What `trigger` folds into the summary of `chat`, with the model that writes it; `None` when
+    /// there is nothing to fold. Without the tools a turn would list, so the idle check may count a
+    /// little less than the next turn sends.
     pub async fn compaction(
         &self,
         actor: &Actor,
@@ -173,16 +170,8 @@ impl ChatService {
         trigger: CompactionTrigger,
     ) -> DomainResult<Option<Compaction>> {
         let chat = self.answered_by(actor, self.get(actor, id).await?).await?;
+        let chat = self.summarized_by(actor, chat).await?;
         let loaded = self.load(actor, &chat).await?;
-        if !loaded.settings.switches().summarize_chats {
-            return match trigger {
-                CompactionTrigger::Manual => Err(DomainError::business_rule(
-                    "Summaries of long chats are turned off in your settings.",
-                    SUMMARIES_OFF,
-                )),
-                _ => Ok(None),
-            };
-        }
         let files = self
             .file_index(actor, &loaded.files, references(&loaded.history))
             .await?;
@@ -838,6 +827,31 @@ impl ChatService {
         Ok(chat.with_model(model))
     }
 
+    /// The chat with the model that writes its summary: its own, or its assistant's when that one
+    /// is gone or only draws. Any other choice could send a chat that the user keeps on a local
+    /// model somewhere else.
+    async fn summarized_by(&self, actor: &Actor, chat: Chat) -> DomainResult<Chat> {
+        if self.writes(actor, chat.model_id()).await? {
+            return Ok(chat);
+        }
+        let persona = self.persona(actor, chat.persona_id()).await?;
+        let own = persona.default_model_id();
+        Ok(if self.writes(actor, own).await? {
+            chat.with_model(own)
+        } else {
+            chat
+        })
+    }
+
+    /// Whether the model is there and writes text.
+    async fn writes(&self, actor: &Actor, id: Option<ModelId>) -> DomainResult<bool> {
+        let model = self.model(actor, id).await?;
+        Ok(model.is_some_and(|model| {
+            self.provider(&model)
+                .is_ok_and(|provider| !model.effective(&provider).image_only)
+        }))
+    }
+
     async fn load(&self, actor: &Actor, chat: &Chat) -> DomainResult<Loaded> {
         let user = actor.user_id;
         let schedule = async {
@@ -854,17 +868,10 @@ impl ChatService {
         )
         .await?;
         let settings = self.settings(user, settings);
-        let summary = async {
-            if settings.switches().summarize_chats {
-                self.stores.summaries.get(user, chat.id()).await
-            } else {
-                Ok(None)
-            }
-        };
         let (model, files, summary) = try_join3(
             self.model(actor, chat.model_id()),
             self.persona_files(actor, &persona, schedule.as_ref()),
-            summary,
+            self.stores.summaries.get(user, chat.id()),
         )
         .await?;
         let Some(model) = model else {

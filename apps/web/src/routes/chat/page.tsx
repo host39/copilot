@@ -9,13 +9,7 @@ import type {
 } from "@copilot/contracts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { describeError } from "@web/api/errors";
-import {
-  fetchChat,
-  fetchMessages,
-  fetchSummary,
-  markRead,
-  updateChat,
-} from "@web/api/routes/chats";
+import { fetchChat, fetchSummary, markRead, updateChat } from "@web/api/routes/chats";
 import { deleteFile, uploadFile } from "@web/api/routes/files";
 import { keys } from "@web/api/routes/keys";
 import { fetchModels } from "@web/api/routes/models";
@@ -58,6 +52,7 @@ import { greeting } from "@web/routes/assistant/greeting";
 import { useChatSaved } from "@web/routes/chat/dialogs";
 import { ChatHeader, useFork } from "@web/routes/chat/header";
 import { isMain, mainChange, mainView } from "@web/routes/chat/main";
+import { useMessages } from "@web/routes/chat/messages";
 import { contextUse, modelNotice, toolsOn } from "@web/routes/chat/settings";
 import {
   pendingCalls,
@@ -77,6 +72,7 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -157,14 +153,19 @@ export function nearBottom(element: {
  * conversation (a new message, and the newest text while it streams) only while the user stays at
  * the bottom: someone reading or copying an earlier answer is never pulled away. `away` says the
  * user scrolled up (for "Jump to latest"); `latest` scrolls down and follows again, for that
- * button and for the user's own sends.
+ * button and for the user's own sends. `keep` is called before earlier messages are loaded, so what
+ * the user reads stays in its place.
  */
 function useScroll(
   scroller: RefObject<HTMLDivElement | null>,
-  count: number,
+  shown: ViewMessage[],
   progress: number,
   hash: string
 ) {
+  const count = shown.length;
+  const first = shown[0]?.id;
+  // The distance to the end to keep while earlier messages are put in front.
+  const kept = useRef<number | null>(null);
   const jumped = useRef("");
   const bottom = useRef(true);
   const [away, setAway] = useState(false);
@@ -186,6 +187,14 @@ function useScroll(
       element.removeEventListener("load", follow, { capture: true });
     };
   }, [scroller]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `first` says that messages were put in front
+  useLayoutEffect(() => {
+    const element = scroller.current;
+    if (!element || kept.current === null) return;
+    element.scrollTo({ top: element.scrollHeight - kept.current });
+    bottom.current = nearBottom(element);
+    kept.current = null;
+  }, [first, scroller]);
   useEffect(() => {
     if (count === 0) return;
     const target = hash && jumped.current !== hash ? document.getElementById(hash) : null;
@@ -206,7 +215,11 @@ function useScroll(
     setAway(false);
     scroller.current?.scrollTo({ top: scroller.current.scrollHeight });
   }, [scroller]);
-  return { away, latest };
+  const keep = useCallback(() => {
+    const element = scroller.current;
+    if (element) kept.current = element.scrollHeight - element.scrollTop;
+  }, [scroller]);
+  return { away, latest, keep };
 }
 
 /**
@@ -615,18 +628,14 @@ function Footer({
  * What a thread's screen reads. `data` is the thread as it answers: a main thread has its
  * assistant's settings.
  */
-function useChatData(chatId: string, main: boolean) {
+function useChatData(chatId: string, main: boolean, hash: string) {
   const chat = useQuery({
     queryKey: keys.chat(chatId),
     queryFn: ({ signal }) => (main ? fetchMainThread : fetchChat)(chatId, signal),
   });
   // The main thread has to be there before anything of it can be read.
   const enabled = !main || chat.data !== undefined;
-  const messages = useQuery({
-    queryKey: keys.chatMessages(chatId),
-    queryFn: ({ signal }) => fetchMessages(chatId, signal),
-    enabled,
-  });
+  const messages = useMessages(chatId, hash, enabled);
   const summary = useQuery({
     queryKey: keys.chatSummary(chatId),
     queryFn: ({ signal }) => fetchSummary(chatId, signal),
@@ -677,7 +686,7 @@ export function ChatView({ chatId, main = false }: { chatId: string; main?: bool
   const location = useLocation();
   const first = (location.state as ChatState | null) ?? null;
   const { chat, enabled, messages, summary, models, servers, shared, persona, data, model } =
-    useChatData(chatId, main);
+    useChatData(chatId, main, location.hash.slice(1));
   const features = useFeatures();
   const fork = useFork(chatId);
   const [remembering, setRemembering] = useState<string | null>(null);
@@ -692,7 +701,7 @@ export function ChatView({ chatId, main = false }: { chatId: string; main?: bool
   const running = turn.phase !== "idle";
   const shown = timeline(messages.data ?? [], turn.run, turn.draft);
   const copied = useChatKeys(running, turn.stop, shown);
-  const scroll = useScroll(scroller, shown.length, turn.run?.seq ?? 0, location.hash.slice(1));
+  const scroll = useScroll(scroller, shown, turn.run?.seq ?? 0, location.hash.slice(1));
 
   const names = useMemo(
     () =>
@@ -717,7 +726,7 @@ export function ChatView({ chatId, main = false }: { chatId: string; main?: bool
         usage={{
           chatId,
           meter: contextUse(shown, model),
-          usage: chatUsage(shown, summary.data),
+          usage: chatUsage(shown, summary.data, messages.earlier),
           summary: summary.data ?? null,
           running,
         }}
@@ -732,6 +741,17 @@ export function ChatView({ chatId, main = false }: { chatId: string; main?: bool
                 <MessageList
                   main={main}
                   between={cards}
+                  earlier={
+                    messages.earlier
+                      ? {
+                          busy: messages.loading,
+                          load: () => {
+                            scroll.keep();
+                            messages.more();
+                          },
+                        }
+                      : undefined
+                  }
                   messages={shown}
                   writing={writingIds(turn.run, running)}
                   running={running}
@@ -757,7 +777,7 @@ export function ChatView({ chatId, main = false }: { chatId: string; main?: bool
           chat={data}
           persona={persona.data}
           models={models.data}
-          alert={footerAlert(turn.alert, problem, fork.error)}
+          alert={footerAlert(turn.alert, problem, messages.moreError, fork.error)}
           unreachable={unreachableNote(turn.run)}
           phase={turn.phase}
           model={model}

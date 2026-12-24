@@ -12,7 +12,7 @@ use crate::shared::errors::DomainResult;
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct SettingsUpdate {
     pub instructions: Option<String>,
-    pub summarize_chats: Option<bool>,
+    pub message_tokens: Option<u32>,
     pub memories: Option<bool>,
     pub propose_memories: Option<bool>,
     pub search: Option<bool>,
@@ -56,10 +56,12 @@ impl SettingsService {
         if let Some(instructions) = &changes.instructions {
             settings = settings.with_instructions(instructions, now);
         }
+        if let Some(tokens) = changes.message_tokens {
+            settings = settings.with_message_tokens(tokens, now)?;
+        }
         let saved = settings.switches();
         settings = settings.with_switches(
             Switches {
-                summarize_chats: changes.summarize_chats.unwrap_or(saved.summarize_chats),
                 memories: changes.memories.unwrap_or(saved.memories),
                 propose_memories: changes.propose_memories.unwrap_or(saved.propose_memories),
                 search: changes.search.unwrap_or(saved.search),
@@ -80,6 +82,7 @@ mod tests {
     use chrono::Duration;
 
     use super::*;
+    use crate::shared::errors::DomainError;
     use crate::testing::{FixedClock, MemoryStore, actor};
 
     fn instructions(text: &str) -> SettingsUpdate {
@@ -121,7 +124,7 @@ mod tests {
             .update(&caller, SettingsUpdate::default())
             .await
             .unwrap();
-        assert!(empty.switches().summarize_chats, "on until turned off");
+        assert!(empty.switches().memories, "on until turned off");
         assert!(
             SettingsRepository::get(store.as_ref(), caller.user_id)
                 .await
@@ -134,12 +137,27 @@ mod tests {
             .await
             .unwrap();
         let off = SettingsUpdate {
-            summarize_chats: Some(false),
+            memories: Some(false),
             ..SettingsUpdate::default()
         };
         let saved = service.update(&caller, off).await.unwrap();
         assert_eq!(saved.instructions(), "Be brief.");
-        assert!(!saved.switches().summarize_chats);
+        assert!(!saved.switches().memories);
+        let more = SettingsUpdate {
+            message_tokens: Some(100_000),
+            ..SettingsUpdate::default()
+        };
+        let saved = service.update(&caller, more).await.unwrap();
+        assert_eq!(saved.message_tokens(), 100_000);
+        assert!(!saved.switches().memories);
+        for tokens in [0, 9_999, 1_000_001] {
+            let wrong = SettingsUpdate {
+                message_tokens: Some(tokens),
+                ..SettingsUpdate::default()
+            };
+            let refused = service.update(&caller, wrong).await.unwrap_err();
+            assert!(matches!(refused, DomainError::Validation { .. }));
+        }
     }
 
     #[tokio::test]

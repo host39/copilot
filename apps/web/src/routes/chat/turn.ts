@@ -4,7 +4,13 @@
 // the last `seq` it applied. Generation never depends on the page: the server keeps answering
 // while nobody reads, so leaving the page only stops reading.
 
-import type { CallDecision, ChatStreamEvent, MessageResponse, UserEvent } from "@copilot/contracts";
+import type {
+  CallDecision,
+  ChatStreamEvent,
+  MessageListResponse,
+  MessageResponse,
+  UserEvent,
+} from "@copilot/contracts";
 import { useQueryClient } from "@tanstack/react-query";
 import { ApiError, isAbort, NETWORK_ERROR } from "@web/api/client";
 import { describeError } from "@web/api/errors";
@@ -422,9 +428,12 @@ export function useTurn(
   const choose = useCallback(
     async (messageId: string, decisions: CallDecision[]) => {
       const key = keys.chatMessages(chatId);
-      const before = client.getQueryData<MessageResponse[]>(key);
+      const before = client.getQueryData<MessageListResponse>(key);
       // The cards close at once, as the server records the decisions.
-      if (before) client.setQueryData(key, decided(before, messageId, decisions));
+      if (before) {
+        const items = decided(before.items, messageId, decisions);
+        client.setQueryData(key, { ...before, items });
+      }
       const ok = await start(
         (onEvent, signal) =>
           decide(chatId, messageId, { decisions }, onEvent, signal).then(() => true),

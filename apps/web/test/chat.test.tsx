@@ -224,10 +224,15 @@ describe("the chat API", () => {
 
   test("reads the saved messages", async () => {
     serve(() =>
-      json({ items: [message("0196f6a4-7c1e-7d2a-9b3c-4d5e6f708111", "user", "Hi")], total: 1 })
+      json({
+        items: [message("0196f6a4-7c1e-7d2a-9b3c-4d5e6f708111", "user", "Hi")],
+        earlier: true,
+      })
     );
-    const saved = await fetchMessages(CHAT);
-    expect(saved[0]?.parts).toEqual([{ type: "text", text: "Hi" }]);
+    const saved = await fetchMessages(CHAT, { before: LUNA });
+    expect(calls[0]?.url).toBe(`/api/chats/${CHAT}/messages?before=${LUNA}`);
+    expect(saved.items[0]?.parts).toEqual([{ type: "text", text: "Hi" }]);
+    expect(saved.earlier).toBe(true);
   });
 });
 
@@ -319,7 +324,7 @@ describe("the chat screens", () => {
       [keys.models, [model(MODEL, "GPT"), model(OTHER, "Other")]],
       [keys.persona(LUNA), persona(LUNA, "Luna")],
       [keys.chat(LUNA), mainThread(LUNA, "Luna")],
-      [keys.chatMessages(LUNA), []],
+      [keys.chatMessages(LUNA), { items: [], earlier: false }],
       ...data,
     ]);
 
@@ -412,15 +417,18 @@ describe("the chat screens", () => {
       ],
       [
         ["chats", CHAT, "messages"],
-        [
-          message("0196f6a4-7c1e-7d2a-9b3c-4d5e6f708111", "user", "Say hello"),
-          message("0196f6a4-7c1e-7d2a-9b3c-4d5e6f708112", "assistant", "Hello!"),
-          message("0196f6a4-7c1e-7d2a-9b3c-4d5e6f708113", "assistant", "", {
-            status: "error",
-            parts: [],
-            error: "The provider ended the answer with an error.",
-          }),
-        ],
+        {
+          earlier: false,
+          items: [
+            message("0196f6a4-7c1e-7d2a-9b3c-4d5e6f708111", "user", "Say hello"),
+            message("0196f6a4-7c1e-7d2a-9b3c-4d5e6f708112", "assistant", "Hello!"),
+            message("0196f6a4-7c1e-7d2a-9b3c-4d5e6f708113", "assistant", "", {
+              status: "error",
+              parts: [],
+              error: "The provider ended the answer with an error.",
+            }),
+          ],
+        },
       ],
     ]);
     expect(html).toContain("Say hello");

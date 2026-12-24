@@ -24,8 +24,8 @@ pub use crate::domains::chat::message::{
     ToolStatus, Usage, skipped_results,
 };
 pub use crate::domains::chat::ports::{
-    ChatCursor, ChatQuery, ChatRepository, ChatSummary, HistorySummaryRepository,
-    MessageRepository, Page, SearchHit, TurnContextRepository,
+    ChatCursor, ChatQuery, ChatRepository, ChatSummary, HistorySummaryRepository, MessagePage,
+    MessageRange, MessageRepository, Page, SearchHit, TurnContextRepository,
 };
 pub use crate::domains::chat::service::{ChatRepositories, ChatService, ChatUpdate, NewChat};
 pub use crate::domains::chat::summary::{Folded, HistorySummary};

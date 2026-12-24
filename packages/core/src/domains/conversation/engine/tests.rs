@@ -13,8 +13,8 @@ use tokio_util::sync::CancellationToken;
 use super::*;
 use crate::domains::chat::{
     ApprovedTool, CallDecision, Chat, ChatFork, ChatQuery, ChatRepositories, ChatRepository,
-    ChatService, ChatSummary, ChatUpdate, Decision, DecisionScope, NewChat, Page, ResultContent,
-    TurnInput,
+    ChatService, ChatSummary, ChatUpdate, Decision, DecisionScope, MessagePage, MessageRange,
+    NewChat, Page, ResultContent, TurnInput,
 };
 use crate::domains::conversation::CompactionTrigger;
 use crate::domains::conversation::approval::{
@@ -24,10 +24,10 @@ use crate::domains::conversation::context::{DATA_NOTE, SCHEDULE_NOTE};
 use crate::domains::conversation::engine::calls::FAILED;
 use crate::domains::file::{FileLimits, FileOwner, FileRepository};
 use crate::domains::note::{Note, NoteChanges, NoteQuery, NoteService};
+use crate::domains::persona::PersonaRepository;
 use crate::domains::persona::{NewPersona, PersonaService};
 use crate::domains::provider::{Connections, DeploymentService, NewProvider, OpenAiApi, Preset};
 use crate::domains::schedule::{CreatedBy, NewSchedule, OnAsk, ScheduleQuery};
-use crate::domains::settings::{SettingsRepository, Switches, UserSettings};
 use crate::domains::tool::{
     ApprovalMode, Location, NewToolServer, ServerOverride, ToolMode, ToolServer,
     ToolServerRepository, ToolServerUpdate,
@@ -3027,6 +3027,15 @@ impl MessageRepository for Refusing {
         self.store.history(user, chat).await
     }
 
+    async fn page(
+        &self,
+        user: UserId,
+        chat: ChatId,
+        range: MessageRange,
+    ) -> DomainResult<MessagePage> {
+        self.store.page(user, chat, range).await
+    }
+
     async fn append(&self, user: UserId, message: &Message) -> DomainResult<()> {
         self.store.append(user, message).await
     }
@@ -3341,28 +3350,38 @@ async fn a_failed_summary_leaves_the_earliest_messages_out() {
 }
 
 #[tokio::test]
-async fn no_summary_is_written_while_the_user_has_them_off() {
+async fn the_assistants_model_summarizes_a_chat_whose_own_only_draws() {
     let f = fixture();
-    let chat = filled_chat(&f).await;
-    let settings = UserSettings::empty(f.caller.user_id, f.clock.now()).with_switches(
-        Switches {
-            summarize_chats: false,
-            ..Switches::default()
-        },
-        f.clock.now(),
-    );
-    SettingsRepository::save(f.store.as_ref(), &settings)
+    let chat = drawing_chat(&f, true).await;
+    for _ in 0..2 {
+        f.gateway.push_events(vec![drawn(0), finished()]);
+        f.send(&chat, "Draw a cat").await;
+    }
+    let planned = || {
+        f.chats
+            .compaction(&f.caller, chat.id(), CompactionTrigger::Manual)
+    };
+    assert!(planned().await.unwrap().is_none(), "nothing writes");
+
+    let writes = f.model(ReportedCapabilities::default()).await;
+    let user = f.caller.user_id;
+    let persona = PersonaRepository::get(f.store.as_ref(), user, chat.persona_id())
+        .await
+        .unwrap()
+        .unwrap()
+        .with_default_model(Some(writes));
+    PersonaRepository::update(f.store.as_ref(), &persona)
         .await
         .unwrap();
-    f.gateway.push_events(text_reply("Fourth"));
-    f.send(&chat, &long("four")).await;
-    assert_eq!(f.gateway.requests().len(), 4);
-    let refused = f
-        .chats
-        .compaction(&f.caller, chat.id(), CompactionTrigger::Manual)
+    let compaction = planned().await.unwrap().unwrap();
+    f.gateway.push_events(text_reply("Drew a cat."));
+    let summary = f
+        .engine
+        .compact(&compaction, &CancellationToken::new())
         .await
-        .unwrap_err();
-    assert_eq!(refused.code(), "SUMMARIES_OFF");
+        .unwrap()
+        .unwrap();
+    assert_eq!(summary.text, "Drew a cat.");
 }
 
 #[tokio::test]

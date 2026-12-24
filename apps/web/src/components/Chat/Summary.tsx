@@ -14,8 +14,8 @@ export function SummaryCard({
   onToggle,
 }: {
   summary: HistorySummaryResponse;
-  /** How many messages on screen it covers. */
-  count: number;
+  /** How many messages it covers; `null` while not all of them are read. */
+  count: number | null;
   /** The original messages show. */
   open: boolean;
   onToggle: () => void;
@@ -34,7 +34,9 @@ export function SummaryCard({
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-sans text-sm font-semibold">
-            {`Summary of ${plural(count, "Earlier Message")}`}
+            {count === null
+              ? "Summary of Earlier Messages"
+              : `Summary of ${plural(count, "Earlier Message")}`}
           </h2>
           <button type="button" className="button-quiet" aria-expanded={open} onClick={onToggle}>
             {open ? "Hide Original Messages" : "Show Original Messages"}

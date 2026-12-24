@@ -31,28 +31,29 @@ use copilot_contracts::{
     DocumentReading, EmbeddingResponse, EncryptionPhase, EncryptionStatus, ErrorResponse, Features,
     FileResponse, FinishReason, ForkChatRequest, FullChat, HealthResponse, HistorySummaryResponse,
     InstallPluginRequest, KeyState, ListResponse, LitellmRouting, MemoryLevel, MemoryListQuery,
-    MemoryResponse, MemorySource, MessagePartDto, MessageResponse, MessageStatus, ModelChoice,
-    ModelGrant, ModelResponse, MoveFileRequest, NewKeyRequest, NewPluginSourceRequest,
-    NoteListQuery, NoteResponse, OAuthClientInput, OAuthConfirmRequest, OAuthStartRequest,
-    OAuthStartResponse, OAuthStatus, OnAsk, OnMissed, PageResponse, PartKind, PassageResponse,
-    PersonaDetailsResponse, PersonaKind, PersonaPluginRequest, PersonaPluginResponse,
-    PersonaResponse, PluginCatalog, PluginListing, PluginModule, PluginRef, PluginResponse,
-    PluginReviewResponse, PluginSecret, PluginSourceKind, PluginSourceResponse, PluginSummary,
-    PluginType, Preset, ProviderAccessRequest, ProviderAccessResponse, ProviderApi, ProviderKind,
-    ProviderModel, ProviderResponse, ProviderStatus, ReadyResponse, ReasoningLevel,
-    RecoveryKeyResponse, Refusal, ResultContent, RetentionPreviewResponse, RetentionResponse,
-    RetentionRules, RetentionRun, ReviewPluginRequest, Role, RunStatus, ScannedPages,
-    ScheduleListQuery, SchedulePreviewRequest, SchedulePreviewResponse, ScheduleResponse,
-    ScheduleReview, ScheduleRunResponse, SearchHitResponse, SearchModelChoice, SearchQuery,
-    SendMessageRequest, ServerTool, SettingsResponse, SharedTool, SharedToolServerResponse,
-    SignInState, StatisticsLine, StatisticsQuery, StatisticsResponse, StdioInput, StdioPatch,
-    StdioProgram, StreamQuery, ToolCallTotals, ToolChanges, ToolMode, ToolOverride,
-    ToolServerAccessRequest, ToolServerAccessResponse, ToolServerResponse, ToolServerSharing,
-    ToolStatus, ToolTestResponse, Transport, UnlockRequest, UnlockWay, UnlockWayKind,
-    UpdateChatRequest, UpdateFileRequest, UpdateMemoryRequest, UpdateNoteRequest,
-    UpdatePersonaRequest, UpdatePluginRequest, UpdatePluginSourceRequest, UpdateScheduleRequest,
-    UpdateSettingsRequest, UpdateToolServerRequest, UpgradePluginRequest, Usage, UserAccessRequest,
-    UserAccessResponse, UserEvent,
+    MemoryResponse, MemorySource, MessageListQuery, MessageListResponse, MessagePartDto,
+    MessageResponse, MessageStatus, ModelChoice, ModelGrant, ModelResponse, MoveFileRequest,
+    NewKeyRequest, NewPluginSourceRequest, NoteListQuery, NoteResponse, OAuthClientInput,
+    OAuthConfirmRequest, OAuthStartRequest, OAuthStartResponse, OAuthStatus, OnAsk, OnMissed,
+    PageResponse, PartKind, PassageResponse, PersonaDetailsResponse, PersonaKind,
+    PersonaPluginRequest, PersonaPluginResponse, PersonaResponse, PluginCatalog, PluginListing,
+    PluginModule, PluginRef, PluginResponse, PluginReviewResponse, PluginSecret, PluginSourceKind,
+    PluginSourceResponse, PluginSummary, PluginType, Preset, ProviderAccessRequest,
+    ProviderAccessResponse, ProviderApi, ProviderKind, ProviderModel, ProviderResponse,
+    ProviderStatus, ReadyResponse, ReasoningLevel, RecoveryKeyResponse, Refusal, ResultContent,
+    RetentionPreviewResponse, RetentionResponse, RetentionRules, RetentionRun, ReviewPluginRequest,
+    Role, RunStatus, ScannedPages, ScheduleListQuery, SchedulePreviewRequest,
+    SchedulePreviewResponse, ScheduleResponse, ScheduleReview, ScheduleRunResponse,
+    SearchHitResponse, SearchModelChoice, SearchQuery, SendMessageRequest, ServerTool,
+    SettingsResponse, SharedTool, SharedToolServerResponse, SignInState, StatisticsLine,
+    StatisticsQuery, StatisticsResponse, StdioInput, StdioPatch, StdioProgram, StreamQuery,
+    ToolCallTotals, ToolChanges, ToolMode, ToolOverride, ToolServerAccessRequest,
+    ToolServerAccessResponse, ToolServerResponse, ToolServerSharing, ToolStatus, ToolTestResponse,
+    Transport, UnlockRequest, UnlockWay, UnlockWayKind, UpdateChatRequest, UpdateFileRequest,
+    UpdateMemoryRequest, UpdateNoteRequest, UpdatePersonaRequest, UpdatePluginRequest,
+    UpdatePluginSourceRequest, UpdateScheduleRequest, UpdateSettingsRequest,
+    UpdateToolServerRequest, UpgradePluginRequest, Usage, UserAccessRequest, UserAccessResponse,
+    UserEvent,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -217,7 +218,7 @@ fn shared(fixtures: &mut Fixtures) {
 
     let settings = SettingsResponse {
         instructions: "Answer in English.".to_owned(),
-        summarize_chats: true,
+        message_tokens: 50_000,
         memories: true,
         propose_memories: false,
         search: false,
@@ -232,7 +233,7 @@ fn shared(fixtures: &mut Fixtures) {
         &[
             UpdateSettingsRequest {
                 instructions: Some("Be brief.".to_owned()),
-                summarize_chats: Some(false),
+                message_tokens: Some(100_000),
                 memories: Some(true),
                 propose_memories: Some(true),
                 search: Some(true),
@@ -2127,9 +2128,9 @@ fn messages(fixtures: &mut Fixtures) {
     fixtures.types("MessageResponse", &[message(), user.clone(), failed]);
     fixtures.bodies(
         "messageList",
-        &[ListResponse {
+        &[MessageListResponse {
             items: vec![user, message()],
-            total: 2,
+            earlier: true,
         }],
     );
 }
@@ -2239,6 +2240,16 @@ fn chats(fixtures: &mut Fixtures) {
     fixtures.types("ChatResponse", &[chat(), bare, untagged]);
     fixtures.types("ChatSummaryResponse", &[summary(), handed_over.clone()]);
     fixtures.types("SearchHitResponse", &[hit.clone(), title_hit.clone()]);
+    fixtures.types(
+        "MessageListQuery",
+        &[
+            MessageListQuery {
+                before: Some(id(2)),
+                from: Some(id(1)),
+            },
+            MessageListQuery::default(),
+        ],
+    );
     fixtures.types(
         "ChatListQuery",
         &[

@@ -30,7 +30,7 @@ import { PluginReview } from "@web/components/Plugins/PluginReview";
 import { filterOffers, offers, refLabel, sourceProblems } from "@web/components/Plugins/plugins";
 import { builtFeatures } from "@web/hooks/useFeatures";
 import { filterActivity, resultOf } from "@web/routes/activity/activity";
-import { FeatureList } from "@web/routes/settings/features/page";
+import { FeatureList, MessageLimit } from "@web/routes/settings/features/page";
 import { levelCounts, MemoryRow } from "@web/routes/settings/memory/page";
 import { OfferRow } from "@web/routes/settings/plugins/browse";
 import { PluginRow } from "@web/routes/settings/plugins/page";
@@ -47,7 +47,7 @@ const idle = () => undefined;
 
 const settings: SettingsResponse = {
   instructions: "",
-  summarizeChats: true,
+  messageTokens: 50_000,
   memories: true,
   proposeMemories: false,
   search: true,
@@ -121,8 +121,15 @@ describe("the feature switches", () => {
     expect(list(all)).not.toContain("Turned Off by the Operator");
     const html = list({ ...all, plugins: false });
     expect(html.match(/Turned Off by the Operator/g)).toHaveLength(1);
-    expect(html).toContain("Summarize Long Threads");
+    expect(html).toContain("Answer Questions About Usage");
     expect(list({ ...all, rag: false })).toContain("Turned Off by the Operator");
+  });
+
+  test("the limit for messages lists one set elsewhere too", () => {
+    const html = (tokens: number) =>
+      render(<MessageLimit tokens={tokens} busy={false} onChange={idle} />);
+    expect(html(50_000)).toMatch(/<option value="50000" selected="">Up to 50,000 Tokens/);
+    expect(html(70_000)).toMatch(/<option value="70000" selected="">Up to 70,000 Tokens/);
   });
 });
 

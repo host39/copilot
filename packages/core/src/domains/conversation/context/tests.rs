@@ -761,6 +761,38 @@ fn the_window_leaves_out_the_oldest_whole_turns() {
 }
 
 #[test]
+fn the_users_limit_counts_messages_without_their_files() {
+    let mut setup = Setup::new();
+    setup.limits(None, None);
+    setup.settings = setup.settings.with_message_tokens(10_000, now()).unwrap();
+    let document = setup.file("report.txt", MediaType::Text, 200_000);
+    let attached = Part::File {
+        file_id: document.id(),
+        name: document.name().to_owned(),
+        media_type: document.media_type().to_owned(),
+    };
+    let first = setup.user_parts(vec![attached]).id();
+    let long = "x".repeat(16_000);
+    setup.user(&long);
+    setup.user(&long);
+    assert_eq!(setup.build().window_start_id, None);
+
+    let newest = setup.user(&"x".repeat(12_000)).id();
+    let start = setup.build().window_start_id;
+    assert!(
+        start.is_some_and(|id| id != first && id != newest),
+        "without a known context window too"
+    );
+    setup.user(&"x".repeat(60_000));
+    let current = setup.history.last().unwrap().id();
+    assert_eq!(
+        setup.build().window_start_id,
+        Some(current),
+        "the current turn goes whatever its size"
+    );
+}
+
+#[test]
 fn a_turn_that_cannot_fit_names_the_largest_persona_files() {
     let mut setup = Setup::new();
     setup.limits(Some(1_000), Some(200));

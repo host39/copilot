@@ -1,6 +1,7 @@
 //! A person's settings.
 
 use chrono::{DateTime, Utc};
+use copilot_core::shared::constants::MESSAGE_TOKENS;
 use copilot_core::{Switches, UserId, UserSettings};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -11,7 +12,7 @@ pub struct SettingsRow {
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
     pub user_id: Uuid,
-    pub summarize_chats: bool,
+    pub message_tokens: i32,
     pub memories: bool,
     pub propose_memories: bool,
     pub search: bool,
@@ -27,8 +28,8 @@ impl From<SettingsRow> for UserSettings {
         Self::restore(
             UserId::new(row.user_id),
             row.instructions,
+            u32::try_from(row.message_tokens).unwrap_or(MESSAGE_TOKENS),
             Switches {
-                summarize_chats: row.summarize_chats,
                 memories: row.memories,
                 propose_memories: row.propose_memories,
                 search: row.search,
@@ -50,7 +51,7 @@ impl From<&UserSettings> for SettingsRow {
             created_at: settings.created_at(),
             updated_at: settings.updated_at(),
             user_id: settings.user_id().uuid(),
-            summarize_chats: switches.summarize_chats,
+            message_tokens: i32::try_from(settings.message_tokens()).unwrap_or(i32::MAX),
             memories: switches.memories,
             propose_memories: switches.propose_memories,
             search: switches.search,

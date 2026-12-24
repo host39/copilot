@@ -82,6 +82,8 @@ import type { MemoryLevel } from "@contracts/generated/MemoryLevel";
 import type { MemoryListQuery } from "@contracts/generated/MemoryListQuery";
 import type { MemoryResponse } from "@contracts/generated/MemoryResponse";
 import type { MemorySource } from "@contracts/generated/MemorySource";
+import type { MessageListQuery } from "@contracts/generated/MessageListQuery";
+import type { MessageListResponse } from "@contracts/generated/MessageListResponse";
 import type { MessagePartDto } from "@contracts/generated/MessagePartDto";
 import type { MessageResponse } from "@contracts/generated/MessageResponse";
 import type { MessageStatus } from "@contracts/generated/MessageStatus";
@@ -260,6 +262,8 @@ export type { LitellmRouting } from "@contracts/generated/LitellmRouting";
 export type { MemoryListQuery } from "@contracts/generated/MemoryListQuery";
 export type { MemoryResponse } from "@contracts/generated/MemoryResponse";
 export type { MemorySource } from "@contracts/generated/MemorySource";
+export type { MessageListQuery } from "@contracts/generated/MessageListQuery";
+export type { MessageListResponse } from "@contracts/generated/MessageListResponse";
 export type { MessagePartDto } from "@contracts/generated/MessagePartDto";
 export type { MessageResponse } from "@contracts/generated/MessageResponse";
 export type { MessageStatus } from "@contracts/generated/MessageStatus";
@@ -441,7 +445,7 @@ export const keyStateSchema = z.enum([
 
 export const settingsResponseSchema = z.object({
   instructions: z.string(),
-  summarizeChats: z.boolean(),
+  messageTokens: z.number(),
   memories: z.boolean(),
   proposeMemories: z.boolean(),
   search: z.boolean(),
@@ -453,7 +457,7 @@ export const settingsResponseSchema = z.object({
 
 export const updateSettingsRequestSchema = z.object({
   instructions: z.string().optional(),
-  summarizeChats: z.boolean().optional(),
+  messageTokens: z.int().min(10_000).max(1_000_000).optional(),
   memories: z.boolean().optional(),
   proposeMemories: z.boolean().optional(),
   search: z.boolean().optional(),
@@ -1623,6 +1627,11 @@ export const chatAccessSchema = z.object({
   chatIds: z.array(id),
 }) satisfies z.ZodType<ChatAccess>;
 
+export const messageListQuerySchema = z.object({
+  before: id.optional(),
+  from: id.optional(),
+}) satisfies z.ZodType<MessageListQuery>;
+
 export const chatListQuerySchema = z.object({
   personaId: id.optional(),
   scheduleId: id.optional(),
@@ -1869,7 +1878,10 @@ export const chatPageBodySchema = pageResponseSchema(chatSummaryResponseSchema);
 /** `POST /chats`, `GET` and `PATCH /chats/{id}` */
 export const chatBodySchema = detailsResponseSchema(chatResponseSchema);
 /** `GET /chats/{id}/messages` */
-export const messageListBodySchema = listResponseSchema(messageResponseSchema);
+export const messageListBodySchema = z.object({
+  items: z.array(messageResponseSchema),
+  earlier: z.boolean(),
+}) satisfies z.ZodType<MessageListResponse>;
 /** `GET /search` */
 export const searchListBodySchema = listResponseSchema(searchHitResponseSchema);
 /** `GET /personas` */

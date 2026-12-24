@@ -7,4 +7,8 @@ export type UpdateSettingsRequest = {
 /**
  * Surrounding whitespace is trimmed.
  */
-instructions?: string, summarizeChats?: boolean, memories?: boolean, proposeMemories?: boolean, search?: boolean, documents?: boolean, specialists?: boolean, plugins?: boolean, statistics?: boolean, };
+instructions?: string, 
+/**
+ * 10,000 to 1,000,000.
+ */
+messageTokens?: number, memories?: boolean, proposeMemories?: boolean, search?: boolean, documents?: boolean, specialists?: boolean, plugins?: boolean, statistics?: boolean, };

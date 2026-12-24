@@ -51,6 +51,11 @@ export function messageAnchor(messageId: string): string {
   return `message-${messageId}`;
 }
 
+/** The message an address names (`messageAnchor`), `null` for any other. */
+export function anchoredMessage(hash: string): string | null {
+  return hash.startsWith("message-") ? hash.slice("message-".length) : null;
+}
+
 /** Where a result goes: the chat, at the matching message when there is one. */
 export function hitLink(hit: SearchHitResponse): string {
   const chat = link.chat(hit.chatId);

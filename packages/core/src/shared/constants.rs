@@ -190,11 +190,19 @@ pub const MODEL_REFRESH_SECS: u64 = 15 * 60;
 pub const MAX_MODELS_PER_PROVIDER: usize = 2_000;
 /// Longest model id a refresh accepts (remote display names are cut to `NAME_MAX_CHARS`).
 pub const MODEL_ID_MAX_CHARS: usize = 256;
+/// The turns a chat opens with, and that each look further back adds.
+pub const MESSAGE_TURNS: usize = 20;
 /// Chat titles are the first user message, cut to this many characters.
 pub const TITLE_MAX_CHARS: usize = 60;
-/// A chat that fills more than this share of the model's context window (minus the output
-/// limit) is summarized in the background once it has been idle for `COMPACT_IDLE_SECS`, so
-/// the turn that would cross the limit does not wait for it.
+/// The most of a chat's messages that a request carries, in estimated tokens, and what a user may
+/// choose instead. A smaller context window allows less. Without a limit of its own, a chat
+/// that never ends would send a full window with every question.
+pub const MESSAGE_TOKENS: u32 = 50_000;
+pub const MESSAGE_TOKENS_MIN: u32 = 10_000;
+pub const MESSAGE_TOKENS_MAX: u32 = 1_000_000;
+/// A chat that fills more than this share of the room for its messages is summarized in the
+/// background once it has been idle for `COMPACT_IDLE_SECS`, so the turn that would cross the
+/// limit does not wait for it.
 pub const COMPACT_SOFT_PERCENT: u64 = 75;
 pub const COMPACT_IDLE_SECS: u64 = 60;
 /// Background summaries written at once, so they never crowd a model server.

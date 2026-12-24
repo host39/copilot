@@ -6,8 +6,8 @@
 CREATE TABLE user_settings (
   created_at       timestamptz NOT NULL,
   updated_at       timestamptz NOT NULL,
+  message_tokens   integer     NOT NULL DEFAULT 50000 CHECK (message_tokens BETWEEN 10000 AND 1000000),
   user_id          uuid        PRIMARY KEY REFERENCES auth.users (id) ON DELETE CASCADE,
-  summarize_chats  boolean     NOT NULL DEFAULT true,
   memories         boolean     NOT NULL DEFAULT true,
   propose_memories boolean     NOT NULL DEFAULT false,
   search           boolean     NOT NULL DEFAULT false,

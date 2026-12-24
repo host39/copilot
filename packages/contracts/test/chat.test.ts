@@ -230,11 +230,11 @@ describe("chats and messages", () => {
         },
       ],
     };
-    const body = messageListBodySchema.parse({ items: [message, results], total: 2 });
+    const body = messageListBodySchema.parse({ items: [message, results], earlier: true });
     expect(body.items.map((item) => item.parts[0]?.type)).toEqual(["text", "toolResult"]);
     const withState = { ...message, providerState: { secret: true } };
     expect(
-      messageListBodySchema.parse({ items: [withState], total: 1 }).items[0]
+      messageListBodySchema.parse({ items: [withState], earlier: false }).items[0]
     ).not.toHaveProperty("providerState");
   });
 

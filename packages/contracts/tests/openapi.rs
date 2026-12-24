@@ -5,8 +5,8 @@ use copilot_contracts::{
     Capacity, CapacityLevel, ChatListQuery, ChatResponse, ChatStreamEvent, ChatSummaryResponse,
     CreateChatRequest, CreatePersonaRequest, CreateScheduleRequest, CreateToolServerRequest,
     CreatedBy, Credentials, Decision, DecisionScope, DecisionsRequest, DocumentFailure,
-    DocumentReading, FileResponse, FinishReason, KeyState, MessagePartDto, MessageResponse,
-    MessageStatus, ModelResponse, MoveFileRequest, OnAsk, OnMissed, PartKind,
+    DocumentReading, FileResponse, FinishReason, KeyState, MessageListQuery, MessagePartDto,
+    MessageResponse, MessageStatus, ModelResponse, MoveFileRequest, OnAsk, OnMissed, PartKind,
     PersonaDetailsResponse, PersonaKind, PersonaResponse, Preset, ProviderKind, ProviderResponse,
     ReasoningLevel, Refusal, ResultContent, Role, RunStatus, ScheduleListQuery,
     SchedulePreviewRequest, SchedulePreviewResponse, ScheduleResponse, ScheduleRunResponse,
@@ -165,6 +165,10 @@ fn queries_name_camel_case_parameters() {
     assert_eq!(
         names(ScheduleListQuery::into_params(|| None)),
         ["personaId"]
+    );
+    assert_eq!(
+        names(MessageListQuery::into_params(|| None)),
+        ["before", "from"]
     );
     assert_eq!(
         names(ChatListQuery::into_params(|| None)),

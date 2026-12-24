@@ -20,7 +20,7 @@ fn response(settings: &UserSettings) -> DetailsResponse<SettingsResponse> {
     DetailsResponse {
         data: SettingsResponse {
             instructions: settings.instructions().to_owned(),
-            summarize_chats: switches.summarize_chats,
+            message_tokens: settings.message_tokens(),
             memories: switches.memories,
             propose_memories: switches.propose_memories,
             search: switches.search,
@@ -69,7 +69,7 @@ pub async fn update(
 ) -> Result<axum::Json<DetailsResponse<SettingsResponse>>, HttpError> {
     let changes = SettingsUpdate {
         instructions: body.instructions,
-        summarize_chats: body.summarize_chats,
+        message_tokens: body.message_tokens,
         memories: body.memories,
         propose_memories: body.propose_memories,
         search: body.search,
@@ -110,7 +110,7 @@ mod tests {
             empty.body["data"],
             json!({
                 "instructions": "",
-                "summarizeChats": true,
+                "messageTokens": 50_000,
                 "memories": true,
                 "proposeMemories": false,
                 "search": false,
@@ -129,7 +129,7 @@ mod tests {
                 Some(&alice),
                 Some(json!({
                     "instructions": "  Answer in French.  ",
-                    "summarizeChats": false,
+                    "messageTokens": 100_000,
                     "memories": false,
                     "proposeMemories": true,
                     "search": true,
@@ -170,7 +170,7 @@ mod tests {
             read.body["data"],
             json!({
                 "instructions": "Answer in French.",
-                "summarizeChats": false,
+                "messageTokens": 100_000,
                 "memories": false,
                 "proposeMemories": true,
                 "search": true,

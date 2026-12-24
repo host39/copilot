@@ -59,8 +59,9 @@ pub use crate::app::{
 pub use crate::chat::{
     ApprovedTool, CallDecision, ChatAccess, ChatAccessMode, ChatListQuery, ChatResponse,
     ChatSummaryResponse, CreateChatRequest, Decision, DecisionScope, DecisionsRequest,
-    ForkChatRequest, HistorySummaryResponse, SearchHitResponse, SearchQuery, SendMessageRequest,
-    StreamQuery, ToolOverride, UpdateChatRequest,
+    ForkChatRequest, HistorySummaryResponse, MessageListQuery, MessageListResponse,
+    SearchHitResponse, SearchQuery, SendMessageRequest, StreamQuery, ToolOverride,
+    UpdateChatRequest,
 };
 pub use crate::device::{DeviceEvent, DeviceLinkQuery, DeviceReply, DeviceStatus, DeviceStop};
 pub use crate::embedding::EmbeddingResponse;

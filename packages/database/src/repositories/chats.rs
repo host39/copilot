@@ -6,11 +6,12 @@
 
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
+use copilot_core::shared::constants::MESSAGE_TURNS;
 use copilot_core::{
     ApprovedTool, CallDecision, Chat, ChatCursor, ChatFork, ChatId, ChatQuery, ChatRepository,
     ChatSummary, ContextHash, DomainError, DomainResult, FileId, INTERRUPTED, Message, MessageId,
-    MessageRepository, ModelId, Page, PersonaId, ProviderId, ReasoningLevel, ScheduleId, SearchHit,
-    Tags, TurnContext, TurnContextRepository, UserId,
+    MessagePage, MessageRange, MessageRepository, ModelId, Page, PersonaId, ProviderId,
+    ReasoningLevel, ScheduleId, SearchHit, Tags, TurnContext, TurnContextRepository, UserId,
 };
 use copilot_records::rows::{ChatRow, ContextRow, MessageRow};
 use copilot_records::{
@@ -612,6 +613,56 @@ impl MessageRepository for PgStore {
             .await
             .map_err(failed("database.messages.history.failed"))?;
         rows.into_iter().map(Message::try_from).collect()
+    }
+
+    async fn page(
+        &self,
+        user: UserId,
+        chat: ChatId,
+        range: MessageRange,
+    ) -> DomainResult<MessagePage> {
+        let key = "database.messages.page.failed";
+        // The turn of `from`, else the newest turns, else (there are fewer) all of them.
+        let (start, earlier): (i64, bool) = sqlx::query_as(
+            "WITH part AS (SELECT id, seq, role FROM messages WHERE chat_id = $1 AND user_id = $2 \
+               AND ($3::uuid IS NULL \
+                 OR seq < (SELECT seq FROM messages WHERE id = $3 AND chat_id = $1))) \
+             SELECT start, EXISTS (SELECT 1 FROM part WHERE seq < start) FROM ( \
+               SELECT CASE WHEN EXISTS (SELECT 1 FROM part WHERE id = $4) \
+               THEN coalesce((SELECT max(seq) FROM part WHERE role = 'user' \
+                 AND seq <= (SELECT seq FROM part WHERE id = $4)), 0) \
+               ELSE coalesce((SELECT seq FROM part WHERE role = 'user' \
+                 ORDER BY seq DESC OFFSET $5 LIMIT 1), 0) END) AS found (start)",
+        )
+        .bind(chat.uuid())
+        .bind(user.uuid())
+        .bind(range.before.map(MessageId::uuid))
+        .bind(range.from.map(MessageId::uuid))
+        .bind(MESSAGE_TURNS as i64 - 1)
+        .fetch_one(self.pool())
+        .await
+        .map_err(failed(key))?;
+        let sql = format!(
+            "SELECT {MESSAGE_COLUMNS} FROM messages WHERE chat_id = $1 AND user_id = $2 \
+             AND seq >= $3 AND ($4::uuid IS NULL \
+               OR seq < (SELECT seq FROM messages WHERE id = $4 AND chat_id = $1)) \
+             ORDER BY seq"
+        );
+        let rows: Vec<MessageRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+            .bind(chat.uuid())
+            .bind(user.uuid())
+            .bind(start)
+            .bind(range.before.map(MessageId::uuid))
+            .fetch_all(self.pool())
+            .await
+            .map_err(failed(key))?;
+        Ok(MessagePage {
+            items: rows
+                .into_iter()
+                .map(Message::try_from)
+                .collect::<DomainResult<_>>()?,
+            earlier,
+        })
     }
 
     async fn append(&self, user: UserId, message: &Message) -> DomainResult<()> {

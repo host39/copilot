@@ -5,8 +5,8 @@
 CREATE TABLE user_settings (
   created_at       TIMESTAMPTZ NOT NULL,
   updated_at       TIMESTAMPTZ NOT NULL,
+  message_tokens   INTEGER     NOT NULL,
   user_id          UUID        PRIMARY KEY,
-  summarize_chats  BOOLEAN     NOT NULL,
   memories         BOOLEAN     NOT NULL,
   propose_memories BOOLEAN     NOT NULL,
   search           BOOLEAN     NOT NULL,

@@ -24,7 +24,7 @@ Three settings of each user, all off by default:
 
 - **Kept in any case:** pinned chats, and chats with an answer running or waiting for approval. A chat and the chats that its agents and experts work in are used, kept, and removed as one. A schedule starts a chat for each run, so no chat has to stay for one.
 - **Used** means that the chat got a message or was opened. The limit for the size never removes a chat of the last 7 days, or a single large file could empty the list.
-- **Messages:** the last question that the summary covers stays with everything after it, because the summary needs the message it ends with. Files go when only removed messages name them. While the user has summaries turned off, nothing is removed, since the models then read the messages themselves. Trimming a chat does not count as using it.
+- **Messages:** the last question that the summary covers stays with everything after it, because the summary needs the message it ends with. Files go when only removed messages name them. Trimming a chat does not count as using it.
 - **Nobody is surprised.** Turning a setting on shows how many chats it would remove now, and asks. The first removal comes a week later, and again a week after each stricter rule. Settings show what the last run removed, as numbers.
 - **One job a day** removes in small steps, one chat at a time, and leaves a chat alone that was used since it looked. Memories, projects, and project files are never removed.
 - **Encrypted accounts** do this on a device, since the server cannot read dates or sizes inside sealed records. The device asks the server first, so only one of them does each run, and the others follow through sync.

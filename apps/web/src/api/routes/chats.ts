@@ -15,7 +15,8 @@ import {
   type DecisionsRequest,
   type HistorySummaryResponse,
   historySummaryBodySchema,
-  type MessageResponse,
+  type MessageListQuery,
+  type MessageListResponse,
   messageListBodySchema,
   type PageResponse,
   type PersonaResponse,
@@ -100,12 +101,13 @@ export async function compactChat(chatId: string): Promise<HistorySummaryRespons
     .data;
 }
 
-/** `GET /chats/{id}/messages`, oldest first. */
+/** `GET /chats/{id}/messages`: a part of them in whole turns, oldest first; else the newest. */
 export async function fetchMessages(
   chatId: string,
+  query: MessageListQuery = {},
   signal?: AbortSignal
-): Promise<MessageResponse[]> {
-  return (await apiFetch(API.chatMessages(chatId), messageListBodySchema, { signal })).items;
+): Promise<MessageListResponse> {
+  return apiFetch(API.chatMessages(chatId), messageListBodySchema, { query, signal });
 }
 
 /**
