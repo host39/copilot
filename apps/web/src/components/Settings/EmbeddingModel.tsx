@@ -13,11 +13,13 @@ import { plural, shortTokens } from "@web/routes/settings/format";
 /** How often the work that is left is asked for while there is some. */
 const CHECK_MS = 5_000;
 
-/** The work that is left, in words: "3 files left, about 12K tokens and $0.0012". */
-export function workLeft({ files, tokens, cost: price }: EmbeddingResponse): string {
-  if (files === 0) return "Every document is ready.";
+/** The work that is left, in words: "3 files and 1 note left, about 12K tokens and $0.0012". */
+export function workLeft({ files, notes, tokens, cost: price }: EmbeddingResponse): string {
+  const left = [files > 0 && plural(files, "file"), notes > 0 && plural(notes, "note")];
+  const texts = left.filter(Boolean).join(" and ");
+  if (!texts) return "Every document and note is ready.";
   const estimate = `about ${shortTokens(tokens)} tokens${price > 0 ? ` and ${cost(price)}` : ""}`;
-  return `${plural(files, "file")} left, ${estimate}`;
+  return `${texts} left, ${estimate}`;
 }
 
 /** The embedding model, the work that is left for it, and Start for one that waits. */
@@ -44,7 +46,7 @@ export function EmbeddingCard({
       {embedding.confirmed ? null : (
         <>
           <p className="text-sm">
-            {`The text of these files goes to ${embedding.service}. What another model prepared is deleted. Until you start it, search finds words only.`}
+            {`These texts go to ${embedding.service}. What another model prepared is deleted. Until you start it, search finds words only.`}
           </p>
           <Button onClick={onConfirm} busy={busy}>
             Start Using This Model
@@ -55,13 +57,14 @@ export function EmbeddingCard({
   );
 }
 
-/** Settings, Providers: the model that lets search find documents by meaning (administrators). */
+/** Settings, Providers: the model that lets search find documents and notes by meaning (administrators). */
 export default function EmbeddingModel() {
   const client = useQueryClient();
   const embedding = useQuery({
     queryKey: keys.embedding,
     queryFn: ({ signal }) => fetchEmbedding(signal),
-    refetchInterval: ({ state }) => (state.data && state.data.files > 0 ? CHECK_MS : false),
+    refetchInterval: ({ state }) =>
+      state.data && state.data.files + state.data.notes > 0 ? CHECK_MS : false,
   });
   const confirm = useMutation({
     mutationFn: confirmEmbedding,
@@ -74,7 +77,8 @@ export default function EmbeddingModel() {
           Search by Meaning
         </h2>
         <p className="text-sm text-muted">
-          This model prepares documents, so that search also finds what is said in other words.
+          This model prepares documents and notes, so that search also finds what is said in other
+          words.
         </p>
       </div>
       <QueryState query={embedding}>

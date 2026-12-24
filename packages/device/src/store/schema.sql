@@ -460,6 +460,13 @@ CREATE TABLE vectors (
   vector BYTEA
 );
 
+-- What it gave for the notes. One corrected since then counts as not given.
+CREATE TABLE note_vectors (
+  no           INTEGER PRIMARY KEY REFERENCES notes (no) ON DELETE CASCADE,
+  corrected_at TIMESTAMPTZ,
+  vector       BYTEA
+);
+
 -- The text indexes hold no copy of the text.
 CREATE VIRTUAL TABLE chat_words USING fts5 (
   title, content = 'chats', content_rowid = 'no', tokenize = 'unicode61 remove_diacritics 0');

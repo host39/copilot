@@ -119,7 +119,7 @@ Listing one model hides the others of the connection, so list every model you wa
 
 ## Embeddings
 
-With documents on (`FEATURE_RAG`, [ENV.md](./ENV.md#optional-features)), one embedding model turns the pieces of documents into vectors, so a search can find a passage that says the same in other words. The file names it once, for the whole server:
+With documents on (`FEATURE_RAG`, [ENV.md](./ENV.md#optional-features)), one embedding model turns the pieces of documents, and the notes on older messages, into vectors, so a search can find a passage or a note that says the same in other words. The file names it once, for the whole server:
 
 ```toml
 [[connection]]
@@ -154,7 +154,7 @@ price = 0.02
 
 The search needs a Postgres with `pgvector` ([Search by Meaning](./SELF-HOSTING.md#search-by-meaning)). A file that waits for its vectors is found by word meanwhile, and so is every file while the service is down.
 
-**Another model, size, or prefix starts over**, because vectors of two models cannot be compared. When files are waiting for it, the new model gets nothing until an administrator starts it under Settings, Providers, or over the API: `GET /api/embedding` says how many files, about how many tokens, and what they cost, and `POST /api/embedding/confirm` starts and deletes the old vectors.
+**Another model, size, or prefix starts over**, because vectors of two models cannot be compared. When files or notes are waiting for it, the new model gets nothing until an administrator starts it under Settings, Providers, or over the API: `GET /api/embedding` says how many files and notes, about how many tokens, and what they cost, and `POST /api/embedding/confirm` starts and deletes the old vectors.
 
 ## Scans
 

@@ -10,8 +10,8 @@ mod ports;
 mod service;
 
 pub use crate::domains::retrieval::entities::{
-    ChatAccess, ChatAccessMode, ChatFilter, ChatPassage, ChatScope, FilePassage, Hit, Piece,
-    ReadFrom, Reader, page_pieces, section_pieces, text_pieces,
+    ChatAccess, ChatAccessMode, ChatFilter, ChatPassage, ChatScope, FilePassage, Hit, NoteSearch,
+    Piece, ReadFrom, Reader, page_pieces, section_pieces, text_pieces,
 };
 pub use crate::domains::retrieval::extension::{
     CITE_NOTE, READ_PAGES, SEARCH_CHATS, SEARCH_FILES, SEARCH_NOTE,

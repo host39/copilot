@@ -75,7 +75,7 @@ function hintOf({ setting, hint }: Feature, services: DocumentServices): string 
   return [
     hint,
     text &&
-      `Their whole text is sent to ${text}, so search also finds what is said in other words.`,
+      `Their whole text and your notes are sent to ${text}, so search also finds what is said in other words.`,
     pictures && `Pictures of scanned pages are sent to ${pictures}, which reads them.`,
   ]
     .filter(Boolean)

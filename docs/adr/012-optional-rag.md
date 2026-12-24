@@ -158,7 +158,7 @@ Eleven pages: six forms (FUNSD) and four photos of receipts (CORD v2), whose wor
 - With `[scans]`, the named service receives a picture of every page without text, blank ones included, and its mistakes can end up in answers.
 - Tables, formulas, and multi-column pages lose some of their layout.
 - A model without tool use gets no search, as today.
-- Chats are still searched by word. Embedding every message is a cost of its own and is left out.
+- Messages are still searched by word. Embedding every one is a cost of its own and is left out. The notes on older messages are few and get vectors ([ADR-017](./017-lasting-chats.md)).
 
 ## Alternatives Considered
 

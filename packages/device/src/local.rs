@@ -222,7 +222,7 @@ impl Local {
             embeddings.set_model(search);
             scanner.set_model(scans);
         }
-        self.state.files_changed();
+        self.state.texts_changed();
         Ok(())
     }
 
@@ -319,7 +319,7 @@ impl Local {
             tokio::spawn(async move { providers.refresh().await });
         }
         self.store.look_again();
-        self.state.files_changed();
+        self.state.texts_changed();
         for chat_id in chats {
             let event = UserEvent::ChatUpdated { chat_id };
             self.state.runs.publish(self.user, event);

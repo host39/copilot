@@ -221,6 +221,7 @@ describe("the embedding model", () => {
     model: "example/embedding",
     confirmed: false,
     files: 3,
+    notes: 0,
     tokens: 12_000,
     cost: 0.0012,
     error: null,
@@ -231,12 +232,15 @@ describe("the embedding model", () => {
   test("the work left has an estimate, without a price for a local model", () => {
     expect(workLeft(waiting)).toBe("3 files left, about 12K tokens and $0.0012");
     expect(workLeft({ ...waiting, files: 1, cost: 0 })).toBe("1 file left, about 12K tokens");
-    expect(workLeft({ ...waiting, files: 0 })).toBe("Every document is ready.");
+    expect(workLeft({ ...waiting, files: 0 })).toBe("Every document and note is ready.");
+    expect(workLeft({ ...waiting, notes: 1, cost: 0 })).toBe(
+      "3 files and 1 note left, about 12K tokens"
+    );
   });
 
   test("only one that waits has a start button", () => {
     expect(card(waiting)).toContain("Start Using This Model");
-    expect(card(waiting)).toContain("goes to Example AI");
+    expect(card(waiting)).toContain("go to Example AI");
     const working = card({ ...waiting, confirmed: true, error: "The key was rejected." });
     expect(working).not.toContain("Start Using This Model");
     expect(working).toContain("The key was rejected.");

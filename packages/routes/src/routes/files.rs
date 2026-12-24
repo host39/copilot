@@ -279,7 +279,7 @@ async fn store(
     let max_mb = state.limits.max_upload_mb;
     let (name, bytes) = upload(multipart, max_mb, Pace::start()).await?;
     let file = state.files.upload(caller, owner, &name, bytes).await?;
-    state.files_changed();
+    state.texts_changed();
     let data = response(state, &file);
     Ok((StatusCode::CREATED, axum::Json(DetailsResponse { data })))
 }
@@ -389,7 +389,7 @@ pub async fn update(
         .files
         .update(&caller, FileId::new(id), changes)
         .await?;
-    state.files_changed();
+    state.texts_changed();
     Ok(axum::Json(DetailsResponse {
         data: response(&state, &file),
     }))

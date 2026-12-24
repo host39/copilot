@@ -1,14 +1,17 @@
 //! `VectorRepository` on Postgres with pgvector (the `vectors` schema).
 
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 use copilot_core::shared::constants::{CHUNK_CHARS, CHUNK_OVERLAP_CHARS};
 use copilot_core::{
-    DomainResult, EmbeddingWork, FileId, FilePassage, FileRepository, Hit, ModelTag, StoredFile,
-    UserId, VectorRepository,
+    ChatId, DomainResult, EmbeddingWork, FileId, FilePassage, FileRepository, Hit, ModelTag,
+    NoteEntry, NoteSearch, StoredFile, UserId, VectorRepository,
 };
+use copilot_records::rows::NoteEntryRow;
 use uuid::Uuid;
 
-use crate::repositories::retrieval::{HitRow, PassageRow, uuids};
+use crate::repositories::notes::entry_columns;
+use crate::repositories::retrieval::{HitRow, PassageRow, note_places, searched_notes, uuids};
 use crate::repositories::store::{PgStore, failed};
 
 /// The files a search reads (`RetrievalService::files`) of users who have documents on, `f`.
@@ -19,6 +22,16 @@ macro_rules! wanted {
          WHERE f.read_failure IS NULL AND NOT (f.project_id IS NOT NULL AND f.included) AND f.media_type IN ('text/plain', 'text/markdown', \
          'application/pdf', \
          'application/vnd.openxmlformats-officedocument.wordprocessingml.document')"
+    };
+}
+
+/// The notes of users who have documents on that model `$1` was not given as they read now, `n`.
+macro_rules! unembedded {
+    () => {
+        "notes n JOIN user_settings s ON s.user_id = n.user_id AND s.documents \
+         WHERE NOT n.deleted AND NOT EXISTS (SELECT 1 FROM vectors.notes v \
+         WHERE v.note_id = n.id AND v.model_id = $1 \
+         AND v.corrected_at IS NOT DISTINCT FROM n.corrected_at)"
     };
 }
 
@@ -86,12 +99,21 @@ impl VectorRepository for PgStore {
         .fetch_one(self.pool())
         .await
         .map_err(failed("database.vectors.work.failed"))?;
+        let (notes, note_tokens): (i64, i64) = sqlx::query_as(concat!(
+            "SELECT count(*), COALESCE(sum(length(n.content) / 4), 0)::bigint FROM ",
+            unembedded!()
+        ))
+        .bind(model.uuid())
+        .fetch_one(self.pool())
+        .await
+        .map_err(failed("database.vectors.note-work.failed"))?;
         // Neighboring pieces share some text.
         let tokens = u64::try_from(tokens).unwrap_or_default() * CHUNK_CHARS as u64
             / (CHUNK_CHARS - CHUNK_OVERLAP_CHARS) as u64;
         Ok(EmbeddingWork {
             files: u64::try_from(files).unwrap_or_default(),
-            tokens,
+            notes: u64::try_from(notes).unwrap_or_default(),
+            tokens: tokens + u64::try_from(note_tokens).unwrap_or_default(),
         })
     }
 
@@ -289,6 +311,127 @@ impl VectorRepository for PgStore {
         .await
         .map_err(failed("database.vectors.search.failed"))?;
         Ok(rows.into_iter().map(Hit::from).collect())
+    }
+
+    async fn unembedded_notes(
+        &self,
+        model: ModelTag,
+        last: Option<UserId>,
+        limit: usize,
+    ) -> DomainResult<Vec<NoteEntry>> {
+        let key = "database.vectors.unembedded-notes.failed";
+        let user: Option<Uuid> = sqlx::query_scalar(concat!(
+            "SELECT n.user_id FROM ",
+            unembedded!(),
+            " ORDER BY COALESCE(n.user_id <= $2, false), n.user_id LIMIT 1"
+        ))
+        .bind(model.uuid())
+        .bind(last.map(UserId::uuid))
+        .fetch_optional(self.pool())
+        .await
+        .map_err(failed(key))?;
+        let Some(user) = user.map(UserId::new) else {
+            return Ok(Vec::new());
+        };
+        let rows: Vec<NoteEntryRow> = sqlx::query_as(concat!(
+            "SELECT ",
+            entry_columns!(),
+            " FROM chats c JOIN (SELECT n.* FROM ",
+            unembedded!(),
+            " AND n.user_id = $2 ORDER BY n.id LIMIT $3) n ON n.chat_id = c.id ORDER BY n.id"
+        ))
+        .bind(model.uuid())
+        .bind(user.uuid())
+        .bind(i64::try_from(limit).unwrap_or(i64::MAX))
+        .fetch_all(self.pool())
+        .await
+        .map_err(failed(key))?;
+        Ok(rows.into_iter().map(|row| row.entry(user)).collect())
+    }
+
+    async fn store_note_vectors(
+        &self,
+        model: ModelTag,
+        notes: &[NoteEntry],
+        vectors: &[Option<Vec<f32>>],
+    ) -> DomainResult<()> {
+        let ids: Vec<Uuid> = notes.iter().map(|entry| entry.note.id.uuid()).collect();
+        let corrected: Vec<Option<DateTime<Utc>>> =
+            notes.iter().map(|entry| entry.note.corrected_at).collect();
+        let vectors: Vec<Option<String>> = vectors
+            .iter()
+            .map(|vector| vector.as_deref().map(written))
+            .collect();
+        // The locks hold off a deleted note and a changed model until the rows are in.
+        sqlx::query(
+            "WITH given AS (SELECT note_id, corrected_at, embedding \
+             FROM UNNEST($2::uuid[], $3::timestamptz[], $4::text[]) \
+             AS given (note_id, corrected_at, embedding)), \
+             model AS (SELECT id FROM vectors.models WHERE id = $1 FOR KEY SHARE), \
+             kept AS (SELECT id FROM notes WHERE id = ANY($2) FOR KEY SHARE) \
+             INSERT INTO vectors.notes (corrected_at, note_id, model_id, embedding) \
+             SELECT g.corrected_at, k.id, m.id, g.embedding::halfvec \
+             FROM given g JOIN kept k ON k.id = g.note_id CROSS JOIN model m \
+             ON CONFLICT (note_id) DO UPDATE SET corrected_at = EXCLUDED.corrected_at, \
+             model_id = EXCLUDED.model_id, embedding = EXCLUDED.embedding",
+        )
+        .bind(model.uuid())
+        .bind(ids)
+        .bind(corrected)
+        .bind(vectors)
+        .execute(self.pool())
+        .await
+        .map_err(failed("database.vectors.insert-notes.failed"))?;
+        Ok(())
+    }
+
+    async fn any_note_vector(&self, model: ModelTag, user: UserId) -> DomainResult<bool> {
+        sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM vectors.notes v JOIN notes n ON n.id = v.note_id \
+             WHERE n.user_id = $1 AND NOT n.deleted AND v.model_id = $2 \
+             AND v.embedding IS NOT NULL)",
+        )
+        .bind(user.uuid())
+        .bind(model.uuid())
+        .fetch_one(self.pool())
+        .await
+        .map_err(failed("database.vectors.any-note.failed"))
+    }
+
+    async fn nearest_notes(
+        &self,
+        model: ModelTag,
+        user: UserId,
+        search: &NoteSearch<'_>,
+        vector: &[f32],
+        limit: u32,
+    ) -> DomainResult<Vec<NoteEntry>> {
+        let (everywhere, project, chats) = note_places(search.scope);
+        let rows: Vec<NoteEntryRow> = sqlx::query_as(concat!(
+            "SELECT ",
+            entry_columns!(),
+            " FROM vectors.notes v JOIN notes n ON n.id = v.note_id \
+             AND n.corrected_at IS NOT DISTINCT FROM v.corrected_at \
+             JOIN chats c ON c.id = n.chat_id WHERE ",
+            searched_notes!(),
+            " AND v.model_id = $9 AND v.embedding IS NOT NULL \
+             ORDER BY v.embedding <=> $10::halfvec, n.id DESC LIMIT $11"
+        ))
+        .bind(user.uuid())
+        .bind(search.reader.uuid())
+        .bind(everywhere)
+        .bind(project)
+        .bind(chats)
+        .bind(search.filter.chat.map(ChatId::uuid))
+        .bind(search.filter.after)
+        .bind(search.filter.before)
+        .bind(model.uuid())
+        .bind(written(vector))
+        .bind(i64::from(limit))
+        .fetch_all(self.pool())
+        .await
+        .map_err(failed("database.vectors.search-notes.failed"))?;
+        Ok(rows.into_iter().map(|row| row.entry(user)).collect())
     }
 }
 

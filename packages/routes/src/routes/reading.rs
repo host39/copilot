@@ -62,7 +62,7 @@ pub async fn get(State(state): State<AppState>, Caller(caller): Caller, Id(id): 
 )]
 pub async fn retry(State(state): State<AppState>, Caller(caller): Caller, Id(id): Id) -> Answer {
     let file = service(&state)?.retry(&caller, FileId::new(id)).await?;
-    state.files_changed();
+    state.texts_changed();
     Ok(axum::Json(DetailsResponse {
         data: files::response(&state, &file),
     }))
@@ -84,7 +84,7 @@ pub async fn retry(State(state): State<AppState>, Caller(caller): Caller, Id(id)
 )]
 pub async fn scan(State(state): State<AppState>, Caller(caller): Caller, Id(id): Id) -> Answer {
     let file = service(&state)?.scan(&caller, FileId::new(id)).await?;
-    state.files_changed();
+    state.texts_changed();
     Ok(axum::Json(DetailsResponse {
         data: files::response(&state, &file),
     }))

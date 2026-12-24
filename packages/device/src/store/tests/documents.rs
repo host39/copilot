@@ -3,11 +3,12 @@
 use copilot_core::testing::ScriptedReader;
 use copilot_core::{
     Connections, Document, DocumentPage, DocumentReader, DocumentRepository, DocumentService,
-    EmbeddingModel, ModelTag, NewEmbedding, ReadFailure, Reading, ScanRepository, Scans,
-    SettingsService, SettingsUpdate, VectorRepository,
+    EmbeddingModel, ModelTag, NewEmbedding, NoteRepository, NoteSearch, ReadFailure, Reading,
+    ScanRepository, Scans, SettingsService, SettingsUpdate, VectorRepository,
 };
 
 use super::*;
+use crate::store::tests::notes::{asked, folded, save, summary};
 
 async fn add(store: &Store, chat: ChatId, name: &str, media: MediaType, bytes: &str) -> StoredFile {
     let measured = Measured {
@@ -261,4 +262,68 @@ async fn vectors_belong_to_one_model_and_say_what_is_close() {
     assert!(store.confirmed(new).await.unwrap());
     assert_eq!(store.work(new).await.unwrap().files, 3, "all over again");
     assert!(!store.any_vector(new, user, &files).await.unwrap());
+}
+
+#[tokio::test]
+async fn notes_are_found_by_meaning_and_given_again_after_a_correction() {
+    let (_folder, store, user) = store();
+    let (reader, _) = asked(&store, user).await;
+    let (trip, said) = asked(&store, user).await;
+    let written = folded(&summary(user, trip, said[2], 10), &[(1, "one"), (3, "two")]);
+    save(&store, &written).await;
+    let model = tag("old");
+    assert!(store.confirmed(model).await.unwrap());
+    let left = async || store.unembedded_notes(model, None, 9).await.unwrap();
+    assert!(left().await.is_empty(), "off");
+    turn_on(&store).await;
+    let mut notes = left().await;
+    assert_eq!(store.work(model).await.unwrap().notes, 2);
+    let given = [Some(vec![3.0, 4.0]), Some(vec![0.0, 2.0])];
+    store
+        .store_note_vectors(model, &notes, &given)
+        .await
+        .unwrap();
+    assert!(left().await.is_empty());
+
+    let near = async |scope: Option<ChatScope>, filter: ChatFilter| {
+        let search = NoteSearch {
+            reader,
+            scope: scope.as_ref(),
+            filter: &filter,
+        };
+        let near = store.nearest_notes(model, user, &search, &[0.0, 7.0], 9);
+        let near = near.await.unwrap().into_iter();
+        near.map(|entry| entry.note.content).collect::<Vec<_>>()
+    };
+    let all = Some(ChatScope::Account);
+    assert_eq!(
+        near(all.clone(), ChatFilter::default()).await,
+        ["two", "one"]
+    );
+    assert!(near(None, ChatFilter::default()).await.is_empty());
+    let early = ChatFilter {
+        before: Some(at(2)),
+        ..ChatFilter::default()
+    };
+    let picked = Some(ChatScope::Chats(vec![trip]));
+    assert_eq!(near(picked, early).await, ["one"]);
+
+    let corrected = &mut notes[1].note;
+    corrected.content = "three".to_owned();
+    corrected.corrected_at = Some(at(20));
+    assert!(NoteRepository::update(&store, corrected).await.unwrap());
+    assert_eq!(near(all.clone(), ChatFilter::default()).await, ["one"]);
+    let again = left().await;
+    assert_eq!(again[0].note.content, "three");
+    store
+        .store_note_vectors(model, &again, &[None])
+        .await
+        .unwrap();
+    assert!(left().await.is_empty(), "a refused one is not sent again");
+    assert!(store.any_note_vector(model, user).await.unwrap());
+
+    let new = tag("new");
+    assert!(!store.any_note_vector(new, user).await.unwrap());
+    assert!(store.confirmed(new).await.unwrap());
+    assert_eq!(store.work(new).await.unwrap().notes, 2, "all over again");
 }

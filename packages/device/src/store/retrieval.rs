@@ -7,7 +7,7 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use copilot_core::{
     ChatAccess, ChatFilter, ChatId, ChatPassage, ChatScope, DomainResult, FileId, FilePassage, Hit,
-    MessageId, NoteEntry, Piece, ReadFrom, Reader, RetrievalRepository, UserId,
+    MessageId, NoteEntry, NoteSearch, Piece, ReadFrom, Reader, RetrievalRepository, UserId,
 };
 use copilot_records::rows::NoteEntryRow;
 use copilot_records::values::text;
@@ -152,6 +152,44 @@ pub(super) fn insert_pieces(
         )?;
     }
     Ok(())
+}
+
+/// The notes `n` of the chats `c` that a [`NoteSearch`] looks through, by its [`NotePlaces`].
+pub(super) const SEARCHED_NOTES: &str = "NOT n.deleted AND (n.chat_id = ?1 OR ?2 \
+     OR c.project_id = ?3 OR n.chat_id IN (SELECT value FROM json_each(?4))) \
+     AND (?5 IS NULL OR n.chat_id = ?5) AND (?6 IS NULL OR n.ends_at >= ?6) \
+     AND (?7 IS NULL OR n.starts_at < ?7)";
+
+/// The first seven parameters of [`SEARCHED_NOTES`], in their order.
+pub(super) struct NotePlaces {
+    pub reader: String,
+    pub everywhere: bool,
+    pub project: Option<String>,
+    pub chats: String,
+    pub chat: Option<String>,
+    pub after: Option<String>,
+    pub before: Option<String>,
+}
+
+impl NotePlaces {
+    pub fn of(search: &NoteSearch<'_>) -> Self {
+        let picked: &[ChatId] = match search.scope {
+            Some(ChatScope::Chats(ids)) => ids,
+            _ => &[],
+        };
+        Self {
+            reader: search.reader.to_string(),
+            everywhere: matches!(search.scope, Some(ChatScope::Account)),
+            project: match search.scope {
+                Some(ChatScope::Project(id)) => Some(id.to_string()),
+                _ => None,
+            },
+            chats: list(picked),
+            chat: search.filter.chat.map(|id| id.to_string()),
+            after: search.filter.after.map(time),
+            before: search.filter.before.map(time),
+        }
+    }
 }
 
 #[async_trait]
@@ -354,51 +392,44 @@ impl RetrievalRepository for Store {
     async fn search_notes(
         &self,
         user: UserId,
-        reader: ChatId,
-        scope: Option<&ChatScope>,
-        filter: &ChatFilter,
+        search: &NoteSearch<'_>,
         limit: u32,
     ) -> DomainResult<Vec<NoteEntry>> {
-        let project = match scope {
-            Some(ChatScope::Project(id)) => Some(id.to_string()),
-            _ => None,
-        };
-        let chats = match scope {
-            Some(ChatScope::Chats(ids)) => list(ids),
-            _ => list(Vec::<ChatId>::new()),
-        };
-        let everywhere = matches!(scope, Some(ChatScope::Account));
-        let query = filter.query.as_deref().map(any_word);
+        let query = search.filter.query.as_deref().map(any_word);
         if query == Some(None) {
             return Ok(Vec::new());
         }
-        let (query, chat) = (query.flatten(), filter.chat.map(|id| id.to_string()));
-        let (after, before) = (filter.after.map(time), filter.before.map(time));
+        let query = query.flatten();
+        let places = NotePlaces::of(search);
         let rows: Vec<NoteEntryRow> = self
             .read("device.notes.search.failed", move |db| {
                 let (from, words, order) = if query.is_some() {
                     (
                         "note_words w JOIN notes n ON n.no = w.rowid",
-                        "note_words MATCH ?1",
+                        "note_words MATCH ?8",
                         "bm25(note_words), ",
                     )
                 } else {
-                    ("notes n", "?1 IS NULL", "")
+                    ("notes n", "?8 IS NULL", "")
                 };
                 let sql = format!(
                     "SELECT {ENTRY} FROM {from} JOIN chats c ON c.id = n.chat_id \
-                     WHERE {words} AND NOT n.deleted AND (n.chat_id = ?2 OR ?3 \
-                       OR c.project_id = ?4 OR n.chat_id IN (SELECT value FROM json_each(?5))) \
-                     AND (?6 IS NULL OR n.chat_id = ?6) \
-                     AND (?7 IS NULL OR n.ends_at >= ?7) \
-                     AND (?8 IS NULL OR n.starts_at < ?8) \
+                     WHERE {words} AND {SEARCHED_NOTES} \
                      ORDER BY {order}n.ends_at DESC, n.id DESC LIMIT ?9"
                 );
-                let reader = reader.to_string();
+                let NotePlaces {
+                    reader,
+                    everywhere,
+                    project,
+                    chats,
+                    chat,
+                    after,
+                    before,
+                } = places;
                 db.all(
                     &sql,
                     params![
-                        query, reader, everywhere, project, chats, chat, after, before, limit
+                        reader, everywhere, project, chats, chat, after, before, query, limit
                     ],
                 )
             })

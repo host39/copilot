@@ -12,12 +12,15 @@ pub struct EmbeddingResponse {
     pub service: String,
     /// `<connection id>/<model id>`, as the providers file names it.
     pub model: String,
-    /// Whether texts are sent. A model that has files to catch up on waits for an administrator.
+    /// Whether texts are sent. A model that has texts to catch up on waits for an administrator.
     pub confirmed: bool,
     /// The files that are left.
     #[cfg_attr(test, ts(type = "number"))]
     pub files: u64,
-    /// Their size, about.
+    /// The notes that are left.
+    #[cfg_attr(test, ts(type = "number"))]
+    pub notes: u64,
+    /// The size of both, about.
     #[cfg_attr(test, ts(type = "number"))]
     pub tokens: u64,
     /// US dollars for them, about; 0 for a local model.

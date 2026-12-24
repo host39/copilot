@@ -1570,6 +1570,7 @@ fn tool_servers(fixtures: &mut Fixtures) {
         model: "openai/text-embedding-3-small".to_owned(),
         confirmed: false,
         files: 120,
+        notes: 30,
         tokens: 1_500_000,
         cost: 0.03,
         error: None,

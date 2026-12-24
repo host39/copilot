@@ -5,7 +5,8 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use copilot_core::{
     ChatAccess, ChatFilter, ChatId, ChatPassage, ChatScope, DomainResult, FileId, FilePassage, Hit,
-    MessageId, NoteEntry, Piece, ProjectId, ReadFrom, Reader, RetrievalRepository, UserId,
+    MessageId, NoteEntry, NoteSearch, Piece, ProjectId, ReadFrom, Reader, RetrievalRepository,
+    UserId,
 };
 use copilot_records::rows::NoteEntryRow;
 use copilot_records::values::{int, text, uint};
@@ -24,6 +25,30 @@ macro_rules! any_word {
             ")::text, ' & ', ' | ')::tsquery"
         )
     };
+}
+
+/// The notes `n` of the chats `c` that a [`NoteSearch`] of user `$1` looks through: `$2` is the
+/// reader, `$3` to `$5` are its [`note_places`], and `$6` to `$8` the chat and the period.
+macro_rules! searched_notes {
+    () => {
+        "n.user_id = $1 AND NOT n.deleted \
+         AND (n.chat_id = $2 OR $3 OR c.project_id = $4 OR n.chat_id = ANY($5)) \
+         AND ($6::uuid IS NULL OR n.chat_id = $6) \
+         AND ($7::timestamptz IS NULL OR n.ends_at >= $7) \
+         AND ($8::timestamptz IS NULL OR n.starts_at < $8)"
+    };
+}
+#[cfg(feature = "rag")]
+pub(crate) use searched_notes;
+
+/// Where a search of notes looks besides the reader itself: everywhere, in a project, in chats.
+pub(crate) fn note_places(scope: Option<&ChatScope>) -> (bool, Option<Uuid>, Vec<Uuid>) {
+    match scope {
+        Some(ChatScope::Account) => (true, None, Vec::new()),
+        Some(ChatScope::Project(id)) => (false, Some(id.uuid()), Vec::new()),
+        Some(ChatScope::Chats(ids)) => (false, None, ids.iter().map(|id| id.uuid()).collect()),
+        None => (false, None, Vec::new()),
+    }
 }
 
 #[derive(sqlx::FromRow)]
@@ -354,38 +379,26 @@ impl RetrievalRepository for PgStore {
     async fn search_notes(
         &self,
         user: UserId,
-        reader: ChatId,
-        scope: Option<&ChatScope>,
-        filter: &ChatFilter,
+        search: &NoteSearch<'_>,
         limit: u32,
     ) -> DomainResult<Vec<NoteEntry>> {
-        let project = match scope {
-            Some(ChatScope::Project(id)) => Some(id.uuid()),
-            _ => None,
-        };
-        let chats: Vec<Uuid> = match scope {
-            Some(ChatScope::Chats(ids)) => ids.iter().map(|id| id.uuid()).collect(),
-            _ => Vec::new(),
-        };
+        let (everywhere, project, chats) = note_places(search.scope);
+        let filter = search.filter;
         let rows: Vec<NoteEntryRow> = sqlx::query_as(concat!(
             "WITH q AS (SELECT ",
             any_word!("$9"),
             " AS words) SELECT ",
             entry_columns!(),
-            " FROM q, notes n JOIN chats c ON c.id = n.chat_id \
-             WHERE n.user_id = $1 AND NOT n.deleted \
-             AND (n.chat_id = $2 OR $3 OR c.project_id = $4 OR n.chat_id = ANY($5)) \
-             AND ($6::uuid IS NULL OR n.chat_id = $6) \
-             AND ($7::timestamptz IS NULL OR n.ends_at >= $7) \
-             AND ($8::timestamptz IS NULL OR n.starts_at < $8) \
-             AND ($9::text IS NULL OR to_tsvector('simple', n.content) @@ q.words) \
+            " FROM q, notes n JOIN chats c ON c.id = n.chat_id WHERE ",
+            searched_notes!(),
+            " AND ($9::text IS NULL OR to_tsvector('simple', n.content) @@ q.words) \
              ORDER BY CASE WHEN $9::text IS NULL THEN 0 \
              ELSE ts_rank_cd(to_tsvector('simple', n.content), q.words) END DESC, \
              n.ends_at DESC, n.id DESC LIMIT $10"
         ))
         .bind(user.uuid())
-        .bind(reader.uuid())
-        .bind(matches!(scope, Some(ChatScope::Account)))
+        .bind(search.reader.uuid())
+        .bind(everywhere)
         .bind(project)
         .bind(chats)
         .bind(filter.chat.map(ChatId::uuid))

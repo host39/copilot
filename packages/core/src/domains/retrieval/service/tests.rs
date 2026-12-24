@@ -563,6 +563,19 @@ impl MeaningSearch for Meanings {
             .map(|(place, part)| hit(files[0], *part, 0.9 - place as f32 / 100.0))
             .collect())
     }
+
+    async fn nearest_notes(
+        &self,
+        user: crate::shared::ids::UserId,
+        _search: &NoteSearch<'_>,
+        _query: &str,
+        _limit: u32,
+    ) -> DomainResult<Vec<NoteEntry>> {
+        match &self.0 {
+            Ok(parts) => Ok(parts.iter().map(|part| entry(user, *part)).collect()),
+            Err(error) => Err(DomainError::validation(error.to_string())),
+        }
+    }
 }
 
 #[cfg(feature = "rag")]
@@ -678,4 +691,58 @@ async fn notes_are_found_in_the_own_chat_and_in_those_it_may_read() {
     f.access(&asking, ChatAccessMode::None, Vec::new()).await;
     assert_eq!(f.tools(&asking, true).await, [SEARCH_CHATS]);
     assert_eq!(found(json!({"query": "hotel"})).await, both[..1], "its own");
+}
+
+#[cfg(feature = "rag")]
+fn entry(user: crate::shared::ids::UserId, number: u32) -> NoteEntry {
+    let at = chrono::DateTime::UNIX_EPOCH;
+    NoteEntry {
+        note: Note {
+            id: NoteId::new(uuid::Uuid::from_u128(number.into())),
+            user_id: user,
+            chat_id: ChatId::generate(),
+            starts_at: at,
+            ends_at: at,
+            content: number.to_string(),
+            created_at: at,
+            corrected_at: None,
+        },
+        chat_title: String::new(),
+        project_id: None,
+    }
+}
+
+#[cfg(feature = "rag")]
+#[tokio::test]
+async fn notes_found_by_meaning_and_by_word_take_turns() {
+    let f = fixture();
+    let numbers = |entries: Vec<NoteEntry>| {
+        let entries = entries.into_iter();
+        entries.map(|entry| entry.note.content).collect::<Vec<_>>()
+    };
+    let list = |of: &[u32]| of.iter().map(|part| entry(f.user.user_id, *part)).collect();
+    let turns = |words, nearest| numbers(taking_turns(list(words), list(nearest)));
+    assert_eq!(turns(&[1, 2, 3], &[4, 1]), ["4", "1", "2", "3"]);
+    let many: Vec<u32> = (1..40).collect();
+    assert_eq!(turns(&many, &[]).len(), NOTE_PASSAGES as usize);
+
+    let chat = f.chat(&f.user, "Trip", None, "Hi").await;
+    let found = async |meanings, query: Option<&str>, documents| {
+        let search = f.search.clone();
+        let search = search.with_meanings(Some(Arc::new(Meanings(meanings))));
+        let filter = ChatFilter {
+            query: query.map(str::to_owned),
+            ..ChatFilter::default()
+        };
+        let found = search.search_chats(&f.user, &chat, &filter, documents);
+        numbers(found.await.unwrap().1)
+    };
+    assert_eq!(found(Ok(vec![7]), Some("hot"), true).await, ["7"]);
+    assert!(found(Ok(vec![7]), Some("hot"), false).await.is_empty());
+    assert!(
+        found(Ok(vec![7]), None, true).await.is_empty(),
+        "the latest"
+    );
+    let down = Err(DomainError::validation("down"));
+    assert!(found(down, Some("hot"), true).await.is_empty());
 }

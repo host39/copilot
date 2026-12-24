@@ -1,30 +1,38 @@
-//! The vectors of the files' pieces. A person's own files are few enough to compare a question with
-//! every one of them.
+//! The vectors of the files' pieces and of the notes. What a person has is little enough to
+//! compare a question with every one of them.
 
 use async_trait::async_trait;
 use copilot_core::shared::constants::{CHUNK_CHARS, CHUNK_OVERLAP_CHARS};
 use copilot_core::{
-    DomainResult, EmbeddingWork, FileId, FilePassage, Hit, ModelTag, StoredFile, UserId,
-    VectorRepository,
+    DomainResult, EmbeddingWork, FileId, FilePassage, Hit, ModelTag, NoteEntry, NoteSearch,
+    StoredFile, UserId, VectorRepository,
 };
+use copilot_records::rows::NoteEntryRow;
 use rusqlite::params;
 use serde::Deserialize;
 
 use crate::store::Store;
-use crate::store::db::{Db, list};
+use crate::store::db::{Db, list, time};
 use crate::store::documents::{NEXT, ON};
 use crate::store::error::StoreResult;
-use crate::store::retrieval::{PASSAGE, PassageRow, hits};
+use crate::store::notes::ENTRY;
+use crate::store::retrieval::{NotePlaces, PASSAGE, PassageRow, SEARCHED_NOTES, hits};
 
 /// The files that a search reads. Project files in every prompt are not searched.
 const WANTED: &str = "f.read_failure IS NULL AND NOT (f.project_id IS NOT NULL AND f.included) \
      AND f.media_type IN ('text/plain', 'text/markdown', 'application/pdf', \
      'application/vnd.openxmlformats-officedocument.wordprocessingml.document')";
 
+/// The notes `n` that the model was not given as they read now.
+const UNEMBEDDED: &str = "NOT n.deleted AND NOT EXISTS (SELECT 1 FROM note_vectors v \
+     WHERE v.no = n.no AND v.corrected_at IS n.corrected_at)";
+
 #[derive(Deserialize)]
 struct WorkRow {
     files: u64,
+    notes: u64,
     tokens: u64,
+    note_tokens: u64,
 }
 
 /// Whether the vectors here are those of `model`.
@@ -62,7 +70,7 @@ impl Store {
 }
 
 fn clear(db: &Db<'_>) -> StoreResult<()> {
-    for table in ["vectors", "vector_files", "vector_model"] {
+    for table in ["vectors", "vector_files", "note_vectors", "vector_model"] {
         db.execute(&format!("DELETE FROM {table}"), [])?;
     }
     Ok(())
@@ -97,9 +105,11 @@ impl VectorRepository for Store {
         let row: Option<WorkRow> = self
             .read("device.vectors.work.failed", |db| {
                 let sql = format!(
-                    "SELECT count(*) AS files, COALESCE(sum(COALESCE(f.text_bytes / 4, \
-                     f.token_estimate)), 0) AS tokens FROM files f \
-                     WHERE {ON} AND {WANTED} AND f.id NOT IN (SELECT file_id FROM vector_files)"
+                    "SELECT * FROM (SELECT count(*) AS files, COALESCE(sum(COALESCE( \
+                     f.text_bytes / 4, f.token_estimate)), 0) AS tokens FROM files f \
+                     WHERE {ON} AND {WANTED} AND f.id NOT IN (SELECT file_id FROM vector_files)), \
+                     (SELECT count(*) AS notes, COALESCE(sum(length(n.content) / 4), 0) \
+                     AS note_tokens FROM notes n WHERE {ON} AND {UNEMBEDDED})"
                 );
                 db.one(&sql, [])
             })
@@ -112,7 +122,8 @@ impl VectorRepository for Store {
         Ok(
             row.map_or_else(EmbeddingWork::default, |row| EmbeddingWork {
                 files: row.files,
-                tokens: row.tokens * whole / own,
+                notes: row.notes,
+                tokens: row.tokens * whole / own + row.note_tokens,
             }),
         )
     }
@@ -273,6 +284,118 @@ impl VectorRepository for Store {
             hits(db, found)
         })
         .await
+    }
+
+    async fn unembedded_notes(
+        &self,
+        _model: ModelTag,
+        _last: Option<UserId>,
+        limit: usize,
+    ) -> DomainResult<Vec<NoteEntry>> {
+        let limit = u32::try_from(limit).unwrap_or(u32::MAX);
+        let user = self.user;
+        let rows: Vec<NoteEntryRow> = self
+            .read("device.vectors.unembedded-notes.failed", move |db| {
+                let sql = format!(
+                    "SELECT {ENTRY} FROM notes n JOIN chats c ON c.id = n.chat_id \
+                     WHERE {ON} AND {UNEMBEDDED} ORDER BY n.id LIMIT ?1"
+                );
+                db.all(&sql, [limit])
+            })
+            .await?;
+        Ok(rows.into_iter().map(|row| row.entry(user)).collect())
+    }
+
+    async fn store_note_vectors(
+        &self,
+        model: ModelTag,
+        notes: &[NoteEntry],
+        vectors: &[Option<Vec<f32>>],
+    ) -> DomainResult<()> {
+        let model = model.uuid().to_string();
+        let rows: Vec<(String, Option<String>, Option<Vec<u8>>)> = notes
+            .iter()
+            .zip(vectors)
+            .map(|(NoteEntry { note, .. }, vector)| {
+                let corrected_at = note.corrected_at.map(time);
+                let vector = vector.as_deref().map(stored);
+                (note.id.to_string(), corrected_at, vector)
+            })
+            .collect();
+        self.write_quietly("device.vectors.insert-notes.failed", move |db| {
+            if !is_current(db, &model)? {
+                return Ok(());
+            }
+            for (id, corrected_at, vector) in rows {
+                db.execute(
+                    "INSERT OR REPLACE INTO note_vectors (no, corrected_at, vector) \
+                     SELECT no, ?2, ?3 FROM notes WHERE id = ?1",
+                    params![id, corrected_at, vector],
+                )?;
+            }
+            Ok(())
+        })
+        .await
+    }
+
+    async fn any_note_vector(&self, model: ModelTag, _user: UserId) -> DomainResult<bool> {
+        let model = model.uuid().to_string();
+        self.read("device.vectors.any-note.failed", move |db| {
+            let sql = "SELECT EXISTS (SELECT 1 FROM note_vectors v JOIN notes n ON n.no = v.no \
+                 WHERE NOT n.deleted AND v.vector IS NOT NULL)";
+            Ok(is_current(db, &model)? && db.value(sql, [])? == Some(true))
+        })
+        .await
+    }
+
+    async fn nearest_notes(
+        &self,
+        model: ModelTag,
+        user: UserId,
+        search: &NoteSearch<'_>,
+        vector: &[f32],
+        limit: u32,
+    ) -> DomainResult<Vec<NoteEntry>> {
+        let model = model.uuid().to_string();
+        let (places, asked) = (NotePlaces::of(search), stored(vector));
+        let rows: Vec<NoteEntryRow> = self
+            .read("device.vectors.search-notes.failed", move |db| {
+                if !is_current(db, &model)? {
+                    return Ok(Vec::new());
+                }
+                let sql = format!(
+                    "SELECT n.no, v.vector FROM note_vectors v JOIN notes n ON n.no = v.no \
+                     AND n.corrected_at IS v.corrected_at JOIN chats c ON c.id = n.chat_id \
+                     WHERE {SEARCHED_NOTES} AND length(v.vector) = length(?8) ORDER BY n.id DESC"
+                );
+                let NotePlaces {
+                    reader,
+                    everywhere,
+                    project,
+                    chats,
+                    chat,
+                    after,
+                    before,
+                } = places;
+                let given = params![
+                    reader, everywhere, project, chats, chat, after, before, asked
+                ];
+                let mut found: Vec<(i64, f32)> = db.map(&sql, given, |row| {
+                    Ok((row.get(0)?, closeness(&asked, row.get_ref(1)?.as_blob()?)))
+                })?;
+                found.sort_by(|one, other| other.1.total_cmp(&one.1));
+                found.truncate(limit as usize);
+                let sql = format!(
+                    "SELECT {ENTRY} FROM notes n JOIN chats c ON c.id = n.chat_id WHERE n.no = ?1"
+                );
+                let mut rows = Vec::with_capacity(found.len());
+                for (no, _) in found {
+                    rows.extend(db.one(&sql, [no])?);
+                }
+                Ok(rows)
+            })
+            .await?;
+        Ok(rows.into_iter().map(|row| row.entry(user)).collect())
     }
 }
 

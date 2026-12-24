@@ -515,7 +515,7 @@ pub async fn finish_open(
     whole(async move {
         let done = state.encryption.finish_open(caller.user_id, body.version);
         done.await?;
-        state.app.files_changed();
+        state.app.texts_changed();
         Ok(())
     })
     .await

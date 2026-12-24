@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use futures_util::future::try_join;
+use futures_util::future::try_join3;
 
 use crate::domains::chat::{Chat, ChatRepository};
 use crate::domains::file::{
@@ -12,8 +12,8 @@ use crate::domains::note::NoteEntry;
 use crate::domains::project::ProjectRepository;
 use crate::domains::retrieval::citation::{parse, tag};
 use crate::domains::retrieval::entities::{
-    ChatAccess, ChatAccessMode, ChatFilter, ChatPassage, ChatScope, FilePassage, Hit, ReadFrom,
-    Reader, text_pieces,
+    ChatAccess, ChatAccessMode, ChatFilter, ChatPassage, ChatScope, FilePassage, Hit, NoteSearch,
+    ReadFrom, Reader, text_pieces,
 };
 use crate::domains::retrieval::ports::{MeaningSearch, RetrievalRepository};
 use crate::ports::clock::Clock;
@@ -23,7 +23,7 @@ use crate::shared::constants::{
     CHAT_PASSAGES, FILE_CANDIDATES, FILE_PASSAGES, NOTE_PASSAGES, READABLE_CHATS_MAX,
 };
 use crate::shared::errors::{DomainError, DomainResult};
-use crate::shared::ids::{ChatId, FileId};
+use crate::shared::ids::{ChatId, FileId, UserId};
 
 /// Searches a chat's files and the chats it may read.
 #[derive(Clone)]
@@ -280,6 +280,7 @@ impl RetrievalService {
         actor: &Actor,
         chat: &Chat,
         filter: &ChatFilter,
+        documents: bool,
     ) -> DomainResult<(Vec<ChatPassage>, Vec<NoteEntry>)> {
         let (user, scope) = (actor.user_id, self.scope(actor, chat).await?);
         if scope.is_none() && !self.store.has_notes(user, chat.id()).await? {
@@ -297,10 +298,34 @@ impl RetrievalService {
                 None => Ok(Vec::new()),
             }
         };
-        let notes = self
-            .store
-            .search_notes(user, chat.id(), scope.as_ref(), filter, NOTE_PASSAGES);
-        try_join(messages, notes).await
+        let search = NoteSearch {
+            reader: chat.id(),
+            scope: scope.as_ref(),
+            filter,
+        };
+        let notes = self.store.search_notes(user, &search, NOTE_PASSAGES);
+        let nearest = self.nearest_notes(user, &search, documents);
+        let (messages, notes, nearest) = try_join3(messages, notes, nearest).await?;
+        Ok((messages, taking_turns(notes, nearest)))
+    }
+
+    /// The notes that say what is asked for in other words, for users who have documents on.
+    async fn nearest_notes(
+        &self,
+        user: UserId,
+        search: &NoteSearch<'_>,
+        documents: bool,
+    ) -> DomainResult<Vec<NoteEntry>> {
+        let (Some(meanings), Some(query), true) = (&self.meanings, &search.filter.query, documents)
+        else {
+            return Ok(Vec::new());
+        };
+        let nearest = meanings.nearest_notes(user, search, query, NOTE_PASSAGES);
+        Ok(nearest.await.unwrap_or_else(|error| {
+            // The words alone still answer.
+            tracing::warn!(error = %error, "core.retrieval.meanings.failed");
+            Vec::new()
+        }))
     }
 
     async fn access_of(&self, actor: &Actor, chat: &Chat) -> DomainResult<ChatAccess> {
@@ -311,6 +336,26 @@ impl RetrievalService {
         }
         Ok(saved.unwrap_or_else(|| ChatAccess::default_in(chat.project_id())))
     }
+}
+
+/// One list of the notes found by meaning and by word, in turns: how well the two match cannot be
+/// compared, so the best of each comes first.
+fn taking_turns(words: Vec<NoteEntry>, nearest: Vec<NoteEntry>) -> Vec<NoteEntry> {
+    let (mut words, mut nearest) = (words.into_iter(), nearest.into_iter());
+    let mut notes: Vec<NoteEntry> = Vec::new();
+    loop {
+        let pair = [nearest.next(), words.next()];
+        if pair.iter().all(Option::is_none) {
+            break;
+        }
+        for entry in pair.into_iter().flatten() {
+            if notes.iter().all(|known| known.note.id != entry.note.id) {
+                notes.push(entry);
+            }
+        }
+    }
+    notes.truncate(NOTE_PASSAGES as usize);
+    notes
 }
 
 /// One list, best first, from what the words and the meaning found. A question in other words

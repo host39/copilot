@@ -1162,6 +1162,7 @@ export const embeddingResponseSchema = z.object({
   model: z.string(),
   confirmed: z.boolean(),
   files: count,
+  notes: count,
   tokens: count,
   cost: z.number(),
   error: z.string().nullable(),

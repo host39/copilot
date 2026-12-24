@@ -4,9 +4,12 @@ use super::*;
 use crate::domains::chat::{Chat, ChatRepository};
 use crate::domains::document::{DocumentService, NewEmbedding};
 use crate::domains::file::{FileLimits, FileOwner, FileService};
+use crate::domains::note::{Note, NoteRepository};
 use crate::domains::provider::{Connections, NewProvider, Preset, Provider};
+use crate::domains::retrieval::{ChatFilter, ChatScope};
 use crate::domains::settings::{SettingsService, SettingsUpdate};
 use crate::ports::clock::Clock;
+use crate::shared::ids::NoteId;
 use crate::shared::net::NetworkScope;
 use crate::testing::{FixedClock, MemoryStore, ScriptedReader, WordEmbedder, actor, admin};
 
@@ -80,6 +83,19 @@ impl Fixture {
         let bytes = Bytes::from(content.to_owned());
         let owner = FileOwner::Chat(chat.id());
         files.upload(user, owner, name, bytes).await.unwrap()
+    }
+}
+
+fn note(chat: &Chat, content: &str) -> Note {
+    Note {
+        id: NoteId::generate(),
+        user_id: chat.user_id(),
+        chat_id: chat.id(),
+        starts_at: chat.created_at(),
+        ends_at: chat.created_at(),
+        content: content.to_owned(),
+        created_at: chat.created_at(),
+        corrected_at: None,
     }
 }
 
@@ -237,4 +253,58 @@ async fn a_text_the_service_refuses_holds_up_nothing_else() {
         assert_eq!(!near.is_empty(), found, "{}", file.name());
         assert!(near.iter().all(|hit| !hit.passage.text.contains("poison")));
     }
+}
+
+#[tokio::test]
+async fn notes_get_vectors_and_new_ones_when_the_user_corrects_them() {
+    let f = fixture();
+    let (embeddings, documents) = f.start("gemma");
+    let (user, other) = (actor(), actor());
+    let mut chats = Vec::new();
+    for owner in [&user, &user, &other] {
+        let chat = Chat::create(owner.user_id, f.clock.now());
+        ChatRepository::insert(&*f.store, &chat).await.unwrap();
+        chats.push(chat);
+    }
+    let boiler = note(&chats[0], "The boiler stops at 80.");
+    f.store.add_note(boiler.clone());
+    f.store.add_note(note(&chats[1], "Bake the loaf twice."));
+    f.store.add_note(note(&chats[2], "Heat is private."));
+    f.turn(&user, true).await;
+    let status = embeddings.status(&admin()).await.unwrap();
+    assert_eq!((status.confirmed, status.work.notes), (false, 2));
+    assert_eq!(documents.next(None).await.unwrap(), None);
+    embeddings.confirm(&admin()).await.unwrap();
+    assert_eq!(work(&documents).await, [user.user_id]);
+    assert_eq!(f.embedder.asked().len(), 2, "of those with documents on");
+
+    let found = async |reader: &Chat, scope: Option<&ChatScope>, query: &str| {
+        let filter = ChatFilter::default();
+        let search = NoteSearch {
+            reader: reader.id(),
+            scope,
+            filter: &filter,
+        };
+        let found = embeddings.nearest_notes(user.user_id, &search, query, 1);
+        let found = found.await.unwrap();
+        found.first().map(|entry| entry.note.content.clone())
+    };
+    let everywhere = Some(&ChatScope::Account);
+    let hot = found(&chats[1], everywhere, "How hot?").await;
+    assert_eq!(hot.as_deref(), Some("The boiler stops at 80."));
+    let own = found(&chats[1], None, "How hot?").await;
+    assert_eq!(own.as_deref(), Some("Bake the loaf twice."));
+
+    let corrected = Note {
+        content: "The train leaves at 8.".to_owned(),
+        corrected_at: Some(f.clock.now()),
+        ..boiler
+    };
+    f.embedder.asked();
+    NoteRepository::update(&*f.store, &corrected).await.unwrap();
+    work(&documents).await;
+    assert_eq!(f.embedder.asked(), [": The train leaves at 8."]);
+    let rail = found(&chats[1], everywhere, "rail").await;
+    assert_eq!(rail, Some(corrected.content));
+    assert_eq!(embeddings.status(&admin()).await.unwrap().work.notes, 0);
 }

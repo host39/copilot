@@ -4,12 +4,13 @@ use async_trait::async_trait;
 
 use crate::domains::note::NoteEntry;
 use crate::domains::retrieval::entities::{
-    ChatAccess, ChatFilter, ChatPassage, ChatScope, FilePassage, Hit, Piece, ReadFrom, Reader,
+    ChatAccess, ChatFilter, ChatPassage, ChatScope, FilePassage, Hit, NoteSearch, Piece, ReadFrom,
+    Reader,
 };
 use crate::shared::errors::DomainResult;
 use crate::shared::ids::{ChatId, FileId, UserId};
 
-/// Finds passages that say the same in other words.
+/// Finds passages and notes that say the same in other words.
 #[async_trait]
 pub trait MeaningSearch: Send + Sync {
     /// The pieces of `files` closest in meaning to `query`, closest first, with the cosine of
@@ -21,6 +22,15 @@ pub trait MeaningSearch: Send + Sync {
         query: &str,
         limit: u32,
     ) -> DomainResult<Vec<Hit>>;
+    /// The notes closest in meaning to `query`, closest first, of those that
+    /// [`RetrievalRepository::search_notes`] looks through.
+    async fn nearest_notes(
+        &self,
+        user: UserId,
+        search: &NoteSearch<'_>,
+        query: &str,
+        limit: u32,
+    ) -> DomainResult<Vec<NoteEntry>>;
 }
 
 #[async_trait]
@@ -71,9 +81,7 @@ pub trait RetrievalRepository: Send + Sync {
     async fn search_notes(
         &self,
         user: UserId,
-        reader: ChatId,
-        scope: Option<&ChatScope>,
-        filter: &ChatFilter,
+        search: &NoteSearch<'_>,
         limit: u32,
     ) -> DomainResult<Vec<NoteEntry>>;
     /// Whether `chat` itself has a note.

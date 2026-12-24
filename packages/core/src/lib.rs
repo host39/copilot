@@ -82,7 +82,7 @@ pub use crate::domains::retention::{
 #[cfg(feature = "retrieval")]
 pub use crate::domains::retrieval::{
     ChatAccess, ChatAccessMode, ChatFilter, ChatPassage, ChatScope, FilePassage, Hit,
-    MeaningSearch, Piece, ReadFrom, Reader, RetrievalRepository, RetrievalService,
+    MeaningSearch, NoteSearch, Piece, ReadFrom, Reader, RetrievalRepository, RetrievalService,
 };
 pub use crate::domains::schedule::{
     CreatedBy, CronRule, Firing, MODEL_REMOVED, NewSchedule, OnAsk, OnMissed, REVIEW_INSTRUCTIONS,
