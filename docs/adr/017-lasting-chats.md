@@ -31,11 +31,24 @@ Two words stay. "Expert" goes, and "agent" takes its meaning:
 
 - **Privileged is a setting of an assistant that only the user changes.** No model can give it to itself or to another. Who may ask whom stays as it is.
 - **Every chat belongs to an assistant or an agent.** Plain projects go away, and so do chats outside every project. The built-in assistant becomes an ordinary privileged one that every account starts with.
-- **Every assistant and agent has threads.** The user can start, name, pin, fork, and delete them, and have several going at once. They are listed with their assistant or agent. The list of recent chats across everything goes away.
+- **Every assistant and agent has threads.** The user can start, name, pin, fork, and delete them, and have several going at once. The list of recent chats across everything goes away.
 - **A privileged assistant also has a main thread that never ends.** Opening the assistant opens it, so nobody has to choose where to go on. A separate subject gets a thread of its own, for as long as it is being talked about.
 - **All threads of an assistant share what it remembers:** its memories and its notes, but not the messages that are in the context of another thread.
 - **A schedule reports in the main thread.** The run works apart, as today, and only its result arrives as a message. A run with nothing to report stays silent. Schedules of the others start a thread.
 - **Assistants are always there.** `FEATURE_SPECIALISTS` turns off everything except privileged assistants.
+
+### The Screen
+
+It should feel like talking to one assistant, with threads as places to look into.
+
+- **The sidebar lists assistants and agents, not threads.** Opening a privileged assistant shows its main thread.
+- **A thread is a card in the main thread,** where it was started: its name, whether it is open or done, and when it was last used. A closed one says how many notes it left and until when it can be restored.
+- **Opening a card shows that thread in the same place.** Only its messages are on the screen, because only they go to the model. Its name is at the top, with the way back to the assistant.
+- **"Talking about: Lisbon Trip" stands above the message field** while a thread is open. Everything the user writes stays in that thread. Removing the tag goes back to the main thread.
+- **A Threads button lists all of them:** open ones first, then the closed ones that can be restored, and New Thread. On phones it is a sheet from the bottom.
+- **A thread starts in three ways:** New Thread, Continue in Thread on a message, which takes the question and its answer along, or by the assistant when a subject needs room. It does that only in a turn the user is in, and Undo brings the messages back.
+- **The main thread knows the names of the open threads,** so the assistant can say what is still open, and offers the card when the user brings up a subject that has one. It never moves a message into a thread by itself.
+- **An assistant without privileges and an agent open on their list of threads,** because they have no main one.
 
 ### Threads Close Themselves
 
@@ -44,7 +57,7 @@ Every thread but the main one is for a subject that is being worked on.
 - **The assistant closes a thread when its subject is done:** the user says so, or the question is clearly settled. It can do that only in a turn the user is in. A line in the thread and in the main thread says that it was closed, with Undo.
 - **A thread nobody used for 14 days closes too.** So does one that worked on a handed-over task, once it has answered. The user can close any thread by hand.
 - **Closing writes the notes** of everything that has none yet. What was still open is in them. When that fails, the thread stays open and is tried again.
-- **A closed thread leaves the screen at once and is deleted after 7 days.** Until then it is in a Closed list, and opening it there or a follow-up task brings it back. Then its notes from closing go, and the next closing writes them again. After the 7 days only the notes and the files are left.
+- **A closed thread leaves the list of open ones at once and is deleted after 7 days.** Until then it can be restored from its card or the list. Restoring it or a follow-up task brings it back. Then its notes from closing go, and the next closing writes them again. After the 7 days only the notes and the files are left.
 - **Approvals of a thread end when it closes,** and do not come back with it.
 - **These never close by themselves:** the main thread, pinned threads, and threads with an answer running or waiting for approval.
 
@@ -158,7 +171,7 @@ Checked on 2026-12-24 against the code, the changelog, the [requirements](../pro
 5. Threads that close themselves, then deleting closed threads and old messages
 6. Encrypted accounts, and a security review
 
-Removal by age comes after the notes have been in use, so their quality can be judged while the messages still exist.
+Deleting anything comes after the notes have been in use, so their quality can be judged while the messages still exist.
 
 ## References
 
