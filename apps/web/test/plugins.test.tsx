@@ -34,7 +34,9 @@ const ECHO = Uint8Array.from(
   ),
   (character) => character.charCodeAt(0)
 );
-const settle = (ms = 10) => new Promise((resolve) => setTimeout(resolve, ms));
+/** Waits until `list` has `count` entries. */
+const filled = (list: unknown[], count = 1) =>
+  rs.waitFor(() => expect(list.length).toBeGreaterThanOrEqual(count));
 
 /** Browser storage; Node has none. */
 class MemoryStorage {
@@ -101,13 +103,14 @@ describe("the runtime", () => {
       if (request.type === "read") return `the ${request.key}`;
       throw new Error("No.");
     });
-    for (const request of [
+    const requests = [
       '{"type":"read","key":"note"}',
       '{"type":"address"}',
       '{"type":"open","path":"/etc/passwd"}',
-    ]) {
+    ];
+    for (const [index, request] of requests.entries()) {
       receive(request);
-      await settle();
+      await filled(sent, index + 1);
     }
     expect(sent.map((message) => JSON.parse(message))).toEqual([
       { value: "the note" },
@@ -137,7 +140,7 @@ describe("the runtime", () => {
   test("limits the requests under way", async () => {
     const { sent, receive } = await start(() => new Promise(() => undefined));
     for (let count = 0; count < 33; count += 1) receive('{"type":"address"}');
-    await settle();
+    await filled(sent);
     expect(sent).toEqual(['{"error":"The plugin has too many requests under way."}']);
   });
 
@@ -225,7 +228,7 @@ describe("the host", () => {
   test("runs the file the user allowed, with what it may call", async () => {
     await allowPlugin("Notes", grant);
     const { host, told, events, started, say, ended } = start();
-    await settle();
+    await filled(told);
     expect(told[0]).toMatchObject({
       type: "start",
       origins: ["https://api.example.com", "http://192.168.1.4:3000"],
@@ -239,9 +242,9 @@ describe("the host", () => {
 
     await writeSecret("server", "token", "secret");
     say({ type: "ask", id: 1, request: { type: "readSecret", key: "token" } });
-    await settle();
+    await filled(told, 3);
     say({ type: "ask", id: 2, request: { type: "address" } });
-    await settle();
+    await filled(told, 4);
     expect(told.slice(2)).toEqual([
       { type: "answer", id: 1, value: "secret" },
       { type: "answer", id: 2, value: "http://192.168.1.4:3000/notes" },
@@ -263,12 +266,12 @@ describe("the host", () => {
   test("ends a plugin that fails, also before it started", async () => {
     await allowPlugin("Notes", grant);
     const first = start();
-    await settle();
+    await filled(first.told);
     first.say({ type: "failed", reason: "bad" });
     await expect(first.started).rejects.toBe("not_started");
 
     const second = start();
-    await settle();
+    await filled(second.told);
     second.say({ type: "started" });
     second.say({ type: "failed", reason: "trap" });
     second.say({ type: "message", data: "late" });
@@ -278,8 +281,8 @@ describe("the host", () => {
 
   test("ends a plugin that hangs", async () => {
     await allowPlugin("Notes", grant);
-    const { started, say, events, ended } = start();
-    await settle();
+    const { told, started, say, events, ended } = start();
+    await filled(told);
     say({ type: "started" });
     await started;
     rs.useFakeTimers();
