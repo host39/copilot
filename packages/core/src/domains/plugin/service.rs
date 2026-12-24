@@ -5,13 +5,13 @@ use std::sync::Arc;
 use futures_util::StreamExt;
 use futures_util::stream;
 
+use crate::domains::persona::PersonaService;
 use crate::domains::plugin::entities::{
     Catalog, Listed, Plugin, PluginKind, PluginSource, Repository, SourceKind, digest,
 };
 use crate::domains::plugin::manifest::{self, MANIFEST};
 use crate::domains::plugin::module::Module;
-use crate::domains::plugin::ports::{PluginFetcher, PluginRepository, ProjectPlugin};
-use crate::domains::project::ProjectService;
+use crate::domains::plugin::ports::{PersonaPlugin, PluginFetcher, PluginRepository};
 use crate::domains::tool::{ApprovalMode, NewToolServer, ToolServerUpdate, ToolService};
 use crate::ports::clock::Clock;
 use crate::shared::actor::Actor;
@@ -22,7 +22,7 @@ use crate::shared::constants::{
     PLUGIN_TEXT_MAX_CHARS, PLUGINS_MAX, PLUGINS_PER_MARKETPLACE,
 };
 use crate::shared::errors::{DomainError, DomainResult};
-use crate::shared::ids::{PluginId, PluginSourceId, ProjectId, ToolServerId};
+use crate::shared::ids::{PersonaId, PluginId, PluginSourceId, ToolServerId};
 use crate::shared::net::{NetworkScope, PrivateNetwork};
 use crate::shared::text;
 
@@ -81,7 +81,7 @@ struct Found {
 pub struct PluginService {
     store: Arc<dyn PluginRepository>,
     fetcher: Arc<dyn PluginFetcher>,
-    projects: ProjectService,
+    personas: PersonaService,
     tools: ToolService,
     clock: Arc<dyn Clock>,
     network: PrivateNetwork,
@@ -91,7 +91,7 @@ impl PluginService {
     pub fn new(
         store: Arc<dyn PluginRepository>,
         fetcher: Arc<dyn PluginFetcher>,
-        projects: ProjectService,
+        personas: PersonaService,
         tools: ToolService,
         clock: Arc<dyn Clock>,
         network: PrivateNetwork,
@@ -99,7 +99,7 @@ impl PluginService {
         Self {
             store,
             fetcher,
-            projects,
+            personas,
             tools,
             clock,
             network,
@@ -328,7 +328,7 @@ impl PluginService {
             .ok_or_else(|| DomainError::not_found("Plugin", id.to_string()))
     }
 
-    /// Turns a plugin on or off wherever a project does not choose.
+    /// Turns a plugin on or off wherever a persona does not choose.
     pub async fn set_enabled(
         &self,
         actor: &Actor,
@@ -406,39 +406,39 @@ impl PluginService {
         Ok(plugin)
     }
 
-    /// The installed plugins with a project's choices.
-    pub async fn of_project(
+    /// The installed plugins with a persona's choices.
+    pub async fn of_persona(
         &self,
         actor: &Actor,
-        project: ProjectId,
-    ) -> DomainResult<Vec<ProjectPlugin>> {
-        self.projects.get(actor, project).await?;
-        self.store.plugins(actor.user_id, Some(project)).await
+        persona: PersonaId,
+    ) -> DomainResult<Vec<PersonaPlugin>> {
+        self.personas.get(actor, persona).await?;
+        self.store.plugins(actor.user_id, Some(persona)).await
     }
 
-    /// Turns a plugin on or off in one project, or lets it follow the plugin again.
+    /// Turns a plugin on or off in one persona, or lets it follow the plugin again.
     pub async fn choose(
         &self,
         actor: &Actor,
-        project: ProjectId,
+        persona: PersonaId,
         id: PluginId,
         choice: Option<bool>,
-    ) -> DomainResult<Vec<ProjectPlugin>> {
-        self.projects.get(actor, project).await?;
+    ) -> DomainResult<Vec<PersonaPlugin>> {
+        self.personas.get(actor, persona).await?;
         switchable(&self.get(actor, id).await?)?;
         self.store
-            .choose(actor.user_id, project, id, choice)
+            .choose(actor.user_id, persona, id, choice)
             .await?;
-        self.of_project(actor, project).await
+        self.of_persona(actor, persona).await
     }
 
-    /// The texts that apply to a chat of `project`.
+    /// The texts that apply to a chat of `persona`.
     pub(crate) async fn active(
         &self,
         actor: &Actor,
-        project: Option<ProjectId>,
+        persona: Option<PersonaId>,
     ) -> DomainResult<Vec<Plugin>> {
-        let plugins = self.store.plugins(actor.user_id, project).await?;
+        let plugins = self.store.plugins(actor.user_id, persona).await?;
         Ok(plugins
             .into_iter()
             .filter(|entry| entry.enabled() && !entry.plugin.listed.kind.has_tools())
@@ -672,7 +672,7 @@ fn room(installed: &[Plugin], kind: PluginKind) -> DomainResult<()> {
     Err(DomainError::business_rule(full, PLUGIN_LIMIT))
 }
 
-/// Tool servers have switches of their own, in chats, projects, and settings.
+/// Tool servers have switches of their own, in chats, personas, and settings.
 fn switchable(plugin: &Plugin) -> DomainResult<()> {
     if plugin.listed.kind.has_tools() {
         Err(DomainError::validation(

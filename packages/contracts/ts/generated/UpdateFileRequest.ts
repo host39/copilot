@@ -5,6 +5,6 @@
  */
 export type UpdateFileRequest = { name?: string, 
 /**
- * Project files only.
+ * Persona files only.
  */
 included?: boolean, };

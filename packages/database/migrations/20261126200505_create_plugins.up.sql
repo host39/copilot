@@ -64,15 +64,15 @@ CREATE TABLE plugin_modules (
   FOREIGN KEY (plugin_id, user_id) REFERENCES plugins (id, user_id) ON DELETE CASCADE
 );
 
--- What one project chose for a plugin, in place of the plugin's own `enabled`.
-CREATE TABLE project_plugins (
-  project_id uuid    NOT NULL,
+-- What one persona chose for a plugin, in place of the plugin's own `enabled`.
+CREATE TABLE persona_plugins (
+  persona_id uuid    NOT NULL,
   plugin_id  uuid    NOT NULL,
   user_id    uuid    NOT NULL,
   enabled    boolean NOT NULL,
-  PRIMARY KEY (project_id, plugin_id),
-  FOREIGN KEY (project_id, user_id) REFERENCES projects (id, user_id) ON DELETE CASCADE,
+  PRIMARY KEY (persona_id, plugin_id),
+  FOREIGN KEY (persona_id, user_id) REFERENCES personas (id, user_id) ON DELETE CASCADE,
   FOREIGN KEY (plugin_id, user_id) REFERENCES plugins (id, user_id) ON DELETE CASCADE
 );
 
-CREATE INDEX project_plugins_plugin_id_idx ON project_plugins (plugin_id);
+CREATE INDEX persona_plugins_plugin_id_idx ON persona_plugins (plugin_id);

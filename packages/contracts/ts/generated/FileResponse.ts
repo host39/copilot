@@ -2,9 +2,9 @@
 import type { DocumentReading } from "./DocumentReading";
 
 /**
- * A stored file. Exactly one of `projectId` and `chatId` is set.
+ * A stored file. Exactly one of `personaId` and `chatId` is set.
  */
-export type FileResponse = { id: string, projectId: string | null, chatId: string | null, 
+export type FileResponse = { id: string, personaId: string | null, chatId: string | null, 
 /**
  * Display only, never a path.
  */
@@ -27,6 +27,6 @@ pageCount: number | null,
  */
 document: DocumentReading | null, 
 /**
- * Project files only: sent to every chat of the project while `true`.
+ * Persona files only: sent to every chat of the persona while `true`.
  */
 included: boolean, createdAt: string, };

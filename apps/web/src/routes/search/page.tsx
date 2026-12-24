@@ -30,9 +30,8 @@ import {
 } from "react";
 import type { IconType } from "react-icons";
 import {
+  LuBot,
   LuCalendarClock,
-  LuFolderPlus,
-  LuFolders,
   LuKeyboard,
   LuLoaderCircle,
   LuMessageSquare,
@@ -83,8 +82,7 @@ export type Action = {
 
 export const ACTIONS: readonly Action[] = [
   { id: "new-chat", label: "New Chat", icon: LuSquarePen, to: path.home, hint: "newChat" },
-  { id: "new-project", label: "New Project", icon: LuFolderPlus, to: path.projectNew },
-  { id: "projects", label: "Projects", icon: LuFolders, to: path.projects },
+  { id: "new-assistant", label: "New Assistant", icon: LuBot, to: path.assistantNew },
   { id: "scheduled", label: "Scheduled", icon: LuCalendarClock, to: path.scheduled },
   { id: "settings", label: "Settings", icon: LuSettings, to: path.settings, hint: "settings" },
   {

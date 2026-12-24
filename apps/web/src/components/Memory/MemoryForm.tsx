@@ -1,8 +1,5 @@
 import type { MemoryResponse } from "@copilot/contracts";
-import { useQuery } from "@tanstack/react-query";
-import { keys } from "@web/api/routes/keys";
 import { createMemory, updateMemory } from "@web/api/routes/memories";
-import { fetchProjects } from "@web/api/routes/projects";
 import Button from "@web/components/Button/Button";
 import { useModalBusy, useModalDirty } from "@web/components/Dialog/Modal";
 import { FormAlert } from "@web/components/Form/FormAlert";
@@ -13,33 +10,30 @@ import {
   memorySchema,
   useMemoriesChanged,
 } from "@web/components/Memory/memories";
+import { usePersonas } from "@web/hooks/usePersonas";
 import { useSubmit } from "@web/hooks/useSubmit";
-import { projectLabel } from "@web/routes/project/forms";
+import { personaLabel } from "@web/routes/persona/forms";
 import { useState } from "react";
 
 /**
  * Writes a new memory, or changes the text of `memory` (where it is used stays: a memory for
- * other chats is another memory). `draft` is the text it starts with, `projectId` the project.
+ * other chats is another memory). `draft` is the text it starts with, `personaId` the persona.
  */
 export default function MemoryForm({
   memory,
   draft = "",
-  projectId = null,
+  personaId = null,
   onDone,
 }: {
   memory?: MemoryResponse;
   draft?: string;
-  projectId?: string | null;
+  personaId?: string | null;
   onDone: () => void;
 }) {
   const changed = useMemoriesChanged();
   const [text, setText] = useState(memory?.content ?? draft);
-  const [level, setLevel] = useState(projectId ?? "");
-  const projects = useQuery({
-    queryKey: keys.projectList({}),
-    queryFn: ({ signal }) => fetchProjects({}, signal),
-    enabled: !memory,
-  });
+  const [level, setLevel] = useState(personaId ?? "");
+  const personas = usePersonas(!memory);
   const form = useSubmit(
     memorySchema,
     (body) =>
@@ -47,7 +41,7 @@ export default function MemoryForm({
         ? updateMemory(memory.id, { content: body.content })
         : createMemory({
             content: body.content,
-            ...(body.projectId ? { projectId: body.projectId } : {}),
+            ...(body.personaId ? { personaId: body.personaId } : {}),
           }),
     () => {
       void changed();
@@ -63,7 +57,7 @@ export default function MemoryForm({
       className="space-y-4"
       onSubmit={(event) => {
         event.preventDefault();
-        void form.submit({ content: text, projectId: level });
+        void form.submit({ content: text, personaId: level });
       }}
     >
       <FormAlert>{form.alert}</FormAlert>
@@ -80,9 +74,9 @@ export default function MemoryForm({
       {memory ? null : (
         <Select label="Used In" value={level} onChange={(event) => setLevel(event.target.value)}>
           <option value="">All Chats</option>
-          {(projects.data ?? []).map((project) => (
-            <option key={project.id} value={project.id}>
-              {projectLabel(project)}
+          {(personas.data ?? []).map((persona) => (
+            <option key={persona.id} value={persona.id}>
+              {personaLabel(persona)}
             </option>
           ))}
         </Select>

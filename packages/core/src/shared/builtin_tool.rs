@@ -1,9 +1,9 @@
-//! Built-in tool groups a project or chat can turn on.
+//! Built-in tool groups a persona or chat can turn on.
 
 use std::fmt;
 use std::str::FromStr;
 
-/// A group of tools Copilot implements itself (`builtin_tools` on projects and chats).
+/// A group of tools Copilot implements itself (`builtin_tools` on personas and chats).
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum BuiltinTool {
     /// `schedule_prompt`, `list_schedules`, and `cancel_schedule`; off by default, offered only
@@ -16,7 +16,7 @@ pub enum BuiltinTool {
 impl BuiltinTool {
     pub const ALL: [Self; 2] = [Self::Schedules, Self::Files];
 
-    /// The groups of a new project, and of a chat outside projects that has no choice of its own.
+    /// The groups of a new persona, and of a chat outside personas that has no choice of its own.
     pub const DEFAULT: [Self; 1] = [Self::Files];
 
     pub fn as_str(self) -> &'static str {
@@ -26,7 +26,7 @@ impl BuiltinTool {
         }
     }
 
-    /// Sorted and without duplicates, the form projects and chats store.
+    /// Sorted and without duplicates, the form personas and chats store.
     pub fn normalize(mut tools: Vec<Self>) -> Vec<Self> {
         tools.sort_unstable();
         tools.dedup();

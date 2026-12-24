@@ -4,7 +4,7 @@ use crate::shared::errors::{DomainError, DomainResult};
 
 /// A required single-line name: trimmed, not empty, at most `max` characters.
 ///
-/// `label` names the value in messages ("Project name"); `field` is the request field.
+/// `label` names the value in messages ("Persona name"); `field` is the request field.
 pub fn name(value: &str, label: &str, field: &str, max: usize) -> DomainResult<String> {
     let trimmed = value.trim();
     if trimmed.is_empty() {
@@ -143,24 +143,24 @@ mod tests {
     #[test]
     fn trims_a_valid_name() {
         assert_eq!(
-            name("  Work  ", "Project name", "name", 10).unwrap(),
+            name("  Work  ", "Persona name", "name", 10).unwrap(),
             "Work"
         );
     }
 
     #[test]
     fn rejects_an_empty_name() {
-        let error = name("   ", "Project name", "name", 10).unwrap_err();
-        assert_eq!(error.to_string(), "Project name is required.");
+        let error = name("   ", "Persona name", "name", 10).unwrap_err();
+        assert_eq!(error.to_string(), "Persona name is required.");
         assert_eq!(field(&error), Some("name"));
     }
 
     #[test]
     fn rejects_a_long_name() {
-        let error = name("abcdefghijk", "Project name", "name", 10).unwrap_err();
+        let error = name("abcdefghijk", "Persona name", "name", 10).unwrap_err();
         assert_eq!(
             error.to_string(),
-            "Project name must be at most 10 characters."
+            "Persona name must be at most 10 characters."
         );
     }
 

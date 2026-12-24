@@ -106,10 +106,6 @@ pub const SCHEMA_TABLES: &[TableDoc] = &[
                 reason: "The prompt a run sends: user content.",
             },
             OmittedColumn {
-                name: "instructions",
-                reason: "A standalone schedule's instructions: user content.",
-            },
-            OmittedColumn {
                 name: "last_error",
                 reason: "May quote provider or tool output from a run.",
             },

@@ -1,7 +1,7 @@
 import type {
   ChatResponse,
   ModelResponse,
-  ProjectResponse,
+  PersonaResponse,
   SharedToolServerResponse,
   ToolServerResponse,
   UpdateChatRequest,
@@ -18,7 +18,7 @@ import {
 import { deleteFile, uploadFile } from "@web/api/routes/files";
 import { keys } from "@web/api/routes/keys";
 import { fetchModels } from "@web/api/routes/models";
-import { fetchProject } from "@web/api/routes/projects";
+import { fetchPersona } from "@web/api/routes/personas";
 import { fetchToolServers } from "@web/api/routes/tool-servers";
 import { copyText } from "@web/clipboard";
 import { Composer, type Picked, type Upload } from "@web/components/Chat/Composer";
@@ -338,14 +338,14 @@ function useChatChange(onError: (message: string | null) => void) {
 /** The chat's tools menu; each change is stored on the chat at once (`useChatChange`). */
 function ChatTools({
   chat,
-  project,
+  persona,
   servers,
   shared,
   model,
   onError,
 }: {
   chat: ChatResponse;
-  project: ProjectResponse | undefined;
+  persona: PersonaResponse | undefined;
   servers: ToolServerResponse[] | undefined;
   shared: SharedToolServerResponse[] | undefined;
   model: ModelResponse | undefined;
@@ -357,9 +357,9 @@ function ChatTools({
     <ToolsMenu
       servers={servers}
       shared={shared}
-      project={project}
+      persona={persona}
       choice={{ toolOverrides: chat.toolOverrides, builtinTools: chat.builtinTools }}
-      warning={toolsWarning(toolsOn(chat, project), model?.capabilities)}
+      warning={toolsWarning(toolsOn(chat, persona), model?.capabilities)}
       onChange={(choice) => change(chat, choice)}
     />
   );
@@ -388,18 +388,18 @@ const MemoryForm = BUILD_MEMORY ? lazy(() => import("@web/components/Memory/Memo
 /** A new memory that starts with an answer's text (its menu's Remember This). */
 function Remember({
   text,
-  projectId,
+  personaId,
   onClose,
 }: {
   text: string | null;
-  projectId: string | null;
+  personaId: string | null;
   onClose: () => void;
 }) {
   if (!MemoryForm) return null;
   return (
     <Modal open={text !== null} title="Remember This" onClose={onClose}>
       <Suspense fallback={<PageLoading />}>
-        <MemoryForm draft={text ?? ""} projectId={projectId} onDone={onClose} />
+        <MemoryForm draft={text ?? ""} personaId={personaId} onDone={onClose} />
       </Suspense>
     </Modal>
   );
@@ -521,7 +521,7 @@ function Footer({
 }
 
 /**
- * One chat: the header (project and title with the chat's actions), the conversation with the answer streaming in,
+ * One chat: the header (persona and title with the chat's actions), the conversation with the answer streaming in,
  * and the message field. A search result opens it at the matching message (`#message-<id>`).
  */
 function ChatView({ chatId }: { chatId: string }) {
@@ -549,11 +549,11 @@ function ChatView({ chatId }: { chatId: string }) {
     queryFn: ({ signal }) => fetchToolServers(signal),
   });
   const shared = useSharedToolServers();
-  const projectId = chat.data?.projectId ?? null;
-  const project = useQuery({
-    queryKey: keys.project(projectId ?? ""),
-    queryFn: ({ signal }) => fetchProject(projectId ?? "", signal),
-    enabled: projectId !== null,
+  const personaId = chat.data?.personaId ?? null;
+  const persona = useQuery({
+    queryKey: keys.persona(personaId ?? ""),
+    queryFn: ({ signal }) => fetchPersona(personaId ?? "", signal),
+    enabled: personaId !== null,
   });
   const data = chat.data;
   const model = models.data?.find((item) => item.id === data?.modelId);
@@ -590,7 +590,7 @@ function ChatView({ chatId }: { chatId: string }) {
       {data ? (
         <ChatHeader
           chat={data}
-          project={project.data ?? null}
+          persona={persona.data ?? null}
           usage={{
             chatId,
             meter: contextUse(shown, model),
@@ -622,7 +622,7 @@ function ChatView({ chatId }: { chatId: string }) {
                   target={location.hash.slice(1)}
                   titles={turn.run?.titles}
                   servers={names}
-                  schedule={scheduleContext(model, project.data, servers.data)}
+                  schedule={scheduleContext(model, persona.data, servers.data)}
                 />
               </QueryState>
             </QueryState>
@@ -654,7 +654,7 @@ function ChatView({ chatId }: { chatId: string }) {
           tools={
             <ChatTools
               chat={data}
-              project={project.data}
+              persona={persona.data}
               servers={servers.data}
               shared={shared.data}
               model={model}
@@ -668,11 +668,11 @@ function ChatView({ chatId }: { chatId: string }) {
               model={model}
               reasoning={data.reasoning}
               onReasoning={(reasoning) => change(data, { reasoning })}
-              toolsOn={toolsOn(data, project.data)}
+              toolsOn={toolsOn(data, persona.data)}
               onChange={(tags) => change(data, { tags })}
             />
           }
-          toolsOff={toolsWarning(toolsOn(data, project.data), model?.capabilities)}
+          toolsOff={toolsWarning(toolsOn(data, persona.data), model?.capabilities)}
           changeError={changeError}
           copied={copied}
           speak={{
@@ -686,7 +686,7 @@ function ChatView({ chatId }: { chatId: string }) {
           }}
         />
       ) : null}
-      <Remember text={remembering} projectId={projectId} onClose={() => setRemembering(null)} />
+      <Remember text={remembering} personaId={personaId} onClose={() => setRemembering(null)} />
     </section>
   );
 }

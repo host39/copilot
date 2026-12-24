@@ -6,7 +6,7 @@ use bytes::Bytes;
 
 use crate::domains::file::entities::{DocumentPage, FileOwner, StoredFile};
 use crate::shared::errors::DomainResult;
-use crate::shared::ids::{FileId, ProjectId, UserId};
+use crate::shared::ids::{FileId, PersonaId, UserId};
 
 #[async_trait]
 pub trait FileRepository: Send + Sync {
@@ -41,8 +41,8 @@ pub trait FileRepository: Send + Sync {
     }
     /// Writes `name` and `included`.
     async fn update(&self, file: &StoredFile) -> DomainResult<()>;
-    /// Moves the files into `project` (sets `project_id`, clears `chat_id`); `included` is kept.
-    async fn move_to(&self, user: UserId, ids: &[FileId], project: ProjectId) -> DomainResult<()>;
+    /// Moves the files into `persona` (sets `persona_id`, clears `chat_id`); `included` is kept.
+    async fn move_to(&self, user: UserId, ids: &[FileId], persona: PersonaId) -> DomainResult<()>;
     /// `false` when the user has no such file.
     async fn delete(&self, user: UserId, id: FileId) -> DomainResult<bool>;
     /// The pages with text of a document that was read, in order.

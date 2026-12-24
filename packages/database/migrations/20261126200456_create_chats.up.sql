@@ -2,7 +2,7 @@
 -- turn snapshots. Columns follow .claude/rules/postgres-column-alignment.md; references to tool
 -- servers carry their owner as create_tool_servers describes.
 
--- A conversation with one model, in a project or standalone. `updated_at` moves with every
+-- A conversation with an assistant or an agent. `updated_at` moves with every
 -- message write (not with settings changes) and orders the chat list. `tags` are the LiteLLM
 -- tags its answers send: NULL uses the connection's, an empty array sends none. `forked_from_id`
 -- is the chat a fork was copied from, and `caller_chat_id` the one that gave a specialist this
@@ -13,7 +13,7 @@ CREATE TABLE chats (
   last_read_at   timestamptz,
   id             uuid        PRIMARY KEY,
   user_id        uuid        NOT NULL REFERENCES auth.users (id) ON DELETE CASCADE,
-  project_id     uuid,
+  persona_id     uuid        NOT NULL,
   model_id       uuid        REFERENCES models (id) ON DELETE SET NULL,
   schedule_id    uuid,
   forked_from_id uuid,
@@ -26,7 +26,7 @@ CREATE TABLE chats (
   builtin_tools  text[]      CHECK (builtin_tools <@ ARRAY['schedules', 'files']),
   tags           text[]      CHECK (cardinality(tags) <= 16),
   UNIQUE (id, user_id),
-  FOREIGN KEY (project_id, user_id) REFERENCES projects (id, user_id) ON DELETE CASCADE,
+  FOREIGN KEY (persona_id, user_id) REFERENCES personas (id, user_id) ON DELETE CASCADE,
   FOREIGN KEY (schedule_id, user_id) REFERENCES schedules (id, user_id)
     ON DELETE SET NULL (schedule_id),
   FOREIGN KEY (forked_from_id, user_id) REFERENCES chats (id, user_id)
@@ -36,7 +36,7 @@ CREATE TABLE chats (
 );
 
 CREATE INDEX chats_user_id_updated_at_idx ON chats (user_id, updated_at DESC);
-CREATE INDEX chats_project_id_idx ON chats (project_id);
+CREATE INDEX chats_persona_id_idx ON chats (persona_id);
 CREATE INDEX chats_model_id_idx ON chats (model_id);
 CREATE INDEX chats_schedule_id_idx ON chats (schedule_id);
 CREATE INDEX chats_forked_from_id_idx ON chats (forked_from_id);
@@ -48,7 +48,7 @@ ALTER TABLE schedules
   FOREIGN KEY (source_chat_id, user_id) REFERENCES chats (id, user_id)
   ON DELETE SET NULL (source_chat_id);
 
--- Per-chat tool server overrides: `enabled` true adds a server, false removes a project server
+-- Per-chat tool server overrides: `enabled` true adds a server, false removes a persona server
 -- in this chat.
 CREATE TABLE chat_tool_servers (
   chat_id              uuid    NOT NULL,

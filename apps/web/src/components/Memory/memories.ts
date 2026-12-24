@@ -8,7 +8,7 @@ import { z } from "zod";
 
 /** Core's `MEMORY_MAX_CHARS`. */
 export const MEMORY_MAX_CHARS = 500;
-/** Core's `MEMORIES_MAX`: for every chat, and for each project. */
+/** Core's `MEMORIES_MAX`: for every chat, and for each persona. */
 export const MEMORIES_MAX = 50;
 
 export const memorySchema = z.object({
@@ -21,7 +21,7 @@ export const memorySchema = z.object({
       `A memory has at most ${MEMORY_MAX_CHARS} characters.`
     ),
   /** Empty for every chat. */
-  projectId: z.string(),
+  personaId: z.string(),
 });
 
 /** Text to start a memory from: one line, cut at a word to core's limit. */
@@ -49,7 +49,7 @@ export type SourceFilter = "any" | "you" | "model" | "proposed";
 export type MemoryFilter = {
   /** Words the memory must have, in any order. */
   text: string;
-  /** `any`, `user` for the memories of every chat, or a project's id. */
+  /** `any`, `user` for the memories of every chat, or a persona's id. */
   level: string;
   source: SourceFilter;
 };
@@ -62,7 +62,7 @@ export function filterMemories(memories: MemoryResponse[], filter: MemoryFilter)
     if (!words.every((word) => content.includes(word))) return false;
     const level =
       filter.level === "any" ||
-      (filter.level === "user" ? memory.projectId === null : memory.projectId === filter.level);
+      (filter.level === "user" ? memory.personaId === null : memory.personaId === filter.level);
     const source =
       filter.source === "any" ||
       (filter.source === "you"

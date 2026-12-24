@@ -1,0 +1,37 @@
+meta {
+  name: 10-04 Create Persona
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/api/personas
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "name": "Bruno Schedules"
+  }
+}
+
+script:post-response {
+  if (res.status === 201) {
+    bru.setVar("schedulePersonaId", res.body.data.id);
+  }
+}
+
+assert {
+  res.status: eq 201
+}
+
+docs {
+  **Endpoint:** `POST /api/personas`
+
+  **This test verifies:** a persona of user A for the cross-user checks (`schedulePersonaId`).
+}

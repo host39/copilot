@@ -7,7 +7,7 @@ use std::sync::Arc;
 use chrono::{DateTime, TimeDelta, Utc};
 
 use crate::domains::chat::Chat;
-use crate::domains::project::ProjectRepository;
+use crate::domains::persona::{PersonaRepository, with_persona};
 use crate::domains::provider::ModelRepository;
 use crate::domains::schedule::builtin::{SchedulePrompt, ToolOrigin};
 use crate::domains::schedule::cron::CronRule;
@@ -21,7 +21,7 @@ use crate::ports::clock::Clock;
 use crate::shared::actor::Actor;
 use crate::shared::constants::{MAX_SCHEDULES_PER_USER, SCHEDULED_RUN_ABANDONED_SECS};
 use crate::shared::errors::{DomainError, DomainResult};
-use crate::shared::ids::{ChatId, ModelId, ProjectId, ScheduleId, UserId};
+use crate::shared::ids::{ChatId, ModelId, PersonaId, ScheduleId, UserId};
 use crate::shared::reasoning::ReasoningLevel;
 
 /// Runs shown by a preview.
@@ -40,27 +40,24 @@ pub struct NewSchedule {
     pub cron: String,
     pub timezone: String,
     pub prompt: String,
-    /// `None` for a standalone schedule.
-    pub project_id: Option<ProjectId>,
+    /// `None` for the oldest privileged assistant.
+    pub persona_id: Option<PersonaId>,
     pub model_id: Option<ModelId>,
-    /// Used only without a project.
-    pub instructions: String,
     pub reasoning: Option<ReasoningLevel>,
     pub on_ask: OnAsk,
     pub on_missed: OnMissed,
-    /// Makes it a review, which has no project and brings its own prompt and instructions.
+    /// Makes it a review, which brings its own prompt and instructions.
     pub review: Option<Review>,
 }
 
-/// Input of [`ScheduleService::update`]; `None` keeps a field. The target (project or
-/// standalone) never changes.
+/// Input of [`ScheduleService::update`]; `None` keeps a field. The persona
+/// never changes.
 #[derive(Clone, Debug, Default)]
 pub struct ScheduleUpdate {
     pub name: Option<String>,
     pub cron: Option<String>,
     pub timezone: Option<String>,
     pub prompt: Option<String>,
-    pub instructions: Option<String>,
     pub model_id: Option<ModelId>,
     pub reasoning: Option<Option<ReasoningLevel>>,
     pub on_ask: Option<OnAsk>,
@@ -94,7 +91,7 @@ pub struct Firing {
 #[derive(Clone)]
 pub struct ScheduleService {
     schedules: Arc<dyn ScheduleRepository>,
-    projects: Arc<dyn ProjectRepository>,
+    personas: Arc<dyn PersonaRepository>,
     models: Arc<dyn ModelRepository>,
     accounts: Arc<dyn Accounts>,
     clock: Arc<dyn Clock>,
@@ -103,14 +100,14 @@ pub struct ScheduleService {
 impl ScheduleService {
     pub fn new(
         schedules: Arc<dyn ScheduleRepository>,
-        projects: Arc<dyn ProjectRepository>,
+        personas: Arc<dyn PersonaRepository>,
         models: Arc<dyn ModelRepository>,
         accounts: Arc<dyn Accounts>,
         clock: Arc<dyn Clock>,
     ) -> Self {
         Self {
             schedules,
-            projects,
+            personas,
             models,
             accounts,
             clock,
@@ -118,8 +115,8 @@ impl ScheduleService {
     }
 
     pub async fn list(&self, actor: &Actor, query: ScheduleQuery) -> DomainResult<Vec<Schedule>> {
-        if let Some(project) = query.project {
-            self.check_project(actor, project).await?;
+        if let Some(persona) = query.persona {
+            self.check_persona(actor, persona).await?;
         }
         self.schedules.list(actor.user_id, query).await
     }
@@ -132,7 +129,7 @@ impl ScheduleService {
     }
 
     /// Creates an enabled schedule after checking the rule (5 fields, time zone, minimum
-    /// interval), the project and model (the caller's; the model enabled and available), and the
+    /// interval), the persona and model (the caller's; the model enabled and available), and the
     /// `MAX_SCHEDULES_PER_USER` limit.
     pub async fn create(&self, actor: &Actor, input: NewSchedule) -> DomainResult<Schedule> {
         self.add(actor, input, None).await
@@ -176,9 +173,9 @@ impl ScheduleService {
         let now = self.clock.now();
         let mut rescheduled = false;
         if schedule.review().is_some() {
-            if changes.prompt.is_some() || changes.instructions.is_some() {
+            if changes.prompt.is_some() {
                 return Err(DomainError::validation(
-                    "The prompt and instructions of a review cannot be changed.",
+                    "The prompt of a review cannot be changed.",
                 ));
             }
         } else if changes.review.is_some() {
@@ -204,9 +201,6 @@ impl ScheduleService {
             let rule = CronRule::parse(cron, timezone, now)?;
             schedule = schedule.with_rule(rule, now);
             rescheduled = true;
-        }
-        if let Some(instructions) = &changes.instructions {
-            schedule = schedule.with_instructions(instructions);
         }
         if let Some(model) = changes.model_id {
             self.check_model(actor, Some(model)).await?;
@@ -421,8 +415,8 @@ impl ScheduleService {
             .await
     }
 
-    /// `schedule_prompt`: creates a schedule from the calling chat's project and model (a
-    /// standalone chat's schedule copies the chat instructions), marked as the assistant's.
+    /// `schedule_prompt`: creates a schedule from the calling chat's persona and model, marked
+    /// as the assistant's.
     pub async fn schedule_prompt(
         &self,
         actor: &Actor,
@@ -434,9 +428,8 @@ impl ScheduleService {
             cron: input.cron,
             timezone: input.timezone,
             prompt: input.prompt,
-            project_id: origin.project_id,
+            persona_id: Some(origin.persona_id),
             model_id: origin.model_id,
-            instructions: origin.instructions.clone(),
             reasoning: None,
             on_ask: OnAsk::Deny,
             on_missed: OnMissed::Run,
@@ -445,30 +438,17 @@ impl ScheduleService {
         self.add(actor, new, Some(origin.chat_id)).await
     }
 
-    /// `list_schedules`: the schedules the assistant created in the calling chat's project, or
-    /// from the calling chat when it has no project.
+    /// `list_schedules`: the schedules created by a model in the chats of the calling chat's persona.
     pub async fn list_schedules(
         &self,
         actor: &Actor,
         origin: &ToolOrigin,
     ) -> DomainResult<Vec<Schedule>> {
-        let query = match origin.project_id {
-            Some(project) => ScheduleQuery {
-                project: Some(project),
-                source_chat: None,
-                created_by: Some(CreatedBy::Assistant),
-            },
-            None => ScheduleQuery {
-                project: None,
-                source_chat: Some(origin.chat_id),
-                created_by: Some(CreatedBy::Assistant),
-            },
+        let query = ScheduleQuery {
+            persona: Some(origin.persona_id),
+            created_by: Some(CreatedBy::Assistant),
         };
-        let mut schedules = self.schedules.list(actor.user_id, query).await?;
-        if origin.project_id.is_none() {
-            schedules.retain(|schedule| schedule.project_id().is_none());
-        }
-        Ok(schedules)
+        self.schedules.list(actor.user_id, query).await
     }
 
     /// `cancel_schedule`: deletes one of the schedules `list_schedules` shows; any other id
@@ -499,23 +479,18 @@ impl ScheduleService {
         let now = self.clock.now();
         let rule = CronRule::parse(&input.cron, &input.timezone, now)?;
         let review = input.review.map(Review::checked).transpose()?;
-        let prompt = match review {
-            Some(_) if input.project_id.is_some() => {
-                return Err(DomainError::validation("A review cannot be in a project.")
-                    .with_field("projectId"));
-            }
-            Some(_) => REVIEW_PROMPT,
-            None => &input.prompt,
+        let prompt = if review.is_some() {
+            REVIEW_PROMPT
+        } else {
+            &input.prompt
         };
-        let mut schedule = Schedule::create(actor.user_id, &input.name, rule, prompt, now)?;
-        if let Some(project) = input.project_id {
-            self.check_project(actor, project).await?;
-        }
+        let persona =
+            with_persona(self.personas.as_ref(), actor.user_id, input.persona_id, now).await?;
+        let mut schedule =
+            Schedule::create(actor.user_id, persona.id(), &input.name, rule, prompt, now)?;
         self.check_model(actor, input.model_id).await?;
         self.check_limit(actor).await?;
         schedule = schedule
-            .in_project(input.project_id)
-            .with_instructions(&input.instructions)
             .with_model(input.model_id)
             .with_reasoning(input.reasoning)
             .with_on_ask(input.on_ask)
@@ -530,12 +505,12 @@ impl ScheduleService {
         Ok(schedule)
     }
 
-    async fn check_project(&self, actor: &Actor, project: ProjectId) -> DomainResult<()> {
-        self.projects
-            .get(actor.user_id, project)
+    async fn check_persona(&self, actor: &Actor, persona: PersonaId) -> DomainResult<()> {
+        self.personas
+            .get(actor.user_id, persona)
             .await?
             .map(|_| ())
-            .ok_or_else(|| DomainError::not_found("Project", project.to_string()))
+            .ok_or_else(|| DomainError::not_found("Assistant or agent", persona.to_string()))
     }
 
     /// An enabled schedule needs a model the caller may use now.
@@ -583,7 +558,7 @@ mod tests {
     use chrono::{Duration, TimeZone};
 
     use super::*;
-    use crate::domains::project::{NewProject, ProjectService};
+    use crate::domains::persona::{NewPersona, PersonaService};
     use crate::domains::schedule::builtin::ScheduleTool;
     use crate::domains::schedule::entities::RunStatus;
     use crate::shared::ids::{ChatId, UserId};
@@ -593,7 +568,7 @@ mod tests {
 
     struct Fixture {
         service: ScheduleService,
-        projects: ProjectService,
+        personas: PersonaService,
         store: Arc<MemoryStore>,
         clock: Arc<FixedClock>,
     }
@@ -609,7 +584,7 @@ mod tests {
                 store.clone(),
                 clock.clone(),
             ),
-            projects: ProjectService::new(
+            personas: PersonaService::new(
                 store.clone(),
                 store.clone(),
                 store.clone(),
@@ -645,12 +620,12 @@ mod tests {
         }
     }
 
-    async fn project(f: &Fixture, caller: &Actor) -> ProjectId {
-        let input = NewProject {
+    async fn persona(f: &Fixture, caller: &Actor) -> PersonaId {
+        let input = NewPersona {
             name: "Work".to_owned(),
-            ..NewProject::default()
+            ..NewPersona::default()
         };
-        f.projects.create(caller, input).await.unwrap().id()
+        f.personas.create(caller, input).await.unwrap().id()
     }
 
     fn is_not_found(error: &DomainError, entity: &str) -> bool {
@@ -663,7 +638,6 @@ mod tests {
         let caller = actor();
         let model = model(&f, &caller).await;
         let input = NewSchedule {
-            instructions: " Be brief. ".to_owned(),
             reasoning: Some(ReasoningLevel::Low),
             on_ask: OnAsk::Pause,
             ..daily(model)
@@ -671,7 +645,6 @@ mod tests {
         let schedule = f.service.create(&caller, input).await.unwrap();
         assert!(schedule.enabled());
         assert_eq!(schedule.next_run_at(), Some(at(9, 0)));
-        assert_eq!(schedule.instructions(), "Be brief.");
         assert_eq!(schedule.model_id(), Some(model));
         assert_eq!(schedule.reasoning(), Some(ReasoningLevel::Low));
         assert_eq!(schedule.on_ask(), OnAsk::Pause);
@@ -683,28 +656,26 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_project_schedule_keeps_no_instructions() {
+    async fn schedules_are_listed_by_persona() {
         let f = fixture();
         let caller = actor();
         let model = model(&f, &caller).await;
-        let project = project(&f, &caller).await;
+        let persona = persona(&f, &caller).await;
         let input = NewSchedule {
-            project_id: Some(project),
-            instructions: "Ignored".to_owned(),
+            persona_id: Some(persona),
             ..daily(model)
         };
         let schedule = f.service.create(&caller, input).await.unwrap();
-        assert_eq!(schedule.project_id(), Some(project));
-        assert_eq!(schedule.instructions(), "");
+        assert_eq!(schedule.persona_id(), persona);
         let query = ScheduleQuery {
-            project: Some(project),
+            persona: Some(persona),
             ..ScheduleQuery::default()
         };
         assert_eq!(f.service.list(&caller, query).await.unwrap(), [schedule]);
     }
 
     #[tokio::test]
-    async fn validates_the_rule_model_and_project() {
+    async fn validates_the_rule_model_and_persona() {
         let f = fixture();
         let alice = actor();
         let bob = actor();
@@ -727,13 +698,13 @@ mod tests {
         let error = f.service.create(&bob, daily(model)).await.unwrap_err();
         assert!(is_not_found(&error, "Model"));
         let bob_model = self::model(&f, &bob).await;
-        let alice_project = project(&f, &alice).await;
+        let alice_persona = persona(&f, &alice).await;
         let foreign = NewSchedule {
-            project_id: Some(alice_project),
+            persona_id: Some(alice_persona),
             ..daily(bob_model)
         };
         let error = f.service.create(&bob, foreign).await.unwrap_err();
-        assert!(is_not_found(&error, "Project"));
+        assert!(is_not_found(&error, "Assistant or agent"));
 
         connect(&f.store, &connections(), "openai", &[]).await;
         let error = f.service.create(&alice, daily(model)).await.unwrap_err();
@@ -1008,12 +979,12 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_review_keeps_its_own_prompt_and_has_no_project() {
+    async fn a_review_keeps_its_own_prompt_and_has_no_persona() {
         let f = fixture();
         let caller = actor();
         let model = model(&f, &caller).await;
         let review = Review {
-            projects: vec![ProjectId::generate()],
+            personas: vec![PersonaId::generate()],
             chats: Vec::new(),
             tokens: 20_000,
         };
@@ -1047,11 +1018,11 @@ mod tests {
         let updated = f.service.update(&caller, created.id(), more).await.unwrap();
         assert_eq!(updated.review().map(|review| review.tokens), Some(50_000));
 
-        let in_project = NewSchedule {
-            project_id: Some(ProjectId::generate()),
+        let in_persona = NewSchedule {
+            persona_id: Some(PersonaId::generate()),
             ..input
         };
-        assert!(f.service.create(&caller, in_project).await.is_err());
+        assert!(f.service.create(&caller, in_persona).await.is_err());
     }
 
     #[tokio::test]
@@ -1237,17 +1208,17 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn deleting_a_project_deletes_its_schedules() {
+    async fn deleting_a_persona_deletes_its_schedules() {
         let f = fixture();
         let caller = actor();
         let model = model(&f, &caller).await;
-        let project = project(&f, &caller).await;
+        let persona = persona(&f, &caller).await;
         let input = NewSchedule {
-            project_id: Some(project),
+            persona_id: Some(persona),
             ..daily(model)
         };
         let schedule = f.service.create(&caller, input).await.unwrap();
-        f.projects.delete(&caller, project).await.unwrap();
+        f.personas.delete(&caller, persona).await.unwrap();
         assert!(f.service.get(&caller, schedule.id()).await.is_err());
     }
 
@@ -1275,20 +1246,19 @@ mod tests {
         ] {
             assert!(is_not_found(&error, "Schedule"), "{error}");
         }
-        let alice_project = project(&f, &alice).await;
+        let alice_persona = persona(&f, &alice).await;
         let query = ScheduleQuery {
-            project: Some(alice_project),
+            persona: Some(alice_persona),
             ..ScheduleQuery::default()
         };
         assert!(f.service.list(&bob, query).await.is_err());
     }
 
-    fn origin(project: Option<ProjectId>, model: ModelId) -> ToolOrigin {
+    fn origin(persona: PersonaId, model: ModelId) -> ToolOrigin {
         ToolOrigin {
             chat_id: ChatId::generate(),
-            project_id: project,
+            persona_id: persona,
             model_id: Some(model),
-            instructions: "Answer in French.".to_owned(),
         }
     }
 
@@ -1306,38 +1276,37 @@ mod tests {
         let f = fixture();
         let caller = actor();
         let model = model(&f, &caller).await;
-        let standalone = origin(None, model);
+        let first = f.personas.list(&caller).await.unwrap()[0].id();
+        let at_first = origin(first, model);
         let schedule = f
             .service
-            .schedule_prompt(&caller, &standalone, prompt("News"))
+            .schedule_prompt(&caller, &at_first, prompt("News"))
             .await
             .unwrap();
         assert_eq!(schedule.created_by(), CreatedBy::Assistant);
-        assert_eq!(schedule.source_chat_id(), Some(standalone.chat_id));
+        assert_eq!(schedule.source_chat_id(), Some(at_first.chat_id));
         assert_eq!(schedule.model_id(), Some(model));
-        assert_eq!(schedule.project_id(), None);
-        assert_eq!(schedule.instructions(), "Answer in French.");
+        assert_eq!(schedule.persona_id(), first);
         assert_eq!(schedule.on_ask(), OnAsk::Deny);
 
-        let project = project(&f, &caller).await;
-        let in_project = origin(Some(project), model);
+        let persona = persona(&f, &caller).await;
+        let in_persona = origin(persona, model);
         let schedule = f
             .service
-            .schedule_prompt(&caller, &in_project, prompt("News"))
+            .schedule_prompt(&caller, &in_persona, prompt("News"))
             .await
             .unwrap();
-        assert_eq!(schedule.project_id(), Some(project));
-        assert_eq!(schedule.instructions(), "");
+        assert_eq!(schedule.persona_id(), persona);
 
         let mut bad = prompt("News");
         bad.cron = "* * * * *".to_owned();
         assert!(
             f.service
-                .schedule_prompt(&caller, &in_project, bad)
+                .schedule_prompt(&caller, &in_persona, bad)
                 .await
                 .is_err()
         );
-        let stranger = origin(Some(project), model);
+        let stranger = origin(persona, model);
         assert!(
             f.service
                 .schedule_prompt(&actor(), &stranger, prompt("x"))
@@ -1352,11 +1321,12 @@ mod tests {
         let f = fixture();
         let caller = actor();
         let model = model(&f, &caller).await;
-        let project = project(&f, &caller).await;
-        let here = origin(Some(project), model);
-        let other_chat_same_project = origin(Some(project), model);
-        let standalone = origin(None, model);
-        let other_standalone = origin(None, model);
+        let persona = persona(&f, &caller).await;
+        let here = origin(persona, model);
+        let other_chat_same_persona = origin(persona, model);
+        let first = f.personas.list(&caller).await.unwrap();
+        let first = first.iter().find(|persona| persona.privileged()).unwrap();
+        let elsewhere = origin(first.id(), model);
 
         let mine = f
             .service
@@ -1365,20 +1335,16 @@ mod tests {
             .unwrap();
         let sibling = f
             .service
-            .schedule_prompt(&caller, &other_chat_same_project, prompt("B"))
+            .schedule_prompt(&caller, &other_chat_same_persona, prompt("B"))
             .await
             .unwrap();
         let loose = f
             .service
-            .schedule_prompt(&caller, &standalone, prompt("C"))
-            .await
-            .unwrap();
-        f.service
-            .schedule_prompt(&caller, &other_standalone, prompt("D"))
+            .schedule_prompt(&caller, &elsewhere, prompt("C"))
             .await
             .unwrap();
         let by_user = NewSchedule {
-            project_id: Some(project),
+            persona_id: Some(persona),
             ..daily(model)
         };
         let by_user = f.service.create(&caller, by_user).await.unwrap();
@@ -1392,17 +1358,12 @@ mod tests {
         assert_eq!(
             names(f.service.list_schedules(&caller, &here).await.unwrap()),
             ["A", "B"],
-            "the assistant's schedules in the project"
+            "the assistant's schedules in the persona"
         );
         assert_eq!(
-            names(
-                f.service
-                    .list_schedules(&caller, &standalone)
-                    .await
-                    .unwrap()
-            ),
+            names(f.service.list_schedules(&caller, &elsewhere).await.unwrap()),
             ["C"],
-            "the assistant's schedules from this chat"
+            "those of the other one"
         );
 
         let error = f
@@ -1416,7 +1377,7 @@ mod tests {
         );
         assert!(
             f.service
-                .cancel_schedule(&caller, &standalone, mine.id())
+                .cancel_schedule(&caller, &elsewhere, mine.id())
                 .await
                 .is_err()
         );
@@ -1429,7 +1390,7 @@ mod tests {
         assert!(f.service.get(&caller, sibling.id()).await.is_err());
         assert!(
             f.service
-                .cancel_schedule(&caller, &standalone, loose.id())
+                .cancel_schedule(&caller, &elsewhere, loose.id())
                 .await
                 .is_ok()
         );

@@ -22,8 +22,8 @@ pub struct StatisticsResponse {
     pub all: AnswerTotals,
     /// The lines with the most answers first, as in the two lists below.
     pub models: Vec<StatisticsLine>,
-    pub projects: Vec<StatisticsLine>,
-    /// Projects again, for what they did as an agent or an expert.
+    pub personas: Vec<StatisticsLine>,
+    /// Personas again, for what they did on tasks that other chats handed over.
     pub specialists: Vec<StatisticsLine>,
     /// At most 10, the ones that failed most first.
     pub tools: Vec<ToolCallTotals>,
@@ -58,7 +58,7 @@ pub struct AnswerTotals {
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct StatisticsLine {
-    /// `null` for an unknown model, or for chats outside a project.
+    /// `null` for an unknown model.
     pub name: Option<String>,
     pub totals: AnswerTotals,
 }

@@ -43,8 +43,8 @@ retrieval|Search is off for you, so no chat reads another one.
 rag|Try to Read 
 rag|source-number
 rag|Start Using This Model
-specialists|Personality and Instructions
-specialists|Say what it is for.
+specialists|Who May Ask It
+specialists|Does one narrow job and asks nobody.
 plugins|Whoever wrote it is telling your models what to do.
 plugins|Check for an Upgrade
 MARKERS

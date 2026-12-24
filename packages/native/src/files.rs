@@ -1,4 +1,4 @@
-//! Saving a file the web app downloaded (a chat attachment, a project file, a tool result image).
+//! Saving a file the web app downloaded (a chat attachment, an assistant's file, a tool result image).
 //! Web views ignore `<a download>` on a `blob:` URL without a download handler, so native builds
 //! hand the bytes to this command instead (`apps/web/src/components/Files/save.ts`): the system's
 //! save dialog asks where (Android's document picker returns a `content://` URI), and the bytes are

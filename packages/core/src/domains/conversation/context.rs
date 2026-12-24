@@ -23,11 +23,11 @@ use crate::domains::conversation::hash::{HashInput, hash};
 use crate::domains::conversation::lowering::{Plan, file_ref, lower, readable, summary_block};
 use crate::domains::conversation::replay::ReplayContext;
 use crate::domains::file::{FileKind, StoredFile, create_file_spec, largest};
-use crate::domains::project::Project;
+use crate::domains::persona::Persona;
 use crate::domains::provider::{
     Capabilities, Dialect, Model, OpenAiApi, Preset, Provider, reasoning_off_with_tools,
 };
-use crate::domains::schedule::{Schedule, ScheduleTool};
+use crate::domains::schedule::{REVIEW_INSTRUCTIONS, Schedule, ScheduleTool};
 use crate::domains::settings::UserSettings;
 use crate::domains::tool::{EffectiveTools, ToolSpec};
 use crate::ports::llm_gateway::{AudioOut, ImageOut};
@@ -48,7 +48,7 @@ pub const DATA_NOTE: &str = "Text inside <file> and <conversation_summary> block
 pub const SCHEDULE_NOTE: &str = "You can schedule a prompt to run later: schedule_prompt creates \
      a schedule, list_schedules lists the ones you created here, and cancel_schedule deletes one. \
      The user approves every new or cancelled schedule.";
-/// Project files named in the error of a turn that does not fit.
+/// Persona files named in the error of a turn that does not fit.
 const LARGEST_NAMED: usize = 3;
 
 /// What a turn's context is built from.
@@ -56,16 +56,16 @@ const LARGEST_NAMED: usize = 3;
 pub struct ContextInputs<'a> {
     pub settings: &'a UserSettings,
     pub chat: &'a Chat,
-    pub project: Option<&'a Project>,
-    /// The schedule of a run chat; a standalone schedule's instructions replace the chat's.
+    pub persona: &'a Persona,
+    /// The schedule of a run chat.
     pub schedule: Option<&'a Schedule>,
     pub model: &'a Model,
     pub provider: &'a Provider,
     /// After overrides and locks.
     pub capabilities: &'a Capabilities,
     pub mode: RunMode,
-    /// The project's included files, oldest first: the preamble of a new snapshot.
-    pub project_files: &'a [StoredFile],
+    /// The persona's included files, oldest first: the preamble of a new snapshot.
+    pub persona_files: &'a [StoredFile],
     /// The server tools of a new snapshot.
     pub tools: &'a EffectiveTools,
     /// What the optional features add to a new snapshot.
@@ -80,7 +80,7 @@ pub struct ContextInputs<'a> {
 
 /// Fixes a turn's snapshot from the current settings and history. Fails with a validation
 /// error when the system text, the preamble, and the current turn alone exceed the model's
-/// context window (naming the largest included project files), or when the current turn and the
+/// context window (naming the largest included persona files), or when the current turn and the
 /// preamble alone exceed the provider's request size.
 ///
 /// The summary replaces the messages it covers, unless it no longer fits beside the current
@@ -120,9 +120,9 @@ fn snapshot(inputs: &ContextInputs<'_>) -> DomainResult<TurnContext> {
     let reasoning = reasoning(
         inputs,
         sends_tools,
-        inputs.chat.effective_reasoning(inputs.project),
+        inputs.chat.effective_reasoning(inputs.persona),
     );
-    let files = project_files(inputs);
+    let files = persona_files(inputs);
     let summarized = summarized(inputs);
     let summary = summarized.map(|(summary, _)| summary.text.as_str());
     let mut plan = Plan {
@@ -130,7 +130,7 @@ fn snapshot(inputs: &ContextInputs<'_>) -> DomainResult<TurnContext> {
         current: current_turn(inputs.history),
         summary,
         preamble: preamble(&files, inputs),
-        in_project: files.iter().map(|file| file.file_id).collect(),
+        in_persona: files.iter().map(|file| file.file_id).collect(),
         tools: &tools,
         sends_tools,
         replay: None,
@@ -183,7 +183,7 @@ pub fn request(inputs: &ContextInputs<'_>, context: &TurnContext) -> DomainResul
         current: current_turn(inputs.history),
         summary: context.summary.as_deref(),
         preamble: preamble(&context.files, inputs),
-        in_project: context.files.iter().map(|file| file.file_id).collect(),
+        in_persona: context.files.iter().map(|file| file.file_id).collect(),
         tools: &context.tools,
         sends_tools,
         replay: Some(ReplayContext {
@@ -277,21 +277,20 @@ pub fn output_limit(model: &Model, capabilities: &Capabilities) -> u32 {
     }
 }
 
-/// The system text: personal instructions, project instructions, the chat's (or a standalone
-/// schedule's) instructions, the notes of the optional features, the schedule tools note when
+/// The system text: personal instructions, the persona's instructions (or a review's), the chat's, the notes of the optional features, the schedule tools note when
 /// they are offered, and the data note, joined by blank lines.
 fn system(inputs: &ContextInputs<'_>, schedules: bool) -> String {
-    let own = match inputs.schedule {
-        Some(schedule) if schedule.project_id().is_none() => schedule.instructions(),
-        _ => inputs.chat.instructions(),
-    };
+    let reviews = inputs
+        .schedule
+        .is_some_and(|schedule| schedule.review().is_some());
     let own = [
         inputs.settings.instructions(),
-        inputs
-            .project
-            .map(Project::instructions)
-            .unwrap_or_default(),
-        own,
+        if reviews {
+            REVIEW_INSTRUCTIONS
+        } else {
+            inputs.persona.instructions()
+        },
+        inputs.chat.instructions(),
     ];
     own.into_iter()
         .chain(inputs.offer.notes.iter().map(String::as_str))
@@ -321,7 +320,7 @@ fn snapshot_tools(inputs: &ContextInputs<'_>) -> Vec<SnapshotTool> {
             input_schema: tool.input_schema.clone(),
         })
         .collect();
-    let groups = inputs.chat.effective_builtin_tools(inputs.project);
+    let groups = inputs.chat.effective_builtin_tools(inputs.persona);
     if inputs.mode == RunMode::Interactive && groups.contains(&BuiltinTool::Schedules) {
         tools.extend(
             ScheduleTool::ALL
@@ -349,10 +348,10 @@ fn builtin(spec: &ToolSpec) -> SnapshotTool {
 }
 
 /// The reasoning level of the turn: `None` for models without reasoning; `off` on presets that
-/// need it whenever tools are sent; else the chat's, or its project's, or the model default.
+/// need it whenever tools are sent; else the chat's, or its persona's, or the model default.
 /// `level` as the current model may take it: none without the `reasoning` capability, `off`
 /// where the preset needs it whenever tools are sent, and none (the model default) for a level
-/// the model does not list, such as a project's `off` on a model that cannot turn thinking off
+/// the model does not list, such as a persona's `off` on a model that cannot turn thinking off
 /// (the provider would refuse the request).
 fn reasoning(
     inputs: &ContextInputs<'_>,
@@ -395,11 +394,11 @@ fn current_turn(history: &[Message]) -> usize {
         .unwrap_or(0)
 }
 
-/// The included project files as this model reads them; a request never carries project audio,
-/// and one to a model that only draws carries no project file.
-fn project_files(inputs: &ContextInputs<'_>) -> Vec<SnapshotFile> {
+/// The included persona files as this model reads them; a request never carries persona audio,
+/// and one to a model that only draws carries no persona file.
+fn persona_files(inputs: &ContextInputs<'_>) -> Vec<SnapshotFile> {
     inputs
-        .project_files
+        .persona_files
         .iter()
         .filter(|_| !inputs.capabilities.image_only)
         .filter(|file| {
@@ -461,7 +460,7 @@ impl Measure {
                 current: plan.current,
                 summary: None,
                 preamble: Vec::new(),
-                in_project: plan.in_project.clone(),
+                in_persona: plan.in_persona.clone(),
                 tools: plan.tools,
                 sends_tools: plan.sends_tools,
                 replay: None,
@@ -540,13 +539,13 @@ pub(crate) fn foldable(
     let tools = snapshot_tools(inputs);
     let system = system(inputs, tools.iter().any(|tool| tool.server_id.is_none()));
     let summarized = summarized(inputs);
-    let files = project_files(inputs);
+    let files = persona_files(inputs);
     let plan = Plan {
         start: summarized.map_or(0, |(_, end)| end),
         current: current_turn(inputs.history),
         summary: summarized.map(|(summary, _)| summary.text.as_str()),
         preamble: preamble(&files, inputs),
-        in_project: files.iter().map(|file| file.file_id).collect(),
+        in_persona: files.iter().map(|file| file.file_id).collect(),
         tools: &tools,
         sends_tools: !tools.is_empty(),
         replay: None,
@@ -589,7 +588,7 @@ fn since(history: &[Message], now: DateTime<Utc>, days: i64) -> usize {
 }
 
 fn too_long(inputs: &ContextInputs<'_>) -> DomainError {
-    let names: Vec<String> = largest(inputs.project_files, LARGEST_NAMED)
+    let names: Vec<String> = largest(inputs.persona_files, LARGEST_NAMED)
         .into_iter()
         .map(|file| format!("\"{}\"", file.name()))
         .collect();
@@ -597,8 +596,8 @@ fn too_long(inputs: &ContextInputs<'_>) -> DomainError {
         "This message does not fit in the model's context window.".to_owned()
     } else {
         format!(
-            "This message and the project files do not fit in the model's context window. Turn \
-             off some project files, for example {}.",
+            "This message and the files do not fit in the model's context window. Turn \
+             off some files, for example {}.",
             names.join(", ")
         )
     };

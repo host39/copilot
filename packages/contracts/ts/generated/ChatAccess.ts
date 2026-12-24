@@ -2,9 +2,8 @@
 import type { ChatAccessMode } from "./ChatAccessMode";
 
 /**
- * `GET` and `PUT /chats/{id}/access` and `/projects/{id}/access`. Until the user chooses for a
- * chat, it has its project's choice; without one it reads that project's chats, or all of the
- * user's outside a project.
+ * `GET` and `PUT /chats/{id}/access` and `/personas/{id}/access`. Until the user chooses for a
+ * chat, it has its persona's choice; without one it reads that persona's chats.
  */
 export type ChatAccess = { mode: ChatAccessMode, 
 /**

@@ -7,10 +7,10 @@ use async_trait::async_trait;
 use url::Url;
 
 use crate::domains::plugin::{
-    Plugin, PluginFetcher, PluginRepository, PluginSource, ProjectPlugin,
+    PersonaPlugin, Plugin, PluginFetcher, PluginRepository, PluginSource,
 };
 use crate::shared::errors::{DomainError, DomainResult};
-use crate::shared::ids::{PluginId, PluginSourceId, ProjectId, UserId};
+use crate::shared::ids::{PersonaId, PluginId, PluginSourceId, UserId};
 use crate::shared::net::NetworkScope;
 use crate::testing::store::MemoryStore;
 
@@ -43,8 +43,8 @@ impl PluginRepository for MemoryStore {
     async fn plugins(
         &self,
         user: UserId,
-        project: Option<ProjectId>,
-    ) -> DomainResult<Vec<ProjectPlugin>> {
+        persona: Option<PersonaId>,
+    ) -> DomainResult<Vec<PersonaPlugin>> {
         let tables = self.tables();
         let own = |plugin: &&Plugin| {
             plugin.user_id == user
@@ -56,10 +56,10 @@ impl PluginRepository for MemoryStore {
             .plugins
             .values()
             .filter(own)
-            .map(|plugin| ProjectPlugin {
+            .map(|plugin| PersonaPlugin {
                 plugin: plugin.clone(),
-                choice: project
-                    .and_then(|project| tables.project_plugins.get(&(project, plugin.id)))
+                choice: persona
+                    .and_then(|persona| tables.persona_plugins.get(&(persona, plugin.id)))
                     .copied(),
             })
             .collect())
@@ -88,14 +88,14 @@ impl PluginRepository for MemoryStore {
     async fn choose(
         &self,
         _user: UserId,
-        project: ProjectId,
+        persona: PersonaId,
         plugin: PluginId,
         choice: Option<bool>,
     ) -> DomainResult<()> {
-        let choices = &mut self.tables().project_plugins;
+        let choices = &mut self.tables().persona_plugins;
         match choice {
-            Some(choice) => choices.insert((project, plugin), choice),
-            None => choices.remove(&(project, plugin)),
+            Some(choice) => choices.insert((persona, plugin), choice),
+            None => choices.remove(&(persona, plugin)),
         };
         Ok(())
     }

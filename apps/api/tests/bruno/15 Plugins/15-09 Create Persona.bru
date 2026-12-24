@@ -1,0 +1,37 @@
+meta {
+  name: 15-09 Create Persona
+  type: http
+  seq: 10
+}
+
+post {
+  url: {{baseUrl}}/api/personas
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "name": "Plugins"
+  }
+}
+
+script:post-response {
+  if (res.status === 201) {
+    bru.setVar("pluginPersonaId", res.body.data.id);
+  }
+}
+
+assert {
+  res.status: eq 201
+}
+
+docs {
+  **Endpoint:** `POST /api/personas`
+
+  **This test verifies:** the persona the next requests ask about (`pluginPersonaId`).
+}

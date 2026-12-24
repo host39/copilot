@@ -2,7 +2,7 @@
 //! A server is at a `url` (Streamable HTTP), runs a program (`command`, `args`, `env_sealed`,
 //! `cwd`; stdio), or runs on its owner's computer (`device`); `transport` says which and never
 //! changes.
-//! Deleting a server cascades to its `project_tool_servers`, `chat_tool_servers`,
+//! Deleting a server cascades to its `persona_tool_servers`, `chat_tool_servers`,
 //! `chat_tool_approvals`, and `oauth_flows` rows. Only the user's review clears
 //! `tools_review_required`: a listing saved while a settings write was in flight keeps the flag
 //! it set, so a changed tool list always asks until the user has seen it. Only `save_sign_in`
@@ -58,7 +58,7 @@ const USABLE: &str = "(s.user_id = $1 OR (s.shared AND (s.audience = 'everyone' 
 const UNSHARE: &[&str] = &[
     "DELETE FROM tool_server_grants WHERE tool_server_id = $1 AND tool_server_owner_id = $2",
     "DELETE FROM tool_server_credentials WHERE tool_server_id = $1 AND tool_server_owner_id = $2",
-    "DELETE FROM project_tool_servers WHERE tool_server_id = $1 AND user_id <> $2",
+    "DELETE FROM persona_tool_servers WHERE tool_server_id = $1 AND user_id <> $2",
     "DELETE FROM chat_tool_servers WHERE tool_server_id = $1 AND user_id <> $2",
     "DELETE FROM plugins WHERE tool_server_id = $1 AND user_id <> $2",
     "DELETE FROM chat_tool_approvals WHERE tool_server_id = $1 AND user_id <> $2",

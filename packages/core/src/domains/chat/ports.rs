@@ -10,7 +10,7 @@ use crate::domains::chat::message::{CallDecision, Message};
 use crate::domains::chat::summary::{Folded, HistorySummary};
 use crate::shared::constants::DEFAULT_PAGE_SIZE;
 use crate::shared::errors::DomainResult;
-use crate::shared::ids::{ChatId, FileId, MessageId, ProjectId, ScheduleId, UserId};
+use crate::shared::ids::{ChatId, FileId, MessageId, PersonaId, ScheduleId, UserId};
 
 #[async_trait]
 pub trait ChatRepository: Send + Sync {
@@ -130,7 +130,7 @@ pub trait HistorySummaryRepository: Send + Sync {
 /// Which chats to list; the filters combine.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct ChatQuery {
-    pub project: Option<ProjectId>,
+    pub persona: Option<PersonaId>,
     /// The runs of one schedule.
     pub schedule: Option<ScheduleId>,
     pub pinned: Option<bool>,
@@ -147,7 +147,7 @@ pub struct ChatQuery {
 impl Default for ChatQuery {
     fn default() -> Self {
         Self {
-            project: None,
+            persona: None,
             schedule: None,
             pinned: None,
             scheduled: None,

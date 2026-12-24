@@ -1,4 +1,4 @@
-// Memories (`/memories`): short facts for every chat of the user or for one project's, and the
+// Memories (`/memories`): short facts for every chat of the user or for one persona's, and the
 // proposals of models that wait for the user.
 
 import {

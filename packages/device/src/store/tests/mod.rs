@@ -16,13 +16,13 @@ use copilot_core::{
     ChatRepository, ChatScope, ContextHash, CreatedBy, CronRule, Decision, DecisionScope, FileCopy,
     FileId, FileOwner, FileRepository, INTERRUPTED, Listed, Location, Measured, MediaType, Memory,
     MemoryId, MemoryQuery, MemoryRepository, Message, MessageId, MessageParts, MessageRepository,
-    MessageStatus, ModelId, ModelRepository, NetworkScope, NewProvider, OfferedModel, Part, Piece,
-    Plugin, PluginId, PluginKind, PluginRepository, Preset, Project, ProjectQuery,
-    ProjectRepository, Provider, ProviderId, ProviderRepository, ReadFrom, Reader, RecordKind,
-    Repository, RetrievalRepository, RunStatus, Schedule, ScheduleRepository, ServerOverride,
-    SettingsRepository, SignIn, SignInFlow, SignInRepository, Slug, Specialist,
-    SpecialistRepository, StoredFile, Tier, ToolAlias, ToolCallPart, ToolListing, ToolServer,
-    ToolServerRepository, TurnContext, TurnContextRepository, UserSettings,
+    MessageStatus, ModelId, ModelRepository, NetworkScope, NewProvider, OfferedModel, Part,
+    Persona, PersonaId, PersonaKind, PersonaRepository, PersonaRole, Piece, Plugin, PluginId,
+    PluginKind, PluginRepository, Preset, Provider, ProviderId, ProviderRepository, ReadFrom,
+    Reader, RecordKind, Repository, RetrievalRepository, RunStatus, Schedule, ScheduleRepository,
+    ServerOverride, SettingsRepository, SignIn, SignInFlow, SignInRepository, Slug, StoredFile,
+    ToolAlias, ToolCallPart, ToolListing, ToolServer, ToolServerRepository, TurnContext,
+    TurnContextRepository, UserSettings,
 };
 use serde_json::json;
 use tempfile::TempDir;
@@ -67,8 +67,17 @@ async fn dirty(store: &Store) -> HashSet<(RecordKind, Uuid)> {
         .collect()
 }
 
+/// The user's first assistant.
+async fn home(store: &Store, user: UserId) -> PersonaId {
+    let first = Persona::first(user, at(0));
+    PersonaRepository::insert_first(store, &first)
+        .await
+        .unwrap();
+    first.id()
+}
+
 async fn chat(store: &Store, user: UserId) -> Chat {
-    let chat = Chat::create(user, at(0));
+    let chat = Chat::create(user, home(store, user).await, at(0));
     ChatRepository::insert(store, &chat).await.unwrap();
     chat
 }
@@ -212,7 +221,7 @@ async fn a_chat_keeps_its_choices_and_only_grows_approvals() {
         server_id: server.id(),
         name: "search".to_owned(),
     };
-    let created = Chat::create(user, at(0))
+    let created = Chat::create(user, home(&store, user).await, at(0))
         .with_instructions("Be brief.")
         .with_tool_overrides(vec![choice(&docs, true), choice(&web, false)])
         .approving(approved(&docs));
@@ -376,7 +385,8 @@ async fn a_decision_counts_once_and_what_stopped_midway_is_an_error() {
 #[tokio::test]
 async fn search_finds_words_by_their_beginning() {
     let (_folder, store, user) = store();
-    let titled = Chat::create(user, at(0)).titled_by("Größenwahn im Garten");
+    let titled =
+        Chat::create(user, home(&store, user).await, at(0)).titled_by("Größenwahn im Garten");
     ChatRepository::insert(&store, &titled).await.unwrap();
     let other = chat(&store, user).await;
     let long = format!("{} the rust-lang  book\nis good", "word ".repeat(200));
@@ -486,37 +496,45 @@ async fn content_is_fetched_once_when_it_is_not_here() {
 }
 
 #[tokio::test]
-async fn a_chat_becomes_a_project_once() {
+async fn a_persona_goes_with_its_chats_files_and_agents() {
     let (_folder, store, user) = store();
-    let chat = chat(&store, user).await;
-    let picture = file(&store, user, FileOwner::Chat(chat.id()), b"data").await;
-    let project = Project::create(user, "Garden", at(3)).unwrap();
-    let again = Project::create(user, "Again", at(4)).unwrap();
-    let pictures = [picture.id()];
-    let saved = store.insert_with_chat(&project, chat.id(), &pictures).await;
-    assert!(saved.unwrap());
-    let twice = store.insert_with_chat(&again, chat.id(), &[]).await;
-    assert!(!twice.unwrap());
-    let projects = ProjectRepository::list(&store, user, ProjectQuery::default());
-    assert_eq!(projects.await.unwrap(), std::slice::from_ref(&project));
-    let files = FileRepository::list(&store, user, FileOwner::Project(project.id()));
+    let first = home(&store, user).await;
+    let persona = Persona::create(user, "Garden", at(3)).unwrap();
+    PersonaRepository::insert(&store, &persona).await.unwrap();
+    let chat = Chat::create(user, persona.id(), at(0));
+    ChatRepository::insert(&store, &chat).await.unwrap();
+    let picture = file(&store, user, FileOwner::Persona(persona.id()), b"data").await;
+    let personas = PersonaRepository::list(&store, user).await.unwrap();
+    let ids: Vec<_> = personas.iter().map(Persona::id).collect();
+    assert_eq!(ids, [persona.id(), first]);
+    let files = FileRepository::list(&store, user, FileOwner::Persona(persona.id()));
     assert_eq!(files.await.unwrap().len(), 1);
 
+    let role = PersonaRole {
+        kind: PersonaKind::Agent,
+        parent_id: Some(persona.id()),
+        purpose: "Knows roses".to_owned(),
+        ..PersonaRole::default()
+    };
+    let roses = Persona::create(user, "Roses", at(3)).unwrap();
+    PersonaRepository::insert(&store, &roses).await.unwrap();
     let docs = server(&store, user, "docs").await;
-    let changed = project
-        .clone()
-        .with_name("Yard")
+    let changed = roses
+        .with_name("Rose garden")
+        .unwrap()
+        .with_role(role)
         .unwrap()
         .with_tool_servers(vec![docs.id()]);
-    ProjectRepository::update(&store, &changed).await.unwrap();
-    let stored = ProjectRepository::get(&store, user, project.id()).await;
-    assert_eq!(stored.unwrap(), Some(changed));
+    PersonaRepository::update(&store, &changed).await.unwrap();
+    let stored = PersonaRepository::get(&store, user, changed.id()).await;
+    assert_eq!(stored.unwrap(), Some(changed.clone()));
     dirty(&store).await;
-    ProjectRepository::delete(&store, user, project.id())
+    PersonaRepository::delete(&store, user, persona.id())
         .await
         .unwrap();
     let gone = [
-        (RecordKind::Project, project.id().uuid()),
+        (RecordKind::Persona, persona.id().uuid()),
+        (RecordKind::Persona, changed.id().uuid()),
         (RecordKind::Chat, chat.id().uuid()),
         (RecordKind::File, picture.id().uuid()),
     ];
@@ -529,13 +547,12 @@ fn schedule(user: UserId) -> Schedule {
     Schedule::restore(copilot_core::ScheduleParts {
         id: copilot_core::ScheduleId::generate(),
         user_id: user,
-        project_id: None,
+        persona_id: PersonaId::first(user),
         model_id: None,
         source_chat_id: None,
         name: "Daily".to_owned(),
         rule,
         prompt: "Summarize.".to_owned(),
-        instructions: String::new(),
         reasoning: None,
         on_ask: copilot_core::OnAsk::Deny,
         on_missed: copilot_core::OnMissed::Run,
@@ -557,10 +574,11 @@ fn schedule(user: UserId) -> Schedule {
 async fn what_a_review_reads_is_stored() {
     let (_folder, store, user) = store();
     let review = |tokens| copilot_core::Review {
-        projects: vec![copilot_core::ProjectId::generate()],
+        personas: vec![PersonaId::generate()],
         chats: vec![ChatId::generate()],
         tokens,
     };
+    home(&store, user).await;
     let created = schedule(user).reviewing(review(1_000));
     ScheduleRepository::insert(&store, &created).await.unwrap();
     let changed = created.reviewing(review(2_000));
@@ -572,6 +590,7 @@ async fn what_a_review_reads_is_stored() {
 #[tokio::test]
 async fn a_schedule_is_claimed_once_and_an_edit_does_not_undo_it() {
     let (_folder, store, user) = store();
+    home(&store, user).await;
     let schedule = schedule(user);
     ScheduleRepository::insert(&store, &schedule).await.unwrap();
     let due = async |now| store.due(now, 5, &[], &[]).await.unwrap().len();
@@ -601,7 +620,12 @@ async fn a_schedule_is_claimed_once_and_an_edit_does_not_undo_it() {
     );
     assert_eq!(read.last_status(), Some(running));
     let sent = store.pending("key").await.unwrap();
-    assert!(sent.is_empty(), "the server has it already");
+    let kinds: Vec<_> = sent.iter().map(|record| record.kind).collect();
+    assert_eq!(
+        kinds,
+        [RecordKind::Persona],
+        "the server has the schedule already"
+    );
     assert!(store.reschedule(&schedule, &read).await.unwrap());
     assert_eq!(store.count_enabled(user).await.unwrap(), 1);
 }
@@ -705,7 +729,7 @@ async fn models_have_the_same_id_on_every_device() {
     };
     assert_eq!((models.len(), ids(&models)), (2, ids(&others)));
 
-    let used = Chat::create(user, at(0)).with_model(Some(models[1].id()));
+    let used = Chat::create(user, home(&first, user).await, at(0)).with_model(Some(models[1].id()));
     ChatRepository::insert(&first, &used).await.unwrap();
     first.sync(provider.id(), Vec::new()).await.unwrap();
     let left = first.all().await.unwrap();
@@ -720,15 +744,15 @@ async fn models_have_the_same_id_on_every_device() {
 async fn memories_have_levels_and_plugins_choices() {
     let (_folder, store, user) = store();
     let chat = chat(&store, user).await;
-    let project = Project::create(user, "Garden", at(0)).unwrap();
-    ProjectRepository::insert(&store, &project).await.unwrap();
-    let memory = |content: &str, project| {
+    let persona = Persona::create(user, "Garden", at(0)).unwrap();
+    PersonaRepository::insert(&store, &persona).await.unwrap();
+    let memory = |content: &str, persona| {
         let row = copilot_records::rows::MemoryRow {
             created_at: at(0),
             updated_at: at(0),
             id: Uuid::now_v7(),
             user_id: user.uuid(),
-            project_id: project,
+            persona_id: persona,
             chat_id: None,
             accepted: true,
             enabled: true,
@@ -738,12 +762,12 @@ async fn memories_have_levels_and_plugins_choices() {
         Memory::try_from(row).unwrap()
     };
     let own = memory("Likes ÄPFEL", None);
-    let local = memory("Grows roses", Some(project.id().uuid()));
+    let local = memory("Grows roses", Some(persona.id().uuid()));
     let insert = async |memory: &Memory| MemoryRepository::insert(&store, memory, 1).await;
     assert!(insert(&own).await.unwrap() && insert(&local).await.unwrap());
     assert!(!insert(&memory("Too many", None)).await.unwrap());
     let find = MemoryQuery {
-        project: Some(None),
+        persona: Some(None),
         accepted: Some(true),
         text: Some("äpfel".to_owned()),
     };
@@ -753,7 +777,7 @@ async fn memories_have_levels_and_plugins_choices() {
         .set_for_chat(user, chat.id(), own.id(), false)
         .await
         .unwrap();
-    let active = store.of_chat(user, chat.id(), Some(project.id())).await;
+    let active = store.of_chat(user, chat.id(), persona.id()).await;
     let active: Vec<_> = active
         .unwrap()
         .into_iter()
@@ -764,27 +788,11 @@ async fn memories_have_levels_and_plugins_choices() {
     let plugin = plugin(user);
     store.save_plugin(&plugin).await.unwrap();
     for choice in [Some(false), Some(true), None] {
-        let chosen = store.choose(user, project.id(), plugin.id, choice);
+        let chosen = store.choose(user, persona.id(), plugin.id, choice);
         chosen.await.unwrap();
-        let listed = store.plugins(user, Some(project.id())).await.unwrap();
+        let listed = store.plugins(user, Some(persona.id())).await.unwrap();
         assert_eq!((&listed[0].plugin, listed[0].choice), (&plugin, choice));
     }
-
-    let role = Specialist {
-        project_id: project.id(),
-        user_id: user,
-        name: "Garden".to_owned(),
-        tier: Tier::Agent,
-        parent_id: None,
-        purpose: "Knows plants".to_owned(),
-        created_at: at(1),
-        updated_at: at(1),
-    };
-    for _ in 0..2 {
-        SpecialistRepository::save(&store, &role).await.unwrap();
-    }
-    let roles = SpecialistRepository::list(&store, user).await.unwrap();
-    assert_eq!(roles, [role]);
 }
 
 #[tokio::test]
@@ -884,6 +892,7 @@ async fn a_change_marks_the_record_it_belongs_to() {
     let chat_record = (RecordKind::Chat, chat.id().uuid());
     let message_record = (RecordKind::Message, message.id().uuid());
     let all = [
+        (RecordKind::Persona, chat.persona_id().uuid()),
         (RecordKind::ToolServer, docs.id().uuid()),
         chat_record,
         message_record,

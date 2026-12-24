@@ -7,7 +7,7 @@ import type { ToolOverride } from "./ToolOverride";
 /**
  * A chat with its settings (details and writes).
  */
-export type ChatResponse = { id: string, projectId: string | null, 
+export type ChatResponse = { id: string, personaId: string, 
 /**
  * `null` shows the model picker ("Choose a model to continue").
  */
@@ -25,15 +25,15 @@ forkedFromId: string | null,
  */
 callerChatId: string | null, title: string, 
 /**
- * Appended after the project's instructions; the system prompt of a standalone chat.
+ * Appended after the persona's instructions.
  */
 instructions: string, 
 /**
- * `null`: the project's level, then the model's default.
+ * `null`: the persona's level, then the model's default.
  */
 reasoning: ReasoningLevel | null, 
 /**
- * `null` inherits the project's (none for a standalone chat).
+ * `null` inherits the persona's.
  */
 builtinTools: Array<BuiltinTool> | null, toolOverrides: Array<ToolOverride>, approvedTools: Array<ApprovedTool>, 
 /**

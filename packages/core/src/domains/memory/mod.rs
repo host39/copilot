@@ -1,5 +1,5 @@
 //! `memory`: short facts Copilot keeps for a user, for every chat or for the chats of one
-//! project. The user writes them, or accepts the ones a model proposed.
+//! persona. The user writes them, or accepts the ones a model proposed.
 
 mod entities;
 mod extension;

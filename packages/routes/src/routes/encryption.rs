@@ -687,9 +687,9 @@ mod tests {
             token: bob,
         };
         let alice = Client { app, token };
-        let project = json!({ "name": "Secret plans", "instructions": "Whisper." });
-        let project = alice.done(Method::POST, "/projects", Some(project)).await;
-        let files = format!("/projects/{}/files", project["id"].as_str().unwrap());
+        let persona = json!({ "name": "Secret plans", "instructions": "Whisper." });
+        let persona = alice.done(Method::POST, "/personas", Some(persona)).await;
+        let files = format!("/personas/{}/files", persona["id"].as_str().unwrap());
         let uri = format!("/api{files}");
         let upload = multipart(&uri, &alice.token, &[("file", "plan.txt", b"the plan")]);
         let file = send(alice.app.clone(), upload).await.body["data"].take();
@@ -706,7 +706,7 @@ mod tests {
         });
         alice.call(Method::POST, "/schedules", Some(schedule)).await;
         let lists = [
-            "/projects",
+            "/personas",
             &files,
             "/tool-servers",
             "/schedules",
@@ -786,7 +786,7 @@ mod tests {
         assert_eq!(headers[KEY_ID], kid);
         assert_eq!(bob.get(&sealed).await.0, StatusCode::NOT_FOUND);
         let left: i64 = sqlx::query_scalar(
-            "SELECT (SELECT count(*) FROM projects) + (SELECT count(*) FROM file_contents) \
+            "SELECT (SELECT count(*) FROM personas) + (SELECT count(*) FROM file_contents) \
              + (SELECT count(*) FROM tool_servers)",
         )
         .fetch_one(&pool)

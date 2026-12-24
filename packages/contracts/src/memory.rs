@@ -1,5 +1,5 @@
 //! `/memories` and `/chats/{id}/memories`: short facts Copilot keeps for the user, for every chat
-//! or for one project's chats. Served while the server has the `memory` feature on
+//! or for one persona's chats. Served while the server has the `memory` feature on
 //! (`GET /capabilities`).
 
 use chrono::{DateTime, Utc};
@@ -31,8 +31,8 @@ pub enum MemoryLevel {
 #[serde(rename_all = "camelCase")]
 pub struct MemoryResponse {
     pub id: Uuid,
-    /// The project whose chats use it; `null` for every chat of the user.
-    pub project_id: Option<Uuid>,
+    /// The persona whose chats use it; `null` for every chat of the user.
+    pub persona_id: Option<Uuid>,
     /// The chat a model proposed it in; `null` when the user wrote it, or the chat is gone.
     pub chat_id: Option<Uuid>,
     pub content: String,
@@ -51,12 +51,12 @@ pub struct MemoryResponse {
 #[serde(rename_all = "camelCase")]
 #[into_params(parameter_in = Query)]
 pub struct MemoryListQuery {
-    /// `user` leaves the projects' memories out.
+    /// `user` leaves the personas' memories out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub level: Option<MemoryLevel>,
-    /// One project's memories.
+    /// One persona's memories.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub project_id: Option<Uuid>,
+    pub persona_id: Option<Uuid>,
     /// `false`: only proposals.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub accepted: Option<bool>,
@@ -72,9 +72,9 @@ pub struct MemoryListQuery {
 pub struct CreateMemoryRequest {
     /// One line; line breaks become spaces.
     pub content: String,
-    /// Keeps it to one project's chats.
+    /// Keeps it to one persona's chats.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub project_id: Option<Uuid>,
+    pub persona_id: Option<Uuid>,
 }
 
 /// `PATCH /memories/{id}`: only the given fields change.

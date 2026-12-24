@@ -302,7 +302,7 @@ impl FileRef {
             Some(FileKind::Text) | None => ("file", "this file type"),
         };
         match self.rendering {
-            Rendering::InProject => format!("[file \"{name}\" is in the project files]"),
+            Rendering::InPersona => format!("[file \"{name}\" is among the files above]"),
             Rendering::TooLarge => format!("[{one} \"{name}\" omitted: the request is too large]"),
             Rendering::Placeholder if self.kind() == Some(FileKind::Word) => {
                 format!("[{one} \"{name}\" omitted: Copilot has no text of it]")

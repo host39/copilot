@@ -39,7 +39,7 @@ export function ChatDots({
 
 type ChatRowProps = {
   chat: ChatSummaryResponse;
-  /** Shown after the title (the project, the time). */
+  /** Shown after the title (the persona, the time). */
   detail?: ReactNode;
   /** `nav` is the sidebar's compact row; `list` a row of a page's chat list. */
   variant?: "nav" | "list";

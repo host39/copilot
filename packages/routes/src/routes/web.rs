@@ -178,7 +178,7 @@ mod tests {
             assert_eq!(headers[X_CONTENT_TYPE_OPTIONS], "nosniff");
             assert_eq!(headers[CACHE_CONTROL], "no-cache");
         }
-        let (status, _, body) = text(app, Method::HEAD, "/projects").await;
+        let (status, _, body) = text(app, Method::HEAD, "/personas").await;
         assert_eq!(status, StatusCode::OK);
         assert!(body.is_empty());
     }

@@ -5,7 +5,7 @@ use axum::http::StatusCode;
 use copilot_contracts::{
     DetailsResponse, ErrorResponse, NoteListQuery, NoteResponse, PageResponse, UpdateNoteRequest,
 };
-use copilot_core::{ChatId, DomainError, NoteEntry, NoteId, NoteQuery, ProjectId};
+use copilot_core::{ChatId, DomainError, NoteEntry, NoteId, NoteQuery, PersonaId};
 use copilot_middleware::{HttpError, JsonBody};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
@@ -24,13 +24,13 @@ fn response(entry: NoteEntry) -> NoteResponse {
     let NoteEntry {
         note,
         chat_title,
-        project_id,
+        persona_id,
     } = entry;
     NoteResponse {
         id: note.id.uuid(),
         chat_id: note.chat_id.uuid(),
         chat_title,
-        project_id: project_id.map(ProjectId::uuid),
+        persona_id: persona_id.uuid(),
         starts_at: note.starts_at,
         ends_at: note.ends_at,
         content: note.content,
@@ -61,7 +61,7 @@ pub async fn list(
         cursor.map_err(|_| DomainError::validation("The cursor is not valid.").with_field("cursor"))
     });
     let query = NoteQuery {
-        project: query.project_id.map(ProjectId::new),
+        persona: query.persona_id.map(PersonaId::new),
         chat: query.chat_id.map(ChatId::new),
         text: query.q,
         before: before.transpose()?,

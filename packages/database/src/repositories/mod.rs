@@ -20,17 +20,15 @@ mod grants;
 #[cfg(feature = "memory")]
 mod memories;
 mod notes;
+mod personas;
 #[cfg(feature = "plugins")]
 mod plugins;
-mod projects;
 mod providers;
 mod retention;
 #[cfg(feature = "retrieval")]
 mod retrieval;
 mod schedules;
 mod settings;
-#[cfg(feature = "specialists")]
-mod specialists;
 mod statistics;
 pub mod store;
 mod summaries;

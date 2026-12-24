@@ -155,7 +155,7 @@ describe("chats and messages", () => {
       items: [
         {
           id: ID,
-          projectId: null,
+          personaId: ID,
           modelId: ID,
           scheduleId: ID,
           callerChatId: null,
@@ -255,8 +255,8 @@ describe("requests", () => {
     });
   });
 
-  test("moving a chat out of its project sends null", () => {
-    expect(updateChatRequestSchema.parse({ projectId: null })).toEqual({ projectId: null });
+  test("clearing a chat's model sends null", () => {
+    expect(updateChatRequestSchema.parse({ modelId: null })).toEqual({ modelId: null });
   });
 
   test("decisions name the call and default their scope on the server", () => {

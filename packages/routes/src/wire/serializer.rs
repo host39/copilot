@@ -36,7 +36,7 @@ pub fn history_summary(summary: &HistorySummary) -> HistorySummaryResponse {
 pub fn chat(chat: &Chat) -> ChatResponse {
     ChatResponse {
         id: chat.id().uuid(),
-        project_id: chat.project_id().map(|id| id.uuid()),
+        persona_id: chat.persona_id().uuid(),
         model_id: chat.model_id().map(|id| id.uuid()),
         schedule_id: chat.schedule_id().map(|id| id.uuid()),
         forked_from_id: chat.forked_from_id().map(|id| id.uuid()),
@@ -77,7 +77,7 @@ pub fn summary(row: &ChatSummary) -> ChatSummaryResponse {
     let chat = &row.chat;
     ChatSummaryResponse {
         id: chat.id().uuid(),
-        project_id: chat.project_id().map(|id| id.uuid()),
+        persona_id: chat.persona_id().uuid(),
         model_id: chat.model_id().map(|id| id.uuid()),
         schedule_id: chat.schedule_id().map(|id| id.uuid()),
         caller_chat_id: chat.caller_chat_id().map(|id| id.uuid()),

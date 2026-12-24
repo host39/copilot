@@ -1,55 +1,46 @@
-// The chat screen's sheets: the chat instructions drawer and Move to project.
+// The chat screen's instructions drawer, and what a saved chat refreshes.
 
-import type { ChatResponse, ProjectResponse } from "@copilot/contracts";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { ChatResponse, PersonaResponse } from "@copilot/contracts";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { describeError } from "@web/api/errors";
 import { saveInstructions, updateChat } from "@web/api/routes/chats";
 import { keys } from "@web/api/routes/keys";
-import { fetchProjects } from "@web/api/routes/projects";
 import Button from "@web/components/Button/Button";
 import { useModalBusy, useModalDirty } from "@web/components/Dialog/Modal";
 import { FormAlert } from "@web/components/Form/FormAlert";
 import { FormNotice } from "@web/components/Form/FormNotice";
 import { TextArea } from "@web/components/Form/TextArea";
-import { PageLoading } from "@web/components/Suspense/PageLoading";
+import { usePersonas } from "@web/hooks/usePersonas";
 import { insertInstructions } from "@web/routes/chat/settings";
-import { projectLabel } from "@web/routes/project/forms";
+import { personaLabel } from "@web/routes/persona/forms";
 import { useId, useState } from "react";
 
 /** Keeps a saved chat in the cache and refreshes the lists that show it. */
 export function useChatSaved() {
   const client = useQueryClient();
-  return (saved: ChatResponse, projectsChanged = false) => {
+  return (saved: ChatResponse) => {
     client.setQueryData(keys.chat(saved.id), saved);
     void client.invalidateQueries({ queryKey: [...keys.chats, "list"] });
-    if (projectsChanged) void client.invalidateQueries({ queryKey: keys.projects });
   };
 }
 
-function useProjects() {
-  return useQuery({
-    queryKey: keys.projectList({}),
-    queryFn: ({ signal }) => fetchProjects({}, signal),
-  });
-}
-
 /**
- * The chat instructions drawer: the text sent after the project's instructions (a standalone
- * chat's system prompt), Insert from project (a copy, not a link), and in a project chat, Save to
- * project, which appends them to the project's and clears them here.
+ * The chat instructions drawer: the text sent after the assistant's or agent's own, Copy
+ * Instructions From (a copy, not a link), and saving them to the chat's assistant or agent, which
+ * appends them there and clears them here.
  */
 export function InstructionsForm({
   chat,
-  project,
+  persona,
   onDone,
 }: {
   chat: ChatResponse;
-  project: ProjectResponse | null;
+  persona: PersonaResponse | null;
   onDone: () => void;
 }) {
   const saved = useChatSaved();
   const client = useQueryClient();
-  const projects = useProjects();
+  const personas = usePersonas();
   const [text, setText] = useState(chat.instructions);
   const [notice, setNotice] = useState<string>();
   const id = useId();
@@ -62,7 +53,7 @@ export function InstructionsForm({
       onDone();
     },
   });
-  const toProject = useMutation({
+  const toPersona = useMutation({
     mutationFn: async () => {
       if (changed) saved(await updateChat(chat.id, { instructions: text.trim() }));
       return saveInstructions(chat.id);
@@ -70,17 +61,17 @@ export function InstructionsForm({
     onSuccess: (updated) => {
       // The chat's instructions are now empty: read it again, without its messages.
       void client.invalidateQueries({ queryKey: keys.chat(chat.id), exact: true });
-      void client.invalidateQueries({ queryKey: keys.projects });
+      void client.invalidateQueries({ queryKey: keys.personas });
       setText("");
       setNotice(`Added to ${updated.name}'s instructions.`);
     },
   });
-  const sources = (projects.data ?? []).filter(
-    (item) => item.id !== chat.projectId && item.instructions.trim() !== ""
+  const sources = (personas.data ?? []).filter(
+    (item) => item.id !== chat.personaId && item.instructions.trim() !== ""
   );
-  useModalBusy(save.isPending || toProject.isPending);
+  useModalBusy(save.isPending || toPersona.isPending);
   useModalDirty(changed);
-  const error = save.error ?? toProject.error;
+  const error = save.error ?? toPersona.error;
 
   return (
     <form
@@ -92,10 +83,10 @@ export function InstructionsForm({
         else onDone();
       }}
     >
-      {project?.instructions ? (
+      {persona?.instructions ? (
         <details className="rounded-md border border-line bg-surface px-3 py-2 text-sm">
-          <summary className="cursor-pointer font-medium">{`From ${project.name}`}</summary>
-          <p className="mt-2 whitespace-pre-wrap text-muted">{project.instructions}</p>
+          <summary className="cursor-pointer font-medium">{`From ${persona.name}`}</summary>
+          <p className="mt-2 whitespace-pre-wrap text-muted">{persona.instructions}</p>
         </details>
       ) : null}
       <TextArea
@@ -104,17 +95,13 @@ export function InstructionsForm({
         rows={10}
         value={text}
         onChange={(event) => setText(event.target.value)}
-        hint={
-          project
-            ? "Sent after the project's instructions, from the next message on."
-            : "This chat's system prompt, from the next message on."
-        }
+        hint={`Sent after ${persona?.name ?? "the assistant"}'s own instructions, from the next message on.`}
         className="min-h-48"
       />
       {sources.length > 0 ? (
         <div>
           <label htmlFor={id} className="field-label">
-            Insert From Project
+            Copy Instructions From
           </label>
           <select
             id={id}
@@ -125,100 +112,32 @@ export function InstructionsForm({
               if (source) setText(insertInstructions(text, source.instructions));
             }}
           >
-            <option value="">Choose a Project</option>
+            <option value="">Choose One</option>
             {sources.map((item) => (
               <option key={item.id} value={item.id}>
-                {projectLabel(item)}
+                {personaLabel(item)}
               </option>
             ))}
           </select>
-          <p className="field-hint">
-            Copies its instructions here; later changes to that project do not follow.
-          </p>
+          <p className="field-hint">Later changes there do not follow.</p>
         </div>
       ) : null}
       <FormAlert>{error ? describeError(error).message : null}</FormAlert>
       <FormNotice>{notice}</FormNotice>
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" busy={save.isPending} disabled={toProject.isPending}>
+        <Button type="submit" busy={save.isPending} disabled={toPersona.isPending}>
           Save
         </Button>
-        {project ? (
+        {persona ? (
           <Button
             variant="secondary"
-            busy={toProject.isPending}
+            busy={toPersona.isPending}
             disabled={text.trim() === "" || save.isPending}
-            onClick={() => toProject.mutate()}
+            onClick={() => toPersona.mutate()}
           >
-            Save to Project
+            {`Save to ${persona.name}`}
           </Button>
         ) : null}
-      </div>
-    </form>
-  );
-}
-
-/** Move to project: another project, or none. The chat's attachments stay with it. */
-export function MoveForm({ chat, onDone }: { chat: ChatResponse; onDone: () => void }) {
-  const saved = useChatSaved();
-  const projects = useProjects();
-  const [target, setTarget] = useState<string>(chat.projectId ?? "");
-  const id = useId();
-  const move = useMutation({
-    mutationFn: () => updateChat(chat.id, { projectId: target || null }),
-    onSuccess: (result) => {
-      saved(result, true);
-      onDone();
-    },
-  });
-  useModalBusy(move.isPending);
-  const choices: { id: string; label: string }[] = [
-    { id: "", label: "No Project" },
-    ...(projects.data ?? []).map((item) => ({ id: item.id, label: projectLabel(item) })),
-  ];
-
-  return (
-    <form
-      className="space-y-4"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (target === (chat.projectId ?? "")) onDone();
-        else move.mutate();
-      }}
-    >
-      <p className="text-sm text-muted">
-        From the next message on, the chat uses the project's instructions, files, and tools.
-      </p>
-      {projects.isPending ? <PageLoading /> : null}
-      <fieldset className="space-y-2">
-        <legend className="sr-only">Project</legend>
-        {choices.map((choice) => (
-          <label key={choice.id || "none"} className="choice-card items-center gap-3">
-            <input
-              type="radio"
-              name={`${id}-project`}
-              value={choice.id}
-              checked={target === choice.id}
-              onChange={() => setTarget(choice.id)}
-            />
-            <span className="truncate">{choice.label}</span>
-          </label>
-        ))}
-      </fieldset>
-      <FormAlert>
-        {move.error
-          ? describeError(move.error).message
-          : projects.error
-            ? describeError(projects.error).message
-            : null}
-      </FormAlert>
-      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-        <Button variant="secondary" onClick={onDone} disabled={move.isPending}>
-          Cancel
-        </Button>
-        <Button type="submit" busy={move.isPending}>
-          Move Chat
-        </Button>
       </div>
     </form>
   );

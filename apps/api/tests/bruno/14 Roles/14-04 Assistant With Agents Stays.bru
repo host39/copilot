@@ -1,0 +1,31 @@
+meta {
+  name: 14-04 Assistant With Agents Stays
+  type: http
+  seq: 5
+}
+
+patch {
+  url: {{baseUrl}}/api/personas/{{assistantId}}
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "kind": "agent"
+  }
+}
+
+assert {
+  res.status: eq 422
+  res.body.code: eq ASSISTANT_HAS_AGENTS
+}
+
+docs {
+  **Endpoint:** `PATCH /api/personas/{id}`
+  **This test verifies:** an assistant with agents of its own cannot become an agent.
+}

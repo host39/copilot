@@ -126,7 +126,6 @@ impl Local {
             statistics: shared.clone(),
             memories: shared.clone(),
             retrieval: shared.clone(),
-            specialists: shared.clone(),
             plugins: shared,
         };
         let actor = Actor::new(user, false);

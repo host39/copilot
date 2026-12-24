@@ -1,9 +1,8 @@
-import type { MemoryResponse, ProjectResponse, UpdateMemoryRequest } from "@copilot/contracts";
+import type { MemoryResponse, PersonaResponse, UpdateMemoryRequest } from "@copilot/contracts";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { describeError } from "@web/api/errors";
 import { keys } from "@web/api/routes/keys";
 import { deleteMemory, fetchMemories, updateMemory } from "@web/api/routes/memories";
-import { fetchProjects } from "@web/api/routes/projects";
 import { Badge } from "@web/components/Badge/Badge";
 import Button from "@web/components/Button/Button";
 import { ConfirmDialog } from "@web/components/Dialog/ConfirmDialog";
@@ -22,9 +21,10 @@ import {
 } from "@web/components/Memory/memories";
 import { QueryState } from "@web/components/Settings/QueryState";
 import { SettingsPage } from "@web/components/Settings/SettingsPage";
+import { usePersonas } from "@web/hooks/usePersonas";
 import { useSettingsQuery, useSwitches } from "@web/hooks/useSwitches";
 import path from "@web/routes/path";
-import { projectLabel } from "@web/routes/project/forms";
+import { personaLabel } from "@web/routes/persona/forms";
 import { type ReactNode, useState } from "react";
 import { LuPencil, LuTrash2 } from "react-icons/lu";
 import { Link, useSearchParams } from "react-router-dom";
@@ -94,31 +94,31 @@ export function MemoryRow({ memory, usedIn, busy, onChange, onEdit, onDelete }: 
 }
 
 /** How many memories each level holds, for the levels that have any. */
-export function levelCounts(memories: MemoryResponse[], projects: ProjectResponse[]) {
-  const count = (projectId: string | null) =>
-    memories.filter((memory) => memory.projectId === projectId).length;
+export function levelCounts(memories: MemoryResponse[], personas: PersonaResponse[]) {
+  const count = (personaId: string | null) =>
+    memories.filter((memory) => memory.personaId === personaId).length;
   return [
     { label: "All Chats", count: count(null) },
-    ...projects
-      .map((project) => ({ label: projectLabel(project), count: count(project.id) }))
+    ...personas
+      .map((persona) => ({ label: personaLabel(persona), count: count(persona.id) }))
       .filter((level) => level.count > 0),
   ];
 }
 
 /** Where a memory is used, in words. */
-function usedIn(memory: MemoryResponse, projects: ProjectResponse[]): string {
-  if (memory.projectId === null) return "All Chats";
-  const project = projects.find((item) => item.id === memory.projectId);
-  return project ? projectLabel(project) : "A Project";
+function usedIn(memory: MemoryResponse, personas: PersonaResponse[]): string {
+  if (memory.personaId === null) return "All Chats";
+  const persona = personas.find((item) => item.id === memory.personaId);
+  return persona ? personaLabel(persona) : "Deleted";
 }
 
 function Filters({
   filter,
-  projects,
+  personas,
   onChange,
 }: {
   filter: MemoryFilter;
-  projects: ProjectResponse[];
+  personas: PersonaResponse[];
   onChange: (filter: MemoryFilter) => void;
 }) {
   return (
@@ -138,9 +138,9 @@ function Filters({
       >
         <option value="any">Anywhere</option>
         <option value="user">All Chats</option>
-        {projects.map((project) => (
-          <option key={project.id} value={project.id}>
-            {projectLabel(project)}
+        {personas.map((persona) => (
+          <option key={persona.id} value={persona.id}>
+            {personaLabel(persona)}
           </option>
         ))}
       </Select>
@@ -161,11 +161,11 @@ function Filters({
 /** What the list says when it is empty, and how full each level is. */
 function Counts({
   memories,
-  projects,
+  personas,
   shown,
 }: {
   memories: MemoryResponse[];
-  projects: ProjectResponse[];
+  personas: PersonaResponse[];
   shown: number;
 }) {
   return (
@@ -176,7 +176,7 @@ function Counts({
         </p>
       ) : null}
       <dl className="grid gap-x-6 text-sm sm:grid-cols-2">
-        {levelCounts(memories, projects).map((level) => (
+        {levelCounts(memories, personas).map((level) => (
           <div key={level.label} className="flex justify-between gap-3 border-t border-line py-2">
             <dt className="min-w-0 truncate text-muted">{level.label}</dt>
             <dd className="shrink-0">{`${level.count} of ${MEMORIES_MAX}`}</dd>
@@ -220,7 +220,7 @@ export default function MemoryPage() {
   const [search] = useSearchParams();
   const [filter, setFilter] = useState<MemoryFilter>({
     text: "",
-    level: search.get("project") ?? "any",
+    level: search.get("persona") ?? "any",
     source: "any",
   });
   const [form, setForm] = useState<MemoryResponse | "new" | null>(null);
@@ -230,10 +230,7 @@ export default function MemoryPage() {
     queryKey: keys.memoryList({}),
     queryFn: ({ signal }) => fetchMemories({}, signal),
   });
-  const projects = useQuery({
-    queryKey: keys.projectList({}),
-    queryFn: ({ signal }) => fetchProjects({}, signal),
-  });
+  const personas = usePersonas();
   const change = useMutation({
     mutationFn: ({ id, body }: { id: string; body: UpdateMemoryRequest }) => updateMemory(id, body),
     onSuccess: changed,
@@ -246,20 +243,20 @@ export default function MemoryPage() {
     },
   });
   const all = memories.data ?? [];
-  const list = projects.data ?? [];
+  const list = personas.data ?? [];
   const shown = filterMemories(all, filter);
   // A failed deletion shows in its question instead.
   const failure = change.error ?? (removing ? null : remove.error);
   return (
     <SettingsPage
       title="Memory"
-      description="Short facts your chats know. A project's memories are used only in its chats."
+      description="Short facts your chats know. Those of one assistant or agent are used only in its chats."
       actions={<Button onClick={() => setForm("new")}>Add Memory</Button>}
     >
       <Switches />
       <QueryState query={memories}>
         <div className="space-y-4">
-          <Filters filter={filter} projects={list} onChange={setFilter} />
+          <Filters filter={filter} personas={list} onChange={setFilter} />
           <FormAlert>{failure ? describeError(failure).message : null}</FormAlert>
           <ul className="divide-y divide-line border-y border-line empty:hidden">
             {shown.map((memory) => (
@@ -279,7 +276,7 @@ export default function MemoryPage() {
               />
             ))}
           </ul>
-          <Counts memories={all} projects={list} shown={shown.length} />
+          <Counts memories={all} personas={list} shown={shown.length} />
         </div>
       </QueryState>
 
@@ -290,7 +287,7 @@ export default function MemoryPage() {
       >
         <MemoryForm
           memory={form === "new" || form === null ? undefined : form}
-          projectId={filter.level === "any" || filter.level === "user" ? null : filter.level}
+          personaId={filter.level === "any" || filter.level === "user" ? null : filter.level}
           onDone={() => setForm(null)}
         />
       </Modal>

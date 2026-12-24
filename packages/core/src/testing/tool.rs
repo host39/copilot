@@ -352,7 +352,7 @@ impl SignInRepository for MemoryStore {
 }
 
 impl Tables {
-    /// Deletes a server and its join rows (`ON DELETE CASCADE` on `project_tool_servers` and
+    /// Deletes a server and its join rows (`ON DELETE CASCADE` on `persona_tool_servers` and
     /// `oauth_flows`).
     pub(crate) fn delete_tool_server(&mut self, id: ToolServerId) {
         self.tool_servers.remove(&id);
@@ -380,19 +380,19 @@ impl Tables {
         })
     }
 
-    /// Removes the server from projects, chat overrides, and approvals: every user's, or every
+    /// Removes the server from personas, chat overrides, and approvals: every user's, or every
     /// user's but `keep`'s.
     fn remove_server_references(&mut self, id: ToolServerId, keep: Option<UserId>) {
         let other = |user: UserId| keep != Some(user);
-        for project in self.projects.values_mut() {
-            if project.tool_server_ids().contains(&id) && other(project.user_id()) {
-                let kept = project
+        for persona in self.personas.values_mut() {
+            if persona.tool_server_ids().contains(&id) && other(persona.user_id()) {
+                let kept = persona
                     .tool_server_ids()
                     .iter()
                     .copied()
                     .filter(|server| *server != id)
                     .collect();
-                *project = project.clone().with_tool_servers(kept);
+                *persona = persona.clone().with_tool_servers(kept);
             }
         }
         for chat in self.chats.values_mut() {

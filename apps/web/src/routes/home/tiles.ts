@@ -2,13 +2,13 @@
 
 import { readItem, writeItem } from "@web/storage";
 
-export type TileName = "waiting" | "schedules" | "chats" | "projects";
+export type TileName = "waiting" | "schedules" | "chats" | "assistants";
 
 export const TILE_LABELS: Record<TileName, string> = {
   waiting: "Waiting on You",
   schedules: "Next Scheduled Runs",
   chats: "Recent Chats",
-  projects: "Projects",
+  assistants: "Assistants and Agents",
 };
 
 export type TileChoice = { name: TileName; shown: boolean };

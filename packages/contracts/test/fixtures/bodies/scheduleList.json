@@ -10,7 +10,6 @@
         "disabledReason": null,
         "enabled": true,
         "id": "019abf6c-2f6e-7a51-8c3e-000000000008",
-        "instructions": "Keep it short.",
         "lastError": "The provider is overloaded.",
         "lastRunAt": "2026-11-26T12:09:00.123456Z",
         "lastStatus": "error",
@@ -19,7 +18,7 @@
         "nextRunAt": "2026-11-26T12:30:00.123456Z",
         "onAsk": "pause",
         "onMissed": "skip",
-        "projectId": "019abf6c-2f6e-7a51-8c3e-000000000004",
+        "personaId": "019abf6c-2f6e-7a51-8c3e-000000000004",
         "prompt": "Summarize the news.",
         "reasoning": "low",
         "review": null,
@@ -36,7 +35,6 @@
         "disabledReason": "The model was removed.",
         "enabled": false,
         "id": "019abf6c-2f6e-7a51-8c3e-000000000008",
-        "instructions": "",
         "lastError": null,
         "lastRunAt": null,
         "lastStatus": null,
@@ -45,14 +43,14 @@
         "nextRunAt": null,
         "onAsk": "deny",
         "onMissed": "run",
-        "projectId": null,
+        "personaId": "019abf6c-2f6e-7a51-8c3e-000000000004",
         "prompt": "Summarize the news.",
         "reasoning": null,
         "review": {
           "chatIds": [
             "019abf6c-2f6e-7a51-8c3e-000000000005"
           ],
-          "projectIds": [
+          "personaIds": [
             "019abf6c-2f6e-7a51-8c3e-000000000004"
           ],
           "tokens": 20000

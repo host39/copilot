@@ -1,12 +1,7 @@
 // The sidebar and chat lists: what its lists hold, the counts, pages of chats, the rows'
 // dots, the drawer shell, and the chat list helper.
 
-import type {
-  ChatSummaryResponse,
-  ProjectResponse,
-  SpecialistResponse,
-  UserResponse,
-} from "@copilot/contracts";
+import type { ChatSummaryResponse, PersonaResponse, UserResponse } from "@copilot/contracts";
 import { afterEach, describe, expect, test } from "@rstest/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { resetTransport, setTransport } from "@web/api/client";
@@ -17,15 +12,15 @@ import { ChatDots, chatTitle } from "@web/components/Chats/ChatRow";
 import { flatten } from "@web/components/Chats/pages";
 import { AppShell } from "@web/components/Layout/AppShell";
 import { MenuButton, type Shell, ShellContext } from "@web/components/Layout/Shell";
-import { countBadge, projectLists } from "@web/components/Sidebar/groups";
+import { countBadge } from "@web/components/Sidebar/groups";
 import { initials, Sidebar } from "@web/components/Sidebar/Sidebar";
-import { newChatLink, PROJECT_PARAM } from "@web/routes/home/draft";
+import { newChatLink, PERSONA_PARAM } from "@web/routes/home/draft";
 import path from "@web/routes/path";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 const AT = "2026-11-26T10:00:00Z";
-const PROJECT = "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708200";
+const PERSONA = "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708200";
 
 let counter = 0;
 
@@ -33,7 +28,7 @@ function chat(title: string, updatedAt: string, extra: Partial<ChatSummaryRespon
   counter += 1;
   return {
     id: `0196f6a4-7c1e-7d2a-9b3c-${counter.toString().padStart(12, "0")}`,
-    projectId: null,
+    personaId: PERSONA,
     modelId: null,
     scheduleId: null,
     callerChatId: null,
@@ -52,25 +47,7 @@ afterEach(() => {
   resetTransport();
 });
 
-describe("the sidebar's lists", () => {
-  const role = (id: string, tier: SpecialistResponse["tier"], parentId: string | null = null) => ({
-    projectId: id,
-    tier,
-    parentId,
-  });
-
-  test("projects are the pinned ones and the latest, assistants and agents those with a role", () => {
-    const all = ["a", "b", "c", "d", "e", "f"].map((id) => project(id, { id, pinned: id === "e" }));
-    const roles = [role("b", "agent"), role("c", "expert", "b"), role("f", "assistant")];
-    const { projects, assistants, agents, more } = projectLists(all, roles, 1);
-    expect(projects.map((item) => item.id)).toEqual(["e", "a"]);
-    // "c" is a private expert of "b": only that agent's page shows it.
-    expect(agents.map((item) => item.id)).toEqual(["b"]);
-    expect(assistants.map((item) => item.id)).toEqual(["f"]);
-    expect(more).toBe(true);
-    expect(projectLists(all, [], 5).more).toBe(false);
-  });
-
+describe("the sidebar's counts", () => {
   test("a badge counts what an entry asks for, up to 99+", () => {
     const unread = (item: ChatSummaryResponse) => item.unread;
     expect(countBadge([], unread)).toBeNull();
@@ -127,8 +104,8 @@ describe("chat lists", () => {
     expect(urls).toEqual(["/api/chats?scheduled=false&pinned=false&cursor=abc&limit=25"]);
   });
 
-  test("a project's new chat link carries the project", () => {
-    expect(newChatLink(PROJECT)).toBe(`/?${PROJECT_PARAM}=${PROJECT}`);
+  test("a new chat link carries who it is with", () => {
+    expect(newChatLink(PERSONA)).toBe(`/?${PERSONA_PARAM}=${PERSONA}`);
   });
 });
 
@@ -143,8 +120,8 @@ const user: UserResponse = {
   updatedAt: AT,
 };
 
-const project = (name: string, extra: Partial<ProjectResponse> = {}): ProjectResponse => ({
-  id: PROJECT,
+const persona = (name: string, extra: Partial<PersonaResponse> = {}): PersonaResponse => ({
+  id: PERSONA,
   name,
   icon: "",
   instructions: "",
@@ -153,6 +130,10 @@ const project = (name: string, extra: Partial<ProjectResponse> = {}): ProjectRes
   builtinTools: [],
   toolServerIds: [],
   pinned: false,
+  kind: "assistant",
+  privileged: false,
+  parentId: null,
+  purpose: "",
   createdAt: AT,
   updatedAt: AT,
   ...extra,
@@ -176,17 +157,28 @@ describe("the sidebar", () => {
     pageParams: [null],
   });
 
-  test("shows projects, pinned chats, recents, dots, and the unread runs", () => {
+  test("shows assistants, shared agents, pinned chats, recents, dots, and the unread runs", () => {
     const today = new Date().toISOString();
     const html = render([
       [
-        keys.projectList({}),
+        keys.personaList,
         [
-          project("Pinned work", { pinned: true, icon: "📌" }),
-          ...["Research", "B", "C", "D", "E", "F"].map((name, index) =>
-            project(name, { id: `0196f6a4-7c1e-7d2a-9b3c-4d5e6f70820${index + 1}` })
-          ),
+          persona("Research", { icon: "📌" }),
+          persona("Runner", { id: `${PERSONA.slice(0, -1)}1`, kind: "agent" }),
+          persona("Private", { id: `${PERSONA.slice(0, -1)}2`, kind: "agent", parentId: PERSONA }),
         ],
+      ],
+      [
+        keys.capabilities,
+        {
+          features: {
+            memory: false,
+            retrieval: false,
+            rag: false,
+            specialists: true,
+            plugins: false,
+          },
+        },
       ],
       [keys.chatList({ pinned: true }), pages([chat("Favorite", today, { pinned: true })])],
       [
@@ -206,13 +198,13 @@ describe("the sidebar", () => {
       ],
     ]);
     expect(html).toContain("📌");
-    expect(html).toContain("Pinned work");
     expect(html).toContain("Research");
-    expect(html).toContain(`aria-label="New Chat in Research"`);
-    expect(html).toContain(`href="/?project=${PROJECT}"`);
-    // Past the recent projects, All Projects opens the full list.
-    expect(html).toContain(`href="${path.projects}"`);
-    expect(html).toMatch(/aria-expanded="true".{0,700}<\/svg>Projects/);
+    expect(html).toContain(`aria-label="New Chat with Research"`);
+    expect(html).toContain(`href="/?persona=${PERSONA}"`);
+    expect(html).toContain("Runner");
+    // An assistant's own agents show on its page only.
+    expect(html).not.toContain("Private");
+    expect(html).toMatch(/aria-expanded="true".{0,700}<\/svg>Assistants/);
     expect(html).toMatch(/aria-expanded="true".{0,700}<\/svg>Recents/);
     expect(html).toContain("Favorite");
     expect(html).toContain("Fresh");
@@ -233,12 +225,12 @@ describe("the sidebar", () => {
     expect(html).toContain('aria-label="Account" aria-haspopup="menu"');
     // Settings and Sign out live in the account menu, not in the list.
     expect(html).not.toContain("Sign Out");
-    // The `+` of the Projects heading and of each project share the rows' action column.
+    // The `+` of a heading and of each row share the rows' action column.
     expect(html).toMatch(
-      /absolute top-1\/2 right-1 -translate-y-1\/2"><a[^>]*aria-label="New Project"/
+      /absolute top-1\/2 right-1 -translate-y-1\/2"><a[^>]*aria-label="New Assistant"/
     );
     expect(html).toMatch(
-      /aria-label="New Chat in Research" title="New Chat in Research" class="row-action absolute top-1\/2 right-1/
+      /aria-label="New Chat with Research" title="New Chat with Research" class="row-action absolute top-1\/2 right-1/
     );
   });
 

@@ -11,13 +11,13 @@ Encryption is a switch for the whole account and off by default. It works in the
 | Data | Fields | Encryption off | Encryption on |
 | --- | --- | --- | --- |
 | Settings | Personal instructions and switches | Readable | Encrypted |
-| Chats | Title, instructions, model, tags, project, reasoning, tools, approvals, access to other chats, times | Readable | Encrypted |
+| Chats | Title, instructions, model, tags, assistant or agent, reasoning, tools, approvals, access to other chats, times | Readable | Encrypted |
 | Messages | Text, parts, tool calls and results, provider state, usage, cost, errors, times | Readable | Encrypted |
 | Turn contexts | What the model saw: system prompt, summary, memories, tools, file names | Readable | Encrypted |
 | Summaries | Text, model, tokens | Readable | Encrypted |
 | Notes | What a summary kept of older messages, the dates they are from, the user's corrections. With an embedding model, their vectors | Readable | Encrypted. Each device makes its own vectors |
-| Projects, assistants, agents and experts | Name, icon, instructions, purpose, defaults | Readable | Encrypted |
-| Memories | Text, source, project, chat | Readable | Encrypted |
+| Assistants and agents | Name, icon, instructions, purpose, role, privileges, defaults | Readable | Encrypted |
+| Memories | Text, source, assistant or agent, chat | Readable | Encrypted |
 | Schedules | Name, prompt, rule, time zone, last result and error | Readable | Encrypted |
 | Retention | The rules that remove old chats, and what the last run removed | Readable | Encrypted |
 | Files | Name, type, size, checksum | Readable | Encrypted |
@@ -32,7 +32,7 @@ Encryption is a switch for the whole account and off by default. It works in the
 
 | Field | Why the server needs it | What it tells |
 | --- | --- | --- |
-| `sealed_records.kind` | Pages through one kind after the other | How many chats, messages, projects, schedules and so on there are. It is a number, but its meaning is public |
+| `sealed_records.kind` | Pages through one kind after the other | How many chats, messages, assistants and agents, schedules and so on there are. It is a number, but its meaning is public |
 | `id`, `version`, `updated_at` | Sync and conflicts | When somebody writes, and when a schedule runs |
 | `kid` and the size | Refuses content under a replaced key | About how long a message is. The size of a file is exact |
 | `sealed_accounts.phase` | Turning on and off can be interrupted | Whether the account is encrypted, or on its way |

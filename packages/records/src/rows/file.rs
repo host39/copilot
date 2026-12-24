@@ -2,7 +2,7 @@
 
 use chrono::{DateTime, Utc};
 use copilot_core::{
-    ChatId, DomainError, DomainResult, FileId, FileOwner, ProjectId, Reading, StoredFile,
+    ChatId, DomainError, DomainResult, FileId, FileOwner, PersonaId, Reading, StoredFile,
     StoredFileParts, UserId,
 };
 use serde::{Deserialize, Serialize};
@@ -22,7 +22,7 @@ pub struct FileRow {
     pub unscanned_pages: Option<i32>,
     pub id: Uuid,
     pub user_id: Uuid,
-    pub project_id: Option<Uuid>,
+    pub persona_id: Option<Uuid>,
     pub chat_id: Option<Uuid>,
     pub included: bool,
     pub scan_requested: bool,
@@ -45,8 +45,8 @@ impl TryFrom<FileRow> for StoredFile {
     type Error = DomainError;
 
     fn try_from(row: FileRow) -> DomainResult<Self> {
-        let owner = match (row.project_id, row.chat_id) {
-            (Some(project), None) => FileOwner::Project(ProjectId::new(project)),
+        let owner = match (row.persona_id, row.chat_id) {
+            (Some(persona), None) => FileOwner::Persona(PersonaId::new(persona)),
             (None, Some(chat)) => FileOwner::Chat(ChatId::new(chat)),
             _ => return Err(corrupt("database.files.owner.invalid")),
         };
@@ -88,8 +88,8 @@ impl TryFrom<FileRow> for StoredFile {
 
 impl From<&StoredFile> for FileRow {
     fn from(file: &StoredFile) -> Self {
-        let (project_id, chat_id) = match file.owner() {
-            FileOwner::Project(project) => (Some(project.uuid()), None),
+        let (persona_id, chat_id) = match file.owner() {
+            FileOwner::Persona(persona) => (Some(persona.uuid()), None),
             FileOwner::Chat(chat) => (None, Some(chat.uuid())),
         };
         let mut row = Self {
@@ -102,7 +102,7 @@ impl From<&StoredFile> for FileRow {
             unscanned_pages: None,
             id: file.id().uuid(),
             user_id: file.user_id().uuid(),
-            project_id,
+            persona_id,
             chat_id,
             included: file.included(),
             scan_requested: false,

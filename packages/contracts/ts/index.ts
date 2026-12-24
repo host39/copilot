@@ -49,7 +49,7 @@ import type { ConnectRequest } from "@contracts/generated/ConnectRequest";
 import type { CreateChatRequest } from "@contracts/generated/CreateChatRequest";
 import type { CreatedBy } from "@contracts/generated/CreatedBy";
 import type { CreateMemoryRequest } from "@contracts/generated/CreateMemoryRequest";
-import type { CreateProjectRequest } from "@contracts/generated/CreateProjectRequest";
+import type { CreatePersonaRequest } from "@contracts/generated/CreatePersonaRequest";
 import type { CreateScheduleRequest } from "@contracts/generated/CreateScheduleRequest";
 import type { CreateToolServerRequest } from "@contracts/generated/CreateToolServerRequest";
 import type { CredentialMode } from "@contracts/generated/CredentialMode";
@@ -102,6 +102,11 @@ import type { OnAsk } from "@contracts/generated/OnAsk";
 import type { OnMissed } from "@contracts/generated/OnMissed";
 import type { PartKind } from "@contracts/generated/PartKind";
 import type { PassageResponse } from "@contracts/generated/PassageResponse";
+import type { PersonaDetailsResponse } from "@contracts/generated/PersonaDetailsResponse";
+import type { PersonaKind } from "@contracts/generated/PersonaKind";
+import type { PersonaPluginRequest } from "@contracts/generated/PersonaPluginRequest";
+import type { PersonaPluginResponse } from "@contracts/generated/PersonaPluginResponse";
+import type { PersonaResponse } from "@contracts/generated/PersonaResponse";
 import type { PluginCatalog } from "@contracts/generated/PluginCatalog";
 import type { PluginListing } from "@contracts/generated/PluginListing";
 import type { PluginModule } from "@contracts/generated/PluginModule";
@@ -114,11 +119,6 @@ import type { PluginSourceResponse } from "@contracts/generated/PluginSourceResp
 import type { PluginSummary } from "@contracts/generated/PluginSummary";
 import type { PluginType } from "@contracts/generated/PluginType";
 import type { Preset } from "@contracts/generated/Preset";
-import type { ProjectDetailsResponse } from "@contracts/generated/ProjectDetailsResponse";
-import type { ProjectListQuery } from "@contracts/generated/ProjectListQuery";
-import type { ProjectPluginRequest } from "@contracts/generated/ProjectPluginRequest";
-import type { ProjectPluginResponse } from "@contracts/generated/ProjectPluginResponse";
-import type { ProjectResponse } from "@contracts/generated/ProjectResponse";
 import type { ProviderAccessRequest } from "@contracts/generated/ProviderAccessRequest";
 import type { ProviderAccessResponse } from "@contracts/generated/ProviderAccessResponse";
 import type { ProviderApi } from "@contracts/generated/ProviderApi";
@@ -154,9 +154,6 @@ import type { SettingsResponse } from "@contracts/generated/SettingsResponse";
 import type { SharedTool } from "@contracts/generated/SharedTool";
 import type { SharedToolServerResponse } from "@contracts/generated/SharedToolServerResponse";
 import type { SignInState } from "@contracts/generated/SignInState";
-import type { SpecialistRequest } from "@contracts/generated/SpecialistRequest";
-import type { SpecialistResponse } from "@contracts/generated/SpecialistResponse";
-import type { SpecialistTier } from "@contracts/generated/SpecialistTier";
 import type { StatisticsLine } from "@contracts/generated/StatisticsLine";
 import type { StatisticsQuery } from "@contracts/generated/StatisticsQuery";
 import type { StatisticsResponse } from "@contracts/generated/StatisticsResponse";
@@ -182,9 +179,9 @@ import type { UpdateChatRequest } from "@contracts/generated/UpdateChatRequest";
 import type { UpdateFileRequest } from "@contracts/generated/UpdateFileRequest";
 import type { UpdateMemoryRequest } from "@contracts/generated/UpdateMemoryRequest";
 import type { UpdateNoteRequest } from "@contracts/generated/UpdateNoteRequest";
+import type { UpdatePersonaRequest } from "@contracts/generated/UpdatePersonaRequest";
 import type { UpdatePluginRequest } from "@contracts/generated/UpdatePluginRequest";
 import type { UpdatePluginSourceRequest } from "@contracts/generated/UpdatePluginSourceRequest";
-import type { UpdateProjectRequest } from "@contracts/generated/UpdateProjectRequest";
 import type { UpdateScheduleRequest } from "@contracts/generated/UpdateScheduleRequest";
 import type { UpdateSettingsRequest } from "@contracts/generated/UpdateSettingsRequest";
 import type { UpdateToolServerRequest } from "@contracts/generated/UpdateToolServerRequest";
@@ -229,7 +226,7 @@ export type { ConnectRequest } from "@contracts/generated/ConnectRequest";
 export type { CreateChatRequest } from "@contracts/generated/CreateChatRequest";
 export type { CreatedBy } from "@contracts/generated/CreatedBy";
 export type { CreateMemoryRequest } from "@contracts/generated/CreateMemoryRequest";
-export type { CreateProjectRequest } from "@contracts/generated/CreateProjectRequest";
+export type { CreatePersonaRequest } from "@contracts/generated/CreatePersonaRequest";
 export type { CreateScheduleRequest } from "@contracts/generated/CreateScheduleRequest";
 export type { CreateToolServerRequest } from "@contracts/generated/CreateToolServerRequest";
 export type { CredentialMode } from "@contracts/generated/CredentialMode";
@@ -284,6 +281,10 @@ export type { OnMissed } from "@contracts/generated/OnMissed";
 export type { PageResponse } from "@contracts/generated/PageResponse";
 export type { PartKind } from "@contracts/generated/PartKind";
 export type { PassageResponse } from "@contracts/generated/PassageResponse";
+export type { PersonaDetailsResponse } from "@contracts/generated/PersonaDetailsResponse";
+export type { PersonaKind } from "@contracts/generated/PersonaKind";
+export type { PersonaPluginResponse } from "@contracts/generated/PersonaPluginResponse";
+export type { PersonaResponse } from "@contracts/generated/PersonaResponse";
 export type { PluginCatalog } from "@contracts/generated/PluginCatalog";
 export type { PluginListing } from "@contracts/generated/PluginListing";
 export type { PluginModule } from "@contracts/generated/PluginModule";
@@ -296,10 +297,6 @@ export type { PluginSourceResponse } from "@contracts/generated/PluginSourceResp
 export type { PluginSummary } from "@contracts/generated/PluginSummary";
 export type { PluginType } from "@contracts/generated/PluginType";
 export type { Preset } from "@contracts/generated/Preset";
-export type { ProjectDetailsResponse } from "@contracts/generated/ProjectDetailsResponse";
-export type { ProjectListQuery } from "@contracts/generated/ProjectListQuery";
-export type { ProjectPluginResponse } from "@contracts/generated/ProjectPluginResponse";
-export type { ProjectResponse } from "@contracts/generated/ProjectResponse";
 export type { ProviderAccessRequest } from "@contracts/generated/ProviderAccessRequest";
 export type { ProviderAccessResponse } from "@contracts/generated/ProviderAccessResponse";
 export type { ProviderApi } from "@contracts/generated/ProviderApi";
@@ -335,9 +332,6 @@ export type { SettingsResponse } from "@contracts/generated/SettingsResponse";
 export type { SharedTool } from "@contracts/generated/SharedTool";
 export type { SharedToolServerResponse } from "@contracts/generated/SharedToolServerResponse";
 export type { SignInState } from "@contracts/generated/SignInState";
-export type { SpecialistRequest } from "@contracts/generated/SpecialistRequest";
-export type { SpecialistResponse } from "@contracts/generated/SpecialistResponse";
-export type { SpecialistTier } from "@contracts/generated/SpecialistTier";
 export type { StatisticsLine } from "@contracts/generated/StatisticsLine";
 export type { StatisticsQuery } from "@contracts/generated/StatisticsQuery";
 export type { StatisticsResponse } from "@contracts/generated/StatisticsResponse";
@@ -363,7 +357,7 @@ export type { UpdateChatRequest } from "@contracts/generated/UpdateChatRequest";
 export type { UpdateFileRequest } from "@contracts/generated/UpdateFileRequest";
 export type { UpdateMemoryRequest } from "@contracts/generated/UpdateMemoryRequest";
 export type { UpdateNoteRequest } from "@contracts/generated/UpdateNoteRequest";
-export type { UpdateProjectRequest } from "@contracts/generated/UpdateProjectRequest";
+export type { UpdatePersonaRequest } from "@contracts/generated/UpdatePersonaRequest";
 export type { UpdateScheduleRequest } from "@contracts/generated/UpdateScheduleRequest";
 export type { UpdateSettingsRequest } from "@contracts/generated/UpdateSettingsRequest";
 export type { UpdateToolServerRequest } from "@contracts/generated/UpdateToolServerRequest";
@@ -374,7 +368,7 @@ export type { UserEvent } from "@contracts/generated/UserEvent";
 
 export const REQUEST_ID_HEADER = "X-Request-Id";
 
-/** The multipart field of `POST /projects/{id}/files` and `POST /chats/{id}/files`. */
+/** The multipart field of `POST /personas/{id}/files` and `POST /chats/{id}/files`. */
 export const UPLOAD_FIELD = "file";
 
 // Envelopes and health
@@ -541,7 +535,7 @@ export const fullChatSchema = z.object({
 export const statisticsResponseSchema = z.object({
   all: answerTotalsSchema,
   models: z.array(statisticsLineSchema),
-  projects: z.array(statisticsLineSchema),
+  personas: z.array(statisticsLineSchema),
   specialists: z.array(statisticsLineSchema),
   tools: z.array(toolCallTotalsSchema),
   fullChats: z.array(fullChatSchema),
@@ -570,7 +564,7 @@ export const memoryLevelSchema = z.enum(["user"]) satisfies z.ZodType<MemoryLeve
 
 export const memoryResponseSchema = z.object({
   id,
-  projectId: id.nullable(),
+  personaId: id.nullable(),
   chatId: id.nullable(),
   content: z.string(),
   source: memorySourceSchema,
@@ -582,14 +576,14 @@ export const memoryResponseSchema = z.object({
 
 export const memoryListQuerySchema = z.object({
   level: memoryLevelSchema.optional(),
-  projectId: id.optional(),
+  personaId: id.optional(),
   accepted: z.boolean().optional(),
   q: z.string().optional(),
 }) satisfies z.ZodType<MemoryListQuery>;
 
 export const createMemoryRequestSchema = z.object({
   content: z.string(),
-  projectId: id.optional(),
+  personaId: id.optional(),
 }) satisfies z.ZodType<CreateMemoryRequest>;
 
 export const updateMemoryRequestSchema = z.object({
@@ -613,7 +607,7 @@ export const noteResponseSchema = z.object({
   id,
   chatId: id,
   chatTitle: z.string(),
-  projectId: id.nullable(),
+  personaId: id,
   startsAt: timestamp,
   endsAt: timestamp,
   content: z.string(),
@@ -622,7 +616,7 @@ export const noteResponseSchema = z.object({
 }) satisfies z.ZodType<NoteResponse>;
 
 export const noteListQuerySchema = z.object({
-  projectId: id.optional(),
+  personaId: id.optional(),
   chatId: id.optional(),
   q: z.string().optional(),
   cursor: z.string().optional(),
@@ -857,7 +851,7 @@ export const documentReadingSchema = z.discriminatedUnion("state", [
 
 export const fileResponseSchema = z.object({
   id,
-  projectId: id.nullable(),
+  personaId: id.nullable(),
   chatId: id.nullable(),
   name: z.string(),
   mediaType: z.string(),
@@ -884,7 +878,7 @@ export const updateFileRequestSchema = z.object({
 }) satisfies z.ZodType<UpdateFileRequest>;
 
 export const moveFileRequestSchema = z.object({
-  projectId: id,
+  personaId: id,
 }) satisfies z.ZodType<MoveFileRequest>;
 
 export const capacityLevelSchema = z.enum([
@@ -900,9 +894,11 @@ export const capacitySchema = z.object({
   level: capacityLevelSchema,
 }) satisfies z.ZodType<Capacity>;
 
-// Projects
+// Personas
 
-export const projectResponseSchema = z.object({
+export const personaKindSchema = z.enum(["assistant", "agent"]) satisfies z.ZodType<PersonaKind>;
+
+export const personaResponseSchema = z.object({
   id,
   name: z.string(),
   icon: z.string(),
@@ -912,20 +908,19 @@ export const projectResponseSchema = z.object({
   builtinTools: z.array(builtinToolSchema),
   toolServerIds: z.array(id),
   pinned: z.boolean(),
+  kind: personaKindSchema,
+  privileged: z.boolean(),
+  parentId: id.nullable(),
+  purpose: z.string(),
   createdAt: timestamp,
   updatedAt: timestamp,
-}) satisfies z.ZodType<ProjectResponse>;
+}) satisfies z.ZodType<PersonaResponse>;
 
-export const projectDetailsResponseSchema = projectResponseSchema.extend({
+export const personaDetailsResponseSchema = personaResponseSchema.extend({
   capacity: capacitySchema,
-}) satisfies z.ZodType<ProjectDetailsResponse>;
+}) satisfies z.ZodType<PersonaDetailsResponse>;
 
-export const projectListQuerySchema = z.object({
-  pinned: z.boolean().optional(),
-  limit: count.optional(),
-}) satisfies z.ZodType<ProjectListQuery>;
-
-export const createProjectRequestSchema = z.object({
+export const createPersonaRequestSchema = z.object({
   name: z.string(),
   icon: z.string().optional(),
   instructions: z.string().optional(),
@@ -934,9 +929,13 @@ export const createProjectRequestSchema = z.object({
   builtinTools: z.array(builtinToolSchema).optional(),
   toolServerIds: z.array(id).optional(),
   pinned: z.boolean().optional(),
-}) satisfies z.ZodType<CreateProjectRequest>;
+  kind: personaKindSchema.optional(),
+  privileged: z.boolean().optional(),
+  parentId: id.optional(),
+  purpose: z.string().optional(),
+}) satisfies z.ZodType<CreatePersonaRequest>;
 
-export const updateProjectRequestSchema = z.object({
+export const updatePersonaRequestSchema = z.object({
   name: z.string().optional(),
   icon: z.string().optional(),
   instructions: z.string().optional(),
@@ -945,7 +944,11 @@ export const updateProjectRequestSchema = z.object({
   builtinTools: z.array(builtinToolSchema).optional(),
   toolServerIds: z.array(id).optional(),
   pinned: z.boolean().optional(),
-}) satisfies z.ZodType<UpdateProjectRequest>;
+  kind: personaKindSchema.optional(),
+  privileged: z.boolean().optional(),
+  parentId: id.nullable().optional(),
+  purpose: z.string().optional(),
+}) satisfies z.ZodType<UpdatePersonaRequest>;
 
 // Tool servers
 
@@ -991,30 +994,6 @@ export const stdioPatchSchema = z.object({
   env: z.record(z.string(), z.string()).optional(),
   cwd: z.string().optional(),
 }) satisfies z.ZodType<StdioPatch>;
-
-// Specialists
-
-export const specialistTierSchema = z.enum([
-  "assistant",
-  "agent",
-  "expert",
-]) satisfies z.ZodType<SpecialistTier>;
-
-export const specialistResponseSchema = z.object({
-  projectId: id,
-  name: z.string(),
-  tier: specialistTierSchema,
-  parentId: id.nullable(),
-  purpose: z.string(),
-  createdAt: timestamp,
-  updatedAt: timestamp,
-}) satisfies z.ZodType<SpecialistResponse>;
-
-export const specialistRequestSchema = z.object({
-  tier: specialistTierSchema,
-  parentId: id.optional(),
-  purpose: z.string(),
-}) satisfies z.ZodType<SpecialistRequest>;
 
 // Plugins
 
@@ -1131,15 +1110,15 @@ export const updatePluginRequestSchema = z.object({
   enabled: z.boolean(),
 }) satisfies z.ZodType<UpdatePluginRequest>;
 
-export const projectPluginResponseSchema = z.object({
+export const personaPluginResponseSchema = z.object({
   plugin: pluginSummarySchema,
   choice: z.boolean().nullable(),
   enabled: z.boolean(),
-}) satisfies z.ZodType<ProjectPluginResponse>;
+}) satisfies z.ZodType<PersonaPluginResponse>;
 
-export const projectPluginRequestSchema = z.object({
+export const personaPluginRequestSchema = z.object({
   choice: z.boolean().nullable(),
-}) satisfies z.ZodType<ProjectPluginRequest>;
+}) satisfies z.ZodType<PersonaPluginRequest>;
 
 export const featuresSchema = z.object({
   memory: z.boolean(),
@@ -1374,14 +1353,14 @@ export const runStatusSchema = z.enum([
 ]) satisfies z.ZodType<RunStatus>;
 
 export const scheduleReviewSchema = z.object({
-  projectIds: z.array(id),
+  personaIds: z.array(id),
   chatIds: z.array(id),
   tokens: count,
 }) satisfies z.ZodType<ScheduleReview>;
 
 export const scheduleResponseSchema = z.object({
   id,
-  projectId: id.nullable(),
+  personaId: id,
   modelId: id.nullable(),
   sourceChatId: id.nullable(),
   name: z.string(),
@@ -1389,7 +1368,6 @@ export const scheduleResponseSchema = z.object({
   timezone: z.string(),
   description: z.string(),
   prompt: z.string(),
-  instructions: z.string(),
   reasoning: reasoningLevelSchema.nullable(),
   onAsk: onAskSchema,
   onMissed: onMissedSchema,
@@ -1407,7 +1385,7 @@ export const scheduleResponseSchema = z.object({
 }) satisfies z.ZodType<ScheduleResponse>;
 
 export const scheduleListQuerySchema = z.object({
-  projectId: id.optional(),
+  personaId: id.optional(),
 }) satisfies z.ZodType<ScheduleListQuery>;
 
 export const createScheduleRequestSchema = z.object({
@@ -1415,9 +1393,8 @@ export const createScheduleRequestSchema = z.object({
   cron: z.string(),
   timezone: z.string(),
   prompt: z.string(),
-  projectId: id.optional(),
+  personaId: id.optional(),
   modelId: id.optional(),
-  instructions: z.string().optional(),
   reasoning: reasoningLevelSchema.optional(),
   onAsk: onAskSchema.optional(),
   onMissed: onMissedSchema.optional(),
@@ -1429,7 +1406,6 @@ export const updateScheduleRequestSchema = z.object({
   cron: z.string().optional(),
   timezone: z.string().optional(),
   prompt: z.string().optional(),
-  instructions: z.string().optional(),
   modelId: id.optional(),
   reasoning: reasoningLevelSchema.nullable().optional(),
   onAsk: onAskSchema.optional(),
@@ -1602,7 +1578,7 @@ export const approvedToolSchema = z.object({
 
 export const chatResponseSchema = z.object({
   id,
-  projectId: id.nullable(),
+  personaId: id,
   modelId: id.nullable(),
   scheduleId: id.nullable(),
   forkedFromId: id.nullable(),
@@ -1623,7 +1599,7 @@ export const chatResponseSchema = z.object({
 
 export const chatSummaryResponseSchema = z.object({
   id,
-  projectId: id.nullable(),
+  personaId: id,
   modelId: id.nullable(),
   scheduleId: id.nullable(),
   callerChatId: id.nullable(),
@@ -1638,7 +1614,7 @@ export const chatSummaryResponseSchema = z.object({
 export const chatAccessModeSchema = z.enum([
   "none",
   "selected",
-  "project",
+  "persona",
   "account",
 ]) satisfies z.ZodType<ChatAccessMode>;
 
@@ -1648,7 +1624,7 @@ export const chatAccessSchema = z.object({
 }) satisfies z.ZodType<ChatAccess>;
 
 export const chatListQuerySchema = z.object({
-  projectId: id.optional(),
+  personaId: id.optional(),
   scheduleId: id.optional(),
   pinned: z.boolean().optional(),
   scheduled: z.boolean().optional(),
@@ -1658,7 +1634,7 @@ export const chatListQuerySchema = z.object({
 }) satisfies z.ZodType<ChatListQuery>;
 
 export const createChatRequestSchema = z.object({
-  projectId: id.optional(),
+  personaId: id.optional(),
   modelId: id.optional(),
   instructions: z.string().optional(),
   reasoning: reasoningLevelSchema.optional(),
@@ -1686,7 +1662,6 @@ export const historySummaryResponseSchema = z.object({
 
 export const updateChatRequestSchema = z.object({
   title: z.string().optional(),
-  projectId: id.nullable().optional(),
   modelId: id.nullable().optional(),
   instructions: z.string().optional(),
   reasoning: reasoningLevelSchema.nullable().optional(),
@@ -1860,10 +1835,6 @@ export const noteBodySchema = detailsResponseSchema(noteResponseSchema);
 
 export const chatAccessBodySchema = detailsResponseSchema(chatAccessSchema);
 
-export const specialistListBodySchema = listResponseSchema(specialistResponseSchema);
-
-export const specialistBodySchema = detailsResponseSchema(specialistResponseSchema);
-
 export const pluginSourceBodySchema = detailsResponseSchema(pluginSourceResponseSchema);
 
 export const pluginSourceListBodySchema = listResponseSchema(pluginSourceResponseSchema);
@@ -1876,7 +1847,7 @@ export const pluginBodySchema = detailsResponseSchema(pluginResponseSchema);
 
 export const pluginListBodySchema = listResponseSchema(pluginSummarySchema);
 
-export const projectPluginListBodySchema = listResponseSchema(projectPluginResponseSchema);
+export const personaPluginListBodySchema = listResponseSchema(personaPluginResponseSchema);
 
 export const historySummaryBodySchema = detailsResponseSchema(historySummaryResponseSchema);
 
@@ -1887,9 +1858,9 @@ export const chatHistorySummaryBodySchema = detailsResponseSchema(
 export const providerListBodySchema = listResponseSchema(providerResponseSchema);
 /** `GET /models` */
 export const modelListBodySchema = listResponseSchema(modelResponseSchema);
-/** `GET /projects/{id}/files` */
+/** `GET /personas/{id}/files` */
 export const fileListBodySchema = listResponseSchema(fileResponseSchema);
-/** `POST /projects/{id}/files`, `POST /chats/{id}/files`, `PATCH /files/{id}`, `POST /files/{id}/move` */
+/** `POST /personas/{id}/files`, `POST /chats/{id}/files`, `PATCH /files/{id}`, `POST /files/{id}/move` */
 export const fileBodySchema = detailsResponseSchema(fileResponseSchema);
 export const passageBodySchema = detailsResponseSchema(passageResponseSchema);
 /** `GET /chats` */
@@ -1900,12 +1871,12 @@ export const chatBodySchema = detailsResponseSchema(chatResponseSchema);
 export const messageListBodySchema = listResponseSchema(messageResponseSchema);
 /** `GET /search` */
 export const searchListBodySchema = listResponseSchema(searchHitResponseSchema);
-/** `GET /projects` */
-export const projectListBodySchema = listResponseSchema(projectResponseSchema);
-/** `POST /projects`, `PATCH /projects/{id}`, `POST /chats/{id}/save-as-project` and `/save-instructions` */
-export const projectBodySchema = detailsResponseSchema(projectResponseSchema);
-/** `GET /projects/{id}` */
-export const projectDetailsBodySchema = detailsResponseSchema(projectDetailsResponseSchema);
+/** `GET /personas` */
+export const personaListBodySchema = listResponseSchema(personaResponseSchema);
+/** `POST /personas`, `PATCH /personas/{id}`, `POST /chats/{id}/save-as-persona` and `/save-instructions` */
+export const personaBodySchema = detailsResponseSchema(personaResponseSchema);
+/** `GET /personas/{id}` */
+export const personaDetailsBodySchema = detailsResponseSchema(personaDetailsResponseSchema);
 /** `GET /tool-servers` */
 export const toolServerListBodySchema = listResponseSchema(toolServerResponseSchema);
 /** `GET`, `PATCH /tool-servers/{id}`, `POST /tool-servers`, `POST /tool-servers/{id}/review` */

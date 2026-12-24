@@ -1,0 +1,35 @@
+meta {
+  name: 14-05 Other User Agent of It
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/api/personas
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{otherToken}}
+}
+
+body:json {
+  {
+    "name": "Spy",
+    "kind": "agent",
+    "parentId": "{{assistantId}}"
+  }
+}
+
+assert {
+  res.status: eq 400
+  res.body.code: eq VALIDATION_ERROR
+  res.body.field: eq parentId
+}
+
+docs {
+  **Endpoint:** `POST /api/personas` as user B, with user A's assistant in the body
+  **This test verifies:** user B cannot attach an agent to user A's assistant, and the answer is that of an
+  unknown id.
+}

@@ -5,12 +5,12 @@ use async_trait::async_trait;
 
 use crate::domains::note::entities::{Note, NoteChanges, NoteEntry};
 use crate::shared::errors::DomainResult;
-use crate::shared::ids::{ChatId, NoteId, ProjectId, UserId};
+use crate::shared::ids::{ChatId, NoteId, PersonaId, UserId};
 
 /// Which notes to list; the filters combine.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct NoteQuery {
-    pub project: Option<ProjectId>,
+    pub persona: Option<PersonaId>,
     pub chat: Option<ChatId>,
     /// Text the note contains, in any case.
     pub text: Option<String>,

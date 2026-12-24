@@ -201,7 +201,7 @@ pub async fn server(
     params(("id" = Uuid, Path, description = "The tool server's id")),
     request_body = ToolServerAccessRequest,
     responses(
-        (status = OK, description = "Shared with the audience, credentials, and grants, or no longer shared (`audience` `null`: other users' projects and chats lose it, and every user's own credentials and sign-ins are deleted)", body = DetailsResponse<ToolServerAccessResponse>),
+        (status = OK, description = "Shared with the audience, credentials, and grants, or no longer shared (`audience` `null`: other users' personas and chats lose it, and every user's own credentials and sign-ins are deleted)", body = DetailsResponse<ToolServerAccessResponse>),
         (status = BAD_REQUEST, description = "Grants without an audience, an unknown or disabled user, `per_user` credentials for a stdio server, or `shared` credentials for an OAuth server", body = ErrorResponse),
         (status = FORBIDDEN, description = "The caller is not an administrator", body = ErrorResponse),
         (status = NOT_FOUND, description = "No such tool server of the caller's, and no such shared one", body = ErrorResponse)

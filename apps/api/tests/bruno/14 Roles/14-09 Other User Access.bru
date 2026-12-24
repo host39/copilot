@@ -1,0 +1,25 @@
+meta {
+  name: 14-09 Other User Access
+  type: http
+  seq: 10
+}
+
+get {
+  url: {{baseUrl}}/api/personas/{{assistantId}}/access
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{otherToken}}
+}
+
+assert {
+  res.status: eq 404
+  res.body.code: eq ENTITY_NOT_FOUND
+}
+
+docs {
+  **Endpoint:** `GET /api/personas/{id}/access`
+  **This test verifies:** another user cannot read the choice.
+}

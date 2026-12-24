@@ -2,9 +2,9 @@
 
 export type NoteResponse = { id: string, chatId: string, chatTitle: string, 
 /**
- * The project of the chat.
+ * The persona of the chat.
  */
-projectId: string | null, 
+personaId: string, 
 /**
  * When the first and the last message it covers were written.
  */

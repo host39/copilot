@@ -175,7 +175,7 @@ impl RunRegistry {
 
     /// Reserves `chat` for a task a run of `owner` gave a specialist. The run that asked waits
     /// for it, so it does not count against the owner's `MAX_ACTIVE_RUNS_PER_USER`: a request
-    /// has at most one agent and one expert at work under it.
+    /// has at most one assistant and one agent at work under it.
     #[cfg(feature = "specialists")]
     pub fn reserve_delegated(
         self: &Arc<Self>,

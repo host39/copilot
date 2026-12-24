@@ -179,9 +179,9 @@ describe("apiFetch", () => {
   test("encodes query parameters and leaves out empty ones", async () => {
     serve(() => json({ items: [], next: null }));
     await apiFetch(API.chats, z.unknown(), {
-      query: { projectId: "p 1", pinned: true, cursor: null, limit: undefined, scheduled: false },
+      query: { personaId: "p 1", pinned: true, cursor: null, limit: undefined, scheduled: false },
     });
-    expect(calls[0]?.url).toBe("/api/chats?projectId=p+1&pinned=true&scheduled=false");
+    expect(calls[0]?.url).toBe("/api/chats?personaId=p+1&pinned=true&scheduled=false");
   });
 
   test("encodes ids in route paths", () => {

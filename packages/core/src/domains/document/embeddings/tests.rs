@@ -9,7 +9,7 @@ use crate::domains::provider::{Connections, NewProvider, Preset, Provider};
 use crate::domains::retrieval::{ChatFilter, ChatScope};
 use crate::domains::settings::{SettingsService, SettingsUpdate};
 use crate::ports::clock::Clock;
-use crate::shared::ids::NoteId;
+use crate::shared::ids::{NoteId, PersonaId};
 use crate::shared::net::NetworkScope;
 use crate::testing::{FixedClock, MemoryStore, ScriptedReader, WordEmbedder, actor, admin};
 
@@ -70,7 +70,11 @@ impl Fixture {
     }
 
     async fn upload(&self, user: &Actor, name: &str, content: &str) -> StoredFile {
-        let chat = Chat::create(user.user_id, self.clock.now());
+        let chat = Chat::create(
+            user.user_id,
+            PersonaId::first(user.user_id),
+            self.clock.now(),
+        );
         ChatRepository::insert(&*self.store, &chat).await.unwrap();
         let files = FileService::new(
             self.store.clone(),
@@ -262,7 +266,11 @@ async fn notes_get_vectors_and_new_ones_when_the_user_corrects_them() {
     let (user, other) = (actor(), actor());
     let mut chats = Vec::new();
     for owner in [&user, &user, &other] {
-        let chat = Chat::create(owner.user_id, f.clock.now());
+        let chat = Chat::create(
+            owner.user_id,
+            PersonaId::first(owner.user_id),
+            f.clock.now(),
+        );
         ChatRepository::insert(&*f.store, &chat).await.unwrap();
         chats.push(chat);
     }

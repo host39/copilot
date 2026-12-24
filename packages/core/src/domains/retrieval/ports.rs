@@ -35,10 +35,10 @@ pub trait MeaningSearch: Send + Sync {
 
 #[async_trait]
 pub trait RetrievalRepository: Send + Sync {
-    /// `None` when the user never chose for this chat or project.
+    /// `None` when the user never chose for this chat or persona.
     async fn access(&self, user: UserId, reader: Reader) -> DomainResult<Option<ChatAccess>>;
     /// `None` goes back to the default. `false`, with nothing written, when the user has no
-    /// such chat or project, or a picked chat is not theirs.
+    /// such chat or persona, or a picked chat is not theirs.
     async fn set_access(
         &self,
         user: UserId,

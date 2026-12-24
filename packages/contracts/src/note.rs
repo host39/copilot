@@ -12,8 +12,8 @@ pub struct NoteResponse {
     pub id: Uuid,
     pub chat_id: Uuid,
     pub chat_title: String,
-    /// The project of the chat.
-    pub project_id: Option<Uuid>,
+    /// The persona of the chat.
+    pub persona_id: Uuid,
     /// When the first and the last message it covers were written.
     pub starts_at: DateTime<Utc>,
     pub ends_at: DateTime<Utc>,
@@ -31,7 +31,7 @@ pub struct NoteResponse {
 #[into_params(parameter_in = Query)]
 pub struct NoteListQuery {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub project_id: Option<Uuid>,
+    pub persona_id: Option<Uuid>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chat_id: Option<Uuid>,
     /// Text the note contains, in any case.

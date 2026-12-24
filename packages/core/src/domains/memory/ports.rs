@@ -4,13 +4,13 @@ use async_trait::async_trait;
 
 use crate::domains::memory::entities::Memory;
 use crate::shared::errors::DomainResult;
-use crate::shared::ids::{ChatId, MemoryId, ProjectId, UserId};
+use crate::shared::ids::{ChatId, MemoryId, PersonaId, UserId};
 
 /// Which memories to list; the filters combine.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct MemoryQuery {
-    /// `Some(None)` lists the user's own level, `Some(Some(id))` one project's.
-    pub project: Option<Option<ProjectId>>,
+    /// `Some(None)` lists the user's own level, `Some(Some(id))` one persona's.
+    pub persona: Option<Option<PersonaId>>,
     pub accepted: Option<bool>,
     /// Text the memory contains, in any case.
     pub text: Option<String>,
@@ -35,12 +35,12 @@ pub trait MemoryRepository: Send + Sync {
     /// Like [`insert`](Self::insert), `limit` counts the other memories of its level and state.
     async fn update(&self, memory: &Memory, limit: usize) -> DomainResult<bool>;
     async fn delete(&self, user: UserId, id: MemoryId) -> DomainResult<bool>;
-    /// The active memories of the user and of the chat's project, oldest first.
+    /// The active memories of the user and of the chat's persona, oldest first.
     async fn of_chat(
         &self,
         user: UserId,
         chat: ChatId,
-        project: Option<ProjectId>,
+        persona: PersonaId,
     ) -> DomainResult<Vec<ChatMemory>>;
     /// Turns a memory on or off for one chat.
     async fn set_for_chat(

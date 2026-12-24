@@ -15,8 +15,8 @@ impl StatisticsRepository for Store {
         let rows: Vec<AnswerGroupRow> = self
             .read("device.statistics.answers.failed", move |db| {
                 db.all(
-                    "SELECT m.details->>'requested_model' AS model, c.project_id, \
-                       p.name AS project, \
+                    "SELECT m.details->>'requested_model' AS model, c.persona_id, \
+                       p.name AS persona, \
                        c.caller_chat_id IS NOT NULL AS \"delegated [boolean]\", \
                        count(*) AS answers, \
                        count(*) FILTER (WHERE m.status IN ('error', 'refused')) AS failed, \
@@ -27,7 +27,7 @@ impl StatisticsRepository for Store {
                        COALESCE(sum(m.usage->>'output_tokens'), 0) AS output_tokens, \
                        COALESCE(sum(m.details->>'cost'), 0) AS cost \
                      FROM messages m JOIN chats c ON c.id = m.chat_id \
-                     LEFT JOIN projects p ON p.id = c.project_id \
+                     JOIN personas p ON p.id = c.persona_id \
                      WHERE m.role = 'assistant' AND m.status <> 'streaming' \
                        AND m.created_at >= ?1 GROUP BY 1, 2, 3, 4",
                     [time(since)],

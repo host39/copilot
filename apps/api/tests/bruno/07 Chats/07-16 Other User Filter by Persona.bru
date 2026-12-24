@@ -1,0 +1,26 @@
+meta {
+  name: 07-16 Other User Filter by Persona
+  type: http
+  seq: 17
+}
+
+get {
+  url: {{baseUrl}}/api/chats?personaId={{chatPersonaId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{otherToken}}
+}
+
+assert {
+  res.status: eq 404
+  res.body.code: eq ENTITY_NOT_FOUND
+}
+
+docs {
+  **Endpoint:** `GET /api/chats?personaId={id}` as user B, with user A's persona
+
+  **This test verifies:** user A's persona id in a query is a `404`, not an empty list.
+}

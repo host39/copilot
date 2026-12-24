@@ -9,12 +9,11 @@ const path = {
   scheduled: "/scheduled",
   scheduleNew: "/scheduled/new",
   schedule: "/scheduled/:scheduleId",
-  projects: "/projects",
-  projectNew: "/projects/new",
   assistantNew: "/assistants/new",
   agentNew: "/agents/new",
-  project: "/projects/:projectId",
-  /** What specialists did. */
+  /** An assistant or an agent. */
+  persona: "/assistants/:personaId",
+  /** What assistants and agents did for others. */
   activity: "/activity",
 
   settings: "/settings",
@@ -67,7 +66,7 @@ const id = (value: string) => encodeURIComponent(value);
 export const link = {
   chat: (chatId: string) => `/chats/${id(chatId)}`,
   schedule: (scheduleId: string) => `/scheduled/${id(scheduleId)}`,
-  project: (projectId: string) => `/projects/${id(projectId)}`,
+  persona: (personaId: string) => `/assistants/${id(personaId)}`,
   provider: (providerId: string) => `/settings/providers/${id(providerId)}`,
   connection: (connectionId: string) => `/settings/connections/${id(connectionId)}`,
   toolServer: (serverId: string) => `/settings/tools/${id(serverId)}`,

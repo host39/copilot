@@ -1,13 +1,7 @@
-import type { ChatResponse, ProjectResponse } from "@copilot/contracts";
+import type { ChatResponse, PersonaResponse } from "@copilot/contracts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { describeError } from "@web/api/errors";
-import {
-  deleteChat,
-  forkChat,
-  saveAsProject,
-  saveInstructions,
-  updateChat,
-} from "@web/api/routes/chats";
+import { deleteChat, forkChat, saveInstructions, updateChat } from "@web/api/routes/chats";
 import { keys } from "@web/api/routes/keys";
 import { chatTitle } from "@web/components/Chats/ChatRow";
 import { ConfirmDialog } from "@web/components/Dialog/ConfirmDialog";
@@ -18,22 +12,20 @@ import { PageLoading } from "@web/components/Suspense/PageLoading";
 import { useFeatures } from "@web/hooks/useFeatures";
 import { usePhone } from "@web/hooks/usePhone";
 import { useShortcuts } from "@web/hooks/useShortcuts";
-import { InstructionsForm, MoveForm, useChatSaved } from "@web/routes/chat/dialogs";
+import { InstructionsForm, useChatSaved } from "@web/routes/chat/dialogs";
 import { type MenuAction, menuActions, titleSchema } from "@web/routes/chat/settings";
 import { UsageButton, UsagePanel, type UsageProps } from "@web/routes/chat/usage";
 import { newChatLink } from "@web/routes/home/draft";
 import path, { link } from "@web/routes/path";
-import { projectLabel } from "@web/routes/project/forms";
+import { personaLabel } from "@web/routes/persona/forms";
 import { newScheduleLink } from "@web/routes/schedule/draft";
 import { withHint } from "@web/shortcuts";
 import { lazy, type ReactNode, Suspense, useRef, useState } from "react";
 import {
+  LuBot,
   LuBrain,
   LuCalendarPlus,
   LuChevronDown,
-  LuFolderInput,
-  LuFolderOpen,
-  LuFolderPlus,
   LuGauge,
   LuGitFork,
   LuKeyRound,
@@ -129,15 +121,7 @@ function TitleForm({ chat, onDone }: { chat: ChatResponse; onDone: () => void })
 }
 
 type Sheet =
-  | "instructions"
-  | "move"
-  | "memories"
-  | "access"
-  | "usage"
-  | "delete"
-  | "save-as-project"
-  | "save-instructions"
-  | null;
+  "instructions" | "memories" | "access" | "usage" | "delete" | "save-instructions" | null;
 
 /** Opens a copy of a chat, up to `messageId` (all of it without one), as a new chat. */
 export function useFork(chatId: string) {
@@ -160,17 +144,17 @@ function Later({ children }: { children: ReactNode }) {
 
 type ChatHeaderProps = {
   chat: ChatResponse;
-  project: ProjectResponse | null;
+  persona: PersonaResponse | null;
   usage: UsageProps;
 };
 
 /**
- * The chat's thin top bar: the drawer button on phones, then a breadcrumb with the project (a
- * project chat) and the title, which opens the chat's actions, and at the right what
- * the chat has used so far (its menu on phones). Phones put the project above the title, and get
+ * The chat's thin top bar: the drawer button on phones, then a breadcrumb with the assistant or agent
+ * and the title, which opens the chat's actions, and at the right what
+ * the chat has used so far (its menu on phones). Phones put the name above the title, and get
  * Search and New Chat at the right.
  */
-export function ChatHeader({ chat, project, usage }: ChatHeaderProps) {
+export function ChatHeader({ chat, persona, usage }: ChatHeaderProps) {
   const features = useFeatures();
   const phone = usePhone();
   const fork = useFork(chat.id);
@@ -194,21 +178,12 @@ export function ChatHeader({ chat, project, usage }: ChatHeaderProps) {
       navigate(path.home, { replace: true });
     },
   });
-  const promote = useMutation({
-    mutationFn: () => saveAsProject(chat.id),
-    onSuccess: () => {
-      void client.invalidateQueries({ queryKey: keys.chat(chat.id), exact: true });
-      void client.invalidateQueries({ queryKey: [...keys.chats, "list"] });
-      void client.invalidateQueries({ queryKey: keys.projects });
-      close();
-    },
-  });
 
   const append = useMutation({
     mutationFn: () => saveInstructions(chat.id),
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: keys.chat(chat.id), exact: true });
-      void client.invalidateQueries({ queryKey: keys.projects });
+      void client.invalidateQueries({ queryKey: keys.personas });
       close();
     },
   });
@@ -228,12 +203,12 @@ export function ChatHeader({ chat, project, usage }: ChatHeaderProps) {
     onSelect: () => setRenaming(true),
   };
   const items: Record<MenuAction, MenuItem> = {
-    project: {
-      key: "project",
-      label: project ? `Open ${project.name}` : "Open Project",
-      icon: <LuFolderOpen />,
+    persona: {
+      key: "persona",
+      label: persona ? `Open ${persona.name}` : "Open Assistant",
+      icon: <LuBot />,
       onSelect: () => {
-        if (chat.projectId) navigate(link.project(chat.projectId));
+        navigate(link.persona(chat.personaId));
       },
     },
     instructions: {
@@ -241,12 +216,6 @@ export function ChatHeader({ chat, project, usage }: ChatHeaderProps) {
       label: "Chat Instructions",
       icon: <LuScrollText />,
       onSelect: () => setSheet("instructions"),
-    },
-    move: {
-      key: "move",
-      label: "Move to Project",
-      icon: <LuFolderInput />,
-      onSelect: () => setSheet("move"),
     },
     memories: {
       key: "memories",
@@ -284,18 +253,9 @@ export function ChatHeader({ chat, project, usage }: ChatHeaderProps) {
       icon: <LuCalendarPlus />,
       onSelect: () => navigate(newScheduleLink({ chatId: chat.id })),
     },
-    "save-as-project": {
-      key: "save-as-project",
-      label: "Save as Project",
-      icon: <LuFolderPlus />,
-      onSelect: () => {
-        promote.reset();
-        setSheet("save-as-project");
-      },
-    },
     "save-instructions": {
       key: "save-instructions",
-      label: "Save Instructions to Project",
+      label: `Save Instructions to ${persona?.name ?? "Its Assistant"}`,
       icon: <LuSave />,
       onSelect: () => {
         append.reset();
@@ -320,13 +280,13 @@ export function ChatHeader({ chat, project, usage }: ChatHeaderProps) {
       <div className="flex min-h-11 items-center gap-1 pointer-coarse:min-h-13">
         <MenuButton />
         <div className="flex min-w-0 flex-1 items-center gap-0.5 text-sm max-sm:flex-col max-sm:items-start max-sm:gap-0 max-sm:py-1">
-          {project ? (
+          {persona ? (
             <>
               <Link
-                to={link.project(project.id)}
+                to={link.persona(persona.id)}
                 className="min-w-0 max-w-[40%] shrink-0 truncate rounded-md px-2 py-1 text-muted hover:bg-raised hover:text-fg max-sm:max-w-full max-sm:py-0 max-sm:text-xs"
               >
-                {projectLabel(project)}
+                {personaLabel(persona)}
               </Link>
               <span aria-hidden className="text-muted max-sm:hidden">
                 /
@@ -364,7 +324,7 @@ export function ChatHeader({ chat, project, usage }: ChatHeaderProps) {
           <LuSearch aria-hidden className="size-5" />
         </Link>
         <Link
-          to={chat.projectId ? newChatLink(chat.projectId) : path.home}
+          to={newChatLink(chat.personaId)}
           aria-label="New Chat"
           title={withHint("New Chat", "newChat")}
           className="icon-button lg:hidden"
@@ -384,10 +344,7 @@ export function ChatHeader({ chat, project, usage }: ChatHeaderProps) {
         placement="side"
         onClose={close}
       >
-        <InstructionsForm chat={chat} project={project} onDone={close} />
-      </Modal>
-      <Modal open={sheet === "move"} title="Move to Project" onClose={close}>
-        <MoveForm chat={chat} onDone={close} />
+        <InstructionsForm chat={chat} persona={persona} onDone={close} />
       </Modal>
       <Modal open={sheet === "memories"} title="Memories" onClose={close}>
         <Later>
@@ -396,11 +353,7 @@ export function ChatHeader({ chat, project, usage }: ChatHeaderProps) {
       </Modal>
       <Modal open={sheet === "access"} title="Access to Other Chats" onClose={close}>
         <Later>
-          <AccessForm
-            owner={{ chatId: chat.id }}
-            inProject={chat.projectId !== null}
-            onDone={close}
-          />
+          <AccessForm owner={{ chatId: chat.id }} onDone={close} />
         </Later>
       </Modal>
       <Modal open={sheet === "usage"} title="Chat Usage" onClose={close}>
@@ -418,24 +371,9 @@ export function ChatHeader({ chat, project, usage }: ChatHeaderProps) {
         <p>{`"${chatTitle(chat)}" is deleted with its messages and attachments.`}</p>
       </ConfirmDialog>
       <ConfirmDialog
-        open={sheet === "save-as-project"}
-        title="Save as Project?"
-        confirm="Save as Project"
-        tone="primary"
-        busy={promote.isPending}
-        error={promote.error ? describeError(promote.error).message : undefined}
-        onConfirm={() => promote.mutate()}
-        onCancel={close}
-      >
-        <p>
-          A new project takes this chat's title, instructions, model, reasoning, and tools. The chat
-          and its attachments move into it.
-        </p>
-      </ConfirmDialog>
-      <ConfirmDialog
         open={sheet === "save-instructions"}
-        title="Save Instructions to Project?"
-        confirm="Save to Project"
+        title={`Save Instructions to ${persona?.name ?? "Its Assistant"}?`}
+        confirm="Save Instructions"
         tone="primary"
         busy={append.isPending}
         error={append.error ? describeError(append.error).message : undefined}
@@ -443,7 +381,7 @@ export function ChatHeader({ chat, project, usage }: ChatHeaderProps) {
         onCancel={close}
       >
         <p>
-          {`This chat's instructions are added to the end of ${project?.name ?? "the project"}'s instructions and cleared here, so they are not sent twice.`}
+          {`This chat's instructions are added to the end of ${persona?.name ?? "its assistant"}'s instructions and cleared here, so they are not sent twice.`}
         </p>
       </ConfirmDialog>
     </header>

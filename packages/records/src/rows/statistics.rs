@@ -1,6 +1,6 @@
 //! Sums over a person's answers.
 
-use copilot_core::{AnswerGroup, AnswerTotals, ChatId, FullChat, ProjectId, ToolCalls};
+use copilot_core::{AnswerGroup, AnswerTotals, ChatId, FullChat, PersonaId, ToolCalls};
 use serde::Deserialize;
 use uuid::Uuid;
 
@@ -8,8 +8,8 @@ use uuid::Uuid;
 #[cfg_attr(feature = "sqlx", derive(sqlx::FromRow))]
 pub struct AnswerGroupRow {
     pub model: Option<String>,
-    pub project_id: Option<Uuid>,
-    pub project: Option<String>,
+    pub persona_id: Uuid,
+    pub persona: String,
     pub delegated: bool,
     pub answers: i64,
     pub failed: i64,
@@ -25,7 +25,7 @@ impl From<AnswerGroupRow> for AnswerGroup {
     fn from(row: AnswerGroupRow) -> Self {
         Self {
             model: row.model,
-            project: row.project_id.map(ProjectId::new).zip(row.project),
+            persona: (PersonaId::new(row.persona_id), row.persona),
             delegated: row.delegated,
             totals: AnswerTotals {
                 answers: count(row.answers),

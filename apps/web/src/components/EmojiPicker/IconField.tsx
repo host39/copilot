@@ -16,7 +16,7 @@ type IconFieldProps = {
 };
 
 /**
- * A project's icon: a button showing the emoji (or a prompt to choose one) that opens the emoji
+ * A persona's icon: a button showing the emoji (or a prompt to choose one) that opens the emoji
  * picker, and Clear while one is set, since the icon is optional. The value goes with the form in
  * a hidden input named `name`.
  */

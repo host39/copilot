@@ -637,7 +637,7 @@ mod tests {
         assert_eq!(
             estimate(MediaType::Wav, 1_000_000, None, None),
             0,
-            "unmeasured project audio"
+            "unmeasured persona audio"
         );
         assert_eq!(
             estimate(MediaType::Pdf, 1, Some(u32::MAX), None),

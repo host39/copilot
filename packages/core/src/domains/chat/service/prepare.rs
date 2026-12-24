@@ -26,7 +26,7 @@ use crate::domains::conversation::Delegation;
 use crate::domains::conversation::context::{self, ContextInputs, references};
 use crate::domains::conversation::{Compaction, CompactionTrigger, ExtensionTurn, Offer};
 use crate::domains::file::{FileKind, FileOwner, MediaType, StoredFile};
-use crate::domains::project::Project;
+use crate::domains::persona::{Persona, with_persona};
 use crate::domains::provider::{Capabilities, Model, Provider};
 use crate::domains::schedule::{Firing, MODEL_REMOVED, Schedule};
 use crate::domains::settings::{Switches, UserSettings};
@@ -35,7 +35,7 @@ use crate::ports::llm_gateway::ModelTarget;
 use crate::shared::actor::Actor;
 use crate::shared::constants::MAX_PARALLEL_READS;
 use crate::shared::errors::{DomainError, DomainResult};
-use crate::shared::ids::{ChatId, FileId, MessageId, ModelId, ProjectId, ToolServerId, UserId};
+use crate::shared::ids::{ChatId, FileId, MessageId, ModelId, PersonaId, ToolServerId, UserId};
 use crate::shared::tags::Tags;
 
 /// Code of a decision on a message that does not wait for one.
@@ -53,7 +53,7 @@ const REASON_MAX_CHARS: usize = 500;
 /// Everything a turn reads before it writes.
 struct Loaded {
     settings: UserSettings,
-    project: Option<Project>,
+    persona: Persona,
     schedule: Option<Schedule>,
     model: Model,
     provider: Provider,
@@ -120,7 +120,7 @@ impl Skip {
 
 impl ChatService {
     /// Validates a turn of `chat` and saves its user message (or tail change). Loads the chat,
-    /// settings, project, schedule, model, provider, project files, and history (at most 4 reads
+    /// settings, persona, schedule, model, provider, persona files, and history (at most 4 reads
     /// at once); requires a model that is enabled, available, and on an enabled connection;
     /// opens the key. Then, by input:
     ///
@@ -189,13 +189,13 @@ impl ChatService {
         let inputs = ContextInputs {
             settings: &loaded.settings,
             chat: &chat,
-            project: loaded.project.as_ref(),
+            persona: &loaded.persona,
             schedule: loaded.schedule.as_ref(),
             model: &loaded.model,
             provider: &loaded.provider,
             capabilities: &loaded.capabilities,
             mode: RunMode::Interactive,
-            project_files: &loaded.files,
+            persona_files: &loaded.files,
             tools: &EffectiveTools::default(),
             offer: &Offer::default(),
             files: &files,
@@ -211,9 +211,8 @@ impl ChatService {
     }
 
     /// Starts the unattended run of a claimed schedule (or a Run now): the new chat
-    /// `firing.chat_id`, titled `<schedule name> · <local date>`, with the schedule's project,
-    /// model, and reasoning, and the prompt as its user message. A standalone schedule runs
-    /// without tools. A review gets the chats it reads as a file. A schedule whose model was removed or turned off (or whose connection is
+    /// `firing.chat_id`, titled `<schedule name> · <local date>`, with the schedule's persona,
+    /// model, and reasoning, and the prompt as its user message. A review gets the chats it reads as a file. A schedule whose model was removed or turned off (or whose connection is
     /// off) writes nothing and gives [`ScheduledTurn::Paused`].
     pub async fn prepare_scheduled(&self, firing: Firing) -> DomainResult<ScheduledTurn> {
         let Firing {
@@ -223,15 +222,12 @@ impl ChatService {
             chat_id,
         } = firing;
         let user = actor.user_id;
-        let (settings, project, model) = try_join3(
+        let (settings, persona, model) = try_join3(
             self.stores.settings.get(user),
-            self.project(&actor, schedule.project_id()),
+            self.persona(&actor, schedule.persona_id()),
             self.model(&actor, schedule.model_id()),
         )
         .await?;
-        if let (Some(id), None) = (schedule.project_id(), &project) {
-            return Err(DomainError::not_found("Project", id.to_string()));
-        }
         let Some(model) = model else {
             return Ok(ScheduledTurn::Paused {
                 reason: MODEL_REMOVED,
@@ -252,19 +248,24 @@ impl ChatService {
         // The run's chat is new, so its answers send the connection's tags.
         let (mut capabilities, target) = target(&model, &provider, None);
         capabilities.tools &= schedule.review().is_none();
-        let files = self.project_files(&actor, project.as_ref()).await?;
+        let files = self
+            .persona_files(&actor, &persona, Some(&schedule))
+            .await?;
 
         let title = format!("{} · {}", schedule.name(), schedule.rule().local_date(at));
         // Created at the firing's time, which the schedule records as the run's start, so a
         // later turn in this chat can tell it is still the schedule's latest run.
-        let chat = Chat::scheduled(chat_id, user, schedule.id(), title, at)
-            .with_project(schedule.project_id())
+        let mut chat = Chat::scheduled(chat_id, &schedule, title, at)
             .with_model(schedule.model_id())
             .with_reasoning(schedule.reasoning());
         let mut parts = vec![Part::Text {
             text: schedule.prompt().to_owned(),
         }];
         let reviews = schedule.review().is_some();
+        if reviews {
+            // Also once the schedule is gone: what the chat read can hold anything.
+            chat = chat.without_tools(&persona);
+        }
         if let Some(review) = schedule.review() {
             // The file belongs to the chat, so the chat comes first.
             self.stores.chats.insert(&chat).await?;
@@ -287,7 +288,7 @@ impl ChatService {
         };
         let loaded = Loaded {
             settings: self.settings(user, settings),
-            project,
+            persona,
             schedule: Some(schedule),
             model,
             provider,
@@ -326,7 +327,7 @@ impl ChatService {
     }
 
     /// Saves a task as the next message of its chat, a new one for a new task, and prepares the
-    /// answer. The specialist gets its project's settings, never those of the chat that asked. A
+    /// answer. The specialist gets its persona's settings, never those of the chat that asked. A
     /// chat that waits for the user's approval takes no task: it would skip the approval.
     #[cfg(feature = "specialists")]
     pub async fn prepare_delegated(
@@ -678,7 +679,7 @@ impl ChatService {
     ) -> DomainResult<Staged> {
         let tools = if snapshot.is_none() && loaded.capabilities.tools {
             self.tools
-                .effective_tools(actor, &chat.tool_selection(loaded.project.as_ref()))
+                .effective_tools(actor, &chat.tool_selection(&loaded.persona))
                 .await?
         } else {
             EffectiveTools::default()
@@ -709,13 +710,13 @@ impl ChatService {
             None => context::build(&ContextInputs {
                 settings: &loaded.settings,
                 chat,
-                project: loaded.project.as_ref(),
+                persona: &loaded.persona,
                 schedule: loaded.schedule.as_ref(),
                 model: &loaded.model,
                 provider: &loaded.provider,
                 capabilities: &loaded.capabilities,
                 mode,
-                project_files: &loaded.files,
+                persona_files: &loaded.files,
                 tools: &tools,
                 offer: &offer,
                 files: &files,
@@ -762,7 +763,7 @@ impl ChatService {
             chat,
             mode,
             settings: loaded.settings,
-            project: loaded.project,
+            persona: loaded.persona,
             schedule: loaded.schedule,
             model: loaded.model,
             provider: loaded.provider,
@@ -780,14 +781,14 @@ impl ChatService {
         })
     }
 
-    /// Metadata of the project files and of every file in `named`, at most 4 reads at once.
+    /// Metadata of the persona files and of every file in `named`, at most 4 reads at once.
     async fn file_index(
         &self,
         actor: &Actor,
-        project_files: &[StoredFile],
+        persona_files: &[StoredFile],
         named: Vec<FileId>,
     ) -> DomainResult<HashMap<FileId, StoredFile>> {
-        let mut index: HashMap<FileId, StoredFile> = project_files
+        let mut index: HashMap<FileId, StoredFile> = persona_files
             .iter()
             .map(|file| (file.id(), file.clone()))
             .collect();
@@ -812,9 +813,9 @@ impl ChatService {
                 None => Ok(None),
             }
         };
-        let (settings, project, schedule, history) = try_join4(
+        let (settings, persona, schedule, history) = try_join4(
             self.stores.settings.get(user),
-            self.project(actor, chat.project_id()),
+            self.persona(actor, chat.persona_id()),
             schedule,
             self.stores.messages.history(user, chat.id()),
         )
@@ -829,7 +830,7 @@ impl ChatService {
         };
         let (model, files, summary) = try_join3(
             self.model(actor, chat.model_id()),
-            self.project_files(actor, project.as_ref()),
+            self.persona_files(actor, &persona, schedule.as_ref()),
             summary,
         )
         .await?;
@@ -847,7 +848,7 @@ impl ChatService {
         capabilities.tools &= !reviews;
         Ok(Loaded {
             settings,
-            project,
+            persona,
             schedule,
             model,
             provider,
@@ -877,11 +878,14 @@ impl ChatService {
         )
     }
 
-    async fn project(&self, actor: &Actor, id: Option<ProjectId>) -> DomainResult<Option<Project>> {
-        match id {
-            Some(id) => self.stores.projects.get(actor.user_id, id).await,
-            None => Ok(None),
-        }
+    async fn persona(&self, actor: &Actor, id: PersonaId) -> DomainResult<Persona> {
+        with_persona(
+            self.stores.personas.as_ref(),
+            actor.user_id,
+            Some(id),
+            self.clock.now(),
+        )
+        .await
     }
 
     async fn model(&self, actor: &Actor, id: Option<ModelId>) -> DomainResult<Option<Model>> {
@@ -904,19 +908,20 @@ impl ChatService {
             })
     }
 
-    /// The project's included files, oldest first.
-    async fn project_files(
+    /// The persona's included files, oldest first. A review reads chats alone.
+    async fn persona_files(
         &self,
         actor: &Actor,
-        project: Option<&Project>,
+        persona: &Persona,
+        schedule: Option<&Schedule>,
     ) -> DomainResult<Vec<StoredFile>> {
-        let Some(project) = project else {
+        if schedule.is_some_and(|schedule| schedule.review().is_some()) {
             return Ok(Vec::new());
-        };
+        }
         let mut files = self
             .stores
             .files
-            .list(actor.user_id, FileOwner::Project(project.id()))
+            .list(actor.user_id, FileOwner::Persona(persona.id()))
             .await?;
         files.retain(StoredFile::included);
         Ok(files)
@@ -1053,7 +1058,7 @@ mod tests {
         Fixture, chat, drop_model, fixture, model, pause, send, server,
     };
     use crate::domains::file::FileUpdate;
-    use crate::domains::project::NewProject;
+    use crate::domains::persona::NewPersona;
     use crate::domains::provider::ProviderRepository;
     use crate::domains::schedule::{NewSchedule, OnAsk};
     use crate::domains::settings::SettingsRepository;
@@ -1099,23 +1104,23 @@ mod tests {
         let caller = actor();
         let model = model(&f, &caller).await;
         let server = server(&f, &caller).await;
-        let input = NewProject {
+        let input = NewPersona {
             name: "Work".to_owned(),
             default_model_id: Some(model),
             tool_server_ids: vec![server],
-            ..NewProject::default()
+            ..NewPersona::default()
         };
-        let project = f.projects.create(&caller, input).await.unwrap();
+        let persona = f.personas.create(&caller, input).await.unwrap();
         let spec = Bytes::from_static(b"# Spec");
         let included = f
             .files
-            .upload(&caller, FileOwner::Project(project.id()), "spec.md", spec)
+            .upload(&caller, FileOwner::Persona(persona.id()), "spec.md", spec)
             .await
             .unwrap();
         let old = Bytes::from_static(b"# Old");
         let left_out = f
             .files
-            .upload(&caller, FileOwner::Project(project.id()), "old.md", old)
+            .upload(&caller, FileOwner::Persona(persona.id()), "old.md", old)
             .await
             .unwrap();
         let exclude = FileUpdate {
@@ -1127,7 +1132,7 @@ mod tests {
             .await
             .unwrap();
         let draft = NewChat {
-            project_id: Some(project.id()),
+            persona_id: Some(persona.id()),
             model_id: Some(model),
             reasoning: Some(ReasoningLevel::Low),
             ..NewChat::default()
@@ -1162,7 +1167,7 @@ mod tests {
         let stored = f.chats.get(&caller, chat.id()).await.unwrap();
         assert_eq!(stored.title(), turn.chat.title());
         assert_eq!(turn.settings.instructions(), "Call me Sam.");
-        assert_eq!(turn.project.as_ref().map(Project::id), Some(project.id()));
+        assert_eq!(turn.persona.id(), persona.id());
         assert_eq!(turn.model.id(), model);
         assert!(turn.capabilities.tools);
         let key = turn
@@ -1174,7 +1179,7 @@ mod tests {
         assert_eq!(key.expose(), b"sk-1");
         assert_eq!(turn.target.remote_id, "gpt-5.6-terra");
         let files: Vec<FileId> = turn.files.iter().map(StoredFile::id).collect();
-        assert_eq!(files, [included.id()], "included project files only");
+        assert_eq!(files, [included.id()], "included persona files only");
         let aliases: Vec<&str> = turn
             .tools
             .tools
@@ -1724,18 +1729,18 @@ mod tests {
         let caller = actor();
         let model = model(&f, &caller).await;
         let server = server(&f, &caller).await;
-        let project = NewProject {
+        let persona = NewPersona {
             name: "Ops".to_owned(),
             tool_server_ids: vec![server],
-            ..NewProject::default()
+            ..NewPersona::default()
         };
-        let project = f.projects.create(&caller, project).await.unwrap();
+        let persona = f.personas.create(&caller, persona).await.unwrap();
         let input = NewSchedule {
             name: "Digest".to_owned(),
             cron: "0 9 * * *".to_owned(),
             timezone: "Pacific/Auckland".to_owned(),
             prompt: "Summarize the incidents.".to_owned(),
-            project_id: Some(project.id()),
+            persona_id: Some(persona.id()),
             model_id: Some(model),
             reasoning: Some(ReasoningLevel::High),
             on_ask: OnAsk::Pause,
@@ -1760,7 +1765,7 @@ mod tests {
             "the date in the schedule's zone"
         );
         assert_eq!(turn.chat.schedule_id(), Some(schedule.id()));
-        assert_eq!(turn.chat.project_id(), Some(project.id()));
+        assert_eq!(turn.chat.persona_id(), persona.id());
         assert_eq!(turn.chat.model_id(), Some(model));
         assert_eq!(turn.chat.reasoning(), Some(ReasoningLevel::High));
         assert!(turn.chat.unread());
@@ -1772,14 +1777,14 @@ mod tests {
             texts(&turn.history),
             [(Role::User, "Summarize the incidents.".to_owned())]
         );
-        assert_eq!(turn.tools.tools.len(), 1, "the project's tools");
+        assert_eq!(turn.tools.tools.len(), 1, "the persona's tools");
         assert_eq!(history(&f, &caller, &turn.chat).await, turn.history);
         let stored = f.chats.get(&caller, turn.chat.id()).await.unwrap();
         assert!(stored.unread());
     }
 
     #[tokio::test]
-    async fn a_standalone_schedule_runs_without_tools_and_needs_its_model() {
+    async fn a_schedule_without_a_choice_is_with_the_first_assistant_and_needs_its_model() {
         let f = fixture();
         let caller = actor();
         let model = model(&f, &caller).await;
@@ -1789,7 +1794,6 @@ mod tests {
             cron: "0 9 * * *".to_owned(),
             timezone: "UTC".to_owned(),
             prompt: "Tell a joke.".to_owned(),
-            instructions: "Keep it clean.".to_owned(),
             model_id: Some(model),
             ..NewSchedule::default()
         };
@@ -1797,12 +1801,7 @@ mod tests {
         let firing = f.schedules.run_now(&caller, schedule.id()).await.unwrap();
         let turn = scheduled(&f, firing).await;
         assert!(turn.tools.tools.is_empty());
-        assert!(turn.project.is_none());
-        assert_eq!(
-            turn.schedule.as_ref().map(Schedule::instructions),
-            Some("Keep it clean."),
-            "the standalone schedule's instructions travel with the turn"
-        );
+        assert_eq!(turn.persona.id(), PersonaId::first(caller.user_id));
         assert_eq!(
             turn.mode,
             RunMode::Unattended {

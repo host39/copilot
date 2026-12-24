@@ -22,7 +22,7 @@ use crate::config::ServerState;
 #[openapi(
     info(
         title = "Copilot API",
-        description = "The API of Copilot, a self-hosted chat app: providers, chats, projects, files, tools, and schedules."
+        description = "The API of Copilot, a self-hosted chat app: providers, chats, personas, files, tools, and schedules."
     ),
     tags(
         (name = "health", description = "Liveness and readiness checks"),
@@ -31,8 +31,8 @@ use crate::config::ServerState;
         (name = "statistics", description = "How fast, costly, and reliable the caller's answers were"),
         (name = "providers", description = "The connections of the providers file (administrators)"),
         (name = "models", description = "Models for the picker"),
-        (name = "projects", description = "Projects: instructions, files, default model, tools"),
-        (name = "files", description = "Project files and chat attachments"),
+        (name = "personas", description = "Personas: instructions, files, default model, tools"),
+        (name = "files", description = "Persona files and chat attachments"),
         (name = "chats", description = "Chats, messages, turns, and approvals"),
         (name = "search", description = "Search over chat titles and messages"),
         (name = "tool-servers", description = "MCP tool servers"),
@@ -109,7 +109,7 @@ mod tests {
             "/api/settings",
             "/api/providers",
             "/api/models",
-            "/api/projects/{id}/files",
+            "/api/personas/{id}/files",
             "/api/files/{id}/content",
             "/api/chats/{id}/messages/{messageId}/decisions",
             "/api/search",
@@ -157,9 +157,8 @@ mod tests {
         let optional = if cfg!(feature = "memory") { 6 } else { 0 }
             + if cfg!(feature = "retrieval") { 6 } else { 0 }
             + if cfg!(feature = "rag") { 6 } else { 0 }
-            + if cfg!(feature = "specialists") { 3 } else { 0 }
             + if cfg!(feature = "plugins") { 16 } else { 0 };
-        assert_eq!(checked, 94 + optional, "every Copilot route of the spec");
+        assert_eq!(checked, 93 + optional, "every Copilot route of the spec");
     }
 
     #[tokio::test]

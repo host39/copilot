@@ -1,6 +1,6 @@
-// The project icon picker's emojis: a curated set in groups, each with the words a search finds
-// it by. Built in rather than a library, so the picker adds a few kilobytes to the project screens
-// only (none to the first load). Every one passes `isIcon`, core's rule for a project icon.
+// The persona icon picker's emojis: a curated set in groups, each with the words a search finds
+// it by. Built in rather than a library, so the picker adds a few kilobytes to the persona screens
+// only (none to the first load). Every one passes `isIcon`, core's rule for a persona icon.
 
 export type EmojiGroup = {
   name: string;

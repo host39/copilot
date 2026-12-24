@@ -264,7 +264,7 @@ export default function PluginsPage() {
         onCancel={() => setRemoving(null)}
       >
         <p>
-          {`${removing?.plugin.name ?? "It"} is removed from every chat and project`}
+          {`${removing?.plugin.name ?? "It"} is removed from every chat, assistant, and agent`}
           {removing?.toolServerId ? ", with its tool server and the keys saved there." : "."}
           {removing?.plugin.type === "wasm"
             ? " Another device forgets what it kept the next time Copilot opens there."

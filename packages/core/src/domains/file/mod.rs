@@ -1,4 +1,4 @@
-//! `file`: project files and chat attachments (allowlist, magic bytes, quota, token estimate,
+//! `file`: persona files and chat attachments (allowlist, magic bytes, quota, token estimate,
 //! audio length).
 
 mod audio;

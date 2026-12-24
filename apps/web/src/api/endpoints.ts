@@ -38,16 +38,13 @@ const API = {
 
   models: "/models",
 
-  projects: "/projects",
-  project: (projectId: string) => `/projects/${id(projectId)}`,
-  projectFiles: (projectId: string) => `/projects/${id(projectId)}/files`,
-  projectAccess: (projectId: string) => `/projects/${id(projectId)}/access`,
-  projectSpecialist: (projectId: string) => `/projects/${id(projectId)}/specialist`,
-  projectPlugins: (projectId: string) => `/projects/${id(projectId)}/plugins`,
-  projectPlugin: (projectId: string, pluginId: string) =>
-    `/projects/${id(projectId)}/plugins/${id(pluginId)}`,
-
-  specialists: "/specialists",
+  personas: "/personas",
+  persona: (personaId: string) => `/personas/${id(personaId)}`,
+  personaFiles: (personaId: string) => `/personas/${id(personaId)}/files`,
+  personaAccess: (personaId: string) => `/personas/${id(personaId)}/access`,
+  personaPlugins: (personaId: string) => `/personas/${id(personaId)}/plugins`,
+  personaPlugin: (personaId: string, pluginId: string) =>
+    `/personas/${id(personaId)}/plugins/${id(pluginId)}`,
 
   memories: "/memories",
   memory: (memoryId: string) => `/memories/${id(memoryId)}`,
@@ -91,7 +88,6 @@ const API = {
   chatAccess: (chatId: string) => `/chats/${id(chatId)}/access`,
   chatMemories: (chatId: string) => `/chats/${id(chatId)}/memories`,
   chatMemory: (chatId: string, memoryId: string) => `/chats/${id(chatId)}/memories/${id(memoryId)}`,
-  chatSaveAsProject: (chatId: string) => `/chats/${id(chatId)}/save-as-project`,
   chatSaveInstructions: (chatId: string) => `/chats/${id(chatId)}/save-instructions`,
 
   search: "/search",

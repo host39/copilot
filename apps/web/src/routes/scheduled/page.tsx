@@ -2,7 +2,6 @@ import type { ScheduleResponse } from "@copilot/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { fetchChats } from "@web/api/routes/chats";
 import { keys } from "@web/api/routes/keys";
-import { fetchProjects } from "@web/api/routes/projects";
 import { fetchSchedules } from "@web/api/routes/schedules";
 import { DialogBody, DialogHeader } from "@web/components/Dialog/Modal";
 import { PageTitle } from "@web/components/Layout/PageTitle";
@@ -15,6 +14,7 @@ import {
 } from "@web/components/Schedule/controls";
 import { DeviceRuns } from "@web/components/Schedule/DeviceRuns";
 import { QueryState } from "@web/components/Settings/QueryState";
+import { usePersonas } from "@web/hooks/usePersonas";
 import { link } from "@web/routes/path";
 import { newScheduleLink } from "@web/routes/schedule/draft";
 import { targetLabel, unreadRuns } from "@web/routes/schedule/rules";
@@ -99,10 +99,7 @@ export default function ScheduledPage() {
     queryKey: keys.scheduleList({}),
     queryFn: ({ signal }) => fetchSchedules({}, signal),
   });
-  const projects = useQuery({
-    queryKey: keys.projectList({}),
-    queryFn: ({ signal }) => fetchProjects({}, signal),
-  });
+  const personas = usePersonas();
   const runs = useQuery({
     queryKey: keys.runs,
     queryFn: ({ signal }) => fetchChats({ scheduled: true, limit: RUNS_READ }, signal),
@@ -124,7 +121,7 @@ export default function ScheduledPage() {
       />
       <DialogBody>
         <p className="text-sm text-muted">
-          Prompts that run at set times, in a project or on their own.
+          Prompts that run at set times, each with an assistant or agent.
         </p>
         <DeviceRuns />
         <div className="mt-4">
@@ -135,8 +132,8 @@ export default function ScheduledPage() {
                 <p className="text-sm font-medium">No schedules yet</p>
                 <p className="text-sm text-muted">
                   A schedule runs a prompt every hour, day, week, or month, for example a morning
-                  news summary. Start one here, from a project, or with "Schedule this prompt" in a
-                  chat's menu.
+                  news summary. Start one here, from an assistant, or with "Schedule this prompt" in
+                  a chat's menu.
                 </p>
               </div>
             ) : (
@@ -145,7 +142,7 @@ export default function ScheduledPage() {
                   <Card
                     key={schedule.id}
                     schedule={schedule}
-                    target={targetLabel(schedule.projectId, projects.data)}
+                    target={targetLabel(schedule.personaId, personas.data)}
                     unread={unread.get(schedule.id) ?? 0}
                   />
                 ))}

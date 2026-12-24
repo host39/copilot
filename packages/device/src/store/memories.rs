@@ -2,7 +2,7 @@
 
 use async_trait::async_trait;
 use copilot_core::{
-    ChatId, ChatMemory, DomainResult, Memory, MemoryId, MemoryQuery, MemoryRepository, ProjectId,
+    ChatId, ChatMemory, DomainResult, Memory, MemoryId, MemoryQuery, MemoryRepository, PersonaId,
     UserId,
 };
 use copilot_records::rows::MemoryRow;
@@ -23,14 +23,14 @@ struct ChatMemoryRow {
 #[async_trait]
 impl MemoryRepository for Store {
     async fn list(&self, _user: UserId, query: &MemoryQuery) -> DomainResult<Vec<Memory>> {
-        let project = query.project.flatten().map(|id| id.to_string());
-        let (at_level, accepted) = (query.project.is_some(), query.accepted);
+        let persona = query.persona.flatten().map(|id| id.to_string());
+        let (at_level, accepted) = (query.persona.is_some(), query.accepted);
         let mut rows: Vec<MemoryRow> = self
             .read("device.memories.list.failed", move |db| {
                 db.all(
-                    "SELECT * FROM memories WHERE (NOT ?1 OR project_id IS ?2) \
+                    "SELECT * FROM memories WHERE (NOT ?1 OR persona_id IS ?2) \
                      AND (?3 IS NULL OR accepted = ?3) ORDER BY id DESC",
-                    params![at_level, project, accepted],
+                    params![at_level, persona, accepted],
                 )
             })
             .await?;
@@ -88,7 +88,7 @@ impl MemoryRepository for Store {
         &self,
         _user: UserId,
         chat: ChatId,
-        project: Option<ProjectId>,
+        persona: PersonaId,
     ) -> DomainResult<Vec<ChatMemory>> {
         let rows: Vec<ChatMemoryRow> = self
             .read("device.memories.of-chat.failed", move |db| {
@@ -96,8 +96,8 @@ impl MemoryRepository for Store {
                     "SELECT m.*, NOT EXISTS (SELECT 1 FROM chat_memories_off o \
                      WHERE o.chat_id = ?1 AND o.memory_id = m.id) AS \"on_here [boolean]\" \
                      FROM memories m WHERE m.accepted AND m.enabled \
-                     AND (m.project_id IS NULL OR m.project_id = ?2) ORDER BY m.id",
-                    params![chat.to_string(), project.map(|id| id.to_string())],
+                     AND (m.persona_id IS NULL OR m.persona_id = ?2) ORDER BY m.id",
+                    params![chat.to_string(), persona.to_string()],
                 )
             })
             .await?;
@@ -135,8 +135,8 @@ impl MemoryRepository for Store {
 /// How many other memories there are of its level and state.
 fn others(db: &Db<'_>, row: &MemoryRow) -> StoreResult<usize> {
     let sql = "SELECT count(*) FROM memories \
-         WHERE project_id IS ?1 AND accepted = ?2 AND id <> ?3";
-    let project = row.project_id.map(|id| id.to_string());
-    let count: Option<u32> = db.value(sql, params![project, row.accepted, row.id.to_string()])?;
+         WHERE persona_id IS ?1 AND accepted = ?2 AND id <> ?3";
+    let persona = row.persona_id.map(|id| id.to_string());
+    let count: Option<u32> = db.value(sql, params![persona, row.accepted, row.id.to_string()])?;
     Ok(count.unwrap_or_default() as usize)
 }

@@ -1,0 +1,27 @@
+meta {
+  name: 07-19 Save Instructions
+  type: http
+  seq: 20
+}
+
+post {
+  url: {{baseUrl}}/api/chats/{{chatId}}/save-instructions
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.data.id: eq {{chatPersonaId}}
+  res.body.data.instructions: eq "Bruno secret plan."
+}
+
+docs {
+  **Endpoint:** `POST /api/chats/{id}/save-instructions`
+
+  **This test verifies:** the chat's instructions move into its persona's (which were empty).
+}

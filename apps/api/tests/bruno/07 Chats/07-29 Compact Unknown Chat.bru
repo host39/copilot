@@ -1,0 +1,27 @@
+meta {
+  name: 07-29 Compact Unknown Chat
+  type: http
+  seq: 30
+}
+
+post {
+  url: {{baseUrl}}/api/chats/00000000-0000-7000-8000-000000000000/compact
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+assert {
+  res.status: eq 404
+  res.body.code: eq ENTITY_NOT_FOUND
+}
+
+docs {
+  **Endpoint:** `POST /api/chats/{id}/compact`
+
+  **This test verifies:** a chat the caller does not have is a `404`. Writing a summary is covered
+  by the core and route tests.
+}

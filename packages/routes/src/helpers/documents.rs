@@ -97,7 +97,11 @@ mod tests {
         let task = documents.clone().start(shutdown.clone());
 
         let user = actor();
-        let chat = Chat::create(user.user_id, copilot_core::Clock::now(&*clock));
+        let chat = Chat::create(
+            user.user_id,
+            copilot_core::PersonaId::first(user.user_id),
+            copilot_core::Clock::now(&*clock),
+        );
         ChatRepository::insert(&*store, &chat).await.unwrap();
         let on = SettingsUpdate {
             documents: Some(true),

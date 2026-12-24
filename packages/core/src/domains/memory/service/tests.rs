@@ -4,7 +4,7 @@ use super::*;
 use crate::domains::chat::RunMode;
 use crate::domains::conversation::{Extension, ExtensionTurn, Offer};
 use crate::domains::memory::{MEMORY_NOTE, MemorySource, PROPOSE_MEMORY};
-use crate::domains::project::{Project, ProjectService};
+use crate::domains::persona::{Persona, PersonaService};
 use crate::domains::schedule::OnAsk;
 use crate::domains::settings::{Switches, UserSettings};
 use crate::shared::constants::MEMORY_MAX_CHARS;
@@ -29,26 +29,30 @@ fn fixture() -> Fixture {
 }
 
 impl Fixture {
-    async fn project(&self) -> Project {
+    async fn persona(&self) -> Persona {
         let store = self.store.clone();
-        let projects = ProjectService::new(store.clone(), store.clone(), store, self.clock.clone());
-        let input = crate::domains::project::NewProject {
+        let personas = PersonaService::new(store.clone(), store.clone(), store, self.clock.clone());
+        let input = crate::domains::persona::NewPersona {
             name: "Garden".to_owned(),
             ..Default::default()
         };
-        projects.create(&self.user, input).await.unwrap()
+        personas.create(&self.user, input).await.unwrap()
     }
 
-    async fn chat(&self, project: Option<ProjectId>) -> Chat {
-        let chat = Chat::create(self.user.user_id, self.clock.now()).with_project(project);
+    async fn chat(&self, persona: Option<PersonaId>) -> Chat {
+        let chat = Chat::create(
+            self.user.user_id,
+            persona.unwrap_or(PersonaId::first(self.user.user_id)),
+            self.clock.now(),
+        );
         ChatRepository::insert(&*self.store, &chat).await.unwrap();
         chat
     }
 
-    async fn remember(&self, content: &str, project_id: Option<ProjectId>) -> Memory {
+    async fn remember(&self, content: &str, persona_id: Option<PersonaId>) -> Memory {
         let input = NewMemory {
             content: content.to_owned(),
-            project_id,
+            persona_id,
         };
         self.memories.create(&self.user, input).await.unwrap()
     }
@@ -89,14 +93,14 @@ fn proposing() -> Switches {
 }
 
 #[tokio::test]
-async fn a_chat_gets_its_users_and_its_projects_memories_only() {
+async fn a_chat_gets_its_users_and_its_personas_memories_only() {
     let f = fixture();
-    let project = f.project().await;
-    let other = f.project().await;
+    let persona = f.persona().await;
+    let other = f.persona().await;
     let mine = f.remember("  Eats\nno meat. ", None).await;
     assert_eq!(mine.content(), "Eats no meat.", "one line");
-    let here = f.remember("The soil is clay.", Some(project.id())).await;
-    f.remember("Another project.", Some(other.id())).await;
+    let here = f.remember("The soil is clay.", Some(persona.id())).await;
+    f.remember("Another persona.", Some(other.id())).await;
     let off = f.remember("Turned off.", None).await;
     let changes = MemoryUpdate {
         enabled: Some(false),
@@ -104,7 +108,7 @@ async fn a_chat_gets_its_users_and_its_projects_memories_only() {
     };
     f.memories.update(&f.user, off.id(), changes).await.unwrap();
 
-    let chat = f.chat(Some(project.id())).await;
+    let chat = f.chat(Some(persona.id())).await;
     let offer = f
         .offer(&chat, Switches::default(), RunMode::Interactive)
         .await;
@@ -117,9 +121,9 @@ async fn a_chat_gets_its_users_and_its_projects_memories_only() {
     );
     assert!(offer.tools.is_empty(), "proposals are off by default");
 
-    let standalone = f.chat(None).await;
+    let other = f.chat(None).await;
     let offer = f
-        .offer(&standalone, Switches::default(), RunMode::Interactive)
+        .offer(&other, Switches::default(), RunMode::Interactive)
         .await;
     assert_eq!(offer.memories, [mine.id()]);
 
@@ -192,9 +196,11 @@ async fn a_proposal_waits_for_the_user() {
     let offer = f.offer(&chat, proposing(), RunMode::Interactive).await;
     assert_eq!(offer.memories, [proposal.id()]);
 
-    let in_project = json!({"content": "Clay.", "scope": "project"});
-    let refused = f.memories.call(&live, PROPOSE_MEMORY, &in_project).await;
-    assert!(refused.unwrap().is_err(), "the chat is in no project");
+    let in_persona = json!({"content": "Clay.", "scope": "assistant"});
+    let proposed = f.memories.call(&live, PROPOSE_MEMORY, &in_persona).await;
+    assert!(proposed.unwrap().is_ok());
+    let clay = f.memories.list(&f.user, &waiting).await.unwrap().remove(0);
+    assert_eq!(clay.parts().persona_id, Some(chat.persona_id()));
     let alone = RunMode::Unattended {
         on_ask: OnAsk::Deny,
     };
@@ -213,13 +219,13 @@ async fn length_count_and_owner_are_checked() {
     for content in [" ".to_owned(), "x".repeat(MEMORY_MAX_CHARS + 1)] {
         let input = NewMemory {
             content,
-            project_id: None,
+            persona_id: None,
         };
         assert!(f.memories.create(&f.user, input).await.is_err());
     }
     let foreign = NewMemory {
         content: "Clay.".to_owned(),
-        project_id: Some(f.project().await.id()),
+        persona_id: Some(f.persona().await.id()),
     };
     assert!(f.memories.create(&actor(), foreign).await.is_err());
 
@@ -229,7 +235,7 @@ async fn length_count_and_owner_are_checked() {
     }
     let more = NewMemory {
         content: "One more.".to_owned(),
-        project_id: None,
+        persona_id: None,
     };
     let refused = f.memories.create(&f.user, more).await.unwrap_err();
     assert_eq!(refused.code(), MEMORY_LIMIT);

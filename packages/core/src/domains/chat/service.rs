@@ -1,4 +1,4 @@
-//! Chat use cases: settings, read state, search, save as project, startup recovery, and turn
+//! Chat use cases: settings, read state, search, save as persona, startup recovery, and turn
 //! preparation (`prepare`, in the submodule).
 
 #[cfg(test)]
@@ -12,7 +12,7 @@ use futures_util::future::try_join;
 
 use crate::domains::chat::entities::Chat;
 use crate::domains::chat::fork::{ChatFork, forked_history};
-use crate::domains::chat::message::{Message, Role};
+use crate::domains::chat::message::Message;
 use crate::domains::chat::ports::{
     ChatQuery, ChatRepository, ChatSummary, HistorySummaryRepository, MessageRepository, Page,
     SearchHit, TurnContextRepository,
@@ -23,7 +23,7 @@ use crate::domains::file::{
     FileLimits, FileOwner, FileRepository, MEBIBYTE, StoredFile, storage_full,
 };
 use crate::domains::note::NoteRepository;
-use crate::domains::project::{Project, ProjectRepository};
+use crate::domains::persona::{Persona, PersonaRepository, with_persona};
 use crate::domains::provider::{Connections, ModelRepository};
 use crate::domains::schedule::ScheduleRepository;
 use crate::domains::settings::SettingsRepository;
@@ -32,7 +32,7 @@ use crate::ports::clock::Clock;
 use crate::shared::actor::Actor;
 use crate::shared::builtin_tool::BuiltinTool;
 use crate::shared::errors::{DomainError, DomainResult};
-use crate::shared::ids::{ChatId, FileId, MessageId, ModelId, ProjectId, ScheduleId};
+use crate::shared::ids::{ChatId, FileId, MessageId, ModelId, PersonaId, ScheduleId};
 use crate::shared::reasoning::ReasoningLevel;
 use crate::shared::tags::Tags;
 
@@ -42,8 +42,6 @@ const PAGE_MAX: u32 = 100;
 const SEARCH_LIMIT_MAX: u32 = 50;
 /// Longest search text, in characters.
 const SEARCH_MAX_CHARS: usize = 200;
-/// Name of a project saved from an untitled chat.
-const UNTITLED_PROJECT: &str = "New project";
 
 /// The repositories a [`ChatService`] reads and writes.
 #[derive(Clone)]
@@ -54,7 +52,7 @@ pub struct ChatRepositories {
     pub summaries: Arc<dyn HistorySummaryRepository>,
     pub notes: Arc<dyn NoteRepository>,
     pub settings: Arc<dyn SettingsRepository>,
-    pub projects: Arc<dyn ProjectRepository>,
+    pub personas: Arc<dyn PersonaRepository>,
     pub models: Arc<dyn ModelRepository>,
     pub files: Arc<dyn FileRepository>,
     pub schedules: Arc<dyn ScheduleRepository>,
@@ -72,7 +70,7 @@ impl ChatRepositories {
             + HistorySummaryRepository
             + NoteRepository
             + SettingsRepository
-            + ProjectRepository
+            + PersonaRepository
             + ModelRepository
             + FileRepository
             + ScheduleRepository
@@ -86,7 +84,7 @@ impl ChatRepositories {
             summaries: store.clone(),
             notes: store.clone(),
             settings: store.clone(),
-            projects: store.clone(),
+            personas: store.clone(),
             models: store.clone(),
             files: store.clone(),
             schedules: store.clone(),
@@ -99,11 +97,12 @@ impl ChatRepositories {
 /// message.
 #[derive(Clone, Debug, Default)]
 pub struct NewChat {
-    pub project_id: Option<ProjectId>,
+    /// `None` for the oldest privileged assistant.
+    pub persona_id: Option<PersonaId>,
     pub model_id: Option<ModelId>,
     pub instructions: String,
     pub reasoning: Option<ReasoningLevel>,
-    /// `None` inherits the project's.
+    /// `None` inherits the persona's.
     pub builtin_tools: Option<Vec<BuiltinTool>>,
     pub tool_overrides: Vec<ServerOverride>,
     pub voice_replies: bool,
@@ -115,8 +114,6 @@ pub struct NewChat {
 #[derive(Clone, Debug, Default)]
 pub struct ChatUpdate {
     pub title: Option<String>,
-    /// Move to a project, or out of one.
-    pub project_id: Option<Option<ProjectId>>,
     pub model_id: Option<Option<ModelId>>,
     pub instructions: Option<String>,
     pub reasoning: Option<Option<ReasoningLevel>>,
@@ -189,8 +186,8 @@ impl ChatService {
         actor: &Actor,
         mut query: ChatQuery,
     ) -> DomainResult<Page<ChatSummary>> {
-        if let Some(project) = query.project {
-            self.check_project(actor, project).await?;
+        if let Some(persona) = query.persona {
+            self.check_persona(actor, persona).await?;
         }
         if let Some(schedule) = query.schedule {
             self.check_schedule(actor, schedule).await?;
@@ -215,14 +212,13 @@ impl ChatService {
 
     /// Creates the chat of a new chat draft on its first send, so empty chats never exist.
     pub async fn create(&self, actor: &Actor, input: NewChat) -> DomainResult<Chat> {
-        if let Some(project) = input.project_id {
-            self.check_project(actor, project).await?;
-        }
+        let now = self.clock.now();
+        let personas = self.stores.personas.as_ref();
+        let persona = with_persona(personas, actor.user_id, input.persona_id, now).await?;
         self.check_model(actor, input.model_id).await?;
         self.check_servers(actor, &input.tool_overrides).await?;
         let tags = input.tags.as_deref().map(Tags::parse).transpose()?;
-        let chat = Chat::create(actor.user_id, self.clock.now())
-            .with_project(input.project_id)
+        let chat = Chat::create(actor.user_id, persona.id(), now)
             .with_model(input.model_id)
             .with_instructions(&input.instructions)
             .with_reasoning(input.reasoning)
@@ -293,7 +289,7 @@ impl ChatService {
         Ok(())
     }
 
-    /// Renames, moves, or changes the chat's settings. It does not count as a change for the
+    /// Renames or changes the chat's settings. It does not count as a change for the
     /// unread dot or the recent list.
     pub async fn update(
         &self,
@@ -310,12 +306,6 @@ impl ChatService {
             .transpose()?;
         if let Some(title) = &changes.title {
             chat = chat.with_title(title)?;
-        }
-        if let Some(project) = changes.project_id {
-            if let Some(project) = project {
-                self.check_project(actor, project).await?;
-            }
-            chat = chat.with_project(project);
         }
         if let Some(model) = changes.model_id {
             self.check_model(actor, model).await?;
@@ -389,93 +379,39 @@ impl ChatService {
             .await
     }
 
-    /// Save as project, in one transaction: a project from the standalone chat (name = title,
-    /// instructions, default model, reasoning, enabled tool servers, and built-in tools), the
-    /// chat's attachments (the files its user messages sent) moved into it as project files, the
-    /// chat moved into it, and the chat's
-    /// instructions and tool overrides cleared so nothing is sent twice. Of two saves of the same
-    /// chat at once, one creates the project and the other fails with `CHAT_IN_PROJECT`.
-    pub async fn save_as_project(&self, actor: &Actor, id: ChatId) -> DomainResult<Project> {
-        let chat = self.get(actor, id).await?;
-        if chat.project_id().is_some() {
-            return Err(in_project());
-        }
-        let name = if chat.title().is_empty() {
-            UNTITLED_PROJECT
-        } else {
-            chat.title()
-        };
-        let servers = chat
-            .tool_overrides()
-            .iter()
-            .filter(|row| row.enabled)
-            .map(|row| row.server_id)
-            .collect();
-        let project = Project::create(actor.user_id, name, self.clock.now())?
-            .with_instructions(chat.instructions())
-            .with_default_model(chat.model_id())
-            .with_reasoning(chat.reasoning())
-            .with_builtin_tools(chat.builtin_tools().map(<[_]>::to_vec).unwrap_or_default())
-            .with_tool_servers(servers);
-        // Spoken replies, tool images, and unsent uploads stay with the chat.
-        let history = self.stores.messages.history(actor.user_id, id).await?;
-        let mut attachments: Vec<FileId> = history
-            .iter()
-            .filter(|message| message.role() == Role::User)
-            .flat_map(Message::files)
-            .collect();
-        attachments.sort_unstable_by_key(|id| id.uuid());
-        attachments.dedup();
-        if !self
-            .stores
-            .projects
-            .insert_with_chat(&project, id, &attachments)
-            .await?
-        {
-            // Saved or moved by another request since it was read, or deleted (then `404`).
-            self.get(actor, id).await?;
-            return Err(in_project());
-        }
-        Ok(project)
-    }
-
-    /// Save instructions to project: appends the chat's instructions to its project's (after a
+    /// Save instructions to persona: appends the chat's instructions to its persona's (after a
     /// blank line) and clears them on the chat.
-    pub async fn save_instructions(&self, actor: &Actor, id: ChatId) -> DomainResult<Project> {
+    pub async fn save_instructions(&self, actor: &Actor, id: ChatId) -> DomainResult<Persona> {
         let chat = self.get(actor, id).await?;
-        let Some(project_id) = chat.project_id() else {
-            return Err(DomainError::business_rule(
-                "This chat is not in a project.",
-                "CHAT_NOT_IN_PROJECT",
-            ));
-        };
         if chat.instructions().is_empty() {
             return Err(
                 DomainError::validation("This chat has no instructions to save.")
                     .with_field("instructions"),
             );
         }
-        let project = self
+        let persona = self
             .stores
-            .projects
-            .get(actor.user_id, project_id)
+            .personas
+            .get(actor.user_id, chat.persona_id())
             .await?
-            .ok_or_else(|| DomainError::not_found("Project", project_id.to_string()))?;
-        let combined = if project.instructions().is_empty() {
+            .ok_or_else(|| {
+                DomainError::not_found("Assistant or agent", chat.persona_id().to_string())
+            })?;
+        let combined = if persona.instructions().is_empty() {
             chat.instructions().to_owned()
         } else {
-            format!("{}\n\n{}", project.instructions(), chat.instructions())
+            format!("{}\n\n{}", persona.instructions(), chat.instructions())
         };
-        let project = project
+        let persona = persona
             .with_instructions(&combined)
             .touched(self.clock.now());
-        self.stores.projects.update(&project).await?;
+        self.stores.personas.update(&persona).await?;
         // The instructions alone, and only those saved: other settings stay.
         self.stores
             .chats
             .clear_instructions(actor.user_id, id, chat.instructions())
             .await?;
-        Ok(project)
+        Ok(persona)
     }
 
     /// At startup, before serving: messages that were streaming when the server stopped become
@@ -484,13 +420,13 @@ impl ChatService {
         self.stores.messages.recover(self.clock.now()).await
     }
 
-    async fn check_project(&self, actor: &Actor, project: ProjectId) -> DomainResult<()> {
+    async fn check_persona(&self, actor: &Actor, persona: PersonaId) -> DomainResult<()> {
         self.stores
-            .projects
-            .get(actor.user_id, project)
+            .personas
+            .get(actor.user_id, persona)
             .await?
             .map(|_| ())
-            .ok_or_else(|| DomainError::not_found("Project", project.to_string()))
+            .ok_or_else(|| DomainError::not_found("Assistant or agent", persona.to_string()))
     }
 
     async fn check_schedule(&self, actor: &Actor, schedule: ScheduleId) -> DomainResult<()> {
@@ -536,12 +472,9 @@ fn not_found(id: ChatId) -> DomainError {
     DomainError::not_found("Chat", id.to_string())
 }
 
-fn in_project() -> DomainError {
-    DomainError::business_rule("This chat is already in a project.", "CHAT_IN_PROJECT")
-}
-
 #[cfg(test)]
 mod tests {
+    use crate::domains::chat::message::Role;
     use bytes::Bytes;
     use chrono::Duration;
 
@@ -551,22 +484,21 @@ mod tests {
     use crate::domains::chat::ports::{ChatCursor, MessageRepository};
     use crate::domains::chat::service::fixture::{self, chat, fixture, model, pause, send, server};
     use crate::domains::chat::turn::TurnInput;
-    use crate::domains::project::{NewProject, ProjectQuery};
+    use crate::domains::persona::NewPersona;
     use crate::domains::schedule::{NewSchedule, SchedulePrompt, ScheduleQuery};
-    use crate::domains::tool::ToolSelection;
-    use crate::shared::ids::{ProviderId, UserId};
+    use crate::shared::ids::ProviderId;
     use crate::testing::actor;
 
     fn is_not_found(error: &DomainError, entity: &str) -> bool {
         matches!(error, DomainError::EntityNotFound { entity_name, .. } if entity_name == entity)
     }
 
-    async fn project(f: &fixture::Fixture, caller: &Actor, name: &str) -> Project {
-        let input = NewProject {
+    async fn persona(f: &fixture::Fixture, caller: &Actor, name: &str) -> Persona {
+        let input = NewPersona {
             name: name.to_owned(),
-            ..NewProject::default()
+            ..NewPersona::default()
         };
-        f.projects.create(caller, input).await.unwrap()
+        f.personas.create(caller, input).await.unwrap()
     }
 
     #[tokio::test]
@@ -574,10 +506,10 @@ mod tests {
         let f = fixture();
         let caller = actor();
         let model = model(&f, &caller).await;
-        let project = project(&f, &caller, "Work").await;
+        let persona = persona(&f, &caller, "Work").await;
         let server = server(&f, &caller).await;
         let input = NewChat {
-            project_id: Some(project.id()),
+            persona_id: Some(persona.id()),
             model_id: Some(model),
             instructions: " Be brief. ".to_owned(),
             reasoning: Some(ReasoningLevel::Low),
@@ -591,7 +523,7 @@ mod tests {
         };
         let chat = f.chats.create(&caller, input).await.unwrap();
         assert_eq!(chat.title(), "", "titled by the first message");
-        assert_eq!(chat.project_id(), Some(project.id()));
+        assert_eq!(chat.persona_id(), persona.id());
         assert_eq!(chat.model_id(), Some(model));
         assert_eq!(chat.instructions(), "Be brief.");
         assert_eq!(chat.builtin_tools(), Some(&[BuiltinTool::Schedules][..]));
@@ -750,7 +682,7 @@ mod tests {
         let alice = actor();
         let bob = actor();
         let model = model(&f, &alice).await;
-        let project = project(&f, &alice, "Work").await;
+        let persona = persona(&f, &alice, "Work").await;
         let server = server(&f, &alice).await;
         let cases = [
             (
@@ -762,10 +694,10 @@ mod tests {
             ),
             (
                 NewChat {
-                    project_id: Some(project.id()),
+                    persona_id: Some(persona.id()),
                     ..NewChat::default()
                 },
-                "Project",
+                "Assistant or agent",
             ),
             (
                 NewChat {
@@ -782,13 +714,6 @@ mod tests {
             let error = f.chats.create(&bob, input).await.unwrap_err();
             assert!(is_not_found(&error, entity), "{error}");
         }
-        let chat = f.chats.create(&bob, NewChat::default()).await.unwrap();
-        let moved = ChatUpdate {
-            project_id: Some(Some(project.id())),
-            ..ChatUpdate::default()
-        };
-        let error = f.chats.update(&bob, chat.id(), moved).await.unwrap_err();
-        assert!(is_not_found(&error, "Project"));
     }
 
     #[tokio::test]
@@ -796,11 +721,9 @@ mod tests {
         let f = fixture();
         let caller = actor();
         let chat = chat(&f, &caller).await;
-        let project = project(&f, &caller, "Work").await;
         f.clock.advance(Duration::minutes(5));
         let changes = ChatUpdate {
             title: Some("Trip".to_owned()),
-            project_id: Some(Some(project.id())),
             model_id: Some(None),
             instructions: Some("Plan it.".to_owned()),
             reasoning: Some(Some(ReasoningLevel::High)),
@@ -812,7 +735,6 @@ mod tests {
         };
         let updated = f.chats.update(&caller, chat.id(), changes).await.unwrap();
         assert_eq!(updated.title(), "Trip");
-        assert_eq!(updated.project_id(), Some(project.id()));
         assert_eq!(updated.model_id(), None);
         assert!(updated.pinned());
         let stored = f.chats.get(&caller, chat.id()).await.unwrap();
@@ -904,13 +826,13 @@ mod tests {
         let caller = actor();
         let first = chat(&f, &caller).await;
         f.clock.advance(Duration::minutes(1));
-        let project = project(&f, &caller, "Work").await;
+        let persona = persona(&f, &caller, "Work").await;
         let second = f
             .chats
             .create(
                 &caller,
                 NewChat {
-                    project_id: Some(project.id()),
+                    persona_id: Some(persona.id()),
                     model_id: first.model_id(),
                     ..NewChat::default()
                 },
@@ -988,14 +910,14 @@ mod tests {
         assert_eq!(rest.items.len(), 1);
         assert_eq!(rest.items[0].chat.id(), third.id());
 
-        let in_project = ChatQuery {
-            project: Some(project.id()),
+        let in_persona = ChatQuery {
+            persona: Some(persona.id()),
             ..ChatQuery::default()
         };
-        let page = f.chats.list(&caller, in_project).await.unwrap();
+        let page = f.chats.list(&caller, in_persona).await.unwrap();
         assert_eq!(page.items.len(), 1);
-        let error = f.chats.list(&actor(), in_project).await.unwrap_err();
-        assert!(is_not_found(&error, "Project"));
+        let error = f.chats.list(&actor(), in_persona).await.unwrap_err();
+        assert!(is_not_found(&error, "Assistant or agent"));
 
         f.chats.mark_read(&caller, first.id()).await.unwrap();
         let page = f.chats.list(&caller, ChatQuery::default()).await.unwrap();
@@ -1070,7 +992,6 @@ mod tests {
                 .prepare(&bob, chat.id(), send("Hi"))
                 .await
                 .unwrap_err(),
-            f.chats.save_as_project(&bob, chat.id()).await.unwrap_err(),
             f.chats
                 .save_instructions(&bob, chat.id())
                 .await
@@ -1179,220 +1100,16 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn saves_a_standalone_chat_as_a_project() {
+    async fn saves_chat_instructions_to_the_persona() {
         let f = fixture();
         let caller = actor();
-        let model = model(&f, &caller).await;
-        let kept = server(&f, &caller).await;
-        let input = NewChat {
-            model_id: Some(model),
-            instructions: "You review contracts.".to_owned(),
-            reasoning: Some(ReasoningLevel::High),
-            builtin_tools: Some(vec![BuiltinTool::Schedules]),
-            tool_overrides: vec![ServerOverride {
-                server_id: kept,
-                enabled: true,
-            }],
-            ..NewChat::default()
-        };
-        let chat = f.chats.create(&caller, input).await.unwrap();
-        let file = f
-            .files
-            .upload(
-                &caller,
-                FileOwner::Chat(chat.id()),
-                "contract.txt",
-                Bytes::from_static(b"Terms"),
-            )
-            .await
-            .unwrap();
-        let draft = f
-            .files
-            .upload(
-                &caller,
-                FileOwner::Chat(chat.id()),
-                "draft.txt",
-                Bytes::from_static(b"Not sent"),
-            )
-            .await
-            .unwrap();
-        let attached = crate::domains::chat::TurnInput::Send {
-            text: "Review the NDA".to_owned(),
-            file_ids: vec![file.id()],
-            edit_from: None,
-        };
-        f.chats.prepare(&caller, chat.id(), attached).await.unwrap();
-
-        let project = f.chats.save_as_project(&caller, chat.id()).await.unwrap();
-        assert_eq!(project.name(), "Review the NDA");
-        assert_eq!(project.instructions(), "You review contracts.");
-        assert_eq!(project.default_model_id(), Some(model));
-        assert_eq!(project.reasoning(), Some(ReasoningLevel::High));
-        assert_eq!(project.builtin_tools(), [BuiltinTool::Schedules]);
-        assert_eq!(project.tool_server_ids(), [kept]);
-        assert_eq!(
-            f.projects.get(&caller, project.id()).await.unwrap(),
-            project
-        );
-
-        let moved = f.chats.get(&caller, chat.id()).await.unwrap();
-        assert_eq!(moved.project_id(), Some(project.id()));
-        assert_eq!(moved.instructions(), "", "nothing is sent twice");
-        assert!(moved.tool_overrides().is_empty());
-        let files = f.files.list(&caller, project.id()).await.unwrap();
-        assert_eq!(files.len(), 1);
-        assert_eq!(files[0].id(), file.id(), "moved, not copied");
-        assert!(files[0].included());
-        assert_eq!(
-            f.files.get(&caller, draft.id()).await.unwrap().owner(),
-            FileOwner::Chat(chat.id()),
-            "only what a user message sent moves; an unsent upload stays with the chat"
-        );
-        assert_eq!(
-            moved.tool_selection(Some(&project)),
-            ToolSelection {
-                project: vec![kept],
-                overrides: Vec::new(),
-            }
-        );
-
-        let error = f
-            .chats
-            .save_as_project(&caller, chat.id())
-            .await
-            .unwrap_err();
-        assert_eq!(error.code(), "CHAT_IN_PROJECT");
-        let untitled = f.chats.create(&caller, NewChat::default()).await.unwrap();
-        let project = f
-            .chats
-            .save_as_project(&caller, untitled.id())
-            .await
-            .unwrap();
-        assert_eq!(project.name(), "New project");
-        let projects = f
-            .projects
-            .list(&caller, ProjectQuery::default())
-            .await
-            .unwrap();
-        assert_eq!(projects.len(), 2);
-    }
-
-    /// What happens to the chat between `save_as_project`'s read and its write.
-    #[derive(Clone, Copy)]
-    enum Meanwhile {
-        /// Another request saves it as a project first.
-        Saved,
-        /// Another request deletes it.
-        Deleted,
-    }
-
-    /// The store's projects, with another request acting on the chat just before each save.
-    struct Racing {
-        store: Arc<crate::testing::MemoryStore>,
-        meanwhile: Meanwhile,
-        owner: Actor,
-    }
-
-    #[async_trait::async_trait]
-    impl ProjectRepository for Racing {
-        async fn list(&self, user: UserId, query: ProjectQuery) -> DomainResult<Vec<Project>> {
-            ProjectRepository::list(self.store.as_ref(), user, query).await
-        }
-
-        async fn get(&self, user: UserId, id: ProjectId) -> DomainResult<Option<Project>> {
-            ProjectRepository::get(self.store.as_ref(), user, id).await
-        }
-
-        async fn insert(&self, project: &Project) -> DomainResult<()> {
-            ProjectRepository::insert(self.store.as_ref(), project).await
-        }
-
-        async fn update(&self, project: &Project) -> DomainResult<()> {
-            ProjectRepository::update(self.store.as_ref(), project).await
-        }
-
-        async fn delete(&self, user: UserId, id: ProjectId) -> DomainResult<bool> {
-            ProjectRepository::delete(self.store.as_ref(), user, id).await
-        }
-
-        async fn insert_with_chat(
-            &self,
-            project: &Project,
-            chat: ChatId,
-            attachments: &[FileId],
-        ) -> DomainResult<bool> {
-            let user = self.owner.user_id;
-            match self.meanwhile {
-                Meanwhile::Saved => {
-                    let first = Project::create(user, "First", project.created_at())?;
-                    assert!(
-                        self.store
-                            .insert_with_chat(&first, chat, attachments)
-                            .await?
-                    );
-                }
-                Meanwhile::Deleted => {
-                    assert!(ChatRepository::delete(self.store.as_ref(), user, chat).await?);
-                }
-            }
-            self.store
-                .insert_with_chat(project, chat, attachments)
-                .await
-        }
-    }
-
-    #[tokio::test]
-    async fn a_chat_saved_or_deleted_meanwhile_is_not_saved_again() {
-        for meanwhile in [Meanwhile::Saved, Meanwhile::Deleted] {
-            let f = fixture();
-            let caller = actor();
-            let chat = f.chats.create(&caller, NewChat::default()).await.unwrap();
-            let racing = Racing {
-                store: f.store.clone(),
-                meanwhile,
-                owner: caller,
-            };
-            let chats = ChatService::new(
-                ChatRepositories {
-                    projects: Arc::new(racing),
-                    ..ChatRepositories::shared(f.store.clone())
-                },
-                f.tools.clone(),
-                f.clock.clone(),
-                f.connections.clone(),
-            );
-
-            let error = chats.save_as_project(&caller, chat.id()).await.unwrap_err();
-            let projects = f
-                .projects
-                .list(&caller, ProjectQuery::default())
-                .await
-                .unwrap();
-            match meanwhile {
-                Meanwhile::Saved => {
-                    assert_eq!(error.code(), "CHAT_IN_PROJECT");
-                    let names: Vec<&str> = projects.iter().map(Project::name).collect();
-                    assert_eq!(names, ["First"], "only the first save made a project");
-                }
-                Meanwhile::Deleted => {
-                    assert!(is_not_found(&error, "Chat"), "{error:?}");
-                    assert!(projects.is_empty());
-                }
-            }
-        }
-    }
-
-    #[tokio::test]
-    async fn saves_chat_instructions_to_the_project() {
-        let f = fixture();
-        let caller = actor();
-        let project = project(&f, &caller, "Work").await;
+        let persona = persona(&f, &caller, "Work").await;
         let chat = f
             .chats
             .create(
                 &caller,
                 NewChat {
-                    project_id: Some(project.id()),
+                    persona_id: Some(persona.id()),
                     instructions: "Cite sources.".to_owned(),
                     ..NewChat::default()
                 },
@@ -1429,24 +1146,6 @@ mod tests {
             .await
             .unwrap_err();
         assert_eq!(error.to_string(), "This chat has no instructions to save.");
-
-        let standalone = f
-            .chats
-            .create(
-                &caller,
-                NewChat {
-                    instructions: "x".to_owned(),
-                    ..NewChat::default()
-                },
-            )
-            .await
-            .unwrap();
-        let error = f
-            .chats
-            .save_instructions(&caller, standalone.id())
-            .await
-            .unwrap_err();
-        assert_eq!(error.code(), "CHAT_NOT_IN_PROJECT");
     }
 
     #[tokio::test]
@@ -1489,14 +1188,14 @@ mod tests {
         let f = fixture();
         let caller = actor();
         let model = model(&f, &caller).await;
-        let project = project(&f, &caller, "Work").await;
+        let persona = persona(&f, &caller, "Work").await;
         let server = server(&f, &caller).await;
-        let in_project = f
+        let in_persona = f
             .chats
             .create(
                 &caller,
                 NewChat {
-                    project_id: Some(project.id()),
+                    persona_id: Some(persona.id()),
                     model_id: Some(model),
                     tool_overrides: vec![ServerOverride {
                         server_id: server,
@@ -1507,7 +1206,7 @@ mod tests {
             )
             .await
             .unwrap();
-        let standalone = f
+        let other = f
             .chats
             .create(
                 &caller,
@@ -1523,19 +1222,19 @@ mod tests {
             .await
             .unwrap();
         f.chats
-            .prepare(&caller, standalone.id(), send("Hi"))
+            .prepare(&caller, other.id(), send("Hi"))
             .await
             .unwrap();
 
         f.tools.delete(&caller, server).await.unwrap();
-        let chat = f.chats.get(&caller, standalone.id()).await.unwrap();
+        let chat = f.chats.get(&caller, other.id()).await.unwrap();
         assert!(
             chat.tool_overrides().is_empty(),
             "chat_tool_servers cascade"
         );
 
-        f.projects.delete(&caller, project.id()).await.unwrap();
-        assert!(f.chats.get(&caller, in_project.id()).await.is_err());
-        assert!(f.chats.get(&caller, standalone.id()).await.is_ok());
+        f.personas.delete(&caller, persona.id()).await.unwrap();
+        assert!(f.chats.get(&caller, in_persona.id()).await.is_err());
+        assert!(f.chats.get(&caller, other.id()).await.is_ok());
     }
 }

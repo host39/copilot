@@ -9,6 +9,6 @@ export type CreateMemoryRequest = {
  */
 content: string, 
 /**
- * Keeps it to one project's chats.
+ * Keeps it to one persona's chats.
  */
-projectId?: string, };
+personaId?: string, };

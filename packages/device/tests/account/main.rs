@@ -19,7 +19,7 @@ use crate::tools::Tools;
 const PASSPHRASE: &str = "seven blue whales sing";
 /// What a person sees of their data.
 const LISTS: [&str; 7] = [
-    "/api/projects",
+    "/api/personas",
     "/api/tool-servers",
     "/api/schedules",
     "/api/settings",
@@ -100,9 +100,9 @@ async fn upload(app: &App, uri: &str, name: &str, content: &[u8]) -> String {
 
 /// Gives the account one of everything that can be made without a provider.
 async fn fill(app: &App) -> (String, String) {
-    let project = json!({ "name": "Secret plans", "instructions": "Whisper." });
-    let project = app.done(Method::POST, "/api/projects", project).await;
-    let files = format!("/api/projects/{}/files", project["id"].as_str().unwrap());
+    let persona = json!({ "name": "Secret plans", "instructions": "Whisper." });
+    let persona = app.done(Method::POST, "/api/personas", persona).await;
+    let files = format!("/api/personas/{}/files", persona["id"].as_str().unwrap());
     let file = upload(app, &files, "plan.txt", b"the plan").await;
     let server = json!({
         "name": "Tracker", "url": "https://tracker.example/mcp",
@@ -127,7 +127,7 @@ async fn new_key(app: &App, export_key: Option<String>) -> (String, Value) {
 }
 
 async fn plaintext(pool: &DbPool) -> i64 {
-    let sql = "SELECT (SELECT count(*) FROM projects) + (SELECT count(*) FROM file_contents) \
+    let sql = "SELECT (SELECT count(*) FROM personas) + (SELECT count(*) FROM file_contents) \
          + (SELECT count(*) FROM tool_servers) + (SELECT count(*) FROM chats) \
          + (SELECT count(*) FROM messages)";
     let count = sqlx::query_scalar(sql).fetch_one(pool).await;
@@ -192,7 +192,7 @@ async fn an_account_is_encrypted_used_on_two_devices_and_opened_again(pool: DbPo
     let mut phone = App::new(&server).await;
     let export_key = phone.sign_in().await;
     assert_eq!(phone.state().await, "locked");
-    let (status, body) = phone.ask(Method::GET, "/api/projects", Value::Null).await;
+    let (status, body) = phone.ask(Method::GET, "/api/personas", Value::Null).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(body["code"], "ENCRYPTION_REQUIRED");
     let wrong = json!({ "kind": "passphrase", "secret": "seven blue whales" });

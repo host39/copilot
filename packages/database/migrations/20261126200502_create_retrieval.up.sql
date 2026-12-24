@@ -1,12 +1,12 @@
 -- create_retrieval: the `retrieval` domain. Every build has the tables; a build without the
 -- feature never writes them. Columns follow .claude/rules/postgres-column-alignment.md.
 
--- Which other chats a chat may read, once the user chose. Without a row a chat has its project's
--- choice, and without that it reads the chats of its project, or all of the user's outside one.
+-- Which other chats a chat may read, once the user chose. Without a row a chat has its persona's
+-- choice, and without that it reads the chats of its persona.
 CREATE TABLE chat_access (
   chat_id uuid PRIMARY KEY,
   user_id uuid NOT NULL,
-  mode    text NOT NULL CHECK (mode IN ('none', 'selected', 'project', 'account')),
+  mode    text NOT NULL CHECK (mode IN ('none', 'selected', 'persona', 'account')),
   FOREIGN KEY (chat_id, user_id) REFERENCES chats (id, user_id) ON DELETE CASCADE
 );
 
@@ -22,24 +22,24 @@ CREATE TABLE chat_access_chats (
 
 CREATE INDEX chat_access_chats_readable_id_idx ON chat_access_chats (readable_id);
 
--- The choice for a project's chats, the same way.
-CREATE TABLE project_access (
-  project_id uuid PRIMARY KEY,
+-- The choice for a persona's chats, the same way.
+CREATE TABLE persona_access (
+  persona_id uuid PRIMARY KEY,
   user_id    uuid NOT NULL,
-  mode       text NOT NULL CHECK (mode IN ('none', 'selected', 'project', 'account')),
-  FOREIGN KEY (project_id, user_id) REFERENCES projects (id, user_id) ON DELETE CASCADE
+  mode       text NOT NULL CHECK (mode IN ('none', 'selected', 'persona', 'account')),
+  FOREIGN KEY (persona_id, user_id) REFERENCES personas (id, user_id) ON DELETE CASCADE
 );
 
-CREATE TABLE project_access_chats (
-  project_id  uuid NOT NULL,
+CREATE TABLE persona_access_chats (
+  persona_id  uuid NOT NULL,
   readable_id uuid NOT NULL,
   user_id     uuid NOT NULL,
-  PRIMARY KEY (project_id, readable_id),
-  FOREIGN KEY (project_id, user_id) REFERENCES projects (id, user_id) ON DELETE CASCADE,
+  PRIMARY KEY (persona_id, readable_id),
+  FOREIGN KEY (persona_id, user_id) REFERENCES personas (id, user_id) ON DELETE CASCADE,
   FOREIGN KEY (readable_id, user_id) REFERENCES chats (id, user_id) ON DELETE CASCADE
 );
 
-CREATE INDEX project_access_chats_readable_id_idx ON project_access_chats (readable_id);
+CREATE INDEX persona_access_chats_readable_id_idx ON persona_access_chats (readable_id);
 
 -- The text of a document, one row for each page that has any. A Word file has no fixed pages:
 -- each of its headings starts one.

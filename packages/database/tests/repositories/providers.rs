@@ -1,6 +1,6 @@
 use copilot_core::{
     Audience, Chat, ChatRepository, Deployment, DeploymentRepository, GrantRepository, Model,
-    ModelRepository, ProviderId, ProviderRepository, UserGrants,
+    ModelRepository, PersonaId, ProviderId, ProviderRepository, UserGrants,
 };
 use copilot_database::{DbPool, PgStore};
 
@@ -113,7 +113,7 @@ async fn a_refresh_updates_models_and_drops_the_ones_nothing_names(pool: DbPool)
     assert_eq!(kept.display_name(), "KEPT");
     assert_eq!(kept.created_at(), at(NOW), "from the store's clock");
     assert_eq!(kept.capabilities(), &offered("kept", None).capabilities);
-    let chat = Chat::create(person, at(0)).with_model(Some(named.id()));
+    let chat = Chat::create(person, PersonaId::first(person), at(0)).with_model(Some(named.id()));
     ChatRepository::insert(&store, &chat).await.unwrap();
     store
         .set_provider(gateway.id(), &[(person, granted.id())])

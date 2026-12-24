@@ -4,7 +4,7 @@ import { describeError } from "@web/api/errors";
 import { fetchChat, fetchMessages } from "@web/api/routes/chats";
 import { keys } from "@web/api/routes/keys";
 import { fetchModels } from "@web/api/routes/models";
-import { fetchProject } from "@web/api/routes/projects";
+import { fetchPersona } from "@web/api/routes/personas";
 import { deleteSchedule, fetchSchedule } from "@web/api/routes/schedules";
 import Button from "@web/components/Button/Button";
 import { ConfirmDialog } from "@web/components/Dialog/ConfirmDialog";
@@ -22,7 +22,7 @@ import { ReviewForm } from "@web/components/Schedule/ReviewForm";
 import { ScheduleForm } from "@web/components/Schedule/ScheduleForm";
 import { QueryState } from "@web/components/Settings/QueryState";
 import path, { link } from "@web/routes/path";
-import { CHAT_PARAM, PROJECT_PARAM } from "@web/routes/schedule/draft";
+import { CHAT_PARAM, PERSONA_PARAM } from "@web/routes/schedule/draft";
 import { scheduleValues, startValues } from "@web/routes/schedule/rules";
 import { useState } from "react";
 import { LuTrash2 } from "react-icons/lu";
@@ -32,16 +32,16 @@ import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 const BACK = { to: path.scheduled, label: "Scheduled" };
 
 /**
- * The new schedule form, prefilled from a chat (`?chat=`: "Schedule this prompt...") or in a
- * project (`?project=`). Without a model of its own it starts with the project's default model,
- * else the first usable one.
+ * The new schedule form, prefilled from a chat (`?chat=`: "Schedule this prompt...") or for
+ * an assistant or agent (`?persona=`). Without a model of its own it starts with that one's
+ * default model, else the first usable one.
  */
 function NewSchedule() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const saved = useScheduleSaved();
   const chatId = params.get(CHAT_PARAM);
-  const projectId = params.get(PROJECT_PARAM);
+  const personaId = params.get(PERSONA_PARAM);
   const models = useQuery({ queryKey: keys.models, queryFn: ({ signal }) => fetchModels(signal) });
   const chat = useQuery({
     queryKey: keys.chat(chatId ?? ""),
@@ -53,10 +53,10 @@ function NewSchedule() {
     queryFn: ({ signal }) => fetchMessages(chatId ?? "", signal),
     enabled: chatId !== null,
   });
-  const targetId = chatId !== null ? (chat.data?.projectId ?? null) : projectId;
-  const project = useQuery({
-    queryKey: keys.project(targetId ?? ""),
-    queryFn: ({ signal }) => fetchProject(targetId ?? "", signal),
+  const targetId = chatId !== null ? (chat.data?.personaId ?? null) : personaId;
+  const persona = useQuery({
+    queryKey: keys.persona(targetId ?? ""),
+    queryFn: ({ signal }) => fetchPersona(targetId ?? "", signal),
     enabled: targetId !== null,
   });
 
@@ -64,14 +64,14 @@ function NewSchedule() {
   const waiting =
     models.isPending ||
     (chatId !== null && (chat.isPending || messages.isPending)) ||
-    (targetId !== null && project.isPending);
+    (targetId !== null && persona.isPending);
 
   const initial = waiting
     ? null
     : startValues({
         chat: chat.data,
         messages: messages.data,
-        project: project.data,
+        persona: persona.data,
         models: models.data ?? [],
       });
 

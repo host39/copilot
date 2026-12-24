@@ -4,7 +4,7 @@
 //! only, while `MCP_STDIO_ENABLED` is on) shows its whole program, command and arguments,
 //! untruncated, and only the names of its environment variables. A device server runs on its
 //! owner's computer (`routes::devices`): the response names the computer and whether it is linked
-//! now. Deleting a server removes it from every project and chat (and their "Approve for this
+//! now. Deleting a server removes it from every persona and chat (and their "Approve for this
 //! chat" rows). A test connects through the MCP adapter (`copilot-mcp`), lists the tools, stores them with the negotiated revision, and
 //! reports what changed; a failure is a `502` with the adapter's code. Signing in starts here
 //! (`/oauth/start` answers the URL to open), comes back to the public `/api/oauth/callback`
@@ -310,7 +310,7 @@ pub async fn update(
     security(("bearerAuth" = [])),
     params(("id" = Uuid, Path, description = "The tool server's id")),
     responses(
-        (status = NO_CONTENT, description = "Deleted; projects and chats lose it"),
+        (status = NO_CONTENT, description = "Deleted; personas and chats lose it"),
         (status = NOT_FOUND, description = "The caller has no such tool server", body = ErrorResponse)
     )
 )]
@@ -762,7 +762,7 @@ mod tests {
 
     #[sqlx::test(migrations = false)]
     #[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
-    async fn deleting_a_server_takes_it_out_of_projects_and_chats(pool: DbPool) {
+    async fn deleting_a_server_takes_it_out_of_personas_and_chats(pool: DbPool) {
         let app = live_app(pool).await;
         let token = register(&app, "admin").await;
         let created = call(
@@ -777,15 +777,15 @@ mod tests {
             .as_str()
             .expect("an id")
             .to_owned();
-        let project = call(
+        let persona = call(
             &app,
             &token,
             Method::POST,
-            "/api/projects",
+            "/api/personas",
             Some(json!({ "name": "Research", "toolServerIds": [id] })),
         )
         .await;
-        let project = project.body["data"]["id"]
+        let persona = persona.body["data"]["id"]
             .as_str()
             .expect("an id")
             .to_owned();
@@ -808,15 +808,15 @@ mod tests {
         )
         .await;
         assert_eq!(deleted.status, StatusCode::NO_CONTENT);
-        let project = call(
+        let persona = call(
             &app,
             &token,
             Method::GET,
-            &format!("/api/projects/{project}"),
+            &format!("/api/personas/{persona}"),
             None,
         )
         .await;
-        assert_eq!(project.body["data"]["toolServerIds"], json!([]));
+        assert_eq!(persona.body["data"]["toolServerIds"], json!([]));
         let chat = call(
             &app,
             &token,

@@ -11,9 +11,9 @@ export type StatisticsResponse = { all: AnswerTotals,
 /**
  * The lines with the most answers first, as in the two lists below.
  */
-models: Array<StatisticsLine>, projects: Array<StatisticsLine>, 
+models: Array<StatisticsLine>, personas: Array<StatisticsLine>, 
 /**
- * Projects again, for what they did as an agent or an expert.
+ * Personas again, for what they did on tasks that other chats handed over.
  */
 specialists: Array<StatisticsLine>, 
 /**

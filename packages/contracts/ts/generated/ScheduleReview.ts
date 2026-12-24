@@ -5,9 +5,9 @@
  */
 export type ScheduleReview = { 
 /**
- * All chats of these projects.
+ * All chats of these personas.
  */
-projectIds: Array<string>, chatIds: Array<string>, 
+personaIds: Array<string>, chatIds: Array<string>, 
 /**
  * Tokens the chats may take in one run, 1,000 to 200,000.
  */

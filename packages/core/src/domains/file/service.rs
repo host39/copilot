@@ -12,7 +12,7 @@ use crate::domains::file::capacity::Capacity;
 use crate::domains::file::entities::{FileOwner, Measured, StoredFile, document_text};
 use crate::domains::file::media::{FileKind, MediaType, estimate, pdf_pages, unsupported};
 use crate::domains::file::ports::FileRepository;
-use crate::domains::project::ProjectRepository;
+use crate::domains::persona::PersonaRepository;
 use crate::domains::provider::ModelRepository;
 use crate::ports::clock::Clock;
 use crate::ports::worker::{InlineWorker, Worker, offload};
@@ -21,7 +21,7 @@ use crate::shared::constants::{
     AUDIO_CLIP_MAX_SECS, DEFAULT_MAX_STORAGE_MB_PER_USER, DEFAULT_MAX_UPLOAD_MB,
 };
 use crate::shared::errors::{DomainError, DomainResult};
-use crate::shared::ids::{FileId, ProjectId};
+use crate::shared::ids::{FileId, PersonaId};
 
 pub(crate) const MEBIBYTE: u64 = 1024 * 1024;
 
@@ -51,7 +51,7 @@ pub struct FileUpdate {
 #[derive(Clone)]
 pub struct FileService {
     files: Arc<dyn FileRepository>,
-    projects: Arc<dyn ProjectRepository>,
+    personas: Arc<dyn PersonaRepository>,
     chats: Arc<dyn ChatRepository>,
     models: Arc<dyn ModelRepository>,
     clock: Arc<dyn Clock>,
@@ -63,7 +63,7 @@ pub struct FileService {
 impl FileService {
     pub fn new(
         files: Arc<dyn FileRepository>,
-        projects: Arc<dyn ProjectRepository>,
+        personas: Arc<dyn PersonaRepository>,
         chats: Arc<dyn ChatRepository>,
         models: Arc<dyn ModelRepository>,
         clock: Arc<dyn Clock>,
@@ -71,7 +71,7 @@ impl FileService {
     ) -> Self {
         Self {
             files,
-            projects,
+            personas,
             chats,
             models,
             clock,
@@ -165,11 +165,11 @@ impl FileService {
         Ok(file)
     }
 
-    /// A project's files, oldest first.
-    pub async fn list(&self, actor: &Actor, project: ProjectId) -> DomainResult<Vec<StoredFile>> {
-        self.check_owner(actor, FileOwner::Project(project)).await?;
+    /// A persona's files, oldest first.
+    pub async fn list(&self, actor: &Actor, persona: PersonaId) -> DomainResult<Vec<StoredFile>> {
+        self.check_owner(actor, FileOwner::Persona(persona)).await?;
         self.files
-            .list(actor.user_id, FileOwner::Project(project))
+            .list(actor.user_id, FileOwner::Persona(persona))
             .await
     }
 
@@ -230,7 +230,7 @@ impl FileService {
             .ok_or_else(|| not_found(id))
     }
 
-    /// Renames the file or includes it in (or leaves it out of) the project context.
+    /// Renames the file or includes it in (or leaves it out of) the persona context.
     pub async fn update(
         &self,
         actor: &Actor,
@@ -248,21 +248,21 @@ impl FileService {
         Ok(file)
     }
 
-    /// Moves a file (a chat attachment's "Add to project", or a project file) into `project`.
+    /// Moves a file (a chat attachment's "Add to persona", or a persona file) into `persona`.
     /// No copy and no re-upload.
-    pub async fn move_to_project(
+    pub async fn move_to_persona(
         &self,
         actor: &Actor,
         id: FileId,
-        project: ProjectId,
+        persona: PersonaId,
     ) -> DomainResult<StoredFile> {
         let file = self.get(actor, id).await?;
-        self.check_owner(actor, FileOwner::Project(project)).await?;
-        if file.owner() == FileOwner::Project(project) {
+        self.check_owner(actor, FileOwner::Persona(persona)).await?;
+        if file.owner() == FileOwner::Persona(persona) {
             return Ok(file);
         }
-        self.files.move_to(actor.user_id, &[id], project).await?;
-        Ok(file.moved(project))
+        self.files.move_to(actor.user_id, &[id], persona).await?;
+        Ok(file.moved(persona))
     }
 
     pub async fn delete(&self, actor: &Actor, id: FileId) -> DomainResult<()> {
@@ -273,14 +273,14 @@ impl FileService {
         }
     }
 
-    /// The project's included files against its default model's context window.
-    pub async fn capacity(&self, actor: &Actor, project: ProjectId) -> DomainResult<Capacity> {
+    /// The persona's included files against its default model's context window.
+    pub async fn capacity(&self, actor: &Actor, persona: PersonaId) -> DomainResult<Capacity> {
         let (stored, files) = try_join(
-            self.projects.get(actor.user_id, project),
-            self.files.list(actor.user_id, FileOwner::Project(project)),
+            self.personas.get(actor.user_id, persona),
+            self.files.list(actor.user_id, FileOwner::Persona(persona)),
         )
         .await?;
-        let stored = stored.ok_or_else(|| project_not_found(project))?;
+        let stored = stored.ok_or_else(|| persona_not_found(persona))?;
         let window = match stored.default_model_id() {
             Some(model) => self
                 .models
@@ -292,15 +292,15 @@ impl FileService {
         Ok(Capacity::measure(&files, window))
     }
 
-    /// The owner must be one of the caller's projects or chats (404 otherwise).
+    /// The owner must be one of the caller's personas or chats (404 otherwise).
     async fn check_owner(&self, actor: &Actor, owner: FileOwner) -> DomainResult<()> {
         match owner {
-            FileOwner::Project(project) => self
-                .projects
-                .get(actor.user_id, project)
+            FileOwner::Persona(persona) => self
+                .personas
+                .get(actor.user_id, persona)
                 .await?
                 .map(|_| ())
-                .ok_or_else(|| project_not_found(project)),
+                .ok_or_else(|| persona_not_found(persona)),
             FileOwner::Chat(chat) => self
                 .chats
                 .get(actor.user_id, chat)
@@ -312,7 +312,7 @@ impl FileService {
 }
 
 /// Audio a chat sends to a model plays for at most `AUDIO_CLIP_MAX_SECS`, and a file whose
-/// length cannot be measured is refused rather than trusted. Project audio never reaches a
+/// length cannot be measured is refused rather than trusted. Persona audio never reaches a
 /// model, so only the upload size limits it.
 fn check_clip(played_ms: Option<u64>) -> DomainResult<()> {
     let limit = u64::from(AUDIO_CLIP_MAX_SECS) * 1_000;
@@ -336,8 +336,8 @@ fn not_found(id: FileId) -> DomainError {
     DomainError::not_found("File", id.to_string())
 }
 
-fn project_not_found(id: ProjectId) -> DomainError {
-    DomainError::not_found("Project", id.to_string())
+fn persona_not_found(id: PersonaId) -> DomainError {
+    DomainError::not_found("Assistant or agent", id.to_string())
 }
 
 /// The error of a file that does not fit the user's storage quota (`MAX_STORAGE_MB_PER_USER`).
@@ -356,7 +356,7 @@ mod tests {
     use super::*;
     use crate::domains::chat::Chat;
     use crate::domains::file::capacity::CapacityLevel;
-    use crate::domains::project::{NewProject, ProjectService, ProjectUpdate};
+    use crate::domains::persona::{NewPersona, PersonaService, PersonaUpdate};
     use crate::shared::ids::{ChatId, UserId};
     use crate::testing::{FixedClock, MemoryStore, actor, connections, own_model, remote_model};
 
@@ -364,7 +364,7 @@ mod tests {
 
     struct Fixture {
         files: FileService,
-        projects: ProjectService,
+        personas: PersonaService,
         store: Arc<MemoryStore>,
     }
 
@@ -380,7 +380,7 @@ mod tests {
                 clock.clone(),
                 limits,
             ),
-            projects: ProjectService::new(
+            personas: PersonaService::new(
                 store.clone(),
                 store.clone(),
                 store.clone(),
@@ -390,12 +390,12 @@ mod tests {
         }
     }
 
-    async fn new_project(f: &Fixture, caller: &Actor) -> ProjectId {
-        let input = NewProject {
+    async fn new_persona(f: &Fixture, caller: &Actor) -> PersonaId {
+        let input = NewPersona {
             name: "Work".to_owned(),
-            ..NewProject::default()
+            ..NewPersona::default()
         };
-        f.projects.create(caller, input).await.unwrap().id()
+        f.personas.create(caller, input).await.unwrap().id()
     }
 
     fn text(content: &str) -> Bytes {
@@ -410,7 +410,7 @@ mod tests {
     async fn takes_word_files_only_while_the_server_reads_documents() {
         let f = fixture(FileLimits::default());
         let caller = actor();
-        let owner = FileOwner::Project(new_project(&f, &caller).await);
+        let owner = FileOwner::Persona(new_persona(&f, &caller).await);
         let docx = Bytes::from_static(b"PK\x03\x04[Content_Types].xml word/document.xml");
         let upload = |files: FileService| {
             let (caller, docx) = (caller, docx.clone());
@@ -427,13 +427,13 @@ mod tests {
     async fn uploads_a_text_file_with_its_measurements() {
         let f = fixture(FileLimits::default());
         let caller = actor();
-        let project = new_project(&f, &caller).await;
+        let persona = new_persona(&f, &caller).await;
         let content = "fn main() {}\n";
         let file = f
             .files
             .upload(
                 &caller,
-                FileOwner::Project(project),
+                FileOwner::Persona(persona),
                 "src/main.rs",
                 text(content),
             )
@@ -451,19 +451,19 @@ mod tests {
         let (stored, bytes) = f.files.content(&caller, file.id()).await.unwrap();
         assert_eq!(stored, file);
         assert_eq!(bytes, text(content));
-        assert_eq!(f.files.list(&caller, project).await.unwrap(), [file]);
+        assert_eq!(f.files.list(&caller, persona).await.unwrap(), [file]);
     }
 
     #[tokio::test]
     async fn counts_pdf_pages_and_estimates_them() {
         let f = fixture(FileLimits::default());
         let caller = actor();
-        let project = new_project(&f, &caller).await;
+        let persona = new_persona(&f, &caller).await;
         let pdf =
             Bytes::from_static(b"%PDF-1.7\n<< /Type /Page >> << /Type /Page >> << /Type /Pages >>");
         let file = f
             .files
-            .upload(&caller, FileOwner::Project(project), "paper.pdf", pdf)
+            .upload(&caller, FileOwner::Persona(persona), "paper.pdf", pdf)
             .await
             .unwrap();
         assert_eq!(file.media_type(), "application/pdf");
@@ -475,14 +475,14 @@ mod tests {
     async fn rejects_unsupported_and_mismatched_types() {
         let f = fixture(FileLimits::default());
         let caller = actor();
-        let project = new_project(&f, &caller).await;
+        let persona = new_persona(&f, &caller).await;
         for (name, bytes) in [
             ("logo.svg", text("<svg/>")),
             ("photo.png", text("not a png")),
         ] {
             let error = f
                 .files
-                .upload(&caller, FileOwner::Project(project), name, bytes)
+                .upload(&caller, FileOwner::Persona(persona), name, bytes)
                 .await
                 .unwrap_err();
             assert_eq!(
@@ -501,7 +501,7 @@ mod tests {
         };
         let f = fixture(limits);
         let caller = actor();
-        let owner = FileOwner::Project(new_project(&f, &caller).await);
+        let owner = FileOwner::Persona(new_persona(&f, &caller).await);
         let error = f
             .files
             .upload(&caller, owner, "a.txt", Bytes::new())
@@ -529,7 +529,7 @@ mod tests {
     async fn refuses_chat_audio_that_hides_its_length() {
         let f = fixture(FileLimits::default());
         let caller = actor();
-        let chat = Chat::create(caller.user_id, Utc::now());
+        let chat = Chat::create(caller.user_id, PersonaId::first(caller.user_id), Utc::now());
         ChatRepository::insert(f.store.as_ref(), &chat)
             .await
             .unwrap();
@@ -584,7 +584,7 @@ mod tests {
             .unwrap_err();
         assert_eq!(error.to_string(), too_long);
 
-        // An MP3 with a tag and no frame has no length: refused in a chat, kept in a project.
+        // An MP3 with a tag and no frame has no length: refused in a chat, kept in a persona.
         let tag = Bytes::from_static(b"ID3\x04\0\0\0\0\0\0");
         let error = f
             .files
@@ -595,9 +595,9 @@ mod tests {
             error.to_string().starts_with("We could not tell"),
             "{error}"
         );
-        let project = new_project(&f, &caller).await;
+        let persona = new_persona(&f, &caller).await;
         f.files
-            .upload(&caller, FileOwner::Project(project), "tag.mp3", tag)
+            .upload(&caller, FileOwner::Persona(persona), "tag.mp3", tag)
             .await
             .unwrap();
     }
@@ -606,7 +606,7 @@ mod tests {
     async fn caps_audio_for_a_chat_at_five_minutes() {
         let f = fixture(FileLimits::default());
         let caller = actor();
-        let chat = Chat::create(caller.user_id, Utc::now());
+        let chat = Chat::create(caller.user_id, PersonaId::first(caller.user_id), Utc::now());
         ChatRepository::insert(f.store.as_ref(), &chat)
             .await
             .unwrap();
@@ -651,16 +651,16 @@ mod tests {
             "Audio in a chat can be at most 5 minutes long."
         );
 
-        // Project audio never reaches a model: only the size limit applies.
-        let project = new_project(&f, &caller).await;
+        // Persona audio never reaches a model: only the size limit applies.
+        let persona = new_persona(&f, &caller).await;
         f.files
-            .upload(&caller, FileOwner::Project(project), "clip.wav", clip(301))
+            .upload(&caller, FileOwner::Persona(persona), "clip.wav", clip(301))
             .await
             .unwrap();
         f.files
             .upload(
                 &caller,
-                FileOwner::Project(project),
+                FileOwner::Persona(persona),
                 "talk.mp3",
                 Bytes::from(mp3),
             )
@@ -676,7 +676,7 @@ mod tests {
         };
         let f = fixture(limits);
         let alice = actor();
-        let owner = FileOwner::Project(new_project(&f, &alice).await);
+        let owner = FileOwner::Persona(new_persona(&f, &alice).await);
         let mebibyte = Bytes::from(vec![b'a'; MEBIBYTE as usize]);
         f.files
             .upload(&alice, owner, "1.txt", mebibyte.clone())
@@ -698,7 +698,7 @@ mod tests {
         );
 
         let bob = actor();
-        let bob_owner = FileOwner::Project(new_project(&f, &bob).await);
+        let bob_owner = FileOwner::Persona(new_persona(&f, &bob).await);
         assert!(
             f.files
                 .upload(&bob, bob_owner, "1.txt", mebibyte)
@@ -737,9 +737,9 @@ mod tests {
             &self,
             user: UserId,
             ids: &[FileId],
-            project: ProjectId,
+            persona: PersonaId,
         ) -> DomainResult<()> {
-            FileRepository::move_to(self.0.as_ref(), user, ids, project).await
+            FileRepository::move_to(self.0.as_ref(), user, ids, persona).await
         }
 
         async fn delete(&self, user: UserId, id: FileId) -> DomainResult<bool> {
@@ -775,13 +775,13 @@ mod tests {
             clock.clone(),
             limits,
         );
-        let projects = ProjectService::new(store.clone(), store.clone(), store.clone(), clock);
+        let personas = PersonaService::new(store.clone(), store.clone(), store.clone(), clock);
         let alice = actor();
-        let input = NewProject {
+        let input = NewPersona {
             name: "Docs".to_owned(),
-            ..NewProject::default()
+            ..NewPersona::default()
         };
-        let owner = FileOwner::Project(projects.create(&alice, input).await.unwrap().id());
+        let owner = FileOwner::Persona(personas.create(&alice, input).await.unwrap().id());
         let mebibyte = Bytes::from(vec![b'a'; MEBIBYTE as usize]);
         for name in ["1.txt", "2.txt"] {
             files
@@ -803,19 +803,19 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn rejects_another_users_project_and_fails_closed_for_chats() {
+    async fn rejects_another_users_persona_and_fails_closed_for_chats() {
         let f = fixture(FileLimits::default());
         let alice = actor();
         let bob = actor();
-        let project = new_project(&f, &alice).await;
+        let persona = new_persona(&f, &alice).await;
         let error = f
             .files
-            .upload(&bob, FileOwner::Project(project), "a.txt", text("x"))
+            .upload(&bob, FileOwner::Persona(persona), "a.txt", text("x"))
             .await
             .unwrap_err();
-        assert!(is_not_found(&error, "Project"));
-        let error = f.files.list(&bob, project).await.unwrap_err();
-        assert!(is_not_found(&error, "Project"));
+        assert!(is_not_found(&error, "Assistant or agent"));
+        let error = f.files.list(&bob, persona).await.unwrap_err();
+        assert!(is_not_found(&error, "Assistant or agent"));
 
         let error = f
             .files
@@ -835,11 +835,11 @@ mod tests {
         let f = fixture(FileLimits::default());
         let alice = actor();
         let bob = actor();
-        let project = new_project(&f, &alice).await;
-        let bob_project = new_project(&f, &bob).await;
+        let persona = new_persona(&f, &alice).await;
+        let bob_persona = new_persona(&f, &bob).await;
         let file = f
             .files
-            .upload(&alice, FileOwner::Project(project), "a.txt", text("x"))
+            .upload(&alice, FileOwner::Persona(persona), "a.txt", text("x"))
             .await
             .unwrap();
         for error in [
@@ -850,7 +850,7 @@ mod tests {
                 .await
                 .unwrap_err(),
             f.files
-                .move_to_project(&bob, file.id(), bob_project)
+                .move_to_persona(&bob, file.id(), bob_persona)
                 .await
                 .unwrap_err(),
             f.files.delete(&bob, file.id()).await.unwrap_err(),
@@ -859,23 +859,23 @@ mod tests {
         }
         let error = f
             .files
-            .move_to_project(&alice, file.id(), bob_project)
+            .move_to_persona(&alice, file.id(), bob_persona)
             .await
             .unwrap_err();
         assert!(
-            is_not_found(&error, "Project"),
-            "a move into another user's project"
+            is_not_found(&error, "Assistant or agent"),
+            "a move into another user's persona"
         );
     }
 
     #[tokio::test]
-    async fn renames_and_excludes_project_files() {
+    async fn renames_and_excludes_persona_files() {
         let f = fixture(FileLimits::default());
         let caller = actor();
-        let project = new_project(&f, &caller).await;
+        let persona = new_persona(&f, &caller).await;
         let file = f
             .files
-            .upload(&caller, FileOwner::Project(project), "a.txt", text("x"))
+            .upload(&caller, FileOwner::Persona(persona), "a.txt", text("x"))
             .await
             .unwrap();
         let changes = FileUpdate {
@@ -894,30 +894,30 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn moves_files_between_projects() {
+    async fn moves_files_between_personas() {
         let f = fixture(FileLimits::default());
         let caller = actor();
-        let first = new_project(&f, &caller).await;
-        let second = new_project(&f, &caller).await;
+        let first = new_persona(&f, &caller).await;
+        let second = new_persona(&f, &caller).await;
         let file = f
             .files
-            .upload(&caller, FileOwner::Project(first), "a.txt", text("x"))
+            .upload(&caller, FileOwner::Persona(first), "a.txt", text("x"))
             .await
             .unwrap();
         let moved = f
             .files
-            .move_to_project(&caller, file.id(), second)
+            .move_to_persona(&caller, file.id(), second)
             .await
             .unwrap();
-        assert_eq!(moved.owner(), FileOwner::Project(second));
+        assert_eq!(moved.owner(), FileOwner::Persona(second));
         assert_eq!(f.files.get(&caller, file.id()).await.unwrap(), moved);
         assert!(f.files.list(&caller, first).await.unwrap().is_empty());
         let again = f
             .files
-            .move_to_project(&caller, file.id(), second)
+            .move_to_persona(&caller, file.id(), second)
             .await
             .unwrap();
-        assert_eq!(again, moved, "moving into the same project changes nothing");
+        assert_eq!(again, moved, "moving into the same persona changes nothing");
     }
 
     #[tokio::test]
@@ -928,7 +928,7 @@ mod tests {
         };
         let f = fixture(limits);
         let caller = actor();
-        let owner = FileOwner::Project(new_project(&f, &caller).await);
+        let owner = FileOwner::Persona(new_persona(&f, &caller).await);
         let mebibyte = Bytes::from(vec![b'a'; MEBIBYTE as usize]);
         let file = f
             .files
@@ -953,16 +953,16 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn deleting_a_project_deletes_its_files() {
+    async fn deleting_a_persona_deletes_its_files() {
         let f = fixture(FileLimits::default());
         let caller = actor();
-        let project = new_project(&f, &caller).await;
+        let persona = new_persona(&f, &caller).await;
         let file = f
             .files
-            .upload(&caller, FileOwner::Project(project), "a.txt", text("x"))
+            .upload(&caller, FileOwner::Persona(persona), "a.txt", text("x"))
             .await
             .unwrap();
-        f.projects.delete(&caller, project).await.unwrap();
+        f.personas.delete(&caller, persona).await.unwrap();
         let error = f.files.get(&caller, file.id()).await.unwrap_err();
         assert!(is_not_found(&error, "File"));
     }
@@ -971,8 +971,8 @@ mod tests {
     async fn measures_capacity_against_the_default_model() {
         let f = fixture(FileLimits::default());
         let caller = actor();
-        let project = new_project(&f, &caller).await;
-        let owner = FileOwner::Project(project);
+        let persona = new_persona(&f, &caller).await;
+        let owner = FileOwner::Persona(persona);
         f.files
             .upload(&caller, owner, "a.png", Bytes::from_static(PNG))
             .await
@@ -991,7 +991,7 @@ mod tests {
             .await
             .unwrap();
 
-        let capacity = f.files.capacity(&caller, project).await.unwrap();
+        let capacity = f.files.capacity(&caller, persona).await.unwrap();
         assert_eq!(capacity.used, 1_600);
         assert_eq!(
             capacity.level(),
@@ -1002,20 +1002,20 @@ mod tests {
         let mut remote = remote_model("m");
         remote.context_window = Some(1_900);
         let model = own_model(&f.store, &connections(), &caller, remote).await;
-        let default_model = ProjectUpdate {
+        let default_model = PersonaUpdate {
             default_model_id: Some(Some(model)),
-            ..ProjectUpdate::default()
+            ..PersonaUpdate::default()
         };
-        f.projects
-            .update(&caller, project, default_model)
+        f.personas
+            .update(&caller, persona, default_model)
             .await
             .unwrap();
 
-        let capacity = f.files.capacity(&caller, project).await.unwrap();
+        let capacity = f.files.capacity(&caller, persona).await.unwrap();
         assert_eq!(capacity.window, Some(1_900));
         assert_eq!(capacity.level(), CapacityLevel::Warn);
 
-        let error = f.files.capacity(&actor(), project).await.unwrap_err();
-        assert!(is_not_found(&error, "Project"));
+        let error = f.files.capacity(&actor(), persona).await.unwrap_err();
+        assert!(is_not_found(&error, "Assistant or agent"));
     }
 }

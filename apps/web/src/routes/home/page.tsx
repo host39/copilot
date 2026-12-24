@@ -1,71 +1,58 @@
-import type { ProjectResponse } from "@copilot/contracts";
-import { useQuery } from "@tanstack/react-query";
-import { keys } from "@web/api/routes/keys";
-import { fetchProjects } from "@web/api/routes/projects";
 import { useUser } from "@web/auth/session";
 import Button from "@web/components/Button/Button";
 import { draftKey } from "@web/components/Chat/drafts";
 import { StartChat } from "@web/components/Chat/StartChat";
 import { Modal } from "@web/components/Dialog/Modal";
 import { PageTitle } from "@web/components/Layout/PageTitle";
+import { firstAssistant } from "@web/components/Persona/roles";
+import { usePersonas } from "@web/hooks/usePersonas";
 import { usePhone } from "@web/hooks/usePhone";
-import { useAssistants } from "@web/hooks/useRoles";
 import { TileEditor } from "@web/routes/home/customize";
-import { PROJECT_PARAM } from "@web/routes/home/draft";
+import { PERSONA_PARAM } from "@web/routes/home/draft";
 import { greeting } from "@web/routes/home/greeting";
-import { ChatPickers } from "@web/routes/home/pickers";
+import { PersonaPicker } from "@web/routes/home/pickers";
 import { TileList } from "@web/routes/home/tile-list";
 import { readTiles, saveTiles, type TileChoice } from "@web/routes/home/tiles";
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 
-function placeholder(project: ProjectResponse | null, assistant: boolean): string {
-  if (!project) return "How can I help you today?";
-  return assistant ? `Message ${project.name}` : `Start a chat in ${project.name}`;
-}
-
 /**
  * Home and new chat: the default screen, a greeting, the composer (at the bottom on phones), and
- * the cards the user chose. The draft holds the assistant or the project (chosen under the
+ * the cards the user chose. The draft holds the assistant or agent (chosen under the
  * composer), the model, and the reasoning level (in the composer); the first message creates the
  * chat.
  */
 export default function HomePage() {
   const [params, setParams] = useSearchParams();
-  const projectId = params.get(PROJECT_PARAM) ?? "";
-  const projects = useQuery({
-    queryKey: keys.projectList({}),
-    queryFn: ({ signal }) => fetchProjects({}, signal),
-  });
-  const project = projects.data?.find((item) => item.id === projectId) ?? null;
+  const personaId = params.get(PERSONA_PARAM) ?? "";
+  const personas = usePersonas();
+  const all = personas.data ?? [];
+  const chosen = all.find((item) => item.id === personaId) ?? null;
+  const persona = chosen ?? firstAssistant(all);
   const user = useUser();
   // The time of day when the screen opened; it does not change under the user's eyes.
   const [now] = useState(() => new Date());
   const [tiles, setTiles] = useState(readTiles);
   const [customizing, setCustomizing] = useState(false);
   const phone = usePhone();
-  const pick = (next: string) =>
-    setParams(next ? { [PROJECT_PARAM]: next } : {}, { replace: true });
-
-  const { assistants, projects: others } = useAssistants(projects.data ?? []);
-  const assistant = project !== null && assistants.includes(project);
+  const pick = (next: string) => setParams({ [PERSONA_PARAM]: next }, { replace: true });
 
   const change = (next: TileChoice[]) => {
     saveTiles(next);
     setTiles(next);
   };
   const shown = tiles.filter((tile) => tile.shown).map((tile) => tile.name);
-  const start = (
-    <StartChat
-      key={project?.id ?? "standalone"}
-      project={project}
-      placeholder={placeholder(project, assistant)}
-      extra={
-        <ChatPickers assistants={assistants} projects={others} chosen={project} onPick={pick} />
-      }
-      draft={draftKey({ projectId: null })}
-    />
-  );
+  // A chat asked for by its address waits for that name, so it never starts with another one.
+  const start =
+    personaId && personas.isPending ? null : (
+      <StartChat
+        key={persona?.id ?? "first"}
+        persona={persona}
+        placeholder={persona ? `Message ${persona.name}` : "How can I help you today?"}
+        extra={<PersonaPicker all={all} chosen={persona} onPick={pick} />}
+        draft={draftKey({ personaId: null })}
+      />
+    );
 
   return (
     <section className="flex h-full flex-col">
@@ -82,11 +69,7 @@ export default function HomePage() {
             <h1 className="text-[1.625rem] font-semibold sm:text-[2rem]">
               {greeting(now, user.displayName)}
             </h1>
-            {project ? (
-              <p className="text-sm text-muted">
-                {`New Chat ${assistant ? "with" : "in"} ${project.name}`}
-              </p>
-            ) : null}
+            {chosen ? <p className="text-sm text-muted">{`New Chat with ${chosen.name}`}</p> : null}
           </div>
           {phone ? null : <div className="mb-8">{start}</div>}
           <TileList

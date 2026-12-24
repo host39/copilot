@@ -2,24 +2,24 @@ import type { ChatSummaryResponse } from "@copilot/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { fetchChats } from "@web/api/routes/chats";
 import { keys } from "@web/api/routes/keys";
-import { fetchProjects } from "@web/api/routes/projects";
 import { fetchSchedules } from "@web/api/routes/schedules";
 import { ChatDots, chatTitle } from "@web/components/Chats/ChatRow";
 import { useChatPages } from "@web/components/Chats/pages";
 import { Menu } from "@web/components/Menu/Menu";
+import { everyone, KIND_LABELS } from "@web/components/Persona/roles";
 import { useFeatures } from "@web/hooks/useFeatures";
-import { useAssistants } from "@web/hooks/useRoles";
+import { usePersonas } from "@web/hooks/usePersonas";
 import { TILE_LABELS, type TileName } from "@web/routes/home/tiles";
 import path, { link } from "@web/routes/path";
 import { formatRun } from "@web/routes/schedule/rules";
 import { ago } from "@web/routes/settings/format";
 import { type ReactNode, useId } from "react";
-import { LuClock, LuEllipsis, LuEyeOff, LuFolder, LuPlus } from "react-icons/lu";
+import { LuBot, LuClock, LuEllipsis, LuEyeOff, LuPlus, LuSparkles } from "react-icons/lu";
 import { Link, useNavigate } from "react-router-dom";
 
 /** Lines a card shows. */
 const LINES = 4;
-/** Runs and specialists' chats read for Waiting on You, as the sidebar reads them. */
+/** Runs and delegated chats read for Waiting on You, as the sidebar reads them. */
 const COUNTED = 100;
 
 type TileRow = { key: string; to: string; mark?: ReactNode; name: string; detail: string };
@@ -187,29 +187,30 @@ function Chats({ onHide }: TileProps) {
   );
 }
 
-function Projects({ onHide }: TileProps) {
-  const projects = useQuery({
-    queryKey: keys.projectList({}),
-    queryFn: ({ signal }) => fetchProjects({}, signal),
-  });
-  const { projects: list } = useAssistants(projects.data ?? []);
+function Assistants({ onHide }: TileProps) {
+  const personas = usePersonas();
   return (
     <Tile
-      name="projects"
+      name="assistants"
       onHide={onHide}
-      ready={projects.isSuccess}
-      empty="No projects yet."
-      create={{ label: "New Project", to: path.projectNew }}
-      rows={list.map((project) => ({
-        key: project.id,
-        to: link.project(project.id),
+      ready={personas.isSuccess}
+      empty="No assistants yet."
+      create={{ label: "New Assistant", to: path.assistantNew }}
+      rows={everyone(personas.data ?? []).map((persona) => ({
+        key: persona.id,
+        to: link.persona(persona.id),
         mark: (
           <span aria-hidden className="flex w-4 justify-center">
-            {project.icon || <LuFolder className="text-muted" />}
+            {persona.icon ||
+              (persona.kind === "assistant" ? (
+                <LuBot className="text-muted" />
+              ) : (
+                <LuSparkles className="text-muted" />
+              ))}
           </span>
         ),
-        name: project.name,
-        detail: ago(project.updatedAt),
+        name: persona.name,
+        detail: KIND_LABELS[persona.kind],
       }))}
     />
   );
@@ -219,7 +220,7 @@ const TILES: Record<TileName, (props: TileProps) => ReactNode> = {
   waiting: Waiting,
   schedules: Schedules,
   chats: Chats,
-  projects: Projects,
+  assistants: Assistants,
 };
 
 /** The home screen's cards, in the user's order. */

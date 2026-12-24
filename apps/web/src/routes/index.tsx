@@ -1,5 +1,5 @@
 // The route table: every path in `path.ts` and its screen. The signed-in shell shows pages
-// beside the sidebar and opens Settings, Search, Scheduled, New Project, New Assistant, and New Agent as
+// beside the sidebar and opens Settings, Search, Scheduled, New Assistant, and New Agent as
 // dialogs over them (`routes/dialogs.ts`). Screens load on demand, so a screen's code (and the Markdown renderer)
 // stays off the sign-in screens.
 
@@ -22,21 +22,19 @@ const SignInDone = lazy(() => import("@web/routes/oauth-done/page"));
 
 const Home = lazy(() => import("@web/routes/home/page"));
 const Chat = lazy(() => import("@web/routes/chat/page"));
-const Projects = lazy(() => import("@web/routes/projects/page"));
-const Project = lazy(() => import("@web/routes/project/page"));
+const Persona = lazy(() => import("@web/routes/persona/page"));
 const NotFound = lazy(() => import("@web/routes/not-found/page"));
 
 const Activity = BUILD_SPECIALISTS ? lazy(() => import("@web/routes/activity/page")) : null;
 
 const loadSearch = () => import("@web/routes/search/page");
-const loadAddProject = () => import("@web/routes/project/add");
+const loadAddPersona = () => import("@web/routes/persona/add");
 const loadScheduled = () => import("@web/routes/scheduled/page");
 const loadSettings = () => import("@web/routes/settings/layout");
 const Search = lazy(loadSearch);
 const Scheduled = lazy(loadScheduled);
 const Schedule = lazy(() => import("@web/routes/schedule/page"));
-const AddProject = lazy(loadAddProject);
-const AddAgent = BUILD_SPECIALISTS ? lazy(() => import("@web/routes/project/agent")) : null;
+const AddPersona = lazy(loadAddPersona);
 
 const Settings = lazy(loadSettings);
 const Account = lazy(() => import("@web/routes/settings/account/page"));
@@ -73,8 +71,7 @@ const pages = (
   <>
     <Route path={path.home} element={<Home />} />
     <Route path={path.chat} element={<Chat />} />
-    <Route path={path.projects} element={<Projects />} />
-    <Route path={path.project} element={<Project />} />
+    <Route path={path.persona} element={<Persona />} />
     <Route path={path.activity} element={Activity ? <Activity /> : <NotFound />} />
     <Route path={path.notFound} element={<NotFound />} />
   </>
@@ -89,17 +86,14 @@ const dialogs = (
     <Route element={<RouteDialog title="Search" placement="palette" bare />}>
       <Route path={path.search} element={<Search />} />
     </Route>
-    <Route element={<RouteDialog title="New Project" />}>
-      <Route path={path.projectNew} element={<AddProject />} />
-    </Route>
     <Route element={<RouteDialog title="New Assistant" />}>
-      <Route
-        path={path.assistantNew}
-        element={AddAgent ? <AddAgent assistant /> : <MissingSection />}
-      />
+      <Route path={path.assistantNew} element={<AddPersona key="assistant" kind="assistant" />} />
     </Route>
     <Route element={<RouteDialog title="New Agent" />}>
-      <Route path={path.agentNew} element={AddAgent ? <AddAgent /> : <MissingSection />} />
+      <Route
+        path={path.agentNew}
+        element={BUILD_SPECIALISTS ? <AddPersona key="agent" kind="agent" /> : <MissingSection />}
+      />
     </Route>
     <Route element={<RouteDialog title="Scheduled" placement="large" bare />}>
       <Route path={path.scheduled} element={<Scheduled />} />
@@ -158,7 +152,7 @@ const dialogs = (
 function Preload() {
   useEffect(() => {
     const load = () => {
-      for (const start of [loadSearch, loadSettings, loadAddProject, loadScheduled]) {
+      for (const start of [loadSearch, loadSettings, loadAddPersona, loadScheduled]) {
         start().catch(() => undefined);
       }
     };

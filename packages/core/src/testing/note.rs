@@ -16,7 +16,7 @@ impl Tables {
             (note.user_id == user && !deleted).then(|| NoteEntry {
                 note: note.clone(),
                 chat_title: chat.title().to_owned(),
-                project_id: chat.project_id(),
+                persona_id: chat.persona_id(),
             })
         })
     }
@@ -40,7 +40,7 @@ impl NoteRepository for MemoryStore {
         let text = query.text.as_ref().map(|text| text.to_lowercase());
         let is_listed = |entry: &NoteEntry| {
             let content = entry.note.content.to_lowercase();
-            query.project.is_none_or(|id| entry.project_id == Some(id))
+            query.persona.is_none_or(|id| entry.persona_id == id)
                 && query.chat.is_none_or(|id| entry.note.chat_id == id)
                 && query.before.is_none_or(|id| entry.note.id < id)
                 && text.as_ref().is_none_or(|text| content.contains(text))

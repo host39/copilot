@@ -16,7 +16,7 @@ use crate::domains::tool::{EffectiveTool, ToolAlias, ToolMode};
 use crate::ports::llm_gateway::{LlmMessage, LlmPart, LlmRequest};
 use crate::ports::tool_host::ToolContent;
 use crate::shared::constants::BYTES_PER_TOKEN;
-use crate::shared::ids::{CallId, ModelId, ProviderId, ToolServerId, UserId};
+use crate::shared::ids::{CallId, ModelId, PersonaId, ProviderId, ToolServerId, UserId};
 use crate::testing::define;
 
 const MIB: u64 = 1_024 * 1_024;
@@ -29,13 +29,13 @@ fn now() -> DateTime<Utc> {
 struct Setup {
     settings: UserSettings,
     chat: Chat,
-    project: Option<Project>,
+    persona: Persona,
     schedule: Option<Schedule>,
     model: Model,
     provider: Provider,
     capabilities: Capabilities,
     mode: RunMode,
-    project_files: Vec<StoredFile>,
+    persona_files: Vec<StoredFile>,
     tools: EffectiveTools,
     offer: Offer,
     files: HashMap<FileId, StoredFile>,
@@ -74,14 +74,14 @@ impl Setup {
         });
         Self {
             settings: UserSettings::empty(user, now()),
-            chat: Chat::create(user, now()).with_model(Some(model.id())),
-            project: None,
+            chat: Chat::create(user, PersonaId::first(user), now()).with_model(Some(model.id())),
+            persona: Persona::first(user, now()),
             schedule: None,
             model,
             provider,
             capabilities,
             mode: RunMode::Interactive,
-            project_files: Vec::new(),
+            persona_files: Vec::new(),
             tools: EffectiveTools::default(),
             offer: Offer::default(),
             files: HashMap::new(),
@@ -98,13 +98,13 @@ impl Setup {
         ContextInputs {
             settings: &self.settings,
             chat: &self.chat,
-            project: self.project.as_ref(),
+            persona: &self.persona,
             schedule: self.schedule.as_ref(),
             model: &self.model,
             provider: &self.provider,
             capabilities: &self.capabilities,
             mode: self.mode,
-            project_files: &self.project_files,
+            persona_files: &self.persona_files,
             tools: &self.tools,
             offer: &self.offer,
             files: &self.files,
@@ -176,15 +176,10 @@ impl Setup {
         file
     }
 
-    /// An included project file of a new project of the chat.
-    fn project_file(&mut self, name: &str, media: MediaType, size_bytes: u64) -> StoredFile {
-        if self.project.is_none() {
-            let project = Project::create(self.user_id(), "Work", now()).unwrap();
-            self.chat = self.chat.clone().with_project(Some(project.id()));
-            self.project = Some(project);
-        }
+    /// An included file of the chat's persona.
+    fn persona_file(&mut self, name: &str, media: MediaType, size_bytes: u64) -> StoredFile {
         let file = self.file(name, media, size_bytes);
-        self.project_files.push(file.clone());
+        self.persona_files.push(file.clone());
         file
     }
 
@@ -290,16 +285,12 @@ fn roles(request: &LlmRequest) -> Vec<Role> {
 fn the_system_text_joins_instructions_and_notes() {
     let mut setup = Setup::new();
     setup.settings = setup.settings.clone().with_instructions("Personal.", now());
-    setup.project = Some(
-        Project::create(setup.user_id(), "Work", now())
-            .unwrap()
-            .with_instructions("Project."),
-    );
+    setup.persona = setup.persona.clone().with_instructions("Persona.");
     setup.chat = setup.chat.clone().with_instructions("Chat.");
     setup.user("Hi");
     assert_eq!(
         setup.build().system,
-        format!("Personal.\n\nProject.\n\nChat.\n\n{DATA_NOTE}")
+        format!("Personal.\n\nPersona.\n\nChat.\n\n{DATA_NOTE}")
     );
 
     setup.chat = setup
@@ -309,23 +300,27 @@ fn the_system_text_joins_instructions_and_notes() {
     let context = setup.build();
     assert_eq!(
         context.system,
-        format!("Personal.\n\nProject.\n\nChat.\n\n{SCHEDULE_NOTE}\n\n{DATA_NOTE}")
+        format!("Personal.\n\nPersona.\n\nChat.\n\n{SCHEDULE_NOTE}\n\n{DATA_NOTE}")
     );
 
     let rule = CronRule::parse("0 9 * * *", "UTC", now()).unwrap();
-    let schedule = Schedule::create(setup.user_id(), "Digest", rule, "News?", now())
-        .unwrap()
-        .with_instructions("Scheduled.");
-    setup.schedule = Some(schedule);
-    setup.project = None;
+    let (user, persona) = (setup.user_id(), setup.persona.id());
+    let schedule = Schedule::create(user, persona, "Digest", rule, "News?", now()).unwrap();
+    setup.schedule = Some(schedule.clone());
     setup.mode = RunMode::Unattended {
         on_ask: crate::domains::schedule::OnAsk::Deny,
     };
     assert_eq!(
         setup.build().system,
-        format!("Personal.\n\nScheduled.\n\n{DATA_NOTE}"),
-        "a standalone schedule's instructions replace the chat's, and unattended runs get no \
-         schedule tools"
+        format!("Personal.\n\nPersona.\n\nChat.\n\n{DATA_NOTE}"),
+        "unattended runs get no schedule tools"
+    );
+
+    setup.schedule = Some(schedule.reviewing(crate::domains::schedule::Review::default()));
+    assert_eq!(
+        setup.build().system,
+        format!("Personal.\n\n{REVIEW_INSTRUCTIONS}\n\nChat.\n\n{DATA_NOTE}"),
+        "a review has its own instructions"
     );
 }
 
@@ -374,7 +369,7 @@ fn tools_are_sorted_by_alias_and_need_tool_use() {
 #[test]
 fn parts_the_model_cannot_read_become_notices() {
     let mut setup = Setup::new();
-    let notes = setup.project_file("notes.md", MediaType::Markdown, 40);
+    let notes = setup.persona_file("notes.md", MediaType::Markdown, 40);
     let image = setup.file("a.png", MediaType::Png, 100);
     let pdf = setup.file("b.pdf", MediaType::Pdf, 100);
     let audio = setup.file("c.wav", MediaType::Wav, 100);
@@ -417,7 +412,7 @@ fn parts_the_model_cannot_read_become_notices() {
             text("[audio \"c.wav\" omitted: this model cannot read audio]"),
             text("<file name=\"d.txt\">\nbytes of d.txt\n</file>"),
             text("[file \"gone.txt\" was deleted]"),
-            text("[file \"notes.md\" is in the project files]"),
+            text("[file \"notes.md\" is among the files above]"),
         ]
     );
 
@@ -731,7 +726,7 @@ fn the_current_turn_replays_with_the_providers_call_ids() {
 fn the_window_leaves_out_the_oldest_whole_turns() {
     let mut setup = Setup::new();
     setup.limits(Some(1_000), Some(200));
-    setup.project_file("notes.md", MediaType::Markdown, 40);
+    setup.persona_file("notes.md", MediaType::Markdown, 40);
     let long = "x".repeat(1_200);
     let mut starts = Vec::new();
     for _ in 0..3 {
@@ -766,18 +761,18 @@ fn the_window_leaves_out_the_oldest_whole_turns() {
 }
 
 #[test]
-fn a_turn_that_cannot_fit_names_the_largest_project_files() {
+fn a_turn_that_cannot_fit_names_the_largest_persona_files() {
     let mut setup = Setup::new();
     setup.limits(Some(1_000), Some(200));
-    setup.project_file("big.txt", MediaType::Text, 20_000);
-    setup.project_file("small.txt", MediaType::Text, 40);
+    setup.persona_file("big.txt", MediaType::Text, 20_000);
+    setup.persona_file("small.txt", MediaType::Text, 40);
     setup.user("Hi");
     let error = build(&setup.inputs()).unwrap_err();
     assert!(matches!(error, DomainError::Validation { .. }));
     assert_eq!(
         error.to_string(),
-        "This message and the project files do not fit in the model's context window. Turn off \
-         some project files, for example \"big.txt\", \"small.txt\"."
+        "This message and the files do not fit in the model's context window. Turn off \
+         some files, for example \"big.txt\", \"small.txt\"."
     );
 
     let mut alone = Setup::new();
@@ -877,13 +872,12 @@ fn levels_the_model_does_not_list_become_the_model_default() {
         ReasoningLevel::Medium,
         ReasoningLevel::High,
     ];
-    let project = Project::create(setup.user_id(), "Work", now())
+    let persona = Persona::create(setup.user_id(), "Work", now())
         .unwrap()
         .with_reasoning(Some(ReasoningLevel::Off));
-    setup.chat = setup.chat.clone().with_project(Some(project.id()));
-    setup.project = Some(project);
+    setup.persona = persona;
     let context = setup.build();
-    assert_eq!(context.reasoning, None, "the project's off is not listed");
+    assert_eq!(context.reasoning, None, "the persona's off is not listed");
     assert_eq!(setup.request_with(&context).reasoning, None);
 
     setup.chat = setup
@@ -1013,7 +1007,7 @@ fn a_model_without_pdf_support_gets_the_text_of_a_read_document() {
             created_at: file.created_at(),
         })
     };
-    let file = setup.project_file("manual.pdf", MediaType::Pdf, 9 * MIB);
+    let file = setup.persona_file("manual.pdf", MediaType::Pdf, 9 * MIB);
     let ready = Reading::Ready {
         text_bytes,
         blank_pages: 1,
@@ -1022,7 +1016,7 @@ fn a_model_without_pdf_support_gets_the_text_of_a_read_document() {
     };
     let file = read(file, Some(ready));
     setup.files.insert(file.id(), file.clone());
-    setup.project_files = vec![file.clone()];
+    setup.persona_files = vec![file.clone()];
     setup.user("Hi");
     let sent = |setup: &Setup| {
         let context = setup.build();
@@ -1080,7 +1074,7 @@ fn a_model_without_pdf_support_gets_the_text_of_a_read_document() {
     ] {
         let file = read(file.clone(), reading);
         setup.files.insert(file.id(), file.clone());
-        setup.project_files = vec![file];
+        setup.persona_files = vec![file];
         assert_eq!(sent(&setup), (Rendering::Placeholder, notice.clone()));
     }
 }

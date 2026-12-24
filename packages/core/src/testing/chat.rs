@@ -15,7 +15,7 @@ use crate::domains::chat::{
 use crate::domains::file::{FileOwner, FileRepository, StoredFile, StoredFileParts};
 use crate::domains::schedule::{Schedule, ScheduleParts};
 use crate::shared::errors::{DomainError, DomainResult};
-use crate::shared::ids::{ChatId, FileId, MessageId, ToolServerId, UserId};
+use crate::shared::ids::{ChatId, FileId, MessageId, PersonaId, ToolServerId, UserId};
 use crate::testing::file::stored_bytes;
 use crate::testing::schedule::parts as schedule_parts;
 use crate::testing::store::{MemoryStore, Tables, duplicate};
@@ -31,7 +31,7 @@ impl ChatRepository for MemoryStore {
             .chats
             .values()
             .filter(|chat| chat.user_id() == user)
-            .filter(|chat| query.project.is_none_or(|id| chat.project_id() == Some(id)))
+            .filter(|chat| query.persona.is_none_or(|id| chat.persona_id() == id))
             .filter(|chat| {
                 query
                     .schedule
@@ -571,14 +571,15 @@ impl Tables {
         }
     }
 
-    /// The composite foreign keys of a chat: project, model, schedule, and tool servers.
+    /// The composite foreign keys of a chat: persona, model, schedule, and tool servers.
     fn check_chat_references(&self, chat: &Chat) -> DomainResult<()> {
         let user = chat.user_id();
-        let project_ok = chat.project_id().is_none_or(|id| {
-            self.projects
-                .get(&id)
-                .is_some_and(|row| row.user_id() == user)
-        });
+        let persona_ok = self
+            .personas
+            .get(&chat.persona_id())
+            .map_or(chat.persona_id() == PersonaId::first(user), |row| {
+                row.user_id() == user
+            });
         let model_ok = chat
             .model_id()
             .is_none_or(|id| self.models.contains_key(&id));
@@ -600,7 +601,7 @@ impl Tables {
                 .approved_tools()
                 .iter()
                 .all(|tool| owned(&tool.server_id));
-        if project_ok && model_ok && schedule_ok && servers_ok {
+        if persona_ok && model_ok && schedule_ok && servers_ok {
             Ok(())
         } else {
             Err(foreign_key("chats"))

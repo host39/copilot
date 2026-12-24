@@ -44,10 +44,10 @@ Values are trimmed, and a blank value counts as unset. Invalid or missing variab
 
 | Feature | Variable | Cargo feature | What it is |
 | --- | --- | --- | --- |
-| Memories | `FEATURE_MEMORY` | `memory` | Short facts a user keeps for every chat or for one project's chats, and the ones a model proposes |
+| Memories | `FEATURE_MEMORY` | `memory` | Short facts a user keeps for every chat or for the chats of one assistant or agent, and the ones a model proposes |
 | Search | `FEATURE_RETRIEVAL` | `retrieval` | Tools that let a model search the chat's text files and the user's other chats, with Postgres full-text search |
 | Documents | `FEATURE_RAG` | `rag` (includes `retrieval`) | Reads the text of PDF and Word files (DOCX) in the background, so search finds their pages and headings and answers cite them, and a model gets the text of a file it cannot take itself ([ADR-012](./adr/012-optional-rag.md)) |
-| Specialists | `FEATURE_SPECIALISTS` | `specialists` | Assistants of the user's own ([ADR-016](./adr/016-several-assistants.md)), and projects that a chat can hand work to, each with its own instructions, files, and tools ([ADR-010](./adr/010-specialists-are-projects.md)). The user's switch is for handing over work only |
+| Specialists | `FEATURE_SPECIALISTS` | `specialists` | Assistants without privileges, agents, and handing work to them ([ADR-010](./adr/010-specialists-are-projects.md), [ADR-017](./adr/017-lasting-chats.md)). Assistants with privileges are always there. The user's switch is for handing over work only |
 | Plugins | `FEATURE_PLUGINS` | `plugins` | Skills, rules, workflows, and tool servers that users install from marketplaces ([ADR-006](./adr/006-plugin-marketplace.md)) |
 
 All but documents are on by default and light: they run inside the server and Postgres, with no worker, embedding model, or extension, so there is nothing to size the hardware for. A text file is indexed when it is first searched.

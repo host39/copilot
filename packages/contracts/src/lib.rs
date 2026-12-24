@@ -36,14 +36,13 @@ pub mod message;
 pub mod model;
 pub mod note;
 mod patch;
+pub mod persona;
 pub mod plugin;
-pub mod project;
 pub mod provider;
 pub mod retention;
 pub mod schedule;
 pub mod settings;
 pub mod shared;
-pub mod specialist;
 pub mod statistics;
 pub mod tool;
 
@@ -87,15 +86,15 @@ pub use crate::message::{
 };
 pub use crate::model::{Capabilities, Capability, ModelResponse};
 pub use crate::note::{NoteListQuery, NoteResponse, UpdateNoteRequest};
-pub use crate::plugin::{
-    InstallPluginRequest, NewPluginSourceRequest, PluginCatalog, PluginListing, PluginModule,
-    PluginRef, PluginResponse, PluginReviewResponse, PluginSecret, PluginSourceKind,
-    PluginSourceResponse, PluginSummary, PluginType, ProjectPluginRequest, ProjectPluginResponse,
-    ReviewPluginRequest, UpdatePluginRequest, UpdatePluginSourceRequest, UpgradePluginRequest,
+pub use crate::persona::{
+    CreatePersonaRequest, PersonaDetailsResponse, PersonaKind, PersonaResponse,
+    UpdatePersonaRequest,
 };
-pub use crate::project::{
-    CreateProjectRequest, ProjectDetailsResponse, ProjectListQuery, ProjectResponse,
-    UpdateProjectRequest,
+pub use crate::plugin::{
+    InstallPluginRequest, NewPluginSourceRequest, PersonaPluginRequest, PersonaPluginResponse,
+    PluginCatalog, PluginListing, PluginModule, PluginRef, PluginResponse, PluginReviewResponse,
+    PluginSecret, PluginSourceKind, PluginSourceResponse, PluginSummary, PluginType,
+    ReviewPluginRequest, UpdatePluginRequest, UpdatePluginSourceRequest, UpgradePluginRequest,
 };
 pub use crate::provider::{
     Preset, ProviderApi, ProviderKind, ProviderModel, ProviderResponse, ProviderStatus,
@@ -110,7 +109,6 @@ pub use crate::schedule::{
 };
 pub use crate::settings::{SettingsResponse, UpdateSettingsRequest};
 pub use crate::shared::{BuiltinTool, KeyState, ReasoningLevel};
-pub use crate::specialist::{SpecialistRequest, SpecialistResponse, SpecialistTier};
 pub use crate::statistics::{
     AnswerTotals, FullChat, StatisticsLine, StatisticsQuery, StatisticsResponse, ToolCallTotals,
 };

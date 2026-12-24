@@ -1,7 +1,7 @@
 //! The notes of chats.
 
 use chrono::{DateTime, Utc};
-use copilot_core::{ChatId, Note, NoteEntry, NoteId, ProjectId, UserId};
+use copilot_core::{ChatId, Note, NoteEntry, NoteId, PersonaId, UserId};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -56,7 +56,7 @@ pub struct NoteEntryRow {
     #[cfg_attr(feature = "sqlx", sqlx(flatten))]
     pub note: NoteRow,
     pub chat_title: String,
-    pub project_id: Option<Uuid>,
+    pub persona_id: Uuid,
 }
 
 impl NoteEntryRow {
@@ -64,7 +64,7 @@ impl NoteEntryRow {
         NoteEntry {
             note: self.note.note(user),
             chat_title: self.chat_title,
-            project_id: self.project_id.map(ProjectId::new),
+            persona_id: PersonaId::new(self.persona_id),
         }
     }
 }

@@ -4,7 +4,7 @@ use copilot_core::{
     DocumentRepository, EmbeddingModel, EmbeddingWork, FileId, FileOwner, FileRepository,
     HistorySummary, HistorySummaryRepository, Measured, MediaType, Message, MessageRepository,
     ModelTag, NetworkScope, NewEmbedding, NewProvider, NoteEntry, NoteQuery, NoteRepository,
-    NoteSearch, Part, Piece, Preset, Project, ProjectRepository, Provider, ReadFailure,
+    NoteSearch, Part, Persona, PersonaId, PersonaRepository, Piece, Preset, Provider, ReadFailure,
     RetrievalRepository, ScanRepository, SettingsRepository, StoredFile, Switches, UserId,
     UserSettings, VectorRepository,
 };
@@ -55,7 +55,7 @@ async fn upload(
     let owner = match owner {
         Some(owner) => owner,
         None => {
-            let chat = Chat::create(user, at(0));
+            let chat = Chat::create(user, PersonaId::first(user), at(0));
             ChatRepository::insert(store, &chat).await.unwrap();
             FileOwner::Chat(chat.id())
         }
@@ -178,9 +178,9 @@ async fn only_searched_files_of_users_who_want_it_are_work(pool: DbPool) {
     let broken_reading = Err(ReadFailure::Damaged);
     store.finish(&broken, &broken_reading).await.unwrap();
     upload(&store, first, MediaType::Png, 4, None).await;
-    let project = Project::create(first, "Home", at(0)).unwrap();
-    ProjectRepository::insert(&store, &project).await.unwrap();
-    let sent = FileOwner::Project(project.id());
+    let persona = Persona::create(first, "Home", at(0)).unwrap();
+    PersonaRepository::insert(&store, &persona).await.unwrap();
+    let sent = FileOwner::Persona(persona.id());
     let sent = upload(&store, first, MediaType::Text, 5, Some(sent)).await;
     let theirs = upload(&store, second, MediaType::Text, 6, None).await;
     let files = async || store.work(gemma).await.unwrap().files;
@@ -331,7 +331,7 @@ async fn another_model_deletes_the_vectors_of_the_one_before(pool: DbPool) {
 
 /// A chat of `user` that was summarized into `notes`, given newest first.
 async fn noted(store: &PgStore, user: UserId, notes: &[(i64, &str)]) -> Vec<NoteEntry> {
-    let chat = Chat::create(user, at(0));
+    let chat = Chat::create(user, PersonaId::first(user), at(0));
     ChatRepository::insert(store, &chat).await.unwrap();
     let text = "Hi".to_owned();
     let message = Message::user(user, chat.id(), vec![Part::Text { text }], at(1));
@@ -397,7 +397,7 @@ async fn notes_are_given_once_and_again_after_a_correction(pool: DbPool) {
     assert!(store.any_note_vector(gemma, first).await.unwrap());
     assert!(!store.any_note_vector(gemma, second).await.unwrap());
 
-    let reader = Chat::create(first, at(0));
+    let reader = Chat::create(first, PersonaId::first(first), at(0));
     let nearest = async |scope: Option<ChatScope>, filter: ChatFilter| {
         let search = NoteSearch {
             reader: reader.id(),

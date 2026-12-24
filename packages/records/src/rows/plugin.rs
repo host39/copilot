@@ -2,8 +2,8 @@
 
 use chrono::{DateTime, Utc};
 use copilot_core::{
-    Catalog, DomainError, DomainResult, Listed, Module, Plugin, PluginId, PluginSource,
-    PluginSourceId, ProjectPlugin, Repository, ToolServerId, UserId,
+    Catalog, DomainError, DomainResult, Listed, Module, PersonaPlugin, Plugin, PluginId,
+    PluginSource, PluginSourceId, Repository, ToolServerId, UserId,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -72,7 +72,7 @@ pub struct PluginRow {
     pub choice: Option<bool>,
 }
 
-impl TryFrom<PluginRow> for ProjectPlugin {
+impl TryFrom<PluginRow> for PersonaPlugin {
     type Error = DomainError;
 
     fn try_from(row: PluginRow) -> DomainResult<Self> {

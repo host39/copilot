@@ -1,11 +1,11 @@
-//! The project file capacity bar.
+//! The persona file capacity bar.
 
 use std::cmp::Reverse;
 
 use crate::domains::file::entities::StoredFile;
 use crate::shared::constants::CONTEXT_WARN_RATIO;
 
-/// Included project files against the default model's context window. Uploads past
+/// Included persona files against the default model's context window. Uploads past
 /// `CONTEXT_WARN_RATIO` (80%) warn; past 100%, sending is blocked.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Capacity {
@@ -72,7 +72,7 @@ mod tests {
     use super::*;
     use crate::domains::file::entities::{FileOwner, Measured};
     use crate::domains::file::media::MediaType;
-    use crate::shared::ids::{ProjectId, UserId};
+    use crate::shared::ids::{PersonaId, UserId};
 
     fn file(name: &str, tokens: u32, included: bool) -> StoredFile {
         let now = Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap();
@@ -85,7 +85,7 @@ mod tests {
         };
         StoredFile::create(
             UserId::new(Uuid::now_v7()),
-            FileOwner::Project(ProjectId::generate()),
+            FileOwner::Persona(PersonaId::generate()),
             name,
             measured,
             now,

@@ -1,9 +1,9 @@
-// How other screens open the new chat screen with a project in its draft.
+// How other screens open the new chat screen with an assistant or agent in its draft.
 
-/** The search parameter that puts the new chat into a project (the sidebar's `+` per project). */
-export const PROJECT_PARAM = "project";
+/** The search parameter that chooses who answers the new chat (the sidebar's `+`). */
+export const PERSONA_PARAM = "persona";
 
-/** The new chat screen for `projectId` (`/?project=<id>`). */
-export function newChatLink(projectId: string): string {
-  return `/?${new URLSearchParams({ [PROJECT_PARAM]: projectId })}`;
+/** The new chat screen with `personaId` (`/?persona=<id>`). */
+export function newChatLink(personaId: string): string {
+  return `/?${new URLSearchParams({ [PERSONA_PARAM]: personaId })}`;
 }

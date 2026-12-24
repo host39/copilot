@@ -25,7 +25,7 @@ use copilot_contracts::{
     Capability, Capacity, CapacityLevel, ChatAccess, ChatAccessMode, ChatListQuery,
     ChatMemoryRequest, ChatMemoryResponse, ChatResponse, ChatStreamEvent, ChatSummaryResponse,
     ConnectRequest, ConnectionRequest, ConnectionResponse, CreateChatRequest, CreateMemoryRequest,
-    CreateProjectRequest, CreateScheduleRequest, CreateToolServerRequest, CreatedBy,
+    CreatePersonaRequest, CreateScheduleRequest, CreateToolServerRequest, CreatedBy,
     CredentialMode, Credentials, Decision, DecisionScope, DecisionsRequest, DetailsResponse,
     DeviceEvent, DeviceLinkQuery, DeviceReply, DeviceStatus, DeviceStop, DocumentFailure,
     DocumentReading, EmbeddingResponse, EncryptionPhase, EncryptionStatus, ErrorResponse, Features,
@@ -35,24 +35,24 @@ use copilot_contracts::{
     ModelGrant, ModelResponse, MoveFileRequest, NewKeyRequest, NewPluginSourceRequest,
     NoteListQuery, NoteResponse, OAuthClientInput, OAuthConfirmRequest, OAuthStartRequest,
     OAuthStartResponse, OAuthStatus, OnAsk, OnMissed, PageResponse, PartKind, PassageResponse,
-    PluginCatalog, PluginListing, PluginModule, PluginRef, PluginResponse, PluginReviewResponse,
-    PluginSecret, PluginSourceKind, PluginSourceResponse, PluginSummary, PluginType, Preset,
-    ProjectDetailsResponse, ProjectListQuery, ProjectPluginRequest, ProjectPluginResponse,
-    ProjectResponse, ProviderAccessRequest, ProviderAccessResponse, ProviderApi, ProviderKind,
+    PersonaDetailsResponse, PersonaKind, PersonaPluginRequest, PersonaPluginResponse,
+    PersonaResponse, PluginCatalog, PluginListing, PluginModule, PluginRef, PluginResponse,
+    PluginReviewResponse, PluginSecret, PluginSourceKind, PluginSourceResponse, PluginSummary,
+    PluginType, Preset, ProviderAccessRequest, ProviderAccessResponse, ProviderApi, ProviderKind,
     ProviderModel, ProviderResponse, ProviderStatus, ReadyResponse, ReasoningLevel,
     RecoveryKeyResponse, Refusal, ResultContent, RetentionPreviewResponse, RetentionResponse,
     RetentionRules, RetentionRun, ReviewPluginRequest, Role, RunStatus, ScannedPages,
     ScheduleListQuery, SchedulePreviewRequest, SchedulePreviewResponse, ScheduleResponse,
     ScheduleReview, ScheduleRunResponse, SearchHitResponse, SearchModelChoice, SearchQuery,
     SendMessageRequest, ServerTool, SettingsResponse, SharedTool, SharedToolServerResponse,
-    SignInState, SpecialistRequest, SpecialistResponse, SpecialistTier, StatisticsLine,
-    StatisticsQuery, StatisticsResponse, StdioInput, StdioPatch, StdioProgram, StreamQuery,
-    ToolCallTotals, ToolChanges, ToolMode, ToolOverride, ToolServerAccessRequest,
-    ToolServerAccessResponse, ToolServerResponse, ToolServerSharing, ToolStatus, ToolTestResponse,
-    Transport, UnlockRequest, UnlockWay, UnlockWayKind, UpdateChatRequest, UpdateFileRequest,
-    UpdateMemoryRequest, UpdateNoteRequest, UpdatePluginRequest, UpdatePluginSourceRequest,
-    UpdateProjectRequest, UpdateScheduleRequest, UpdateSettingsRequest, UpdateToolServerRequest,
-    UpgradePluginRequest, Usage, UserAccessRequest, UserAccessResponse, UserEvent,
+    SignInState, StatisticsLine, StatisticsQuery, StatisticsResponse, StdioInput, StdioPatch,
+    StdioProgram, StreamQuery, ToolCallTotals, ToolChanges, ToolMode, ToolOverride,
+    ToolServerAccessRequest, ToolServerAccessResponse, ToolServerResponse, ToolServerSharing,
+    ToolStatus, ToolTestResponse, Transport, UnlockRequest, UnlockWay, UnlockWayKind,
+    UpdateChatRequest, UpdateFileRequest, UpdateMemoryRequest, UpdateNoteRequest,
+    UpdatePersonaRequest, UpdatePluginRequest, UpdatePluginSourceRequest, UpdateScheduleRequest,
+    UpdateSettingsRequest, UpdateToolServerRequest, UpgradePluginRequest, Usage, UserAccessRequest,
+    UserAccessResponse, UserEvent,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -158,13 +158,12 @@ fn export_fixtures() {
     app(&mut fixtures);
     memories(&mut fixtures);
     notes(&mut fixtures);
-    specialists(&mut fixtures);
     plugins(&mut fixtures);
     chat_access(&mut fixtures);
     providers(&mut fixtures);
     models(&mut fixtures);
     files(&mut fixtures);
-    projects(&mut fixtures);
+    personas(&mut fixtures);
     tool_servers(&mut fixtures);
     schedules(&mut fixtures);
     messages(&mut fixtures);
@@ -268,9 +267,12 @@ fn statistics(fixtures: &mut Fixtures) {
         name: name.map(ToOwned::to_owned),
         totals,
     };
-    let models = vec![line(Some("gpt-5-mini"), all)];
-    let projects = vec![line(Some("Home Server"), all), line(None, unknown)];
-    fixtures.types("StatisticsLine", &projects);
+    let models = vec![line(Some("gpt-5-mini"), all), line(None, unknown)];
+    let personas = vec![
+        line(Some("Home Server"), all),
+        line(Some("Copilot"), unknown),
+    ];
+    fixtures.types("StatisticsLine", &personas);
     let tool = ToolCallTotals {
         name: "web__search".to_owned(),
         calls: 40,
@@ -287,7 +289,7 @@ fn statistics(fixtures: &mut Fixtures) {
     let response = StatisticsResponse {
         all,
         models,
-        projects,
+        personas,
         specialists: vec![line(Some("Researcher"), all)],
         tools: vec![tool],
         full_chats: vec![chat],
@@ -337,7 +339,7 @@ fn retention(fixtures: &mut Fixtures) {
 fn memory() -> MemoryResponse {
     MemoryResponse {
         id: id(31),
-        project_id: Some(id(8)),
+        persona_id: Some(id(8)),
         chat_id: Some(id(20)),
         content: "Vegetarian.".to_owned(),
         source: MemorySource::Model,
@@ -536,7 +538,7 @@ fn notes(fixtures: &mut Fixtures) {
         id: id(61),
         chat_id: id(5),
         chat_title: "Lisbon Trip".to_owned(),
-        project_id: Some(id(2)),
+        persona_id: id(2),
         starts_at: at(1),
         ends_at: at(9),
         content: "The hotel is booked from June 3 to June 7.".to_owned(),
@@ -545,7 +547,6 @@ fn notes(fixtures: &mut Fixtures) {
     };
     let corrected = NoteResponse {
         id: id(62),
-        project_id: None,
         corrected_at: Some(at(30)),
         ..written.clone()
     };
@@ -554,7 +555,7 @@ fn notes(fixtures: &mut Fixtures) {
         "NoteListQuery",
         &[
             NoteListQuery {
-                project_id: Some(id(2)),
+                persona_id: Some(id(2)),
                 chat_id: Some(id(5)),
                 q: Some("hotel".to_owned()),
                 cursor: Some(id(61).to_string()),
@@ -580,7 +581,7 @@ fn notes(fixtures: &mut Fixtures) {
 
 fn memories(fixtures: &mut Fixtures) {
     let written = MemoryResponse {
-        project_id: None,
+        persona_id: None,
         chat_id: None,
         source: MemorySource::User,
         accepted: true,
@@ -597,10 +598,10 @@ fn memories(fixtures: &mut Fixtures) {
                 level: Some(MemoryLevel::User),
                 accepted: Some(false),
                 q: Some("vegetarian".to_owned()),
-                project_id: None,
+                persona_id: None,
             },
             MemoryListQuery {
-                project_id: Some(id(8)),
+                persona_id: Some(id(8)),
                 ..MemoryListQuery::default()
             },
         ],
@@ -610,11 +611,11 @@ fn memories(fixtures: &mut Fixtures) {
         &[
             CreateMemoryRequest {
                 content: "Vegetarian.".to_owned(),
-                project_id: Some(id(8)),
+                persona_id: Some(id(8)),
             },
             CreateMemoryRequest {
                 content: "Vegetarian.".to_owned(),
-                project_id: None,
+                persona_id: None,
             },
         ],
     );
@@ -665,53 +666,6 @@ fn memories(fixtures: &mut Fixtures) {
             items: applied.to_vec(),
         }],
     );
-}
-
-fn specialists(fixtures: &mut Fixtures) {
-    let tiers = [
-        SpecialistTier::Assistant,
-        SpecialistTier::Agent,
-        SpecialistTier::Expert,
-    ];
-    fixtures.types("SpecialistTier", &tiers);
-    let agent = SpecialistResponse {
-        project_id: id(4),
-        name: "Health".to_owned(),
-        tier: SpecialistTier::Agent,
-        parent_id: None,
-        purpose: "Meals and workouts".to_owned(),
-        created_at: at(1),
-        updated_at: at(2),
-    };
-    let expert = SpecialistResponse {
-        project_id: id(8),
-        name: "Meals".to_owned(),
-        tier: SpecialistTier::Expert,
-        parent_id: Some(id(4)),
-        purpose: "Reads the food log".to_owned(),
-        ..agent.clone()
-    };
-    let assistant = SpecialistResponse {
-        project_id: id(9),
-        name: "Luna".to_owned(),
-        tier: SpecialistTier::Assistant,
-        purpose: String::new(),
-        ..agent.clone()
-    };
-    let requests = [&agent, &expert, &assistant].map(|specialist| SpecialistRequest {
-        tier: specialist.tier,
-        parent_id: specialist.parent_id,
-        purpose: specialist.purpose.clone(),
-    });
-    fixtures.types("SpecialistRequest", &requests);
-    let all = [agent.clone(), expert, assistant];
-    fixtures.types("SpecialistResponse", &all);
-    fixtures.bodies("specialist", &[DetailsResponse { data: agent }]);
-    let list = ListResponse {
-        total: 3,
-        items: all.to_vec(),
-    };
-    fixtures.bodies("specialistList", &[list]);
 }
 
 fn plugins(fixtures: &mut Fixtures) {
@@ -877,21 +831,21 @@ fn plugins(fixtures: &mut Fixtures) {
     fixtures.types("PluginResponse", std::slice::from_ref(&full));
     let switches = [true, false].map(|enabled| UpdatePluginRequest { enabled });
     fixtures.types("UpdatePluginRequest", &switches);
-    let choices = [None, Some(false)].map(|choice| ProjectPluginRequest { choice });
-    fixtures.types("ProjectPluginRequest", &choices);
-    let in_project = [
-        ProjectPluginResponse {
+    let choices = [None, Some(false)].map(|choice| PersonaPluginRequest { choice });
+    fixtures.types("PersonaPluginRequest", &choices);
+    let in_persona = [
+        PersonaPluginResponse {
             plugin: skill.clone(),
             choice: Some(false),
             enabled: false,
         },
-        ProjectPluginResponse {
+        PersonaPluginResponse {
             plugin: server,
             choice: None,
             enabled: true,
         },
     ];
-    fixtures.types("ProjectPluginResponse", &in_project);
+    fixtures.types("PersonaPluginResponse", &in_persona);
 
     let source = DetailsResponse {
         data: sources[0].clone(),
@@ -902,7 +856,7 @@ fn plugins(fixtures: &mut Fixtures) {
     fixtures.bodies("pluginSummary", &[DetailsResponse { data: skill }]);
     fixtures.bodies("plugin", &[DetailsResponse { data: full }]);
     fixtures.bodies("pluginList", &[list(&installed)]);
-    fixtures.bodies("projectPluginList", &[list(&in_project)]);
+    fixtures.bodies("personaPluginList", &[list(&in_persona)]);
 }
 
 fn list<T: Clone>(items: &[T]) -> ListResponse<T> {
@@ -916,7 +870,7 @@ fn chat_access(fixtures: &mut Fixtures) {
     let modes = [
         ChatAccessMode::None,
         ChatAccessMode::Selected,
-        ChatAccessMode::Project,
+        ChatAccessMode::Persona,
         ChatAccessMode::Account,
     ];
     fixtures.types("ChatAccessMode", &modes);
@@ -1106,7 +1060,7 @@ fn models(fixtures: &mut Fixtures) {
 fn file() -> FileResponse {
     FileResponse {
         id: id(3),
-        project_id: Some(id(4)),
+        persona_id: Some(id(4)),
         chat_id: None,
         name: "report.pdf".to_owned(),
         media_type: "application/pdf".to_owned(),
@@ -1124,7 +1078,7 @@ fn file() -> FileResponse {
 
 fn files(fixtures: &mut Fixtures) {
     let attachment = FileResponse {
-        project_id: None,
+        persona_id: None,
         chat_id: Some(id(5)),
         name: "photo.png".to_owned(),
         media_type: "image/png".to_owned(),
@@ -1207,7 +1161,7 @@ fn files(fixtures: &mut Fixtures) {
             UpdateFileRequest::default(),
         ],
     );
-    fixtures.types("MoveFileRequest", &[MoveFileRequest { project_id: id(4) }]);
+    fixtures.types("MoveFileRequest", &[MoveFileRequest { persona_id: id(4) }]);
     fixtures.types(
         "CapacityLevel",
         &[
@@ -1242,8 +1196,8 @@ fn files(fixtures: &mut Fixtures) {
     fixtures.bodies("file", &[DetailsResponse { data: file() }]);
 }
 
-fn project() -> ProjectResponse {
-    ProjectResponse {
+fn persona() -> PersonaResponse {
+    PersonaResponse {
         id: id(4),
         name: "Research".to_owned(),
         icon: "🔬".to_owned(),
@@ -1253,13 +1207,17 @@ fn project() -> ProjectResponse {
         builtin_tools: vec![BuiltinTool::Schedules],
         tool_server_ids: vec![id(6)],
         pinned: true,
+        kind: PersonaKind::Agent,
+        privileged: false,
+        parent_id: Some(id(8)),
+        purpose: "Finds sources".to_owned(),
         created_at: at(5),
         updated_at: at(6),
     }
 }
 
-fn projects(fixtures: &mut Fixtures) {
-    let bare = ProjectResponse {
+fn personas(fixtures: &mut Fixtures) {
+    let bare = PersonaResponse {
         icon: String::new(),
         instructions: String::new(),
         default_model_id: None,
@@ -1267,32 +1225,27 @@ fn projects(fixtures: &mut Fixtures) {
         builtin_tools: Vec::new(),
         tool_server_ids: Vec::new(),
         pinned: false,
-        ..project()
+        kind: PersonaKind::Assistant,
+        privileged: true,
+        parent_id: None,
+        purpose: String::new(),
+        ..persona()
     };
-    let details = ProjectDetailsResponse {
-        project: project(),
+    let details = PersonaDetailsResponse {
+        persona: persona(),
         capacity: Capacity {
             used: 180_000,
             window: Some(200_000),
             level: CapacityLevel::Warn,
         },
     };
-    fixtures.types("ProjectResponse", &[project(), bare.clone()]);
-    fixtures.types("ProjectDetailsResponse", std::slice::from_ref(&details));
+    fixtures.types("PersonaKind", &[PersonaKind::Assistant, PersonaKind::Agent]);
+    fixtures.types("PersonaResponse", &[persona(), bare.clone()]);
+    fixtures.types("PersonaDetailsResponse", std::slice::from_ref(&details));
     fixtures.types(
-        "ProjectListQuery",
+        "CreatePersonaRequest",
         &[
-            ProjectListQuery {
-                pinned: Some(true),
-                limit: Some(5),
-            },
-            ProjectListQuery::default(),
-        ],
-    );
-    fixtures.types(
-        "CreateProjectRequest",
-        &[
-            CreateProjectRequest {
+            CreatePersonaRequest {
                 name: "Research".to_owned(),
                 icon: Some("🔬".to_owned()),
                 instructions: Some("Cite sources.".to_owned()),
@@ -1301,17 +1254,21 @@ fn projects(fixtures: &mut Fixtures) {
                 builtin_tools: Some(vec![BuiltinTool::Schedules]),
                 tool_server_ids: Some(vec![id(6)]),
                 pinned: Some(true),
+                kind: Some(PersonaKind::Agent),
+                privileged: Some(false),
+                parent_id: Some(id(8)),
+                purpose: Some("Finds sources".to_owned()),
             },
-            CreateProjectRequest {
+            CreatePersonaRequest {
                 name: "Notes".to_owned(),
-                ..CreateProjectRequest::default()
+                ..CreatePersonaRequest::default()
             },
         ],
     );
     fixtures.types(
-        "UpdateProjectRequest",
+        "UpdatePersonaRequest",
         &[
-            UpdateProjectRequest {
+            UpdatePersonaRequest {
                 name: Some("Renamed".to_owned()),
                 icon: Some("📚".to_owned()),
                 instructions: Some(String::new()),
@@ -1320,24 +1277,29 @@ fn projects(fixtures: &mut Fixtures) {
                 builtin_tools: Some(Vec::new()),
                 tool_server_ids: Some(vec![id(6)]),
                 pinned: Some(false),
+                kind: Some(PersonaKind::Agent),
+                privileged: Some(false),
+                parent_id: Some(Some(id(8))),
+                purpose: Some(String::new()),
             },
-            UpdateProjectRequest {
+            UpdatePersonaRequest {
                 default_model_id: Some(None),
+                parent_id: Some(None),
                 reasoning: Some(None),
-                ..UpdateProjectRequest::default()
+                ..UpdatePersonaRequest::default()
             },
-            UpdateProjectRequest::default(),
+            UpdatePersonaRequest::default(),
         ],
     );
     fixtures.bodies(
-        "projectList",
+        "personaList",
         &[ListResponse {
-            items: vec![project(), bare],
+            items: vec![persona(), bare],
             total: 2,
         }],
     );
-    fixtures.bodies("project", &[DetailsResponse { data: project() }]);
-    fixtures.bodies("projectDetails", &[DetailsResponse { data: details }]);
+    fixtures.bodies("persona", &[DetailsResponse { data: persona() }]);
+    fixtures.bodies("personaDetails", &[DetailsResponse { data: details }]);
 }
 
 fn tool_server() -> ToolServerResponse {
@@ -1775,7 +1737,7 @@ fn tool_servers(fixtures: &mut Fixtures) {
 fn schedule() -> ScheduleResponse {
     ScheduleResponse {
         id: id(8),
-        project_id: Some(id(4)),
+        persona_id: id(4),
         model_id: Some(id(2)),
         source_chat_id: Some(id(5)),
         name: "Morning news".to_owned(),
@@ -1783,7 +1745,6 @@ fn schedule() -> ScheduleResponse {
         timezone: "Europe/Berlin".to_owned(),
         description: "At 07:00, Monday through Friday".to_owned(),
         prompt: "Summarize the news.".to_owned(),
-        instructions: "Keep it short.".to_owned(),
         reasoning: Some(ReasoningLevel::Low),
         on_ask: OnAsk::Pause,
         on_missed: OnMissed::Skip,
@@ -1803,7 +1764,7 @@ fn schedule() -> ScheduleResponse {
 
 fn review() -> ScheduleReview {
     ScheduleReview {
-        project_ids: vec![id(4)],
+        persona_ids: vec![id(4)],
         chat_ids: vec![id(5)],
         tokens: 20_000,
     }
@@ -1825,10 +1786,8 @@ fn schedules(fixtures: &mut Fixtures) {
         ],
     );
     let disabled = ScheduleResponse {
-        project_id: None,
         model_id: None,
         source_chat_id: None,
-        instructions: String::new(),
         reasoning: None,
         on_ask: OnAsk::Deny,
         on_missed: OnMissed::Run,
@@ -1856,7 +1815,7 @@ fn schedules(fixtures: &mut Fixtures) {
         "ScheduleListQuery",
         &[
             ScheduleListQuery {
-                project_id: Some(id(4)),
+                persona_id: Some(id(4)),
             },
             ScheduleListQuery::default(),
         ],
@@ -1876,9 +1835,8 @@ fn schedules(fixtures: &mut Fixtures) {
                 cron: "0 7 * * 1-5".to_owned(),
                 timezone: "Europe/Berlin".to_owned(),
                 prompt: "Summarize the news.".to_owned(),
-                project_id: Some(id(4)),
+                persona_id: Some(id(4)),
                 model_id: Some(id(2)),
-                instructions: Some("Keep it short.".to_owned()),
                 reasoning: Some(ReasoningLevel::Medium),
                 on_ask: Some(OnAsk::Pause),
                 on_missed: Some(OnMissed::Skip),
@@ -1902,7 +1860,6 @@ fn schedules(fixtures: &mut Fixtures) {
                 cron: Some("0 19 * * *".to_owned()),
                 timezone: Some("America/New_York".to_owned()),
                 prompt: Some("Summarize the day.".to_owned()),
-                instructions: Some(String::new()),
                 model_id: Some(id(2)),
                 reasoning: Some(Some(ReasoningLevel::High)),
                 on_ask: Some(OnAsk::Deny),
@@ -2180,7 +2137,7 @@ fn messages(fixtures: &mut Fixtures) {
 fn chat() -> ChatResponse {
     ChatResponse {
         id: id(5),
-        project_id: Some(id(4)),
+        persona_id: id(4),
         model_id: Some(id(2)),
         schedule_id: Some(id(8)),
         forked_from_id: Some(id(7)),
@@ -2209,7 +2166,7 @@ fn chat() -> ChatResponse {
 fn summary() -> ChatSummaryResponse {
     ChatSummaryResponse {
         id: id(5),
-        project_id: Some(id(4)),
+        persona_id: id(4),
         model_id: Some(id(2)),
         schedule_id: Some(id(8)),
         caller_chat_id: None,
@@ -2224,7 +2181,6 @@ fn summary() -> ChatSummaryResponse {
 
 fn chats(fixtures: &mut Fixtures) {
     let bare = ChatResponse {
-        project_id: None,
         model_id: None,
         schedule_id: None,
         forked_from_id: None,
@@ -2245,9 +2201,8 @@ fn chats(fixtures: &mut Fixtures) {
         tags: Some(Vec::new()),
         ..chat()
     };
-    let standalone = ChatSummaryResponse {
+    let handed_over = ChatSummaryResponse {
         id: id(17),
-        project_id: None,
         model_id: None,
         schedule_id: None,
         caller_chat_id: Some(id(5)),
@@ -2282,13 +2237,13 @@ fn chats(fixtures: &mut Fixtures) {
         }],
     );
     fixtures.types("ChatResponse", &[chat(), bare, untagged]);
-    fixtures.types("ChatSummaryResponse", &[summary(), standalone.clone()]);
+    fixtures.types("ChatSummaryResponse", &[summary(), handed_over.clone()]);
     fixtures.types("SearchHitResponse", &[hit.clone(), title_hit.clone()]);
     fixtures.types(
         "ChatListQuery",
         &[
             ChatListQuery {
-                project_id: Some(id(4)),
+                persona_id: Some(id(4)),
                 schedule_id: Some(id(8)),
                 pinned: Some(false),
                 scheduled: Some(true),
@@ -2321,7 +2276,7 @@ fn chats(fixtures: &mut Fixtures) {
         "chatPage",
         &[
             PageResponse {
-                items: vec![summary(), standalone],
+                items: vec![summary(), handed_over],
                 next: Some("MjAyNi0xMS0yNlQxMjowMDowMC4xMjM0NTZaXzAxOWFiZjZj".to_owned()),
             },
             PageResponse {
@@ -2346,7 +2301,7 @@ fn requests(fixtures: &mut Fixtures) {
         "CreateChatRequest",
         &[
             CreateChatRequest {
-                project_id: Some(id(4)),
+                persona_id: Some(id(4)),
                 model_id: Some(id(2)),
                 instructions: Some("Use Celsius.".to_owned()),
                 reasoning: Some(ReasoningLevel::Off),
@@ -2407,7 +2362,6 @@ fn requests(fixtures: &mut Fixtures) {
         &[
             UpdateChatRequest {
                 title: Some("Renamed".to_owned()),
-                project_id: Some(Some(id(4))),
                 model_id: Some(Some(id(2))),
                 instructions: Some("Use Fahrenheit.".to_owned()),
                 reasoning: Some(Some(ReasoningLevel::High)),
@@ -2418,7 +2372,6 @@ fn requests(fixtures: &mut Fixtures) {
                 tags: Some(Some(vec!["team:core".to_owned(), "restricted".to_owned()])),
             },
             UpdateChatRequest {
-                project_id: Some(None),
                 model_id: Some(None),
                 reasoning: Some(None),
                 builtin_tools: Some(None),

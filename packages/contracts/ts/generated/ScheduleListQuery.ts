@@ -5,6 +5,6 @@
  */
 export type ScheduleListQuery = { 
 /**
- * Only this project's schedules.
+ * Only this persona's schedules.
  */
-projectId?: string, };
+personaId?: string, };

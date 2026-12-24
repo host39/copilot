@@ -20,7 +20,7 @@ body:json {
     "cron": "0 7 * * *",
     "timezone": "UTC",
     "prompt": "",
-    "review": { "projectIds": [], "chatIds": [], "tokens": 20000 }
+    "review": { "personaIds": [], "chatIds": [], "tokens": 20000 }
   }
 }
 
@@ -33,5 +33,5 @@ assert {
 docs {
   **Endpoint:** `POST /api/schedules`
 
-  **This test verifies:** a review needs at least one project or chat to read.
+  **This test verifies:** a review needs at least one persona or chat to read.
 }

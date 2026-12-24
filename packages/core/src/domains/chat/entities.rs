@@ -1,14 +1,14 @@
-//! Chats: a conversation with one model, in a project or standalone.
+//! Chats: a conversation with one model, with an assistant or an agent.
 
 use chrono::{DateTime, Utc};
 
-use crate::domains::project::Project;
-use crate::domains::schedule::ToolOrigin;
+use crate::domains::persona::Persona;
+use crate::domains::schedule::{Schedule, ToolOrigin};
 use crate::domains::tool::{ServerOverride, ToolSelection};
 use crate::shared::builtin_tool::BuiltinTool;
 use crate::shared::constants::{NAME_MAX_CHARS, TITLE_MAX_CHARS};
 use crate::shared::errors::DomainResult;
-use crate::shared::ids::{ChatId, ModelId, ProjectId, ScheduleId, ToolServerId, UserId};
+use crate::shared::ids::{ChatId, ModelId, PersonaId, ScheduleId, ToolServerId, UserId};
 use crate::shared::reasoning::ReasoningLevel;
 use crate::shared::tags::Tags;
 use crate::shared::text;
@@ -34,7 +34,7 @@ pub struct ApprovedTool {
 pub struct Chat {
     id: ChatId,
     user_id: UserId,
-    project_id: Option<ProjectId>,
+    persona_id: PersonaId,
     model_id: Option<ModelId>,
     schedule_id: Option<ScheduleId>,
     forked_from_id: Option<ChatId>,
@@ -59,7 +59,7 @@ pub struct Chat {
 pub struct ChatParts {
     pub id: ChatId,
     pub user_id: UserId,
-    pub project_id: Option<ProjectId>,
+    pub persona_id: PersonaId,
     pub model_id: Option<ModelId>,
     pub schedule_id: Option<ScheduleId>,
     pub forked_from_id: Option<ChatId>,
@@ -79,13 +79,13 @@ pub struct ChatParts {
 }
 
 impl Chat {
-    /// A new, untitled, standalone chat, read at `now` (the user is looking at it). The first
+    /// A new, untitled chat with `persona`, read at `now` (the user is looking at it). The first
     /// user message gives it a title.
-    pub fn create(user_id: UserId, now: DateTime<Utc>) -> Self {
+    pub fn create(user_id: UserId, persona_id: PersonaId, now: DateTime<Utc>) -> Self {
         Self {
             id: ChatId::generate(),
             user_id,
-            project_id: None,
+            persona_id,
             model_id: None,
             schedule_id: None,
             forked_from_id: None,
@@ -107,36 +107,29 @@ impl Chat {
 
     /// The chat `id` of one run of `schedule`, titled `<schedule name> · <local date>`, unread.
     /// The scheduler picks the id before the run starts, so it can reserve the chat first.
-    pub fn scheduled(
-        id: ChatId,
-        user_id: UserId,
-        schedule: ScheduleId,
-        title: String,
-        now: DateTime<Utc>,
-    ) -> Self {
+    pub fn scheduled(id: ChatId, schedule: &Schedule, title: String, now: DateTime<Utc>) -> Self {
         Self {
             id,
-            schedule_id: Some(schedule),
+            schedule_id: Some(schedule.id()),
             title,
             last_read_at: None,
-            ..Self::create(user_id, now)
+            ..Self::create(schedule.user_id(), schedule.persona_id(), now)
         }
     }
 
-    /// The new chat in which a specialist (`project`) works on a task this chat gave it, unread.
-    /// It takes nothing from this chat but the model, when the project has none of its own.
-    pub fn delegated(&self, project: &Project, task: &str, now: DateTime<Utc>) -> Self {
+    /// The new chat in which a specialist (`persona`) works on a task this chat gave it, unread.
+    /// It takes nothing from this chat but the model, when the persona has none of its own.
+    pub fn delegated(&self, persona: &Persona, task: &str, now: DateTime<Utc>) -> Self {
         Self {
-            project_id: Some(project.id()),
-            model_id: project.default_model_id().or(self.model_id),
+            model_id: persona.default_model_id().or(self.model_id),
             caller_chat_id: Some(self.id),
             title: title(task),
             last_read_at: None,
-            ..Self::create(self.user_id, now)
+            ..Self::create(self.user_id, persona.id(), now)
         }
     }
 
-    /// A new chat with this chat's project, model, and settings, titled "<title> (fork)". Not
+    /// A new chat with this chat's persona, model, and settings, titled "<title> (fork)". Not
     /// kept: the pin, the schedule that created it (a fork is never one of its runs), and the
     /// tools approved for this chat, which the user approves again.
     pub fn forked(&self, now: DateTime<Utc>) -> Self {
@@ -167,7 +160,7 @@ impl Chat {
         Self {
             id: parts.id,
             user_id: parts.user_id,
-            project_id: parts.project_id,
+            persona_id: parts.persona_id,
             model_id: parts.model_id,
             schedule_id: parts.schedule_id,
             forked_from_id: parts.forked_from_id,
@@ -192,7 +185,7 @@ impl Chat {
         ChatParts {
             id: self.id,
             user_id: self.user_id,
-            project_id: self.project_id,
+            persona_id: self.persona_id,
             model_id: self.model_id,
             schedule_id: self.schedule_id,
             forked_from_id: self.forked_from_id,
@@ -228,13 +221,6 @@ impl Chat {
         self
     }
 
-    /// Check that the project belongs to the owner first.
-    #[must_use]
-    pub fn with_project(mut self, project: Option<ProjectId>) -> Self {
-        self.project_id = project;
-        self
-    }
-
     /// Check that the model belongs to the owner first.
     #[must_use]
     pub fn with_model(mut self, model: Option<ModelId>) -> Self {
@@ -242,21 +228,33 @@ impl Chat {
         self
     }
 
-    /// Appended after the project's instructions; trimmed.
+    /// Appended after the persona's instructions; trimmed.
     #[must_use]
     pub fn with_instructions(mut self, instructions: &str) -> Self {
         self.instructions = text::trimmed(instructions);
         self
     }
 
-    /// `None` inherits the project, then the model default.
+    /// Takes every tool away, those of `persona` too.
+    #[must_use]
+    pub fn without_tools(self, persona: &Persona) -> Self {
+        let off = |server: &ToolServerId| ServerOverride {
+            server_id: *server,
+            enabled: false,
+        };
+        let overrides = persona.tool_server_ids().iter().map(off).collect();
+        self.with_tool_overrides(overrides)
+            .with_builtin_tools(Some(Vec::new()))
+    }
+
+    /// `None` inherits the persona, then the model default.
     #[must_use]
     pub fn with_reasoning(mut self, reasoning: Option<ReasoningLevel>) -> Self {
         self.reasoning = reasoning;
         self
     }
 
-    /// `None` inherits the project's built-in tools (none when standalone).
+    /// `None` inherits the persona's built-in tools .
     #[must_use]
     pub fn with_builtin_tools(mut self, tools: Option<Vec<BuiltinTool>>) -> Self {
         self.builtin_tools = tools.map(BuiltinTool::normalize);
@@ -311,29 +309,24 @@ impl Chat {
         self
     }
 
-    /// The tool servers this chat selects in `project`.
-    pub fn tool_selection(&self, project: Option<&Project>) -> ToolSelection {
+    /// The tool servers this chat selects beside the persona's.
+    pub fn tool_selection(&self, persona: &Persona) -> ToolSelection {
         ToolSelection {
-            project: project
-                .map(|project| project.tool_server_ids().to_vec())
-                .unwrap_or_default(),
+            persona: persona.tool_server_ids().to_vec(),
             overrides: self.tool_overrides.clone(),
         }
     }
 
-    /// The chat's built-in tools, else the project's, else the ones that are on by default.
-    pub fn effective_builtin_tools(&self, project: Option<&Project>) -> Vec<BuiltinTool> {
-        match (&self.builtin_tools, project) {
-            (Some(tools), _) => tools.clone(),
-            (None, Some(project)) => project.builtin_tools().to_vec(),
-            (None, None) => BuiltinTool::DEFAULT.to_vec(),
-        }
+    /// The chat's built-in tools, else the persona's.
+    pub fn effective_builtin_tools(&self, persona: &Persona) -> Vec<BuiltinTool> {
+        self.builtin_tools
+            .clone()
+            .unwrap_or_else(|| persona.builtin_tools().to_vec())
     }
 
-    /// The chat's reasoning level, else the project's; `None` is the model default.
-    pub fn effective_reasoning(&self, project: Option<&Project>) -> Option<ReasoningLevel> {
-        self.reasoning
-            .or_else(|| project.and_then(Project::reasoning))
+    /// The chat's reasoning level, else the persona's; `None` is the model default.
+    pub fn effective_reasoning(&self, persona: &Persona) -> Option<ReasoningLevel> {
+        self.reasoning.or(persona.reasoning())
     }
 
     /// The LiteLLM tags this chat's answers send: its own, else `connection`'s defaults.
@@ -345,9 +338,8 @@ impl Chat {
     pub fn origin(&self) -> ToolOrigin {
         ToolOrigin {
             chat_id: self.id,
-            project_id: self.project_id,
+            persona_id: self.persona_id,
             model_id: self.model_id,
-            instructions: self.instructions.clone(),
         }
     }
 
@@ -364,8 +356,8 @@ impl Chat {
         self.user_id
     }
 
-    pub fn project_id(&self) -> Option<ProjectId> {
-        self.project_id
+    pub fn persona_id(&self) -> PersonaId {
+        self.persona_id
     }
 
     pub fn model_id(&self) -> Option<ModelId> {
@@ -451,17 +443,19 @@ mod tests {
     use uuid::Uuid;
 
     use super::*;
+    use crate::domains::schedule::CronRule;
 
     fn now() -> DateTime<Utc> {
         Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap()
     }
 
     fn chat() -> Chat {
-        Chat::create(UserId::new(Uuid::now_v7()), now())
+        let user = UserId::new(Uuid::now_v7());
+        Chat::create(user, PersonaId::first(user), now())
     }
 
-    fn project(user: UserId) -> Project {
-        Project::create(user, "Work", now()).unwrap()
+    fn persona(user: UserId) -> Persona {
+        Persona::create(user, "Work", now()).unwrap()
     }
 
     #[test]
@@ -521,33 +515,32 @@ mod tests {
     }
 
     #[test]
-    fn inherits_tools_and_reasoning_from_the_project() {
+    fn inherits_tools_and_reasoning_from_the_persona() {
         let chat = chat();
         let server = ToolServerId::generate();
-        let project = project(chat.user_id())
+        let persona = persona(chat.user_id())
             .with_builtin_tools(vec![BuiltinTool::Schedules])
             .with_tool_servers(vec![server])
             .with_reasoning(Some(ReasoningLevel::High));
         assert_eq!(
-            chat.effective_builtin_tools(Some(&project)),
+            chat.effective_builtin_tools(&persona),
             [BuiltinTool::Schedules]
         );
-        assert_eq!(chat.effective_builtin_tools(None), [BuiltinTool::Files]);
         assert_eq!(
-            chat.effective_reasoning(Some(&project)),
+            chat.effective_reasoning(&persona),
             Some(ReasoningLevel::High)
         );
-        assert_eq!(chat.tool_selection(Some(&project)).servers(), [server]);
+        assert_eq!(chat.tool_selection(&persona).servers(), [server]);
 
         let chat = chat
             .with_builtin_tools(Some(Vec::new()))
             .with_reasoning(Some(ReasoningLevel::Off));
         assert!(
-            chat.effective_builtin_tools(Some(&project)).is_empty(),
+            chat.effective_builtin_tools(&persona).is_empty(),
             "chat wins"
         );
         assert_eq!(
-            chat.effective_reasoning(Some(&project)),
+            chat.effective_reasoning(&persona),
             Some(ReasoningLevel::Off)
         );
     }
@@ -572,13 +565,11 @@ mod tests {
         });
         assert!(changed.unread());
         let id = ChatId::generate();
-        let run = Chat::scheduled(
-            id,
-            chat.user_id(),
-            ScheduleId::generate(),
-            "Digest · 2026-01-01".to_owned(),
-            now(),
-        );
+        let rule = CronRule::parse("0 9 * * *", "UTC", now()).unwrap();
+        let (user, persona) = (chat.user_id(), chat.persona_id());
+        let schedule = Schedule::create(user, persona, "Digest", rule, "News?", now()).unwrap();
+        let run = Chat::scheduled(id, &schedule, "Digest · 2026-01-01".to_owned(), now());
+        assert_eq!(run.persona_id(), persona);
         assert_eq!(run.id(), id, "the id the scheduler reserved");
         assert!(run.unread());
         assert_eq!(run.title(), "Digest · 2026-01-01");
@@ -602,13 +593,10 @@ mod tests {
     #[test]
     fn exposes_the_origin_for_built_in_tools() {
         let model = ModelId::generate();
-        let chat = chat()
-            .with_model(Some(model))
-            .with_instructions(" Be brief. ");
+        let chat = chat().with_model(Some(model));
         let origin = chat.origin();
         assert_eq!(origin.chat_id, chat.id());
         assert_eq!(origin.model_id, Some(model));
-        assert_eq!(origin.project_id, None);
-        assert_eq!(origin.instructions, "Be brief.");
+        assert_eq!(origin.persona_id, chat.persona_id());
     }
 }

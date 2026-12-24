@@ -1,4 +1,4 @@
-//! Files: project files, chat attachments, and their bytes (`FileService`). Uploads are
+//! Files: persona files, chat attachments, and their bytes (`FileService`). Uploads are
 //! `multipart/form-data` with one part named `file` (`UPLOAD_FIELD`), read in chunks and refused
 //! as soon as they pass `MAX_UPLOAD_MB`, and only once the request holds an upload slot
 //! (`Slots`, a few per user and in all); a body that arrives slower than the upload pace
@@ -28,7 +28,7 @@ use copilot_core::shared::constants::{
     DOWNLOAD_CHUNK_BYTES, DOWNLOAD_STALL_SECS, UPLOAD_GRACE_SECS, UPLOAD_MIN_BYTES_PER_SEC,
 };
 use copilot_core::{
-    ChatId, DomainError, DomainResult, FileId, FileOwner, FileUpdate, ProjectId, ReadFailure,
+    ChatId, DomainError, DomainResult, FileId, FileOwner, FileUpdate, PersonaId, ReadFailure,
     Reading, StoredFile, served_type,
 };
 use copilot_middleware::{HttpError, JsonBody};
@@ -60,7 +60,7 @@ const CROSS_ORIGIN_RESOURCE_POLICY: HeaderName =
 
 pub fn router() -> OpenApiRouter<AppState> {
     let uploads = OpenApiRouter::new()
-        .routes(routes!(upload_to_project, list))
+        .routes(routes!(upload_to_persona, list))
         .routes(routes!(upload_to_chat))
         .layer(DefaultBodyLimit::max(UPLOAD_BODY_MAX));
     OpenApiRouter::new()
@@ -72,13 +72,13 @@ pub fn router() -> OpenApiRouter<AppState> {
 
 /// A file as the API shows it (never its bytes).
 pub fn response(state: &AppState, file: &StoredFile) -> FileResponse {
-    let (project_id, chat_id) = match file.owner() {
-        FileOwner::Project(project) => (Some(project.uuid()), None),
+    let (persona_id, chat_id) = match file.owner() {
+        FileOwner::Persona(persona) => (Some(persona.uuid()), None),
         FileOwner::Chat(chat) => (None, Some(chat.uuid())),
     };
     FileResponse {
         id: file.id().uuid(),
-        project_id,
+        persona_id,
         chat_id,
         name: file.name().to_owned(),
         media_type: file.media_type().to_owned(),
@@ -286,40 +286,40 @@ async fn store(
 
 #[utoipa::path(
     post,
-    path = "/projects/{id}/files",
-    operation_id = "files_upload_to_project",
+    path = "/personas/{id}/files",
+    operation_id = "files_upload_to_persona",
     tag = "files",
     security(("bearerAuth" = [])),
-    params(("id" = Uuid, Path, description = "The project's id")),
+    params(("id" = Uuid, Path, description = "The persona's id")),
     request_body(content = UploadFileForm, content_type = "multipart/form-data"),
     responses(
         (status = CREATED, description = "The stored file", body = DetailsResponse<FileResponse>),
         (status = BAD_REQUEST, description = "Not one file part, too large, or a type that is not supported", body = ErrorResponse),
-        (status = NOT_FOUND, description = "The caller has no such project", body = ErrorResponse),
+        (status = NOT_FOUND, description = "The caller has no such persona", body = ErrorResponse),
         (status = REQUEST_TIMEOUT, description = "The body arrived slower than the upload pace (`UPLOAD_TOO_SLOW`)", body = ErrorResponse),
         (status = UNPROCESSABLE_ENTITY, description = "The caller's file storage is full (`STORAGE_FULL`)", body = ErrorResponse)
     )
 )]
-pub async fn upload_to_project(
+pub async fn upload_to_persona(
     State(state): State<AppState>,
     Caller(caller): Caller,
     Id(id): Id,
     multipart: Result<Multipart, MultipartRejection>,
 ) -> Result<(StatusCode, axum::Json<DetailsResponse<FileResponse>>), HttpError> {
-    let owner = FileOwner::Project(ProjectId::new(id));
+    let owner = FileOwner::Persona(PersonaId::new(id));
     store(&state, &caller, owner, multipart).await
 }
 
 #[utoipa::path(
     get,
-    path = "/projects/{id}/files",
+    path = "/personas/{id}/files",
     operation_id = "files_list",
     tag = "files",
     security(("bearerAuth" = [])),
-    params(("id" = Uuid, Path, description = "The project's id")),
+    params(("id" = Uuid, Path, description = "The persona's id")),
     responses(
-        (status = OK, description = "The project's files, oldest first", body = ListResponse<FileResponse>),
-        (status = NOT_FOUND, description = "The caller has no such project", body = ErrorResponse)
+        (status = OK, description = "The persona's files, oldest first", body = ListResponse<FileResponse>),
+        (status = NOT_FOUND, description = "The caller has no such persona", body = ErrorResponse)
     )
 )]
 pub async fn list(
@@ -327,7 +327,7 @@ pub async fn list(
     Caller(caller): Caller,
     Id(id): Id,
 ) -> Result<axum::Json<ListResponse<FileResponse>>, HttpError> {
-    let files = state.files.list(&caller, ProjectId::new(id)).await?;
+    let files = state.files.list(&caller, PersonaId::new(id)).await?;
     let items: Vec<FileResponse> = files.iter().map(|file| response(&state, file)).collect();
     Ok(axum::Json(ListResponse {
         total: items.len() as u64,
@@ -425,8 +425,8 @@ pub async fn delete(
     params(("id" = Uuid, Path, description = "The file's id")),
     request_body = MoveFileRequest,
     responses(
-        (status = OK, description = "The file in its new project", body = DetailsResponse<FileResponse>),
-        (status = NOT_FOUND, description = "The caller has no such file or project", body = ErrorResponse)
+        (status = OK, description = "The file in its new persona", body = DetailsResponse<FileResponse>),
+        (status = NOT_FOUND, description = "The caller has no such file or persona", body = ErrorResponse)
     )
 )]
 pub async fn move_to(
@@ -437,7 +437,7 @@ pub async fn move_to(
 ) -> Result<axum::Json<DetailsResponse<FileResponse>>, HttpError> {
     let file = state
         .files
-        .move_to_project(&caller, FileId::new(id), ProjectId::new(body.project_id))
+        .move_to_persona(&caller, FileId::new(id), PersonaId::new(body.persona_id))
         .await?;
     Ok(axum::Json(DetailsResponse {
         data: response(&state, &file),
@@ -565,7 +565,7 @@ mod tests {
     use axum::extract::FromRequest;
     use axum::http::header::CONTENT_TYPE;
     use axum::http::{Method, Request, StatusCode};
-    use copilot_core::{Clock, FileId, ProjectId, StoredFileParts, SystemClock, UserId};
+    use copilot_core::{Clock, FileId, PersonaId, StoredFileParts, SystemClock, UserId};
     use copilot_database::DbPool;
     use serde_json::{Value, json};
 
@@ -579,7 +579,7 @@ mod tests {
         StoredFile::restore(StoredFileParts {
             id: FileId::generate(),
             user_id: UserId::new(Uuid::now_v7()),
-            owner: FileOwner::Project(ProjectId::generate()),
+            owner: FileOwner::Persona(PersonaId::generate()),
             name: name.to_owned(),
             media_type: media_type.to_owned(),
             size_bytes: 4,
@@ -809,12 +809,12 @@ mod tests {
         send(app.clone(), multipart(uri, token, &[("file", name, bytes)])).await
     }
 
-    async fn project(app: &Router, token: &str, name: &str) -> String {
+    async fn persona(app: &Router, token: &str, name: &str) -> String {
         let created = call(
             app,
             token,
             Method::POST,
-            "/api/projects",
+            "/api/personas",
             Some(json!({ "name": name })),
         )
         .await;
@@ -839,13 +839,13 @@ mod tests {
     async fn a_large_file_downloads_whole_in_pieces(pool: DbPool) {
         let app = live_app(pool).await;
         let alice = register(&app, "alice").await;
-        let research = project(&app, &alice, "Research").await;
+        let research = persona(&app, &alice, "Research").await;
         let length = 2 * DOWNLOAD_CHUNK_BYTES as usize + 1_234;
         let text: Vec<u8> = (0..length).map(|index| b'a' + (index % 26) as u8).collect();
         let uploaded = upload_to(
             &app,
             &alice,
-            &format!("/api/projects/{research}/files"),
+            &format!("/api/personas/{research}/files"),
             "big.txt",
             &text,
         )
@@ -873,8 +873,8 @@ mod tests {
     async fn files_are_uploaded_read_changed_moved_and_deleted(pool: DbPool) {
         let app = live_app(pool).await;
         let alice = register(&app, "alice").await;
-        let research = project(&app, &alice, "Research").await;
-        let files_uri = format!("/api/projects/{research}/files");
+        let research = persona(&app, &alice, "Research").await;
+        let files_uri = format!("/api/personas/{research}/files");
 
         let uploaded = upload_to(
             &app,
@@ -892,7 +892,7 @@ mod tests {
         );
         assert_eq!(data["mediaType"], "text/markdown");
         assert_eq!(data["sizeBytes"], 8);
-        assert_eq!(data["projectId"], research.as_str());
+        assert_eq!(data["personaId"], research.as_str());
         assert_eq!(data["chatId"], Value::Null);
         assert_eq!(data["included"], true);
         let file = data["id"].as_str().expect("an id").to_owned();
@@ -904,7 +904,7 @@ mod tests {
             &app,
             &alice,
             Method::GET,
-            &format!("/api/projects/{research}"),
+            &format!("/api/personas/{research}"),
             None,
         )
         .await;
@@ -1026,11 +1026,11 @@ mod tests {
             &alice,
             Method::POST,
             &format!("/api/files/{attachment}/move"),
-            Some(json!({ "projectId": research })),
+            Some(json!({ "personaId": research })),
         )
         .await;
         assert_eq!(moved.status, StatusCode::OK, "{}", moved.body);
-        assert_eq!(moved.body["data"]["projectId"], research.as_str());
+        assert_eq!(moved.body["data"]["personaId"], research.as_str());
         assert_eq!(moved.body["data"]["chatId"], Value::Null);
         let listed = call(&app, &alice, Method::GET, &files_uri, None).await;
         assert_eq!(listed.body["total"], 3);
@@ -1061,12 +1061,12 @@ mod tests {
         let app = live_app(pool).await;
         let alice = register(&app, "alice").await;
         let bob = other_user(&app, &alice, "bob").await;
-        let research = project(&app, &alice, "Research").await;
+        let research = persona(&app, &alice, "Research").await;
         let conversation = chat(&app, &alice).await;
         let file = upload_to(
             &app,
             &alice,
-            &format!("/api/projects/{research}/files"),
+            &format!("/api/personas/{research}/files"),
             "notes.md",
             b"private",
         )
@@ -1081,25 +1081,25 @@ mod tests {
                 Some(json!({ "name": "x.md" })),
             ),
             (Method::DELETE, format!("/api/files/{file}"), None),
-            (Method::GET, format!("/api/projects/{research}/files"), None),
+            (Method::GET, format!("/api/personas/{research}/files"), None),
         ] {
             let response = call(&app, &bob, method.clone(), &uri, body).await;
             assert_eq!(response.status, StatusCode::NOT_FOUND, "{method} {uri}");
             assert_eq!(response.body["code"], "ENTITY_NOT_FOUND");
         }
         for uri in [
-            format!("/api/projects/{research}/files"),
+            format!("/api/personas/{research}/files"),
             format!("/api/chats/{conversation}/files"),
         ] {
             let response = upload_to(&app, &bob, &uri, "planted.md", b"# Planted").await;
             assert_eq!(response.status, StatusCode::NOT_FOUND, "{uri}");
         }
 
-        let bobs = project(&app, &bob, "Bob's").await;
+        let bobs = persona(&app, &bob, "Bob's").await;
         let own = upload_to(
             &app,
             &bob,
-            &format!("/api/projects/{bobs}/files"),
+            &format!("/api/personas/{bobs}/files"),
             "b.md",
             b"b",
         )
@@ -1110,26 +1110,26 @@ mod tests {
             &bob,
             Method::POST,
             &format!("/api/files/{own}/move"),
-            Some(json!({ "projectId": research })),
+            Some(json!({ "personaId": research })),
         )
         .await;
         assert_eq!(
             into_theirs.status,
             StatusCode::NOT_FOUND,
-            "A's project in a body"
+            "A's persona in a body"
         );
         let taken = call(
             &app,
             &bob,
             Method::POST,
             &format!("/api/files/{file}/move"),
-            Some(json!({ "projectId": bobs })),
+            Some(json!({ "personaId": bobs })),
         )
         .await;
         assert_eq!(
             taken.status,
             StatusCode::NOT_FOUND,
-            "A's file into B's project"
+            "A's file into B's persona"
         );
 
         let (status, _, body) = read(
@@ -1154,8 +1154,8 @@ mod tests {
         limits.files.max_storage_mb = 2;
         let app = live_app_with(pool, limits).await;
         let alice = register(&app, "alice").await;
-        let research = project(&app, &alice, "Research").await;
-        let uri = format!("/api/projects/{research}/files");
+        let research = persona(&app, &alice, "Research").await;
+        let uri = format!("/api/personas/{research}/files");
 
         let large = vec![b'a'; MEBIBYTE + 1];
         let refused = upload_to(&app, &alice, &uri, "large.txt", &large).await;

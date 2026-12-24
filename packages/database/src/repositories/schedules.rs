@@ -8,7 +8,7 @@
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use copilot_core::{
-    ChatId, DomainResult, ModelId, ProjectId, ReasoningLevel, RunRecord, RunStatus, Schedule,
+    ChatId, DomainResult, ModelId, PersonaId, ReasoningLevel, RunRecord, RunStatus, Schedule,
     ScheduleId, ScheduleQuery, ScheduleRepository, UserId,
 };
 use copilot_records::rows::{ScheduleRow, schedule_review};
@@ -18,8 +18,8 @@ use crate::repositories::encryption::changeable;
 use crate::repositories::store::{PgStore, failed};
 
 const COLUMNS: &str = "s.created_at, s.updated_at, s.next_run_at, s.last_run_at, \
-     s.consecutive_failures, s.id, s.user_id, s.project_id, s.model_id, s.source_chat_id, \
-     s.enabled, s.name, s.cron, s.timezone, s.prompt, s.instructions, s.reasoning, s.on_ask, \
+     s.consecutive_failures, s.id, s.user_id, s.persona_id, s.model_id, s.source_chat_id, \
+     s.enabled, s.name, s.cron, s.timezone, s.prompt, s.reasoning, s.on_ask, \
      s.on_missed, s.created_by, s.last_status, s.last_error, s.disabled_reason, \
      s.review";
 
@@ -33,15 +33,13 @@ impl ScheduleRepository for PgStore {
     async fn list(&self, user: UserId, query: ScheduleQuery) -> DomainResult<Vec<Schedule>> {
         let sql = format!(
             "SELECT {COLUMNS} FROM schedules s WHERE s.user_id = $1 \
-             AND ($2::uuid IS NULL OR s.project_id = $2) \
-             AND ($3::uuid IS NULL OR s.source_chat_id = $3) \
-             AND ($4::text IS NULL OR s.created_by = $4) \
+             AND ($2::uuid IS NULL OR s.persona_id = $2) \
+             AND ($3::text IS NULL OR s.created_by = $3) \
              ORDER BY s.created_at, s.id"
         );
         let rows: Vec<ScheduleRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
             .bind(user.uuid())
-            .bind(query.project.map(ProjectId::uuid))
-            .bind(query.source_chat.map(ChatId::uuid))
+            .bind(query.persona.map(PersonaId::uuid))
             .bind(query.created_by.map(|by| by.as_str()))
             .fetch_all(self.pool())
             .await
@@ -63,11 +61,11 @@ impl ScheduleRepository for PgStore {
     async fn insert(&self, schedule: &Schedule) -> DomainResult<()> {
         sqlx::query(
             "INSERT INTO schedules (created_at, updated_at, next_run_at, last_run_at, \
-             consecutive_failures, id, user_id, project_id, model_id, source_chat_id, enabled, \
-             name, cron, timezone, prompt, instructions, reasoning, on_ask, on_missed, \
+             consecutive_failures, id, user_id, persona_id, model_id, source_chat_id, enabled, \
+             name, cron, timezone, prompt, reasoning, on_ask, on_missed, \
              created_by, last_status, last_error, disabled_reason, review) \
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, \
-             $18, $19, $20, $21, $22, $23, $24)",
+             $18, $19, $20, $21, $22, $23)",
         )
         .bind(schedule.created_at())
         .bind(schedule.updated_at())
@@ -76,7 +74,7 @@ impl ScheduleRepository for PgStore {
         .bind(count(schedule.consecutive_failures()))
         .bind(schedule.id().uuid())
         .bind(schedule.user_id().uuid())
-        .bind(schedule.project_id().map(ProjectId::uuid))
+        .bind(schedule.persona_id().uuid())
         .bind(schedule.model_id().map(ModelId::uuid))
         .bind(schedule.source_chat_id().map(ChatId::uuid))
         .bind(schedule.enabled())
@@ -84,7 +82,6 @@ impl ScheduleRepository for PgStore {
         .bind(schedule.rule().expression())
         .bind(schedule.rule().timezone())
         .bind(schedule.prompt())
-        .bind(schedule.instructions())
         .bind(schedule.reasoning().map(ReasoningLevel::as_str))
         .bind(schedule.on_ask().as_str())
         .bind(schedule.on_missed().as_str())
@@ -102,7 +99,7 @@ impl ScheduleRepository for PgStore {
     async fn update(&self, schedule: &Schedule) -> DomainResult<()> {
         sqlx::query(
             "UPDATE schedules SET updated_at = $3, model_id = $4, name = $5, prompt = $6, \
-             instructions = $7, reasoning = $8, on_ask = $9, on_missed = $10, review = $11 \
+             reasoning = $7, on_ask = $8, on_missed = $9, review = $10 \
              WHERE id = $1 AND user_id = $2",
         )
         .bind(schedule.id().uuid())
@@ -111,7 +108,6 @@ impl ScheduleRepository for PgStore {
         .bind(schedule.model_id().map(ModelId::uuid))
         .bind(schedule.name())
         .bind(schedule.prompt())
-        .bind(schedule.instructions())
         .bind(schedule.reasoning().map(ReasoningLevel::as_str))
         .bind(schedule.on_ask().as_str())
         .bind(schedule.on_missed().as_str())
@@ -125,11 +121,11 @@ impl ScheduleRepository for PgStore {
     async fn reschedule(&self, schedule: &Schedule, read: &Schedule) -> DomainResult<bool> {
         let updated = sqlx::query(
             "UPDATE schedules SET updated_at = $3, model_id = $4, name = $5, prompt = $6, \
-             instructions = $7, reasoning = $8, on_ask = $9, cron = $10, timezone = $11, \
-             enabled = $12, next_run_at = $13, consecutive_failures = $14, \
-             disabled_reason = $15, on_missed = $16, review = $20 \
-             WHERE id = $1 AND user_id = $2 AND enabled = $17 \
-             AND next_run_at IS NOT DISTINCT FROM $18 AND consecutive_failures = $19",
+             reasoning = $7, on_ask = $8, cron = $9, timezone = $10, \
+             enabled = $11, next_run_at = $12, consecutive_failures = $13, \
+             disabled_reason = $14, on_missed = $15, review = $19 \
+             WHERE id = $1 AND user_id = $2 AND enabled = $16 \
+             AND next_run_at IS NOT DISTINCT FROM $17 AND consecutive_failures = $18",
         )
         .bind(schedule.id().uuid())
         .bind(schedule.user_id().uuid())
@@ -137,7 +133,6 @@ impl ScheduleRepository for PgStore {
         .bind(schedule.model_id().map(ModelId::uuid))
         .bind(schedule.name())
         .bind(schedule.prompt())
-        .bind(schedule.instructions())
         .bind(schedule.reasoning().map(ReasoningLevel::as_str))
         .bind(schedule.on_ask().as_str())
         .bind(schedule.rule().expression())

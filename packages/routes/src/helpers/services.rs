@@ -4,10 +4,12 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+#[cfg(feature = "specialists")]
+use copilot_core::SpecialistService;
 use copilot_core::{
     Accounts, BoxError, ChatEngine, ChatRepositories, ChatService, Clock, Connections,
     DeploymentRepository, DeploymentService, Extensions, FileLimits, FileService, LlmGateway,
-    ModelService, NoteService, Owners, PrivateNetwork, ProjectService, ProviderRepository,
+    ModelService, NoteService, Owners, PersonaService, PrivateNetwork, ProviderRepository,
     ProviderService, RetentionRepository, RetentionService, ScheduleService, SecretCipher,
     SettingsService, SignInConfig, SignInRepository, StatisticsRepository, StatisticsService,
     StdioPolicy, ToolAuth, ToolHost, ToolService,
@@ -23,8 +25,6 @@ use copilot_core::{MemoryRepository, MemoryService};
 use copilot_core::{PluginRepository, PluginService};
 #[cfg(feature = "retrieval")]
 use copilot_core::{RetrievalRepository, RetrievalService};
-#[cfg(feature = "specialists")]
-use copilot_core::{SpecialistRepository, SpecialistService};
 use copilot_mcp::{Devices, McpAuth, McpHost};
 use copilot_providers::Gateway;
 use copilot_security::Purpose;
@@ -104,8 +104,6 @@ pub struct Stores {
     pub memories: Arc<dyn MemoryRepository>,
     #[cfg(feature = "retrieval")]
     pub retrieval: Arc<dyn RetrievalRepository>,
-    #[cfg(feature = "specialists")]
-    pub specialists: Arc<dyn SpecialistRepository>,
     #[cfg(feature = "plugins")]
     pub plugins: Arc<dyn PluginRepository>,
 }
@@ -220,15 +218,16 @@ pub fn wire(
         connections.clone(),
     );
     let models = ModelService::new(stores.models.clone(), connections.clone());
-    let projects = ProjectService::new(
-        stores.projects.clone(),
+    let personas = PersonaService::new(
+        stores.personas.clone(),
         stores.models.clone(),
         stores.servers.clone(),
         clock.clone(),
-    );
+    )
+    .with_specialists(features.specialists);
     let files = FileService::new(
         stores.files.clone(),
-        stores.projects.clone(),
+        stores.personas.clone(),
         stores.chats.clone(),
         stores.models.clone(),
         clock.clone(),
@@ -255,7 +254,7 @@ pub fn wire(
     });
     let schedules = ScheduleService::new(
         stores.schedules.clone(),
-        stores.projects.clone(),
+        stores.personas.clone(),
         stores.models.clone(),
         accounts,
         clock.clone(),
@@ -274,7 +273,7 @@ pub fn wire(
     let memories = features.memory.then(|| {
         Arc::new(MemoryService::new(
             storage.memories,
-            stores.projects.clone(),
+            stores.personas.clone(),
             stores.chats.clone(),
             clock.clone(),
         ))
@@ -301,7 +300,7 @@ pub fn wire(
         let service = RetrievalService::new(
             storage.retrieval,
             stores.chats.clone(),
-            stores.projects.clone(),
+            stores.personas.clone(),
             stores.files.clone(),
             clock.clone(),
         );
@@ -340,8 +339,7 @@ pub fn wire(
     #[cfg(feature = "specialists")]
     let specialists = features.specialists.then(|| {
         Arc::new(SpecialistService::new(
-            storage.specialists,
-            projects.clone(),
+            personas.clone(),
             tools.clone(),
             stores.chats.clone(),
             stores.messages.clone(),
@@ -357,7 +355,7 @@ pub fn wire(
         Arc::new(PluginService::new(
             storage.plugins,
             adapters.files,
-            projects.clone(),
+            personas.clone(),
             tools.clone(),
             clock.clone(),
             network,
@@ -394,7 +392,7 @@ pub fn wire(
         statistics,
         providers: Arc::new(providers),
         models: Arc::new(models),
-        projects: Arc::new(projects),
+        personas: Arc::new(personas),
         files: Arc::new(files),
         chats: Arc::new(chats),
         tools: Arc::new(tools),

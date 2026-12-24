@@ -17,7 +17,7 @@ import { TextField } from "@web/components/Form/TextField";
 import { QueryState } from "@web/components/Settings/QueryState";
 import { SettingsPage } from "@web/components/Settings/SettingsPage";
 import { useSubmit } from "@web/hooks/useSubmit";
-import { size } from "@web/routes/project/files";
+import { size } from "@web/routes/persona/files";
 import {
   isStricter,
   NO_RULES,
@@ -151,8 +151,8 @@ export default function RetentionPage() {
                 <p>{`Your chats and their files take ${size(usage.data.usedBytes)}.`}</p>
               ) : null}
               <p>
-                Pinned chats, chats that wait for you, memories, and projects with their files are
-                never removed.
+                Pinned chats, chats that wait for you, memories, and assistants and agents with
+                their files are never removed.
               </p>
             </div>
           </>

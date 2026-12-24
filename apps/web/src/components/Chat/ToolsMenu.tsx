@@ -25,14 +25,14 @@ function placement(button: HTMLElement): Place {
 
 type Place = { side: string; maxHeight: number };
 
-/** What a chat (or the new chat draft) chooses on top of its project. */
+/** What a chat (or the new chat draft) chooses on top of its assistant or agent. */
 export type ToolChoice = { toolOverrides: ToolOverride[]; builtinTools: BuiltinTool[] | null };
 
 type ToolsMenuProps = {
   servers: ToolServerResponse[] | undefined;
   /** The servers shared with a regular user. */
   shared?: SharedToolServerResponse[];
-  project: { toolServerIds: string[]; builtinTools: BuiltinTool[] } | null | undefined;
+  persona: { toolServerIds: string[]; builtinTools: BuiltinTool[] } | null | undefined;
   choice: ToolChoice;
   /** Stores a change; the menu shows it at once. */
   onChange: (choice: ToolChoice) => void;
@@ -43,14 +43,14 @@ type ToolsMenuProps = {
 
 /**
  * The composer's tools button (a plug) and its menu: the tool servers and the built-in
- * tools with checkboxes, the project's servers checked and labeled "from project"
+ * tools with checkboxes, the assistant's or agent's servers checked and labeled "by default"
  * (unchecking one stores a chat override), and "Add tool server..." last. The button shows a
  * warning badge while the model cannot call the tools that are on.
  */
 export function ToolsMenu({
   servers,
   shared,
-  project,
+  persona,
   choice,
   onChange,
   warning,
@@ -61,8 +61,8 @@ export function ToolsMenu({
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const id = useId();
-  const rows = serverRows(servers, project, choice.toolOverrides, shared);
-  const builtin = builtinOn(choice.builtinTools, project);
+  const rows = serverRows(servers, persona, choice.toolOverrides, shared);
+  const builtin = builtinOn(choice.builtinTools, persona);
 
   useEffect(() => {
     if (!open) return;
@@ -128,7 +128,7 @@ export function ToolsMenu({
                     onChange({
                       ...choice,
                       toolOverrides: setServer(
-                        project,
+                        persona,
                         choice.toolOverrides,
                         row.id,
                         event.target.checked
@@ -139,7 +139,7 @@ export function ToolsMenu({
                 <span className="row-label">{row.name}</span>
                 {row.review ? <span className="text-xs text-warn">Review</span> : null}
                 {row.shared ? <Badge tone="accent">Shared</Badge> : null}
-                {row.fromProject ? <span className="text-xs text-muted">from project</span> : null}
+                {row.fromPersona ? <span className="text-xs text-muted">by default</span> : null}
               </label>
               {row.setup ? (
                 <p className="px-3 pb-1.5 pl-9 text-xs text-warn">

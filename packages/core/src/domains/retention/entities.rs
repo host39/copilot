@@ -150,7 +150,7 @@ pub struct CoveredMessages {
     pub count: u32,
 }
 
-/// A chat with those that its agents and experts work in. They are used, kept, and removed
+/// A chat with those that others work in for it. They are used, kept, and removed
 /// together.
 #[derive(Default)]
 struct Family {

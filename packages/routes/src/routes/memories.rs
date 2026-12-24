@@ -8,7 +8,7 @@ use copilot_contracts::{
 };
 use copilot_core::{
     ChatId, ChatMemory, Memory, MemoryId, MemoryQuery, MemoryService, MemoryUpdate, NewMemory,
-    ProjectId,
+    PersonaId,
 };
 use copilot_middleware::{HttpError, JsonBody};
 use utoipa_axum::router::OpenApiRouter;
@@ -39,7 +39,7 @@ fn response(memory: &Memory) -> MemoryResponse {
     let parts = memory.parts();
     MemoryResponse {
         id: parts.id.uuid(),
-        project_id: parts.project_id.map(|id| id.uuid()),
+        persona_id: parts.persona_id.map(|id| id.uuid()),
         chat_id: parts.chat_id.map(|id| id.uuid()),
         content: parts.content.clone(),
         source: parts.source.to_dto(),
@@ -82,8 +82,8 @@ pub async fn list(
     Params(query): Params<MemoryListQuery>,
 ) -> Result<axum::Json<ListResponse<MemoryResponse>>, HttpError> {
     let query = MemoryQuery {
-        project: match (query.project_id, query.level) {
-            (Some(id), _) => Some(Some(ProjectId::new(id))),
+        persona: match (query.persona_id, query.level) {
+            (Some(id), _) => Some(Some(PersonaId::new(id))),
             (None, Some(MemoryLevel::User)) => Some(None),
             (None, None) => None,
         },
@@ -107,8 +107,8 @@ pub async fn list(
     responses(
         (status = CREATED, description = "The new memory, used from the next message on", body = DetailsResponse<MemoryResponse>),
         (status = BAD_REQUEST, description = "The text is empty or longer than 500 characters", body = ErrorResponse),
-        (status = NOT_FOUND, description = "The caller has no such project", body = ErrorResponse),
-        (status = UNPROCESSABLE_ENTITY, description = "The user, or the project, has 50 memories (`MEMORY_LIMIT`), or the server has the feature turned off (`FEATURE_OFF`)", body = ErrorResponse)
+        (status = NOT_FOUND, description = "The caller has no such persona", body = ErrorResponse),
+        (status = UNPROCESSABLE_ENTITY, description = "The user, or the persona, has 50 memories (`MEMORY_LIMIT`), or the server has the feature turned off (`FEATURE_OFF`)", body = ErrorResponse)
     )
 )]
 pub async fn create(
@@ -118,7 +118,7 @@ pub async fn create(
 ) -> Result<(StatusCode, axum::Json<DetailsResponse<MemoryResponse>>), HttpError> {
     let input = NewMemory {
         content: body.content,
-        project_id: body.project_id.map(ProjectId::new),
+        persona_id: body.persona_id.map(PersonaId::new),
     };
     let memory = service(&state)?.create(&caller, input).await?;
     let data = response(&memory);
@@ -288,7 +288,7 @@ mod tests {
             ("", 1),
             ("?level=user&q=VEGE&accepted=true", 1),
             ("?accepted=false", 0),
-            ("?projectId=0196f6a4-7c1e-7d2a-9b3c-4d5e6f708192", 0),
+            ("?personaId=0196f6a4-7c1e-7d2a-9b3c-4d5e6f708192", 0),
         ] {
             let uri = format!("/api/memories{query}");
             let listed = call(&app, Method::GET, &uri, &alice, None).await;

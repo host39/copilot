@@ -1,0 +1,41 @@
+meta {
+  name: 14-00 Create Assistant
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/api/personas
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "name": "Health",
+    "purpose": "  Meals and workouts  "
+  }
+}
+
+script:post-response {
+  if (res.status === 201) {
+    bru.setVar("assistantId", res.body.data.id);
+  }
+}
+
+assert {
+  res.status: eq 201
+  res.body.data.kind: eq assistant
+  res.body.data.privileged: eq false
+  res.body.data.parentId: isNull
+  res.body.data.purpose: eq Meals and workouts
+}
+
+docs {
+  **Endpoint:** `POST /api/personas`
+  **This test verifies:** an assistant without privileges, with its purpose trimmed (`assistantId`).
+}

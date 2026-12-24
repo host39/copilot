@@ -9,7 +9,7 @@ use copilot_contracts::{
     ScheduleRunResponse, UpdateScheduleRequest,
 };
 use copilot_core::{
-    ChatId, DomainError, ModelId, NewSchedule, ProjectId, Review, Schedule, ScheduleId,
+    ChatId, DomainError, ModelId, NewSchedule, PersonaId, Review, Schedule, ScheduleId,
     ScheduleQuery, ScheduleUpdate,
 };
 use copilot_middleware::{HttpError, JsonBody};
@@ -32,7 +32,7 @@ pub fn router() -> OpenApiRouter<AppState> {
 
 fn review(body: ScheduleReview) -> Review {
     Review {
-        projects: body.project_ids.into_iter().map(ProjectId::new).collect(),
+        personas: body.persona_ids.into_iter().map(PersonaId::new).collect(),
         chats: body.chat_ids.into_iter().map(ChatId::new).collect(),
         tokens: body.tokens,
     }
@@ -42,7 +42,7 @@ fn review(body: ScheduleReview) -> Review {
 pub fn response(schedule: &Schedule) -> ScheduleResponse {
     ScheduleResponse {
         id: schedule.id().uuid(),
-        project_id: schedule.project_id().map(ProjectId::uuid),
+        persona_id: schedule.persona_id().uuid(),
         model_id: schedule.model_id().map(ModelId::uuid),
         source_chat_id: schedule.source_chat_id().map(|id| id.uuid()),
         name: schedule.name().to_owned(),
@@ -50,7 +50,6 @@ pub fn response(schedule: &Schedule) -> ScheduleResponse {
         timezone: schedule.rule().timezone().to_owned(),
         description: schedule.rule().describe(),
         prompt: schedule.prompt().to_owned(),
-        instructions: schedule.instructions().to_owned(),
         reasoning: schedule.reasoning().map(ToDto::to_dto),
         on_ask: schedule.on_ask().to_dto(),
         on_missed: schedule.on_missed().to_dto(),
@@ -63,7 +62,7 @@ pub fn response(schedule: &Schedule) -> ScheduleResponse {
         consecutive_failures: schedule.consecutive_failures(),
         disabled_reason: schedule.disabled_reason().map(ToOwned::to_owned),
         review: schedule.review().map(|review| ScheduleReview {
-            project_ids: review.projects.iter().map(|id| id.uuid()).collect(),
+            persona_ids: review.personas.iter().map(|id| id.uuid()).collect(),
             chat_ids: review.chats.iter().map(|id| id.uuid()).collect(),
             tokens: review.tokens,
         }),
@@ -82,7 +81,7 @@ pub fn response(schedule: &Schedule) -> ScheduleResponse {
     responses(
         (status = OK, description = "The caller's schedules, oldest first", body = ListResponse<ScheduleResponse>),
         (status = BAD_REQUEST, description = "A query parameter is not valid", body = ErrorResponse),
-        (status = NOT_FOUND, description = "The caller has no such project", body = ErrorResponse)
+        (status = NOT_FOUND, description = "The caller has no such persona", body = ErrorResponse)
     )
 )]
 pub async fn list(
@@ -91,7 +90,7 @@ pub async fn list(
     Params(query): Params<ScheduleListQuery>,
 ) -> Result<axum::Json<ListResponse<ScheduleResponse>>, HttpError> {
     let query = ScheduleQuery {
-        project: query.project_id.map(ProjectId::new),
+        persona: query.persona_id.map(PersonaId::new),
         ..ScheduleQuery::default()
     };
     let schedules = state.schedules.list(&caller, query).await?;
@@ -112,7 +111,7 @@ pub async fn list(
     responses(
         (status = CREATED, description = "The new schedule, turned on", body = DetailsResponse<ScheduleResponse>),
         (status = BAD_REQUEST, description = "A field is not valid (for example the rule, the time zone, a gap under 15 minutes, or no usable model)", body = ErrorResponse),
-        (status = NOT_FOUND, description = "The caller has no such project or model", body = ErrorResponse),
+        (status = NOT_FOUND, description = "The caller has no such persona or model", body = ErrorResponse),
         (status = UNPROCESSABLE_ENTITY, description = "The caller has 20 schedules turned on (`TOO_MANY_SCHEDULES`)", body = ErrorResponse)
     )
 )]
@@ -126,9 +125,8 @@ pub async fn create(
         cron: body.cron,
         timezone: body.timezone,
         prompt: body.prompt,
-        project_id: body.project_id.map(ProjectId::new),
+        persona_id: body.persona_id.map(PersonaId::new),
         model_id: body.model_id.map(ModelId::new),
-        instructions: body.instructions.unwrap_or_default(),
         reasoning: body.reasoning.map(ToCore::to_core),
         on_ask: body.on_ask.unwrap_or_default().to_core(),
         on_missed: body.on_missed.unwrap_or_default().to_core(),
@@ -188,7 +186,6 @@ pub async fn update(
         cron: body.cron,
         timezone: body.timezone,
         prompt: body.prompt,
-        instructions: body.instructions,
         model_id: body.model_id.map(ModelId::new),
         reasoning: body.reasoning.map(|level| level.map(ToCore::to_core)),
         on_ask: body.on_ask.map(ToCore::to_core),
@@ -235,7 +232,7 @@ pub async fn delete(
     params(("id" = Uuid, Path, description = "The schedule's id")),
     responses(
         (status = OK, description = "The run started in a new chat, unattended like a scheduled fire, and the next run stays; attach with `GET /chats/{id}/stream`", body = DetailsResponse<ScheduleRunResponse>),
-        (status = BAD_REQUEST, description = "The run could not start (for example, the project's files no longer fit the model); recorded as a failed run", body = ErrorResponse),
+        (status = BAD_REQUEST, description = "The run could not start (for example, the persona's files no longer fit the model); recorded as a failed run", body = ErrorResponse),
         (status = NOT_FOUND, description = "The caller has no such schedule", body = ErrorResponse),
         (status = UNPROCESSABLE_ENTITY, description = "The schedule's model was removed or turned off, so the schedule paused (`MODEL_UNAVAILABLE`), two scheduled runs or one of the caller's are running (`SCHEDULER_BUSY`), or the server is shutting down (`SERVER_STOPPING`)", body = ErrorResponse)
     )
@@ -330,15 +327,15 @@ mod tests {
         let app = app_for(pool, &server).await;
         let token = register(&app, "admin").await;
         let model = model(&app, &token).await;
-        let project = call(
+        let persona = call(
             &app,
             &token,
             Method::POST,
-            "/api/projects",
+            "/api/personas",
             Some(json!({ "name": "News" })),
         )
         .await;
-        let project = id(&project);
+        let persona = id(&persona);
 
         let created = call(
             &app,
@@ -351,7 +348,6 @@ mod tests {
                 "timezone": "Europe/Berlin",
                 "prompt": "Summarize the news.",
                 "modelId": model,
-                "instructions": "Be brief.",
                 "reasoning": "low",
                 "onAsk": "pause",
             })),
@@ -367,7 +363,6 @@ mod tests {
                 .as_str()
                 .is_some_and(|text| !text.is_empty())
         );
-        assert_eq!(data["instructions"], "Be brief.");
         assert_eq!(data["reasoning"], "low");
         assert_eq!(data["onAsk"], "pause");
         assert_eq!(data["createdBy"], "user");
@@ -376,9 +371,9 @@ mod tests {
         assert_eq!(data["lastRunAt"], Value::Null);
         assert_eq!(data["lastStatus"], Value::Null);
         assert_eq!(data["consecutiveFailures"], 0);
-        assert_eq!(data["projectId"], Value::Null);
-        let standalone = id(&created);
-        let in_project = call(
+        assert_ne!(data["personaId"], persona.as_str(), "the first assistant");
+        let with_first = id(&created);
+        let in_persona = call(
             &app,
             &token,
             Method::POST,
@@ -388,52 +383,50 @@ mod tests {
                 "cron": "30 18 * * 5",
                 "timezone": "UTC",
                 "prompt": "Weekly digest.",
-                "projectId": project,
+                "personaId": persona,
                 "modelId": model,
-                "instructions": "Ignored in a project.",
             })),
         )
         .await;
         assert_eq!(
-            in_project.status,
+            in_persona.status,
             StatusCode::CREATED,
             "{}",
-            in_project.body
+            in_persona.body
         );
-        assert_eq!(in_project.body["data"]["projectId"], project.as_str());
-        assert_eq!(in_project.body["data"]["instructions"], "");
-        assert_eq!(in_project.body["data"]["onAsk"], "deny", "the default");
-        let in_project = id(&in_project);
+        assert_eq!(in_persona.body["data"]["personaId"], persona.as_str());
+        assert_eq!(in_persona.body["data"]["onAsk"], "deny", "the default");
+        let in_persona = id(&in_persona);
 
         let all = call(&app, &token, Method::GET, "/api/schedules", None).await;
         assert_eq!(all.body["total"], 2);
         assert_eq!(
             all.body["items"][0]["id"],
-            standalone.as_str(),
+            with_first.as_str(),
             "oldest first"
         );
         let filtered = call(
             &app,
             &token,
             Method::GET,
-            &format!("/api/schedules?projectId={project}"),
+            &format!("/api/schedules?personaId={persona}"),
             None,
         )
         .await;
         assert_eq!(filtered.body["total"], 1);
-        assert_eq!(filtered.body["items"][0]["id"], in_project.as_str());
+        assert_eq!(filtered.body["items"][0]["id"], in_persona.as_str());
         let runs = call(
             &app,
             &token,
             Method::GET,
-            &format!("/api/chats?scheduleId={standalone}"),
+            &format!("/api/chats?scheduleId={with_first}"),
             None,
         )
         .await;
         assert_eq!(runs.status, StatusCode::OK);
         assert_eq!(runs.body["items"], json!([]), "no runs yet");
 
-        let uri = format!("/api/schedules/{standalone}");
+        let uri = format!("/api/schedules/{with_first}");
         let before = call(&app, &token, Method::GET, &uri, None).await;
         assert_eq!(before.body["data"]["name"], "Morning news");
         let changed = call(
@@ -585,15 +578,15 @@ mod tests {
         let alice = register(&app, "alice").await;
         let bob = other_user(&app, &alice, "bob").await;
         let model = granted_model(&app, &alice).await;
-        let project = call(
+        let persona = call(
             &app,
             &alice,
             Method::POST,
-            "/api/projects",
+            "/api/personas",
             Some(json!({ "name": "Private" })),
         )
         .await;
-        let project = id(&project);
+        let persona = id(&persona);
         let created = call(
             &app,
             &alice,
@@ -604,7 +597,7 @@ mod tests {
                 "cron": "0 9 * * *",
                 "timezone": "UTC",
                 "prompt": "Secret plans.",
-                "projectId": project,
+                "personaId": persona,
                 "modelId": model,
             })),
         )
@@ -625,14 +618,14 @@ mod tests {
         let list = call(&app, &bob, Method::GET, "/api/schedules", None).await;
         assert_eq!(list.body["total"], 0);
         for uri in [
-            format!("/api/schedules?projectId={project}"),
+            format!("/api/schedules?personaId={persona}"),
             format!("/api/chats?scheduleId={schedule}"),
         ] {
             let response = call(&app, &bob, Method::GET, &uri, None).await;
             assert_eq!(response.status, StatusCode::NOT_FOUND, "{uri}");
         }
         for body in [
-            json!({ "projectId": project, "modelId": model }),
+            json!({ "personaId": persona, "modelId": model }),
             json!({ "modelId": model }),
         ] {
             let mut body = body;

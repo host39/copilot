@@ -6,6 +6,7 @@ use crate::domains::file::{FileLimits, FileOwner, FileService, MediaType, Readin
 use crate::domains::settings::{SettingsService, SettingsUpdate};
 use crate::shared::actor::Actor;
 use crate::shared::errors::DomainError;
+use crate::shared::ids::PersonaId;
 use crate::testing::{FixedClock, MemoryStore, ScriptedReader, actor};
 
 struct Fixture {
@@ -41,7 +42,11 @@ impl Fixture {
 
     /// Uploads a file to a new chat.
     async fn upload(&self, user: &Actor, name: &str, content: &str) -> StoredFile {
-        let chat = Chat::create(user.user_id, crate::ports::clock::Clock::now(&*self.clock));
+        let chat = Chat::create(
+            user.user_id,
+            PersonaId::first(user.user_id),
+            crate::ports::clock::Clock::now(&*self.clock),
+        );
         ChatRepository::insert(&*self.store, &chat).await.unwrap();
         let files = FileService::new(
             self.store.clone(),

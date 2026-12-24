@@ -3,10 +3,10 @@
 use chrono::{DateTime, TimeDelta, Utc};
 
 use crate::domains::schedule::cron::CronRule;
-use crate::domains::schedule::review::{REVIEW_INSTRUCTIONS, REVIEW_PROMPT, Review};
+use crate::domains::schedule::review::{REVIEW_PROMPT, Review};
 use crate::shared::constants::{NAME_MAX_CHARS, SCHEDULE_MAX_FAILURES, SCHEDULE_MISSED_SECS};
 use crate::shared::errors::{DomainError, DomainResult};
-use crate::shared::ids::{ChatId, ModelId, ProjectId, ScheduleId, UserId};
+use crate::shared::ids::{ChatId, ModelId, PersonaId, ScheduleId, UserId};
 use crate::shared::reasoning::ReasoningLevel;
 use crate::shared::text;
 use crate::shared::text::text_enum;
@@ -165,21 +165,19 @@ impl RunRecord {
     }
 }
 
-/// A schedule (`schedules`). In a project it runs with the project's instructions, files, tools,
-/// and default reasoning plus its own model; standalone it runs with its own instructions, no
-/// files, and no tools. A review ([`Review`]) is standalone and reads chats. `next_run_at` is
+/// A schedule (`schedules`). It runs with the instructions, files, tools, and default reasoning of
+/// its persona plus its own model. A review ([`Review`]) reads chats and has no tools. `next_run_at` is
 /// `None` while disabled.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Schedule {
     id: ScheduleId,
     user_id: UserId,
-    project_id: Option<ProjectId>,
+    persona_id: PersonaId,
     model_id: Option<ModelId>,
     source_chat_id: Option<ChatId>,
     name: String,
     rule: CronRule,
     prompt: String,
-    instructions: String,
     reasoning: Option<ReasoningLevel>,
     on_ask: OnAsk,
     on_missed: OnMissed,
@@ -201,13 +199,12 @@ pub struct Schedule {
 pub struct ScheduleParts {
     pub id: ScheduleId,
     pub user_id: UserId,
-    pub project_id: Option<ProjectId>,
+    pub persona_id: PersonaId,
     pub model_id: Option<ModelId>,
     pub source_chat_id: Option<ChatId>,
     pub name: String,
     pub rule: CronRule,
     pub prompt: String,
-    pub instructions: String,
     pub reasoning: Option<ReasoningLevel>,
     pub on_ask: OnAsk,
     pub on_missed: OnMissed,
@@ -225,9 +222,10 @@ pub struct ScheduleParts {
 }
 
 impl Schedule {
-    /// A new, enabled, standalone schedule by the user, due at the rule's next fire after `now`.
+    /// A new, enabled schedule by the user, due at the rule's next fire after `now`.
     pub fn create(
         user_id: UserId,
+        persona_id: PersonaId,
         name: &str,
         rule: CronRule,
         prompt: &str,
@@ -236,14 +234,13 @@ impl Schedule {
         Ok(Self {
             id: ScheduleId::generate(),
             user_id,
-            project_id: None,
+            persona_id,
             model_id: None,
             source_chat_id: None,
             name: schedule_name(name)?,
             next_run_at: rule.next_after(now),
             rule,
             prompt: schedule_prompt(prompt)?,
-            instructions: String::new(),
             reasoning: None,
             on_ask: OnAsk::Deny,
             on_missed: OnMissed::Run,
@@ -265,13 +262,12 @@ impl Schedule {
         Self {
             id: parts.id,
             user_id: parts.user_id,
-            project_id: parts.project_id,
+            persona_id: parts.persona_id,
             model_id: parts.model_id,
             source_chat_id: parts.source_chat_id,
             name: parts.name,
             rule: parts.rule,
             prompt: parts.prompt,
-            instructions: parts.instructions,
             reasoning: parts.reasoning,
             on_ask: parts.on_ask,
             on_missed: parts.on_missed,
@@ -309,26 +305,6 @@ impl Schedule {
         self
     }
 
-    /// Runs in `project` (with the project's instructions), or standalone. A project schedule
-    /// keeps no instructions of its own.
-    #[must_use]
-    pub fn in_project(mut self, project: Option<ProjectId>) -> Self {
-        self.project_id = project;
-        if project.is_some() {
-            self.instructions.clear();
-        }
-        self
-    }
-
-    /// Instructions of a standalone schedule (trimmed); ignored in a project.
-    #[must_use]
-    pub fn with_instructions(mut self, instructions: &str) -> Self {
-        if self.project_id.is_none() {
-            self.instructions = text::trimmed(instructions);
-        }
-        self
-    }
-
     /// Check that the model belongs to the owner before calling this.
     #[must_use]
     pub fn with_model(mut self, model: Option<ModelId>) -> Self {
@@ -336,7 +312,7 @@ impl Schedule {
         self
     }
 
-    /// `None` uses the project's level, then the model default.
+    /// `None` uses the persona's level, then the model default.
     #[must_use]
     pub fn with_reasoning(mut self, reasoning: Option<ReasoningLevel>) -> Self {
         self.reasoning = reasoning;
@@ -355,12 +331,10 @@ impl Schedule {
         self
     }
 
-    /// Reviews chats, in no project and with the prompt and instructions of every review.
+    /// Reviews chats, with the prompt and instructions of every review.
     #[must_use]
     pub fn reviewing(mut self, review: Review) -> Self {
-        self.project_id = None;
         REVIEW_PROMPT.clone_into(&mut self.prompt);
-        REVIEW_INSTRUCTIONS.clone_into(&mut self.instructions);
         self.review = Some(review);
         self
     }
@@ -452,9 +426,8 @@ impl Schedule {
         self.user_id
     }
 
-    /// `None` for a standalone schedule.
-    pub fn project_id(&self) -> Option<ProjectId> {
-        self.project_id
+    pub fn persona_id(&self) -> PersonaId {
+        self.persona_id
     }
 
     /// `None` after the model was deleted.
@@ -476,10 +449,6 @@ impl Schedule {
 
     pub fn prompt(&self) -> &str {
         &self.prompt
-    }
-
-    pub fn instructions(&self) -> &str {
-        &self.instructions
     }
 
     pub fn reasoning(&self) -> Option<ReasoningLevel> {
@@ -567,6 +536,7 @@ mod tests {
         let rule = CronRule::parse("0 9 * * *", "UTC", now()).unwrap();
         Schedule::create(
             UserId::new(Uuid::now_v7()),
+            PersonaId::generate(),
             "Digest",
             rule,
             "Summarize the news.",
@@ -593,19 +563,12 @@ mod tests {
     fn requires_a_name_and_a_prompt() {
         let rule = CronRule::parse("0 9 * * *", "UTC", now()).unwrap();
         let user = UserId::new(Uuid::now_v7());
-        let error = Schedule::create(user, " ", rule.clone(), "Hi", now()).unwrap_err();
+        let error = Schedule::create(user, PersonaId::first(user), " ", rule.clone(), "Hi", now())
+            .unwrap_err();
         assert_eq!(error.to_string(), "Schedule name is required.");
-        let error = Schedule::create(user, "Digest", rule, " \n ", now()).unwrap_err();
+        let error = Schedule::create(user, PersonaId::first(user), "Digest", rule, " \n ", now())
+            .unwrap_err();
         assert_eq!(error.to_string(), "Enter the prompt to run.");
-    }
-
-    #[test]
-    fn keeps_instructions_only_without_a_project() {
-        let standalone = schedule().with_instructions(" Be brief. ");
-        assert_eq!(standalone.instructions(), "Be brief.");
-        let project = standalone.in_project(Some(ProjectId::generate()));
-        assert_eq!(project.instructions(), "");
-        assert_eq!(project.with_instructions("Ignored").instructions(), "");
     }
 
     #[test]

@@ -3,9 +3,9 @@ import type { MemorySource } from "./MemorySource";
 
 export type MemoryResponse = { id: string, 
 /**
- * The project whose chats use it; `null` for every chat of the user.
+ * The persona whose chats use it; `null` for every chat of the user.
  */
-projectId: string | null, 
+personaId: string | null, 
 /**
  * The chat a model proposed it in; `null` when the user wrote it, or the chat is gone.
  */

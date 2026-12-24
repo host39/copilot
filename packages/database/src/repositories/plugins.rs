@@ -1,9 +1,9 @@
-//! `PluginRepository` on Postgres (`plugin_sources`, `plugins`, `project_plugins`).
+//! `PluginRepository` on Postgres (`plugin_sources`, `plugins`, `persona_plugins`).
 
 use async_trait::async_trait;
 use copilot_core::{
-    Catalog, DomainResult, Plugin, PluginId, PluginRepository, PluginSource, PluginSourceId,
-    ProjectId, ProjectPlugin, ToolServerId, UserId,
+    Catalog, DomainResult, PersonaId, PersonaPlugin, Plugin, PluginId, PluginRepository,
+    PluginSource, PluginSourceId, ToolServerId, UserId,
 };
 use copilot_records::rows::{PluginRow, SourceRow};
 use serde_json::Value;
@@ -62,22 +62,22 @@ impl PluginRepository for PgStore {
     async fn plugins(
         &self,
         user: UserId,
-        project: Option<ProjectId>,
-    ) -> DomainResult<Vec<ProjectPlugin>> {
+        persona: Option<PersonaId>,
+    ) -> DomainResult<Vec<PersonaPlugin>> {
         let rows: Vec<PluginRow> = sqlx::query_as(
             "SELECT p.created_at, p.updated_at, p.id, p.user_id, p.tool_server_id, p.enabled, \
              p.kind, p.url, p.revision, p.key, p.name, p.description, p.version, p.location, \
              p.content, p.module, c.enabled AS choice FROM plugins p \
-             LEFT JOIN project_plugins c ON c.plugin_id = p.id AND c.project_id = $2 \
+             LEFT JOIN persona_plugins c ON c.plugin_id = p.id AND c.persona_id = $2 \
              AND c.user_id = p.user_id \
              WHERE p.user_id = $1 ORDER BY p.id",
         )
         .bind(user.uuid())
-        .bind(project.map(ProjectId::uuid))
+        .bind(persona.map(PersonaId::uuid))
         .fetch_all(self.pool())
         .await
         .map_err(failed("database.plugins.list.failed"))?;
-        rows.into_iter().map(ProjectPlugin::try_from).collect()
+        rows.into_iter().map(PersonaPlugin::try_from).collect()
     }
 
     async fn save_plugin(&self, plugin: &Plugin) -> DomainResult<()> {
@@ -160,24 +160,24 @@ impl PluginRepository for PgStore {
     async fn choose(
         &self,
         user: UserId,
-        project: ProjectId,
+        persona: PersonaId,
         plugin: PluginId,
         choice: Option<bool>,
     ) -> DomainResult<()> {
         let statement = match choice {
             Some(_) => {
-                "INSERT INTO project_plugins (project_id, plugin_id, user_id, enabled) \
+                "INSERT INTO persona_plugins (persona_id, plugin_id, user_id, enabled) \
                  VALUES ($1, $2, $3, $4) \
-                 ON CONFLICT (project_id, plugin_id) DO UPDATE SET enabled = EXCLUDED.enabled \
-                 WHERE project_plugins.user_id = EXCLUDED.user_id"
+                 ON CONFLICT (persona_id, plugin_id) DO UPDATE SET enabled = EXCLUDED.enabled \
+                 WHERE persona_plugins.user_id = EXCLUDED.user_id"
             }
             None => {
-                "DELETE FROM project_plugins WHERE project_id = $1 AND plugin_id = $2 \
+                "DELETE FROM persona_plugins WHERE persona_id = $1 AND plugin_id = $2 \
                  AND user_id = $3 AND $4::boolean IS NULL"
             }
         };
         sqlx::query(statement)
-            .bind(project.uuid())
+            .bind(persona.uuid())
             .bind(plugin.uuid())
             .bind(user.uuid())
             .bind(choice)

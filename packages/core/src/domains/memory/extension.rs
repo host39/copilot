@@ -62,15 +62,15 @@ impl MemoryService {
         let content = arguments["content"]
             .as_str()
             .ok_or_else(|| DomainError::validation("propose_memory needs content as text."))?;
-        let project = match arguments["scope"].as_str() {
-            Some("project") => true,
+        let persona = match arguments["scope"].as_str() {
+            Some("assistant") => true,
             Some("user") | None => false,
             Some(_) => {
-                return Err(DomainError::validation("scope is user or project."));
+                return Err(DomainError::validation("scope is user or assistant."));
             }
         };
         let memory = self
-            .propose(turn.actor, turn.chat, content, project)
+            .propose(turn.actor, turn.chat, content, persona)
             .await?;
         Ok(json!({
             "proposed": memory.content(),
@@ -88,7 +88,7 @@ fn proposes(turn: &ExtensionTurn<'_>) -> bool {
 fn spec() -> ToolSpec {
     ToolSpec {
         alias: ToolAlias::builtin(PROPOSE_MEMORY),
-        description: "Propose a lasting fact about the user or this project to remember in later \
+        description: "Propose a lasting fact about the user or your work to remember in later \
                       chats. Use it when the user asks you to remember something, or states a \
                       preference that will matter again. The user accepts or refuses it."
             .to_owned(),
@@ -98,8 +98,8 @@ fn spec() -> ToolSpec {
                 "content": {"type": "string", "description": "One short sentence."},
                 "scope": {
                     "type": "string",
-                    "enum": ["user", "project"],
-                    "description": "user for every chat, project for the chats of this project."
+                    "enum": ["user", "assistant"],
+                    "description": "user for everyone who works for the user, assistant for your own chats only."
                 }
             },
             "required": ["content"],

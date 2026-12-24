@@ -1,0 +1,34 @@
+meta {
+  name: 14-02 Agent of an Agent
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/api/personas
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "name": "Snacks",
+    "kind": "agent",
+    "parentId": "{{agentId}}"
+  }
+}
+
+assert {
+  res.status: eq 400
+  res.body.code: eq VALIDATION_ERROR
+  res.body.field: eq parentId
+}
+
+docs {
+  **Endpoint:** `POST /api/personas`
+  **This test verifies:** an agent cannot belong to another agent.
+}

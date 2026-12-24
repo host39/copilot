@@ -4,7 +4,7 @@
 use async_trait::async_trait;
 use bytes::Bytes;
 use copilot_core::{
-    DocumentPage, DomainError, DomainResult, FileId, FileOwner, FileRepository, ProjectId,
+    DocumentPage, DomainError, DomainResult, FileId, FileOwner, FileRepository, PersonaId,
     StoredFile, UserId,
 };
 use copilot_records::rows::FileRow;
@@ -14,13 +14,13 @@ use uuid::Uuid;
 use crate::repositories::store::{PgStore, failed};
 
 const FILE_COLUMNS: &str = "created_at, size_bytes, text_bytes, token_estimate, page_count, blank_pages, \
-     unscanned_pages, id, user_id, project_id, chat_id, included, scan_requested, name, \
+     unscanned_pages, id, user_id, persona_id, chat_id, included, scan_requested, name, \
      media_type, read_failure, sha256";
 
-/// The `project_id` and `chat_id` columns of an owner.
+/// The `persona_id` and `chat_id` columns of an owner.
 fn columns(owner: FileOwner) -> (Option<Uuid>, Option<Uuid>) {
     match owner {
-        FileOwner::Project(project) => (Some(project.uuid()), None),
+        FileOwner::Persona(persona) => (Some(persona.uuid()), None),
         FileOwner::Chat(chat) => (None, Some(chat.uuid())),
     }
 }
@@ -98,7 +98,7 @@ const COPIED_DOCUMENT: [&str; 4] = [
 impl FileRepository for PgStore {
     async fn list(&self, user: UserId, owner: FileOwner) -> DomainResult<Vec<StoredFile>> {
         let (column, id) = match owner {
-            FileOwner::Project(project) => ("project_id", project.uuid()),
+            FileOwner::Persona(persona) => ("persona_id", persona.uuid()),
             FileOwner::Chat(chat) => ("chat_id", chat.uuid()),
         };
         let sql = format!(
@@ -127,7 +127,7 @@ impl FileRepository for PgStore {
 
     async fn create(&self, file: &StoredFile, bytes: Bytes, quota: u64) -> DomainResult<bool> {
         let key = "database.files.create.failed";
-        let (project, chat) = columns(file.owner());
+        let (persona, chat) = columns(file.owner());
         let mut tx = self.pool().begin().await.map_err(failed(key))?;
         let used = lock_storage(&mut tx, file.user_id(), key).await?;
         if used.saturating_add(file.size_bytes()) > quota {
@@ -135,7 +135,7 @@ impl FileRepository for PgStore {
         }
         sqlx::query(
             "INSERT INTO files (created_at, size_bytes, token_estimate, page_count, id, user_id, \
-             project_id, chat_id, included, name, media_type, sha256) \
+             persona_id, chat_id, included, name, media_type, sha256) \
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
         )
         .bind(file.created_at())
@@ -147,7 +147,7 @@ impl FileRepository for PgStore {
         )
         .bind(file.id().uuid())
         .bind(file.user_id().uuid())
-        .bind(project)
+        .bind(persona)
         .bind(chat)
         .bind(file.included())
         .bind(file.name())
@@ -222,16 +222,16 @@ impl FileRepository for PgStore {
         Ok(())
     }
 
-    async fn move_to(&self, user: UserId, ids: &[FileId], project: ProjectId) -> DomainResult<()> {
+    async fn move_to(&self, user: UserId, ids: &[FileId], persona: PersonaId) -> DomainResult<()> {
         let ids: Vec<Uuid> = ids.iter().map(|id| id.uuid()).collect();
-        // The composite key `(project_id, user_id)` refuses a project of another user.
+        // The composite key `(persona_id, user_id)` refuses a persona of another user.
         sqlx::query(
-            "UPDATE files SET project_id = $3, chat_id = NULL \
+            "UPDATE files SET persona_id = $3, chat_id = NULL \
              WHERE id = ANY($1) AND user_id = $2",
         )
         .bind(&ids)
         .bind(user.uuid())
-        .bind(project.uuid())
+        .bind(persona.uuid())
         .execute(self.pool())
         .await
         .map_err(failed("database.files.move.failed"))?;

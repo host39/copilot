@@ -149,46 +149,41 @@ CREATE TABLE plugin_modules (
 
 CREATE INDEX plugins_tool_server_id_idx ON plugins (tool_server_id);
 
-CREATE TABLE projects (
+CREATE TABLE personas (
   created_at       TIMESTAMPTZ NOT NULL,
   updated_at       TIMESTAMPTZ NOT NULL,
   id               UUID        PRIMARY KEY,
   default_model_id UUID,
+  parent_id        UUID        REFERENCES personas (id) ON DELETE CASCADE,
   pinned           BOOLEAN     NOT NULL,
+  privileged       BOOLEAN     NOT NULL,
+  kind             TEXT        NOT NULL,
   name             TEXT        NOT NULL,
   icon             TEXT        NOT NULL,
+  purpose          TEXT        NOT NULL,
   instructions     TEXT        NOT NULL,
   reasoning        TEXT,
   builtin_tools    JSON        NOT NULL
 );
 
-CREATE TABLE project_tool_servers (
-  project_id     UUID NOT NULL REFERENCES projects (id) ON DELETE CASCADE,
+CREATE INDEX personas_parent_id_idx ON personas (parent_id);
+
+CREATE TABLE persona_tool_servers (
+  persona_id     UUID NOT NULL REFERENCES personas (id) ON DELETE CASCADE,
   tool_server_id UUID NOT NULL REFERENCES tool_servers (id) ON DELETE CASCADE,
-  PRIMARY KEY (project_id, tool_server_id)
+  PRIMARY KEY (persona_id, tool_server_id)
 );
 
-CREATE INDEX project_tool_servers_tool_server_id_idx ON project_tool_servers (tool_server_id);
+CREATE INDEX persona_tool_servers_tool_server_id_idx ON persona_tool_servers (tool_server_id);
 
-CREATE TABLE project_plugins (
-  project_id UUID    NOT NULL REFERENCES projects (id) ON DELETE CASCADE,
+CREATE TABLE persona_plugins (
+  persona_id UUID    NOT NULL REFERENCES personas (id) ON DELETE CASCADE,
   plugin_id  UUID    NOT NULL REFERENCES plugins (id) ON DELETE CASCADE,
   enabled    BOOLEAN NOT NULL,
-  PRIMARY KEY (project_id, plugin_id)
+  PRIMARY KEY (persona_id, plugin_id)
 );
 
-CREATE INDEX project_plugins_plugin_id_idx ON project_plugins (plugin_id);
-
-CREATE TABLE specialists (
-  created_at TIMESTAMPTZ NOT NULL,
-  updated_at TIMESTAMPTZ NOT NULL,
-  project_id UUID        PRIMARY KEY REFERENCES projects (id) ON DELETE CASCADE,
-  parent_id  UUID        REFERENCES specialists (project_id) ON DELETE CASCADE,
-  tier       TEXT        NOT NULL,
-  purpose    TEXT        NOT NULL
-);
-
-CREATE INDEX specialists_parent_id_idx ON specialists (parent_id);
+CREATE INDEX persona_plugins_plugin_id_idx ON persona_plugins (plugin_id);
 
 CREATE TABLE schedules (
   created_at           TIMESTAMPTZ NOT NULL,
@@ -197,7 +192,7 @@ CREATE TABLE schedules (
   last_run_at          TIMESTAMPTZ,
   consecutive_failures INTEGER     NOT NULL,
   id                   UUID        PRIMARY KEY,
-  project_id           UUID        REFERENCES projects (id) ON DELETE CASCADE,
+  persona_id           UUID        NOT NULL REFERENCES personas (id) ON DELETE CASCADE,
   model_id             UUID,
   source_chat_id       UUID        REFERENCES chats (id) ON DELETE SET NULL,
   enabled              BOOLEAN     NOT NULL,
@@ -205,7 +200,6 @@ CREATE TABLE schedules (
   cron                 TEXT        NOT NULL,
   timezone             TEXT        NOT NULL,
   prompt               TEXT        NOT NULL,
-  instructions         TEXT        NOT NULL,
   reasoning            TEXT,
   on_ask               TEXT        NOT NULL,
   on_missed            TEXT        NOT NULL,
@@ -216,7 +210,7 @@ CREATE TABLE schedules (
   review               JSON
 );
 
-CREATE INDEX schedules_project_id_idx ON schedules (project_id);
+CREATE INDEX schedules_persona_id_idx ON schedules (persona_id);
 CREATE INDEX schedules_source_chat_id_idx ON schedules (source_chat_id);
 
 -- `no` is the row's number in the text index.
@@ -226,7 +220,7 @@ CREATE TABLE chats (
   updated_at     TIMESTAMPTZ NOT NULL,
   last_read_at   TIMESTAMPTZ,
   id             UUID        NOT NULL UNIQUE,
-  project_id     UUID        REFERENCES projects (id) ON DELETE CASCADE,
+  persona_id     UUID        NOT NULL REFERENCES personas (id) ON DELETE CASCADE,
   model_id       UUID,
   schedule_id    UUID        REFERENCES schedules (id) ON DELETE SET NULL,
   forked_from_id UUID        REFERENCES chats (id) ON DELETE SET NULL,
@@ -241,23 +235,23 @@ CREATE TABLE chats (
 );
 
 CREATE INDEX chats_updated_at_idx ON chats (updated_at DESC, id DESC);
-CREATE INDEX chats_project_id_idx ON chats (project_id);
+CREATE INDEX chats_persona_id_idx ON chats (persona_id);
 CREATE INDEX chats_schedule_id_idx ON chats (schedule_id);
 CREATE INDEX chats_forked_from_id_idx ON chats (forked_from_id);
 CREATE INDEX chats_caller_chat_id_idx ON chats (caller_chat_id);
 
-CREATE TABLE project_access (
-  project_id UUID PRIMARY KEY REFERENCES projects (id) ON DELETE CASCADE,
+CREATE TABLE persona_access (
+  persona_id UUID PRIMARY KEY REFERENCES personas (id) ON DELETE CASCADE,
   mode       TEXT NOT NULL
 );
 
-CREATE TABLE project_access_chats (
-  project_id  UUID NOT NULL REFERENCES projects (id) ON DELETE CASCADE,
+CREATE TABLE persona_access_chats (
+  persona_id  UUID NOT NULL REFERENCES personas (id) ON DELETE CASCADE,
   readable_id UUID NOT NULL REFERENCES chats (id) ON DELETE CASCADE,
-  PRIMARY KEY (project_id, readable_id)
+  PRIMARY KEY (persona_id, readable_id)
 );
 
-CREATE INDEX project_access_chats_readable_id_idx ON project_access_chats (readable_id);
+CREATE INDEX persona_access_chats_readable_id_idx ON persona_access_chats (readable_id);
 
 CREATE TABLE chat_access (
   chat_id UUID PRIMARY KEY REFERENCES chats (id) ON DELETE CASCADE,
@@ -294,7 +288,7 @@ CREATE TABLE memories (
   created_at TIMESTAMPTZ NOT NULL,
   updated_at TIMESTAMPTZ NOT NULL,
   id         UUID        PRIMARY KEY,
-  project_id UUID        REFERENCES projects (id) ON DELETE CASCADE,
+  persona_id UUID        REFERENCES personas (id) ON DELETE CASCADE,
   chat_id    UUID        REFERENCES chats (id) ON DELETE SET NULL,
   accepted   BOOLEAN     NOT NULL,
   enabled    BOOLEAN     NOT NULL,
@@ -302,7 +296,7 @@ CREATE TABLE memories (
   content    TEXT        NOT NULL
 );
 
-CREATE INDEX memories_project_id_idx ON memories (project_id);
+CREATE INDEX memories_persona_id_idx ON memories (persona_id);
 CREATE INDEX memories_chat_id_idx ON memories (chat_id);
 
 CREATE TABLE chat_memories_off (
@@ -393,7 +387,7 @@ CREATE TABLE files (
   blank_pages     INTEGER,
   unscanned_pages INTEGER,
   id              UUID        PRIMARY KEY,
-  project_id      UUID        REFERENCES projects (id) ON DELETE CASCADE,
+  persona_id      UUID        REFERENCES personas (id) ON DELETE CASCADE,
   chat_id         UUID        REFERENCES chats (id) ON DELETE CASCADE,
   included        BOOLEAN     NOT NULL,
   scan_requested  BOOLEAN     NOT NULL DEFAULT 0,
@@ -401,10 +395,10 @@ CREATE TABLE files (
   media_type      TEXT        NOT NULL,
   read_failure    TEXT,
   sha256          BYTEA       NOT NULL,
-  CHECK ((project_id IS NULL) <> (chat_id IS NULL))
+  CHECK ((persona_id IS NULL) <> (chat_id IS NULL))
 );
 
-CREATE INDEX files_project_id_idx ON files (project_id);
+CREATE INDEX files_persona_id_idx ON files (persona_id);
 CREATE INDEX files_chat_id_idx ON files (chat_id);
 
 -- Content that is not here is on the server (`Server`). `sent`: the server has it too.

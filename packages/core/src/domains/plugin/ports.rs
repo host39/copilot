@@ -5,18 +5,18 @@ use url::Url;
 
 use crate::domains::plugin::entities::{Plugin, PluginSource};
 use crate::shared::errors::DomainResult;
-use crate::shared::ids::{PluginId, PluginSourceId, ProjectId, UserId};
+use crate::shared::ids::{PersonaId, PluginId, PluginSourceId, UserId};
 use crate::shared::net::NetworkScope;
 
-/// An installed plugin in one project.
+/// An installed plugin in one persona.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct ProjectPlugin {
+pub struct PersonaPlugin {
     pub plugin: Plugin,
-    /// The project's own choice; `None` follows the plugin.
+    /// The persona's own choice; `None` follows the plugin.
     pub choice: Option<bool>,
 }
 
-impl ProjectPlugin {
+impl PersonaPlugin {
     pub fn enabled(&self) -> bool {
         self.choice.unwrap_or(self.plugin.enabled)
     }
@@ -30,23 +30,23 @@ pub trait PluginRepository: Send + Sync {
     /// Adds the source, or replaces its name, catalogs, and error.
     async fn save_source(&self, source: &PluginSource) -> DomainResult<()>;
     async fn delete_source(&self, user: UserId, id: PluginSourceId) -> DomainResult<bool>;
-    /// Oldest first, with the choices of `project`.
+    /// Oldest first, with the choices of `persona`.
     async fn plugins(
         &self,
         user: UserId,
-        project: Option<ProjectId>,
-    ) -> DomainResult<Vec<ProjectPlugin>>;
+        persona: Option<PersonaId>,
+    ) -> DomainResult<Vec<PersonaPlugin>>;
     /// Adds the plugin, or replaces what an update or the user changes of it.
     async fn save_plugin(&self, plugin: &Plugin) -> DomainResult<()>;
     /// Stores the module of a `Wasm` plugin, in place of the one before.
     async fn save_module(&self, user: UserId, id: PluginId, file: &[u8]) -> DomainResult<()>;
     async fn module(&self, user: UserId, id: PluginId) -> DomainResult<Option<Vec<u8>>>;
     async fn delete_plugin(&self, user: UserId, id: PluginId) -> DomainResult<bool>;
-    /// Stores a project's choice, or takes it back with `None`.
+    /// Stores a persona's choice, or takes it back with `None`.
     async fn choose(
         &self,
         user: UserId,
-        project: ProjectId,
+        persona: PersonaId,
         plugin: PluginId,
         choice: Option<bool>,
     ) -> DomainResult<()>;

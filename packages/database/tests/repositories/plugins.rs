@@ -1,7 +1,7 @@
 use copilot_core::{
-    Audience, BaseUrl, Catalog, CredentialMode, Listed, Location, Module, NetworkScope, Plugin,
-    PluginId, PluginKind, PluginRepository, PluginSource, PluginSourceId, Project,
-    ProjectRepository, RemoteTool, Repository, Slug, SourceKind, ToolServer, ToolServerRepository,
+    Audience, BaseUrl, Catalog, CredentialMode, Listed, Location, Module, NetworkScope, Persona,
+    PersonaRepository, Plugin, PluginId, PluginKind, PluginRepository, PluginSource,
+    PluginSourceId, RemoteTool, Repository, Slug, SourceKind, ToolServer, ToolServerRepository,
     UserId,
 };
 use copilot_database::DbPool;
@@ -93,13 +93,13 @@ async fn sources_are_their_owners(pool: DbPool) {
 
 #[sqlx::test(migrations = false)]
 #[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
-async fn plugins_follow_their_owner_and_their_projects_choice(pool: DbPool) {
+async fn plugins_follow_their_owner_and_their_personas_choice(pool: DbPool) {
     let store = store(pool).await;
     let plugins: &dyn PluginRepository = &store;
     let owner = user(&store).await;
     let other = user(&store).await;
-    let project = Project::create(owner, "Health", at(0)).unwrap();
-    ProjectRepository::insert(&store, &project).await.unwrap();
+    let persona = Persona::create(owner, "Health", at(0)).unwrap();
+    PersonaRepository::insert(&store, &persona).await.unwrap();
     let notes = plugin(owner, "notes");
     plugins.save_plugin(&notes).await.unwrap();
     assert!(plugins.save_plugin(&plugin(owner, "notes")).await.is_err());
@@ -112,30 +112,30 @@ async fn plugins_follow_their_owner_and_their_projects_choice(pool: DbPool) {
         ..notes
     };
     plugins.save_plugin(&changed).await.unwrap();
-    let choice = async |project| {
-        let found = plugins.plugins(owner, project).await.unwrap();
+    let choice = async |persona| {
+        let found = plugins.plugins(owner, persona).await.unwrap();
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].plugin, changed);
         found[0].choice
     };
     let set = async |user, choice| {
         plugins
-            .choose(user, project.id(), changed.id, choice)
+            .choose(user, persona.id(), changed.id, choice)
             .await
             .is_ok()
     };
-    assert_eq!(choice(Some(project.id())).await, None);
+    assert_eq!(choice(Some(persona.id())).await, None);
     assert!(set(owner, Some(false)).await && set(owner, Some(true)).await);
     let _ = set(other, Some(false)).await;
     let _ = set(other, None).await;
     assert_eq!(
-        choice(Some(project.id())).await,
+        choice(Some(persona.id())).await,
         Some(true),
         "only the owner chooses"
     );
     assert_eq!(choice(None).await, None);
     assert!(set(owner, None).await);
-    assert_eq!(choice(Some(project.id())).await, None);
+    assert_eq!(choice(Some(persona.id())).await, None);
 
     assert!(!plugins.delete_plugin(other, changed.id).await.unwrap());
     assert!(plugins.delete_plugin(owner, changed.id).await.unwrap());

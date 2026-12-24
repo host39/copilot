@@ -314,7 +314,7 @@ function Settings({ server }: { server: ToolServerResponse }) {
       <div className="space-y-6">
         <Switch
           label="Use This Server"
-          hint="When it is off, no chat or project gets its tools."
+          hint="When it is off, no assistant, agent, or chat gets its tools."
           checked={enabled}
           disabled={enable.isPending}
           onChange={(event) => enable.mutate(event.target.checked)}
@@ -777,7 +777,7 @@ function Remove({ server }: { server: ToolServerResponse }) {
   return (
     <Section
       title="Delete Tool Server"
-      description="Removes the server from every project and chat."
+      description="Removes the server from every assistant, agent, and chat."
     >
       <Button variant="danger" onClick={() => setOpen(true)}>
         Delete Tool Server
@@ -795,8 +795,8 @@ function Remove({ server }: { server: ToolServerResponse }) {
         }}
       >
         <p>
-          Projects and chats that use it lose its tools, and the approvals given for it in chats are
-          deleted. This cannot be undone.
+          Assistants, agents, and chats that use it lose its tools, and the approvals given for it
+          in chats are deleted. This cannot be undone.
         </p>
       </ConfirmDialog>
     </Section>

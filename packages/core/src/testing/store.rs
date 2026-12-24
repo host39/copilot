@@ -15,7 +15,7 @@ use crate::domains::access::Audience;
 use crate::domains::chat::{Chat, HistorySummary, Message, TurnContext};
 use crate::domains::file::{DocumentPage, FileOwner, StoredFile};
 use crate::domains::note::Note;
-use crate::domains::project::Project;
+use crate::domains::persona::Persona;
 use crate::domains::provider::Model;
 use crate::domains::schedule::Schedule;
 use crate::domains::settings::UserSettings;
@@ -24,7 +24,7 @@ use crate::ports::clock::Clock;
 use crate::shared::actor::Actor;
 use crate::shared::errors::DomainError;
 use crate::shared::ids::{
-    ChatId, FileId, ModelId, NoteId, ProjectId, ProviderId, ScheduleId, ToolServerId, UserId,
+    ChatId, FileId, ModelId, NoteId, PersonaId, ProviderId, ScheduleId, ToolServerId, UserId,
 };
 
 #[cfg(feature = "rag")]
@@ -44,7 +44,7 @@ pub(crate) struct Tables {
     pub(crate) models: BTreeMap<ModelId, Model>,
     /// Keyed by connection and deployment id.
     pub(crate) deployments: BTreeMap<(ProviderId, String), String>,
-    pub(crate) projects: BTreeMap<ProjectId, Project>,
+    pub(crate) personas: BTreeMap<PersonaId, Persona>,
     pub(crate) files: BTreeMap<FileId, (StoredFile, Bytes)>,
     pub(crate) tool_servers: BTreeMap<ToolServerId, ToolServer>,
     pub(crate) sign_in_flows: BTreeMap<uuid::Uuid, SignInFlow>,
@@ -63,8 +63,6 @@ pub(crate) struct Tables {
     #[cfg(feature = "retrieval")]
     pub(crate) chat_access:
         BTreeMap<crate::domains::retrieval::Reader, crate::domains::retrieval::ChatAccess>,
-    #[cfg(feature = "specialists")]
-    pub(crate) specialists: BTreeMap<ProjectId, crate::domains::specialist::Specialist>,
     #[cfg(feature = "plugins")]
     pub(crate) plugin_sources:
         BTreeMap<crate::shared::ids::PluginSourceId, crate::domains::plugin::PluginSource>,
@@ -72,9 +70,9 @@ pub(crate) struct Tables {
     pub(crate) plugins: BTreeMap<crate::shared::ids::PluginId, crate::domains::plugin::Plugin>,
     #[cfg(feature = "plugins")]
     pub(crate) plugin_modules: BTreeMap<crate::shared::ids::PluginId, Vec<u8>>,
-    /// `project_plugins`: a project's own choices.
+    /// `persona_plugins`: a persona's own choices.
     #[cfg(feature = "plugins")]
-    pub(crate) project_plugins: BTreeMap<(ProjectId, crate::shared::ids::PluginId), bool>,
+    pub(crate) persona_plugins: BTreeMap<(PersonaId, crate::shared::ids::PluginId), bool>,
     #[cfg(feature = "retrieval")]
     pub(crate) file_chunks: BTreeMap<FileId, Vec<crate::domains::retrieval::Piece>>,
     /// `vectors.models`: the one in use.
@@ -190,27 +188,34 @@ impl Tables {
             .is_some_and(|server| server.user_id() == user || server.shared())
     }
 
-    /// Deletes a project and what cascades with it: its chats (with their messages and
+    /// Deletes a persona and what cascades with it: its chats (with their messages and
     /// attachments), files, and schedules.
-    pub(crate) fn delete_project(&mut self, id: ProjectId) {
-        self.projects.remove(&id);
-        #[cfg(feature = "specialists")]
-        self.delete_specialist(id);
+    pub(crate) fn delete_persona(&mut self, id: PersonaId) {
+        self.personas.remove(&id);
+        let own: Vec<PersonaId> = self
+            .personas
+            .values()
+            .filter(|persona| persona.role().parent_id == Some(id))
+            .map(Persona::id)
+            .collect();
+        for agent in own {
+            self.delete_persona(agent);
+        }
         let chats: Vec<ChatId> = self
             .chats
             .values()
-            .filter(|chat| chat.project_id() == Some(id))
+            .filter(|chat| chat.persona_id() == id)
             .map(Chat::id)
             .collect();
         for chat in chats {
             self.delete_chat(chat);
         }
         self.files
-            .retain(|_, (file, _)| file.owner() != FileOwner::Project(id));
+            .retain(|_, (file, _)| file.owner() != FileOwner::Persona(id));
         let schedules: Vec<ScheduleId> = self
             .schedules
             .values()
-            .filter(|schedule| schedule.project_id() == Some(id))
+            .filter(|schedule| schedule.persona_id() == id)
             .map(Schedule::id)
             .collect();
         for schedule in schedules {

@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use crate::shared::{BuiltinTool, ReasoningLevel};
 
-/// A tool server added to (`enabled: true`) or removed from (`false`) the project's servers in
+/// A tool server added to (`enabled: true`) or removed from (`false`) the persona's servers in
 /// one chat.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
@@ -34,7 +34,7 @@ pub struct ApprovedTool {
 #[serde(rename_all = "camelCase")]
 pub struct ChatResponse {
     pub id: Uuid,
-    pub project_id: Option<Uuid>,
+    pub persona_id: Uuid,
     /// `null` shows the model picker ("Choose a model to continue").
     pub model_id: Option<Uuid>,
     /// The schedule whose run created the chat.
@@ -44,11 +44,11 @@ pub struct ChatResponse {
     /// The chat that gave a specialist this one's task, while it exists.
     pub caller_chat_id: Option<Uuid>,
     pub title: String,
-    /// Appended after the project's instructions; the system prompt of a standalone chat.
+    /// Appended after the persona's instructions.
     pub instructions: String,
-    /// `null`: the project's level, then the model's default.
+    /// `null`: the persona's level, then the model's default.
     pub reasoning: Option<ReasoningLevel>,
-    /// `null` inherits the project's (none for a standalone chat).
+    /// `null` inherits the persona's.
     pub builtin_tools: Option<Vec<BuiltinTool>>,
     pub tool_overrides: Vec<ToolOverride>,
     pub approved_tools: Vec<ApprovedTool>,
@@ -70,7 +70,7 @@ pub struct ChatResponse {
 #[serde(rename_all = "camelCase")]
 pub struct ChatSummaryResponse {
     pub id: Uuid,
-    pub project_id: Option<Uuid>,
+    pub persona_id: Uuid,
     pub model_id: Option<Uuid>,
     pub schedule_id: Option<Uuid>,
     /// The chat that gave a specialist this one's task, while it exists.
@@ -92,7 +92,7 @@ pub struct ChatSummaryResponse {
 #[into_params(parameter_in = Query)]
 pub struct ChatListQuery {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub project_id: Option<Uuid>,
+    pub persona_id: Option<Uuid>,
     /// The runs of one schedule.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub schedule_id: Option<Uuid>,
@@ -118,15 +118,16 @@ pub struct ChatListQuery {
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, optional_fields))]
 #[serde(rename_all = "camelCase")]
 pub struct CreateChatRequest {
+    /// Absent: the oldest privileged assistant.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub project_id: Option<Uuid>,
+    pub persona_id: Option<Uuid>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model_id: Option<Uuid>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub instructions: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reasoning: Option<ReasoningLevel>,
-    /// Absent inherits the project's.
+    /// Absent inherits the persona's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub builtin_tools: Option<Vec<BuiltinTool>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -158,13 +159,6 @@ pub struct ForkChatRequest {
 pub struct UpdateChatRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
-    /// Moves the chat into a project, or out of one with `null`.
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "crate::patch::nullable"
-    )]
-    pub project_id: Option<Option<Uuid>>,
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -179,7 +173,7 @@ pub struct UpdateChatRequest {
         deserialize_with = "crate::patch::nullable"
     )]
     pub reasoning: Option<Option<ReasoningLevel>>,
-    /// `null` inherits the project's again.
+    /// `null` inherits the persona's again.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -308,15 +302,14 @@ pub enum ChatAccessMode {
     None,
     /// The chats in `chatIds`.
     Selected,
-    /// Every chat of its project.
-    Project,
+    /// Every chat of its persona.
+    Persona,
     /// Every chat of the user.
     Account,
 }
 
-/// `GET` and `PUT /chats/{id}/access` and `/projects/{id}/access`. Until the user chooses for a
-/// chat, it has its project's choice; without one it reads that project's chats, or all of the
-/// user's outside a project.
+/// `GET` and `PUT /chats/{id}/access` and `/personas/{id}/access`. Until the user chooses for a
+/// chat, it has its persona's choice; without one it reads that persona's chats.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "camelCase")]
@@ -360,14 +353,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn update_moves_a_chat_out_of_its_project_with_null() {
+    fn update_clears_with_null() {
         let request: UpdateChatRequest = serde_json::from_value(serde_json::json!({
-            "projectId": null,
             "builtinTools": null,
             "pinned": true,
         }))
         .expect("valid body");
-        assert_eq!(request.project_id, Some(None));
         assert_eq!(request.builtin_tools, Some(None));
         assert_eq!(request.model_id, None);
         assert_eq!(request.pinned, Some(true));

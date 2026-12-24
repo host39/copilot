@@ -7,6 +7,7 @@ use crate::domains::retrieval::{ReadFrom, RetrievalRepository};
 use crate::domains::settings::{SettingsService, SettingsUpdate};
 use crate::ports::clock::Clock;
 use crate::shared::actor::Actor;
+use crate::shared::ids::PersonaId;
 use crate::shared::net::NetworkScope;
 use crate::testing::{FixedClock, MemoryStore, ScriptedGateway, ScriptedReader, actor};
 
@@ -66,7 +67,11 @@ impl Fixture {
 
     /// A PDF whose pages have these texts, read.
     async fn upload(&self, user: &Actor, end: &str, pages: &[&str]) -> StoredFile {
-        let chat = Chat::create(user.user_id, self.clock.now());
+        let chat = Chat::create(
+            user.user_id,
+            PersonaId::first(user.user_id),
+            self.clock.now(),
+        );
         ChatRepository::insert(&*self.store, &chat).await.unwrap();
         let files = FileService::new(
             self.store.clone(),

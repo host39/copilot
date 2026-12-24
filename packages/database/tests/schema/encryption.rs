@@ -113,7 +113,7 @@ async fn seal(store: &PgStore, user: UserId, records: &[PlainRecord]) {
 }
 
 async fn seal_files(store: &PgStore, user: UserId, graph: &Graph) {
-    for id in [graph.project_file, graph.chat_file] {
+    for id in [graph.persona_file, graph.chat_file] {
         let file = SealedFile {
             kid: "key".to_owned(),
             sealed: Bytes::from_static(b"hello"),
@@ -174,7 +174,7 @@ async fn an_account_is_sealed_and_comes_back_as_it_was(pool: DbPool) {
     let others = Graph::insert(&pool, other).await;
     fixtures::share(&pool, &others, &graph).await;
     sqlx::query("UPDATE chats SET forked_from_id = $1 WHERE id = $2")
-        .bind(graph.standalone)
+        .bind(graph.elsewhere)
         .bind(graph.chat)
         .execute(&pool)
         .await
@@ -243,7 +243,7 @@ async fn an_account_is_sealed_and_comes_back_as_it_was(pool: DbPool) {
     assert!(store.stage(user, &mixed).await.unwrap());
     let early = store.finish_open(user, version).await.unwrap();
     assert_eq!(early, Outcome::Invalid, "the files are missing");
-    for file in [graph.project_file, graph.chat_file] {
+    for file in [graph.persona_file, graph.chat_file] {
         let hello = Bytes::from_static(b"hello");
         let full = store.stage_file(user, file, hello.clone(), 4).await;
         assert_eq!(full.unwrap(), Outcome::Full);
@@ -290,16 +290,16 @@ async fn what_names_something_gone_is_dropped_or_cleared(pool: DbPool) {
     assert!(store.finish_seal(user).await.unwrap());
     let version = store.state(user).await.unwrap().unwrap().version;
     assert!(store.open(user, version).await.unwrap());
-    // Another device deleted the project while this one wrote into it.
+    // Another device deleted the persona while this one wrote into it.
     let rest: Vec<PlainRecord> = records
         .into_iter()
-        .filter(|record| record.id != graph.project)
+        .filter(|record| record.id != graph.persona)
         .collect();
     assert!(store.stage(user, &rest).await.unwrap());
     let done = store.finish_open(user, version).await.unwrap();
     assert_eq!(done, Outcome::Done);
     for (table, left) in [
-        ("projects", 0),
+        ("personas", 1),
         ("schedules", 0),
         ("memories", 0),
         ("files", 0),

@@ -6,6 +6,6 @@ import type { AnswerTotals } from "./AnswerTotals";
  */
 export type StatisticsLine = { 
 /**
- * `null` for an unknown model, or for chats outside a project.
+ * `null` for an unknown model.
  */
 name: string | null, totals: AnswerTotals, };

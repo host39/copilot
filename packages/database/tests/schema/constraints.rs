@@ -13,9 +13,9 @@ const OWNERS: &[&str] = &[
     "memories",
     "model_grants",
     "oauth_flows",
+    "personas",
     "plugin_sources",
     "plugins",
-    "projects",
     "retention",
     "schedules",
     "sealed_accounts",
@@ -130,12 +130,7 @@ async fn references_keep_rows_with_their_owner(pool: DbPool) {
                             key.columns[1], "user_id",
                             "composite with the owner: {key:?}"
                         );
-                        // A specialist's own key is its project's.
-                        let id = match key.target.as_str() {
-                            "specialists" => "project_id",
-                            _ => "id",
-                        };
-                        assert_eq!(key.referenced, [id, "user_id"], "{key:?}");
+                        assert_eq!(key.referenced, ["id", "user_id"], "{key:?}");
                         match key.action.as_str() {
                             "c" => assert!(key.cleared.is_empty(), "{key:?}"),
                             "n" => assert_eq!(
@@ -189,20 +184,24 @@ async fn rows_cannot_reference_another_users_rows(pool: DbPool) {
 
     let statements = [
         format!(
-            "UPDATE project_tool_servers SET tool_server_id = '{}' WHERE project_id = '{}'",
-            a.tool_server, b.project
+            "UPDATE persona_tool_servers SET tool_server_id = '{}' WHERE persona_id = '{}'",
+            a.tool_server, b.persona
         ),
         format!(
-            "UPDATE schedules SET project_id = '{}' WHERE id = '{}'",
-            a.project, b.schedule
+            "UPDATE personas SET parent_id = '{}' WHERE id = '{}'",
+            a.assistant, b.persona
+        ),
+        format!(
+            "UPDATE schedules SET persona_id = '{}' WHERE id = '{}'",
+            a.persona, b.schedule
         ),
         format!(
             "UPDATE schedules SET source_chat_id = '{}' WHERE id = '{}'",
             a.chat, b.schedule
         ),
         format!(
-            "UPDATE chats SET project_id = '{}' WHERE id = '{}'",
-            a.project, b.chat
+            "UPDATE chats SET persona_id = '{}' WHERE id = '{}'",
+            a.persona, b.chat
         ),
         format!(
             "UPDATE chats SET schedule_id = '{}' WHERE id = '{}'",
@@ -210,7 +209,7 @@ async fn rows_cannot_reference_another_users_rows(pool: DbPool) {
         ),
         format!(
             "UPDATE chat_tool_servers SET tool_server_id = '{}' WHERE chat_id = '{}'",
-            a.tool_server, b.standalone
+            a.tool_server, b.elsewhere
         ),
         format!(
             "UPDATE chat_tool_approvals SET tool_server_id = '{}' WHERE chat_id = '{}'",
@@ -234,8 +233,8 @@ async fn rows_cannot_reference_another_users_rows(pool: DbPool) {
             a.chat, b.chat
         ),
         format!(
-            "UPDATE memories SET project_id = '{}' WHERE id = '{}'",
-            a.project, b.memory
+            "UPDATE memories SET persona_id = '{}' WHERE id = '{}'",
+            a.persona, b.memory
         ),
         format!(
             "UPDATE memories SET chat_id = '{}' WHERE id = '{}'",
@@ -247,11 +246,11 @@ async fn rows_cannot_reference_another_users_rows(pool: DbPool) {
         ),
         format!(
             "UPDATE chat_access_chats SET readable_id = '{}' WHERE chat_id = '{}'",
-            a.standalone, b.chat
+            a.elsewhere, b.chat
         ),
         format!(
-            "UPDATE files SET project_id = '{}' WHERE id = '{}'",
-            a.project, b.project_file
+            "UPDATE files SET persona_id = '{}' WHERE id = '{}'",
+            a.persona, b.persona_file
         ),
         format!(
             "UPDATE files SET chat_id = '{}' WHERE id = '{}'",
@@ -300,7 +299,7 @@ async fn rows_reference_shared_servers_but_never_personal_ones(pool: DbPool) {
     let owner_key = "(tool_server_owner_id, tool_server_shared)";
     let references = |user: Uuid| {
         let sql = format!(
-            "SELECT {owner_key}::text FROM project_tool_servers \
+            "SELECT {owner_key}::text FROM persona_tool_servers \
              WHERE tool_server_id = $1 AND user_id = $2"
         );
         sqlx::query_scalar::<_, String>(sqlx::AssertSqlSafe(sql))
@@ -317,7 +316,7 @@ async fn rows_reference_shared_servers_but_never_personal_ones(pool: DbPool) {
     }
     // The trigger derives the owner key from the referenced row, whatever a statement writes.
     let forged = format!(
-        "UPDATE project_tool_servers SET tool_server_id = tool_server_id, \
+        "UPDATE persona_tool_servers SET tool_server_id = tool_server_id, \
          tool_server_owner_id = '{second}', tool_server_shared = false \
          WHERE tool_server_id = '{}' AND user_id = '{second}'",
         a.tool_server
@@ -329,8 +328,8 @@ async fn rows_reference_shared_servers_but_never_personal_ones(pool: DbPool) {
     );
     // b's own server stays personal: a cannot name it.
     let personal = format!(
-        "UPDATE project_tool_servers SET tool_server_id = '{}' WHERE project_id = '{}'",
-        b.tool_server, a.project
+        "UPDATE persona_tool_servers SET tool_server_id = '{}' WHERE persona_id = '{}'",
+        b.tool_server, a.persona
     );
     assert_eq!(
         fixtures::failure(&pool, &personal).await.as_deref(),
@@ -374,7 +373,7 @@ async fn a_new_owner_of_a_shared_server_moves_every_reference(pool: DbPool) {
         "tool_server_grants",
         "tool_server_credentials",
         "chat_tool_servers",
-        "project_tool_servers",
+        "persona_tool_servers",
         "chat_tool_approvals",
         "oauth_flows",
     ] {
@@ -473,16 +472,28 @@ async fn checks_reject_values_core_cannot_read(pool: DbPool) {
             g.tool_server
         ),
         format!(
-            "UPDATE projects SET reasoning = 'max' WHERE id = '{}'",
-            g.project
+            "UPDATE personas SET reasoning = 'max' WHERE id = '{}'",
+            g.persona
         ),
         format!(
-            "UPDATE projects SET builtin_tools = '{{web}}' WHERE id = '{}'",
-            g.project
+            "UPDATE personas SET kind = 'expert' WHERE id = '{}'",
+            g.assistant
         ),
         format!(
-            "UPDATE projects SET builtin_tools = '{{schedules,web}}' WHERE id = '{}'",
-            g.project
+            "UPDATE personas SET kind = 'assistant' WHERE id = '{}'",
+            g.persona
+        ),
+        format!(
+            "UPDATE personas SET privileged = true WHERE id = '{}'",
+            g.persona
+        ),
+        format!(
+            "UPDATE personas SET builtin_tools = '{{web}}' WHERE id = '{}'",
+            g.persona
+        ),
+        format!(
+            "UPDATE personas SET builtin_tools = '{{schedules,web}}' WHERE id = '{}'",
+            g.persona
         ),
         format!(
             "UPDATE schedules SET reasoning = 'max' WHERE id = '{}'",
@@ -546,27 +557,27 @@ async fn checks_reject_values_core_cannot_read(pool: DbPool) {
         ),
         format!(
             "UPDATE files SET chat_id = '{}' WHERE id = '{}'",
-            g.chat, g.project_file
+            g.chat, g.persona_file
         ),
         format!(
-            "UPDATE files SET project_id = NULL WHERE id = '{}'",
-            g.project_file
+            "UPDATE files SET persona_id = NULL WHERE id = '{}'",
+            g.persona_file
         ),
         format!(
             "UPDATE files SET size_bytes = -1 WHERE id = '{}'",
-            g.project_file
+            g.persona_file
         ),
         format!(
             "UPDATE files SET token_estimate = -1 WHERE id = '{}'",
-            g.project_file
+            g.persona_file
         ),
         format!(
             "UPDATE files SET page_count = -1 WHERE id = '{}'",
-            g.project_file
+            g.persona_file
         ),
         format!(
             "UPDATE files SET sha256 = decode(repeat('09', 31), 'hex') WHERE id = '{}'",
-            g.project_file
+            g.persona_file
         ),
     ];
     for statement in &rejected {
@@ -591,8 +602,8 @@ async fn checks_reject_values_core_cannot_read(pool: DbPool) {
             g.tool_server
         ),
         format!(
-            "UPDATE projects SET builtin_tools = '{{schedules,files}}' WHERE id = '{}'",
-            g.project
+            "UPDATE personas SET builtin_tools = '{{schedules,files}}' WHERE id = '{}'",
+            g.persona
         ),
         format!(
             "UPDATE chats SET builtin_tools = '{{}}' WHERE id = '{}'",
@@ -608,7 +619,7 @@ async fn checks_reject_values_core_cannot_read(pool: DbPool) {
         ),
         format!(
             "UPDATE files SET page_count = 3 WHERE id = '{}'",
-            g.project_file
+            g.persona_file
         ),
         // Last: the graph's server becomes a stdio server.
         format!(
@@ -646,14 +657,15 @@ async fn columns_default_as_specified(pool: DbPool) {
         ("tool_servers", "tool_modes::text", g.tool_server, "{}"),
         ("tool_servers", "shared", g.tool_server, "false"),
         ("tool_servers", "credentials", g.tool_server, "per_user"),
-        ("projects", "pinned", g.project, "false"),
-        ("projects", "icon", g.project, ""),
-        ("projects", "instructions", g.project, ""),
-        ("projects", "builtin_tools::text", g.project, "{files}"),
-        ("projects", "coalesce(reasoning, 'null')", g.project, "null"),
+        ("personas", "pinned", g.persona, "false"),
+        ("personas", "privileged", g.persona, "false"),
+        ("personas", "kind", g.assistant, "assistant"),
+        ("personas", "icon", g.persona, ""),
+        ("personas", "instructions", g.persona, ""),
+        ("personas", "builtin_tools::text", g.persona, "{files}"),
+        ("personas", "coalesce(reasoning, 'null')", g.persona, "null"),
         ("schedules", "enabled", g.schedule, "true"),
         ("schedules", "consecutive_failures", g.schedule, "0"),
-        ("schedules", "instructions", g.schedule, ""),
         ("schedules", "on_ask", g.schedule, "deny"),
         ("schedules", "on_missed", g.schedule, "run"),
         ("chats", "pinned", g.chat, "false"),
@@ -665,7 +677,7 @@ async fn columns_default_as_specified(pool: DbPool) {
             g.chat,
             "null",
         ),
-        ("files", "included", g.project_file, "true"),
+        ("files", "included", g.persona_file, "true"),
     ];
     for (table, expression, id, expected) in checks {
         assert_eq!(

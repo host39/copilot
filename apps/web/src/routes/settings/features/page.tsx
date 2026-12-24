@@ -48,8 +48,8 @@ export const FEATURES: Feature[] = [
   {
     setting: "specialists",
     needs: "specialists",
-    label: "Agents and Experts",
-    hint: "The assistant hands work to the agents and experts you set up.",
+    label: "Ask Assistants and Agents",
+    hint: "Assistants hand work to each other and to the agents you set up.",
   },
   {
     setting: "plugins",
@@ -65,7 +65,7 @@ export const FEATURES: Feature[] = [
   {
     setting: "statistics",
     label: "Answer Questions About Usage",
-    hint: "Models can read the numbers in Settings, Usage, with the names of your projects, tools, and fullest chats. They get no messages this way.",
+    hint: "Models can read the numbers in Settings, Usage, with the names of your assistants, agents, tools, and fullest chats. They get no messages this way.",
   },
 ];
 

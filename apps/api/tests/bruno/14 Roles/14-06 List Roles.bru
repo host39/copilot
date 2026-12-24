@@ -1,0 +1,34 @@
+meta {
+  name: 14-06 List Roles
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{baseUrl}}/api/personas
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.items: isArray
+}
+
+tests {
+  test("lists the first assistant and the new ones", function () {
+    const ids = res.body.items.map((persona) => persona.id);
+    expect(ids).to.include(bru.getVar("assistantId"));
+    expect(ids).to.include(bru.getVar("agentId"));
+    expect(res.body.items.some((persona) => persona.privileged)).to.equal(true);
+  });
+}
+
+docs {
+  **Endpoint:** `GET /api/personas`
+  **This test verifies:** the list holds the first assistant, which has privileges, and both new ones.
+}

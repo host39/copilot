@@ -1,6 +1,6 @@
 // The rules of the Activity page: what became of a handed-over task, and which ones a filter keeps.
 
-import type { ChatSummaryResponse, SpecialistResponse } from "@copilot/contracts";
+import type { ChatSummaryResponse } from "@copilot/contracts";
 import type { BadgeTone } from "@web/components/Badge/Badge";
 
 export type Result = "waiting" | "unread" | "read";
@@ -16,7 +16,7 @@ export function resultOf(chat: Pick<ChatSummaryResponse, "awaitingApproval" | "u
   return chat.unread ? "unread" : "read";
 }
 
-/** `any`, or a specialist's project; `any`, or a result. */
+/** `any`, or an assistant's or agent's id; `any`, or a result. */
 export type ActivityFilter = { who: string; result: Result | "any" };
 
 export function filterActivity(
@@ -25,18 +25,6 @@ export function filterActivity(
 ): ChatSummaryResponse[] {
   return chats.filter(
     (chat) =>
-      (who === "any" || chat.projectId === who) && (result === "any" || resultOf(chat) === result)
+      (who === "any" || chat.personaId === who) && (result === "any" || resultOf(chat) === result)
   );
-}
-
-/** Specialists as the side card lists them: each agent, its private experts, then the others. */
-export function bySpecialist(all: SpecialistResponse[]): SpecialistResponse[] {
-  const agents = all.filter((item) => item.tier === "agent");
-  return [
-    ...agents.flatMap((agent) => [
-      agent,
-      ...all.filter((item) => item.parentId === agent.projectId),
-    ]),
-    ...all.filter((item) => item.tier === "expert" && item.parentId === null),
-  ];
 }

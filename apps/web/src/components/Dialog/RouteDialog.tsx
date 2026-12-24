@@ -36,7 +36,7 @@ function Settle() {
 
 /**
  * The frame of a screen the address opens as a dialog (Settings, Search, Scheduled, New
- * Project): a modal `Modal` that stays open while its child routes change, loads their code
+ * Assistant): a modal `Modal` that stays open while its child routes change, loads their code
  * inside itself, and closes by leaving the address.
  */
 export function RouteDialog({ title, placement = "center", bare = false }: RouteDialogProps) {

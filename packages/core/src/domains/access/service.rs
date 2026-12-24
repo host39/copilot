@@ -168,7 +168,7 @@ impl AccessService {
 
     /// Shares the tool server (`audience`), changes its grants or where its bearer token and
     /// headers come from, or stops sharing it (`None`), which removes it from every other
-    /// user's projects and chats with their sign-ins and credentials, as deleting it would.
+    /// user's personas and chats with their sign-ins and credentials, as deleting it would.
     /// Sharing ends the server's own OAuth sign-in (sign-ins of a shared server are per user),
     /// and `PerUser` credentials clear its own bearer token and headers.
     pub async fn set_server(

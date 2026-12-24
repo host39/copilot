@@ -1,4 +1,4 @@
-//! `/plugin-sources`, `/plugins`, and `/projects/{id}/plugins`: marketplaces, and the skills,
+//! `/plugin-sources`, `/plugins`, and `/personas/{id}/plugins`: marketplaces, and the skills,
 //! rules, workflows, and tool servers a user installs from them. Served while the server has the
 //! `plugins` feature on (`GET /capabilities`).
 
@@ -192,7 +192,7 @@ pub struct PluginSummary {
     pub plugin: PluginListing,
     /// The tool server made from an `mcp` or a `wasm` plugin.
     pub tool_server_id: Option<Uuid>,
-    /// Whether it applies where a project does not choose. Always `true` for an `mcp`
+    /// Whether it applies where a persona does not choose. Always `true` for an `mcp`
     /// or a `wasm` plugin, which has a tool server's switches.
     pub enabled: bool,
     pub created_at: DateTime<Utc>,
@@ -227,23 +227,23 @@ pub struct UpgradePluginRequest {
     pub digest: String,
 }
 
-/// An installed plugin in one project.
+/// An installed plugin in one persona.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize, ToSchema)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "camelCase")]
-pub struct ProjectPluginResponse {
+pub struct PersonaPluginResponse {
     pub plugin: PluginSummary,
-    /// The project's own choice; `null` follows the plugin.
+    /// The persona's own choice; `null` follows the plugin.
     pub choice: Option<bool>,
-    /// Whether it applies to the project's chats.
+    /// Whether it applies to the persona's chats.
     pub enabled: bool,
 }
 
-/// `PUT /projects/{id}/plugins/{pluginId}`.
+/// `PUT /personas/{id}/plugins/{pluginId}`.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "camelCase")]
-pub struct ProjectPluginRequest {
+pub struct PersonaPluginRequest {
     /// `null` follows the plugin again.
     pub choice: Option<bool>,
 }

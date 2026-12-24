@@ -18,29 +18,24 @@ import path from "@web/routes/path";
 import { useId, useState } from "react";
 import { Link } from "react-router-dom";
 
-/** The modes in words. `project` is only for a chat or project that has one. */
+/** The modes in words. `persona` is the chats of the same assistant or agent. */
 export const ACCESS_LABELS: Record<ChatAccessMode, string> = {
   none: "None",
   selected: "Selected Chats",
-  project: "This Project",
+  persona: "Its Own Chats",
   account: "All Chats",
 };
 
-/** The modes to offer, each once. */
-export function accessModes(inProject: boolean): ChatAccessMode[] {
-  return inProject ? ["none", "selected", "project", "account"] : ["none", "selected", "account"];
-}
+const MODES: ChatAccessMode[] = ["none", "selected", "persona", "account"];
 
 /** Which other chats may be read: a mode, and the picked chats as chips. */
 export function AccessPicker({
   value,
   onChange,
-  inProject,
   self,
 }: {
   value: ChatAccess;
   onChange: (value: ChatAccess) => void;
-  inProject: boolean;
   /** The chat this is for, which is not offered. */
   self?: string;
 }) {
@@ -49,7 +44,7 @@ export function AccessPicker({
     <fieldset className="space-y-2.5">
       <legend className="field-label mb-1.5">Access to Other Chats</legend>
       <div className="segments">
-        {accessModes(inProject).map((mode) => (
+        {MODES.map((mode) => (
           <label key={mode} className="segment">
             <input
               type="radio"
@@ -77,12 +72,10 @@ export function AccessPicker({
 function Form({
   owner,
   access,
-  inProject,
   onDone,
 }: {
   owner: AccessOwner;
   access: ChatAccess;
-  inProject: boolean;
   onDone?: () => void;
 }) {
   const client = useQueryClient();
@@ -108,7 +101,6 @@ function Form({
       <AccessPicker
         value={value}
         onChange={setValue}
-        inProject={inProject}
         self={"chatId" in owner ? owner.chatId : undefined}
       />
       <FormAlert>{failure ? describeError(failure).message : null}</FormAlert>
@@ -122,23 +114,15 @@ function Form({
           disabled={busy}
           onClick={() => reset.mutate()}
         >
-          {"chatId" in owner && inProject ? "Use the Project's" : "Use the Default"}
+          Use the Default
         </Button>
       </div>
     </form>
   );
 }
 
-/** Which other chats a model may read from a chat, or from a project's chats. */
-export default function AccessForm({
-  owner,
-  inProject,
-  onDone,
-}: {
-  owner: AccessOwner;
-  inProject: boolean;
-  onDone?: () => void;
-}) {
+/** Which other chats a model may read from a chat, or from an assistant's or agent's chats. */
+export default function AccessForm({ owner, onDone }: { owner: AccessOwner; onDone?: () => void }) {
   const settings = useSettingsQuery().data;
   const access = useQuery({
     queryKey: accessKey(owner),
@@ -158,9 +142,7 @@ export default function AccessForm({
             </Link>
           </p>
         ) : null}
-        {access.data ? (
-          <Form owner={owner} access={access.data} inProject={inProject} onDone={onDone} />
-        ) : null}
+        {access.data ? <Form owner={owner} access={access.data} onDone={onDone} /> : null}
       </div>
     </QueryState>
   );

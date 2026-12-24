@@ -280,7 +280,7 @@ async fn a_due_schedule_runs_as_its_owner_in_a_new_chat_with_a_streamed_answer(p
     assert_eq!(
         offered(request),
         ["create_file"],
-        "a standalone schedule has no tool servers"
+        "the first assistant has no tool servers"
     );
 
     let schedule_updated = json!({ "type": "schedule.updated", "scheduleId": id });
@@ -418,16 +418,16 @@ async fn unattended_runs_never_see_the_schedule_tools(pool: DbPool) {
     let (app, token, model, provider) = start(pool).await;
     let state = app.state.clone();
     let app = app.router;
-    let project = call(
+    let persona = call(
         &app,
         &token,
         Method::POST,
-        "/api/projects",
+        "/api/personas",
         Some(json!({ "name": "News", "builtinTools": ["schedules"] })),
     )
     .await;
-    let project = project["data"]["id"].as_str().expect("an id").to_owned();
-    let schedule = schedule(&app, &token, &model, json!({ "projectId": project })).await;
+    let persona = persona["data"]["id"].as_str().expect("an id").to_owned();
+    let schedule = schedule(&app, &token, &model, json!({ "personaId": persona })).await;
     // The model calls the tool anyway: it is not in the run's tools, so it never runs.
     let arguments = json!({
         "name": "More",
@@ -470,13 +470,13 @@ async fn unattended_runs_never_see_the_schedule_tools(pool: DbPool) {
         "the run made no schedule"
     );
 
-    // An interactive chat in the same project is offered them.
+    // An interactive chat in the same persona is offered them.
     let created = call(
         &app,
         &token,
         Method::POST,
         "/api/chats",
-        Some(json!({ "modelId": model, "projectId": project })),
+        Some(json!({ "modelId": model, "personaId": persona })),
     )
     .await;
     let chat = created["data"]["id"].as_str().expect("an id").to_owned();

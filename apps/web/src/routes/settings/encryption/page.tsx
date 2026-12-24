@@ -77,10 +77,10 @@ function Plain({ onOpen }: { onOpen: (sheet: Sheet) => void }) {
     <Section title="Your Account Is Not Encrypted">
       <div className="space-y-4 text-sm">
         <p>
-          Turned on, your devices encrypt everything before it leaves them: chats, files, projects,
-          agents, instructions, memories, schedules, plugins, tool servers, and settings. Whoever
-          runs the server, or steals its database, sees only how many records you have, how large
-          they are, and when they change.
+          Turned on, your devices encrypt everything before it leaves them: chats, files,
+          assistants, agents, instructions, memories, schedules, plugins, tool servers, and
+          settings. Whoever runs the server, or steals its database, sees only how many records you
+          have, how large they are, and when they change.
         </p>
         <Costs />
         {isNative() ? (

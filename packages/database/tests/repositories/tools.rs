@@ -3,9 +3,9 @@ use std::time::Duration;
 
 use copilot_core::{
     ApprovalMode, ApprovedTool, AuthMode, BaseUrl, Chat, ChatRepository, ClientConfig, Location,
-    NetworkScope, Project, ProjectRepository, RemoteTool, ServerOverride, SignIn, SignInFlow,
-    SignInRepository, Slug, StdioCommand, ToolListing, ToolMode, ToolServer, ToolServerRepository,
-    Transport,
+    NetworkScope, Persona, PersonaId, PersonaRepository, RemoteTool, ServerOverride, SignIn,
+    SignInFlow, SignInRepository, Slug, StdioCommand, ToolListing, ToolMode, ToolServer,
+    ToolServerRepository, Transport,
 };
 use copilot_database::DbPool;
 use serde_json::json;
@@ -404,17 +404,17 @@ async fn only_a_review_of_the_latest_listing_clears_the_review_flag(pool: DbPool
 
 #[sqlx::test(migrations = false)]
 #[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
-async fn deleting_a_server_removes_it_from_projects_and_chats(pool: DbPool) {
+async fn deleting_a_server_removes_it_from_personas_and_chats(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
     let other = user(&store).await;
     let docs = server(&store, owner, "docs").await;
     let web = server(&store, owner, "web").await;
-    let project = Project::create(owner, "Research", at(0))
+    let persona = Persona::create(owner, "Research", at(0))
         .unwrap()
         .with_tool_servers(vec![docs.id(), web.id()]);
-    ProjectRepository::insert(&store, &project).await.unwrap();
-    let chat = Chat::create(owner, at(0))
+    PersonaRepository::insert(&store, &persona).await.unwrap();
+    let chat = Chat::create(owner, PersonaId::first(owner), at(0))
         .with_tool_overrides(vec![ServerOverride {
             server_id: docs.id(),
             enabled: false,
@@ -451,11 +451,11 @@ async fn deleting_a_server_removes_it_from_projects_and_chats(pool: DbPool) {
         ToolServerRepository::list(&store, owner).await.unwrap(),
         vec![web.clone()]
     );
-    let project = ProjectRepository::get(&store, owner, project.id())
+    let persona = PersonaRepository::get(&store, owner, persona.id())
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(project.tool_server_ids(), &[web.id()]);
+    assert_eq!(persona.tool_server_ids(), &[web.id()]);
     let chat = ChatRepository::get(&store, owner, chat.id())
         .await
         .unwrap()

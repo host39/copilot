@@ -5,7 +5,7 @@ use chrono::{DateTime, Utc};
 
 use crate::domains::schedule::entities::{CreatedBy, RunRecord, RunStatus, Schedule};
 use crate::shared::errors::DomainResult;
-use crate::shared::ids::{ChatId, ProjectId, ScheduleId, UserId};
+use crate::shared::ids::{PersonaId, ScheduleId, UserId};
 
 #[async_trait]
 pub trait ScheduleRepository: Send + Sync {
@@ -13,7 +13,7 @@ pub trait ScheduleRepository: Send + Sync {
     async fn list(&self, user: UserId, query: ScheduleQuery) -> DomainResult<Vec<Schedule>>;
     async fn get(&self, user: UserId, id: ScheduleId) -> DomainResult<Option<Schedule>>;
     async fn insert(&self, schedule: &Schedule) -> DomainResult<()>;
-    /// Writes the user's settings only: name, prompt, instructions, model, reasoning, `on_ask`,
+    /// Writes the user's settings only: name, prompt, model, reasoning, `on_ask`,
     /// `on_missed`, and `updated_at`. Never the rule or the columns the scheduler writes (`enabled`,
     /// `next_run_at`, `consecutive_failures`, `disabled_reason`, and the run columns), so an
     /// edit racing a claim or a run record cannot undo it.
@@ -64,9 +64,7 @@ pub trait ScheduleRepository: Send + Sync {
 /// Which schedules to list; the filters combine.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct ScheduleQuery {
-    /// Only schedules in this project.
-    pub project: Option<ProjectId>,
-    /// Only schedules created from this chat.
-    pub source_chat: Option<ChatId>,
+    /// Only schedules in this persona.
+    pub persona: Option<PersonaId>,
     pub created_by: Option<CreatedBy>,
 }

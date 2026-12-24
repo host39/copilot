@@ -18,8 +18,8 @@ use crate::store::error::StoreResult;
 use crate::store::notes::ENTRY;
 use crate::store::retrieval::{NotePlaces, PASSAGE, PassageRow, SEARCHED_NOTES, hits};
 
-/// The files that a search reads. Project files in every prompt are not searched.
-const WANTED: &str = "f.read_failure IS NULL AND NOT (f.project_id IS NOT NULL AND f.included) \
+/// The files that a search reads. Persona files in every prompt are not searched.
+const WANTED: &str = "f.read_failure IS NULL AND NOT (f.persona_id IS NOT NULL AND f.included) \
      AND f.media_type IN ('text/plain', 'text/markdown', 'application/pdf', \
      'application/vnd.openxmlformats-officedocument.wordprocessingml.document')";
 
@@ -371,14 +371,14 @@ impl VectorRepository for Store {
                 let NotePlaces {
                     reader,
                     everywhere,
-                    project,
+                    persona,
                     chats,
                     chat,
                     after,
                     before,
                 } = places;
                 let given = params![
-                    reader, everywhere, project, chats, chat, after, before, asked
+                    reader, everywhere, persona, chats, chat, after, before, asked
                 ];
                 let mut found: Vec<(i64, f32)> = db.map(&sql, given, |row| {
                     Ok((row.get(0)?, closeness(&asked, row.get_ref(1)?.as_blob()?)))

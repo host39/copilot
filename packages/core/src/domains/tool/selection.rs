@@ -10,22 +10,22 @@ use crate::ports::tool_host::RemoteTool;
 use crate::shared::ids::ToolServerId;
 
 /// A chat's tool server override (`chat_tool_servers`): `enabled = true` adds the server,
-/// `false` removes one of the project's servers in this chat.
+/// `false` removes one of the persona's servers in this chat.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub struct ServerOverride {
     pub server_id: ToolServerId,
     pub enabled: bool,
 }
 
-/// The tool servers a chat selects: its project's servers plus its own overrides.
+/// The tool servers a chat selects: its persona's servers plus its own overrides.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct ToolSelection {
-    pub project: Vec<ToolServerId>,
+    pub persona: Vec<ToolServerId>,
     pub overrides: Vec<ServerOverride>,
 }
 
 impl ToolSelection {
-    /// Project servers + overrides with `enabled = true` - overrides with `enabled = false`, in
+    /// Persona servers + overrides with `enabled = true` - overrides with `enabled = false`, in
     /// that order and without duplicates. Whether each server is enabled is checked later.
     pub fn servers(&self) -> Vec<ToolServerId> {
         let removed: Vec<ToolServerId> = self
@@ -40,7 +40,7 @@ impl ToolSelection {
             .filter(|row| row.enabled)
             .map(|row| row.server_id);
         let mut servers = Vec::new();
-        for id in self.project.iter().copied().chain(added) {
+        for id in self.persona.iter().copied().chain(added) {
             if !removed.contains(&id) && !servers.contains(&id) {
                 servers.push(id);
             }
@@ -224,10 +224,10 @@ mod tests {
     }
 
     #[test]
-    fn effective_servers_are_project_plus_added_minus_removed() {
+    fn effective_servers_are_persona_plus_added_minus_removed() {
         let [a, b, c, d] = [(); 4].map(|()| ToolServerId::generate());
         let selection = ToolSelection {
-            project: vec![a, b, a],
+            persona: vec![a, b, a],
             overrides: vec![
                 ServerOverride {
                     server_id: b,

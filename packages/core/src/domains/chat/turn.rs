@@ -9,7 +9,7 @@ use crate::domains::chat::message::{CallDecision, Message};
 use crate::domains::chat::summary::HistorySummary;
 use crate::domains::conversation::{ChatRuns, Offer};
 use crate::domains::file::StoredFile;
-use crate::domains::project::Project;
+use crate::domains::persona::Persona;
 use crate::domains::provider::{Capabilities, Model, Provider};
 use crate::domains::schedule::{OnAsk, Schedule};
 use crate::domains::settings::UserSettings;
@@ -61,8 +61,8 @@ pub struct PreparedTurn {
     pub chat: Chat,
     pub mode: RunMode,
     pub settings: UserSettings,
-    pub project: Option<Project>,
-    /// The schedule of a run chat; a standalone schedule's instructions replace the chat's.
+    pub persona: Persona,
+    /// The schedule of a run chat.
     pub schedule: Option<Schedule>,
     pub model: Model,
     pub provider: Provider,
@@ -70,7 +70,7 @@ pub struct PreparedTurn {
     pub capabilities: Capabilities,
     /// With the opened key.
     pub target: ModelTarget,
-    /// The project's included files, oldest first.
+    /// The persona's included files, oldest first.
     pub files: Vec<StoredFile>,
     /// Metadata of every file the snapshot or the history names (the preamble, attachments,
     /// tool result images). A named file that is missing here was deleted.

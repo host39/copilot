@@ -10,18 +10,14 @@ import type { ScheduleReview } from "./ScheduleReview";
  */
 export type CreateScheduleRequest = { name: string, cron: string, timezone: string, prompt: string, 
 /**
- * Absent for a standalone schedule.
+ * Absent: the oldest privileged assistant.
  */
-projectId?: string, modelId?: string, 
-/**
- * Used only without a project.
- */
-instructions?: string, reasoning?: ReasoningLevel, 
+personaId?: string, modelId?: string, reasoning?: ReasoningLevel, 
 /**
  * Default `deny`.
  */
 onAsk?: OnAsk, onMissed?: OnMissed, 
 /**
- * Makes it a review, which has no project and brings its own prompt and instructions.
+ * Makes it a review, which brings its own prompt and instructions.
  */
 review?: ScheduleReview, };

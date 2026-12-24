@@ -1,7 +1,7 @@
--- create_files: the `file` domain, project files and chat attachments with their bytes.
+-- create_files: the `file` domain, persona files and chat attachments with their bytes.
 -- Columns follow .claude/rules/postgres-column-alignment.md.
 
--- A file's metadata. It belongs to exactly one project or one chat. `name` is for display
+-- A file's metadata. It belongs to exactly one persona or one chat. `name` is for display
 -- only, never a path. `page_count` is set for PDFs only. A document that was read has the size of
 -- its text and the pages without any, or why it could not be read; both are empty until then.
 -- `unscanned_pages` are those among them that no vision model was given yet, and `scan_requested`
@@ -16,7 +16,7 @@ CREATE TABLE files (
   unscanned_pages integer    CHECK (unscanned_pages BETWEEN 0 AND blank_pages),
   id             uuid        PRIMARY KEY,
   user_id        uuid        NOT NULL,
-  project_id     uuid,
+  persona_id     uuid,
   chat_id        uuid,
   included       boolean     NOT NULL DEFAULT true,
   scan_requested boolean     NOT NULL DEFAULT false,
@@ -26,13 +26,13 @@ CREATE TABLE files (
   sha256         bytea       NOT NULL CHECK (octet_length(sha256) = 32),
   CHECK (num_nulls(text_bytes, blank_pages, unscanned_pages) IN (0, 3)),
   CHECK (num_nonnulls(text_bytes, read_failure) <= 1),
-  CHECK (num_nonnulls(project_id, chat_id) = 1),
-  FOREIGN KEY (project_id, user_id) REFERENCES projects (id, user_id) ON DELETE CASCADE,
+  CHECK (num_nonnulls(persona_id, chat_id) = 1),
+  FOREIGN KEY (persona_id, user_id) REFERENCES personas (id, user_id) ON DELETE CASCADE,
   FOREIGN KEY (chat_id, user_id) REFERENCES chats (id, user_id) ON DELETE CASCADE
 );
 
 CREATE INDEX files_user_id_idx ON files (user_id);
-CREATE INDEX files_project_id_idx ON files (project_id);
+CREATE INDEX files_persona_id_idx ON files (persona_id);
 CREATE INDEX files_chat_id_idx ON files (chat_id);
 -- The documents nobody read yet.
 CREATE INDEX files_unread_idx ON files (user_id, created_at, id)

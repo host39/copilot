@@ -1,4 +1,4 @@
-// Parses sample payloads of the settings, provider, model, file, project, tool server, and
+// Parses sample payloads of the settings, provider, model, file, persona, tool server, and
 // schedule routes with the Zod schemas. The response samples have the shapes the Rust tests in
 // `packages/contracts/src/` pin, with timestamps as chrono writes them.
 
@@ -6,12 +6,12 @@ import {
   createToolServerRequestSchema,
   fileBodySchema,
   modelListBodySchema,
-  projectDetailsBodySchema,
+  personaDetailsBodySchema,
   providerListBodySchema,
   scheduleBodySchema,
   settingsBodySchema,
   toolServerBodySchema,
-  updateProjectRequestSchema,
+  updatePersonaRequestSchema,
   updateToolServerRequestSchema,
 } from "@contracts/index";
 import { describe, expect, test } from "@rstest/core";
@@ -103,7 +103,7 @@ describe("responses", () => {
     const { data } = fileBodySchema.parse({
       data: {
         id: ID,
-        projectId: null,
+        personaId: null,
         chatId: ID,
         name: "notes.md",
         mediaType: "text/markdown",
@@ -118,8 +118,8 @@ describe("responses", () => {
     expect(data.chatId).toBe(ID);
   });
 
-  test("project details carry the capacity bar", () => {
-    const { data } = projectDetailsBodySchema.parse({
+  test("persona details carry the capacity bar", () => {
+    const { data } = personaDetailsBodySchema.parse({
       data: {
         id: ID,
         name: "Research",
@@ -130,6 +130,10 @@ describe("responses", () => {
         builtinTools: ["schedules"],
         toolServerIds: [ID],
         pinned: false,
+        kind: "agent",
+        privileged: false,
+        parentId: null,
+        purpose: "",
         createdAt: AT,
         updatedAt: AT,
         capacity: { used: 9000, window: 10000, level: "warn" },
@@ -221,7 +225,7 @@ describe("responses", () => {
     const { data } = scheduleBodySchema.parse({
       data: {
         id: ID,
-        projectId: null,
+        personaId: ID,
         modelId: null,
         sourceChatId: null,
         name: "Morning news",
@@ -229,7 +233,6 @@ describe("responses", () => {
         timezone: "Europe/Berlin",
         description: "Weekdays at 07:00",
         prompt: "Summarize the news.",
-        instructions: "",
         reasoning: null,
         onAsk: "deny",
         onMissed: "run",
@@ -259,10 +262,10 @@ describe("responses", () => {
 
 describe("requests", () => {
   test("PATCH keeps null apart from an absent field", () => {
-    expect(updateProjectRequestSchema.parse({ defaultModelId: null })).toEqual({
+    expect(updatePersonaRequestSchema.parse({ defaultModelId: null })).toEqual({
       defaultModelId: null,
     });
-    expect(updateProjectRequestSchema.parse({})).toEqual({});
+    expect(updatePersonaRequestSchema.parse({})).toEqual({});
     expect(updateToolServerRequestSchema.parse({ credentials: null }).credentials).toBeNull();
   });
 

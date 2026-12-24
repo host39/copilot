@@ -82,7 +82,7 @@ export function fitLevel(model: ModelResponse | undefined, level: ReasoningLevel
 /**
  * The first of `candidates` that names a model of the list, else the instance's default, else the
  * first. The new chat
- * screen passes the project's default model, then the model of the most recently updated chat.
+ * screen passes the persona's default model, then the model of the most recently updated chat.
  */
 export function startModel(
   models: ModelResponse[],

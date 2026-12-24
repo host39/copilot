@@ -7,7 +7,7 @@ use utoipa::ToSchema;
 pub(crate) const REDACTED: &str = "***";
 
 /// How hard a reasoning model thinks. Where a level is optional, `null` means the next default:
-/// a chat inherits its project's level, a project or schedule the model's own default.
+/// a chat inherits its persona's level, a persona or schedule the model's own default.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "snake_case")]
@@ -18,7 +18,7 @@ pub enum ReasoningLevel {
     High,
 }
 
-/// A tool set built into Copilot, enabled per project or per chat.
+/// A tool set built into Copilot, enabled per persona or per chat.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "snake_case")]

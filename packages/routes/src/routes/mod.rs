@@ -31,9 +31,9 @@ pub mod oauth;
 #[cfg(feature = "rag")]
 pub mod passages;
 pub mod path;
+pub mod personas;
 #[cfg(feature = "plugins")]
 pub mod plugins;
-pub mod projects;
 pub mod providers;
 #[cfg(feature = "rag")]
 pub mod reading;
@@ -43,8 +43,6 @@ pub mod search;
 pub mod settings;
 #[cfg(feature = "accounts")]
 pub mod shared;
-#[cfg(feature = "specialists")]
-pub mod specialists;
 pub mod sse;
 pub mod statistics;
 pub mod tool_servers;
@@ -53,19 +51,9 @@ pub mod web;
 
 #[cfg(feature = "accounts")]
 use axum::middleware::from_fn_with_state;
-#[cfg(any(
-    feature = "memory",
-    feature = "retrieval",
-    feature = "specialists",
-    feature = "plugins"
-))]
+#[cfg(any(feature = "memory", feature = "retrieval", feature = "plugins"))]
 use copilot_core::DomainError;
-#[cfg(any(
-    feature = "memory",
-    feature = "retrieval",
-    feature = "specialists",
-    feature = "plugins"
-))]
+#[cfg(any(feature = "memory", feature = "retrieval", feature = "plugins"))]
 use copilot_middleware::HttpError;
 #[cfg(feature = "accounts")]
 use utoipa::OpenApi;
@@ -109,7 +97,7 @@ pub fn api() -> OpenApiRouter<AppState> {
         .merge(statistics::router())
         .merge(capabilities::router())
         .merge(models::router())
-        .merge(projects::router())
+        .merge(personas::router())
         .merge(files::router())
         .merge(chats::router())
         .merge(search::router())
@@ -126,20 +114,13 @@ pub fn api() -> OpenApiRouter<AppState> {
         .merge(passages::router())
         .merge(reading::router())
         .merge(embedding::router());
-    #[cfg(feature = "specialists")]
-    let api = api.merge(specialists::router());
     #[cfg(feature = "plugins")]
     let api = api.merge(plugins::router());
     api
 }
 
 /// The answer of a route whose feature this server has turned off.
-#[cfg(any(
-    feature = "memory",
-    feature = "retrieval",
-    feature = "specialists",
-    feature = "plugins"
-))]
+#[cfg(any(feature = "memory", feature = "retrieval", feature = "plugins"))]
 fn feature_off(name: &str) -> HttpError {
     HttpError::Domain(DomainError::business_rule(
         format!("{name} is not enabled on this server."),
@@ -242,13 +223,13 @@ mod tests {
         ("GET", "/api/capabilities"),
         ("GET", "/api/providers"),
         ("GET", "/api/models"),
-        ("GET", "/api/projects"),
-        ("POST", "/api/projects"),
-        ("GET", "/api/projects/{id}"),
-        ("PATCH", "/api/projects/{id}"),
-        ("DELETE", "/api/projects/{id}"),
-        ("POST", "/api/projects/{id}/files"),
-        ("GET", "/api/projects/{id}/files"),
+        ("GET", "/api/personas"),
+        ("POST", "/api/personas"),
+        ("GET", "/api/personas/{id}"),
+        ("PATCH", "/api/personas/{id}"),
+        ("DELETE", "/api/personas/{id}"),
+        ("POST", "/api/personas/{id}/files"),
+        ("GET", "/api/personas/{id}/files"),
         ("POST", "/api/chats/{id}/files"),
         ("PATCH", "/api/files/{id}"),
         ("DELETE", "/api/files/{id}"),
@@ -271,7 +252,6 @@ mod tests {
         ("POST", "/api/chats/{id}/messages/{messageId}/decisions"),
         ("GET", "/api/chats/{id}/stream"),
         ("POST", "/api/chats/{id}/stop"),
-        ("POST", "/api/chats/{id}/save-as-project"),
         ("POST", "/api/chats/{id}/save-instructions"),
         ("GET", "/api/search"),
         ("GET", "/api/tool-servers"),
@@ -346,11 +326,11 @@ mod tests {
         #[cfg(feature = "retrieval")]
         ("DELETE", "/api/chats/{id}/access"),
         #[cfg(feature = "retrieval")]
-        ("GET", "/api/projects/{id}/access"),
+        ("GET", "/api/personas/{id}/access"),
         #[cfg(feature = "retrieval")]
-        ("PUT", "/api/projects/{id}/access"),
+        ("PUT", "/api/personas/{id}/access"),
         #[cfg(feature = "retrieval")]
-        ("DELETE", "/api/projects/{id}/access"),
+        ("DELETE", "/api/personas/{id}/access"),
         #[cfg(feature = "rag")]
         ("GET", "/api/files/{id}/passages/{part}"),
         #[cfg(feature = "rag")]
@@ -392,15 +372,9 @@ mod tests {
         #[cfg(feature = "plugins")]
         ("POST", "/api/plugins/{id}/upgrade"),
         #[cfg(feature = "plugins")]
-        ("GET", "/api/projects/{id}/plugins"),
+        ("GET", "/api/personas/{id}/plugins"),
         #[cfg(feature = "plugins")]
-        ("PUT", "/api/projects/{id}/plugins/{pluginId}"),
-        #[cfg(feature = "specialists")]
-        ("GET", "/api/specialists"),
-        #[cfg(feature = "specialists")]
-        ("PUT", "/api/projects/{id}/specialist"),
-        #[cfg(feature = "specialists")]
-        ("DELETE", "/api/projects/{id}/specialist"),
+        ("PUT", "/api/personas/{id}/plugins/{pluginId}"),
     ];
 
     fn written(method: &Method, uri: &str) -> bool {

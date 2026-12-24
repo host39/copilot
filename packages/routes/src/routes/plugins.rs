@@ -1,4 +1,4 @@
-//! `/api/plugin-sources`, `/api/plugins`, and `/api/projects/{id}/plugins`: marketplaces, and
+//! `/api/plugin-sources`, `/api/plugins`, and `/api/personas/{id}/plugins`: marketplaces, and
 //! the plugins a user installs from them (`PluginService`).
 
 use axum::Json;
@@ -8,14 +8,14 @@ use axum::http::header::{CONTENT_TYPE, X_CONTENT_TYPE_OPTIONS};
 use axum::response::{IntoResponse, Response};
 use copilot_contracts::{
     DetailsResponse, ErrorResponse, InstallPluginRequest, ListResponse, NewPluginSourceRequest,
-    PluginCatalog, PluginListing, PluginModule, PluginRef, PluginResponse, PluginReviewResponse,
-    PluginSecret, PluginSourceResponse, PluginSummary, ProjectPluginRequest, ProjectPluginResponse,
-    ReviewPluginRequest, UpdatePluginRequest, UpdatePluginSourceRequest, UpgradePluginRequest,
+    PersonaPluginRequest, PersonaPluginResponse, PluginCatalog, PluginListing, PluginModule,
+    PluginRef, PluginResponse, PluginReviewResponse, PluginSecret, PluginSourceResponse,
+    PluginSummary, ReviewPluginRequest, UpdatePluginRequest, UpdatePluginSourceRequest,
+    UpgradePluginRequest,
 };
 use copilot_core::{
-    Catalog, Listed, Module, NewSource, Plugin, PluginChoice, PluginId, PluginReview,
-    PluginService, PluginSource, PluginSourceId, ProjectId, ProjectPlugin, Repository,
-    ToolServerId,
+    Catalog, Listed, Module, NewSource, PersonaId, PersonaPlugin, Plugin, PluginChoice, PluginId,
+    PluginReview, PluginService, PluginSource, PluginSourceId, Repository, ToolServerId,
 };
 use copilot_middleware::{HttpError, JsonBody};
 use utoipa_axum::router::OpenApiRouter;
@@ -37,7 +37,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(get, update, uninstall))
         .routes(routes!(review_upgrade, upgrade))
         .routes(routes!(get_module))
-        .routes(routes!(of_project))
+        .routes(routes!(of_persona))
         .routes(routes!(choose))
 }
 
@@ -144,8 +144,8 @@ fn summary(plugin: Plugin) -> PluginSummary {
     }
 }
 
-fn in_project(entry: ProjectPlugin) -> ProjectPluginResponse {
-    ProjectPluginResponse {
+fn in_persona(entry: PersonaPlugin) -> PersonaPluginResponse {
+    PersonaPluginResponse {
         choice: entry.choice,
         enabled: entry.enabled(),
         plugin: summary(entry.plugin),
@@ -530,39 +530,39 @@ pub async fn upgrade(
 
 #[utoipa::path(
     get,
-    path = "/projects/{id}/plugins",
-    operation_id = "projects_list_plugins",
+    path = "/personas/{id}/plugins",
+    operation_id = "personas_list_plugins",
     tag = "plugins",
     security(("bearerAuth" = [])),
-    params(("id" = Uuid, Path, description = "The project's id")),
+    params(("id" = Uuid, Path, description = "The persona's id")),
     responses(
-        (status = OK, description = "The caller's plugins with the project's choices", body = ListResponse<ProjectPluginResponse>),
-        (status = NOT_FOUND, description = "The caller has no such project or plugin", body = ErrorResponse),
+        (status = OK, description = "The caller's plugins with the persona's choices", body = ListResponse<PersonaPluginResponse>),
+        (status = NOT_FOUND, description = "The caller has no such persona or plugin", body = ErrorResponse),
         (status = UNPROCESSABLE_ENTITY, description = "The server has the feature turned off (`FEATURE_OFF`)", body = ErrorResponse)
     )
 )]
-pub async fn of_project(
+pub async fn of_persona(
     State(state): State<AppState>,
     Caller(caller): Caller,
     Id(id): Id,
-) -> Result<Json<ListResponse<ProjectPluginResponse>>, HttpError> {
+) -> Result<Json<ListResponse<PersonaPluginResponse>>, HttpError> {
     let plugins = service(&state)?
-        .of_project(&caller, ProjectId::new(id))
+        .of_persona(&caller, PersonaId::new(id))
         .await?;
-    Ok(items(plugins, in_project))
+    Ok(items(plugins, in_persona))
 }
 
 #[utoipa::path(
     put,
-    path = "/projects/{id}/plugins/{pluginId}",
-    operation_id = "projects_choose_plugin",
+    path = "/personas/{id}/plugins/{pluginId}",
+    operation_id = "personas_choose_plugin",
     tag = "plugins",
     security(("bearerAuth" = [])),
-    params(("id" = Uuid, Path, description = "The project's id"), ("pluginId" = Uuid, Path, description = "The plugin's id")),
-    request_body = ProjectPluginRequest,
+    params(("id" = Uuid, Path, description = "The persona's id"), ("pluginId" = Uuid, Path, description = "The plugin's id")),
+    request_body = PersonaPluginRequest,
     responses(
-        (status = OK, description = "The caller's plugins with the project's choices", body = ListResponse<ProjectPluginResponse>),
-        (status = NOT_FOUND, description = "The caller has no such project or plugin", body = ErrorResponse),
+        (status = OK, description = "The caller's plugins with the persona's choices", body = ListResponse<PersonaPluginResponse>),
+        (status = NOT_FOUND, description = "The caller has no such persona or plugin", body = ErrorResponse),
         (status = UNPROCESSABLE_ENTITY, description = "An `mcp` or a `wasm` plugin has its tool server's switches. The server has the feature turned off (`FEATURE_OFF`)", body = ErrorResponse)
     )
 )]
@@ -570,13 +570,13 @@ pub async fn choose(
     State(state): State<AppState>,
     Caller(caller): Caller,
     ids: PluginIds,
-    JsonBody(body): JsonBody<ProjectPluginRequest>,
-) -> Result<Json<ListResponse<ProjectPluginResponse>>, HttpError> {
-    let (project, plugin) = (ProjectId::new(ids.project), PluginId::new(ids.plugin));
+    JsonBody(body): JsonBody<PersonaPluginRequest>,
+) -> Result<Json<ListResponse<PersonaPluginResponse>>, HttpError> {
+    let (persona, plugin) = (PersonaId::new(ids.persona), PluginId::new(ids.plugin));
     let plugins = service(&state)?
-        .choose(&caller, project, plugin, body.choice)
+        .choose(&caller, persona, plugin, body.choice)
         .await?;
-    Ok(items(plugins, in_project))
+    Ok(items(plugins, in_persona))
 }
 
 #[cfg(test)]
@@ -659,10 +659,10 @@ mod tests {
         assert_eq!(shown.body["data"]["digest"], upgrade.body["data"]["digest"]);
 
         let body = Some(json!({ "name": "Health" }));
-        let project = call(Method::POST, "/api/projects", &alice, body).await;
-        let project = project.body["data"]["id"].as_str().unwrap().to_owned();
-        let plugins = format!("/api/projects/{project}/plugins");
-        let one = plugin.replace("/api", &format!("/api/projects/{project}"));
+        let persona = call(Method::POST, "/api/personas", &alice, body).await;
+        let persona = persona.body["data"]["id"].as_str().unwrap().to_owned();
+        let plugins = format!("/api/personas/{persona}/plugins");
+        let one = plugin.replace("/api", &format!("/api/personas/{persona}"));
         let off = Some(json!({ "choice": false }));
         let foreign = call(Method::PUT, &one, &bob, off.clone()).await;
         assert_eq!(foreign.status, StatusCode::NOT_FOUND);

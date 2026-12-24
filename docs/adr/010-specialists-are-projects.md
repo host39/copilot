@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-12-22 (issues #15 and #24 to #27). [ADR-017](./017-lasting-chats.md) renames the roles and removes plain projects, which is not built yet.
+Accepted, 2026-12-22 (issues #15 and #24 to #27). [ADR-017](./017-lasting-chats.md) renamed the roles and removed plain projects and the `specialists` table: an agent is now an assistant without privileges, and an expert is an agent. Who may ask whom, handing over tasks, and approvals stay as written here.
 
 ## Context
 

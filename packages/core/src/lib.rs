@@ -58,15 +58,15 @@ pub use crate::domains::memory::{
 pub use crate::domains::note::{
     Note, NoteChanges, NoteEntry, NoteQuery, NoteRepository, NoteService,
 };
+pub use crate::domains::persona::{
+    NewPersona, Persona, PersonaKind, PersonaParts, PersonaRepository, PersonaService,
+    PersonaUpdate, Role as PersonaRole,
+};
 #[cfg(feature = "plugins")]
 pub use crate::domains::plugin::{
-    Catalog, Listed, Module, ModuleSecret, NewSource, Plugin, PluginChoice, PluginFetcher,
-    PluginKind, PluginRepository, PluginReview, PluginService, PluginSource, ProjectPlugin,
+    Catalog, Listed, Module, ModuleSecret, NewSource, PersonaPlugin, Plugin, PluginChoice,
+    PluginFetcher, PluginKind, PluginRepository, PluginReview, PluginService, PluginSource,
     Repository, SourceKind,
-};
-pub use crate::domains::project::{
-    NewProject, Project, ProjectParts, ProjectQuery, ProjectRepository, ProjectService,
-    ProjectUpdate,
 };
 pub use crate::domains::provider::{
     ANTHROPIC_VERSION, Capabilities, Capability, CapabilityOverrides, Connections,
@@ -95,9 +95,7 @@ pub use crate::domains::settings::{
     SettingsRepository, SettingsService, SettingsUpdate, Switches, UserSettings,
 };
 #[cfg(feature = "specialists")]
-pub use crate::domains::specialist::{
-    NewRole, Specialist, SpecialistRepository, SpecialistService, Tier,
-};
+pub use crate::domains::specialist::SpecialistService;
 pub use crate::domains::statistics::{
     AnswerGroup, AnswerTotals, FullChat, READ_STATISTICS, Statistics, StatisticsLine,
     StatisticsRepository, StatisticsService, ToolCalls,
@@ -141,8 +139,8 @@ pub use crate::shared::caps::{CapError, cap_events, read_capped};
 pub use crate::shared::constants::{DEFAULT_PAGE_SIZE, SIGN_IN_FLOW_SECS};
 pub use crate::shared::errors::{BoxError, Context, DomainError, DomainResult};
 pub use crate::shared::ids::{
-    CallId, ChatId, FileId, MemoryId, MessageId, ModelId, NoteId, PluginId, PluginSourceId,
-    ProjectId, ProviderId, ScheduleId, ToolServerId, UserId,
+    CallId, ChatId, FileId, MemoryId, MessageId, ModelId, NoteId, PersonaId, PluginId,
+    PluginSourceId, ProviderId, ScheduleId, ToolServerId, UserId,
 };
 pub use crate::shared::net::{
     AddressClass, Blocked, NetworkScope, Outbound, PrivateNetwork, classify, is_allowed,

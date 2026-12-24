@@ -125,15 +125,15 @@ async fn later() {
 async fn a_chat_with_everything_arrives_as_it_was() {
     let (_folders, first, second, mut server, user) = pair();
     let docs = super::server(&first, user, "docs").await;
-    let project = Project::create(user, "Garden", at(0))
+    let persona = Persona::create(user, "Garden", at(0))
         .unwrap()
         .with_tool_servers(vec![docs.id()]);
-    ProjectRepository::insert(&first, &project).await.unwrap();
+    PersonaRepository::insert(&first, &persona).await.unwrap();
     let approved = ApprovedTool {
         server_id: docs.id(),
         name: "search".to_owned(),
     };
-    let chat = Chat::create(user, at(0))
+    let chat = Chat::create(user, persona.id(), at(0))
         .with_tool_overrides(vec![ServerOverride {
             server_id: docs.id(),
             enabled: true,
@@ -270,6 +270,7 @@ async fn stored(store: &Store, user: UserId, id: ScheduleId) -> Schedule {
 async fn one_device_takes_a_run_and_a_change_of_another_does_not_bring_it_back() {
     let (_folders, first, second, server, user) = pair();
     let server = Arc::new(Mutex::new(server));
+    super::home(&first, user).await;
     let schedule = schedule(user);
     let id = schedule.id();
     ScheduleRepository::insert(&first, &schedule).await.unwrap();
@@ -320,6 +321,7 @@ async fn one_device_takes_a_run_and_a_change_of_another_does_not_bring_it_back()
 async fn a_schedule_that_was_turned_off_stays_off_after_a_run_elsewhere() {
     let (_folders, first, second, server, user) = pair();
     let server = Arc::new(Mutex::new(server));
+    super::home(&first, user).await;
     let schedule = schedule(user);
     let id = schedule.id();
     ScheduleRepository::insert(&first, &schedule).await.unwrap();
@@ -372,39 +374,46 @@ async fn pages_that_two_devices_had_read_are_all_kept() {
 }
 
 #[tokio::test]
-async fn a_chat_moved_into_a_deleted_project_goes_and_one_moved_out_stays() {
+async fn a_chat_started_with_a_deleted_persona_goes() {
     let (_folders, first, second, mut server, user) = pair();
-    let project = Project::create(user, "Garden", at(0)).unwrap();
-    ProjectRepository::insert(&first, &project).await.unwrap();
-    let inside = Chat::create(user, at(0)).with_project(Some(project.id()));
-    let outside = Chat::create(user, at(0));
-    for chat in [&inside, &outside] {
-        ChatRepository::insert(&first, chat).await.unwrap();
-        let message = Message::user(user, chat.id(), text("Hi"), at(1));
-        first.append(user, &message).await.unwrap();
-    }
+    let persona = Persona::create(user, "Garden", at(0)).unwrap();
+    PersonaRepository::insert(&first, &persona).await.unwrap();
     sync(&first, &mut server).await;
     sync(&second, &mut server).await;
 
-    let moved = outside.clone().with_project(Some(project.id()));
-    ChatRepository::update(&second, &moved).await.unwrap();
-    let moved = inside.clone().with_project(None);
-    ChatRepository::update(&first, &moved).await.unwrap();
-    ProjectRepository::delete(&first, user, project.id())
+    let late = Chat::create(user, persona.id(), at(0));
+    ChatRepository::insert(&second, &late).await.unwrap();
+    let message = Message::user(user, late.id(), text("Hi"), at(1));
+    second.append(user, &message).await.unwrap();
+    PersonaRepository::delete(&first, user, persona.id())
         .await
         .unwrap();
     for store in [&second, &first, &second, &first] {
         sync(store, &mut server).await;
     }
     for store in [&first, &second] {
-        let gone = ChatRepository::get(store, user, outside.id())
-            .await
-            .unwrap();
+        let gone = ChatRepository::get(store, user, late.id()).await.unwrap();
         assert_eq!(gone, None);
-        let history = store.history(user, inside.id()).await.unwrap();
-        assert_eq!(history.len(), 1, "it kept its message");
     }
     assert_eq!(everything(&first).await, everything(&second).await);
+}
+
+#[tokio::test]
+async fn the_first_assistant_gives_way_to_a_changed_one() {
+    let (_folders, first, second, mut server, user) = pair();
+    let id = super::home(&first, user).await;
+    let named = Persona::first(user, at(0)).with_name("Luna").unwrap();
+    PersonaRepository::update(&first, &named).await.unwrap();
+    sync(&first, &mut server).await;
+    // This device started before it heard of the change.
+    later().await;
+    super::home(&second, user).await;
+    sync(&second, &mut server).await;
+    sync(&first, &mut server).await;
+    for store in [&first, &second] {
+        let kept = PersonaRepository::get(store, user, id).await.unwrap();
+        assert_eq!(kept.unwrap().name(), "Luna");
+    }
 }
 
 #[tokio::test]
@@ -506,11 +515,11 @@ async fn another_key_sends_everything_again() {
     let (_folders, first, second, mut server, user) = pair();
     let chat = chat(&first, user).await;
     sync(&first, &mut server).await;
-    assert_eq!(first.standing("key-2").await.unwrap().waiting, 1);
-    push(&first, &mut server, "key-2", 1).await;
+    assert_eq!(first.standing("key-2").await.unwrap().waiting, 2);
+    push(&first, &mut server, "key-2", 2).await;
     assert_eq!(first.standing("key-2").await.unwrap().waiting, 0);
     let kids: Vec<_> = server.records.values().map(|record| &record.1).collect();
-    assert_eq!(kids, ["key-2"]);
+    assert_eq!(kids, ["key-2", "key-2"]);
     pull(&second, &server).await;
     let stored = ChatRepository::get(&second, user, chat.id()).await.unwrap();
     assert_eq!(stored, Some(chat));
@@ -519,16 +528,16 @@ async fn another_key_sends_everything_again() {
 #[tokio::test]
 async fn plaintext_of_the_server_is_imported_to_be_sealed() {
     let (_folders, first, second, mut server, user) = pair();
-    let project = Project::create(user, "Garden", at(0)).unwrap();
-    ProjectRepository::insert(&first, &project).await.unwrap();
-    let chat = Chat::create(user, at(0)).with_project(Some(project.id()));
+    let persona = Persona::create(user, "Garden", at(0)).unwrap();
+    PersonaRepository::insert(&first, &persona).await.unwrap();
+    let chat = Chat::create(user, persona.id(), at(0));
     ChatRepository::insert(&first, &chat).await.unwrap();
     let picture = file(&first, user, FileOwner::Chat(chat.id()), b"data").await;
 
     super::chat(&second, user).await;
     second.clear(4).await.unwrap();
     assert_eq!(second.task().await.unwrap(), Some(Task::Start));
-    // The chat comes before the project it is in.
+    // The chat comes before the persona it is in.
     for kind in records::ALL.into_iter().rev() {
         let page = first.export(kind, None).await.unwrap();
         second.import(page).await.unwrap();
@@ -581,26 +590,30 @@ async fn act(store: &Store, user: UserId, dice: &mut Dice, step: usize) {
     let chat = dice
         .pick(&ids(store, RecordKind::Chat).await)
         .map(ChatId::new);
-    let project = dice
-        .pick(&ids(store, RecordKind::Project).await)
-        .map(copilot_core::ProjectId::new);
-    match (dice.roll(9), chat, project) {
+    let persona = dice
+        .pick(&ids(store, RecordKind::Persona).await)
+        .map(copilot_core::PersonaId::new);
+    match (dice.roll(9), chat, persona) {
         (0, ..) => {
-            let project = Project::create(user, &format!("Project {step}"), at(0)).unwrap();
-            ProjectRepository::insert(store, &project).await.unwrap();
+            let persona = Persona::create(user, &format!("Persona {step}"), at(0)).unwrap();
+            PersonaRepository::insert(store, &persona).await.unwrap();
         }
-        (1 | 2, _, project) => {
-            let chat = Chat::create(user, at(0)).with_project(project);
+        (1 | 2, _, persona) => {
+            let persona = match persona {
+                Some(persona) => persona,
+                None => super::home(store, user).await,
+            };
+            let chat = Chat::create(user, persona, at(0));
             ChatRepository::insert(store, &chat).await.unwrap();
         }
         (3 | 4, Some(chat), _) => {
             let message = Message::user(user, chat, text(&format!("Text {step}")), at(1));
             store.append(user, &message).await.unwrap();
         }
-        (5, Some(chat), project) => {
+        (5, Some(chat), _) => {
             let stored = ChatRepository::get(store, user, chat).await.unwrap();
-            let moved = stored.unwrap().with_project(project);
-            ChatRepository::update(store, &moved).await.unwrap();
+            let changed = stored.unwrap().with_instructions(&format!("Rule {step}"));
+            ChatRepository::update(store, &changed).await.unwrap();
         }
         (6, Some(chat), _) => {
             let source = ChatRepository::get(store, user, chat).await.unwrap();
@@ -615,8 +628,8 @@ async fn act(store: &Store, user: UserId, dice: &mut Dice, step: usize) {
         (7, Some(chat), _) => {
             ChatRepository::delete(store, user, chat).await.unwrap();
         }
-        (8, _, Some(project)) if dice.roll(2) == 0 => {
-            ProjectRepository::delete(store, user, project)
+        (8, _, Some(persona)) if dice.roll(2) == 0 => {
+            PersonaRepository::delete(store, user, persona)
                 .await
                 .unwrap();
         }

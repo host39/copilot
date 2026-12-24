@@ -1,7 +1,7 @@
 import { finePointer } from "@web/components/Chat/composer";
 import { EMOJI_GROUPS, type EmojiGroup, findEmojis } from "@web/components/EmojiPicker/emojis";
 import { WIDE_QUERY } from "@web/components/Popover/anchored";
-import { isIcon } from "@web/routes/project/forms";
+import { isIcon } from "@web/routes/persona/forms";
 import {
   type KeyboardEvent,
   type RefObject,
@@ -228,7 +228,7 @@ type PickerProps = {
 
 /**
  * The emoji picker: a search field over the grid of the curated emojis (`EmojiGrid`), and under
- * them a field to paste any other emoji, checked by the project icon's rule. On wider screens it
+ * them a field to paste any other emoji, checked by the persona icon's rule. On wider screens it
  * is a popover beside its button, on phones a sheet at the bottom; both sit in the top layer
  * (`popover`, opened by the button's `popovertarget`), above the dialog the form is in, and close
  * on Escape or a tap outside. Without popovers it opens under the button.
@@ -354,7 +354,7 @@ export function EmojiPicker({
                 first.focus();
               }
             } else if (event.key === "Enter") {
-              // Enter picks the first match instead of sending the project form.
+              // Enter picks the first match instead of sending the persona form.
               event.preventDefault();
               const first = findEmojis(query)[0];
               if (first) choose(first);
@@ -380,7 +380,7 @@ export function EmojiPicker({
             }}
             onKeyDown={(event) => {
               if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
-              // Enter uses the emoji instead of sending the project form.
+              // Enter uses the emoji instead of sending the persona form.
               event.preventDefault();
               use();
             }}

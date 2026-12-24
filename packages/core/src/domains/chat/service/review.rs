@@ -16,13 +16,13 @@ use crate::domains::chat::service::ChatService;
 use crate::domains::file::{
     FileOwner, MEBIBYTE, Measured, MediaType, StoredFile, estimate, storage_full,
 };
-use crate::domains::project::Project;
+use crate::domains::persona::{Persona, PersonaKind};
 use crate::domains::provider::Model;
 use crate::domains::schedule::{Review, Schedule, ScheduleQuery};
 use crate::shared::actor::Actor;
 use crate::shared::constants::{MAX_PARALLEL_READS, REVIEW_CHATS_MAX};
 use crate::shared::errors::DomainResult;
-use crate::shared::ids::{ChatId, ModelId, ProjectId, ScheduleId};
+use crate::shared::ids::{ChatId, ModelId, PersonaId, ScheduleId};
 
 /// The name of the file.
 const FILE_NAME: &str = "chats.md";
@@ -30,7 +30,7 @@ const FILE_NAME: &str = "chats.md";
 const BYTES_PER_TOKEN: usize = 4;
 /// Runs looked at to find the last one that wrote a report.
 const RUNS_LOOKED_AT: u32 = 10;
-/// The part of the budget that instructions of projects may take, and the part of a chat's share
+/// The part of the budget that instructions of personas may take, and the part of a chat's share
 /// that one message may take, as one in so many.
 const PART: usize = 4;
 /// Ends a text that was cut.
@@ -86,17 +86,17 @@ impl ChatService {
             .try_collect()
             .await?;
         let mut seen = HashSet::new();
-        let ids: Vec<ProjectId> = histories
+        let ids: Vec<PersonaId> = histories
             .iter()
-            .filter_map(|(chat, _)| chat.project_id())
+            .map(|(chat, _)| chat.persona_id())
             .filter(|id| seen.insert(*id))
             .collect();
-        let projects: Vec<Option<Project>> = stream::iter(ids)
-            .map(|id| self.stores.projects.get(user, id))
+        let personas: Vec<Option<Persona>> = stream::iter(ids)
+            .map(|id| self.stores.personas.get(user, id))
             .buffered(MAX_PARALLEL_READS)
             .try_collect()
             .await?;
-        let projects: Vec<Project> = projects.into_iter().flatten().collect();
+        let personas: Vec<Persona> = personas.into_iter().flatten().collect();
         let models = self.stores.models.list(user).await?;
         let models = models
             .iter()
@@ -110,10 +110,10 @@ impl ChatService {
         let budget = usize::try_from(tokens)
             .unwrap_or(usize::MAX)
             .saturating_mul(BYTES_PER_TOKEN);
-        Ok(transcript(&histories, &projects, &models, budget))
+        Ok(transcript(&histories, &personas, &models, budget))
     }
 
-    /// The picked chats and those of the picked projects that were used since the last report,
+    /// The picked chats and those of the picked personas that were used since the last report,
     /// the ones used last first. Reports are never reviewed themselves.
     async fn reviewed_chats(
         &self,
@@ -137,10 +137,10 @@ impl ChatService {
             .buffered(MAX_PARALLEL_READS)
             .try_collect()
             .await?;
-        let pages: Vec<_> = stream::iter(review.projects.clone())
-            .map(|project| {
+        let pages: Vec<_> = stream::iter(review.personas.clone())
+            .map(|persona| {
                 let query = ChatQuery {
-                    project: Some(project),
+                    persona: Some(persona),
                     limit: u32::try_from(REVIEW_CHATS_MAX).unwrap_or(u32::MAX),
                     ..ChatQuery::default()
                 };
@@ -149,7 +149,7 @@ impl ChatService {
             .buffered(MAX_PARALLEL_READS)
             .try_collect()
             .await?;
-        let in_projects = pages
+        let in_personas = pages
             .into_iter()
             .flat_map(|page| page.items)
             .map(|summary| summary.chat);
@@ -157,7 +157,7 @@ impl ChatService {
         let mut chats: Vec<Chat> = picked
             .into_iter()
             .flatten()
-            .chain(in_projects)
+            .chain(in_personas)
             .filter(|chat| since.is_none_or(|since| chat.updated_at() > since))
             .filter(|chat| chat.schedule_id().is_none_or(|id| !reviews.contains(&id)))
             .filter(|chat| seen.insert(chat.id()))
@@ -198,7 +198,7 @@ impl ChatService {
 /// after it.
 fn transcript(
     chats: &[(Chat, Vec<Message>)],
-    projects: &[Project],
+    personas: &[Persona],
     models: &HashMap<ModelId, &str>,
     budget: usize,
 ) -> String {
@@ -206,10 +206,10 @@ fn transcript(
         return "No picked chat was used since the last report.\n".to_owned();
     }
     let mut text = String::new();
-    let share = budget / PART / projects.len().max(1);
-    for project in projects {
-        let mut section = format!("# Project {}\n\n", project.name());
-        section.push_str(match project.instructions() {
+    let share = budget / PART / personas.len().max(1);
+    for persona in personas {
+        let mut section = format!("# {} {}\n\n", kind(persona), persona.name());
+        section.push_str(match persona.instructions() {
             "" => "No instructions.",
             instructions => instructions,
         });
@@ -217,19 +217,26 @@ fn transcript(
         text.push_str("\n\n");
     }
     for (index, (chat, history)) in chats.iter().enumerate() {
-        let project = projects
+        let persona = personas
             .iter()
-            .find(|project| Some(project.id()) == chat.project_id());
+            .find(|persona| persona.id() == chat.persona_id());
         let share = budget.saturating_sub(text.len()) / (chats.len() - index);
-        text.push_str(&chat_section(chat, project, history, models, share));
+        text.push_str(&chat_section(chat, persona, history, models, share));
     }
     text
+}
+
+fn kind(persona: &Persona) -> &'static str {
+    match persona.role().kind {
+        PersonaKind::Assistant => "Assistant",
+        PersonaKind::Agent => "Agent",
+    }
 }
 
 /// One chat in at most `share` bytes, without its earliest messages when it is longer.
 fn chat_section(
     chat: &Chat,
-    project: Option<&Project>,
+    persona: Option<&Persona>,
     history: &[Message],
     models: &HashMap<ModelId, &str>,
     share: usize,
@@ -239,8 +246,8 @@ fn chat_section(
         "" => "# Chat without a title\n\n".to_owned(),
         title => format!("# Chat {title}\n\n"),
     };
-    if let Some(project) = project {
-        let _ = writeln!(head, "In project {}.\n", project.name());
+    if let Some(persona) = persona {
+        let _ = writeln!(head, "With {} {}.\n", persona.role().kind, persona.name());
     }
     if !chat.instructions().is_empty() {
         let instructions = cut(chat.instructions().to_owned(), share / PART);
@@ -347,15 +354,15 @@ mod tests {
     use crate::domains::chat::service::fixture::{Fixture, fixture, model, send, server};
     use crate::domains::chat::turn::{PreparedTurn, ScheduledTurn};
     use crate::domains::file::FileRepository;
-    use crate::domains::project::NewProject;
+    use crate::domains::persona::NewPersona;
     use crate::domains::schedule::NewSchedule;
     use crate::ports::clock::Clock;
     use crate::shared::errors::DomainError;
     use crate::testing::actor;
 
-    async fn ask(f: &Fixture, caller: &Actor, project: Option<ProjectId>, text: &str) -> ChatId {
+    async fn ask(f: &Fixture, caller: &Actor, persona: Option<PersonaId>, text: &str) -> ChatId {
         let input = NewChat {
-            project_id: project,
+            persona_id: persona,
             model_id: Some(model(f, caller).await),
             ..NewChat::default()
         };
@@ -401,20 +408,20 @@ mod tests {
     async fn a_review_reads_the_picked_chats_only_and_gets_no_tools() {
         let f = fixture();
         let (caller, stranger) = (actor(), actor());
-        let input = NewProject {
+        let input = NewPersona {
             name: "Garden".to_owned(),
             instructions: "Answer like a gardener.".to_owned(),
             tool_server_ids: vec![server(&f, &caller).await],
-            ..NewProject::default()
+            ..NewPersona::default()
         };
-        let project = f.projects.create(&caller, input).await.unwrap().id();
-        ask(&f, &caller, Some(project), "When do I plant garlic?").await;
+        let persona = f.personas.create(&caller, input).await.unwrap().id();
+        ask(&f, &caller, Some(persona), "When do I plant garlic?").await;
         let picked = ask(&f, &caller, None, "Plan my week.").await;
         ask(&f, &caller, None, "A secret nobody picked.").await;
         let foreign = ask(&f, &stranger, None, "A stranger's words.").await;
 
         let picks = Review {
-            projects: vec![project],
+            personas: vec![persona],
             chats: vec![picked, foreign],
             tokens: 20_000,
         };
@@ -440,7 +447,7 @@ mod tests {
         let first = ask(&f, &caller, None, "An older question.").await;
         let second = ask(&f, &caller, None, "Another question.").await;
         let picks = Review {
-            projects: Vec::new(),
+            personas: Vec::new(),
             chats: vec![first, second],
             tokens: 20_000,
         };
@@ -478,7 +485,7 @@ mod tests {
         let caller = actor();
         let chats = vec![ask(&f, &caller, None, "Hello.").await];
         let picks = Review {
-            projects: Vec::new(),
+            personas: Vec::new(),
             chats,
             tokens: 20_000,
         };
@@ -498,7 +505,8 @@ mod tests {
         let now = Utc::now();
         let chats: Vec<(Chat, Vec<Message>)> = (0..3)
             .map(|chat| {
-                let chat = Chat::create(user, now).titled_by(&format!("Chat {chat}"));
+                let chat = Chat::create(user, PersonaId::first(user), now)
+                    .titled_by(&format!("Chat {chat}"));
                 let history = (0..200)
                     .map(|number| {
                         let text = format!("message {number} äöü {}", "x".repeat(40));

@@ -1,4 +1,4 @@
-//! Files: project files and chat attachments (`/projects/{id}/files`, `/chats/{id}/files`,
+//! Files: persona files and chat attachments (`/personas/{id}/files`, `/chats/{id}/files`,
 //! `/files/{id}`). Bytes come from `GET /files/{id}/content`, never inside JSON.
 
 use chrono::{DateTime, Utc};
@@ -9,13 +9,13 @@ use uuid::Uuid;
 /// The multipart field that carries an upload's bytes (see [`UploadFileForm`]).
 pub const UPLOAD_FIELD: &str = "file";
 
-/// A stored file. Exactly one of `projectId` and `chatId` is set.
+/// A stored file. Exactly one of `personaId` and `chatId` is set.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize, ToSchema)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct FileResponse {
     pub id: Uuid,
-    pub project_id: Option<Uuid>,
+    pub persona_id: Option<Uuid>,
     pub chat_id: Option<Uuid>,
     /// Display only, never a path.
     pub name: String,
@@ -29,7 +29,7 @@ pub struct FileResponse {
     /// What reading a document's text came to. `null` for one nobody read (yet) and for every
     /// other file.
     pub document: Option<DocumentReading>,
-    /// Project files only: sent to every chat of the project while `true`.
+    /// Persona files only: sent to every chat of the persona while `true`.
     pub included: bool,
     pub created_at: DateTime<Utc>,
 }
@@ -95,7 +95,7 @@ pub enum DocumentFailure {
     TooComplex,
 }
 
-/// `POST /projects/{id}/files` and `POST /chats/{id}/files`: a `multipart/form-data` body with
+/// `POST /personas/{id}/files` and `POST /chats/{id}/files`: a `multipart/form-data` body with
 /// one part named `file`, whose file name becomes the display name. The answer is the stored
 /// [`FileResponse`].
 #[derive(Clone, Debug, ToSchema)]
@@ -111,21 +111,21 @@ pub struct UploadFileForm {
 pub struct UpdateFileRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
-    /// Project files only.
+    /// Persona files only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub included: Option<bool>,
 }
 
-/// `POST /files/{id}/move`: moves a chat attachment or a project file into a project, without a
+/// `POST /files/{id}/move`: moves a chat attachment or a persona file into a persona, without a
 /// copy.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct MoveFileRequest {
-    pub project_id: Uuid,
+    pub persona_id: Uuid,
 }
 
-/// How full a project's context is with its included files.
+/// How full a persona's context is with its included files.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "snake_case")]
@@ -160,7 +160,7 @@ mod tests {
     fn file_sends_both_owner_fields() {
         let file = FileResponse {
             id: Uuid::nil(),
-            project_id: None,
+            persona_id: None,
             chat_id: Some(Uuid::nil()),
             name: "notes.md".to_owned(),
             media_type: "text/markdown".to_owned(),
@@ -172,7 +172,7 @@ mod tests {
             created_at: Utc.with_ymd_and_hms(2026, 11, 26, 12, 0, 0).unwrap(),
         };
         let json = serde_json::to_value(&file).expect("serializes");
-        assert_eq!(json["projectId"], serde_json::Value::Null);
+        assert_eq!(json["personaId"], serde_json::Value::Null);
         assert_eq!(json["chatId"], "00000000-0000-0000-0000-000000000000");
         assert_eq!(json["pageCount"], serde_json::Value::Null);
         assert_eq!(json["sizeBytes"], 1200);

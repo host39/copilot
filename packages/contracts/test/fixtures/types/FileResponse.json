@@ -12,7 +12,7 @@
     "mediaType": "application/pdf",
     "name": "report.pdf",
     "pageCount": 12,
-    "projectId": "019abf6c-2f6e-7a51-8c3e-000000000004",
+    "personaId": "019abf6c-2f6e-7a51-8c3e-000000000004",
     "sizeBytes": 524288,
     "tokenEstimate": 12000
   },
@@ -25,7 +25,7 @@
     "mediaType": "image/png",
     "name": "photo.png",
     "pageCount": null,
-    "projectId": null,
+    "personaId": null,
     "sizeBytes": 524288,
     "tokenEstimate": 12000
   },
@@ -41,7 +41,7 @@
     "mediaType": "application/pdf",
     "name": "report.pdf",
     "pageCount": 12,
-    "projectId": "019abf6c-2f6e-7a51-8c3e-000000000004",
+    "personaId": "019abf6c-2f6e-7a51-8c3e-000000000004",
     "sizeBytes": 524288,
     "tokenEstimate": 12000
   },
@@ -56,7 +56,7 @@
     "mediaType": "application/pdf",
     "name": "report.pdf",
     "pageCount": 12,
-    "projectId": "019abf6c-2f6e-7a51-8c3e-000000000004",
+    "personaId": "019abf6c-2f6e-7a51-8c3e-000000000004",
     "sizeBytes": 524288,
     "tokenEstimate": 12000
   }

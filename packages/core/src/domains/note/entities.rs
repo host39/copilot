@@ -4,7 +4,7 @@ use chrono::{DateTime, Utc};
 
 use crate::shared::constants::NOTE_MAX_CHARS;
 use crate::shared::errors::{DomainError, DomainResult};
-use crate::shared::ids::{ChatId, NoteId, ProjectId, UserId};
+use crate::shared::ids::{ChatId, NoteId, PersonaId, UserId};
 
 /// What mattered in the messages of a chat from `starts_at` to `ends_at`. Only the user changes
 /// it: something newer gets a new note.
@@ -48,7 +48,7 @@ impl Note {
 pub struct NoteEntry {
     pub note: Note,
     pub chat_title: String,
-    pub project_id: Option<ProjectId>,
+    pub persona_id: PersonaId,
 }
 
 /// What the user changed in the notes of a chat since its summary was written. The summary says

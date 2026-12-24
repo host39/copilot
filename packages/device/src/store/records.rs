@@ -9,7 +9,7 @@ pub(super) const ALL: [RecordKind; 14] = [
     RecordKind::ToolServer,
     RecordKind::PluginSource,
     RecordKind::Plugin,
-    RecordKind::Project,
+    RecordKind::Persona,
     RecordKind::Schedule,
     RecordKind::Chat,
     RecordKind::Memory,

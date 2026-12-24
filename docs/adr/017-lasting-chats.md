@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-12-24, by the owner. Steps 1 and 2 of the [build order](#build-order) are built. It supersedes [ADR-010](./010-specialists-are-projects.md) where that keeps plain projects, and changes [ADR-009](./009-memories-and-search.md), [ADR-015](./015-retention-and-optimizer.md), and [ADR-016](./016-several-assistants.md) as described below.
+Accepted, 2026-12-24, by the owner. Steps 1 to 3 of the [build order](#build-order) are built. It supersedes [ADR-010](./010-specialists-are-projects.md) where that keeps plain projects, and changes [ADR-009](./009-memories-and-search.md), [ADR-015](./015-retention-and-optimizer.md), and [ADR-016](./016-several-assistants.md) as described below.
 
 ## Context
 
@@ -30,6 +30,8 @@ Two words stay. "Expert" goes, and "agent" takes its meaning:
 | Agent | Expert | Does one narrow job | Nobody | Threads |
 
 - **Privileged is a setting of an assistant that only the user changes.** No model can give it to itself or to another. Who may ask whom stays as it is.
+- **In the code and the API both are a persona** (`/api/personas`), with a `kind`, and `privileged` for assistants. People and models never see that word.
+- **An assistant without privileges can have agents of its own,** which only it may ask. It cannot be deleted, get privileges, or become an agent while it has some. The last privileged assistant cannot be deleted or lose its privileges.
 - **Every chat belongs to an assistant or an agent.** Plain projects go away, and so do chats outside every project. The built-in assistant becomes an ordinary privileged one that every account starts with.
 - **Every assistant and agent has threads.** The user can start, name, pin, fork, and delete them, and have several going at once. The list of recent chats across everything goes away.
 - **A privileged assistant also has a main thread that never ends.** Opening the assistant opens it, so nobody has to choose where to go on. A separate subject gets a thread of its own, for as long as it is being talked about.
@@ -103,7 +105,7 @@ Checked on 2026-12-24 against the code, the changelog, the [requirements](../pro
 | --- | --- |
 | Everyday questions, reminders, "what did I say about ..." | Better: the main thread, and one memory over all threads |
 | Logging a meal, controlling the home, Notion through a specialist | Same. The live check is still open ([#26](https://github.com/host39/copilot/issues/26)) |
-| An area with its own files and instructions (a project) | Same, as an assistant without privileges. The limit of 50 has to grow, because it did not count plain projects |
+| An area with its own files and instructions (a project) | Same, as an assistant without privileges. The limit is 100 for assistants and agents together |
 | Voice, phone and desktop, answers on another device | Same |
 | Usage numbers, memories, plugins, tool servers | Same, by assistant or agent instead of by project |
 | A quick question about something else | Same: a new thread |

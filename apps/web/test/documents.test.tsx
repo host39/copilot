@@ -26,7 +26,7 @@ const FILE = "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708401";
 
 const file: FileResponse = {
   id: FILE,
-  projectId: null,
+  personaId: null,
   chatId: FILE,
   name: "manual.pdf",
   mediaType: "application/pdf",

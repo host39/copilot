@@ -1,5 +1,5 @@
 // What the user was writing, kept while they look elsewhere: the composer's text and attached
-// files per chat (or per new chat draft, by project), and a new chat's model, reasoning, tools,
+// files per chat (or per new chat draft, by who answers), and a new chat's model, reasoning, tools,
 // Speak replies, and LiteLLM tags. Drafts live in memory for this page only (a reload starts empty, and nothing
 // reaches the disk), and every one is forgotten when the session changes, so the next account
 // never sees them.
@@ -37,9 +37,9 @@ subscribeToken(() => {
   starts.clear();
 });
 
-/** The composer's draft key: a chat, or the new chat screen of a project (or of none). */
-export function draftKey(scope: { chatId: string } | { projectId: string | null }): string {
-  return "chatId" in scope ? `chat:${scope.chatId}` : `new:${scope.projectId ?? ""}`;
+/** The composer's draft key: a chat, or the new chat screen of an assistant or agent (or of any). */
+export function draftKey(scope: { chatId: string } | { personaId: string | null }): string {
+  return "chatId" in scope ? `chat:${scope.chatId}` : `new:${scope.personaId ?? ""}`;
 }
 
 function keep<T>(store: Map<string, T>, key: string, value: T): void {

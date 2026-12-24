@@ -108,7 +108,6 @@ async fn reads_registered_columns_only_and_nothing_in_auth(pool: DbPool) {
             "SELECT env_sealed FROM tool_servers",
             "SELECT name FROM schedules",
             "SELECT prompt FROM schedules",
-            "SELECT instructions FROM schedules",
             "SELECT last_error FROM schedules",
             "SELECT name FROM files",
             "SELECT sha256 FROM files",

@@ -198,7 +198,7 @@ function Access({ user }: { user: UserResponse }) {
       >
         <p>
           They are signed out on every device and cannot sign in until you enable the account again.
-          Their chats, projects, and files stay; their schedules stop running.
+          Their chats, assistants, and files stay; their schedules stop running.
         </p>
       </ConfirmDialog>
     </Section>
@@ -280,7 +280,7 @@ function Remove({ user }: { user: UserResponse }) {
         }}
       >
         <p>
-          {`${user.displayName}'s chats, projects, files, schedules, and tool servers are deleted with the account. This cannot be undone.`}
+          {`${user.displayName}'s chats, assistants, files, schedules, and tool servers are deleted with the account. This cannot be undone.`}
         </p>
         <p>To keep their data, disable the account instead.</p>
       </ConfirmDialog>

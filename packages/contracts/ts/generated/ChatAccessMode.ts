@@ -3,4 +3,4 @@
 /**
  * Which other chats of the user a chat may read, when a model looks something up.
  */
-export type ChatAccessMode = "none" | "selected" | "project" | "account";
+export type ChatAccessMode = "none" | "selected" | "persona" | "account";

@@ -29,7 +29,7 @@ pub trait ModelRepository: Send + Sync {
     async fn all(&self) -> DomainResult<Vec<Model>>;
     /// Makes `offered` the models `provider` offers, in one transaction, keyed by
     /// `(provider_id, remote_id)`. A model that is not among them becomes unavailable, or is
-    /// deleted when no chat, message, project, schedule, or grant names it.
+    /// deleted when no chat, message, persona, schedule, or grant names it.
     async fn sync(&self, provider: ProviderId, offered: Vec<OfferedModel>) -> DomainResult<()>;
 }
 

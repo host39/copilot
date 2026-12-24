@@ -13,7 +13,7 @@ use crate::domains::chat::ports::{MessageRepository, TurnContextRepository};
 use crate::domains::chat::service::{ChatRepositories, ChatService, NewChat};
 use crate::domains::chat::turn::TurnInput;
 use crate::domains::file::{FileLimits, FileService};
-use crate::domains::project::ProjectService;
+use crate::domains::persona::PersonaService;
 use crate::domains::provider::Connections;
 use crate::domains::schedule::ScheduleService;
 use crate::domains::tool::{NewToolServer, ToolAlias, ToolService};
@@ -29,7 +29,7 @@ use crate::testing::{
 pub(super) struct Fixture {
     pub(super) chats: ChatService,
     pub(super) connections: Connections,
-    pub(super) projects: ProjectService,
+    pub(super) personas: PersonaService,
     pub(super) files: FileService,
     pub(super) schedules: ScheduleService,
     pub(super) tools: ToolService,
@@ -58,7 +58,7 @@ pub(super) fn fixture() -> Fixture {
             connections.clone(),
         ),
         connections,
-        projects: ProjectService::new(store.clone(), store.clone(), store.clone(), clock.clone()),
+        personas: PersonaService::new(store.clone(), store.clone(), store.clone(), clock.clone()),
         files: FileService::new(
             store.clone(),
             store.clone(),
@@ -92,7 +92,7 @@ pub(super) async fn drop_model(f: &Fixture) {
     connect(&f.store, &f.connections, "openai", &[]).await;
 }
 
-/// A standalone chat with a usable model.
+/// A chat with a usable model.
 pub(super) async fn chat(f: &Fixture, caller: &Actor) -> Chat {
     let model = model(f, caller).await;
     let input = NewChat {

@@ -17,17 +17,15 @@ mod gateway;
 #[cfg(feature = "memory")]
 mod memory;
 mod note;
+mod persona;
 #[cfg(feature = "plugins")]
 mod plugin;
-mod project;
 mod provider;
 #[cfg(feature = "retrieval")]
 mod retrieval;
 mod schedule;
 mod settings;
 mod sink;
-#[cfg(feature = "specialists")]
-mod specialist;
 mod store;
 mod tool;
 mod tool_auth;

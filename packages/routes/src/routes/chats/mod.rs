@@ -34,13 +34,13 @@ use axum::response::{IntoResponse, Response};
 use copilot_contracts::{
     ChatListQuery, ChatResponse, ChatStreamEvent, ChatSummaryResponse, CreateChatRequest,
     DecisionsRequest, DetailsResponse, ErrorResponse, ForkChatRequest, HistorySummaryResponse,
-    ListResponse, MessageResponse, PageResponse, ProjectResponse, SendMessageRequest, StreamQuery,
+    ListResponse, MessageResponse, PageResponse, PersonaResponse, SendMessageRequest, StreamQuery,
     ToolOverride, UpdateChatRequest, UserEvent,
 };
 use copilot_core::shared::constants::{DEFAULT_PAGE_SIZE, SHUTDOWN_DRAIN_SECS};
 use copilot_core::{
     Actor, CallDecision, CallId, ChatId, ChatQuery, ChatUpdate, CompactionTrigger, DomainError,
-    FileId, MessageId, ModelId, NewChat, PreparedTurn, ProjectId, RUN_DELETED, RunOutcome,
+    FileId, MessageId, ModelId, NewChat, PersonaId, PreparedTurn, RUN_DELETED, RunOutcome,
     ScheduleId, ServerOverride, ToolServerId, TurnInput, UserId,
 };
 use copilot_middleware::{HttpError, JsonBody};
@@ -53,7 +53,7 @@ use crate::helpers::caller::{Caller, Session};
 use crate::helpers::runs::{Reservation, Subscription};
 use crate::helpers::turns;
 use crate::routes::path::{Id, MessageIds, Params};
-use crate::routes::{projects, sse};
+use crate::routes::{personas, sse};
 use crate::wire::convert::ToCore;
 use crate::wire::serializer;
 
@@ -71,7 +71,6 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(decide))
         .routes(routes!(stream))
         .routes(routes!(stop))
-        .routes(routes!(save_as_project))
         .routes(routes!(save_instructions))
 }
 
@@ -152,7 +151,7 @@ fn overrides(rows: Vec<ToolOverride>) -> Vec<ServerOverride> {
     responses(
         (status = OK, description = "One page of the caller's chats, most recently updated first", body = PageResponse<ChatSummaryResponse>),
         (status = BAD_REQUEST, description = "A query parameter or the cursor is not valid", body = ErrorResponse),
-        (status = NOT_FOUND, description = "The caller has no such project or schedule", body = ErrorResponse)
+        (status = NOT_FOUND, description = "The caller has no such persona or schedule", body = ErrorResponse)
     )
 )]
 pub async fn list(
@@ -166,7 +165,7 @@ pub async fn list(
         .list(
             &caller,
             ChatQuery {
-                project: query.project_id.map(ProjectId::new),
+                persona: query.persona_id.map(PersonaId::new),
                 schedule: query.schedule_id.map(ScheduleId::new),
                 pinned: query.pinned,
                 scheduled: query.scheduled,
@@ -192,7 +191,7 @@ pub async fn list(
     responses(
         (status = CREATED, description = "The new chat", body = DetailsResponse<ChatResponse>),
         (status = BAD_REQUEST, description = "A field is not valid", body = ErrorResponse),
-        (status = NOT_FOUND, description = "The caller has no such project, model, or tool server", body = ErrorResponse)
+        (status = NOT_FOUND, description = "The caller has no such persona, model, or tool server", body = ErrorResponse)
     )
 )]
 pub async fn create(
@@ -201,7 +200,7 @@ pub async fn create(
     JsonBody(body): JsonBody<CreateChatRequest>,
 ) -> Result<(StatusCode, axum::Json<DetailsResponse<ChatResponse>>), HttpError> {
     let input = NewChat {
-        project_id: body.project_id.map(ProjectId::new),
+        persona_id: body.persona_id.map(PersonaId::new),
         model_id: body.model_id.map(ModelId::new),
         instructions: body.instructions.unwrap_or_default(),
         reasoning: body.reasoning.map(ToCore::to_core),
@@ -252,7 +251,7 @@ pub async fn get(
     responses(
         (status = OK, description = "The saved chat", body = DetailsResponse<ChatResponse>),
         (status = BAD_REQUEST, description = "A field is not valid", body = ErrorResponse),
-        (status = NOT_FOUND, description = "The caller has no such chat, project, model, or tool server", body = ErrorResponse)
+        (status = NOT_FOUND, description = "The caller has no such chat, model, or tool server", body = ErrorResponse)
     )
 )]
 pub async fn update(
@@ -263,7 +262,6 @@ pub async fn update(
 ) -> Result<axum::Json<DetailsResponse<ChatResponse>>, HttpError> {
     let changes = ChatUpdate {
         title: body.title,
-        project_id: body.project_id.map(|id| id.map(ProjectId::new)),
         model_id: body.model_id.map(|id| id.map(ModelId::new)),
         instructions: body.instructions,
         reasoning: body.reasoning.map(|level| level.map(ToCore::to_core)),
@@ -675,54 +673,27 @@ pub async fn stop(
 
 #[utoipa::path(
     post,
-    path = "/chats/{id}/save-as-project",
-    operation_id = "chats_save_as_project",
-    tag = "chats",
-    security(("bearerAuth" = [])),
-    params(("id" = Uuid, Path, description = "The chat's id")),
-    responses(
-        (status = OK, description = "The new project the chat moved into", body = DetailsResponse<ProjectResponse>),
-        (status = NOT_FOUND, description = "The caller has no such chat", body = ErrorResponse),
-        (status = UNPROCESSABLE_ENTITY, description = "The chat is already in a project (`CHAT_IN_PROJECT`)", body = ErrorResponse)
-    )
-)]
-pub async fn save_as_project(
-    State(state): State<AppState>,
-    Caller(caller): Caller,
-    Id(id): Id,
-) -> Result<axum::Json<DetailsResponse<ProjectResponse>>, HttpError> {
-    let chat = ChatId::new(id);
-    let project = state.chats.save_as_project(&caller, chat).await?;
-    changed(&state, caller.user_id, chat);
-    Ok(axum::Json(DetailsResponse {
-        data: projects::response(&project),
-    }))
-}
-
-#[utoipa::path(
-    post,
     path = "/chats/{id}/save-instructions",
     operation_id = "chats_save_instructions",
     tag = "chats",
     security(("bearerAuth" = [])),
     params(("id" = Uuid, Path, description = "The chat's id")),
     responses(
-        (status = OK, description = "The project that now has the chat's instructions", body = DetailsResponse<ProjectResponse>),
+        (status = OK, description = "The persona that now has the chat's instructions", body = DetailsResponse<PersonaResponse>),
         (status = BAD_REQUEST, description = "The chat has no instructions to save", body = ErrorResponse),
-        (status = NOT_FOUND, description = "The caller has no such chat", body = ErrorResponse),
-        (status = UNPROCESSABLE_ENTITY, description = "The chat is not in a project (`CHAT_NOT_IN_PROJECT`)", body = ErrorResponse)
+        (status = NOT_FOUND, description = "The caller has no such chat", body = ErrorResponse)
     )
 )]
 pub async fn save_instructions(
     State(state): State<AppState>,
     Caller(caller): Caller,
     Id(id): Id,
-) -> Result<axum::Json<DetailsResponse<ProjectResponse>>, HttpError> {
-    let project = state
+) -> Result<axum::Json<DetailsResponse<PersonaResponse>>, HttpError> {
+    let persona = state
         .chats
         .save_instructions(&caller, ChatId::new(id))
         .await?;
     Ok(axum::Json(DetailsResponse {
-        data: projects::response(&project),
+        data: personas::response(&persona),
     }))
 }
