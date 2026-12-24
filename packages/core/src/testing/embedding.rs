@@ -9,7 +9,8 @@ use crate::domains::document::{
     EmbeddingGateway, EmbeddingTarget, EmbeddingWork, ModelTag, VectorRepository,
 };
 use crate::domains::file::{FileKind, FileOwner, MediaType, Reading, StoredFile};
-use crate::domains::retrieval::{FilePassage, Hit};
+use crate::domains::note::NoteEntry;
+use crate::domains::retrieval::{FilePassage, Hit, NoteSearch};
 use crate::shared::errors::{DomainError, DomainResult};
 use crate::shared::ids::{FileId, UserId};
 use crate::testing::retrieval::passage;
@@ -49,6 +50,22 @@ impl Tables {
     fn finished(&self, model: ModelTag, file: FileId) -> bool {
         self.vector_model == Some(model) && self.vector_files.contains(&file)
     }
+
+    /// The notes `model` was not given as they read now, oldest first.
+    fn notes_without(&self, model: ModelTag) -> Vec<NoteEntry> {
+        let users = self.settings.values();
+        let users = users.filter(|settings| settings.switches().documents);
+        let mut notes: Vec<NoteEntry> = users
+            .flat_map(|settings| self.notes_of(settings.user_id()))
+            .filter(|NoteEntry { note, .. }| {
+                let given = self.note_vectors.get(&note.id);
+                self.vector_model != Some(model)
+                    || given.is_none_or(|(corrected_at, _)| *corrected_at != note.corrected_at)
+            })
+            .collect();
+        notes.sort_by_key(|entry| entry.note.id);
+        notes
+    }
 }
 
 #[async_trait]
@@ -63,6 +80,7 @@ impl VectorRepository for MemoryStore {
             tables.vector_model = Some(model);
             tables.vectors.clear();
             tables.vector_files.clear();
+            tables.note_vectors.clear();
         }
         Ok(())
     }
@@ -73,6 +91,10 @@ impl VectorRepository for MemoryStore {
         for file in wanted(&tables).filter(|file| !tables.finished(model, file.id())) {
             work.files += 1;
             work.tokens += u64::from(file.token_estimate());
+        }
+        for entry in tables.notes_without(model) {
+            work.notes += 1;
+            work.tokens += entry.note.content.len() as u64 / 4;
         }
         Ok(work)
     }
@@ -202,6 +224,68 @@ impl VectorRepository for MemoryStore {
         found.sort_by(|left, right| right.score.total_cmp(&left.score));
         found.truncate(limit as usize);
         Ok(found)
+    }
+
+    async fn unembedded_notes(
+        &self,
+        model: ModelTag,
+        last: Option<UserId>,
+        limit: usize,
+    ) -> DomainResult<Vec<NoteEntry>> {
+        let mut notes = self.tables().notes_without(model);
+        let users = notes.iter().map(|entry| entry.note.user_id);
+        let next = users.min_by_key(|user| (last.is_some_and(|last| *user <= last), *user));
+        notes.retain(|entry| Some(entry.note.user_id) == next);
+        notes.truncate(limit);
+        Ok(notes)
+    }
+
+    async fn store_note_vectors(
+        &self,
+        model: ModelTag,
+        notes: &[NoteEntry],
+        vectors: &[Option<Vec<f32>>],
+    ) -> DomainResult<()> {
+        let mut tables = self.tables();
+        if tables.vector_model == Some(model) {
+            let rows = notes.iter().zip(vectors);
+            let rows = rows
+                .map(|(entry, vector)| (entry.note.id, (entry.note.corrected_at, vector.clone())));
+            tables.note_vectors.extend(rows);
+        }
+        Ok(())
+    }
+
+    async fn any_note_vector(&self, model: ModelTag, user: UserId) -> DomainResult<bool> {
+        let tables = self.tables();
+        let any = tables.notes_of(user).any(|entry| {
+            let given = tables.note_vectors.get(&entry.note.id);
+            given.is_some_and(|(_, vector)| vector.is_some())
+        });
+        Ok(any && tables.vector_model == Some(model))
+    }
+
+    async fn nearest_notes(
+        &self,
+        _model: ModelTag,
+        user: UserId,
+        search: &NoteSearch<'_>,
+        vector: &[f32],
+        limit: u32,
+    ) -> DomainResult<Vec<NoteEntry>> {
+        let tables = self.tables();
+        let mut found: Vec<(f32, NoteEntry)> = tables
+            .notes_in(user, search)
+            .filter_map(|entry| {
+                let (corrected_at, other) = tables.note_vectors.get(&entry.note.id)?;
+                let other = other.as_ref()?;
+                let score = vector.iter().zip(other).map(|(a, b)| a * b).sum();
+                (*corrected_at == entry.note.corrected_at).then_some((score, entry))
+            })
+            .collect();
+        found.sort_by(|(left, _), (right, _)| right.total_cmp(left));
+        found.truncate(limit as usize);
+        Ok(found.into_iter().map(|(_, entry)| entry).collect())
     }
 }
 

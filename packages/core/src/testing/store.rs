@@ -27,6 +27,9 @@ use crate::shared::ids::{
     ChatId, FileId, ModelId, NoteId, ProjectId, ProviderId, ScheduleId, ToolServerId, UserId,
 };
 
+#[cfg(feature = "rag")]
+pub(crate) type NoteVector = (Option<DateTime<Utc>>, Option<Vec<f32>>);
+
 pub struct MemoryStore {
     clock: Arc<dyn Clock>,
     tables: Mutex<Tables>,
@@ -82,6 +85,9 @@ pub(crate) struct Tables {
     /// `vectors.files`.
     #[cfg(feature = "rag")]
     pub(crate) vector_files: BTreeSet<FileId>,
+    /// `vectors.notes`: when the note it was given for was corrected, and the vector.
+    #[cfg(feature = "rag")]
+    pub(crate) note_vectors: BTreeMap<NoteId, NoteVector>,
     pub(crate) document_pages: BTreeMap<FileId, Vec<DocumentPage>>,
     pub(crate) chat_summaries: HashMap<ChatId, HistorySummary>,
     /// `notes`, and whether the user deleted them.

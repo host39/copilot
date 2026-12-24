@@ -1,4 +1,4 @@
--- create_vectors: what an embedding model gave for the pieces of files. `migrate` applies this
+-- create_vectors: what an embedding model gave for the pieces of files and for notes. `migrate` applies this
 -- folder only with FEATURE_RAG on and a Postgres that has pgvector.
 
 CREATE EXTENSION IF NOT EXISTS vector;
@@ -24,4 +24,13 @@ CREATE TABLE vectors.chunks (
   embedding halfvec,
   PRIMARY KEY (file_id, part),
   FOREIGN KEY (file_id, part) REFERENCES public.file_chunks (file_id, part) ON DELETE CASCADE
+);
+
+-- What it gave for the notes. One corrected since then (`notes.corrected_at` is another) counts
+-- as not given, because the table of the notes knows nothing of this one.
+CREATE TABLE vectors.notes (
+  corrected_at timestamptz,
+  note_id      uuid        PRIMARY KEY REFERENCES public.notes (id) ON DELETE CASCADE,
+  model_id     uuid        NOT NULL REFERENCES vectors.models (id) ON DELETE CASCADE,
+  embedding    halfvec
 );

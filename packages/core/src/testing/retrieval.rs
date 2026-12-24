@@ -7,8 +7,8 @@ use crate::domains::chat::{MessageStatus, Part, Role};
 use crate::domains::file::StoredFile;
 use crate::domains::note::NoteEntry;
 use crate::domains::retrieval::{
-    ChatAccess, ChatFilter, ChatPassage, ChatScope, FilePassage, Hit, Piece, ReadFrom, Reader,
-    RetrievalRepository,
+    ChatAccess, ChatFilter, ChatPassage, ChatScope, FilePassage, Hit, NoteSearch, Piece, ReadFrom,
+    Reader, RetrievalRepository,
 };
 use crate::shared::errors::DomainResult;
 use crate::shared::ids::{ChatId, FileId, UserId};
@@ -206,12 +206,37 @@ impl RetrievalRepository for MemoryStore {
     async fn search_notes(
         &self,
         user: UserId,
-        reader: ChatId,
-        scope: Option<&ChatScope>,
-        filter: &ChatFilter,
+        search: &NoteSearch<'_>,
         limit: u32,
     ) -> DomainResult<Vec<NoteEntry>> {
-        let is_found = |entry: &NoteEntry| {
+        let tables = self.tables();
+        let notes = tables.notes_in(user, search).filter(|entry| {
+            let query = search.filter.query.as_ref();
+            query.is_none_or(|query| matches(&entry.note.content, query))
+        });
+        Ok(notes.take(limit as usize).collect())
+    }
+
+    async fn has_notes(&self, user: UserId, chat: ChatId) -> DomainResult<bool> {
+        let tables = self.tables();
+        let mut notes = tables.notes_of(user);
+        Ok(notes.any(|entry| entry.note.chat_id == chat))
+    }
+}
+
+impl Tables {
+    /// The notes `search` looks through, whatever their words.
+    pub(crate) fn notes_in(
+        &self,
+        user: UserId,
+        search: &NoteSearch<'_>,
+    ) -> impl Iterator<Item = NoteEntry> {
+        let NoteSearch {
+            reader,
+            scope,
+            filter,
+        } = *search;
+        self.notes_of(user).filter(move |entry| {
             let note = &entry.note;
             let in_scope = match scope {
                 None => false,
@@ -223,19 +248,6 @@ impl RetrievalRepository for MemoryStore {
                 && filter.chat.is_none_or(|id| id == note.chat_id)
                 && filter.after.is_none_or(|at| note.ends_at >= at)
                 && filter.before.is_none_or(|at| note.starts_at < at)
-                && filter
-                    .query
-                    .as_ref()
-                    .is_none_or(|query| matches(&note.content, query))
-        };
-        let tables = self.tables();
-        let notes = tables.notes_of(user).filter(is_found);
-        Ok(notes.take(limit as usize).collect())
-    }
-
-    async fn has_notes(&self, user: UserId, chat: ChatId) -> DomainResult<bool> {
-        let tables = self.tables();
-        let mut notes = tables.notes_of(user);
-        Ok(notes.any(|entry| entry.note.chat_id == chat))
+        })
     }
 }

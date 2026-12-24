@@ -151,7 +151,10 @@ impl RetrievalService {
             after: time(arguments, "after")?,
             before: time(arguments, "before")?,
         };
-        let (found, written) = self.search_chats(turn.actor, turn.chat, &filter).await?;
+        let documents = turn.settings.switches().documents;
+        let (found, written) = self
+            .search_chats(turn.actor, turn.chat, &filter, documents)
+            .await?;
         let mut left = CHAT_RESULT_CHARS;
         let mut messages = Vec::new();
         for passage in &found {

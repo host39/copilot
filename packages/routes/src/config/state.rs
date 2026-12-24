@@ -82,8 +82,8 @@ pub struct AppState {
 }
 
 impl AppState {
-    /// Tells the background reading that a file may be new to it.
-    pub fn files_changed(&self) {
+    /// Tells the background reading that a file or a note may be new to it.
+    pub fn texts_changed(&self) {
         #[cfg(feature = "rag")]
         if let Some(documents) = &self.documents {
             documents.wake();

@@ -15,7 +15,7 @@ Encryption is a switch for the whole account and off by default. It works in the
 | Messages | Text, parts, tool calls and results, provider state, usage, cost, errors, times | Readable | Encrypted |
 | Turn contexts | What the model saw: system prompt, summary, memories, tools, file names | Readable | Encrypted |
 | Summaries | Text, model, tokens | Readable | Encrypted |
-| Notes | What a summary kept of older messages, the dates they are from, the user's corrections | Readable | Encrypted |
+| Notes | What a summary kept of older messages, the dates they are from, the user's corrections. With an embedding model, their vectors | Readable | Encrypted. Each device makes its own vectors |
 | Projects, assistants, agents and experts | Name, icon, instructions, purpose, defaults | Readable | Encrypted |
 | Memories | Text, source, project, chat | Readable | Encrypted |
 | Schedules | Name, prompt, rule, time zone, last result and error | Readable | Encrypted |

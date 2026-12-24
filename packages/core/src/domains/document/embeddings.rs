@@ -1,4 +1,5 @@
-//! Giving the pieces of files their vectors, in the background, and searching them by meaning.
+//! Giving the pieces of files and the notes their vectors, in the background, and searching them
+//! by meaning.
 
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -9,8 +10,9 @@ use crate::domains::access::admin_only;
 use crate::domains::document::embedding::EmbeddingModel;
 use crate::domains::document::ports::{EmbeddingGateway, EmbeddingWork, VectorRepository};
 use crate::domains::file::{FileRepository, StoredFile};
+use crate::domains::note::NoteEntry;
 use crate::domains::retrieval::{
-    FilePassage, Hit, MeaningSearch, RetrievalRepository, text_pieces,
+    FilePassage, Hit, MeaningSearch, NoteSearch, RetrievalRepository, text_pieces,
 };
 use crate::ports::worker::{InlineWorker, Worker, offload};
 use crate::shared::actor::Actor;
@@ -39,7 +41,7 @@ pub struct Embeddings {
 pub struct EmbeddingStatus {
     pub service: String,
     pub model: String,
-    /// Whether texts are sent. A model that has files to catch up on waits for an administrator.
+    /// Whether texts are sent. A model that has texts to catch up on waits for an administrator.
     pub confirmed: bool,
     pub work: EmbeddingWork,
     /// US dollars for the work that is left, about.
@@ -135,7 +137,8 @@ impl Embeddings {
         if self.vectors.confirmed(tag).await? {
             return Ok(true);
         }
-        let idle = self.vectors.work(tag).await?.files == 0;
+        let work = self.vectors.work(tag).await?;
+        let idle = work.files == 0 && work.notes == 0;
         if idle {
             self.vectors.confirm(tag).await?;
         }
@@ -150,6 +153,20 @@ impl Embeddings {
         };
         if !self.confirmed(&model).await? {
             return Ok(None);
+        }
+        // Notes are few and short, so they never wait for the files.
+        let notes = self
+            .vectors
+            .unembedded_notes(model.tag(), last, EMBEDDING_BATCH);
+        let notes = notes.await?;
+        if let Some(first) = notes.first() {
+            let texts: Vec<String> = notes.iter().map(|entry| sent_note(&model, entry)).collect();
+            let vectors = self.vectors_of(&model, &texts).await?;
+            let stored = self
+                .vectors
+                .store_note_vectors(model.tag(), &notes, &vectors);
+            stored.await?;
+            return Ok(Some(first.note.user_id));
         }
         if let Some(file) = self.vectors.unindexed_text(last).await? {
             self.index(&file).await?;
@@ -170,23 +187,31 @@ impl Embeddings {
             return Ok(Some(user));
         }
         let texts: Vec<String> = pieces.iter().map(|piece| sent(&model, piece)).collect();
-        let vectors = match self.embed(&model, &texts, None).await {
-            Ok(vectors) => vectors.into_iter().map(Some).collect(),
-            Err(error) => self.one_by_one(&model, &file, &texts, error).await?,
-        };
+        let vectors = self.vectors_of(&model, &texts).await?;
         let parts = pieces.iter().map(|piece| piece.part);
         let vectors: Vec<(u32, Option<Vec<f32>>)> = parts.zip(vectors).collect();
         self.vectors.store_vectors(tag, &file, &vectors).await?;
         Ok(Some(user))
     }
 
+    /// The vectors of `texts`, in their order; a text the service refuses has none.
+    async fn vectors_of(
+        &self,
+        model: &EmbeddingModel,
+        texts: &[String],
+    ) -> DomainResult<Vec<Option<Vec<f32>>>> {
+        match self.embed(model, texts, None).await {
+            Ok(vectors) => Ok(vectors.into_iter().map(Some).collect()),
+            Err(error) => self.one_by_one(model, texts, error).await,
+        }
+    }
+
     /// Finds the texts for which a batch failed with `error`, and leaves them without a vector:
-    /// tried again and again, one would hold up the files of every user. Gives the error when the
+    /// tried again and again, one would hold up the texts of every user. Gives the error when the
     /// service answers nothing at all.
     async fn one_by_one(
         &self,
         model: &EmbeddingModel,
-        file: &StoredFile,
         texts: &[String],
         error: DomainError,
     ) -> DomainResult<Vec<Option<Vec<f32>>>> {
@@ -208,7 +233,7 @@ impl Embeddings {
         }
         let refused = vectors.iter().filter(|vector| vector.is_none()).count();
         if refused > 0 {
-            tracing::warn!(file_id = %file.id(), refused, "core.embeddings.refused");
+            tracing::warn!(refused, "core.embeddings.refused");
         }
         Ok(vectors)
     }
@@ -241,6 +266,13 @@ impl Embeddings {
         self.set_trouble(trouble);
         answer
     }
+
+    /// The vector of a question somebody waits with.
+    async fn asked(&self, model: &EmbeddingModel, query: &str) -> DomainResult<Option<Vec<f32>>> {
+        let within = Duration::from_secs(EMBEDDING_QUERY_SECS);
+        let query = [model.query(query)];
+        Ok(self.embed(model, &query, Some(within)).await?.pop())
+    }
 }
 
 /// What `model` gets of a piece.
@@ -252,6 +284,11 @@ fn sent(model: &EmbeddingModel, piece: &FilePassage) -> String {
         }
         None => model.document(&piece.name, &piece.text),
     }
+}
+
+/// What `model` gets of a note.
+fn sent_note(model: &EmbeddingModel, entry: &NoteEntry) -> String {
+    model.document(&entry.chat_title, &entry.note.content)
 }
 
 #[async_trait]
@@ -270,13 +307,32 @@ impl MeaningSearch for Embeddings {
         if !self.vectors.any_vector(tag, user, files).await? {
             return Ok(Vec::new());
         }
-        let within = Duration::from_secs(EMBEDDING_QUERY_SECS);
-        let query = [model.query(query)];
-        let vectors = self.embed(&model, &query, Some(within)).await?;
-        let Some(vector) = vectors.first() else {
+        let Some(vector) = self.asked(&model, query).await? else {
             return Ok(Vec::new());
         };
-        self.vectors.nearest(tag, user, files, vector, limit).await
+        self.vectors.nearest(tag, user, files, &vector, limit).await
+    }
+
+    async fn nearest_notes(
+        &self,
+        user: UserId,
+        search: &NoteSearch<'_>,
+        query: &str,
+        limit: u32,
+    ) -> DomainResult<Vec<NoteEntry>> {
+        let Some(model) = self.model.get() else {
+            return Ok(Vec::new());
+        };
+        let tag = model.tag();
+        if !self.vectors.any_note_vector(tag, user).await? {
+            return Ok(Vec::new());
+        }
+        let Some(vector) = self.asked(&model, query).await? else {
+            return Ok(Vec::new());
+        };
+        self.vectors
+            .nearest_notes(tag, user, search, &vector, limit)
+            .await
     }
 }
 

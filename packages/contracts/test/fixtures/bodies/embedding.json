@@ -6,6 +6,7 @@
       "error": null,
       "files": 120,
       "model": "openai/text-embedding-3-small",
+      "notes": 30,
       "service": "OpenAI",
       "tokens": 1500000
     }

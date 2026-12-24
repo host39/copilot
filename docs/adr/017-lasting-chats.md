@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-12-24, by the owner. Step 1 of the [build order](#build-order) is built. It supersedes [ADR-010](./010-specialists-are-projects.md) where that keeps plain projects, and changes [ADR-009](./009-memories-and-search.md), [ADR-015](./015-retention-and-optimizer.md), and [ADR-016](./016-several-assistants.md) as described below.
+Accepted, 2026-12-24, by the owner. Steps 1 and 2 of the [build order](#build-order) are built. It supersedes [ADR-010](./010-specialists-are-projects.md) where that keeps plain projects, and changes [ADR-009](./009-memories-and-search.md), [ADR-015](./015-retention-and-optimizer.md), and [ADR-016](./016-several-assistants.md) as described below.
 
 ## Context
 

@@ -86,6 +86,16 @@ pub struct ChatFilter {
     pub before: Option<DateTime<Utc>>,
 }
 
+/// Which notes a search looks through, and for what.
+#[derive(Clone, Copy, Debug)]
+pub struct NoteSearch<'a> {
+    /// The chat that asks. Its own notes count, whatever it may read.
+    pub reader: ChatId,
+    /// The other chats it may read.
+    pub scope: Option<&'a ChatScope>,
+    pub filter: &'a ChatFilter,
+}
+
 /// A message a search found.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ChatPassage {

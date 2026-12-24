@@ -3,7 +3,7 @@
 use copilot_core::{
     ChatFilter, ChatId, ChatRepository, ChatScope, Folded, HistorySummary,
     HistorySummaryRepository, Message, MessageId, MessageRepository, NoteQuery, NoteRepository,
-    Part, RetentionRepository, RetrievalRepository, UserId,
+    NoteSearch, Part, RetentionRepository, RetrievalRepository, UserId,
 };
 use copilot_database::{DbPool, PgStore};
 
@@ -149,7 +149,12 @@ async fn a_search_finds_notes_by_word_and_time_in_its_scope(pool: DbPool) {
     assert!(store.has_notes(owner, trip).await.unwrap());
 
     let search = async |scope: Option<ChatScope>, filter: ChatFilter| {
-        let found = store.search_notes(owner, reader, scope.as_ref(), &filter, 10);
+        let search = NoteSearch {
+            reader,
+            scope: scope.as_ref(),
+            filter: &filter,
+        };
+        let found = store.search_notes(owner, &search, 10);
         let found = found.await.unwrap().into_iter();
         found.map(|it| it.note.content).collect::<Vec<_>>()
     };

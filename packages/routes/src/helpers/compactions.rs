@@ -118,5 +118,6 @@ async fn summarize(
         state
             .runs
             .publish(actor.user_id, UserEvent::ChatUpdated { chat_id });
+        state.texts_changed();
     }
 }

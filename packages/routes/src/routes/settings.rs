@@ -80,7 +80,7 @@ pub async fn update(
     };
     let settings = state.settings.update(&caller, changes).await?;
     if settings.switches().documents {
-        state.files_changed();
+        state.texts_changed();
     }
     Ok(axum::Json(response(&settings)))
 }

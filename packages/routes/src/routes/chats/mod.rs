@@ -342,7 +342,7 @@ pub async fn fork(
 ) -> Result<(StatusCode, axum::Json<DetailsResponse<ChatResponse>>), HttpError> {
     let last = body.message_id.map(MessageId::new);
     let chat = state.chats.fork(&caller, ChatId::new(id), last).await?;
-    state.files_changed();
+    state.texts_changed();
     changed(&state, caller.user_id, chat.id());
     let data = serializer::chat(&chat);
     Ok((StatusCode::CREATED, axum::Json(DetailsResponse { data })))

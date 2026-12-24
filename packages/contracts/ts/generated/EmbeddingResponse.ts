@@ -13,7 +13,7 @@ service: string,
  */
 model: string, 
 /**
- * Whether texts are sent. A model that has files to catch up on waits for an administrator.
+ * Whether texts are sent. A model that has texts to catch up on waits for an administrator.
  */
 confirmed: boolean, 
 /**
@@ -21,7 +21,11 @@ confirmed: boolean,
  */
 files: number, 
 /**
- * Their size, about.
+ * The notes that are left.
+ */
+notes: number, 
+/**
+ * The size of both, about.
  */
 tokens: number, 
 /**

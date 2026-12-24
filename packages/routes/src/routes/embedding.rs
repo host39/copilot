@@ -34,6 +34,7 @@ fn response(status: EmbeddingStatus) -> axum::Json<DetailsResponse<EmbeddingResp
             model: status.model,
             confirmed: status.confirmed,
             files: status.work.files,
+            notes: status.work.notes,
             tokens: status.work.tokens,
             cost: status.cost,
             error: status.error,
@@ -73,6 +74,6 @@ pub async fn get(State(state): State<AppState>, Caller(caller): Caller) -> Answe
 )]
 pub async fn confirm(State(state): State<AppState>, Caller(caller): Caller) -> Answer {
     let status = embeddings(&state)?.confirm(&caller).await?;
-    state.files_changed();
+    state.texts_changed();
     Ok(response(status))
 }

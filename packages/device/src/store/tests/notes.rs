@@ -2,7 +2,7 @@
 
 use copilot_core::{
     Folded, HistorySummary, HistorySummaryRepository, Note, NoteId, NoteQuery, NoteRepository,
-    RetentionRepository,
+    NoteSearch, RetentionRepository,
 };
 
 use super::*;
@@ -28,7 +28,7 @@ pub(super) fn folded(summary: &HistorySummary, notes: &[(i64, &str)]) -> Folded 
 }
 
 /// A chat with a message for each of the seconds 1 to 4.
-async fn asked(store: &Store, owner: UserId) -> (ChatId, Vec<MessageId>) {
+pub(super) async fn asked(store: &Store, owner: UserId) -> (ChatId, Vec<MessageId>) {
     let chat = chat(store, owner).await;
     let mut said = Vec::new();
     for second in 1..=4 {
@@ -39,7 +39,12 @@ async fn asked(store: &Store, owner: UserId) -> (ChatId, Vec<MessageId>) {
     (chat.id(), said)
 }
 
-fn summary(owner: UserId, chat: ChatId, through: MessageId, second: i64) -> HistorySummary {
+pub(super) fn summary(
+    owner: UserId,
+    chat: ChatId,
+    through: MessageId,
+    second: i64,
+) -> HistorySummary {
     HistorySummary {
         chat_id: chat,
         user_id: owner,
@@ -55,7 +60,7 @@ fn summary(owner: UserId, chat: ChatId, through: MessageId, second: i64) -> Hist
     }
 }
 
-async fn save(store: &Store, folded: &Folded) {
+pub(super) async fn save(store: &Store, folded: &Folded) {
     let saved = HistorySummaryRepository::save(store, folded).await;
     assert!(saved.unwrap());
 }
@@ -155,7 +160,12 @@ async fn a_search_finds_notes_by_word_and_time_in_its_scope() {
     assert!(store.has_notes(owner, trip).await.unwrap());
 
     let search = async |scope: Option<ChatScope>, filter: ChatFilter| {
-        let found = store.search_notes(owner, reader, scope.as_ref(), &filter, 10);
+        let search = NoteSearch {
+            reader,
+            scope: scope.as_ref(),
+            filter: &filter,
+        };
+        let found = store.search_notes(owner, &search, 10);
         let found = found.await.unwrap().into_iter();
         found.map(|it| it.note.content).collect::<Vec<_>>()
     };
