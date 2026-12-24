@@ -67,9 +67,9 @@ It should feel like talking to one assistant, with threads as places to look int
 Every thread but the main one is for a subject that is being worked on.
 
 - **The assistant closes a thread when its subject is done:** the user says so, or the question is clearly settled. It can do that only in a turn the user is in. A line in the thread and in the main thread says that it was closed, with Undo.
-- **A thread nobody used for 14 days closes too.** So does one that worked on a handed-over task, once it has answered. The user can close any thread by hand.
-- **Closing writes the notes** of everything that has none yet. What was still open is in them. When that fails, the thread stays open and is tried again.
-- **A closed thread leaves the list of open ones at once and is deleted after 7 days.** Until then it can be restored from its card or the list. Restoring it or a follow-up task brings it back. Then its notes from closing go, and the next closing writes them again. After the 7 days only the notes and the files are left.
+- **A thread nobody used for 14 days closes too.** So does one that worked on a handed-over task, a day after its answer, because a follow-up often comes soon. The user can close any thread by hand.
+- **Closing writes the notes** of everything that has none yet. What was still open is in them. They are written in the background, right after the thread closed. What fails is tried again every hour, and the messages stay until it worked.
+- **A closed thread leaves the list of open ones at once and is deleted after 7 days.** Until then it can be restored from its card or the list. Restoring it, writing in it, or a follow-up task brings it back. Then its notes from closing go, and the next closing writes them again. After the 7 days only the notes and the files are left.
 - **Approvals of a thread end when it closes,** and do not come back with it.
 - **These never close by themselves:** the main thread, pinned threads, and threads with an answer running or waiting for approval.
 

@@ -219,6 +219,7 @@ CREATE TABLE chats (
   created_at     TIMESTAMPTZ NOT NULL,
   updated_at     TIMESTAMPTZ NOT NULL,
   last_read_at   TIMESTAMPTZ,
+  closed_at      TIMESTAMPTZ,
   id             UUID        NOT NULL UNIQUE,
   persona_id     UUID        NOT NULL REFERENCES personas (id) ON DELETE CASCADE,
   model_id       UUID,

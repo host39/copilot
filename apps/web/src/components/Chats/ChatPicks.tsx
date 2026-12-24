@@ -16,7 +16,7 @@ export function ChatPicks({
   /** The chat this is for, which is not offered. */
   self?: string;
 }) {
-  const recent = useChatPages({ scheduled: false }, true);
+  const recent = useChatPages({ scheduled: false, closed: false }, true);
   // Picked chats that are not on the first page are read one by one, for their titles.
   const listed = new Map(recent.chats.map((chat) => [chat.id, chatTitle(chat)]));
   const others = value.filter((id) => recent.isSuccess && !listed.has(id));

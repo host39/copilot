@@ -21,6 +21,10 @@ delegated?: boolean,
  */
 main?: boolean, 
 /**
+ * `true`: only closed threads; `false`: only open ones.
+ */
+closed?: boolean, 
+/**
  * The `next` of the previous page.
  */
 cursor?: string, 

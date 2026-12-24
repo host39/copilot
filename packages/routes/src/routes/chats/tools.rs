@@ -305,7 +305,15 @@ async fn an_auto_tool_runs_on_the_tool_server_and_the_answer_goes_on(pool: DbPoo
         .iter()
         .map(|tool| tool["function"]["name"].as_str().expect("a name"))
         .collect();
-    assert_eq!(offered, ["create_file", "docs__delete", "docs__search"]);
+    assert_eq!(
+        offered,
+        [
+            "close_thread",
+            "create_file",
+            "docs__delete",
+            "docs__search"
+        ]
+    );
     let call_id = sent_call(&sent[1]);
     assert_eq!(sent_result(&sent[1], &call_id), r#"search {"q":"rust"}"#);
 }
@@ -716,8 +724,8 @@ async fn a_server_turned_off_is_never_listed_or_offered(pool: DbPool) {
     );
     let sent = completions(&provider).await;
     let tools = sent[0]["tools"].as_array().expect("tools");
-    assert_eq!(tools.len(), 1, "{}", sent[0]);
-    assert_eq!(tools[0]["function"]["name"], "create_file");
+    let names: Vec<&Value> = tools.iter().map(|tool| &tool["function"]["name"]).collect();
+    assert_eq!(names, ["close_thread", "create_file"]);
 }
 
 #[sqlx::test(migrations = false)]
@@ -792,6 +800,54 @@ async fn an_answer_in_the_main_thread_starts_a_thread_and_later_offers_its_card(
     assert!(first.contains("start_thread") && !first.contains("show_thread"));
     let system = sent[2]["messages"][0]["content"].to_string();
     assert!(system.contains("open threads") && system.contains("Lisbon Trip"));
-    let last = sent.last().expect("a request");
-    assert!(!offered(last).contains("_thread"));
+    let last = offered(sent.last().expect("a request"));
+    assert!(last.contains("close_thread") && !last.contains("start_thread"));
+    assert!(
+        !first.contains("close_thread"),
+        "the main thread never closes"
+    );
+}
+
+#[sqlx::test(migrations = false)]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
+async fn an_answer_closes_its_thread_and_the_next_message_opens_it_again(pool: DbPool) {
+    let (app, token, model, provider) = start(pool).await;
+    let body = json!({ "modelId": model });
+    let chat = call(&app, &token, Method::POST, "/api/chats", Some(body)).await;
+    let id = chat["data"]["id"].as_str().expect("an id").to_owned();
+    let route = format!("/api/chats/{id}");
+    let closed = async || {
+        let chat = call(&app, &token, Method::GET, &route, None).await;
+        !chat["data"]["closedAt"].is_null()
+    };
+    let notes = async || {
+        let notes = call(&app, &token, Method::GET, "/api/notes", None).await;
+        notes["items"].as_array().expect("items").len()
+    };
+
+    script(&provider, calls(&[("close_thread", "{}")])).await;
+    script(&provider, answer("Enjoy Lisbon.")).await;
+    let folded = "They go to Lisbon.\n<note>\nLisbon in May.\n</note>";
+    script(&provider, answer(folded)).await;
+    say(&app, &token, &id, "It is Lisbon in May. We are done.").await;
+    let started = Instant::now();
+    while notes().await == 0 {
+        assert!(started.elapsed() < Duration::from_secs(10), "it is noted");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert!(closed().await);
+    let list = "/api/chats?closed=true";
+    let listed = call(&app, &token, Method::GET, list, None).await;
+    assert_eq!(listed["items"][0]["id"], id.as_str());
+    assert_eq!(listed["items"][0]["notes"], 1);
+    let open = call(&app, &token, Method::GET, "/api/chats?closed=false", None).await;
+    assert_eq!(open["items"], json!([]));
+
+    script(&provider, answer("Sure.")).await;
+    say(&app, &token, &id, "One more thing").await;
+    assert!(!closed().await);
+    assert_eq!(notes().await, 0, "its messages are there");
+    let sent = completions(&provider).await;
+    let last = sent.last().expect("a request")["messages"].to_string();
+    assert!(last.contains("We are done."), "nothing was left out");
 }

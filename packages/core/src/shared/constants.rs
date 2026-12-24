@@ -218,6 +218,12 @@ pub const SUMMARY_MAX_TOKENS: u64 = 4_096;
 pub const SUMMARY_CHUNK_TOKENS: u64 = 32_000;
 /// Requests of one compaction; what is left over is for the next one.
 pub const SUMMARY_MAX_REQUESTS: usize = 16;
+/// A thread closes once nobody used it for this long, and one that worked on a task of another
+/// assistant this long after its answer: a follow-up often comes soon.
+pub const CLOSE_AFTER_DAYS: i64 = 14;
+pub const CLOSE_TASK_AFTER_HOURS: i64 = 24;
+/// Threads closed, and closed threads given their notes, per tick at most.
+pub const CLOSE_PER_TICK: u32 = 1_000;
 /// Once a question is older than this, the turns older than `FOLD_KEEP_DAYS` are folded too,
 /// however little of the context window is used, so that they have a note long before they may be
 /// removed. The days between keep a chat that is used daily from being folded daily.

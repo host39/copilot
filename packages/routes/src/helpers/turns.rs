@@ -40,9 +40,9 @@ pub fn launch(
     // that run ended; the scheduler records the run's own turn.
     let follow = (turn.mode == RunMode::Interactive && turn.chat.schedule_id().is_some())
         .then(|| (state.clone(), turn.actor, turn.chat.clone()));
-    // An answer in the main thread can ask for a thread of its own.
-    let main = (turn.mode == RunMode::Interactive && turn.chat.is_main())
-        .then(|| (state.clone(), turn.actor));
+    // An answer in the main thread can ask for a thread of its own, one in a thread to close it.
+    let is_main = turn.chat.is_main();
+    let threads = (turn.mode == RunMode::Interactive).then(|| (state.clone(), turn.actor));
     state.compactions.stop(chat);
     let idle = (state.clone(), turn.actor);
     reservation.start();
@@ -75,8 +75,12 @@ pub fn launch(
             let (state, actor) = idle;
             compactions::when_idle(&state, actor, chat);
             let last = outcome.as_ref().and_then(|outcome| outcome.message_id);
-            if let (Some((state, actor)), Some(last)) = (main, last) {
-                start_thread(&state, &actor, chat, last).await;
+            if let (Some((state, actor)), Some(last)) = (threads, last) {
+                if is_main {
+                    start_thread(&state, &actor, chat, last).await;
+                } else {
+                    close_asked(&state, &actor, chat, last).await;
+                }
             }
         }
         if let Some((state, actor, chat)) = follow {
@@ -105,6 +109,26 @@ async fn start_thread(state: &AppState, actor: &Actor, chat: ChatId, last: Messa
             tracing::error!(chat_id = %chat, error = %error, "api.chats.start-thread.failed");
         }
     }
+}
+
+/// Closes the thread `chat` when its answer `last` asked for it.
+async fn close_asked(state: &AppState, actor: &Actor, chat: ChatId, last: MessageId) {
+    match state.chats.close_asked(actor, chat, last).await {
+        Ok(true) => closed(state, actor, chat),
+        Ok(false) => {}
+        Err(error) => {
+            tracing::error!(chat_id = %chat, error = %error, "api.chats.close-thread.failed");
+        }
+    }
+}
+
+/// Starts the notes of the thread `chat` that was closed, and tells the owner's event streams.
+pub fn closed(state: &AppState, actor: &Actor, chat: ChatId) {
+    compactions::when_closed(state, *actor, chat);
+    let chat_id = chat.uuid();
+    state
+        .runs
+        .publish(actor.user_id, UserEvent::ChatUpdated { chat_id });
 }
 
 /// Records how a scheduled run's chat ended after the run paused (see

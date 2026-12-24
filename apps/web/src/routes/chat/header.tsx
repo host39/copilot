@@ -4,7 +4,7 @@ import { describeError } from "@web/api/errors";
 import { deleteChat, forkChat, saveInstructions, updateChat } from "@web/api/routes/chats";
 import { keys } from "@web/api/routes/keys";
 import { fetchMainThread } from "@web/api/routes/personas";
-import { ThreadsButton } from "@web/components/Chat/Threads";
+import { ThreadsButton, useOpenState } from "@web/components/Chat/Threads";
 import { chatTitle } from "@web/components/Chats/ChatRow";
 import { ConfirmDialog } from "@web/components/Dialog/ConfirmDialog";
 import { Modal } from "@web/components/Dialog/Modal";
@@ -27,6 +27,7 @@ import {
   LuBot,
   LuBrain,
   LuCalendarPlus,
+  LuCheckCheck,
   LuChevronDown,
   LuGauge,
   LuGitFork,
@@ -38,6 +39,7 @@ import {
   LuScrollText,
   LuSearch,
   LuTrash2,
+  LuUndo2,
 } from "react-icons/lu";
 import { Link, useNavigate } from "react-router-dom";
 
@@ -269,6 +271,7 @@ export function ChatHeader({ chat, persona, usage }: ChatHeaderProps) {
     mutationFn: (body: Parameters<typeof updateChat>[1]) => updateChat(chat.id, body),
     onSuccess: (result) => saved(result),
   });
+  const open = useOpenState(chat.id);
   // Ctrl/Cmd+Shift+Backspace asks to delete the chat, as its menu's Delete does.
   useShortcuts({
     delete: () => {
@@ -341,6 +344,18 @@ export function ChatHeader({ chat, persona, usage }: ChatHeaderProps) {
         setSheet("save-instructions");
       },
     },
+    close: {
+      key: "close",
+      label: "Close Thread",
+      icon: <LuCheckCheck />,
+      onSelect: () => open.mutate("close"),
+    },
+    reopen: {
+      key: "reopen",
+      label: "Restore Thread",
+      icon: <LuUndo2 />,
+      onSelect: () => open.mutate("reopen"),
+    },
     delete: {
       key: "delete",
       label: main ? "Clear Conversation" : "Delete",
@@ -389,9 +404,9 @@ export function ChatHeader({ chat, persona, usage }: ChatHeaderProps) {
           <LuSearch aria-hidden className="size-5" />
         </Link>
       </div>
-      {change.isError || fork.isError ? (
+      {change.isError || fork.isError || open.isError ? (
         <p role="alert" className="field-error px-2">
-          {describeError(change.error ?? fork.error).message}
+          {describeError(change.error ?? fork.error ?? open.error).message}
         </p>
       ) : null}
 

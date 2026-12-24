@@ -67,6 +67,7 @@ const chat: ChatResponse = {
   pinned: false,
   voiceReplies: false,
   lastReadAt: AT,
+  closedAt: null,
   createdAt: AT,
   updatedAt: AT,
 };
@@ -272,8 +273,11 @@ describe("chat settings", () => {
       "schedule",
       "fork",
       "save-instructions",
+      "close",
       "delete",
     ]);
+    const closed = { ...chat, closedAt: "2026-11-26T12:00:00Z" };
+    expect(menuActions(closed, NO_FEATURES)).toContain("reopen");
     expect(menuActions({ ...chat, instructions: " " }, NO_FEATURES)).not.toContain(
       "save-instructions"
     );

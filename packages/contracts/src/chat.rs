@@ -61,6 +61,8 @@ pub struct ChatResponse {
     /// "Speak replies", for models that return audio.
     pub voice_replies: bool,
     pub last_read_at: Option<DateTime<Utc>>,
+    /// When the thread was closed. Writing in it, or `POST /chats/{id}/reopen`, opens it again.
+    pub closed_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
     /// Moves with every message, never with settings changes.
     pub updated_at: DateTime<Utc>,
@@ -83,6 +85,9 @@ pub struct ChatSummaryResponse {
     pub unread: bool,
     /// Its latest answer waits for a tool decision.
     pub awaiting_approval: bool,
+    pub closed_at: Option<DateTime<Utc>>,
+    /// How many notes were taken from its messages.
+    pub notes: u32,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -109,6 +114,9 @@ pub struct ChatListQuery {
     /// `true`: only main threads; `false`: only the others.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub main: Option<bool>,
+    /// `true`: only closed threads; `false`: only open ones.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub closed: Option<bool>,
     /// The `next` of the previous page.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cursor: Option<String>,

@@ -629,6 +629,7 @@ pub(crate) fn foldable(
     let kept = || measure.newest(inputs.history, COMPACT_KEEP_PERCENT);
     let end = match trigger {
         CompactionTrigger::Manual => plan.current,
+        CompactionTrigger::Close => inputs.history.len(),
         CompactionTrigger::Limit => {
             let is_over = measure.window(inputs).is_ok_and(|start| start > plan.start);
             is_over.then(kept)?

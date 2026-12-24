@@ -67,6 +67,7 @@ pub fn chat(chat: &Chat) -> ChatResponse {
         pinned: chat.pinned(),
         voice_replies: chat.voice_replies(),
         last_read_at: chat.last_read_at(),
+        closed_at: chat.closed_at(),
         created_at: chat.created_at(),
         updated_at: chat.updated_at(),
     }
@@ -85,6 +86,8 @@ pub fn summary(row: &ChatSummary) -> ChatSummaryResponse {
         pinned: chat.pinned(),
         unread: row.unread,
         awaiting_approval: row.awaiting_approval,
+        closed_at: chat.closed_at(),
+        notes: row.notes,
         created_at: chat.created_at(),
         updated_at: chat.updated_at(),
     }

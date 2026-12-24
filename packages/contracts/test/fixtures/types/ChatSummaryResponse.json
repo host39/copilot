@@ -2,9 +2,11 @@
   {
     "awaitingApproval": false,
     "callerChatId": null,
+    "closedAt": "2026-11-26T12:14:00.123456Z",
     "createdAt": "2026-11-26T12:12:00.123456Z",
     "id": "019abf6c-2f6e-7a51-8c3e-000000000005",
     "modelId": "019abf6c-2f6e-7a51-8c3e-000000000002",
+    "notes": 3,
     "personaId": "019abf6c-2f6e-7a51-8c3e-000000000004",
     "pinned": true,
     "scheduleId": "019abf6c-2f6e-7a51-8c3e-000000000008",
@@ -15,9 +17,11 @@
   {
     "awaitingApproval": true,
     "callerChatId": "019abf6c-2f6e-7a51-8c3e-000000000005",
+    "closedAt": null,
     "createdAt": "2026-11-26T12:12:00.123456Z",
     "id": "019abf6c-2f6e-7a51-8c3e-000000000011",
     "modelId": null,
+    "notes": 0,
     "personaId": "019abf6c-2f6e-7a51-8c3e-000000000004",
     "pinned": false,
     "scheduleId": null,

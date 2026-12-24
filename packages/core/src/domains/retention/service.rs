@@ -1,6 +1,6 @@
 //! Retention use cases: the user's rules, and the daily run that applies them.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use chrono::{DateTime, Duration, Utc};
@@ -14,7 +14,8 @@ use crate::domains::retention::ports::RetentionRepository;
 use crate::ports::clock::Clock;
 use crate::shared::actor::Actor;
 use crate::shared::constants::{
-    FOLD_AFTER_DAYS, FOLD_CHATS_PER_RUN, RETENTION_RUN_HOURS, RETENTION_USERS_PER_TICK,
+    CLOSE_AFTER_DAYS, CLOSE_PER_TICK, CLOSE_TASK_AFTER_HOURS, FOLD_AFTER_DAYS, FOLD_CHATS_PER_RUN,
+    RETENTION_RUN_HOURS, RETENTION_USERS_PER_TICK,
 };
 use crate::shared::errors::{DomainError, DomainResult};
 use crate::shared::ids::{ChatId, FileId, UserId};
@@ -79,6 +80,29 @@ impl RetentionService {
             .uncovered(user, before, FOLD_CHATS_PER_RUN)
             .await?;
         Ok(Some((actor, chats)))
+    }
+
+    /// System: closes the threads that nobody needs open any more.
+    pub async fn close_unused(&self, now: DateTime<Utc>) -> DomainResult<Vec<(UserId, ChatId)>> {
+        let unused = now - Duration::days(CLOSE_AFTER_DAYS);
+        let answered = now - Duration::hours(CLOSE_TASK_AFTER_HOURS);
+        self.store
+            .close_unused(unused, answered, now, CLOSE_PER_TICK)
+            .await
+    }
+
+    /// System: the closed threads that still need their notes, and the user to write them as.
+    pub async fn unfolded(&self) -> DomainResult<Vec<(Actor, ChatId)>> {
+        let chats = self.store.unfolded(CLOSE_PER_TICK).await?;
+        let mut users: Vec<UserId> = chats.iter().map(|(user, _)| *user).collect();
+        users.sort_unstable();
+        users.dedup();
+        let mut actors = HashMap::new();
+        for user in self.owners.active(&users).await? {
+            actors.insert(user, Actor::new(user, self.owners.admin(user).await?));
+        }
+        let of_active = |(user, chat)| actors.get(&user).map(|actor| (*actor, chat));
+        Ok(chats.into_iter().filter_map(of_active).collect())
     }
 
     pub async fn get(&self, actor: &Actor) -> DomainResult<Retention> {

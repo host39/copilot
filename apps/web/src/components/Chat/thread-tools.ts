@@ -41,8 +41,9 @@ export function startedNames(messages: Pick<ViewMessage, "parts">[], results: Re
 
 /** Whether Undo still stands on the card of `thread`: the assistant started it, and it is unused. */
 export function undoable(
-  thread: Pick<ChatSummaryResponse, "title" | "createdAt" | "updatedAt">,
+  thread: Pick<ChatSummaryResponse, "title" | "createdAt" | "updatedAt" | "closedAt">,
   started: ReadonlySet<string>
 ): boolean {
-  return started.has(thread.title) && thread.updatedAt === thread.createdAt;
+  const unused = thread.updatedAt === thread.createdAt && !thread.closedAt;
+  return started.has(thread.title) && unused;
 }

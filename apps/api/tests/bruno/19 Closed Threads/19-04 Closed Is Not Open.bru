@@ -1,0 +1,32 @@
+meta {
+  name: 19-04 Closed Is Not Open
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{baseUrl}}/api/chats?closed=false
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+assert {
+  res.status: eq 200
+}
+
+tests {
+  test("leaves out the thread", function () {
+    const ids = res.body.items.map((chat) => chat.id);
+    expect(ids).to.not.include(bru.getVar("closedId"));
+  });
+}
+
+docs {
+  **Endpoint:** `GET /api/chats?closed=false`
+
+  **This test verifies:** the open threads leave it out.
+}

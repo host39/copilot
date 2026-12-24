@@ -1,0 +1,25 @@
+meta {
+  name: 19-06 Reopen Thread
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{baseUrl}}/api/chats/{{closedId}}/reopen
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+assert {
+  res.status: eq 204
+}
+
+docs {
+  **Endpoint:** `POST /api/chats/{id}/reopen`
+
+  **This test verifies:** the owner opens the thread again.
+}

@@ -48,7 +48,11 @@ tags: Array<string> | null, pinned: boolean,
 /**
  * "Speak replies", for models that return audio.
  */
-voiceReplies: boolean, lastReadAt: string | null, createdAt: string, 
+voiceReplies: boolean, lastReadAt: string | null, 
+/**
+ * When the thread was closed. Writing in it, or `POST /chats/{id}/reopen`, opens it again.
+ */
+closedAt: string | null, createdAt: string, 
 /**
  * Moves with every message, never with settings changes.
  */

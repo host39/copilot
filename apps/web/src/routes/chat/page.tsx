@@ -29,7 +29,7 @@ import {
 import { lastAnswer, messageText, VOICE_MESSAGE } from "@web/components/Chat/messages";
 import { RequestSettings } from "@web/components/Chat/RequestSettings";
 import { withSourceNames } from "@web/components/Chat/references";
-import { StartedCard, ThreadCard, useThreads } from "@web/components/Chat/Threads";
+import { ClosedLine, StartedCard, ThreadCard, useThreads } from "@web/components/Chat/Threads";
 import { type ToolChoice, ToolsMenu } from "@web/components/Chat/ToolsMenu";
 import { startedNames, undoable } from "@web/components/Chat/thread-tools";
 import { TOOLS_OFF_NOTE, toolsWarning } from "@web/components/Chat/tools";
@@ -517,24 +517,37 @@ function Greeting() {
   );
 }
 
-/** The threads of the main thread's assistant as cards, each where it began. */
+/**
+ * The threads of the main thread's assistant as cards, each where it began, and a line where one
+ * was closed.
+ */
 function useThreadCards(
   personaId: string,
   enabled: boolean,
   messages: MessageResponse[] | undefined
 ): Between[] {
-  const { chats } = useThreads(personaId, enabled);
+  const { chats } = useThreads(personaId, undefined, enabled);
   return useMemo(() => {
     const started = startedNames(messages ?? [], toolResults(messages ?? []));
-    return chats.map((thread) => ({
-      key: thread.id,
-      at: thread.createdAt,
-      node: undoable(thread, started) ? (
-        <StartedCard thread={thread} />
-      ) : (
-        <ThreadCard thread={thread} />
-      ),
-    }));
+    const all = chats.flatMap((thread) => {
+      const card = {
+        key: thread.id,
+        at: thread.createdAt,
+        node: undoable(thread, started) ? (
+          <StartedCard thread={thread} />
+        ) : (
+          <ThreadCard thread={thread} />
+        ),
+      };
+      if (!thread.closedAt) return [card];
+      const line = {
+        key: `${thread.id}-closed`,
+        at: thread.closedAt,
+        node: <ClosedLine chatId={thread.id} name={chatTitle(thread)} />,
+      };
+      return [card, line];
+    });
+    return all.sort((one, other) => one.at.localeCompare(other.at));
   }, [chats, messages]);
 }
 
@@ -612,6 +625,7 @@ function Footer({
           {note}
         </p>
       ) : null}
+      {chat.closedAt ? <ClosedLine chatId={chatId} /> : null}
       {main ? null : <About chat={chat} persona={persona} />}
       <Composer
         onSend={send}

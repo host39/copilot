@@ -116,7 +116,7 @@ function RenameForm({ persona, onDone }: { persona: PersonaDetailsResponse; onDo
 }
 
 function Chats({ persona }: { persona: PersonaDetailsResponse }) {
-  const pages = useChatPages({ personaId: persona.id, main: false });
+  const pages = useChatPages({ personaId: persona.id, main: false, closed: false });
   const models = useQuery({ queryKey: keys.models, queryFn: ({ signal }) => fetchModels(signal) });
   const modelName = (chat: ChatSummaryResponse) =>
     chat.scheduleId

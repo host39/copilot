@@ -902,7 +902,7 @@ describe("the persona screens", () => {
         ],
       ],
       [
-        keys.chatList({ personaId: PERSONA, main: false }),
+        keys.chatList({ personaId: PERSONA, main: false, closed: false }),
         { pages: [{ items: [], next: null }], pageParams: [null] },
       ],
     ]);

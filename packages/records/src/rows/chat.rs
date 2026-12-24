@@ -24,6 +24,7 @@ pub struct ChatRow {
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
     pub last_read_at: Option<DateTime<Utc>>,
+    pub closed_at: Option<DateTime<Utc>>,
     pub id: Uuid,
     pub user_id: Uuid,
     pub persona_id: Uuid,
@@ -91,6 +92,7 @@ impl TryFrom<ChatRow> for Chat {
             pinned: row.pinned,
             voice_replies: row.voice_replies,
             last_read_at: row.last_read_at,
+            closed_at: row.closed_at,
             created_at: row.created_at,
             updated_at: row.updated_at,
         }))
@@ -250,6 +252,7 @@ impl From<&Chat> for ChatRow {
             created_at: chat.created_at(),
             updated_at: chat.updated_at(),
             last_read_at: chat.last_read_at(),
+            closed_at: chat.closed_at(),
             id: chat.id().uuid(),
             user_id: chat.user_id().uuid(),
             persona_id: chat.persona_id().uuid(),

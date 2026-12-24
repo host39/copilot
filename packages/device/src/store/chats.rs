@@ -35,7 +35,8 @@ const FLAGS: &str = "c.last_read_at IS NULL OR c.updated_at > c.last_read_at \
        AND m.status = 'awaiting_approval' AND m.role = 'assistant' \
        AND NOT EXISTS (SELECT 1 FROM messages later WHERE later.chat_id = m.chat_id \
          AND later.role = 'assistant' AND (later.seq, later.id) > (m.seq, m.id))) \
-     AS \"awaiting_approval [boolean]\"";
+     AS \"awaiting_approval [boolean]\", \
+     (SELECT count(*) FROM notes n WHERE n.chat_id = c.id AND NOT n.deleted) AS notes";
 
 /// What the person turned off or narrowed for a chat holds for its copy too.
 const FORKED_CHOICES: [&str; 3] = [
@@ -52,6 +53,7 @@ struct SummaryRow {
     chat: ChatRow,
     unread: bool,
     awaiting_approval: bool,
+    notes: u32,
 }
 
 /// Adds the chat's tool choices and approvals, except those for servers that are gone.
@@ -104,6 +106,7 @@ impl ChatRepository for Store {
                        c.schedule_id IS NULL AND c.caller_chat_id IS NULL)) \
                      AND (?5 IS NULL OR (c.caller_chat_id IS NOT NULL) = ?5) \
                      AND (?6 IS NULL OR (c.id = c.persona_id) = ?6) \
+                     AND (?10 IS NULL OR (c.closed_at IS NOT NULL) = ?10) \
                      AND (?7 IS NULL OR (c.updated_at, c.id) < (?7, ?8)) \
                      ORDER BY c.updated_at DESC, c.id DESC LIMIT ?9"
                 );
@@ -120,6 +123,7 @@ impl ChatRepository for Store {
                         query.cursor.map(|cursor| cursor.id.to_string()),
                         // One more than the page, to know whether another page follows.
                         i64::from(query.limit) + 1,
+                        query.closed,
                     ],
                 )
             })
@@ -133,6 +137,7 @@ impl ChatRepository for Store {
                     chat: Chat::try_from(row.chat)?,
                     unread: row.unread,
                     awaiting_approval: row.awaiting_approval,
+                    notes: row.notes,
                 })
             })
             .collect::<DomainResult<Vec<_>>>()?;
@@ -274,6 +279,39 @@ impl ChatRepository for Store {
         self.write("device.chats.delete.failed", move |db| {
             let sql = "DELETE FROM chats WHERE id = ?1";
             Ok(db.execute(sql, [id.to_string()])? > 0)
+        })
+        .await
+    }
+
+    async fn close(&self, _user: UserId, id: ChatId, at: DateTime<Utc>) -> DomainResult<bool> {
+        self.write("device.chats.close.failed", move |db| {
+            let id = id.to_string();
+            let sql = "UPDATE chats SET closed_at = ?2 WHERE id = ?1 AND closed_at IS NULL \
+                       AND id <> persona_id AND NOT EXISTS (SELECT 1 FROM messages m \
+                         WHERE m.chat_id = ?1 AND m.status IN ('streaming', 'awaiting_approval'))";
+            if db.execute(sql, [&id, &time(at)])? == 0 {
+                return Ok(false);
+            }
+            db.execute("DELETE FROM chat_tool_approvals WHERE chat_id = ?1", [&id])?;
+            Ok(true)
+        })
+        .await
+    }
+
+    async fn reopen(&self, _user: UserId, id: ChatId, at: DateTime<Utc>) -> DomainResult<bool> {
+        self.write("device.chats.reopen.failed", move |db| {
+            let id = id.to_string();
+            for sql in [
+                "DELETE FROM notes WHERE chat_id = ?1 AND corrected_at IS NULL \
+                 AND created_at >= (SELECT closed_at FROM chats WHERE id = ?1)",
+                "DELETE FROM chat_summaries WHERE chat_id = ?1 \
+                 AND created_at >= (SELECT closed_at FROM chats WHERE id = ?1)",
+            ] {
+                db.execute(sql, [&id])?;
+            }
+            let sql = "UPDATE chats SET closed_at = NULL, last_read_at = ?2 \
+                       WHERE id = ?1 AND closed_at IS NOT NULL";
+            Ok(db.execute(sql, [&id, &time(at)])? > 0)
         })
         .await
     }

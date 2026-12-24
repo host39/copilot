@@ -2262,6 +2262,14 @@ impl ChatRepository for Renaming {
         ChatRepository::delete(self.store.as_ref(), user, id).await
     }
 
+    async fn close(&self, user: UserId, id: ChatId, at: DateTime<Utc>) -> DomainResult<bool> {
+        self.store.close(user, id, at).await
+    }
+
+    async fn reopen(&self, user: UserId, id: ChatId, at: DateTime<Utc>) -> DomainResult<bool> {
+        self.store.reopen(user, id, at).await
+    }
+
     async fn mark_read(&self, user: UserId, id: ChatId, at: DateTime<Utc>) -> DomainResult<()> {
         ChatRepository::mark_read(self.store.as_ref(), user, id, at).await
     }

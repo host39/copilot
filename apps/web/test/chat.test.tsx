@@ -199,6 +199,7 @@ describe("the chat API", () => {
             pinned: false,
             voiceReplies: false,
             lastReadAt: AT,
+            closedAt: null,
             createdAt: AT,
             updatedAt: AT,
           },
@@ -275,6 +276,7 @@ const mainThread = (id: string, title: string): ChatResponse => ({
   pinned: false,
   voiceReplies: false,
   lastReadAt: null,
+  closedAt: null,
   createdAt: AT,
   updatedAt: AT,
 });
@@ -358,13 +360,13 @@ describe("the chat screens", () => {
         { ...base, id: REPLY, role: "tool", parts: [result] },
       ];
     };
-    const main = (items: object[], updatedAt: string) =>
+    const main = (items: object[], updatedAt: string, closed: object = {}) =>
       open([
         [keys.personaList, [{ ...persona(LUNA, "Luna"), privileged: true }]],
         [
           keys.chatList({ personaId: LUNA, main: false, scheduled: false, delegated: false }),
           {
-            pages: [{ items: [{ ...thread, createdAt: AT, updatedAt }], next: null }],
+            pages: [{ items: [{ ...thread, createdAt: AT, updatedAt, ...closed }], next: null }],
             pageParams: [null],
           },
         ],
@@ -375,6 +377,11 @@ describe("the chat screens", () => {
     expect(main(started, AT)).toContain(`href="/chats/${CHAT}"`);
     expect(main(started, used)).not.toContain(">Undo</button>");
     expect(main([], AT)).not.toContain(">Undo</button>");
+
+    const done = main(started, AT, { closedAt: used, notes: 1 });
+    expect(done).toContain("&quot;Lisbon Trip&quot; was closed.");
+    expect(done).toContain("· 1 note");
+    expect(done).toContain(">Restore</button>");
 
     const card = turn("show_thread", { thread: { id: OTHER, name: "Kitchen" } });
     expect(main(card, used)).toContain(`href="/chats/${OTHER}"`);
@@ -447,6 +454,7 @@ describe("the chat screens", () => {
           pinned: false,
           voiceReplies: false,
           lastReadAt: AT,
+          closedAt: null,
           createdAt: AT,
           updatedAt: AT,
         },

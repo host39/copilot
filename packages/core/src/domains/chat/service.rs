@@ -13,13 +13,13 @@ use futures_util::future::try_join;
 
 use crate::domains::chat::entities::Chat;
 use crate::domains::chat::fork::{ChatFork, forked_history, last_turn};
-use crate::domains::chat::message::settled;
+use crate::domains::chat::message::{Role, settled};
 use crate::domains::chat::ports::{
     ChatQuery, ChatRepository, ChatSummary, HistorySummaryRepository, MessagePage, MessageRange,
     MessageRepository, Page, SearchHit, TurnContextRepository,
 };
 use crate::domains::chat::summary::HistorySummary;
-use crate::domains::chat::threads::asked;
+use crate::domains::chat::threads::{closed, started};
 use crate::domains::conversation::Extensions;
 use crate::domains::file::{
     FileLimits, FileOwner, FileRepository, MEBIBYTE, StoredFile, storage_full,
@@ -281,7 +281,7 @@ impl ChatService {
         last: MessageId,
     ) -> DomainResult<Option<Chat>> {
         let mut fork = self.forking(actor, id, Some(last)).await?;
-        let Some(name) = asked(&fork.messages) else {
+        let Some(name) = started(&fork.messages) else {
             return Ok(None);
         };
         fork.chat = fork.chat.with_title(&name)?;
@@ -412,6 +412,60 @@ impl ChatService {
         }
         self.stores.chats.update(&chat).await?;
         Ok(chat)
+    }
+
+    /// Closes a thread: its approvals end, and it leaves the lists of open ones. What it holds is
+    /// written into notes afterwards (`CompactionTrigger::Close`).
+    pub async fn close(&self, actor: &Actor, id: ChatId) -> DomainResult<()> {
+        let chat = self.get(actor, id).await?;
+        if chat.is_main() {
+            return Err(DomainError::business_rule(
+                "The main thread never closes. Clear it instead.",
+                "MAIN_THREAD",
+            ));
+        }
+        let now = self.clock.now();
+        let closes = self.stores.chats.close(actor.user_id, id, now).await?;
+        if !closes && chat.closed_at().is_none() {
+            return Err(DomainError::business_rule(
+                "This thread is still answering, or waits for your approval.",
+                "CHAT_BUSY",
+            ));
+        }
+        Ok(())
+    }
+
+    /// Closes the thread `id` when the answer ending with `last` asked for it (`close_thread`),
+    /// and says whether it did.
+    pub async fn close_asked(
+        &self,
+        actor: &Actor,
+        id: ChatId,
+        last: MessageId,
+    ) -> DomainResult<bool> {
+        let range = MessageRange {
+            before: None,
+            from: Some(last),
+        };
+        let turn = self.stores.messages.page(actor.user_id, id, range).await?;
+        // Something the user wrote meanwhile keeps it open.
+        let questions = turn.items.iter().filter(|item| item.role() == Role::User);
+        if questions.count() != 1 || !closed(&turn.items) {
+            return Ok(false);
+        }
+        let now = self.clock.now();
+        self.stores.chats.close(actor.user_id, id, now).await
+    }
+
+    /// Opens a closed thread again. Its notes from closing go, because its messages are there.
+    pub async fn reopen(&self, actor: &Actor, id: ChatId) -> DomainResult<Chat> {
+        let chat = self.get(actor, id).await?;
+        if chat.closed_at().is_none() {
+            return Ok(chat);
+        }
+        let now = self.clock.now();
+        self.stores.chats.reopen(actor.user_id, id, now).await?;
+        self.get(actor, id).await
     }
 
     /// Deletes the chat with its messages and attachments. A main thread is there again, empty,
@@ -563,6 +617,7 @@ mod tests {
     use crate::domains::chat::ports::{ChatCursor, MessageRepository};
     use crate::domains::chat::service::fixture::{self, chat, fixture, model, pause, send, server};
     use crate::domains::chat::turn::TurnInput;
+    use crate::domains::conversation::CompactionTrigger;
     use crate::domains::persona::{NewPersona, PersonaUpdate};
     use crate::domains::schedule::{NewSchedule, SchedulePrompt, ScheduleQuery};
     use crate::shared::ids::ProviderId;
@@ -756,6 +811,49 @@ mod tests {
         let cleared = f.chats.main(&caller, home.id()).await.unwrap();
         assert_eq!(cleared.id(), main.id());
         assert!(messages(&f, &caller, main.id()).await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_thread_closes_and_whoever_goes_on_in_it_opens_it() {
+        let f = fixture();
+        let caller = actor();
+        let model = model(&f, &caller).await;
+        let input = NewChat {
+            model_id: Some(model),
+            ..NewChat::default()
+        };
+        let chat = f.chats.create(&caller, input).await.unwrap().id();
+        let is_closed = async || {
+            let chat = f.chats.get(&caller, chat).await.unwrap();
+            chat.closed_at().is_some()
+        };
+        let turn = f.chats.prepare(&caller, chat, send("Hi")).await.unwrap();
+        let question = turn.last_message().expect("a question").id();
+        let asked = f.chats.close_asked(&caller, chat, question).await.unwrap();
+        assert!(!asked && !is_closed().await, "no answer asked for it");
+
+        let foreign = f.chats.close(&actor(), chat).await.unwrap_err();
+        assert!(is_not_found(&foreign, "Chat"));
+        for _ in 0..2 {
+            f.chats.close(&caller, chat).await.unwrap();
+            assert!(is_closed().await);
+        }
+        let everything = f
+            .chats
+            .compaction(&caller, chat, CompactionTrigger::Close)
+            .await
+            .unwrap();
+        assert!(everything.is_some(), "the only question too");
+        f.chats.reopen(&caller, chat).await.unwrap();
+        assert!(!is_closed().await);
+        f.chats.close(&caller, chat).await.unwrap();
+        f.chats.prepare(&caller, chat, send("More")).await.unwrap();
+        assert!(!is_closed().await);
+
+        let home = f.personas.list(&caller).await.unwrap().remove(0);
+        let main = f.chats.main(&caller, home.id()).await.unwrap();
+        let refused = f.chats.close(&caller, main.id()).await.unwrap_err();
+        assert_eq!(refused.code(), "MAIN_THREAD");
     }
 
     #[tokio::test]

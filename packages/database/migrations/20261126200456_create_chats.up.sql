@@ -6,11 +6,13 @@
 -- message write (not with settings changes) and orders the chat list. `tags` are the LiteLLM
 -- tags its answers send: NULL uses the connection's, an empty array sends none. `forked_from_id`
 -- is the chat a fork was copied from, and `caller_chat_id` the one that gave a specialist this
--- chat's task. The main thread of an assistant has the assistant's id.
+-- chat's task. The main thread of an assistant has the assistant's id and never closes. A closed
+-- one (`closed_at`) is out of the lists until it is reopened.
 CREATE TABLE chats (
   created_at     timestamptz NOT NULL,
   updated_at     timestamptz NOT NULL,
   last_read_at   timestamptz,
+  closed_at      timestamptz CHECK (closed_at IS NULL OR id <> persona_id),
   id             uuid        PRIMARY KEY,
   user_id        uuid        NOT NULL REFERENCES auth.users (id) ON DELETE CASCADE,
   persona_id     uuid        NOT NULL,

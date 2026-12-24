@@ -164,7 +164,7 @@ function AddLink({ to, label }: { to: string; label: string }) {
 /** The assistants, and the agents that belong to no assistant of their own. */
 function Personas({ specialists, pathname }: { specialists: boolean; pathname: string }) {
   const current = useCurrentPersona(pathname);
-  const { chats: threads } = useChatPages({ delegated: false });
+  const { chats: threads } = useChatPages({ delegated: false, closed: false });
   const personas = usePersonas();
   const all = personas.data ?? [];
   const agents = sharedAgents(all);

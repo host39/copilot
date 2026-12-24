@@ -58,6 +58,8 @@ pub enum CompactionTrigger {
     Idle,
     /// The user asked: everything before the last turn is folded, whatever its size.
     Manual,
+    /// The thread is closed: everything is folded, so that all of it has notes.
+    Close,
 }
 
 /// Messages to fold into a chat's summary, and the model that does it.

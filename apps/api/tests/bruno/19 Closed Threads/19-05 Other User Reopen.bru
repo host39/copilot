@@ -1,0 +1,26 @@
+meta {
+  name: 19-05 Other User Reopen
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/api/chats/{{closedId}}/reopen
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{otherToken}}
+}
+
+assert {
+  res.status: eq 404
+  res.body.code: eq ENTITY_NOT_FOUND
+}
+
+docs {
+  **Endpoint:** `POST /api/chats/{id}/reopen` as user B
+
+  **This test verifies:** user B cannot open user A's thread.
+}
