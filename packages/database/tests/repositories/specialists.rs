@@ -35,14 +35,22 @@ async fn roles_are_saved_and_go_with_their_agent(pool: DbPool) {
     let health = project(&store, owner, "Health").await;
     let meals = project(&store, owner, "Meals").await;
     let research = project(&store, owner, "Research").await;
+    let luna = project(&store, owner, "Luna").await;
     let agent = role(&health, Tier::Agent, None);
     let private = role(&meals, Tier::Expert, Some(&health));
     let general = role(&research, Tier::Expert, None);
-    for specialist in [&general, &agent, &private] {
+    let assistant = Specialist {
+        purpose: String::new(),
+        ..role(&luna, Tier::Assistant, None)
+    };
+    for specialist in [&general, &agent, &private, &assistant] {
         roles.save(specialist).await.unwrap();
     }
     let all = roles.list(owner).await.unwrap();
-    assert_eq!(all, [agent.clone(), private, general.clone()]);
+    assert_eq!(
+        all,
+        [agent.clone(), assistant.clone(), private, general.clone()]
+    );
     assert!(roles.list(other).await.unwrap().is_empty());
 
     let changed = Specialist {
@@ -72,7 +80,7 @@ async fn roles_are_saved_and_go_with_their_agent(pool: DbPool) {
     assert_eq!(roles.list(owner).await.unwrap()[0], kept);
     assert!(!roles.delete(other, health.id()).await.unwrap());
     assert!(roles.delete(owner, health.id()).await.unwrap());
-    assert_eq!(roles.list(owner).await.unwrap(), [general]);
+    assert_eq!(roles.list(owner).await.unwrap(), [assistant, general]);
     let plain = ProjectRepository::get(&store, owner, meals.id()).await;
     assert!(plain.unwrap().is_some(), "the project stays");
 }

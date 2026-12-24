@@ -6,7 +6,7 @@ Where each part of [the requirements](./requirements.md) stands, checked against
 
 | Requirement | State | Where |
 | --- | --- | --- |
-| One assistant as the entry point | Decided | [ADR-007](../adr/007-one-assistant.md), [#23](https://github.com/host39/copilot/issues/23) |
+| Assistants as the entry point | Built | One is built in, and the user adds others with their own name, personality, and instructions ([ADR-016](../adr/016-several-assistants.md)) |
 | The assistant routes work to agents and experts | Open | [#24](https://github.com/host39/copilot/issues/24) |
 | Isolated domain agents with their own context, files, and tools | Open | [#24](https://github.com/host39/copilot/issues/24). Projects already hold instructions, files, and tools |
 | Reusable and private experts, and talking to them directly | Open | [#25](https://github.com/host39/copilot/issues/25) |

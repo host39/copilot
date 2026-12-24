@@ -25,3 +25,4 @@ To add a new ADR:
 - [013 - Encrypted Accounts](./013-encrypted-accounts.md)
 - [014 - Plugins on the User's Device](./014-plugins-on-your-device.md)
 - [015 - Retention and an Optional Optimizer](./015-retention-and-optimizer.md)
+- [016 - Several Assistants](./016-several-assistants.md)

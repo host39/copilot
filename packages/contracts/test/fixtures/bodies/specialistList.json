@@ -18,8 +18,17 @@
         "purpose": "Reads the food log",
         "tier": "expert",
         "updatedAt": "2026-11-26T12:02:00.123456Z"
+      },
+      {
+        "createdAt": "2026-11-26T12:01:00.123456Z",
+        "name": "Luna",
+        "parentId": null,
+        "projectId": "019abf6c-2f6e-7a51-8c3e-000000000009",
+        "purpose": "",
+        "tier": "assistant",
+        "updatedAt": "2026-11-26T12:02:00.123456Z"
       }
     ],
-    "total": 2
+    "total": 3
   }
 ]

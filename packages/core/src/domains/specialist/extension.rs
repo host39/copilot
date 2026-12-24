@@ -1,5 +1,5 @@
-//! Specialists in a turn: the assistant and the agents hand work over with `ask_specialist`,
-//! and the assistant sets specialists up with the user's approval.
+//! Roles in a turn: an assistant knows its name, assistants and agents hand work over with
+//! `ask_specialist`, and an assistant sets agents and experts up with the user's approval.
 
 use async_trait::async_trait;
 use serde_json::{Value, json};
@@ -37,14 +37,22 @@ pub const SPECIALIST_NOTE: &str = "You are a specialist. You work with your own 
 impl Extension for SpecialistService {
     async fn offer(&self, turn: &ExtensionTurn<'_>) -> DomainResult<Offer> {
         let mut offer = Offer::default();
-        if !turn.settings.switches().specialists {
+        let enabled = turn.settings.switches().specialists;
+        if !enabled && turn.chat.project_id().is_none() {
             return Ok(offer);
         }
         let (caller, reached) = self.around(turn.actor, turn.chat).await?;
-        if caller.is_some() {
-            offer.notes.push(SPECIALIST_NOTE.to_owned());
+        match &caller {
+            // The name is the assistant's own, whether or not it may ask anyone.
+            Some(assistant) if assistant.tier == Tier::Assistant => {
+                offer
+                    .notes
+                    .push(format!("Your name is {}.", assistant.name));
+            }
+            Some(_) if enabled => offer.notes.push(SPECIALIST_NOTE.to_owned()),
+            _ => {}
         }
-        if !turn.tools {
+        if !enabled || !turn.tools {
             return Ok(offer);
         }
         if !reached.is_empty() {
@@ -54,7 +62,7 @@ impl Extension for SpecialistService {
         if manages(turn, caller.as_ref()) {
             let servers = self.servers(turn.actor).await?;
             offer.tools.push(create_spec(&servers));
-            let all = self.list(turn.actor).await?;
+            let all = self.changeable(turn.actor).await?;
             if !all.is_empty() {
                 offer.tools.push(change_spec(&all, &servers));
             }
@@ -95,9 +103,9 @@ impl Extension for SpecialistService {
     }
 }
 
-/// Only the assistant changes specialists, and only while the user is there to approve it.
+/// Only an assistant changes specialists, and only while the user is there to approve it.
 fn manages(turn: &ExtensionTurn<'_>, caller: Option<&Specialist>) -> bool {
-    caller.is_none() && turn.mode == RunMode::Interactive
+    caller.is_none_or(|caller| caller.tier == Tier::Assistant) && turn.mode == RunMode::Interactive
 }
 
 impl SpecialistService {
@@ -238,7 +246,14 @@ impl SpecialistService {
         Ok(json!({ "changed": summary(&project, &servers) }))
     }
 
-    /// Every specialist and tool server, for the assistant only.
+    /// The agents and experts. What an assistant is, only the user changes.
+    async fn changeable(&self, actor: &Actor) -> DomainResult<Vec<Specialist>> {
+        let mut all = self.list(actor).await?;
+        all.retain(|specialist| specialist.tier != Tier::Assistant);
+        Ok(all)
+    }
+
+    /// Every agent, expert, and tool server, for an assistant only.
     async fn managed(
         &self,
         turn: &ExtensionTurn<'_>,
@@ -246,11 +261,11 @@ impl SpecialistService {
         let (caller, _) = self.around(turn.actor, turn.chat).await?;
         if !manages(turn, caller.as_ref()) {
             return Err(DomainError::validation(
-                "Only the assistant changes specialists, in a chat with the user.",
+                "Only an assistant changes specialists, in a chat with the user.",
             ));
         }
         Ok((
-            self.list(turn.actor).await?,
+            self.changeable(turn.actor).await?,
             self.servers(turn.actor).await?,
         ))
     }

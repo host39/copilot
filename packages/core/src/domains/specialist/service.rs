@@ -87,7 +87,7 @@ impl SpecialistService {
             name: project.name().to_owned(),
             tier: role.tier,
             parent_id: role.parent_id,
-            purpose: purpose(&role.purpose)?,
+            purpose: purpose(&role)?,
             created_at: saved.map_or(now, |saved| saved.created_at),
             updated_at: now,
         };
@@ -126,10 +126,10 @@ impl SpecialistService {
 
 /// Whether `role` fits project `id` beside the user's other specialists.
 pub(crate) fn checked(all: &[Specialist], id: ProjectId, role: &NewRole) -> DomainResult<()> {
-    purpose(&role.purpose)?;
+    purpose(role)?;
     if let Some(parent) = role.parent_id {
         let error = |text: &str| Err(DomainError::validation(text).with_field("parentId"));
-        if role.tier == Tier::Agent {
+        if role.tier != Tier::Expert {
             return error("Only an expert belongs to an agent.");
         }
         if !all
@@ -139,7 +139,7 @@ pub(crate) fn checked(all: &[Specialist], id: ProjectId, role: &NewRole) -> Doma
             return error("Pick one of your agents.");
         }
     }
-    if role.tier == Tier::Expert && all.iter().any(|other| other.parent_id == Some(id)) {
+    if role.tier != Tier::Agent && all.iter().any(|other| other.parent_id == Some(id)) {
         return Err(
             DomainError::validation("This agent has experts of its own. Move them first.")
                 .with_field("tier"),
@@ -154,8 +154,17 @@ pub(crate) fn checked(all: &[Specialist], id: ProjectId, role: &NewRole) -> Doma
     Ok(())
 }
 
-fn purpose(value: &str) -> DomainResult<String> {
-    text::name(value, "Purpose", "purpose", SPECIALIST_PURPOSE_MAX_CHARS)
+/// What a model picks the project by, so an assistant, which nobody asks, may leave it empty.
+fn purpose(role: &NewRole) -> DomainResult<String> {
+    if role.tier == Tier::Assistant && role.purpose.trim().is_empty() {
+        return Ok(String::new());
+    }
+    text::name(
+        &role.purpose,
+        "Purpose",
+        "purpose",
+        SPECIALIST_PURPOSE_MAX_CHARS,
+    )
 }
 
 #[cfg(test)]

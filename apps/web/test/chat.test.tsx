@@ -10,6 +10,7 @@ import { afterEach, describe, expect, test } from "@rstest/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { resetTransport, setTransport } from "@web/api/client";
 import { createChat, fetchMessages, sendMessage } from "@web/api/routes/chats";
+import { keys } from "@web/api/routes/keys";
 import { fetchModels } from "@web/api/routes/models";
 import { clearToken, setToken } from "@web/auth/token";
 import { MessageList, messageText } from "@web/components/Chat/MessageList";
@@ -222,6 +223,47 @@ describe("the chat API", () => {
     );
     const saved = await fetchMessages(CHAT);
     expect(saved[0]?.parts).toEqual([{ type: "text", text: "Hi" }]);
+  });
+});
+
+describe("who answers a new chat", () => {
+  const project = (id: string, name: string) => ({
+    id,
+    name,
+    icon: "",
+    instructions: "",
+    defaultModelId: null,
+    reasoning: null,
+    builtinTools: [],
+    toolServerIds: [],
+    pinned: false,
+    createdAt: AT,
+    updatedAt: AT,
+  });
+  const LUNA = "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708901";
+  const TAXES = "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708902";
+  const home = (url: string, assistants: string[]) =>
+    render(url, [
+      [keys.models, [model(MODEL, "GPT")]],
+      [keys.projectList({}), [project(LUNA, "Luna"), project(TAXES, "Taxes")]],
+      [keys.specialists, assistants.map((projectId) => ({ projectId, tier: "assistant" }))],
+    ]).replaceAll("<!-- -->", "");
+
+  test("is Copilot until an assistant is picked", () => {
+    expect(home("/", [])).not.toContain("Assistant: ");
+    expect(home("/", [LUNA])).toContain("Assistant: </span>Copilot");
+    const html = home(`/?project=${LUNA}`, [LUNA]);
+    expect(html).toContain("Assistant: </span>Luna");
+    expect(html).toContain("Project: </span>No Project");
+    expect(html).toContain("New Chat with Luna");
+    expect(html).toContain("Message Luna");
+  });
+
+  test("is Copilot in a project", () => {
+    const html = home(`/?project=${TAXES}`, [LUNA]);
+    expect(html).toContain("Assistant: </span>Copilot");
+    expect(html).toContain("Project: </span>Taxes");
+    expect(html).toContain("Start a chat in Taxes");
   });
 });
 

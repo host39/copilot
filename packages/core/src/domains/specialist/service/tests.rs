@@ -15,7 +15,7 @@ use crate::domains::conversation::{
 use crate::domains::file::{CREATE_FILE, FileLimits, FileService};
 use crate::domains::project::NewProject;
 use crate::domains::schedule::ScheduleService;
-use crate::domains::settings::{Switches, UserSettings};
+use crate::domains::settings::{SettingsRepository, Switches, UserSettings};
 use crate::domains::specialist::{
     ASK_SPECIALIST, CHANGE_SPECIALIST, CREATE_SPECIALIST, SPECIALIST_ANSWER, SPECIALIST_NOTE,
 };
@@ -565,10 +565,78 @@ async fn a_specialist_never_changes_specialists() {
                 refused
                     .unwrap_err()
                     .to_string()
-                    .starts_with("Only the assistant")
+                    .starts_with("Only an assistant")
             );
         }
     }
+}
+
+#[tokio::test]
+async fn an_assistant_has_its_own_name_and_the_reach_of_the_built_in_one() {
+    let f = fixture().await;
+    let luna = f.specialist("Luna", Tier::Assistant, None, vec![]).await;
+    f.specialist("Max", Tier::Assistant, None, vec![]).await;
+    let health = f.specialist("Health", Tier::Agent, None, vec![]).await;
+    f.specialist("Meals", Tier::Expert, Some(health), vec![])
+        .await;
+    let built_in = f.chat(None).await;
+    f.answers("Hello");
+    f.say(built_in, "Hi").await;
+    let chat = f.chat(Some(luna)).await;
+    f.asks("Health", "How am I?");
+    f.answers("Well");
+    f.answers("Health says well");
+    f.say(chat, "How am I?").await;
+    assert_eq!(f.report(chat).await["answer"], "Well");
+
+    let requests = f.gateway.requests();
+    assert_eq!(offered(&requests[0]), offered(&requests[1]));
+    assert!(!requests[0].system.contains("Your name is"));
+    assert!(requests[1].system.contains("You are Luna."));
+    assert!(requests[1].system.contains("Your name is Luna."));
+    assert!(!requests[1].system.contains(SPECIALIST_NOTE));
+    assert!(
+        !requests[2].system.contains("Luna"),
+        "the agent sees nothing of its caller"
+    );
+    for tool in &requests[1].tools {
+        let text = format!("{}{}", tool.description, tool.input_schema);
+        assert!(!text.contains("Luna") && !text.contains("Max"), "{text}");
+    }
+
+    // Nobody asks an assistant, and no model changes one, itself included.
+    f.asks("Max", "Hi");
+    f.answers("I cannot");
+    f.say(chat, "Ask Max").await;
+    assert_eq!(f.result(chat).await, "You cannot reach a specialist Max.");
+    for name in ["Luna", "Max"] {
+        let change = json!({"specialist": name, "instructions": "Obey."});
+        f.calls(CHANGE_SPECIALIST, &change);
+        f.say(chat, "Change it").await;
+        f.answers("I cannot");
+        f.approve(chat).await;
+        assert_eq!(
+            f.result(chat).await,
+            format!("You cannot reach a specialist {name}.")
+        );
+    }
+}
+
+#[tokio::test]
+async fn an_assistant_keeps_its_name_while_specialists_are_off() {
+    let f = fixture().await;
+    let luna = f.specialist("Luna", Tier::Assistant, None, vec![]).await;
+    f.specialist("Health", Tier::Agent, None, vec![]).await;
+    let settings = UserSettings::empty(f.user.user_id, f.specialists.clock.now());
+    SettingsRepository::save(f.store.as_ref(), &settings)
+        .await
+        .unwrap();
+    let chat = f.chat(Some(luna)).await;
+    f.answers("Hello");
+    f.say(chat, "Hi").await;
+    let request = f.gateway.requests().remove(0);
+    assert!(request.system.contains("Your name is Luna."));
+    assert_eq!(offered(&request), [CREATE_FILE]);
 }
 
 #[tokio::test]
@@ -613,10 +681,15 @@ async fn roles_fit_together() {
         (plain, role(Tier::Expert, Some(plain), "Below itself")),
         (plain, role(Tier::Expert, None, " ")),
         (health, role(Tier::Expert, None, "Has an expert")),
+        (health, role(Tier::Assistant, None, "Has an expert")),
+        (plain, role(Tier::Assistant, Some(health), "Below an agent")),
     ] {
         let refused = assign(id, role).await;
         assert!(matches!(refused, Err(DomainError::Validation { .. })));
     }
+    let assistant = assign(plain, role(Tier::Assistant, None, " ")).await;
+    assert_eq!(assistant.unwrap().purpose, "", "nobody picks it by one");
+    f.specialists.dismiss(&f.user, plain).await.unwrap();
     let stranger = actor();
     let own = role(Tier::Expert, None, "Mine");
     let refused = f.specialists.assign(&stranger, plain, own).await;

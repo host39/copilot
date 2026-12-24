@@ -11,6 +11,7 @@ const path = {
   schedule: "/scheduled/:scheduleId",
   projects: "/projects",
   projectNew: "/projects/new",
+  assistantNew: "/assistants/new",
   agentNew: "/agents/new",
   project: "/projects/:projectId",
   /** What specialists did. */

@@ -62,6 +62,7 @@ function RoleForm({
         {form.alert ?? (remove.error ? describeError(remove.error).message : null)}
       </FormAlert>
       <RoleFields
+        tiers={["assistant", "agent", "expert"]}
         value={value}
         onChange={(next) => {
           setTyped(true);
@@ -94,7 +95,7 @@ function RoleForm({
   );
 }
 
-/** Whether the project is an agent or an expert, and an agent's own experts. */
+/** Whether the project is an assistant, an agent, or an expert, and an agent's own experts. */
 export default function ProjectRole({ project }: { project: ProjectResponse }) {
   const specialists = useSpecialists();
   const all = specialists.data ?? [];
@@ -104,7 +105,7 @@ export default function ProjectRole({ project }: { project: ProjectResponse }) {
     <ProjectTile
       title="Role"
       action={role ? "Edit" : "Give"}
-      dialog={role ? "Role" : "Make It an Agent or Expert"}
+      dialog={role ? "Role" : "Give It a Role"}
       form={
         specialists.isSuccess
           ? (close) => (
@@ -118,7 +119,9 @@ export default function ProjectRole({ project }: { project: ProjectResponse }) {
       ) : role ? (
         <div className="space-y-2">
           <Badge tone="accent">{roleLabel(role, all)}</Badge>
-          <p className="break-words">{role.purpose}</p>
+          <p className="break-words">
+            {role.tier === "assistant" ? "You talk to it by its own name." : role.purpose}
+          </p>
           {experts.length > 0 ? (
             <p className="break-words text-muted">
               {"Its Experts "}
@@ -134,7 +137,10 @@ export default function ProjectRole({ project }: { project: ProjectResponse }) {
           ) : null}
         </div>
       ) : (
-        <p className="text-muted">A plain project. With a role, the assistant can hand it work.</p>
+        <p className="text-muted">
+          A plain project. As an assistant it talks to you under its name, and as an agent or expert
+          it gets work from others.
+        </p>
       )}
     </ProjectTile>
   );

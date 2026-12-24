@@ -1,7 +1,12 @@
 // The sidebar and chat lists: what its lists hold, the counts, pages of chats, the rows'
 // dots, the drawer shell, and the chat list helper.
 
-import type { ChatSummaryResponse, ProjectResponse, UserResponse } from "@copilot/contracts";
+import type {
+  ChatSummaryResponse,
+  ProjectResponse,
+  SpecialistResponse,
+  UserResponse,
+} from "@copilot/contracts";
 import { afterEach, describe, expect, test } from "@rstest/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { resetTransport, setTransport } from "@web/api/client";
@@ -48,14 +53,20 @@ afterEach(() => {
 });
 
 describe("the sidebar's lists", () => {
-  const role = (id: string, parentId: string | null = null) => ({ projectId: id, parentId });
+  const role = (id: string, tier: SpecialistResponse["tier"], parentId: string | null = null) => ({
+    projectId: id,
+    tier,
+    parentId,
+  });
 
-  test("projects are the pinned ones and the latest, agents those with a role", () => {
-    const all = ["a", "b", "c", "d", "e"].map((id) => project(id, { id, pinned: id === "e" }));
-    const { projects, agents, more } = projectLists(all, [role("b"), role("c", "b")], 1);
+  test("projects are the pinned ones and the latest, assistants and agents those with a role", () => {
+    const all = ["a", "b", "c", "d", "e", "f"].map((id) => project(id, { id, pinned: id === "e" }));
+    const roles = [role("b", "agent"), role("c", "expert", "b"), role("f", "assistant")];
+    const { projects, assistants, agents, more } = projectLists(all, roles, 1);
     expect(projects.map((item) => item.id)).toEqual(["e", "a"]);
     // "c" is a private expert of "b": only that agent's page shows it.
     expect(agents.map((item) => item.id)).toEqual(["b"]);
+    expect(assistants.map((item) => item.id)).toEqual(["f"]);
     expect(more).toBe(true);
     expect(projectLists(all, [], 5).more).toBe(false);
   });

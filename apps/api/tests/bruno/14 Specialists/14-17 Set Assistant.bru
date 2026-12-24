@@ -1,0 +1,36 @@
+meta {
+  name: 14-17 Set Assistant
+  type: http
+  seq: 18
+}
+
+put {
+  url: {{baseUrl}}/api/projects/{{agentProjectId}}/specialist
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "tier": "assistant",
+    "purpose": ""
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.data.tier: eq assistant
+  res.body.data.name: eq Health
+  res.body.data.purpose: isEmpty
+  res.body.data.parentId: isNull
+}
+
+docs {
+  **Endpoint:** `PUT /api/projects/{id}/specialist`
+
+  **This test verifies:** a project becomes an assistant, which needs no purpose.
+}

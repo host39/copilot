@@ -1,5 +1,5 @@
-//! `/api/specialists` and `/api/projects/{id}/specialist`: the projects that chats hand work to
-//! (`SpecialistService`). Everything else about a specialist is its project's.
+//! `/api/specialists` and `/api/projects/{id}/specialist`: the user's own assistants, and the
+//! projects that chats hand work to (`SpecialistService`). Everything else about a specialist is its project's.
 
 use axum::extract::State;
 use axum::http::StatusCode;

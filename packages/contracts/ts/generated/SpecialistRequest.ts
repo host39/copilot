@@ -6,6 +6,6 @@ import type { SpecialistTier } from "./SpecialistTier";
  */
 export type SpecialistRequest = { tier: SpecialistTier, parentId?: string, 
 /**
- * One line, at most 300 characters.
+ * One line, at most 300 characters. Only an assistant may leave it empty.
  */
 purpose: string, };

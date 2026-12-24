@@ -6,15 +6,15 @@ Accepted, 2026-12-22 (issues #15 and #24 to #27).
 
 ## Context
 
-The product has one assistant ([ADR-007](./007-one-assistant.md)) that should hand work to agents, which coordinate one area such as fitness, and experts, which do one narrow job. Each needs instructions, a model, tools, files, memories, and a history of its own, apart from every other area.
+An assistant ([ADR-016](./016-several-assistants.md)) should hand work to agents, which coordinate one area such as fitness, and experts, which do one narrow job. Each needs instructions, a model, tools, files, memories, and a history of its own, apart from every other area.
 
 ## Decision
 
 - **A specialist is a project with a role.** The `specialists` table adds only the tier, the purpose, and an expert's agent. Everything else is the project's, so the user talks to a specialist, reads its history, and changes it as with any project.
-- **Reach is fixed by the tier.** The assistant, a chat outside every specialist, asks agents and general experts. An agent asks its private experts and the general ones. An expert asks nobody. A chain is therefore at most two specialists deep, and one area reaches another only through the assistant.
+- **Reach is fixed by the tier.** An assistant, which is also a chat outside every project with a role, asks agents and general experts. An agent asks its private experts and the general ones. An expert asks nobody. A chain is therefore at most two specialists deep, and one area reaches another only through the assistant.
 - **A handed-over task is a chat of its own.** `ask_specialist` runs it in a new chat of the specialist's project, linked by `caller_chat_id`, and returns the answer. The specialist sees its project and the task, never the caller's messages. The run ends with the caller's and has a time limit.
 - **Approvals stay where the call is.** A tool that asks pauses the specialist's chat. The user decides there, and the caller reads the answer later with `specialist_answer`.
-- **Only the assistant changes specialists.** `create_specialist` and `change_specialist` always ask the user, and exist only in a chat the user is in. A specialist cannot change its own instructions or tools.
+- **Only an assistant changes specialists.** `create_specialist` and `change_specialist` always ask the user, and exist only in a chat the user is in. A specialist cannot change its own instructions or tools.
 - **A project's chats can have a reach.** Which chats they may read is set once for the project, and a chat can still have its own choice. A specialist reads its own project's chats by default.
 - **Taking a role away keeps the project.** An agent's private experts lose their role with it and never become general.
 

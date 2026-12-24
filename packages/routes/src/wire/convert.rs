@@ -142,7 +142,7 @@ both_ways!(
     [Marketplace, Repository]
 );
 #[cfg(feature = "specialists")]
-both_ways!(core::Tier, dto::SpecialistTier, [Agent, Expert]);
+both_ways!(core::Tier, dto::SpecialistTier, [Assistant, Agent, Expert]);
 
 impl ToDto for core::AuthMode {
     type Dto = dto::AuthMode;

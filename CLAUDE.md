@@ -13,7 +13,7 @@ Copilot: a lightweight self-hosted chat app for OpenAI-compatible, Anthropic, Ge
 | HTTP and shared types | [API response patterns](.claude/skills/api-response-patterns/SKILL.md), [contract generation](docs/adr/004-contracts-and-type-sharing.md) and [Bruno tests](.claude/skills/bruno-tests/SKILL.md) |
 | Authentication | [RSAuth integration](.claude/rules/rsauth.md) and the [Copilot security review](.claude/skills/copilot-security-review/SKILL.md) |
 | Database and runtime | [SQLx migrations](.claude/rules/migrations.md), [ADR-002](docs/adr/002-database-migrations-and-seed.md), [self-hosting](docs/SELF-HOSTING.md) and [environment variables](docs/ENV.md) |
-| Models and assistant | [AI connections](docs/PROVIDERS.md), [ADR-008](docs/adr/008-connections-from-a-file.md) and [one assistant](docs/adr/007-one-assistant.md) |
+| Models and assistant | [AI connections](docs/PROVIDERS.md), [ADR-008](docs/adr/008-connections-from-a-file.md) and [assistants](docs/adr/016-several-assistants.md) |
 | Logs and errors | [Structured logging](.claude/rules/structured-logging.md) and [error messages](.claude/skills/dotted-error-messages/SKILL.md) |
 | Web and assets | [Page titles](.claude/rules/document-titles.md), [shared styles](.claude/rules/shared-css-styles.md), [illustrations](.claude/skills/undraw-illustrations/SKILL.md) and [brand assets](.claude/skills/brand-kit/SKILL.md) |
 | Apps | [Linux app](apps/dca/README.md), [Android app](apps/apk/README.md), [shared shell](packages/native/README.md) and [ADR-005](docs/adr/005-copilot-architecture.md) |

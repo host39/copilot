@@ -4,7 +4,6 @@ import { describeError } from "@web/api/errors";
 import { fetchChats } from "@web/api/routes/chats";
 import { keys } from "@web/api/routes/keys";
 import { fetchProjects } from "@web/api/routes/projects";
-import { fetchSpecialists } from "@web/api/routes/specialists";
 import { isAdmin, useUser } from "@web/auth/session";
 import { ChatRow } from "@web/components/Chats/ChatRow";
 import { useChatPages } from "@web/components/Chats/pages";
@@ -15,12 +14,14 @@ import { countBadge, projectLists } from "@web/components/Sidebar/groups";
 import { RowMenu } from "@web/components/Sidebar/RowMenu";
 import { useConfirmSignOut } from "@web/hooks/useConfirmSignOut";
 import { useFeatures } from "@web/hooks/useFeatures";
+import { useRoles } from "@web/hooks/useRoles";
 import { newChatLink } from "@web/routes/home/draft";
 import path, { link } from "@web/routes/path";
 import { withHint } from "@web/shortcuts";
 import { readItem, writeItem } from "@web/storage";
 import { type ReactNode, useContext, useId, useState } from "react";
 import {
+  LuBot,
   LuChevronDown,
   LuClock,
   LuFolder,
@@ -122,8 +123,17 @@ function ChatItem({ chat }: { chat: Parameters<typeof RowMenu>[0]["chat"] }) {
   );
 }
 
-/** A project or an agent, with a `+` for a new chat in it. */
-function ProjectRow({ project, icon }: { project: ProjectResponse; icon: ReactNode }) {
+/** A project, an assistant, or an agent, with a `+` for a new chat in it. */
+function ProjectRow({
+  project,
+  icon,
+  assistant = false,
+}: {
+  project: ProjectResponse;
+  icon: ReactNode;
+  assistant?: boolean;
+}) {
+  const start = `New Chat ${assistant ? "with" : "in"} ${project.name}`;
   return (
     <li className="group/row relative">
       <NavLink to={link.project(project.id)} className="nav-item pr-10">
@@ -134,8 +144,8 @@ function ProjectRow({ project, icon }: { project: ProjectResponse; icon: ReactNo
       </NavLink>
       <Link
         to={newChatLink(project.id)}
-        aria-label={`New Chat in ${project.name}`}
-        title={`New Chat in ${project.name}`}
+        aria-label={start}
+        title={start}
         // With a mouse it shows on hover or focus; touch screens always show it.
         className="row-action absolute top-1/2 right-1 -translate-y-1/2 pointer-fine:opacity-0 pointer-fine:group-hover/row:opacity-100 pointer-fine:focus-visible:opacity-100"
       >
@@ -154,18 +164,14 @@ function AddLink({ to, label }: { to: string; label: string }) {
   );
 }
 
-/** Projects (pinned, then the most recent), and agents, which are projects with a role. */
+/** Assistants, projects (pinned, then the most recent), and agents. The first and last have a role. */
 function Projects({ specialists }: { specialists: boolean }) {
   const all = useQuery({
     queryKey: keys.projectList({}),
     queryFn: ({ signal }) => fetchProjects({}, signal),
   });
-  const roles = useQuery({
-    queryKey: keys.specialists,
-    queryFn: ({ signal }) => fetchSpecialists(signal),
-    enabled: specialists,
-  });
-  const { projects, agents, more } = projectLists(
+  const roles = useRoles();
+  const { projects, assistants, agents, more } = projectLists(
     all.data ?? [],
     specialists ? (roles.data ?? []) : [],
     RECENT_PROJECTS
@@ -173,6 +179,21 @@ function Projects({ specialists }: { specialists: boolean }) {
 
   return (
     <>
+      {specialists ? (
+        <Section
+          title="Assistants"
+          action={<AddLink to={path.assistantNew} label="New Assistant" />}
+        >
+          <ul>
+            {assistants.map((project) => (
+              <ProjectRow key={project.id} project={project} icon={<LuBot />} assistant />
+            ))}
+          </ul>
+          {roles.isSuccess && assistants.length === 0 ? (
+            <p className="px-2.5 py-1 text-sm text-muted">Only Copilot so far.</p>
+          ) : null}
+        </Section>
+      ) : null}
       <Section title="Projects" action={<AddLink to={path.projectNew} label="New Project" />}>
         <ul>
           {projects.map((project) => (
@@ -336,7 +357,7 @@ function Account() {
 
 /**
  * The sidebar: New Chat, Search, Scheduled with its unread count, and Activity with what waits for
- * the user; then folding lists of projects, agents, pinned chats, and recent chats (schedule runs
+ * the user; then folding lists of assistants, projects, agents, pinned chats, and recent chats (schedule runs
  * stay under Scheduled, specialists' chats under Activity); and the account row at the bottom.
  */
 export function Sidebar() {

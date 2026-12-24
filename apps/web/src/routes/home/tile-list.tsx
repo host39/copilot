@@ -8,6 +8,7 @@ import { ChatDots, chatTitle } from "@web/components/Chats/ChatRow";
 import { useChatPages } from "@web/components/Chats/pages";
 import { Menu } from "@web/components/Menu/Menu";
 import { useFeatures } from "@web/hooks/useFeatures";
+import { useAssistants } from "@web/hooks/useRoles";
 import { TILE_LABELS, type TileName } from "@web/routes/home/tiles";
 import path, { link } from "@web/routes/path";
 import { formatRun } from "@web/routes/schedule/rules";
@@ -191,6 +192,7 @@ function Projects({ onHide }: TileProps) {
     queryKey: keys.projectList({}),
     queryFn: ({ signal }) => fetchProjects({}, signal),
   });
+  const { projects: list } = useAssistants(projects.data ?? []);
   return (
     <Tile
       name="projects"
@@ -198,7 +200,7 @@ function Projects({ onHide }: TileProps) {
       ready={projects.isSuccess}
       empty="No projects yet."
       create={{ label: "New Project", to: path.projectNew }}
-      rows={(projects.data ?? []).map((project) => ({
+      rows={list.map((project) => ({
         key: project.id,
         to: link.project(project.id),
         mark: (
