@@ -4,7 +4,7 @@
 //! decisions route approves it (once, or for the chat) or denies it with a reason; a new message
 //! while a call waits skips it; and `GET /api/events` tells the owner about each run.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use axum::Router;
 use axum::http::{Method, StatusCode};
@@ -718,4 +718,80 @@ async fn a_server_turned_off_is_never_listed_or_offered(pool: DbPool) {
     let tools = sent[0]["tools"].as_array().expect("tools");
     assert_eq!(tools.len(), 1, "{}", sent[0]);
     assert_eq!(tools[0]["function"]["name"], "create_file");
+}
+
+#[sqlx::test(migrations = false)]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
+async fn an_answer_in_the_main_thread_starts_a_thread_and_later_offers_its_card(pool: DbPool) {
+    let (app, token, model, provider) = start(pool).await;
+    let home = call(&app, &token, Method::GET, "/api/personas", None).await;
+    let home = home["items"][0]["id"].as_str().expect("an id").to_owned();
+    let route = format!("/api/personas/{home}");
+    let change = Some(json!({ "modelId": model }));
+    call(&app, &token, Method::PATCH, &route, change).await;
+    let route = format!("{route}/thread");
+    call(&app, &token, Method::GET, &route, None).await;
+    let list = format!("/api/chats?personaId={home}&main=false");
+    let threads = async || call(&app, &token, Method::GET, &list, None).await["items"].clone();
+    let offered = |request: &Value| request["tools"].to_string();
+
+    script(
+        &provider,
+        calls(&[("start_thread", r#"{"name":"Lisbon Trip"}"#)]),
+    )
+    .await;
+    script(&provider, answer("Three days are enough.")).await;
+    say(&app, &token, &home, "Plan a trip to Lisbon").await;
+    let started = Instant::now();
+    while threads().await.as_array().is_none_or(Vec::is_empty) {
+        assert!(started.elapsed() < Duration::from_secs(10), "it starts");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    let thread = threads().await[0].clone();
+    assert_eq!(thread["title"], "Lisbon Trip");
+    assert_eq!(thread["createdAt"], thread["updatedAt"], "not used yet");
+    let id = thread["id"].as_str().expect("an id");
+    let kept = messages(&app, &token, &home).await;
+    let copied = messages(&app, &token, id).await;
+    assert_eq!(roles(&copied), roles(&kept), "the main thread keeps them");
+    assert_eq!(copied[3]["parts"][0]["text"], "Three days are enough.");
+
+    // The name is taken now, and its card comes from `show_thread`.
+    script(
+        &provider,
+        calls(&[("start_thread", r#"{"name":"lisbon trip"}"#)]),
+    )
+    .await;
+    script(
+        &provider,
+        calls(&[("show_thread", r#"{"name":"Lisbon Trip"}"#)]),
+    )
+    .await;
+    script(&provider, answer("Go on there.")).await;
+    say(&app, &token, &home, "Which hotel in Lisbon?").await;
+    let saved = messages(&app, &token, &home).await;
+    let result = |index: usize| saved[index]["parts"][0].clone();
+    assert_eq!(result(6)["status"], "error");
+    assert_eq!(result(8)["status"], "ok");
+    let card = result(8)["content"][0]["text"]
+        .as_str()
+        .expect("text")
+        .to_owned();
+    let card: Value = serde_json::from_str(&card).expect("JSON");
+    assert_eq!(
+        card,
+        json!({ "thread": { "id": id, "name": "Lisbon Trip" } })
+    );
+
+    // A thread starts none and does not know the others.
+    script(&provider, answer("The one by the river.")).await;
+    say(&app, &token, id, "Which hotel?").await;
+    assert_eq!(threads().await.as_array().map(Vec::len), Some(1));
+    let sent = completions(&provider).await;
+    let first = offered(&sent[0]);
+    assert!(first.contains("start_thread") && !first.contains("show_thread"));
+    let system = sent[2]["messages"][0]["content"].to_string();
+    assert!(system.contains("open threads") && system.contains("Lisbon Trip"));
+    let last = sent.last().expect("a request");
+    assert!(!offered(last).contains("_thread"));
 }

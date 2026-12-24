@@ -901,6 +901,13 @@ fn reasoning_is_fixed_per_turn_and_off_with_tools_where_needed() {
         setup.request_with(&context).reasoning,
         Some(ReasoningLevel::Off)
     );
+
+    // Tools a turn can do without never cost it.
+    setup.tools = Setup::new().tools;
+    setup.offer.spare.push(create_file_spec());
+    let context = setup.build();
+    assert_eq!(context.reasoning, Some(ReasoningLevel::High));
+    assert!(context.tools.is_empty());
 }
 
 #[test]

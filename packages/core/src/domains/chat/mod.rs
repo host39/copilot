@@ -10,6 +10,7 @@ mod message;
 mod ports;
 mod service;
 mod summary;
+mod threads;
 mod turn;
 
 pub use crate::domains::chat::context::{
@@ -29,6 +30,7 @@ pub use crate::domains::chat::ports::{
 };
 pub use crate::domains::chat::service::{ChatRepositories, ChatService, ChatUpdate, NewChat};
 pub use crate::domains::chat::summary::{Folded, HistorySummary};
+pub use crate::domains::chat::threads::Threads;
 pub use crate::domains::chat::turn::{
     MODEL_UNAVAILABLE, PreparedTurn, RunMode, ScheduledTurn, TurnInput,
 };

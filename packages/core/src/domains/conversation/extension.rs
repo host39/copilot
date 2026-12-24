@@ -55,6 +55,8 @@ pub struct Offer {
     /// Paragraphs of the system text, after the instructions.
     pub notes: Vec<String>,
     pub tools: Vec<ToolSpec>,
+    /// Tools a turn can do without: left out when they alone would cost the model its reasoning.
+    pub spare: Vec<ToolSpec>,
     /// The memories the notes hold.
     pub memories: Vec<MemoryId>,
 }
@@ -107,6 +109,7 @@ impl Extensions {
             let offer = extension.offer(turn).await?;
             all.notes.extend(offer.notes);
             all.tools.extend(offer.tools);
+            all.spare.extend(offer.spare);
             all.memories.extend(offer.memories);
         }
         Ok(all)

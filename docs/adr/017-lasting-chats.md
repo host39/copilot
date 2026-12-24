@@ -50,8 +50,8 @@ It should feel like talking to one assistant, with threads as places to look int
 - **Opening a card shows that thread in the same place.** Only its messages are on the screen, because only they go to the model. Its name is at the top, with the way back to the assistant.
 - **"Talking about: Lisbon Trip" stands above the message field** while a thread is open. Everything the user writes stays in that thread. Removing the tag goes back to the main thread.
 - **A Threads button lists all of them:** open ones first, then the closed ones that can be restored, and New Thread. On phones it is a sheet from the bottom.
-- **A thread starts in three ways:** New Thread, Continue in Thread on a message, which takes the question and its answer along, or by the assistant when a subject needs room. It does that only in a turn the user is in, and Undo brings the messages back.
-- **The main thread knows the names of the open threads,** so the assistant can say what is still open, and offers the card when the user brings up a subject that has one. It never moves a message into a thread by itself.
+- **A thread starts in three ways:** New Thread, Continue in Thread on a message, which takes the question and its answer along, or by the assistant when a subject needs room (`start_thread`). It does that only in a turn the user is in. The thread begins once the answer is written and takes that question and answer along. They stay in the main thread too, so Undo only deletes the new thread, and it stands on the card until the thread is used.
+- **The main thread knows the names of the open threads,** so the assistant can say what is still open, and offers the card when the user brings up a subject that has one (`show_thread`). It knows the 30 used last, by name only. It never moves a message into a thread by itself.
 - **An assistant without privileges and an agent open on their list of threads,** because they have no main one.
 
 ### How the Main Thread Is Built

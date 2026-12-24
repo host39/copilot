@@ -174,6 +174,8 @@ pub const RETENTION_NOTICE_DAYS: i64 = 7;
 pub const RETENTION_RECENT_DAYS: i64 = 7;
 /// Hours between two runs of a user's rules.
 pub const RETENTION_RUN_HOURS: i64 = 24;
+/// The open threads whose names the main thread knows, those used last.
+pub const OPEN_THREADS: u32 = 30;
 /// The days the usage numbers go back, unless asked for others, and at most.
 pub const STATISTICS_DAYS: u32 = 30;
 pub const STATISTICS_DAYS_MAX: u32 = 365;

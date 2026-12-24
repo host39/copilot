@@ -341,9 +341,12 @@ fn snapshot_tools(inputs: &ContextInputs<'_>) -> Vec<SnapshotTool> {
         );
     }
     tools.extend(inputs.offer.tools.iter().map(builtin));
-    // Files is on by default, so on its own it must not cost the model its reasoning.
-    if groups.contains(&BuiltinTool::Files) && !(tools.is_empty() && tools_stop_reasoning(inputs)) {
-        tools.push(builtin(&create_file_spec()));
+    // These are on by default, so on their own they must not cost the model its reasoning.
+    if !(tools.is_empty() && tools_stop_reasoning(inputs)) {
+        tools.extend(inputs.offer.spare.iter().map(builtin));
+        if groups.contains(&BuiltinTool::Files) {
+            tools.push(builtin(&create_file_spec()));
+        }
     }
     tools.sort_by(|left, right| left.alias.cmp(&right.alias));
     tools
