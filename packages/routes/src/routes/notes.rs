@@ -25,12 +25,14 @@ fn response(entry: NoteEntry) -> NoteResponse {
         note,
         chat_title,
         persona_id,
+        chat_ended,
     } = entry;
     NoteResponse {
         id: note.id.uuid(),
         chat_id: note.chat_id.uuid(),
         chat_title,
         persona_id: persona_id.uuid(),
+        chat_ended,
         starts_at: note.starts_at,
         ends_at: note.ends_at,
         content: note.content,

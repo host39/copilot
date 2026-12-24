@@ -1,21 +1,23 @@
-//! `RetentionRepository` on Postgres: the rules (`retention`), and the chats and messages they
-//! remove.
+//! `RetentionRepository` on Postgres: the rules (`retention`), and the messages and threads that
+//! go.
 
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Duration, Utc};
+use copilot_core::shared::constants::STATISTICS_DAYS_MAX;
 use copilot_core::{
-    ChatId, CoveredMessages, DomainResult, FileId, Removed, Retention, RetentionRepository,
-    StoredChat, UserId,
+    ChatId, CoveredMessages, DomainResult, Leftovers, PastUsage, Removed, Retention,
+    RetentionRepository, RetentionRules, StoredChat, UserId,
 };
-use copilot_records::rows::{CoveredRow, RetentionRow, StoredChatRow};
+use copilot_records::rows::{CoveredRow, RetentionRow, StoredChatRow, past_usage};
+use copilot_records::values::int;
+use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
-use crate::repositories::chats::drop_orphans;
 use crate::repositories::encryption::changeable;
 use crate::repositories::store::{PgStore, failed};
 
-const COLUMNS: &str = "r.created_at, r.updated_at, r.starts_at, r.ran_at, r.chat_days, \
-     r.message_days, r.limit_mb, r.removed_chats, r.removed_messages, r.user_id";
+const COLUMNS: &str = "r.created_at, r.updated_at, r.starts_at, r.ran_at, r.message_days, \
+     r.limit_mb, r.removed_chats, r.removed_messages, r.user_id";
 
 /// When the chat `c` was last used, and whether an answer runs or waits in it.
 macro_rules! used_at {
@@ -27,6 +29,23 @@ macro_rules! is_open {
     () => {
         "EXISTS (SELECT FROM messages m WHERE m.chat_id = c.id \
            AND m.status IN ('streaming', 'awaiting_approval'))"
+    };
+}
+
+/// Whether the chat `c` has a message that no summary covers.
+macro_rules! is_uncovered {
+    () => {
+        "EXISTS (SELECT FROM messages m WHERE m.chat_id = c.id AND m.seq > COALESCE( \
+           (SELECT through.seq FROM chat_summaries s \
+             JOIN messages through ON through.id = s.through_message_id \
+             WHERE s.chat_id = c.id), 0))"
+    };
+}
+/// Makes the files `f` of the chat `c` its assistant's, left out of the prompt.
+macro_rules! keep_files {
+    () => {
+        "UPDATE files f SET persona_id = c.persona_id, chat_id = NULL, included = false \
+         FROM chats c WHERE f.chat_id = c.id"
     };
 }
 
@@ -45,22 +64,41 @@ impl RetentionRepository for PgStore {
     async fn save_rules(&self, retention: &Retention) -> DomainResult<()> {
         let row = RetentionRow::from(retention);
         sqlx::query(
-            "INSERT INTO retention (created_at, updated_at, starts_at, chat_days, message_days, \
-             limit_mb, user_id) VALUES ($1, $2, $3, $4, $5, $6, $7) \
+            "INSERT INTO retention (created_at, updated_at, starts_at, message_days, \
+             limit_mb, user_id) VALUES ($1, $2, $3, $4, $5, $6) \
              ON CONFLICT (user_id) DO UPDATE SET updated_at = EXCLUDED.updated_at, \
-             starts_at = EXCLUDED.starts_at, chat_days = EXCLUDED.chat_days, \
+             starts_at = EXCLUDED.starts_at, \
              message_days = EXCLUDED.message_days, limit_mb = EXCLUDED.limit_mb",
         )
         .bind(row.created_at)
         .bind(row.updated_at)
         .bind(row.starts_at)
-        .bind(row.chat_days)
         .bind(row.message_days)
         .bind(row.limit_mb)
         .bind(row.user_id)
         .execute(self.pool())
         .await
         .map_err(failed("database.retention.save.failed"))?;
+        Ok(())
+    }
+
+    async fn begin(&self, now: DateTime<Utc>) -> DomainResult<()> {
+        let rules = RetentionRules::usual();
+        sqlx::query(concat!(
+            "INSERT INTO retention (created_at, updated_at, starts_at, message_days, limit_mb, \
+               user_id) \
+             SELECT DISTINCT $1::timestamptz, $1::timestamptz, $1::timestamptz, $2::integer, \
+               $3::integer, c.user_id FROM chats c \
+             WHERE NOT EXISTS (SELECT FROM retention r WHERE r.user_id = c.user_id) AND ",
+            changeable!("c"),
+            " ON CONFLICT DO NOTHING"
+        ))
+        .bind(now)
+        .bind(int(rules.message_days))
+        .bind(int(rules.limit_mb))
+        .execute(self.pool())
+        .await
+        .map_err(failed("database.retention.begin.failed"))?;
         Ok(())
     }
 
@@ -124,12 +162,11 @@ impl RetentionRepository for PgStore {
     async fn chats(&self, user: UserId) -> DomainResult<Vec<StoredChat>> {
         // `pg_column_size` reads the stored size without the value.
         let rows: Vec<StoredChatRow> = sqlx::query_as(concat!(
-            "SELECT c.id, c.caller_chat_id, ",
+            "SELECT c.id, c.id = c.persona_id AS is_main, ",
             used_at!(),
             " AS used_at, c.pinned, ",
             is_open!(),
-            " AS is_open, (COALESCE(m.bytes, 0) + COALESCE(t.bytes, 0) \
-               + COALESCE(f.bytes, 0))::bigint AS bytes \
+            " AS is_open, (COALESCE(m.bytes, 0) + COALESCE(t.bytes, 0))::bigint AS bytes \
              FROM chats c \
              LEFT JOIN (SELECT chat_id, sum(pg_column_size(parts) + pg_column_size(text_content) \
                  + COALESCE(pg_column_size(provider_state), 0)) AS bytes \
@@ -137,10 +174,7 @@ impl RetentionRepository for PgStore {
              LEFT JOIN (SELECT chat_id, sum(pg_column_size(system) + pg_column_size(tools) \
                  + pg_column_size(files) + COALESCE(pg_column_size(summary), 0)) AS bytes \
                FROM turn_contexts WHERE user_id = $1 GROUP BY chat_id) t ON t.chat_id = c.id \
-             LEFT JOIN (SELECT chat_id, sum(size_bytes + COALESCE(text_bytes, 0)) AS bytes \
-               FROM files WHERE user_id = $1 AND chat_id IS NOT NULL GROUP BY chat_id) f \
-               ON f.chat_id = c.id \
-             WHERE c.user_id = $1"
+             WHERE c.user_id = $1 AND NOT c.ended"
         ))
         .bind(user.uuid())
         .fetch_all(self.pool())
@@ -149,38 +183,126 @@ impl RetentionRepository for PgStore {
         Ok(rows.into_iter().map(StoredChat::from).collect())
     }
 
-    async fn remove_chats(&self, user: UserId, chats: &[StoredChat]) -> DomainResult<bool> {
-        let key = "database.retention.remove-chats.failed";
-        let ids: Vec<Uuid> = chats.iter().map(|chat| chat.id.uuid()).collect();
-        let times: Vec<DateTime<Utc>> = chats.iter().map(|chat| chat.used_at).collect();
+    async fn close_seen(
+        &self,
+        user: UserId,
+        chat: &StoredChat,
+        at: DateTime<Utc>,
+    ) -> DomainResult<()> {
+        let key = "database.retention.close-seen.failed";
         let mut tx = self.pool().begin().await.map_err(failed(key))?;
-        // Locked, so a message that is being sent waits and then finds no chat.
-        let unchanged: Vec<Uuid> = sqlx::query_scalar(concat!(
-            "SELECT c.id FROM chats c \
-             JOIN unnest($2::uuid[], $3::timestamptz[]) AS seen (id, used_at) ON seen.id = c.id \
-             WHERE c.user_id = $1 AND NOT c.pinned AND seen.used_at = ",
+        let closed = sqlx::query(concat!(
+            "UPDATE chats c SET closed_at = $4 WHERE c.id = $1 AND c.user_id = $2 \
+             AND c.closed_at IS NULL AND c.id <> c.persona_id AND NOT c.pinned AND ",
             used_at!(),
-            " AND NOT ",
-            is_open!(),
-            " ORDER BY c.id FOR UPDATE OF c"
+            " = $3 AND NOT ",
+            is_open!()
         ))
+        .bind(chat.id.uuid())
         .bind(user.uuid())
-        .bind(&ids)
-        .bind(&times)
-        .fetch_all(&mut *tx)
+        .bind(chat.used_at)
+        .bind(at)
+        .execute(&mut *tx)
+        .await
+        .map_err(failed(key))?
+        .rows_affected();
+        if closed > 0 {
+            sqlx::query("DELETE FROM chat_tool_approvals WHERE chat_id = $1")
+                .bind(chat.id.uuid())
+                .execute(&mut *tx)
+                .await
+                .map_err(failed(key))?;
+        }
+        tx.commit().await.map_err(failed(key))
+    }
+
+    async fn expired(
+        &self,
+        before: DateTime<Utc>,
+        limit: u32,
+    ) -> DomainResult<Vec<(UserId, ChatId)>> {
+        let rows: Vec<(Uuid, Uuid)> = sqlx::query_as(concat!(
+            "SELECT c.user_id, c.id FROM chats c WHERE c.closed_at < $1 AND NOT c.ended AND NOT ",
+            is_uncovered!(),
+            " AND ",
+            changeable!("c"),
+            " ORDER BY c.closed_at, c.id LIMIT $2"
+        ))
+        .bind(before)
+        .bind(i64::from(limit))
+        .fetch_all(self.pool())
+        .await
+        .map_err(failed("database.retention.expired.failed"))?;
+        Ok(owned(rows))
+    }
+
+    async fn end(
+        &self,
+        user: UserId,
+        chat: ChatId,
+        before: DateTime<Utc>,
+        usage: &PastUsage,
+    ) -> DomainResult<bool> {
+        let key = "database.retention.end.failed";
+        let mut tx = self.pool().begin().await.map_err(failed(key))?;
+        // The row is locked before its messages are looked at, so one that is being sent is seen,
+        // or waits and then finds no chat.
+        let locked = sqlx::query(
+            "SELECT FROM chats WHERE id = $1 AND user_id = $2 AND closed_at < $3 AND NOT ended \
+             FOR UPDATE",
+        )
+        .bind(chat.uuid())
+        .bind(user.uuid())
+        .bind(before)
+        .fetch_optional(&mut *tx)
         .await
         .map_err(failed(key))?;
-        if unchanged.len() != ids.len() {
+        if locked.is_none() {
             return Ok(false);
         }
-        sqlx::query("DELETE FROM chats WHERE user_id = $1 AND id = ANY($2)")
-            .bind(user.uuid())
-            .bind(&ids)
-            .execute(&mut *tx)
-            .await
-            .map_err(failed(key))?;
+        let ended = sqlx::query(concat!(
+            "UPDATE chats c SET ended = true, instructions = '', model_id = NULL, \
+             title = CASE WHEN EXISTS (SELECT FROM notes n WHERE n.chat_id = c.id \
+               AND NOT n.deleted) THEN title ELSE '' END WHERE c.id = $1 AND NOT ",
+            is_uncovered!()
+        ))
+        .bind(chat.uuid())
+        .execute(&mut *tx)
+        .await
+        .map_err(failed(key))?
+        .rows_affected();
+        if ended == 0 {
+            return Ok(false);
+        }
+        keep_usage(&mut tx, chat, self.now(), usage, key).await?;
+        for sql in [
+            concat!(keep_files!(), " AND c.id = $1"),
+            "DELETE FROM chat_summaries WHERE chat_id = $1",
+            "DELETE FROM messages WHERE chat_id = $1",
+            "DELETE FROM turn_contexts WHERE chat_id = $1",
+            "DELETE FROM notes WHERE chat_id = $1 AND deleted",
+        ] {
+            sqlx::query(sql)
+                .bind(chat.uuid())
+                .execute(&mut *tx)
+                .await
+                .map_err(failed(key))?;
+        }
         tx.commit().await.map_err(failed(key))?;
         Ok(true)
+    }
+
+    async fn forget(&self, before: DateTime<Utc>) -> DomainResult<()> {
+        sqlx::query(concat!(
+            "DELETE FROM chats c WHERE c.ended AND c.closed_at < $1 \
+             AND NOT EXISTS (SELECT FROM notes n WHERE n.chat_id = c.id) AND ",
+            changeable!("c")
+        ))
+        .bind(before)
+        .execute(self.pool())
+        .await
+        .map_err(failed("database.retention.forget.failed"))?;
+        Ok(())
     }
 
     async fn covered(
@@ -211,7 +333,7 @@ impl RetentionRepository for PgStore {
         &self,
         user: UserId,
         covered: &CoveredMessages,
-        orphans: &[FileId],
+        left: &Leftovers,
     ) -> DomainResult<u32> {
         let key = "database.retention.remove-covered.failed";
         let mut tx = self.pool().begin().await.map_err(failed(key))?;
@@ -241,7 +363,14 @@ impl RetentionRepository for PgStore {
                 .await
                 .map_err(failed(key))?
                 .rows_affected();
-        drop_orphans(&mut tx, user, covered.chat_id, orphans, key).await?;
+        keep_usage(&mut tx, covered.chat_id, self.now(), &left.usage, key).await?;
+        let files: Vec<Uuid> = left.files.iter().map(|id| id.uuid()).collect();
+        sqlx::query(concat!(keep_files!(), " AND c.id = $1 AND f.id = ANY($2)"))
+            .bind(covered.chat_id.uuid())
+            .bind(files)
+            .execute(&mut *tx)
+            .await
+            .map_err(failed(key))?;
         tx.commit().await.map_err(failed(key))?;
         Ok(u32::try_from(deleted).unwrap_or(u32::MAX))
     }
@@ -273,6 +402,7 @@ impl RetentionRepository for PgStore {
         .map_err(failed("database.retention.uncovered.failed"))?;
         Ok(ids.into_iter().map(ChatId::new).collect())
     }
+
     async fn close_unused(
         &self,
         unused: DateTime<Utc>,
@@ -311,12 +441,9 @@ impl RetentionRepository for PgStore {
 
     async fn unfolded(&self, limit: u32) -> DomainResult<Vec<(UserId, ChatId)>> {
         let rows: Vec<(Uuid, Uuid)> = sqlx::query_as(concat!(
-            "SELECT c.user_id, c.id FROM chats c \
-             LEFT JOIN chat_summaries s ON s.chat_id = c.id \
-             LEFT JOIN messages through ON through.id = s.through_message_id \
-             WHERE c.closed_at IS NOT NULL AND EXISTS (SELECT FROM messages m \
-               WHERE m.chat_id = c.id AND (through.seq IS NULL OR m.seq > through.seq)) \
-             AND ",
+            "SELECT c.user_id, c.id FROM chats c WHERE c.closed_at IS NOT NULL AND ",
+            is_uncovered!(),
+            " AND ",
             changeable!("c"),
             " ORDER BY c.closed_at DESC, c.id LIMIT $1"
         ))
@@ -326,6 +453,34 @@ impl RetentionRepository for PgStore {
         .map_err(failed("database.retention.unfolded.failed"))?;
         Ok(owned(rows))
     }
+}
+
+/// Adds the numbers of deleted messages to those of their chat, and drops the ones nobody can ask
+/// for any more.
+async fn keep_usage(
+    tx: &mut Transaction<'_, Postgres>,
+    chat: ChatId,
+    now: DateTime<Utc>,
+    usage: &PastUsage,
+    key: &'static str,
+) -> DomainResult<()> {
+    let (answers, calls) = past_usage(usage);
+    sqlx::query(
+        "UPDATE chats SET past_answers = $2 || COALESCE((SELECT jsonb_agg(past) \
+           FROM jsonb_array_elements(past_answers) past \
+           WHERE (past->>'at')::timestamptz >= $4), '[]'), \
+         past_calls = $3 || COALESCE((SELECT jsonb_agg(past) \
+           FROM jsonb_array_elements(past_calls) past \
+           WHERE (past->>'at')::timestamptz >= $4), '[]') WHERE id = $1",
+    )
+    .bind(chat.uuid())
+    .bind(answers)
+    .bind(calls)
+    .bind(now - Duration::days(STATISTICS_DAYS_MAX.into()))
+    .execute(&mut **tx)
+    .await
+    .map_err(failed(key))?;
+    Ok(())
 }
 
 fn owned(rows: Vec<(Uuid, Uuid)>) -> Vec<(UserId, ChatId)> {

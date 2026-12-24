@@ -22,7 +22,6 @@ CREATE TABLE retention (
   updated_at       TIMESTAMPTZ NOT NULL,
   starts_at        TIMESTAMPTZ,
   ran_at           TIMESTAMPTZ,
-  chat_days        INTEGER,
   message_days     INTEGER,
   limit_mb         INTEGER,
   removed_chats    INTEGER     NOT NULL,
@@ -228,11 +227,14 @@ CREATE TABLE chats (
   caller_chat_id UUID        REFERENCES chats (id) ON DELETE SET NULL,
   pinned         BOOLEAN     NOT NULL,
   voice_replies  BOOLEAN     NOT NULL,
+  ended          BOOLEAN     NOT NULL DEFAULT false,
   title          TEXT        NOT NULL,
   instructions   TEXT        NOT NULL,
   reasoning      TEXT,
   builtin_tools  JSON,
-  tags           JSON
+  tags           JSON,
+  past_answers   JSON        NOT NULL DEFAULT '[]',
+  past_calls     JSON        NOT NULL DEFAULT '[]'
 );
 
 CREATE INDEX chats_updated_at_idx ON chats (updated_at DESC, id DESC);

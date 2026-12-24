@@ -7,7 +7,9 @@
 -- tags its answers send: NULL uses the connection's, an empty array sends none. `forked_from_id`
 -- is the chat a fork was copied from, and `caller_chat_id` the one that gave a specialist this
 -- chat's task. The main thread of an assistant has the assistant's id and never closes. A closed
--- one (`closed_at`) is out of the lists until it is reopened.
+-- one (`closed_at`) is out of the lists until it is reopened. Of an ended one (`ended`) only the
+-- notes are left, and this row for them: no query for chats finds it. `past_answers` and
+-- `past_calls` hold the usage numbers of deleted messages by day, as `PastUsage` in the core.
 CREATE TABLE chats (
   created_at     timestamptz NOT NULL,
   updated_at     timestamptz NOT NULL,
@@ -22,11 +24,14 @@ CREATE TABLE chats (
   caller_chat_id uuid,
   pinned         boolean     NOT NULL DEFAULT false,
   voice_replies  boolean     NOT NULL DEFAULT false,
+  ended          boolean     NOT NULL DEFAULT false CHECK (NOT ended OR closed_at IS NOT NULL),
   title          text        NOT NULL,
   instructions   text        NOT NULL DEFAULT '',
   reasoning      text        CHECK (reasoning IN ('off', 'low', 'medium', 'high')),
   builtin_tools  text[]      CHECK (builtin_tools <@ ARRAY['schedules', 'files']),
   tags           text[]      CHECK (cardinality(tags) <= 16),
+  past_answers   jsonb       NOT NULL DEFAULT '[]' CHECK (jsonb_typeof(past_answers) = 'array'),
+  past_calls     jsonb       NOT NULL DEFAULT '[]' CHECK (jsonb_typeof(past_calls) = 'array'),
   UNIQUE (id, user_id),
   FOREIGN KEY (persona_id, user_id) REFERENCES personas (id, user_id) ON DELETE CASCADE,
   FOREIGN KEY (schedule_id, user_id) REFERENCES schedules (id, user_id)

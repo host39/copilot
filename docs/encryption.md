@@ -121,7 +121,7 @@ The server cannot run a schedule it cannot read, so an open app does, with the s
 
 ### Retention
 
-The rules of Settings, Retention are sealed like everything else, so an open app applies them, once a day and on one device only. That device has to reach the server, reads the changes of the others first, and goes by its own clock. The server learns that chats were deleted, not why.
+The rules of Settings, Retention are sealed like everything else, so an open app applies them, once a day and on one device only. That device has to reach the server, reads the changes of the others first, and goes by its own clock. Closing threads that nobody uses, and deleting closed ones after 7 days, work the same way, but any open app does it. The server learns that messages were deleted, not why.
 
 ### Shared Sign-Ins
 

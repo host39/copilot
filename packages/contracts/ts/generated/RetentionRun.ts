@@ -5,6 +5,6 @@
  */
 export type RetentionRun = { at: string, chats: number, 
 /**
- * Those of chats that stay.
+ * Those of threads that stay.
  */
 messages: number, };

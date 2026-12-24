@@ -16,8 +16,7 @@ auth:bearer {
 
 body:json {
   {
-    "chatDays": 1,
-    "messageDays": null,
+    "messageDays": 1,
     "limitMb": 500
   }
 }
@@ -25,7 +24,7 @@ body:json {
 assert {
   res.status: eq 400
   res.body.code: eq VALIDATION_ERROR
-  res.body.field: eq chatDays
+  res.body.field: eq messageDays
 }
 
 docs {

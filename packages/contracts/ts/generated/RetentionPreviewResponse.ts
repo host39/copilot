@@ -5,10 +5,10 @@
  */
 export type RetentionPreviewResponse = { chats: number, 
 /**
- * Those of chats that stay.
+ * Those of threads that stay.
  */
 messages: number, 
 /**
- * The size of all chats with their files.
+ * The size of all threads without their files.
  */
 usedBytes: number, };

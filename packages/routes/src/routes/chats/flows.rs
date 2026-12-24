@@ -802,7 +802,7 @@ async fn turn_routes_answer_through_wiremock(pool: DbPool) {
 }
 
 /// Answers every completion request on `server` with `text`.
-async fn mock_answer(server: &MockServer, text: &str) {
+pub(crate) async fn mock_answer(server: &MockServer, text: &str) {
     let body = [
         json!({ "choices": [{ "index": 0, "delta": { "content": text }, "finish_reason": null }] }),
         json!({ "choices": [{ "index": 0, "delta": {}, "finish_reason": "stop" }] }),

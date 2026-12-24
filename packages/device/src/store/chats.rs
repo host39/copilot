@@ -99,7 +99,7 @@ impl ChatRepository for Store {
             .read("device.chats.list.failed", move |db| {
                 let sql = format!(
                     "{CHAT}, {FLAGS} FROM chats c \
-                     WHERE (?1 IS NULL OR c.persona_id = ?1) \
+                     WHERE NOT c.ended AND (?1 IS NULL OR c.persona_id = ?1) \
                      AND (?2 IS NULL OR c.schedule_id = ?2) \
                      AND (?3 IS NULL OR c.pinned = ?3) \
                      AND (?4 IS NULL OR iif(?4, c.schedule_id IS NOT NULL, \
@@ -152,7 +152,7 @@ impl ChatRepository for Store {
     async fn get(&self, _user: UserId, id: ChatId) -> DomainResult<Option<Chat>> {
         let row: Option<ChatRow> = self
             .read("device.chats.get.failed", move |db| {
-                let sql = format!("{CHAT} FROM chats c WHERE c.id = ?1");
+                let sql = format!("{CHAT} FROM chats c WHERE c.id = ?1 AND NOT c.ended");
                 db.one(&sql, [id.to_string()])
             })
             .await?;
@@ -301,6 +301,10 @@ impl ChatRepository for Store {
     async fn reopen(&self, _user: UserId, id: ChatId, at: DateTime<Utc>) -> DomainResult<bool> {
         self.write("device.chats.reopen.failed", move |db| {
             let id = id.to_string();
+            let ended = "SELECT ended FROM chats WHERE id = ?1";
+            if db.value::<bool>(ended, [&id])? != Some(false) {
+                return Ok(false);
+            }
             for sql in [
                 "DELETE FROM notes WHERE chat_id = ?1 AND corrected_at IS NULL \
                  AND created_at >= (SELECT closed_at FROM chats WHERE id = ?1)",

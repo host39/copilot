@@ -6,16 +6,14 @@
       "messages": 40
     },
     "rules": {
-      "chatDays": 365,
       "limitMb": 2000,
-      "messageDays": 90
+      "messageDays": 60
     },
     "startsAt": "2026-11-26T12:01:00.123456Z"
   },
   {
     "lastRun": null,
     "rules": {
-      "chatDays": null,
       "limitMb": null,
       "messageDays": null
     },

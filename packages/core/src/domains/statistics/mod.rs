@@ -3,6 +3,7 @@
 
 mod entities;
 mod extension;
+mod past;
 mod ports;
 mod service;
 
@@ -10,5 +11,6 @@ pub use crate::domains::statistics::entities::{
     AnswerGroup, AnswerTotals, FullChat, Statistics, StatisticsLine, ToolCalls,
 };
 pub use crate::domains::statistics::extension::READ_STATISTICS;
+pub use crate::domains::statistics::past::{PastAnswers, PastCalls, PastUsage};
 pub use crate::domains::statistics::ports::StatisticsRepository;
 pub use crate::domains::statistics::service::StatisticsService;

@@ -286,7 +286,7 @@ impl MessageRepository for Store {
                 let mut rows: Vec<SearchRow> = db.all(
                     "SELECT c.id AS chat_id, c.title AS chat_title, NULL AS message_id, \
                      c.title AS snippet FROM chat_words w JOIN chats c ON c.no = w.rowid \
-                     WHERE chat_words MATCH ?1 ORDER BY c.updated_at DESC, c.id DESC LIMIT ?2",
+                     WHERE chat_words MATCH ?1 AND NOT c.ended ORDER BY c.updated_at DESC, c.id DESC LIMIT ?2",
                     params![query, limit],
                 )?;
                 let left = i64::from(limit) - rows.len() as i64;

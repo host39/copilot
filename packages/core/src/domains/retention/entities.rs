@@ -1,41 +1,44 @@
-//! The rules, and which chats they remove.
-
-use std::collections::HashMap;
+//! The rules, and which threads they remove.
 
 use chrono::{DateTime, Duration, Utc};
 
 use crate::domains::file::MEBIBYTE;
+use crate::domains::statistics::PastUsage;
 use crate::shared::constants::{
-    RETENTION_DAYS_MAX, RETENTION_DAYS_MIN, RETENTION_LIMIT_MB_MAX, RETENTION_LIMIT_MB_MIN,
-    RETENTION_NOTICE_DAYS, RETENTION_RECENT_DAYS,
+    MESSAGE_DAYS, RETENTION_DAYS_MAX, RETENTION_DAYS_MIN, RETENTION_LIMIT_MB_MAX,
+    RETENTION_LIMIT_MB_MIN, RETENTION_NOTICE_DAYS, RETENTION_RECENT_DAYS,
 };
 use crate::shared::errors::{DomainError, DomainResult};
-use crate::shared::ids::{ChatId, MessageId, UserId};
+use crate::shared::ids::{ChatId, FileId, MessageId, UserId};
 
-/// What a user wants removed. `None` removes nothing.
+/// What a user wants removed. `None` removes nothing. The default keeps everything.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct RetentionRules {
-    /// Chats that were not used for this many days.
-    pub chat_days: Option<u32>,
-    /// Messages this many days old that a summary covers.
+    /// Messages this many days old that notes and a summary cover.
     pub message_days: Option<u32>,
-    /// What all chats together may take, with their files.
+    /// What all threads together may take, without their files, which stay.
     pub limit_mb: Option<u32>,
 }
 
 impl RetentionRules {
+    /// Those of a user who never chose any.
+    pub fn usual() -> Self {
+        Self {
+            message_days: Some(MESSAGE_DAYS),
+            limit_mb: None,
+        }
+    }
+
     pub fn check(&self) -> DomainResult<()> {
         let days = RETENTION_DAYS_MIN..=RETENTION_DAYS_MAX;
-        for (field, value) in [
-            ("chatDays", self.chat_days),
-            ("messageDays", self.message_days),
-        ] {
-            if value.is_some_and(|value| !days.contains(&value)) {
-                return Err(DomainError::validation(format!(
-                    "Enter {RETENTION_DAYS_MIN} to {RETENTION_DAYS_MAX} days."
-                ))
-                .with_field(field));
-            }
+        if self
+            .message_days
+            .is_some_and(|value| !days.contains(&value))
+        {
+            return Err(DomainError::validation(format!(
+                "Enter {RETENTION_DAYS_MIN} to {RETENTION_DAYS_MAX} days."
+            ))
+            .with_field("messageDays"));
         }
         let limits = RETENTION_LIMIT_MB_MIN..=RETENTION_LIMIT_MB_MAX;
         if self.limit_mb.is_some_and(|value| !limits.contains(&value)) {
@@ -56,9 +59,7 @@ impl RetentionRules {
         let stricter = |new: Option<u32>, old: Option<u32>| {
             new.is_some_and(|new| old.is_none_or(|old| new < old))
         };
-        stricter(self.chat_days, before.chat_days)
-            || stricter(self.message_days, before.message_days)
-            || stricter(self.limit_mb, before.limit_mb)
+        stricter(self.message_days, before.message_days) || stricter(self.limit_mb, before.limit_mb)
     }
 }
 
@@ -66,7 +67,7 @@ impl RetentionRules {
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct Removed {
     pub chats: u32,
-    /// Those of chats that stay.
+    /// Those of threads that stay.
     pub messages: u32,
 }
 
@@ -85,12 +86,13 @@ pub struct Retention {
 }
 
 impl Retention {
-    /// Of a user who never set a rule.
-    pub fn off(user_id: UserId, now: DateTime<Utc>) -> Self {
+    /// Of a user who never chose rules. The usual ones need no notice: they hold from the first
+    /// message on.
+    pub fn usual(user_id: UserId, now: DateTime<Utc>) -> Self {
         Self {
             user_id,
-            rules: RetentionRules::default(),
-            starts_at: None,
+            rules: RetentionRules::usual(),
+            starts_at: Some(now),
             ran_at: None,
             removed: Removed::default(),
             created_at: now,
@@ -121,22 +123,22 @@ impl Retention {
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct RetentionPreview {
     pub removed: Removed,
-    /// The size of all chats.
+    /// The size of all threads, without their files.
     pub used_bytes: u64,
 }
 
-/// A chat as the rules see it.
+/// A thread as the rules see it.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct StoredChat {
     pub id: ChatId,
-    /// The chat that gave a specialist this one's task.
-    pub caller: Option<ChatId>,
+    /// The main thread of its assistant.
+    pub is_main: bool,
     /// When it last got a message or was opened.
     pub used_at: DateTime<Utc>,
     pub pinned: bool,
     /// An answer runs, or waits for the user's approval.
     pub is_open: bool,
-    /// Its messages, what they were answered from, and its files.
+    /// Its messages and what they were answered from.
     pub bytes: u64,
 }
 
@@ -150,69 +152,61 @@ pub struct CoveredMessages {
     pub count: u32,
 }
 
-/// A chat with those that others work in for it. They are used, kept, and removed
-/// together.
-#[derive(Default)]
-struct Family {
-    chats: Vec<StoredChat>,
-    used_at: DateTime<Utc>,
-    is_kept: bool,
-    bytes: u64,
+/// What becomes of the messages that go: their files are the assistant's from now on, and their
+/// numbers stay for Settings, Usage.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Leftovers {
+    /// The files that only these messages name.
+    pub files: Vec<FileId>,
+    pub usage: PastUsage,
 }
 
-/// What the rules for whole chats remove of `chats`. Each entry goes completely or not at all.
-pub(super) fn plan(
-    chats: Vec<StoredChat>,
-    rules: &RetentionRules,
-    now: DateTime<Utc>,
-) -> Vec<Vec<StoredChat>> {
-    let before = |days: i64| now - Duration::days(days);
-    let mut total: u64 = chats.iter().map(|chat| chat.bytes).sum();
-    let mut families = families(chats);
-    families.retain(|family| !family.is_kept);
-    families.sort_by_key(|family| family.used_at);
-    let is_unused = |family: &Family| {
-        rules
-            .chat_days
-            .is_some_and(|days| family.used_at < before(days.into()))
+/// What is above the limit for the size.
+#[derive(Debug, Default, Eq, PartialEq)]
+pub(super) struct Excess {
+    /// These threads go, the ones unused for longest first.
+    pub(super) threads: Vec<StoredChat>,
+    /// Main threads stay, but lose their oldest messages while there still is too much, the one
+    /// unused for longest first.
+    pub(super) mains: Vec<StoredChat>,
+    /// How much is too much without `threads`.
+    pub(super) bytes: u64,
+}
+
+/// What `rules` say is too much of `chats`.
+pub(super) fn excess(chats: Vec<StoredChat>, rules: &RetentionRules, now: DateTime<Utc>) -> Excess {
+    let Some(limit) = rules.limit_mb else {
+        return Excess::default();
     };
-    let limit = rules.limit_mb.map(|limit| u64::from(limit) * MEBIBYTE);
-    let recent = before(RETENTION_RECENT_DAYS);
-    let mut removed = Vec::new();
-    // The ones unused for longest come first, so the limit never spares a chat the days remove.
-    for family in families {
-        let is_over = limit.is_some_and(|limit| total > limit) && family.used_at < recent;
-        if is_unused(&family) || is_over {
-            total -= family.bytes;
-            removed.push(family.chats);
+    let limit = u64::from(limit) * MEBIBYTE;
+    let total: u64 = chats.iter().map(|chat| chat.bytes).sum();
+    let mut excess = Excess {
+        bytes: total.saturating_sub(limit),
+        ..Excess::default()
+    };
+    let recent = recent(now);
+    let mut chats: Vec<StoredChat> = chats.into_iter().filter(|chat| !chat.is_open).collect();
+    chats.sort_by_key(|chat| chat.used_at);
+    for chat in chats {
+        if excess.bytes == 0 {
+            break;
+        }
+        if chat.is_main {
+            excess.mains.push(chat);
+        } else if !chat.pinned && chat.used_at < recent {
+            excess.bytes = excess.bytes.saturating_sub(chat.bytes);
+            excess.threads.push(chat);
         }
     }
-    removed
+    if excess.bytes == 0 {
+        excess.mains.clear();
+    }
+    excess
 }
 
-fn families(chats: Vec<StoredChat>) -> Vec<Family> {
-    let callers: HashMap<ChatId, Option<ChatId>> =
-        chats.iter().map(|chat| (chat.id, chat.caller)).collect();
-    // A caller that is gone leaves its specialist's chat on its own.
-    let first = |chat: &StoredChat| {
-        let caller = |id: &ChatId| {
-            let caller = callers.get(id).copied().flatten()?;
-            callers.contains_key(&caller).then_some(caller)
-        };
-        std::iter::successors(Some(chat.id), caller)
-            .take(callers.len())
-            .last()
-            .unwrap_or(chat.id)
-    };
-    let mut families: HashMap<ChatId, Family> = HashMap::new();
-    for chat in chats {
-        let family = families.entry(first(&chat)).or_default();
-        family.used_at = family.used_at.max(chat.used_at);
-        family.is_kept |= chat.pinned || chat.is_open;
-        family.bytes += chat.bytes;
-        family.chats.push(chat);
-    }
-    families.into_values().collect()
+/// Whatever the limit for the size, what is newer stays.
+pub(super) fn recent(now: DateTime<Utc>) -> DateTime<Utc> {
+    now - Duration::days(RETENTION_RECENT_DAYS)
 }
 
 #[cfg(test)]
@@ -226,11 +220,11 @@ mod tests {
         Utc.with_ymd_and_hms(2026, 12, 1, 0, 0, 0).unwrap()
     }
 
-    /// A chat of `megabytes` that was last used `days` ago.
+    /// A thread of `megabytes` that was last used `days` ago.
     fn chat(days: i64, megabytes: u64) -> StoredChat {
         StoredChat {
             id: ChatId::generate(),
-            caller: None,
+            is_main: false,
             used_at: now() - Duration::days(days),
             pinned: false,
             is_open: false,
@@ -242,86 +236,76 @@ mod tests {
         chats.iter().map(|chat| chat.id).collect()
     }
 
-    fn removed(chats: &[StoredChat], rules: RetentionRules) -> Vec<ChatId> {
-        let plan = plan(chats.to_vec(), &rules, now());
-        plan.iter().flat_map(|chats| ids(chats)).collect()
+    fn over(chats: &[StoredChat], rules: RetentionRules) -> Excess {
+        excess(chats.to_vec(), &rules, now())
     }
 
     fn days(days: u32) -> RetentionRules {
         RetentionRules {
-            chat_days: Some(days),
-            ..RetentionRules::default()
+            message_days: Some(days),
+            limit_mb: None,
         }
     }
 
     fn limit(megabytes: u32) -> RetentionRules {
         RetentionRules {
+            message_days: None,
             limit_mb: Some(megabytes),
-            ..RetentionRules::default()
         }
     }
 
     #[test]
-    fn removes_nothing_without_a_rule() {
+    fn nothing_is_too_much_without_a_limit() {
         let chats = [chat(5_000, 5_000), chat(1, 1)];
-        assert!(removed(&chats, RetentionRules::default()).is_empty());
-    }
-
-    #[test]
-    fn removes_unused_chats_but_not_pinned_or_open_ones() {
-        let old = chat(31, 1);
-        let pinned = StoredChat {
-            pinned: true,
-            ..chat(400, 1)
-        };
-        let open = StoredChat {
-            is_open: true,
-            ..chat(400, 1)
-        };
-        let chats = [chat(29, 1), old.clone(), pinned, open];
-        assert_eq!(removed(&chats, days(30)), [old.id]);
-    }
-
-    #[test]
-    fn a_specialists_chat_goes_and_stays_with_its_caller() {
-        let caller = chat(1, 1);
-        let task = StoredChat {
-            caller: Some(caller.id),
-            ..chat(400, 1)
-        };
-        let deeper = StoredChat {
-            caller: Some(task.id),
-            ..chat(400, 1)
-        };
-        let left_behind = StoredChat {
-            caller: Some(ChatId::generate()),
-            ..chat(400, 1)
-        };
-        let mut chats = [caller, task, deeper, left_behind.clone()];
-        assert_eq!(removed(&chats, days(30)), [left_behind.id]);
-        chats[0].used_at = now() - Duration::days(40);
-        assert_eq!(removed(&chats, days(30)).len(), 4);
-        chats[2].pinned = true;
-        assert_eq!(removed(&chats, days(30)), [left_behind.id]);
+        assert_eq!(over(&chats, days(30)), Excess::default());
     }
 
     #[test]
     fn the_limit_removes_the_longest_unused_until_the_rest_fits() {
         let chats = [chat(10, 40), chat(30, 40), chat(20, 40)];
-        assert_eq!(removed(&chats, limit(80)), [chats[1].id]);
-        assert_eq!(removed(&chats, limit(79)), [chats[1].id, chats[2].id]);
-        assert!(removed(&chats, limit(120)).is_empty());
-        let recent = [chat(6, 500), chat(0, 500)];
-        assert!(
-            removed(&recent, limit(10)).is_empty(),
-            "chats of the last week stay"
-        );
+        let removed = |megabytes| ids(&over(&chats, limit(megabytes)).threads);
+        assert_eq!(removed(80), [chats[1].id]);
+        assert_eq!(removed(79), [chats[1].id, chats[2].id]);
+        assert!(removed(120).is_empty());
+    }
+
+    #[test]
+    fn the_limit_spares_what_is_pinned_open_or_recent() {
+        let pinned = StoredChat {
+            pinned: true,
+            ..chat(400, 50)
+        };
+        let open = StoredChat {
+            is_open: true,
+            ..chat(400, 50)
+        };
+        let left = over(&[pinned, open, chat(6, 50)], limit(10));
+        assert_eq!((left.threads.len(), left.mains.len()), (0, 0));
+        assert_eq!(left.bytes, 140 * MEBIBYTE);
+    }
+
+    #[test]
+    fn a_main_thread_is_asked_only_when_the_other_threads_are_not_enough() {
+        let main = StoredChat {
+            is_main: true,
+            ..chat(0, 50)
+        };
+        let old = chat(30, 50);
+        let chats = [main.clone(), old.clone()];
+        let enough = over(&chats, limit(50));
+        assert_eq!((ids(&enough.threads), enough.mains), (vec![old.id], vec![]));
+        let more = over(&chats, limit(40));
+        assert_eq!(ids(&more.threads), [old.id]);
+        assert_eq!(ids(&more.mains), [main.id]);
+        assert_eq!(more.bytes, 10 * MEBIBYTE);
     }
 
     #[test]
     fn stricter_rules_wait_a_week_and_looser_ones_do_not_start_it_again() {
         let user = UserId::new(Uuid::now_v7());
-        let first = Retention::off(user, now()).with_rules(days(60), now());
+        let usual = Retention::usual(user, now());
+        assert_eq!((usual.rules, usual.starts_at), (days(90), Some(now())));
+        let first = usual.with_rules(days(60), now());
         let starts_at = now() + Duration::days(7);
         assert_eq!(first.starts_at, Some(starts_at));
         let later = now() + Duration::days(3);

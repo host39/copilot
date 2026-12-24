@@ -15,11 +15,12 @@ Encryption is a switch for the whole account and off by default. It works in the
 | Messages | Text, parts, tool calls and results, provider state, usage, cost, errors, times | Readable | Encrypted |
 | Turn contexts | What the model saw: system prompt, summary, memories, tools, file names | Readable | Encrypted |
 | Summaries | Text, model, tokens | Readable | Encrypted |
-| Notes | What a summary kept of older messages, the dates they are from, the user's corrections. With an embedding model, their vectors | Readable | Encrypted. Each device makes its own vectors |
+| Notes | What a summary kept of older messages, the dates they are from, the name of a deleted thread, the user's corrections. With an embedding model, their vectors | Readable | Encrypted. Each device makes its own vectors |
 | Assistants and agents | Name, icon, instructions, purpose, role, privileges, defaults | Readable | Encrypted |
 | Memories | Text, source, assistant or agent, chat | Readable | Encrypted |
 | Schedules | Name, prompt, rule, time zone, last result and error | Readable | Encrypted |
-| Retention | The rules that remove old chats, and what the last run removed | Readable | Encrypted |
+| Usage numbers of deleted messages | By chat and day: model, answers, failures, time, tokens, cost, and tools called | Readable | Encrypted |
+| Retention | The rules that remove old messages, and what the last run removed | Readable | Encrypted |
 | Files | Name, type, size, checksum | Readable | Encrypted |
 | File contents | The bytes | Readable | Encrypted |
 | Read documents | Text of pages, pieces for the search, vectors | Readable | Not on the server. Each device makes its own. The text of scanned pages is shared, encrypted |

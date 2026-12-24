@@ -1,6 +1,7 @@
 [
   {
     "data": {
+      "chatEnded": true,
       "chatId": "019abf6c-2f6e-7a51-8c3e-000000000005",
       "chatTitle": "Lisbon Trip",
       "content": "The hotel is booked from June 3 to June 7.",

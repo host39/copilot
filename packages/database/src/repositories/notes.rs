@@ -8,6 +8,7 @@ use copilot_core::{
 };
 use copilot_records::rows::{NoteEntryRow, NoteRow};
 use sqlx::{Postgres, Transaction};
+use uuid::Uuid;
 
 use crate::repositories::store::{PgStore, failed};
 
@@ -15,7 +16,7 @@ use crate::repositories::store::{PgStore, failed};
 macro_rules! entry_columns {
     () => {
         "n.starts_at, n.ends_at, n.created_at, n.corrected_at, n.id, n.chat_id, n.deleted, \
-         n.content, c.title AS chat_title, c.persona_id"
+         n.content, c.title AS chat_title, c.persona_id, c.ended AS chat_ended"
     };
 }
 #[cfg(feature = "retrieval")]
@@ -96,18 +97,29 @@ impl NoteRepository for PgStore {
         .await
         .map_err(failed(key))?
         .rows_affected();
-        let mut gone = hidden;
-        if hidden == 0 {
-            gone = sqlx::query("DELETE FROM notes WHERE id = $1 AND user_id = $2 AND NOT deleted")
-                .bind(id.uuid())
-                .bind(user.uuid())
-                .execute(&mut *tx)
-                .await
-                .map_err(failed(key))?
-                .rows_affected();
+        if hidden > 0 {
+            tx.commit().await.map_err(failed(key))?;
+            return Ok(true);
         }
+        let chat: Option<Uuid> = sqlx::query_scalar(
+            "DELETE FROM notes WHERE id = $1 AND user_id = $2 AND NOT deleted RETURNING chat_id",
+        )
+        .bind(id.uuid())
+        .bind(user.uuid())
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(failed(key))?;
+        // The last note of an ended thread takes with it what the thread was kept for.
+        sqlx::query(
+            "DELETE FROM chats c WHERE c.id = $1 AND c.ended \
+             AND NOT EXISTS (SELECT FROM notes n WHERE n.chat_id = c.id)",
+        )
+        .bind(chat)
+        .execute(&mut *tx)
+        .await
+        .map_err(failed(key))?;
         tx.commit().await.map_err(failed(key))?;
-        Ok(gone > 0)
+        Ok(chat.is_some())
     }
 
     async fn changes(&self, user: UserId, chat: ChatId) -> DomainResult<NoteChanges> {

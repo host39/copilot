@@ -221,7 +221,7 @@ impl Graph {
             .bind(graph.tool_server)
             .bind(user),
             sqlx::query(
-                "INSERT INTO retention (created_at, updated_at, starts_at, chat_days, user_id) \
+                "INSERT INTO retention (created_at, updated_at, starts_at, message_days, user_id) \
                  VALUES (now(), now(), now(), 90, $1)",
             )
             .bind(user),

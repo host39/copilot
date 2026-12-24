@@ -1,25 +1,56 @@
-//! What the person wants removed, and the chats and messages that go.
+//! What the person wants removed, and the messages and threads that go.
 
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Duration, Utc};
+use copilot_core::shared::constants::STATISTICS_DAYS_MAX;
 use copilot_core::{
-    ChatId, CoveredMessages, DomainResult, FileId, RecordKind, Removed, Retention,
+    ChatId, CoveredMessages, DomainResult, Leftovers, PastUsage, RecordKind, Removed, Retention,
     RetentionRepository, StoredChat, UserId,
 };
-use copilot_records::rows::{CoveredRow, RetentionRow, StoredChatRow};
+use copilot_records::rows::{CoveredRow, RetentionRow, StoredChatRow, past_usage};
 use rusqlite::params;
 use serde::Deserialize;
 use serde_json::Value;
 use uuid::Uuid;
 
 use crate::store::Store;
-use crate::store::db::{Fields, fields, list, time};
+use crate::store::db::{Db, Fields, fields, list, time};
+use crate::store::error::StoreResult;
 
 /// The chat `c`, when it was last used, and whether an answer runs or waits in it.
-const CHAT: &str = "SELECT c.id, c.caller_chat_id, \
+const CHAT: &str = "SELECT c.id, c.id = c.persona_id AS \"is_main [boolean]\", \
      max(c.updated_at, COALESCE(c.last_read_at, c.updated_at)) AS used_at, c.pinned, \
      EXISTS (SELECT 1 FROM messages m WHERE m.chat_id = c.id \
        AND m.status IN ('streaming', 'awaiting_approval')) AS \"is_open [boolean]\"";
+
+/// Whether the chat `c` has a message that no summary covers.
+const IS_UNCOVERED: &str = "EXISTS (SELECT 1 FROM messages m WHERE m.chat_id = c.id \
+     AND NOT EXISTS (SELECT 1 FROM chat_summaries s \
+       JOIN messages through ON through.id = s.through_message_id \
+       WHERE s.chat_id = c.id AND (m.seq, m.id) <= (through.seq, through.id)))";
+/// Makes the files of the chat `?1` its assistant's, left out of the prompt.
+const KEEP_FILES: &str = "UPDATE files SET chat_id = NULL, included = false, \
+     persona_id = (SELECT persona_id FROM chats WHERE id = ?1) WHERE chat_id = ?1";
+
+/// Adds the numbers of deleted messages to those of their chat, and drops the ones nobody can ask
+/// for any more.
+fn keep_usage(
+    db: &Db<'_>,
+    chat: &str,
+    now: DateTime<Utc>,
+    (answers, calls): &(Value, Value),
+) -> StoreResult<()> {
+    let since = time(now - Duration::days(STATISTICS_DAYS_MAX.into()));
+    for (column, new) in [("past_answers", answers), ("past_calls", calls)] {
+        let sql = format!(
+            "UPDATE chats SET {column} = (SELECT json_group_array(json(past.value)) FROM ( \
+               SELECT value FROM json_each({column}) WHERE value->>'at' >= ?3 \
+               UNION ALL SELECT value FROM json_each(?2)) past) WHERE id = ?1"
+        );
+        db.execute(&sql, [chat, &new.to_string(), &since])?;
+    }
+    Ok(())
+}
 
 #[derive(Deserialize)]
 struct IdRow {
@@ -40,14 +71,28 @@ impl RetentionRepository for Store {
     async fn save_rules(&self, retention: &Retention) -> DomainResult<()> {
         let row = RetentionRow::from(retention);
         self.write("device.retention.save.failed", move |db| {
-            let columns = [
-                "updated_at",
-                "starts_at",
-                "chat_days",
-                "message_days",
-                "limit_mb",
-            ];
+            let columns = ["updated_at", "starts_at", "message_days", "limit_mb"];
             db.upsert("retention", "user_id", &fields(row)?, &columns)
+        })
+        .await
+    }
+
+    async fn begin(&self, now: DateTime<Utc>) -> DomainResult<()> {
+        let stored = RetentionRepository::get(self, self.user).await?;
+        if stored.is_some() || !self.is_settled().await? {
+            return Ok(());
+        }
+        // Another device may have rules already.
+        self.exchange().await;
+        let row = RetentionRow::from(&Retention::usual(self.user, now));
+        self.write("device.retention.begin.failed", move |db| {
+            if db.value::<i64>("SELECT count(*) FROM chats", [])? == Some(0) {
+                return Ok(());
+            }
+            let user = row.user_id;
+            db.insert_new("retention", &fields(row)?)?;
+            // Rules the person chose elsewhere win.
+            db.give_way(RecordKind::Retention, user)
         })
         .await
     }
@@ -115,10 +160,8 @@ impl RetentionRepository for Store {
                        FROM messages m WHERE m.chat_id = c.id) \
                      + (SELECT COALESCE(sum(length(t.system) + length(t.tools) + length(t.files) \
                        + COALESCE(length(t.summary), 0)), 0) \
-                       FROM turn_contexts t WHERE t.chat_id = c.id) \
-                     + (SELECT COALESCE(sum(f.size_bytes + COALESCE(f.text_bytes, 0)), 0) \
-                       FROM files f WHERE f.chat_id = c.id) AS bytes \
-                     FROM chats c"
+                       FROM turn_contexts t WHERE t.chat_id = c.id) AS bytes \
+                     FROM chats c WHERE NOT c.ended"
                 );
                 db.all(&sql, [])
             })
@@ -126,27 +169,87 @@ impl RetentionRepository for Store {
         Ok(rows.into_iter().map(StoredChat::from).collect())
     }
 
-    async fn remove_chats(&self, _user: UserId, chats: &[StoredChat]) -> DomainResult<bool> {
-        let chats = chats.to_vec();
-        self.write("device.retention.remove-chats.failed", move |db| {
-            let ids = list(chats.iter().map(|chat| chat.id));
-            let sql = format!(
-                "{CHAT}, 0 AS bytes FROM chats c WHERE c.id IN (SELECT value FROM json_each(?1))"
-            );
-            let stored: Vec<StoredChatRow> = db.all(&sql, [&ids])?;
-            let is_unchanged = |stored: StoredChat| {
-                let seen = chats.iter().find(|chat| chat.id == stored.id);
-                !stored.pinned
+    async fn close_seen(
+        &self,
+        _user: UserId,
+        chat: &StoredChat,
+        at: DateTime<Utc>,
+    ) -> DomainResult<()> {
+        let seen = chat.clone();
+        self.write("device.retention.close-seen.failed", move |db| {
+            let id = seen.id.to_string();
+            let sql =
+                format!("{CHAT}, 0 AS bytes FROM chats c WHERE c.id = ?1 AND c.closed_at IS NULL");
+            let stored: Option<StoredChatRow> = db.one(&sql, [&id])?;
+            let closes = stored.map(StoredChat::from).is_some_and(|stored| {
+                !stored.is_main
+                    && !stored.pinned
                     && !stored.is_open
-                    && seen.is_some_and(|seen| seen.used_at == stored.used_at)
-            };
-            let is_same = stored.len() == chats.len()
-                && stored.into_iter().map(StoredChat::from).all(is_unchanged);
-            if is_same {
-                let sql = "DELETE FROM chats WHERE id IN (SELECT value FROM json_each(?1))";
-                db.execute(sql, [&ids])?;
+                    && stored.used_at == seen.used_at
+            });
+            if closes {
+                let sql = "UPDATE chats SET closed_at = ?2 WHERE id = ?1";
+                db.execute(sql, [&id, &time(at)])?;
+                db.execute("DELETE FROM chat_tool_approvals WHERE chat_id = ?1", [&id])?;
             }
-            Ok(is_same)
+            Ok(())
+        })
+        .await
+    }
+
+    async fn expired(
+        &self,
+        before: DateTime<Utc>,
+        limit: u32,
+    ) -> DomainResult<Vec<(UserId, ChatId)>> {
+        if !self.is_settled().await? || self.ending(before, limit).await?.is_empty() {
+            return Ok(Vec::new());
+        }
+        // Another device may have opened one again.
+        self.exchange().await;
+        self.ending(before, limit).await
+    }
+
+    async fn end(
+        &self,
+        _user: UserId,
+        chat: ChatId,
+        before: DateTime<Utc>,
+        usage: &PastUsage,
+    ) -> DomainResult<bool> {
+        let (now, usage) = (self.clock.now(), past_usage(usage));
+        self.write("device.retention.end.failed", move |db| {
+            let chat = chat.to_string();
+            let sql = format!(
+                "UPDATE chats AS c SET ended = true, instructions = '', model_id = NULL, \
+                 title = iif(EXISTS (SELECT 1 FROM notes n WHERE n.chat_id = c.id \
+                   AND NOT n.deleted), c.title, '') \
+                 WHERE c.id = ?1 AND c.closed_at < ?2 AND NOT c.ended AND NOT {IS_UNCOVERED}"
+            );
+            if db.execute(&sql, [&chat, &time(before)])? == 0 {
+                return Ok(false);
+            }
+            keep_usage(db, &chat, now, &usage)?;
+            for sql in [
+                KEEP_FILES,
+                "DELETE FROM chat_summaries WHERE chat_id = ?1",
+                "DELETE FROM messages WHERE chat_id = ?1",
+                "DELETE FROM turn_contexts WHERE chat_id = ?1",
+                "DELETE FROM notes WHERE chat_id = ?1 AND deleted",
+            ] {
+                db.execute(sql, [&chat])?;
+            }
+            Ok(true)
+        })
+        .await
+    }
+
+    async fn forget(&self, before: DateTime<Utc>) -> DomainResult<()> {
+        self.write("device.retention.forget.failed", move |db| {
+            let sql = "DELETE FROM chats WHERE ended AND closed_at < ?1 \
+                       AND NOT EXISTS (SELECT 1 FROM notes n WHERE n.chat_id = chats.id)";
+            db.execute(sql, [time(before)])?;
+            Ok(())
         })
         .await
     }
@@ -181,10 +284,11 @@ impl RetentionRepository for Store {
         &self,
         _user: UserId,
         covered: &CoveredMessages,
-        orphans: &[FileId],
+        left: &Leftovers,
     ) -> DomainResult<u32> {
         let (chat, first) = (covered.chat_id.to_string(), covered.first_kept.to_string());
-        let orphans = list(orphans);
+        let (files, now) = (list(&left.files), self.clock.now());
+        let usage = past_usage(&left.usage);
         self.write("device.retention.remove-covered.failed", move |db| {
             let deleted = db.execute(
                 "DELETE FROM messages WHERE chat_id = ?1 AND (seq, id) < \
@@ -195,11 +299,9 @@ impl RetentionRepository for Store {
                 [&chat, &first],
             )?;
             if deleted > 0 {
-                db.execute(
-                    "DELETE FROM files WHERE chat_id = ?1 \
-                     AND id IN (SELECT value FROM json_each(?2))",
-                    [&chat, &orphans],
-                )?;
+                let sql = format!("{KEEP_FILES} AND id IN (SELECT value FROM json_each(?2))");
+                db.execute(&sql, [&chat, &files])?;
+                keep_usage(db, &chat, now, &usage)?;
             }
             Ok(u32::try_from(deleted).unwrap_or(u32::MAX))
         })
@@ -231,6 +333,7 @@ impl RetentionRepository for Store {
         })
         .await
     }
+
     async fn close_unused(
         &self,
         unused: DateTime<Utc>,
@@ -275,16 +378,32 @@ impl RetentionRepository for Store {
         }
         let rows: Vec<IdRow> = self
             .read("device.retention.unfolded.failed", move |db| {
-                db.all(
-                    "SELECT c.id FROM chats c \
-                     LEFT JOIN chat_summaries s ON s.chat_id = c.id \
-                     LEFT JOIN messages through ON through.id = s.through_message_id \
-                     WHERE c.closed_at IS NOT NULL AND EXISTS (SELECT 1 FROM messages m \
-                       WHERE m.chat_id = c.id AND (through.id IS NULL \
-                         OR (m.seq, m.id) > (through.seq, through.id))) \
-                     ORDER BY c.closed_at DESC, c.id LIMIT ?1",
-                    [limit],
-                )
+                let sql = format!(
+                    "SELECT c.id FROM chats c WHERE c.closed_at IS NOT NULL AND {IS_UNCOVERED} \
+                     ORDER BY c.closed_at DESC, c.id LIMIT ?1"
+                );
+                db.all(&sql, [limit])
+            })
+            .await?;
+        let chats = rows.into_iter().map(|row| (self.user, ChatId::new(row.id)));
+        Ok(chats.collect())
+    }
+}
+
+impl Store {
+    /// The closed threads whose time to be restored is over and that have their notes.
+    async fn ending(
+        &self,
+        before: DateTime<Utc>,
+        limit: u32,
+    ) -> DomainResult<Vec<(UserId, ChatId)>> {
+        let rows: Vec<IdRow> = self
+            .read("device.retention.expired.failed", move |db| {
+                let sql = format!(
+                    "SELECT c.id FROM chats c WHERE c.closed_at < ?1 AND NOT c.ended \
+                     AND NOT {IS_UNCOVERED} ORDER BY c.closed_at, c.id LIMIT ?2"
+                );
+                db.all(&sql, params![time(before), limit])
             })
             .await?;
         let chats = rows.into_iter().map(|row| (self.user, ChatId::new(row.id)));

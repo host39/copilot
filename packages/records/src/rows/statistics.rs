@@ -1,8 +1,12 @@
 //! Sums over a person's answers.
 
-use copilot_core::{AnswerGroup, AnswerTotals, ChatId, FullChat, PersonaId, ToolCalls};
-use serde::Deserialize;
+use chrono::{DateTime, Utc};
+use copilot_core::{AnswerGroup, AnswerTotals, ChatId, FullChat, PastUsage, PersonaId, ToolCalls};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use uuid::Uuid;
+
+use crate::values::json;
 
 #[derive(Deserialize)]
 #[cfg_attr(feature = "sqlx", derive(sqlx::FromRow))]
@@ -77,6 +81,57 @@ impl From<FullChatRow> for FullChat {
             window: count(row.context_window),
         }
     }
+}
+
+/// An entry of `chats.past_answers`.
+#[derive(Serialize)]
+struct PastAnswersRecord<'a> {
+    at: DateTime<Utc>,
+    model: Option<&'a str>,
+    answers: u64,
+    failed: u64,
+    timed: u64,
+    total_ms: u64,
+    slowest_ms: u64,
+    input_tokens: u64,
+    output_tokens: u64,
+    cost: f64,
+}
+
+/// An entry of `chats.past_calls`.
+#[derive(Serialize)]
+struct PastCallsRecord<'a> {
+    at: DateTime<Utc>,
+    name: &'a str,
+    calls: u64,
+    failed: u64,
+}
+
+/// What messages leave in `past_answers` and `past_calls` of their chat, which only
+/// `StatisticsRepository` reads, in SQL.
+pub fn past_usage(usage: &PastUsage) -> (Value, Value) {
+    let answers = usage.answers.iter().map(|day| PastAnswersRecord {
+        at: day.at,
+        model: day.model.as_deref(),
+        answers: day.totals.answers,
+        failed: day.totals.failed,
+        timed: day.totals.timed,
+        total_ms: day.totals.total_ms,
+        slowest_ms: day.totals.slowest_ms,
+        input_tokens: day.totals.input_tokens,
+        output_tokens: day.totals.output_tokens,
+        cost: day.totals.cost,
+    });
+    let calls = usage.tools.iter().map(|day| PastCallsRecord {
+        at: day.at,
+        name: &day.calls.name,
+        calls: day.calls.calls,
+        failed: day.calls.failed,
+    });
+    (
+        json(answers.collect::<Vec<_>>()),
+        json(calls.collect::<Vec<_>>()),
+    )
 }
 
 fn count(stored: i64) -> u64 {

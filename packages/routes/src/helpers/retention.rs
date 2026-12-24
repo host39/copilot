@@ -1,5 +1,6 @@
-//! The daily run that removes what users no longer want to keep (`RetentionService::run_due`), and
-//! the threads that close because nobody uses them (`RetentionService::close_unused`).
+//! The daily run that removes what users no longer want to keep (`RetentionService::run_due`), the
+//! threads that close because nobody uses them (`RetentionService::close_unused`), and the closed
+//! ones that go (`RetentionService::end_closed`).
 
 use std::time::Duration;
 
@@ -33,12 +34,16 @@ pub fn start(state: AppState, shutdown: CancellationToken) -> JoinHandle<()> {
     })
 }
 
-async fn tick(state: &AppState) {
-    if let Err(error) = close(state).await {
-        tracing::error!(error = %error, "api.retention.close.failed");
-    }
-    if let Err(error) = clean(state).await {
-        tracing::error!(error = %error, "api.retention.tick.failed");
+/// Every part goes on when another one fails.
+pub(crate) async fn tick(state: &AppState) {
+    report(close(state).await, "close");
+    report(end(state).await, "end");
+    report(clean(state).await, "clean");
+}
+
+fn report(result: DomainResult<()>, part: &'static str) {
+    if let Err(error) = result {
+        tracing::error!(part, error = %error, "api.retention.tick.failed");
     }
 }
 
@@ -78,6 +83,21 @@ async fn close(state: &AppState) -> DomainResult<()> {
     Ok(())
 }
 
+/// Deletes the threads that were closed a week ago and have their notes.
+async fn end(state: &AppState) -> DomainResult<()> {
+    let failed = |user, error| {
+        tracing::error!(user_id = %user, error = %error, "api.retention.end-thread.failed");
+    };
+    let ended = state.retention.end_closed(Utc::now(), failed).await?;
+    if !ended.is_empty() {
+        tracing::info!(chats = ended.len(), "api.retention.ended");
+    }
+    for (user, chat) in ended {
+        updated(state, user, chat);
+    }
+    Ok(())
+}
+
 /// Summarizes what is old in the chats of `user`: with its note written, a later run can remove
 /// the messages of a chat nobody uses.
 async fn fold(state: &AppState, user: UserId) {
@@ -91,5 +111,66 @@ async fn fold(state: &AppState, user: UserId) {
         Err(error) => {
             tracing::error!(user_id = %user, error = %error, "api.retention.fold.failed");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::http::{Method, StatusCode};
+    use copilot_database::DbPool;
+    use serde_json::json;
+    use wiremock::MockServer;
+
+    use crate::helpers::testing::{provider, request, send};
+    use crate::routes::chats::flows::{call, mock_answer, new_chat, say, setup};
+
+    #[sqlx::test(migrations = false)]
+    #[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
+    async fn a_closed_thread_is_deleted_after_a_week_but_for_its_notes_and_numbers(pool: DbPool) {
+        let server: MockServer = provider().await;
+        // The answer, and then the note on it.
+        mock_answer(&server, "Lisbon in May.").await;
+        let (app, token, model) = setup(pool.clone(), &format!("{}/v1", server.uri())).await;
+        let router = &app.router;
+        let chat = new_chat(router, &token, &model).await;
+        say(router, &token, &chat, "Where to?").await;
+        let uri = format!("/api/chats/{chat}");
+        let close = format!("{uri}/close");
+        let closed = send(
+            router.clone(),
+            request(Method::POST, &close, Some(&token), None),
+        )
+        .await;
+        assert_eq!(closed.status, StatusCode::NO_CONTENT);
+        let read = async |uri: &str| call(router, &token, Method::GET, uri, None).await;
+        let started = std::time::Instant::now();
+        while read("/api/notes").await["items"] == json!([]) {
+            assert!(started.elapsed().as_secs() < 10, "it is noted");
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+
+        super::tick(&app.state).await;
+        assert!(
+            !read(&uri).await["data"]["closedAt"].is_null(),
+            "it is kept"
+        );
+        sqlx::query("UPDATE chats SET closed_at = closed_at - interval '8 days'")
+            .execute(&pool)
+            .await
+            .expect("a week later");
+        super::tick(&app.state).await;
+        for uri in [&uri, &format!("{uri}/messages")] {
+            let gone = send(
+                router.clone(),
+                request(Method::GET, uri, Some(&token), None),
+            )
+            .await;
+            assert_eq!(gone.status, StatusCode::NOT_FOUND);
+        }
+        let notes = read("/api/notes").await;
+        assert_eq!(notes["items"][0]["content"], "Lisbon in May.");
+        assert_eq!(notes["items"][0]["chatEnded"], true);
+        let numbers = read("/api/statistics?days=7").await;
+        assert_eq!(numbers["data"]["all"]["answers"], 1);
     }
 }

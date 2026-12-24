@@ -162,15 +162,18 @@ pub const REVIEW_CHATS_MAX: usize = 50;
 /// The tokens that the chats may take in one run of a review.
 pub const REVIEW_TOKENS_MIN: u32 = 1_000;
 pub const REVIEW_TOKENS_MAX: u32 = 200_000;
-/// The days a user can set for chats that are not used, and for summarized messages.
+/// Messages that notes cover go after this many days, unless the user chose others, or none.
+pub const MESSAGE_DAYS: u32 = 90;
+/// The days a user can choose.
 pub const RETENTION_DAYS_MIN: u32 = 30;
 pub const RETENTION_DAYS_MAX: u32 = 3_650;
-/// The limits a user can set for the size of all chats, in megabytes.
+/// The limits a user can set for the size of all threads, in megabytes.
 pub const RETENTION_LIMIT_MB_MIN: u32 = 10;
 pub const RETENTION_LIMIT_MB_MAX: u32 = 1_000_000;
 /// How long new rules wait before they remove anything.
 pub const RETENTION_NOTICE_DAYS: i64 = 7;
-/// Chats used in this many days stay, whatever the limit for their size.
+/// Threads used in this many days, and the messages of these days, stay whatever the limit for
+/// the size.
 pub const RETENTION_RECENT_DAYS: i64 = 7;
 /// Hours between two runs of a user's rules.
 pub const RETENTION_RUN_HOURS: i64 = 24;
@@ -222,7 +225,9 @@ pub const SUMMARY_MAX_REQUESTS: usize = 16;
 /// assistant this long after its answer: a follow-up often comes soon.
 pub const CLOSE_AFTER_DAYS: i64 = 14;
 pub const CLOSE_TASK_AFTER_HOURS: i64 = 24;
-/// Threads closed, and closed threads given their notes, per tick at most.
+/// A closed thread can be restored for this many days. Then only its notes and files are left.
+pub const CLOSED_DAYS: i64 = 7;
+/// Threads closed, given their notes, and deleted, per tick at most.
 pub const CLOSE_PER_TICK: u32 = 1_000;
 /// Once a question is older than this, the turns older than `FOLD_KEEP_DAYS` are folded too,
 /// however little of the context window is used, so that they have a note long before they may be

@@ -1,12 +1,12 @@
 use copilot_core::{
-    AnswerDetails, AnswerTotals, Approval, CallId, Chat, ChatRepository, FullChat, Message,
-    MessageParts, MessageRepository, MessageStatus, Model, Part, Persona, PersonaId,
-    PersonaRepository, StatisticsRepository, ToolAlias, ToolCallPart, ToolResultPart, ToolStatus,
-    Usage,
+    AnswerDetails, AnswerTotals, Approval, CallId, Chat, ChatRepository, FullChat, HistorySummary,
+    HistorySummaryRepository, Message, MessageParts, MessageRepository, MessageStatus, Model, Part,
+    PastUsage, Persona, PersonaId, PersonaRepository, RetentionRepository, StatisticsRepository,
+    ToolAlias, ToolCallPart, ToolResultPart, ToolStatus, Usage,
 };
 use copilot_database::DbPool;
 
-use crate::{at, model, store, user};
+use crate::{at, folded, model, store, user};
 
 fn details(total_ms: Option<u32>, cost: Option<f64>) -> AnswerDetails {
     AnswerDetails {
@@ -156,6 +156,44 @@ async fn answers_tools_and_full_chats_of_one_user_add_up(pool: DbPool) {
             .is_empty()
     );
     assert!(store.answers(owner, at(25)).await.unwrap().is_empty());
+
+    // The numbers stay when the messages go.
+    store.recover(at(25)).await.unwrap();
+    let count = async || {
+        let mut groups = store.answers(owner, at(0)).await.unwrap();
+        groups.sort_by_key(|group| group.delegated);
+        (groups, store.tool_calls(owner, at(0), 10).await.unwrap())
+    };
+    let before = count().await;
+    assert_eq!(before.0[0].totals.answers, 4);
+    for chat in [plain.id(), task.id()] {
+        let history = store.history(owner, chat).await.unwrap();
+        let summary = HistorySummary {
+            chat_id: chat,
+            user_id: owner,
+            through: history.last().unwrap().id(),
+            text: "They searched.".to_owned(),
+            model: "gpt".to_owned(),
+            tokens: 4,
+            source_tokens: 4,
+            input_tokens: None,
+            output_tokens: None,
+            duration_ms: 1,
+            created_at: at(26),
+        };
+        let saved = HistorySummaryRepository::save(&store, &folded(&summary, &[])).await;
+        assert!(saved.unwrap());
+        assert!(
+            ChatRepository::close(&store, owner, chat, at(27))
+                .await
+                .unwrap()
+        );
+        let usage = PastUsage::of(&history);
+        assert!(store.end(owner, chat, at(28), &usage).await.unwrap());
+        assert!(store.history(owner, chat).await.unwrap().is_empty());
+    }
+    assert_eq!(count().await, before);
+    assert!(store.answers(owner, at(26)).await.unwrap().is_empty());
 
     let other = user(&store).await;
     assert!(store.answers(other, since).await.unwrap().is_empty());

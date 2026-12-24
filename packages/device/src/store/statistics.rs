@@ -15,21 +15,33 @@ impl StatisticsRepository for Store {
         let rows: Vec<AnswerGroupRow> = self
             .read("device.statistics.answers.failed", move |db| {
                 db.all(
-                    "SELECT m.details->>'requested_model' AS model, c.persona_id, \
-                       p.name AS persona, \
+                    "WITH counted AS ( \
+                       SELECT m.chat_id, m.details->>'requested_model' AS model, 1 AS answers, \
+                         m.status IN ('error', 'refused') AS failed, \
+                         m.details->>'total_ms' IS NOT NULL AS timed, \
+                         m.details->>'total_ms' AS total_ms, \
+                         m.details->>'total_ms' AS slowest_ms, \
+                         m.usage->>'input_tokens' AS input_tokens, \
+                         m.usage->>'output_tokens' AS output_tokens, m.details->>'cost' AS cost \
+                       FROM messages m WHERE m.role = 'assistant' AND m.status <> 'streaming' \
+                         AND m.created_at >= ?1 \
+                       UNION ALL \
+                       SELECT c.id, past.value->>'model', past.value->>'answers', \
+                         past.value->>'failed', past.value->>'timed', past.value->>'total_ms', \
+                         past.value->>'slowest_ms', past.value->>'input_tokens', \
+                         past.value->>'output_tokens', past.value->>'cost' \
+                       FROM chats c, json_each(c.past_answers) past \
+                       WHERE past.value->>'at' >= ?1) \
+                     SELECT a.model, c.persona_id, p.name AS persona, \
                        c.caller_chat_id IS NOT NULL AS \"delegated [boolean]\", \
-                       count(*) AS answers, \
-                       count(*) FILTER (WHERE m.status IN ('error', 'refused')) AS failed, \
-                       count(m.details->>'total_ms') AS timed, \
-                       COALESCE(sum(m.details->>'total_ms'), 0) AS total_ms, \
-                       COALESCE(max(m.details->>'total_ms'), 0) AS slowest_ms, \
-                       COALESCE(sum(m.usage->>'input_tokens'), 0) AS input_tokens, \
-                       COALESCE(sum(m.usage->>'output_tokens'), 0) AS output_tokens, \
-                       COALESCE(sum(m.details->>'cost'), 0) AS cost \
-                     FROM messages m JOIN chats c ON c.id = m.chat_id \
-                     JOIN personas p ON p.id = c.persona_id \
-                     WHERE m.role = 'assistant' AND m.status <> 'streaming' \
-                       AND m.created_at >= ?1 GROUP BY 1, 2, 3, 4",
+                       sum(a.answers) AS answers, sum(a.failed) AS failed, sum(a.timed) AS timed, \
+                       COALESCE(sum(a.total_ms), 0) AS total_ms, \
+                       COALESCE(max(a.slowest_ms), 0) AS slowest_ms, \
+                       COALESCE(sum(a.input_tokens), 0) AS input_tokens, \
+                       COALESCE(sum(a.output_tokens), 0) AS output_tokens, \
+                       COALESCE(sum(a.cost), 0) AS cost \
+                     FROM counted a JOIN chats c ON c.id = a.chat_id \
+                     JOIN personas p ON p.id = c.persona_id GROUP BY 1, 2, 3, 4",
                     [time(since)],
                 )
             })
@@ -51,11 +63,16 @@ impl StatisticsRepository for Store {
                          part.value->>'alias' AS name, part.value->>'status' AS status \
                        FROM messages m, json_each(m.parts) part \
                        WHERE m.role <> 'user' AND m.created_at >= ?1) \
-                     SELECT call.name, count(*) AS calls, \
-                       count(*) FILTER (WHERE result.status IN ('error', 'timeout')) AS failed \
-                     FROM parts call JOIN parts result ON result.call_id = call.id \
-                     WHERE call.type = 'tool_call' AND result.type = 'tool_result' \
-                     GROUP BY call.name ORDER BY failed DESC, calls DESC, call.name LIMIT ?2",
+                     SELECT name, sum(calls) AS calls, sum(failed) AS failed FROM ( \
+                       SELECT call.name, 1 AS calls, \
+                         result.status IN ('error', 'timeout') AS failed \
+                       FROM parts call JOIN parts result ON result.call_id = call.id \
+                       WHERE call.type = 'tool_call' AND result.type = 'tool_result' \
+                       UNION ALL \
+                       SELECT past.value->>'name', past.value->>'calls', past.value->>'failed' \
+                       FROM chats c, json_each(c.past_calls) past \
+                       WHERE past.value->>'at' >= ?1) \
+                     GROUP BY name ORDER BY failed DESC, calls DESC, name LIMIT ?2",
                     params![time(since), limit],
                 )
             })

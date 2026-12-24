@@ -6,6 +6,10 @@ export type NoteResponse = { id: string, chatId: string, chatTitle: string,
  */
 personaId: string, 
 /**
+ * The chat was closed and is gone; only its notes are left, so there is nothing to open.
+ */
+chatEnded: boolean, 
+/**
  * When the first and the last message it covers were written.
  */
 startsAt: string, endsAt: string, content: string, createdAt: string, 

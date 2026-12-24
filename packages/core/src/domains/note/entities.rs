@@ -49,6 +49,8 @@ pub struct NoteEntry {
     pub note: Note,
     pub chat_title: String,
     pub persona_id: PersonaId,
+    /// The chat is gone, and only its notes are left.
+    pub chat_ended: bool,
 }
 
 /// What the user changed in the notes of a chat since its summary was written. The summary says
