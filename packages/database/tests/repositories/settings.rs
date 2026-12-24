@@ -20,7 +20,6 @@ async fn settings_are_upserted_per_user(pool: DbPool) {
     assert_eq!(store.get(owner).await.unwrap(), Some(settings.clone()));
 
     let switches = Switches {
-        summarize_chats: false,
         memories: false,
         propose_memories: true,
         search: true,
@@ -31,11 +30,14 @@ async fn settings_are_upserted_per_user(pool: DbPool) {
     };
     let changed = settings
         .with_instructions("Answer in French.", at(2))
-        .with_switches(switches, at(2));
+        .with_switches(switches, at(2))
+        .with_message_tokens(100_000, at(2))
+        .unwrap();
     store.save(&changed).await.unwrap();
     let stored = store.get(owner).await.unwrap().unwrap();
     assert_eq!(stored.instructions(), "Answer in French.");
     assert_eq!(stored.switches(), switches);
+    assert_eq!(stored.message_tokens(), 100_000);
     assert_eq!(stored.created_at(), at(0), "the first save keeps its time");
     assert_eq!(stored.updated_at(), at(2));
     assert_eq!(

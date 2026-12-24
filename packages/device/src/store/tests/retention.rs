@@ -13,7 +13,7 @@ use crate::store::tests::sync::{Direct, pair, sync};
 async fn run(store: &Store, now: DateTime<Utc>) -> Vec<Removed> {
     let shared = Arc::new(store.clone());
     let clock = Arc::new(FixedClock::new(now));
-    let service = RetentionService::new(shared.clone(), shared.clone(), shared, clock);
+    let service = RetentionService::new(shared.clone(), shared, clock);
     let failed = |_, error| panic!("{error}");
     let cleaned = service.run_due(now, failed).await.unwrap();
     cleaned.into_iter().map(|run| run.removed).collect()

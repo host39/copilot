@@ -47,6 +47,7 @@ const OTHER = "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708201";
 const MODEL = "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708101";
 const SERVER = "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708300";
 const CALL = "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708400";
+const NONE = { items: [], earlier: false };
 const FILE = "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708210";
 
 const chat: ChatResponse = {
@@ -663,7 +664,7 @@ describe("the chat view", () => {
       </Routes>,
       [
         [keys.chat(CHAT), { ...chat, personaId: PERSONA }],
-        [keys.chatMessages(CHAT), []],
+        [keys.chatMessages(CHAT), NONE],
         [keys.models, [model(MODEL, "GPT")]],
         [keys.persona(PERSONA), details],
       ],
@@ -704,7 +705,7 @@ describe("the chat view", () => {
       </Routes>,
       [
         [keys.chat(CHAT), { ...chat, modelId: null }],
-        [keys.chatMessages(CHAT), []],
+        [keys.chatMessages(CHAT), NONE],
         [keys.models, [model(MODEL, "GPT")]],
       ],
       `/chats/${CHAT}`

@@ -4,8 +4,8 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use copilot_core::{
     CallDecision, ChatId, ContextHash, DomainResult, FileId, Folded, HistorySummary,
-    HistorySummaryRepository, INTERRUPTED, Message, MessageId, MessageRepository, SearchHit,
-    TurnContext, TurnContextRepository, UserId,
+    HistorySummaryRepository, INTERRUPTED, Message, MessageId, MessagePage, MessageRange,
+    MessageRepository, SearchHit, TurnContext, TurnContextRepository, UserId,
 };
 use copilot_records::rows::{ContextRow, MessageRow, NoteRow, SummaryRow};
 use rusqlite::params;
@@ -170,6 +170,15 @@ impl MessageRepository for Store {
             })
             .await?;
         rows.into_iter().map(Message::try_from).collect()
+    }
+
+    async fn page(
+        &self,
+        user: UserId,
+        chat: ChatId,
+        range: MessageRange,
+    ) -> DomainResult<MessagePage> {
+        Ok(range.of(self.history(user, chat).await?))
     }
 
     async fn append(&self, _user: UserId, message: &Message) -> DomainResult<()> {

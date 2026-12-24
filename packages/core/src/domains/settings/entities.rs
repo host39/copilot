@@ -2,15 +2,14 @@
 
 use chrono::{DateTime, Utc};
 
+use crate::shared::constants::{MESSAGE_TOKENS, MESSAGE_TOKENS_MAX, MESSAGE_TOKENS_MIN};
+use crate::shared::errors::{DomainError, DomainResult};
 use crate::shared::ids::UserId;
 use crate::shared::text;
 
 /// What the user turned on and off.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Switches {
-    /// Whether earlier messages that no longer fit the model's context window are summarized
-    /// for it, instead of left out.
-    pub summarize_chats: bool,
     /// Whether models read the user's memories.
     pub memories: bool,
     /// Whether models may propose memories.
@@ -32,7 +31,6 @@ impl Default for Switches {
     /// every request costs tokens and confuses small models.
     fn default() -> Self {
         Self {
-            summarize_chats: true,
             memories: true,
             propose_memories: false,
             search: false,
@@ -45,11 +43,12 @@ impl Default for Switches {
 }
 
 /// A user's personal settings (`user_settings`): the personal instructions that apply to every
-/// chat of the user, and the switches. Accounts and passwords are rsauth's.
+/// chat of the user, how much of a chat a request carries, and the switches. Accounts and passwords are rsauth's.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct UserSettings {
     user_id: UserId,
     instructions: String,
+    message_tokens: u32,
     switches: Switches,
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
@@ -61,6 +60,7 @@ impl UserSettings {
         Self {
             user_id,
             instructions: String::new(),
+            message_tokens: MESSAGE_TOKENS,
             switches: Switches::default(),
             created_at: now,
             updated_at: now,
@@ -71,6 +71,7 @@ impl UserSettings {
     pub fn restore(
         user_id: UserId,
         instructions: String,
+        message_tokens: u32,
         switches: Switches,
         created_at: DateTime<Utc>,
         updated_at: DateTime<Utc>,
@@ -78,6 +79,7 @@ impl UserSettings {
         Self {
             user_id,
             instructions,
+            message_tokens,
             switches,
             created_at,
             updated_at,
@@ -90,6 +92,19 @@ impl UserSettings {
         self.instructions = text::trimmed(instructions);
         self.updated_at = now;
         self
+    }
+
+    /// A copy that sends at most `tokens` of a chat's messages with a request.
+    pub fn with_message_tokens(mut self, tokens: u32, now: DateTime<Utc>) -> DomainResult<Self> {
+        if !(MESSAGE_TOKENS_MIN..=MESSAGE_TOKENS_MAX).contains(&tokens) {
+            return Err(DomainError::validation(format!(
+                "Choose {MESSAGE_TOKENS_MIN} to {MESSAGE_TOKENS_MAX} tokens."
+            ))
+            .with_field("messageTokens"));
+        }
+        self.message_tokens = tokens;
+        self.updated_at = now;
+        Ok(self)
     }
 
     #[must_use]
@@ -105,6 +120,12 @@ impl UserSettings {
 
     pub fn instructions(&self) -> &str {
         &self.instructions
+    }
+
+    /// The most of a chat's messages that a request carries, in estimated tokens. Earlier ones are
+    /// folded into the summary.
+    pub fn message_tokens(&self) -> u32 {
+        self.message_tokens
     }
 
     pub fn switches(&self) -> Switches {

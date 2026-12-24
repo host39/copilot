@@ -39,7 +39,7 @@ describe("responses", () => {
       settingsBodySchema.parse({
         data: {
           instructions: "",
-          summarizeChats: true,
+          messageTokens: 50_000,
           memories: true,
           proposeMemories: false,
           search: false,

@@ -8,7 +8,7 @@
 //! pure: they read file metadata only, and the engine loads the bytes the [`Draft`] names.
 
 use std::collections::{HashMap, HashSet};
-use std::ops::Range;
+use std::ops::{AddAssign, Range};
 
 use chrono::{DateTime, Duration, Utc};
 
@@ -429,14 +429,48 @@ fn preamble(files: &[SnapshotFile], inputs: &ContextInputs<'_>) -> Vec<FileRef> 
         .collect()
 }
 
-/// What a turn's request costs, in estimated tokens, against the model's context window.
+/// Estimated tokens of history messages.
+#[derive(Clone, Copy, Default)]
+struct Cost {
+    all: u64,
+    /// Without the files. A long document must not push out the questions about it, so files
+    /// count against the context window alone.
+    words: u64,
+}
+
+impl Cost {
+    fn of(message: &DraftMessage) -> Self {
+        let all = message.tokens();
+        let files: u64 = message.refs().into_iter().map(FileRef::tokens).sum();
+        Self {
+            all,
+            words: all.saturating_sub(files),
+        }
+    }
+
+    fn fits(self, room: Self) -> bool {
+        self.all <= room.all && self.words <= room.words
+    }
+}
+
+impl AddAssign for Cost {
+    fn add_assign(&mut self, more: Self) {
+        self.all += more.all;
+        self.words += more.words;
+    }
+}
+
+/// What a turn's request costs, in estimated tokens, against the model's context window and the
+/// user's limit for messages.
 struct Measure {
     /// The context window minus the output limit; `None` when the window is unknown.
     budget: Option<u64>,
+    /// The user's limit for messages.
+    words: u64,
     /// What every request carries: the system text, the tools, the summary, and the preamble.
     fixed: u64,
     /// The cost of each history message from `start` on (0 before it).
-    costs: Vec<u64>,
+    costs: Vec<Cost>,
     /// Where the history a request may send begins: after the summary.
     start: usize,
     current: usize,
@@ -452,7 +486,7 @@ impl Measure {
         let budget = inputs.model.context_window().map(|window| {
             u64::from(window.saturating_sub(output_limit(inputs.model, inputs.capabilities)))
         });
-        let mut costs = vec![0; inputs.history.len()];
+        let mut costs = vec![Cost::default(); inputs.history.len()];
         let messages = lower(
             inputs,
             &Plan {
@@ -467,7 +501,7 @@ impl Measure {
             },
         );
         for message in &messages {
-            costs[message.source] += message.tokens();
+            costs[message.source] += Cost::of(message);
         }
         let tool_tokens: u64 = tools
             .iter()
@@ -483,6 +517,7 @@ impl Measure {
         let preamble: u64 = plan.preamble.iter().map(FileRef::tokens).sum();
         Self {
             budget,
+            words: inputs.settings.message_tokens().into(),
             fixed: text_tokens(system) + tool_tokens + summary + preamble,
             costs,
             start: plan.start,
@@ -491,21 +526,41 @@ impl Measure {
     }
 
     /// The first history index of the window: whole turns are left out, oldest first, until the
-    /// rest fits the budget. The current turn is never left out, nor is what every request
-    /// carries.
+    /// rest fits. The current turn is never left out, nor is what every request carries.
     fn window(&self, inputs: &ContextInputs<'_>) -> DomainResult<usize> {
-        let Some(budget) = self.budget else {
-            return Ok(self.start);
-        };
-        if self.fixed + self.cost(self.current, self.costs.len()) > budget {
+        let turn = self.cost(self.current, self.costs.len());
+        if self
+            .budget
+            .is_some_and(|budget| self.fixed + turn.all > budget)
+        {
             return Err(too_long(inputs));
         }
-        Ok(self.newest(inputs.history, budget - self.fixed))
+        Ok(self.newest(inputs.history, 100))
     }
 
-    /// Where the newest whole turns that cost at most `limit` start, the current turn always
-    /// among them.
-    fn newest(&self, history: &[Message], limit: u64) -> usize {
+    /// The room for messages, or `percent` of it.
+    fn room(&self, percent: u64) -> Cost {
+        let left = |budget: u64| budget.saturating_sub(self.fixed) * percent / 100;
+        Cost {
+            all: self.budget.map_or(u64::MAX, left),
+            words: self.words * percent / 100,
+        }
+    }
+
+    /// Whether the messages after the summary are past the share at which an idle chat is folded.
+    fn is_full(&self) -> bool {
+        let used = self.cost(self.start, self.costs.len());
+        let over = |used: u64, limit: u64| used * 100 > limit * COMPACT_SOFT_PERCENT;
+        over(used.words, self.words)
+            || self
+                .budget
+                .is_some_and(|budget| over(self.fixed + used.all, budget))
+    }
+
+    /// Where the newest whole turns start that fit `percent` of the room, the current turn
+    /// always among them.
+    fn newest(&self, history: &[Message], percent: u64) -> usize {
+        let room = self.room(percent);
         let mut used = self.cost(self.current, self.costs.len());
         let mut start = self.current;
         let turns = (self.start..self.current)
@@ -513,7 +568,7 @@ impl Measure {
             .filter(|index| *index == self.start || history[*index].role() == Role::User);
         for turn in turns {
             used += self.cost(turn, start);
-            if used > limit {
+            if !used.fits(room) {
                 break;
             }
             start = turn;
@@ -521,8 +576,12 @@ impl Measure {
         start
     }
 
-    fn cost(&self, from: usize, to: usize) -> u64 {
-        self.costs[from..to].iter().sum()
+    fn cost(&self, from: usize, to: usize) -> Cost {
+        let mut sum = Cost::default();
+        for cost in &self.costs[from..to] {
+            sum += *cost;
+        }
+        sum
     }
 }
 
@@ -552,20 +611,19 @@ pub(crate) fn foldable(
     };
     let measure = Measure::new(inputs, &plan, &system, &tools);
     // Where the turns start that fit the share of the room kept after a compaction.
-    let kept = |budget: u64| {
-        let room = budget.saturating_sub(measure.fixed);
-        measure.newest(inputs.history, room * COMPACT_KEEP_PERCENT / 100)
-    };
+    let kept = || measure.newest(inputs.history, COMPACT_KEEP_PERCENT);
     let end = match trigger {
         CompactionTrigger::Manual => plan.current,
         CompactionTrigger::Limit => {
             let is_over = measure.window(inputs).is_ok_and(|start| start > plan.start);
-            measure.budget.filter(|_| is_over).map(kept)?
+            is_over.then(kept)?
         }
         CompactionTrigger::Idle => {
-            let used = measure.fixed + measure.cost(plan.start, measure.costs.len());
-            let is_full = |budget: &u64| used * 100 > budget * COMPACT_SOFT_PERCENT;
-            let full = measure.budget.filter(is_full).map_or(plan.start, kept);
+            let full = if measure.is_full() {
+                kept()
+            } else {
+                plan.start
+            };
             let is_aged = since(inputs.history, now, FOLD_AFTER_DAYS) > plan.start;
             let aged = if is_aged {
                 since(inputs.history, now, FOLD_KEEP_DAYS).min(plan.current)

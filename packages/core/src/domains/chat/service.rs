@@ -12,10 +12,9 @@ use futures_util::future::try_join;
 
 use crate::domains::chat::entities::Chat;
 use crate::domains::chat::fork::{ChatFork, forked_history, last_turn};
-use crate::domains::chat::message::Message;
 use crate::domains::chat::ports::{
-    ChatQuery, ChatRepository, ChatSummary, HistorySummaryRepository, MessageRepository, Page,
-    SearchHit, TurnContextRepository,
+    ChatQuery, ChatRepository, ChatSummary, HistorySummaryRepository, MessagePage, MessageRange,
+    MessageRepository, Page, SearchHit, TurnContextRepository,
 };
 use crate::domains::chat::summary::HistorySummary;
 use crate::domains::conversation::Extensions;
@@ -204,10 +203,15 @@ impl ChatService {
             .ok_or_else(|| not_found(id))
     }
 
-    /// The chat's messages, in order.
-    pub async fn messages(&self, actor: &Actor, id: ChatId) -> DomainResult<Vec<Message>> {
+    /// The part of the chat's messages that `range` names, in order.
+    pub async fn messages(
+        &self,
+        actor: &Actor,
+        id: ChatId,
+        range: MessageRange,
+    ) -> DomainResult<MessagePage> {
         self.get(actor, id).await?;
-        self.stores.messages.history(actor.user_id, id).await
+        self.stores.messages.page(actor.user_id, id, range).await
     }
 
     /// Creates the chat of a new chat draft on its first send, so empty chats never exist.
@@ -515,13 +519,14 @@ fn not_found(id: ChatId) -> DomainError {
 
 #[cfg(test)]
 mod tests {
-    use crate::domains::chat::message::Role;
     use bytes::Bytes;
     use chrono::Duration;
 
     use super::*;
     use crate::domains::chat::details::{AnswerDetails, Source};
-    use crate::domains::chat::message::{INTERRUPTED, MessageParts, MessageStatus, Part};
+    use crate::domains::chat::message::{
+        INTERRUPTED, Message, MessageParts, MessageStatus, Part, Role,
+    };
     use crate::domains::chat::ports::{ChatCursor, MessageRepository};
     use crate::domains::chat::service::fixture::{self, chat, fixture, model, pause, send, server};
     use crate::domains::chat::turn::TurnInput;
@@ -529,6 +534,12 @@ mod tests {
     use crate::domains::schedule::{NewSchedule, SchedulePrompt, ScheduleQuery};
     use crate::shared::ids::ProviderId;
     use crate::testing::actor;
+
+    /// The chat's newest messages.
+    async fn messages(f: &fixture::Fixture, caller: &Actor, id: ChatId) -> Vec<Message> {
+        let newest = MessageRange::default();
+        f.chats.messages(caller, id, newest).await.unwrap().items
+    }
 
     fn is_not_found(error: &DomainError, entity: &str) -> bool {
         matches!(error, DomainError::EntityNotFound { entity_name, .. } if entity_name == entity)
@@ -599,7 +610,7 @@ mod tests {
             .prepare(&caller, chat.id(), send("And now?"))
             .await
             .unwrap();
-        let history = f.chats.messages(&caller, chat.id()).await.unwrap();
+        let history = messages(&f, &caller, chat.id()).await;
         let source = Source {
             reference: "1a2b3c4d:1".to_owned(),
             file_id: image.id(),
@@ -622,7 +633,7 @@ mod tests {
         });
         f.store.append(caller.user_id, &answer).await.unwrap();
         let whole = f.chats.fork(&caller, chat.id(), None).await.unwrap();
-        let whole = f.chats.messages(&caller, whole.id()).await.unwrap();
+        let whole = messages(&f, &caller, whole.id()).await;
         let sources = &whole[2].details().unwrap().sources;
         assert_eq!(Some(sources[0].file_id), whole[0].files().next());
 
@@ -635,7 +646,7 @@ mod tests {
         assert_eq!(fork.model_id(), chat.model_id());
         assert_eq!(fork.forked_from_id(), Some(chat.id()));
         assert!(!fork.unread());
-        let copied = f.chats.messages(&caller, fork.id()).await.unwrap();
+        let copied = messages(&f, &caller, fork.id()).await;
         assert_eq!(copied.len(), 1, "up to the chosen message");
         assert_eq!(copied[0].text_content(), "What is this?");
         assert_ne!(copied[0].id(), history[0].id());
@@ -698,7 +709,7 @@ mod tests {
         assert_eq!(thread.title(), "Plan a trip to Lisbon");
         assert_eq!(thread.forked_from_id(), Some(main.id()));
         assert_eq!(thread.model_id(), Some(usual), "the one that answered");
-        let copied = f.chats.messages(&caller, thread.id()).await.unwrap();
+        let copied = messages(&f, &caller, thread.id()).await;
         assert_eq!(copied.len(), 1, "only the last question");
         let threads = ChatQuery {
             persona: Some(home.id()),
@@ -711,13 +722,65 @@ mod tests {
         f.chats.delete(&caller, main.id()).await.unwrap();
         let cleared = f.chats.main(&caller, home.id()).await.unwrap();
         assert_eq!(cleared.id(), main.id());
-        assert!(
-            f.chats
-                .messages(&caller, main.id())
-                .await
-                .unwrap()
-                .is_empty()
-        );
+        assert!(messages(&f, &caller, main.id()).await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_long_chat_is_read_in_parts_that_start_with_a_question() {
+        let f = fixture();
+        let caller = actor();
+        let model = model(&f, &caller).await;
+        let input = NewChat {
+            model_id: Some(model),
+            ..NewChat::default()
+        };
+        let chat = f.chats.create(&caller, input).await.unwrap();
+        let (provider, now) = (ProviderId::new(uuid::Uuid::now_v7()), f.clock.now());
+        for turn in 0..45 {
+            let text = Part::Text {
+                text: turn.to_string(),
+            };
+            let question = Message::user(caller.user_id, chat.id(), vec![text], now);
+            let answer = Message::assistant(caller.user_id, chat.id(), model, provider, now);
+            for message in [question, answer] {
+                f.store.append(caller.user_id, &message).await.unwrap();
+            }
+        }
+        let read = async |range| f.chats.messages(&caller, chat.id(), range).await.unwrap();
+        let first = |page: &MessagePage| page.items[0].text_content();
+
+        let newest = read(MessageRange::default()).await;
+        assert_eq!((newest.items.len(), newest.earlier), (40, true));
+        assert_eq!(first(&newest), "25");
+        let before = Some(newest.items[0].id());
+        let middle = read(MessageRange { before, from: None }).await;
+        assert_eq!((middle.items.len(), middle.earlier), (40, true));
+        assert_eq!(first(&middle), "5");
+        let answer = Some(middle.items[21].id());
+        let from = read(MessageRange {
+            before,
+            from: answer,
+        })
+        .await;
+        assert_eq!((from.items.len(), from.earlier), (20, true));
+        assert_eq!(first(&from), "15", "the question of the answer named");
+        let before = Some(middle.items[0].id());
+        let oldest = read(MessageRange { before, from: None }).await;
+        assert_eq!((oldest.items.len(), oldest.earlier), (10, false));
+
+        let gone = Some(MessageId::generate());
+        let from_gone = read(MessageRange {
+            before: None,
+            from: gone,
+        })
+        .await;
+        assert_eq!(from_gone, newest);
+        let before_gone = read(MessageRange {
+            before: gone,
+            from: None,
+        })
+        .await;
+        assert_eq!((before_gone.items.len(), before_gone.earlier), (0, false));
     }
 
     #[tokio::test]
@@ -731,13 +794,13 @@ mod tests {
             .unwrap();
         let paused = pause(&f, &caller, &chat).await;
         let fork = f.chats.fork(&caller, chat.id(), None).await.unwrap();
-        let copied = f.chats.messages(&caller, fork.id()).await.unwrap();
+        let copied = messages(&f, &caller, fork.id()).await;
         assert_eq!(copied.len(), 3);
         assert_eq!(copied[1].status(), MessageStatus::Complete);
         assert_eq!(copied[1].pending_calls().count(), 0);
         assert_eq!(copied[2].role(), Role::Tool);
         assert_eq!(copied[2].parts().len(), paused.calls().count());
-        let source = f.chats.messages(&caller, chat.id()).await.unwrap();
+        let source = messages(&f, &caller, chat.id()).await;
         assert_eq!(source[1].status(), MessageStatus::AwaitingApproval);
 
         let live = Message::restore(MessageParts {
@@ -749,7 +812,7 @@ mod tests {
             .await
             .unwrap();
         let fork = f.chats.fork(&caller, chat.id(), None).await.unwrap();
-        let copied = f.chats.messages(&caller, fork.id()).await.unwrap();
+        let copied = messages(&f, &caller, fork.id()).await;
         assert_eq!(copied.len(), 1, "only the finished messages");
     }
 
@@ -1095,7 +1158,10 @@ mod tests {
         let chat = chat(&f, &alice).await;
         let errors = [
             f.chats.get(&bob, chat.id()).await.unwrap_err(),
-            f.chats.messages(&bob, chat.id()).await.unwrap_err(),
+            f.chats
+                .messages(&bob, chat.id(), MessageRange::default())
+                .await
+                .unwrap_err(),
             f.chats
                 .update(&bob, chat.id(), ChatUpdate::default())
                 .await
@@ -1283,7 +1349,7 @@ mod tests {
         });
         f.store.append(caller.user_id, &streaming).await.unwrap();
         assert_eq!(f.chats.recover().await.unwrap(), 1);
-        let history = f.chats.messages(&caller, chat.id()).await.unwrap();
+        let history = messages(&f, &caller, chat.id()).await;
         assert_eq!(history[0].id(), paused.id());
         assert_eq!(history[0].status(), MessageStatus::AwaitingApproval);
         assert_eq!(history[1].status(), MessageStatus::Error);

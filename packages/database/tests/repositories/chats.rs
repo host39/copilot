@@ -4,11 +4,11 @@ use copilot_core::{
     AnswerDetails, Approval, ApprovedTool, BuiltinTool, CallDecision, CallId, Chat, ChatCursor,
     ChatFork, ChatId, ChatQuery, ChatRepository, ContextHash, Decision, DecisionScope, FileCopy,
     FileId, FileOwner, FileRepository, FinishReason, HistorySummary, HistorySummaryRepository,
-    Measured, MediaType, MemoryId, Message, MessageId, MessageParts, MessageRepository,
-    MessageStatus, Part, Persona, PersonaId, PersonaRepository, ReasoningLevel, Rendering,
-    ResultContent, Routing, ScheduleId, ScheduleRepository, ServerOverride, SnapshotFile,
-    SnapshotTool, Source, StoredFile, Tags, ToolAlias, ToolCallPart, ToolResultPart, ToolStatus,
-    TurnContext, TurnContextRepository, Usage, UserId,
+    Measured, MediaType, MemoryId, Message, MessageId, MessageParts, MessageRange,
+    MessageRepository, MessageStatus, Part, Persona, PersonaId, PersonaRepository, ReasoningLevel,
+    Rendering, ResultContent, Routing, ScheduleId, ScheduleRepository, ServerOverride,
+    SnapshotFile, SnapshotTool, Source, StoredFile, Tags, ToolAlias, ToolCallPart, ToolResultPart,
+    ToolStatus, TurnContext, TurnContextRepository, Usage, UserId,
 };
 use copilot_database::{DbPool, PgStore};
 use serde_json::json;
@@ -1381,4 +1381,45 @@ async fn a_main_thread_is_one_and_follows_its_assistants_name(pool: DbPool) {
     };
     assert_eq!(title(main.id()).await, "Luna");
     assert_eq!(title(thread.id()).await, thread.title());
+}
+
+#[sqlx::test(migrations = false)]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
+async fn a_part_of_the_messages_is_the_one_the_core_names(pool: DbPool) {
+    let store = store(pool).await;
+    let owner = user(&store).await;
+    let model = model(&store).await;
+    let (first, chat) = (chat(&store, owner).await, chat(&store, owner).await);
+    for turn in 0..50 {
+        // The other chat takes places in between.
+        for id in [first.id(), chat.id()] {
+            let text = Part::Text {
+                text: turn.to_string(),
+            };
+            let question = Message::user(owner, id, vec![text], at(turn));
+            store.append(owner, &question).await.unwrap();
+        }
+        let provider = model.provider_id();
+        let answer = Message::assistant(owner, chat.id(), model.id(), provider, at(turn));
+        store.append(owner, &answer).await.unwrap();
+    }
+    let all = store.history(owner, chat.id()).await.unwrap();
+    let other = store.history(owner, first.id()).await.unwrap();
+    let ids = [
+        None,
+        Some(all[0].id()),
+        Some(all[31].id()),
+        Some(all[70].id()),
+        Some(other[20].id()),
+    ];
+    for before in ids {
+        for from in ids {
+            let range = MessageRange { before, from };
+            let page = store.page(owner, chat.id(), range).await.unwrap();
+            assert_eq!(page, range.of(all.clone()), "{range:?}");
+        }
+    }
+    let foreign = user(&store).await;
+    let page = store.page(foreign, chat.id(), MessageRange::default());
+    assert!(page.await.unwrap().items.is_empty());
 }

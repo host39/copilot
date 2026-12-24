@@ -4,7 +4,7 @@ use chrono::{DateTime, Duration, Utc};
 use copilot_core::{
     Chat, ChatId, ChatParts, ChatRepository, HistorySummary, HistorySummaryRepository, Message,
     MessageRepository, Part, PersonaId, Removed, Retention, RetentionRepository, RetentionRules,
-    RetentionService, SettingsRepository, SystemClock, UserId, UserSettings,
+    RetentionService, SystemClock, UserId,
 };
 use copilot_database::{DbPool, PgStore};
 
@@ -12,7 +12,7 @@ use crate::{at, file_in, folded, store, updated_at, user};
 
 fn service(store: &PgStore) -> RetentionService {
     let store = Arc::new(store.clone());
-    RetentionService::new(store.clone(), store.clone(), store, Arc::new(SystemClock))
+    RetentionService::new(store.clone(), store, Arc::new(SystemClock))
 }
 
 /// Applies what is due at `now`; how much went.
@@ -171,19 +171,7 @@ async fn summarized_messages_go_with_their_files_and_the_last_covered_question_s
     };
     set(&store, owner, rules).await;
 
-    let off = UserSettings::empty(owner, at(0));
-    let switches = copilot_core::Switches {
-        summarize_chats: false,
-        ..off.switches()
-    };
-    let off = off.with_switches(switches, at(0));
-    SettingsRepository::save(&store, &off).await.unwrap();
     let day = 86_400;
-    let nothing = Removed::default();
-    assert_eq!(run(&store, at(31 * day)).await, [nothing], "no summaries");
-
-    let on = UserSettings::empty(owner, at(0));
-    SettingsRepository::save(&store, &on).await.unwrap();
     let gone = Removed {
         chats: 0,
         messages: 2,
@@ -203,7 +191,7 @@ async fn summarized_messages_go_with_their_files_and_the_last_covered_question_s
     assert_eq!(files, [named_twice]);
     assert_eq!(
         run(&store, at(33 * day)).await,
-        [nothing],
+        [Removed::default()],
         "nothing is left"
     );
 }

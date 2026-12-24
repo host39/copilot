@@ -3,12 +3,12 @@
     "documents": true,
     "instructions": "Be brief.",
     "memories": true,
+    "messageTokens": 100000,
     "plugins": true,
     "proposeMemories": true,
     "search": true,
     "specialists": true,
-    "statistics": true,
-    "summarizeChats": false
+    "statistics": true
   },
   {}
 ]

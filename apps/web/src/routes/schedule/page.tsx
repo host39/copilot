@@ -1,7 +1,7 @@
 import type { ScheduleResponse } from "@copilot/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { describeError } from "@web/api/errors";
-import { fetchChat, fetchMessages } from "@web/api/routes/chats";
+import { fetchChat } from "@web/api/routes/chats";
 import { keys } from "@web/api/routes/keys";
 import { fetchModels } from "@web/api/routes/models";
 import { fetchPersona } from "@web/api/routes/personas";
@@ -21,6 +21,7 @@ import {
 import { ReviewForm } from "@web/components/Schedule/ReviewForm";
 import { ScheduleForm } from "@web/components/Schedule/ScheduleForm";
 import { QueryState } from "@web/components/Settings/QueryState";
+import { messagesQuery } from "@web/routes/chat/messages";
 import path, { link } from "@web/routes/path";
 import { CHAT_PARAM, PERSONA_PARAM } from "@web/routes/schedule/draft";
 import { scheduleValues, startValues } from "@web/routes/schedule/rules";
@@ -37,6 +38,7 @@ const BACK = { to: path.scheduled, label: "Scheduled" };
  * default model, else the first usable one.
  */
 function NewSchedule() {
+  const client = useQueryClient();
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const saved = useScheduleSaved();
@@ -49,8 +51,7 @@ function NewSchedule() {
     enabled: chatId !== null,
   });
   const messages = useQuery({
-    queryKey: keys.chatMessages(chatId ?? ""),
-    queryFn: ({ signal }) => fetchMessages(chatId ?? "", signal),
+    ...messagesQuery(client, chatId ?? ""),
     enabled: chatId !== null,
   });
   const targetId = chatId !== null ? (chat.data?.personaId ?? null) : personaId;
@@ -70,7 +71,7 @@ function NewSchedule() {
     ? null
     : startValues({
         chat: chat.data,
-        messages: messages.data,
+        messages: messages.data?.items,
         persona: persona.data,
         models: models.data ?? [],
       });

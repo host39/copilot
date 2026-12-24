@@ -7,7 +7,7 @@ use tokio_util::sync::CancellationToken;
 use super::*;
 use crate::domains::chat::{
     CallDecision, ChatQuery, ChatRepositories, ChatService, Decision, DecisionScope, Message,
-    MessageStatus, NewChat, Part, ResultContent, RunMode, TurnInput,
+    MessageRange, MessageStatus, NewChat, Part, ResultContent, RunMode, TurnInput,
 };
 use crate::domains::conversation::{
     ChatEngine, ChatRuns, Delegation, ExtensionTurn, Extensions, TurnOutcome,
@@ -255,7 +255,11 @@ impl Fixture {
     }
 
     async fn history(&self, chat: ChatId) -> Vec<Message> {
-        self.chats.messages(&self.user, chat).await.unwrap()
+        self.chats
+            .messages(&self.user, chat, MessageRange::default())
+            .await
+            .unwrap()
+            .items
     }
 
     /// The last tool result of `chat`, as the model reads it.

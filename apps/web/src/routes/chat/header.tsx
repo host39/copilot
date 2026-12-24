@@ -157,7 +157,7 @@ function DeleteDialog({ chat, onDone }: { chat: ChatResponse; onDone: () => void
     },
     onSuccess: (fresh) => {
       if (fresh) {
-        client.setQueryData(keys.chatMessages(chat.id), []);
+        client.setQueryData(keys.chatMessages(chat.id), { items: [], earlier: false });
         client.setQueryData(keys.chatSummary(chat.id), null);
         client.setQueryData(keys.chat(chat.id), fresh);
         onDone();

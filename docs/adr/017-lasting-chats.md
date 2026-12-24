@@ -75,9 +75,9 @@ Every thread but the main one is for a subject that is being worked on.
 
 - **"Approve for this chat" becomes "Approve for this thread"** and ends when the thread closes. There is no other time limit. The main thread does not offer it, because there it would never end. It offers to approve once, or to set the tool to Auto in the settings, where the choice stays visible.
 - **In the main thread only the last question can be edited or answered again.** Doing that to an earlier one removes everything after it, which could be months. Other threads stay as they are today.
-- **What goes to the model has a limit of its own,** 50,000 tokens of messages unless changed, and less for a model with a smaller window. Older messages are folded.
-- **Threads load in pages,** and a search result opens the place in the thread.
-- **Folding uses the assistant's own model,** also when the last answer came from one that only draws pictures. It cannot be turned off while messages expire.
+- **What goes to the model has a limit of its own,** 50,000 tokens of messages unless changed, and less for a model with a smaller window. Older messages are folded. Attached files count against the window only, so a long document stays while it is being asked about.
+- **Threads load in pages** of 20 turns, and a search result opens the place in the thread with everything after it.
+- **Folding uses the model that answers the thread,** which is the assistant's own in the main thread. The assistant's own takes over when a thread's model is gone or only draws pictures. A thread that the user keeps on a local model is not sent elsewhere to be folded. Folding cannot be turned off, because without it a thread that never ends would silently lose its older messages.
 
 ### Three Layers of Remembering
 

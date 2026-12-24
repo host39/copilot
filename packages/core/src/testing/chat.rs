@@ -9,8 +9,8 @@ use chrono::{DateTime, Utc};
 use crate::domains::chat::{
     ApprovedTool, CallDecision, Chat, ChatCursor, ChatFork, ChatParts, ChatQuery, ChatRepository,
     ChatSummary, ContextHash, Folded, HistorySummary, HistorySummaryRepository, INTERRUPTED,
-    Message, MessageParts, MessageRepository, MessageStatus, Page, Role, SearchHit, TurnContext,
-    TurnContextRepository,
+    Message, MessagePage, MessageParts, MessageRange, MessageRepository, MessageStatus, Page, Role,
+    SearchHit, TurnContext, TurnContextRepository,
 };
 use crate::domains::file::{FileOwner, FileRepository, StoredFile, StoredFileParts};
 use crate::domains::schedule::{Schedule, ScheduleParts};
@@ -292,6 +292,15 @@ impl MessageRepository for MemoryStore {
             .filter(|message| message.user_id() == user)
             .cloned()
             .collect())
+    }
+
+    async fn page(
+        &self,
+        user: UserId,
+        chat: ChatId,
+        range: MessageRange,
+    ) -> DomainResult<MessagePage> {
+        Ok(range.of(self.history(user, chat).await?))
     }
 
     async fn append(&self, user: UserId, message: &Message) -> DomainResult<()> {

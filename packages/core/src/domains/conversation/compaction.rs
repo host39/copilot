@@ -50,10 +50,11 @@ const CHUNK_MIN_TOKENS: u64 = 256;
 /// What asked for a compaction.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum CompactionTrigger {
-    /// The next request would leave messages out (the hard limit): folds before the answer.
+    /// The next request would leave messages out, because of the context window or the user's
+    /// limit (the hard limit): folds before the answer.
     Limit,
-    /// The chat is idle, and past `COMPACT_SOFT_PERCENT` of the context window or with questions
-    /// older than `FOLD_AFTER_DAYS`.
+    /// The chat is idle, and past `COMPACT_SOFT_PERCENT` of the room or with questions older
+    /// than `FOLD_AFTER_DAYS`.
     Idle,
     /// The user asked: everything before the last turn is folded, whatever its size.
     Manual,

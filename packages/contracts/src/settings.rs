@@ -11,9 +11,9 @@ use utoipa::ToSchema;
 pub struct SettingsResponse {
     /// Personal instructions, sent with every chat. Empty until the first change.
     pub instructions: String,
-    /// Whether earlier messages that no longer fit a model's context window are summarized for
-    /// it. Off, they are left out. On until the first change.
-    pub summarize_chats: bool,
+    /// The most of a chat's messages that a request carries, in estimated tokens, without
+    /// attached files. Earlier messages are summarized. 50,000 until the first change.
+    pub message_tokens: u32,
     /// Whether chats use the user's memories. On until the first change.
     pub memories: bool,
     /// Whether models may propose memories, which wait for the user. Off until the first change.
@@ -40,8 +40,9 @@ pub struct UpdateSettingsRequest {
     /// Surrounding whitespace is trimmed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub instructions: Option<String>,
+    /// 10,000 to 1,000,000.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub summarize_chats: Option<bool>,
+    pub message_tokens: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub memories: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

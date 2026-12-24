@@ -16,7 +16,8 @@ auth:bearer {
 
 assert {
   res.status: eq 200
-  res.body.total: eq 2
+  res.body.items.length: eq 2
+  res.body.earlier: eq false
 }
 
 tests {

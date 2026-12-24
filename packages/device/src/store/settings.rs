@@ -23,7 +23,7 @@ impl SettingsRepository for Store {
         self.write("device.settings.save.failed", move |db| {
             let columns = [
                 "updated_at",
-                "summarize_chats",
+                "message_tokens",
                 "memories",
                 "propose_memories",
                 "search",

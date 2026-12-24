@@ -19,6 +19,11 @@ use crate::helpers::testing::{
     other_user, read, register, request, send, tool_server,
 };
 
+/// How many messages the server answered.
+fn count(messages: &Value) -> usize {
+    messages["items"].as_array().map_or(0, Vec::len)
+}
+
 /// A provider that lists one model and answers "Hello!" in two deltas, with usage.
 async fn provider() -> MockServer {
     let server = MockServer::start().await;
@@ -186,7 +191,7 @@ async fn a_message_streams_a_reply_that_is_saved(pool: DbPool) {
         None,
     )
     .await;
-    assert_eq!(saved["total"], 2, "{saved}");
+    assert_eq!(count(&saved), 2, "{saved}");
     let [question, answer] = [&saved["items"][0], &saved["items"][1]];
     assert_eq!(question["role"], "user");
     assert_eq!(
@@ -233,7 +238,7 @@ async fn a_message_streams_a_reply_that_is_saved(pool: DbPool) {
         None,
     )
     .await;
-    assert_eq!(saved["total"], 4);
+    assert_eq!(count(&saved), 4);
 }
 
 #[sqlx::test(migrations = false)]
@@ -261,7 +266,7 @@ async fn a_failed_turn_changes_nothing_and_frees_the_chat(pool: DbPool) {
         assert_eq!(response.body["field"], "modelId");
     }
     let saved = call(&app, &token, Method::GET, &uri, None).await;
-    assert_eq!(saved["total"], 0, "nothing was written");
+    assert_eq!(count(&saved), 0, "nothing was written");
 
     let unknown = send(
         app.clone(),
@@ -720,7 +725,7 @@ async fn an_edit_replaces_the_message_and_everything_after_it(pool: DbPool) {
     say(&app, &token, &chat, "Second question").await;
     let uri = format!("/api/chats/{chat}/messages");
     let before = call(&app, &token, Method::GET, &uri, None).await;
-    assert_eq!(before["total"], 4);
+    assert_eq!(count(&before), 4);
     let first = before["items"][0]["id"].as_str().expect("an id").to_owned();
 
     let (status, _, body) = read(
@@ -735,7 +740,7 @@ async fn an_edit_replaces_the_message_and_everything_after_it(pool: DbPool) {
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let after = call(&app, &token, Method::GET, &uri, None).await;
-    assert_eq!(after["total"], 2, "the edit and its answer: {after}");
+    assert_eq!(count(&after), 2, "the edit and its answer: {after}");
     assert_eq!(after["items"][0]["parts"][0]["text"], "Edited question");
     assert_eq!(after["items"][1]["role"], "assistant");
 }

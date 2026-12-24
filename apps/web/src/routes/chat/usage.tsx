@@ -17,6 +17,8 @@ import { useId } from "react";
 type Counted = Pick<MessageResponse, "id" | "role" | "details">;
 
 export type ChatUsage = {
+  /** The chat has earlier messages that are not read and not counted. */
+  partial: boolean;
   messages: number;
   /** How many of them the summary stands in for. */
   summarized: number;
@@ -40,13 +42,15 @@ export function summarizedCount(
 
 export function chatUsage(
   messages: Counted[],
-  summary: Pick<HistorySummaryResponse, "throughMessageId"> | null | undefined
+  summary: Pick<HistorySummaryResponse, "throughMessageId"> | null | undefined,
+  partial = false
 ): ChatUsage {
   const answers = messages.filter((message) => message.role === "assistant" && message.details);
   const times = answers.flatMap(({ details }) => details?.totalMs ?? []);
   const costs = answers.flatMap(({ details }) => details?.cost ?? []);
   const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
   return {
+    partial,
     messages: messages.filter((message) => message.role !== "tool").length,
     summarized: summarizedCount(messages, summary),
     replyMs: times.length > 0 ? sum(times) / times.length : null,
@@ -94,7 +98,7 @@ export function UsagePanel({ chatId, meter, usage, summary, running }: UsageProp
   const failure = compact.error ?? remove.error;
   const rows = [
     {
-      label: "Messages",
+      label: usage.partial ? "Messages Shown" : "Messages",
       value:
         usage.summarized > 0
           ? `${usage.messages}, ${usage.summarized} Summarized`
@@ -111,7 +115,7 @@ export function UsagePanel({ chatId, meter, usage, summary, running }: UsageProp
       value: usage.replyMs === null ? "Not Known Yet" : seconds(usage.replyMs),
     },
     {
-      label: "Total Cost",
+      label: usage.partial ? "Cost of Messages Shown" : "Total Cost",
       value:
         usage.cost === null
           ? "Not Reported"

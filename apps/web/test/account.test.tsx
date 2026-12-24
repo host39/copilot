@@ -150,7 +150,7 @@ describe("the account, instructions, and devices screens", () => {
     client.setQueryData(["auth", "me", "token"], user);
     client.setQueryData(keys.settings, {
       instructions: "Answer in English.",
-      summarizeChats: true,
+      messageTokens: 50_000,
       memories: true,
       proposeMemories: false,
       search: false,

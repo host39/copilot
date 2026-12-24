@@ -98,6 +98,8 @@ type MessageListProps = ToolNames & {
   target?: string;
   /** What shows between the messages, by when it began (the threads started from a main thread). */
   between?: Between[];
+  /** The chat has messages before these, and reads more of them. */
+  earlier?: { busy: boolean; load: () => void };
 };
 
 export type Between = { key: string; at: string; node: ReactNode };
@@ -803,6 +805,7 @@ export function MessageList({
   schedule,
   main = false,
   between = [],
+  earlier,
 }: MessageListProps) {
   const results = toolResults(messages);
   const last = lastAnswer(messages);
@@ -829,10 +832,17 @@ export function MessageList({
       {summary && covered.length > 0 ? (
         <SummaryCard
           summary={summary}
-          count={covered.length}
+          count={earlier ? null : covered.length}
           open={originals}
           onToggle={() => setChosen(!originals)}
         />
+      ) : null}
+      {earlier && hidden === 0 ? (
+        <li className="flex justify-center">
+          <Button variant="secondary" busy={earlier.busy} onClick={earlier.load}>
+            Show Earlier Messages
+          </Button>
+        </li>
       ) : null}
       {shown.map((message, index) =>
         index < hidden ? null : (

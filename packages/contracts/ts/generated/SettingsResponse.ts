@@ -9,10 +9,10 @@ export type SettingsResponse = {
  */
 instructions: string, 
 /**
- * Whether earlier messages that no longer fit a model's context window are summarized for
- * it. Off, they are left out. On until the first change.
+ * The most of a chat's messages that a request carries, in estimated tokens, without
+ * attached files. Earlier messages are summarized. 50,000 until the first change.
  */
-summarizeChats: boolean, 
+messageTokens: number, 
 /**
  * Whether chats use the user's memories. On until the first change.
  */

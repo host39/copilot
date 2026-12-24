@@ -4,6 +4,7 @@ import { describeError } from "@web/api/errors";
 import { keys } from "@web/api/routes/keys";
 import { fetchCapabilities } from "@web/api/routes/tool-servers";
 import { FormAlert } from "@web/components/Form/FormAlert";
+import { Select } from "@web/components/Form/Select";
 import { Switch } from "@web/components/Form/Switch";
 import { QueryState } from "@web/components/Settings/QueryState";
 import { SettingsPage } from "@web/components/Settings/SettingsPage";
@@ -12,14 +13,7 @@ import { useSettingsQuery, useSwitches } from "@web/hooks/useSwitches";
 import { LuLock } from "react-icons/lu";
 
 type Feature = {
-  setting:
-    | "search"
-    | "documents"
-    | "memories"
-    | "specialists"
-    | "plugins"
-    | "summarizeChats"
-    | "statistics";
+  setting: "search" | "documents" | "memories" | "specialists" | "plugins" | "statistics";
   /** What the server must have on; missing for what every server has. */
   needs?: keyof Features;
   label: string;
@@ -58,11 +52,6 @@ export const FEATURES: Feature[] = [
     hint: "The plugins you installed apply to your threads.",
   },
   {
-    setting: "summarizeChats",
-    label: "Summarize Long Threads",
-    hint: "Earlier messages that no longer fit a model are summarized for it, not left out.",
-  },
-  {
     setting: "statistics",
     label: "Answer Questions About Usage",
     hint: "Models can read the numbers in Settings, Usage, with the names of your assistants, agents, tools, and fullest threads. They get no messages this way.",
@@ -80,6 +69,37 @@ function hintOf({ setting, hint }: Feature, services: DocumentServices): string 
   ]
     .filter(Boolean)
     .join(" ");
+}
+
+const MESSAGE_TOKENS = [10_000, 25_000, 50_000, 100_000, 200_000, 500_000];
+
+/** How much of a thread goes with every question. */
+export function MessageLimit({
+  tokens,
+  busy,
+  onChange,
+}: {
+  tokens: number;
+  busy: boolean;
+  onChange: (tokens: number) => void;
+}) {
+  // A limit set through the API stays in the list.
+  const choices = [...new Set([...MESSAGE_TOKENS, tokens])].sort((left, right) => left - right);
+  return (
+    <Select
+      label="Messages Sent With Each Question"
+      hint="Older messages of the thread are summarized. More makes answers slower and dearer. Attached files do not count, and a model with a small context window gets less."
+      value={tokens}
+      disabled={busy}
+      onChange={(event) => onChange(Number(event.target.value))}
+    >
+      {choices.map((choice) => (
+        <option key={choice} value={choice}>
+          {`Up to ${choice.toLocaleString("en-US")} Tokens`}
+        </option>
+      ))}
+    </Select>
+  );
 }
 
 /** Who gets what of the documents; `null` for nobody. */
@@ -145,16 +165,23 @@ export default function FeaturesPage() {
         <QueryState query={capabilities}>
           <FormAlert>{save.error ? describeError(save.error).message : null}</FormAlert>
           {settings.data ? (
-            <FeatureList
-              settings={settings.data}
-              features={builtFeatures(capabilities.data?.features)}
-              services={{
-                text: capabilities.data?.embeddingService ?? null,
-                pictures: capabilities.data?.scanService ?? null,
-              }}
-              busy={save.isPending}
-              onChange={(body) => save.mutate(body)}
-            />
+            <>
+              <FeatureList
+                settings={settings.data}
+                features={builtFeatures(capabilities.data?.features)}
+                services={{
+                  text: capabilities.data?.embeddingService ?? null,
+                  pictures: capabilities.data?.scanService ?? null,
+                }}
+                busy={save.isPending}
+                onChange={(body) => save.mutate(body)}
+              />
+              <MessageLimit
+                tokens={settings.data.messageTokens}
+                busy={save.isPending}
+                onChange={(messageTokens) => save.mutate({ messageTokens })}
+              />
+            </>
           ) : null}
         </QueryState>
       </QueryState>

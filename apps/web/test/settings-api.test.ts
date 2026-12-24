@@ -194,7 +194,7 @@ describe("account", () => {
       json({
         data: {
           instructions: "Be brief.",
-          summarizeChats: true,
+          messageTokens: 50_000,
           memories: true,
           proposeMemories: false,
           search: false,
@@ -207,7 +207,7 @@ describe("account", () => {
     );
     expect(await fetchSettings()).toEqual({
       instructions: "Be brief.",
-      summarizeChats: true,
+      messageTokens: 50_000,
       memories: true,
       proposeMemories: false,
       search: false,
