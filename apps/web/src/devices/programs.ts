@@ -1,5 +1,5 @@
 // Tool servers on this computer. The Linux app keeps their programs in a file of its own and
-// starts them (`apps/dap/src/programs`); the Copilot server only knows that they exist. Saving one
+// starts them (`apps/dca/src/programs`); the Copilot server only knows that they exist. Saving one
 // opens the app's own dialog with the whole command, which the user must allow. Each program
 // belongs to the Copilot server it was added on.
 

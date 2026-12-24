@@ -86,9 +86,9 @@ mod tests {
     fn only_the_argument_of_the_menu_ends_the_app() {
         let args =
             |args: &[&str]| -> Vec<String> { args.iter().map(|arg| (*arg).into()).collect() };
-        assert!(ends(args(&["copilot-dap", "--quit"])));
-        assert!(!ends(args(&["copilot-dap"])));
-        assert!(!ends(args(&["copilot-dap", "copilot://oauth/done?--quit"])));
+        assert!(ends(args(&["copilot-dca", "--quit"])));
+        assert!(!ends(args(&["copilot-dca"])));
+        assert!(!ends(args(&["copilot-dca", "copilot://oauth/done?--quit"])));
         assert!(!ends(args(&["--quit"])), "the program's own name");
     }
 

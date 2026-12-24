@@ -20,8 +20,8 @@ if ! pkg-config --exists webkit2gtk-4.1 2>/dev/null; then
 fi
 
 export CARGO_TARGET_DIR="$ROOT/target/tauri"
-CRATES=(packages/native/Cargo.toml apps/dap/Cargo.toml apps/apk/Cargo.toml)
-TESTED=(packages/native/Cargo.toml apps/dap/Cargo.toml)
+CRATES=(packages/native/Cargo.toml apps/dca/Cargo.toml apps/apk/Cargo.toml)
+TESTED=(packages/native/Cargo.toml apps/dca/Cargo.toml)
 
 for crate in "${CRATES[@]}"; do
   cargo fmt --manifest-path "$crate" --check

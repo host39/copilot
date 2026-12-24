@@ -1,6 +1,6 @@
 // Tool servers on this computer: the link that starts, feeds, and stops their programs, adding one
 // from the app, and what the screens show here and elsewhere. The app's `programs` plugin is a
-// fake; the real one is tested in apps/dap.
+// fake; the real one is tested in apps/dca.
 
 import type {
   DeviceEvent,

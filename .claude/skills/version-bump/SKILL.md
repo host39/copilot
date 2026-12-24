@@ -17,9 +17,9 @@ One version covers the server image, the Linux and Android apps, and the web app
 | --- | --- |
 | `Cargo.toml` | `[workspace.package] version` (every workspace crate inherits it) |
 | `Cargo.lock` | Refreshed by `cargo check --workspace` after the change above; commit it |
-| `apps/dap/package.json`, `apps/apk/package.json` | `"version"`; each app's `tauri.conf.json` reads it from there, and Android's version code is derived from it |
-| `apps/dap/Cargo.toml`, `apps/apk/Cargo.toml`, `packages/native/Cargo.toml` | `version` of `copilot-dap`, `copilot-apk`, and `copilot-native` (outside the workspace) |
-| `apps/dap/Cargo.lock`, `apps/apk/Cargo.lock`, `packages/native/Cargo.lock` | Refreshed for those crates; commit them |
+| `apps/dca/package.json`, `apps/apk/package.json` | `"version"`; each app's `tauri.conf.json` reads it from there, and Android's version code is derived from it |
+| `apps/dca/Cargo.toml`, `apps/apk/Cargo.toml`, `packages/native/Cargo.toml` | `version` of `copilot-dca`, `copilot-apk`, and `copilot-native` (outside the workspace) |
+| `apps/dca/Cargo.lock`, `apps/apk/Cargo.lock`, `packages/native/Cargo.lock` | Refreshed for those crates; commit them |
 | `CHANGELOG.md` | Rename `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD` and add a fresh empty `## [Unreleased]` above it |
 | `README.md`, `docs/SELF-HOSTING.md`, `deploy/compose.yml` | The example image tag `ghcr.io/host39/copilot:X.Y.Z` |
 

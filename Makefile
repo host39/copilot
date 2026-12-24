@@ -26,7 +26,7 @@ help:
 	@echo "  check          Format, lint, type-check, test, and check dependency boundaries"
 	@echo "  build          Release API binaries + production web bundle"
 	@echo "  native-check   rustfmt, clippy, and tests of the Tauri apps (needs WebKitGTK)"
-	@echo "  dev-desktop    Run the Linux app against the web dev server (:4000; apps/dap/README.md)"
+	@echo "  dev-desktop    Run the Linux app against the web dev server (:4000; apps/dca/README.md)"
 	@echo "  dev-apk        Run the Android app on a device or emulator (needs the Android SDK and NDK; apps/apk/README.md)"
 	@echo "  clean          Wipe build output, dependencies, and the database volume"
 
@@ -106,7 +106,7 @@ check:
 audit:
 	@command -v cargo-deny >/dev/null || (echo "Install cargo-deny first: cargo install --locked cargo-deny" && false)
 	cargo deny --all-features check
-	for crate in apps/dap apps/apk packages/native packages/plugin-kit; do cargo deny --manifest-path $$crate/Cargo.toml check || exit 1; done
+	for crate in apps/dca apps/apk packages/native packages/plugin-kit; do cargo deny --manifest-path $$crate/Cargo.toml check || exit 1; done
 	pnpm audit --prod
 
 build:

@@ -145,7 +145,7 @@ Every keyword, model, and setting is in [scripts/tests/mockllm/README.md](./scri
 
 The Linux and Android apps wrap the same web app with Tauri 2. On first launch they ask for your server's URL (they warn before using plain `http` to a public address) and then behave like the web app, with downloads through the system's save dialog and the microphone where the model supports audio.
 
-Download them from the [releases page](https://github.com/host39/copilot/releases): each release has `Copilot_<version>_amd64.deb`, `Copilot_<version>_amd64.AppImage`, and `Copilot_<version>_arm64.apk` (release-signed) with a `SHA256SUMS` file (`sha256sum -c SHA256SUMS --ignore-missing`). The **Apps** workflow (`.github/workflows/native.yml`) builds them on the version tag and attaches them; it also builds on manual dispatch and on pushes that change the apps or the web app, as run artifacts (debug-signed, kept 14 days). The `.deb` needs Ubuntu 24.04 or another system with glibc 2.39 or newer and WebKitGTK 4.1; the APK is for 64-bit ARM phones. Building them yourself and the device checklists are in [apps/dap/README.md](./apps/dap/README.md) (Linux), [apps/apk/README.md](./apps/apk/README.md) (Android, with release signing), and [packages/native/README.md](./packages/native/README.md) (what both share).
+Download them from the [releases page](https://github.com/host39/copilot/releases): each release has `Copilot_<version>_amd64.deb`, `Copilot_<version>_amd64.AppImage`, and `Copilot_<version>_arm64.apk` (release-signed) with a `SHA256SUMS` file (`sha256sum -c SHA256SUMS --ignore-missing`). The **Apps** workflow (`.github/workflows/native.yml`) builds them on the version tag and attaches them; it also builds on manual dispatch and on pushes that change the apps or the web app, as run artifacts (debug-signed, kept 14 days). The `.deb` needs Ubuntu 24.04 or another system with glibc 2.39 or newer and WebKitGTK 4.1; the APK is for 64-bit ARM phones. Building them yourself and the device checklists are in [apps/dca/README.md](./apps/dca/README.md) (Linux), [apps/apk/README.md](./apps/apk/README.md) (Android, with release signing), and [packages/native/README.md](./packages/native/README.md) (what both share).
 
 ## Development
 
@@ -172,7 +172,7 @@ Open <http://localhost:4000>. The OpenAPI document is at <http://localhost:3000/
 | `make build` | Release binaries and the production web bundle |
 | `make update` / `make clean` | Update dependencies to their newest stable versions; remove build output, dependencies, and the database volume |
 
-The app bundles build with `pnpm --filter @copilot/dap tauri:build` (the `.deb`) and `pnpm --filter @copilot/apk tauri:build` (the arm64 APK).
+The app bundles build with `pnpm --filter @copilot/dca tauri:build` (the `.deb`) and `pnpm --filter @copilot/apk tauri:build` (the arm64 APK).
 
 Run `make check` before pushing; CI runs the same checks plus contract drift, the database tests, Bruno, the smoke test, the phone-size browser test, the footprint budgets, and (when their inputs change) the image and the native apps. Every environment variable is in [docs/ENV.md](./docs/ENV.md); contributor and assistant rules are in [CLAUDE.md](./CLAUDE.md).
 
@@ -195,7 +195,7 @@ One process per install holds the runs in flight, the approvals, the scheduler, 
 | `apps/api` | `copilot-api` | The `server` binary |
 | `apps/web` | `@copilot/web` | Rsbuild + React Router SPA: chats, projects, schedules, settings |
 | `scripts/tests/e2e` | `@copilot/e2e` | Playwright browser tests at phone size (`scripts/tests/e2e.sh`) |
-| `apps/dap` | `@copilot/dap` + `copilot-dap` | The Linux app (`.deb`, AppImage) around the shared shell (outside the Cargo workspace) |
+| `apps/dca` | `@copilot/dca` + `copilot-dca` | The Linux app (`.deb`, AppImage) around the shared shell (outside the Cargo workspace) |
 | `apps/apk` | `@copilot/apk` + `copilot-apk` | The Android app (APK) around the shared shell (outside the Cargo workspace) |
 | `packages/native` | `copilot-native` | The Tauri 2 shell both apps share: plugins, downloads, the navigation guard, the microphone answer (outside the Cargo workspace) |
 | `packages/core` | `copilot-core` | Domain entities, services, ports, the conversation engine, `DomainError` |
@@ -227,7 +227,7 @@ Accounts, sessions, passwords, roles, and user administration come from [rsauth]
 | Decisions | [docs/adr/](./docs/adr/README.md) |
 | Plugin marketplace | [docs/product/plugin-marketplace.md](./docs/product/plugin-marketplace.md) |
 | Running Copilot on your desktop | [docs/DEV.md](./docs/DEV.md) |
-| Native apps | [apps/dap](./apps/dap/README.md), [apps/apk](./apps/apk/README.md), and the shared [packages/native](./packages/native/README.md) |
+| Native apps | [apps/dca](./apps/dca/README.md), [apps/apk](./apps/apk/README.md), and the shared [packages/native](./packages/native/README.md) |
 | Contributing with AI assistants | [CLAUDE.md](./CLAUDE.md) (rules in `.claude/rules/`, skills in `.claude/skills/`) |
 
 ## License

@@ -60,7 +60,7 @@ describe("app workflow triggers", () => {
     for (const paths of [workflow.on.push.paths, workflow.on.pull_request.paths]) {
       expect(paths).toEqual(
         expect.arrayContaining([
-          "apps/dap/**",
+          "apps/dca/**",
           "apps/apk/**",
           "packages/device/**",
           "packages/documents/**",
@@ -129,11 +129,11 @@ describe("app-linux", () => {
     expect(commands).toContain("bash scripts/tests/native.sh");
     const native = read("../../scripts/tests/native.sh");
     expect(native).toContain(
-      "CRATES=(packages/native/Cargo.toml apps/dap/Cargo.toml apps/apk/Cargo.toml)"
+      "CRATES=(packages/native/Cargo.toml apps/dca/Cargo.toml apps/apk/Cargo.toml)"
     );
     expect(native).toContain('cargo clippy --manifest-path "$crate" --all-targets -- -D warnings');
     expect(native).toContain('cargo test --manifest-path "$crate"');
-    expect(commands).toContain("pnpm --filter @copilot/dap tauri build --bundles deb,appimage");
+    expect(commands).toContain("pnpm --filter @copilot/dca tauri build --bundles deb,appimage");
   });
 
   test("checks the .deb's WebKitGTK dependency and the AppImage's type 2 magic", () => {
@@ -154,7 +154,7 @@ describe("app-linux", () => {
     expect(commands).toContain(
       '"$RUNNER_TEMP/squashfs-root/usr/share/applications/Copilot.desktop"'
     );
-    expect(commands).toContain(`grep -qx 'Exec=copilot-dap %u' "$entry"`);
+    expect(commands).toContain(`grep -qx 'Exec=copilot-dca %u' "$entry"`);
     expect(commands).toContain(`grep -qx 'MimeType=x-scheme-handler/copilot;' "$entry"`);
   });
 

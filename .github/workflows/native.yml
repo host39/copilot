@@ -1,6 +1,6 @@
 name: Apps
 
-# Builds the Linux app (apps/dap) and the Android app (apps/apk), both the shared Tauri shell
+# Builds the Linux app (apps/dca) and the Android app (apps/apk), both the shared Tauri shell
 # (packages/native) around the production web build, and uploads each bundle as a workflow artifact: the .deb and the AppImage built on Ubuntu 24.04 (glibc 2.39 floor), and the
 # arm64 APK (release-signed on tags, debug-signed otherwise). Runs on version tags, on demand, and
 # when the apps, the shell, the web app they bundle, or what builds them changes (the Make targets, the
@@ -20,7 +20,7 @@ on:
     tags: ["v*"]
     paths:
       - apps/apk/**
-      - apps/dap/**
+      - apps/dca/**
       - packages/device/**
       - packages/documents/**
       - packages/native/**
@@ -37,7 +37,7 @@ on:
   pull_request:
     paths:
       - apps/apk/**
-      - apps/dap/**
+      - apps/dca/**
       - packages/device/**
       - packages/documents/**
       - packages/native/**
@@ -96,7 +96,7 @@ jobs:
         with:
           # A release builds without the cache other runs wrote.
           lookup-only: ${{ startsWith(github.ref, 'refs/tags/') }}
-          workspaces: apps/dap -> ../../target/tauri
+          workspaces: apps/dca -> ../../target/tauri
 
       - name: Setup pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -117,13 +117,13 @@ jobs:
 
       # beforeBuildCommand builds apps/web first.
       - name: Build the .deb and the AppImage
-        run: pnpm --filter @copilot/dap tauri build --bundles deb,appimage --verbose
+        run: pnpm --filter @copilot/dca tauri build --bundles deb,appimage --verbose
 
       - name: Check the bundles
         id: bundles
         run: |
           set -euo pipefail
-          version="$(jq -r .version apps/dap/package.json)"
+          version="$(jq -r .version apps/dca/package.json)"
           dir="$CARGO_TARGET_DIR/release/bundle"
           deb="$dir/deb/Copilot_${version}_amd64.deb"
           appimage="$dir/appimage/Copilot_${version}_amd64.AppImage"
@@ -145,12 +145,12 @@ jobs:
           [[ "$kind" == "ELF 64-bit LSB "*", x86-64,"* ]]
           test "$(od -An -tx1 -j 8 -N 3 "$appimage" | tr -d ' \n')" = 414902
           # Both desktop entries hand a copilot:// link to the app (`%u`) and name it the
-          # scheme's handler (apps/dap/linux/copilot.desktop).
+          # scheme's handler (apps/dca/linux/copilot.desktop).
           image="$(realpath "$appimage")"
           (cd "$RUNNER_TEMP" && "$image" --appimage-extract 'usr/share/applications/*' >/dev/null)
           for entry in "$root/usr/share/applications/Copilot.desktop" "$RUNNER_TEMP/squashfs-root/usr/share/applications/Copilot.desktop"; do
             cat "$entry"
-            grep -qx 'Exec=copilot-dap %u' "$entry"
+            grep -qx 'Exec=copilot-dca %u' "$entry"
             grep -qx 'MimeType=x-scheme-handler/copilot;' "$entry"
           done
           {
@@ -365,7 +365,7 @@ jobs:
         with:
           persist-credentials: false
 
-      # A tag must name the version in Cargo.toml, apps/dap/package.json, and apps/apk/package.json.
+      # A tag must name the version in Cargo.toml, apps/dca/package.json, and apps/apk/package.json.
       - name: Version
         id: version
         run: |

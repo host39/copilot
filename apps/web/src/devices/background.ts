@@ -1,4 +1,4 @@
-// Whether the Linux app stays when its window is closed (`apps/dap/src/background.rs`).
+// Whether the Linux app stays when its window is closed (`apps/dca/src/background.rs`).
 
 import { isAndroid, isNative } from "@web/config";
 

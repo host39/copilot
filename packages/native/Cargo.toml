@@ -1,7 +1,7 @@
 [package]
 name = "copilot-native"
 version = "0.1.0"
-description = "The Tauri shell both Copilot apps share (apps/dap and apps/apk): plugins, commands, and guards"
+description = "The Tauri shell both Copilot apps share (apps/dca and apps/apk): plugins, commands, and guards"
 edition = "2024"
 rust-version = "1.94"
 publish = false

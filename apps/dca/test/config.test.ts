@@ -284,8 +284,8 @@ describe("microphone", () => {
 describe("workspace", () => {
   test("the app and the shell build outside the root Cargo workspace and inside the pnpm workspace", () => {
     expect(read("../../Cargo.toml")).toContain(
-      'exclude = ["apps/apk", "apps/dap", "packages/native", "packages/plugin-kit"]'
+      'exclude = ["apps/apk", "apps/dca", "packages/native", "packages/plugin-kit"]'
     );
-    expect(read("../../pnpm-workspace.yaml")).toMatch(/^ {2}- apps\/dap$/m);
+    expect(read("../../pnpm-workspace.yaml")).toMatch(/^ {2}- apps\/dca$/m);
   });
 });
