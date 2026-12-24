@@ -103,7 +103,7 @@ function InstructionsForm({ persona, onDone }: FormProps) {
         defaultValue={persona.instructions}
         onChange={() => setTyped(true)}
         data-autofocus
-        hint="Every chat with it starts with these, before the chat's own instructions."
+        hint="Every thread with it starts with these, before the thread's own instructions."
         className="min-h-40"
       />
       <Footer busy={save.isPending} error={save.error} onCancel={onDone} />
@@ -139,7 +139,7 @@ function ModelForm({ persona, onDone }: FormProps<PersonaDetailsResponse>) {
         hint={
           missing
             ? "This model is turned off or no longer listed. Choose another one."
-            : "New chats start with it. Its context window sets the files' capacity bar."
+            : "New threads start with it. Its context window sets the files' capacity bar."
         }
       >
         <option value="">The Usual Default</option>
@@ -159,7 +159,7 @@ function ModelForm({ persona, onDone }: FormProps<PersonaDetailsResponse>) {
           label="Reasoning"
           value={reasoning !== null && levels.includes(reasoning) ? reasoning : ""}
           onChange={(event) => setReasoning((event.target.value || null) as ReasoningLevel | null)}
-          hint="Chats use this level unless they choose their own."
+          hint="Threads use this level unless they choose their own."
         >
           <option value="">{levelLabel(null, model)}</option>
           {levels.map((level) => (
@@ -251,7 +251,7 @@ function ToolsForm({ persona, onDone }: FormProps) {
           </label>
         ))}
       </fieldset>
-      <p className="text-sm text-muted">A chat can add or remove servers for itself.</p>
+      <p className="text-sm text-muted">A thread can add or remove servers for itself.</p>
       <Footer busy={save.isPending} error={save.error} onCancel={onDone} />
     </form>
   );
@@ -268,7 +268,7 @@ export function InstructionsTile({ persona }: { persona: PersonaResponse }) {
       {persona.instructions ? (
         <p className="line-clamp-6 break-words whitespace-pre-wrap">{persona.instructions}</p>
       ) : (
-        <p className="text-muted">Every chat with it starts with these.</p>
+        <p className="text-muted">Every thread with it starts with these.</p>
       )}
     </PersonaTile>
   );

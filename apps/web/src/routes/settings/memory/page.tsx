@@ -98,7 +98,7 @@ export function levelCounts(memories: MemoryResponse[], personas: PersonaRespons
   const count = (personaId: string | null) =>
     memories.filter((memory) => memory.personaId === personaId).length;
   return [
-    { label: "All Chats", count: count(null) },
+    { label: "All Threads", count: count(null) },
     ...personas
       .map((persona) => ({ label: personaLabel(persona), count: count(persona.id) }))
       .filter((level) => level.count > 0),
@@ -107,7 +107,7 @@ export function levelCounts(memories: MemoryResponse[], personas: PersonaRespons
 
 /** Where a memory is used, in words. */
 function usedIn(memory: MemoryResponse, personas: PersonaResponse[]): string {
-  if (memory.personaId === null) return "All Chats";
+  if (memory.personaId === null) return "All Threads";
   const persona = personas.find((item) => item.id === memory.personaId);
   return persona ? personaLabel(persona) : "Deleted";
 }
@@ -137,7 +137,7 @@ function Filters({
         onChange={(event) => onChange({ ...filter, level: event.target.value })}
       >
         <option value="any">Anywhere</option>
-        <option value="user">All Chats</option>
+        <option value="user">All Threads</option>
         {personas.map((persona) => (
           <option key={persona.id} value={persona.id}>
             {personaLabel(persona)}
@@ -206,7 +206,7 @@ function Switches(): ReactNode {
       <Switch
         className="border-y border-line py-3"
         label="Let the Model Propose Memories"
-        hint="A proposal waits here until you accept it. No chat uses it before."
+        hint="A proposal waits here until you accept it. No thread uses it before."
         checked={settings.data.proposeMemories}
         disabled={save.isPending}
         onChange={(event) => save.mutate({ proposeMemories: event.target.checked })}
@@ -250,7 +250,7 @@ export default function MemoryPage() {
   return (
     <SettingsPage
       title="Memory"
-      description="Short facts your chats know. Those of one assistant or agent are used only in its chats."
+      description="Short facts your threads know. Those of one assistant or agent are used only in its threads."
       actions={<Button onClick={() => setForm("new")}>Add Memory</Button>}
     >
       <Switches />

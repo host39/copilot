@@ -73,7 +73,7 @@ export function PluginReview({
       <PluginText review={review} />
       <p className="form-warning">
         {review.plugin.module
-          ? "Read it before you agree. The plugin can send what it opens to these hosts and to your chats. You allow it again on each device."
+          ? "Read it before you agree. The plugin can send what it opens to these hosts and to your threads. You allow it again on each device."
           : "Read it before you agree. Whoever wrote it is telling your models what to do."}
       </p>
       <FormAlert>{approve.error ? describeError(approve.error).message : null}</FormAlert>

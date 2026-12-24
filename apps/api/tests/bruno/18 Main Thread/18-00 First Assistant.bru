@@ -1,0 +1,30 @@
+meta {
+  name: 18-00 First Assistant
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/api/personas
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+assert {
+  res.status: eq 200
+}
+
+script:post-response {
+  const first = res.body.items.find((persona) => persona.privileged);
+  bru.setVar("mainId", first.id);
+}
+
+docs {
+  **Endpoint:** `GET /api/personas`
+
+  **This test verifies:** the first assistant, whose main thread the next tests open, has privileges.
+}

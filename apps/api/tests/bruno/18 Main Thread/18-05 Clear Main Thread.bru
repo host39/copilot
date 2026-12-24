@@ -1,0 +1,25 @@
+meta {
+  name: 18-05 Clear Main Thread
+  type: http
+  seq: 6
+}
+
+delete {
+  url: {{baseUrl}}/api/chats/{{mainId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+assert {
+  res.status: eq 204
+}
+
+docs {
+  **Endpoint:** `DELETE /api/chats/{id}`
+
+  **This test verifies:** the main thread can be deleted, which clears it.
+}

@@ -1,0 +1,32 @@
+meta {
+  name: 18-03 Threads Without Main
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{baseUrl}}/api/chats?personaId={{mainId}}&main=false
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+assert {
+  res.status: eq 200
+}
+
+tests {
+  test("leaves the main thread out", function () {
+    const ids = res.body.items.map((chat) => chat.id);
+    expect(ids).to.not.include(bru.getVar("mainId"));
+  });
+}
+
+docs {
+  **Endpoint:** `GET /api/chats?main=false`
+
+  **This test verifies:** the filter leaves the main thread out.
+}

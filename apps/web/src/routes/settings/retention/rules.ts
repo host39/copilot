@@ -18,8 +18,8 @@ type Rule = {
 export const RULES: Rule[] = [
   {
     field: "chatDays",
-    label: "Remove Unused Chats",
-    hint: "Chats that got no message and were not opened for this long, with their files.",
+    label: "Remove Unused Threads",
+    hint: "Threads that got no message and were not opened for this long, with their files.",
     unit: "Days",
     start: 365,
   },
@@ -32,8 +32,8 @@ export const RULES: Rule[] = [
   },
   {
     field: "limitMb",
-    label: "Limit the Size of All Chats",
-    hint: "Above it, the chats you have not used for longest go first. Chats of the last 7 days stay.",
+    label: "Limit the Size of All Threads",
+    hint: "Above it, the threads you have not used for longest go first. Threads of the last 7 days stay.",
     unit: "Megabytes",
     start: 1000,
   },
@@ -76,7 +76,7 @@ export function isStricter(next: RetentionRules, saved: RetentionRules): boolean
 export function removes({ chats, messages }: RetentionPreviewResponse): string {
   if (chats === 0 && messages === 0) return "Today, these rules would remove nothing.";
   const parts = [
-    chats > 0 && plural(chats, "chat"),
+    chats > 0 && plural(chats, "thread"),
     messages > 0 && plural(messages, "summarized message"),
   ].filter(Boolean);
   return `Today, these rules would remove ${parts.join(" and ")}.`;
@@ -88,5 +88,5 @@ export function standing(retention: RetentionResponse, now = Date.now()): string
   if (startsAt && Date.parse(startsAt) > now) return `Nothing is removed before ${date(startsAt)}.`;
   if (!lastRun) return startsAt ? "The first run is due." : "Nothing is removed.";
   const { at, chats, messages } = lastRun;
-  return `The last run, ${dateTime(at)}, removed ${plural(chats, "chat")} and ${plural(messages, "summarized message")}.`;
+  return `The last run, ${dateTime(at)}, removed ${plural(chats, "thread")} and ${plural(messages, "summarized message")}.`;
 }

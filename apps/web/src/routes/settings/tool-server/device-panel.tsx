@@ -42,7 +42,7 @@ export function DeviceProgram({ server, store }: DeviceProgramProps) {
   return (
     <Section
       title="Program"
-      description="The Copilot app on your computer starts this program for each chat that uses the server, and for each test, and ends it afterwards."
+      description="The Copilot app on your computer starts this program for each thread that uses the server, and for each test, and ends it afterwards."
     >
       <div className="space-y-6">
         <p className="flex flex-wrap items-center gap-2 text-sm">

@@ -64,7 +64,7 @@ function Unproven() {
 const MOVING = {
   loading: {
     title: "Loading Your Account",
-    text: "This device fetches your chats and everything else once, and decrypts them.",
+    text: "This device fetches your threads and everything else once, and decrypts them.",
   },
   turning_on: {
     title: "Encrypting Your Account",

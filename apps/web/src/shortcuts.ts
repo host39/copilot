@@ -14,9 +14,9 @@ export type ShortcutId =
   | "search"
   | "settings"
   | "sidebar"
-  | "newChat"
-  | "previousChat"
-  | "nextChat"
+  | "newThread"
+  | "previous"
+  | "next"
   | "focus"
   | "model"
   | "send"
@@ -75,7 +75,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   {
     id: "search",
     group: "General",
-    label: "Search Chats",
+    label: "Search Threads",
     // Replaces the browser's search-in-the-address-bar key, as most web apps do.
     combos: [{ key: "k", mod: true }],
     scope: "app",
@@ -97,25 +97,25 @@ export const SHORTCUTS: readonly Shortcut[] = [
     scope: "page",
   },
   {
-    id: "newChat",
+    id: "newThread",
     group: "Navigation",
-    label: "New Chat",
+    label: "New Thread",
     // ChatGPT's key; Chrome's bookmark manager gives way. Ctrl/Cmd+N stays the browser's.
     combos: [{ key: "o", mod: true, shift: true }],
     scope: "app",
   },
   {
-    id: "previousChat",
+    id: "previous",
     group: "Navigation",
-    label: "Previous Chat in the Sidebar",
+    label: "Previous Assistant or Agent",
     // Alt with an arrow moves the caret on macOS, so it waits while a field holds text.
     combos: [{ key: "ArrowUp", alt: true }],
     scope: "page",
   },
   {
-    id: "nextChat",
+    id: "next",
     group: "Navigation",
-    label: "Next Chat in the Sidebar",
+    label: "Next Assistant or Agent",
     combos: [{ key: "ArrowDown", alt: true }],
     scope: "page",
   },
@@ -179,7 +179,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   {
     id: "delete",
     group: "Chat",
-    label: "Delete the Chat",
+    label: "Delete the Thread",
     combos: [{ key: "Backspace", mod: true, shift: true }],
     scope: "page",
   },
@@ -377,10 +377,10 @@ export function scopeOpen(scope: Scope, open: readonly ("route" | "drawer" | "ot
 }
 
 /**
- * The chat `step` places from `current` in the sidebar's order (`ids`), or `null` past either
- * end. From a screen that is no chat in the list, both directions start at the top.
+ * The one `step` places from `current` in the sidebar's order (`ids`), or `null` past either
+ * end. From a screen of none in the list, both directions start at the top.
  */
-export function stepChat(
+export function stepIn(
   ids: readonly string[],
   current: string | null,
   step: 1 | -1

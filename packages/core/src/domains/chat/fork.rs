@@ -94,6 +94,15 @@ pub(super) fn forked_history(
     Some(history)
 }
 
+/// The turn that `history` ends with: its last question and what answered it.
+pub(super) fn last_turn(mut history: Vec<Message>) -> Vec<Message> {
+    let asked = history
+        .iter()
+        .rposition(|message| message.role() == Role::User);
+    history.drain(..asked.unwrap_or_default());
+    history
+}
+
 fn copy(
     message: &Message,
     id: MessageId,

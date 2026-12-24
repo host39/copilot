@@ -12,10 +12,9 @@ import { ChatDots, chatTitle } from "@web/components/Chats/ChatRow";
 import { flatten } from "@web/components/Chats/pages";
 import { AppShell } from "@web/components/Layout/AppShell";
 import { MenuButton, type Shell, ShellContext } from "@web/components/Layout/Shell";
-import { countBadge } from "@web/components/Sidebar/groups";
+import { countBadge, marks } from "@web/components/Sidebar/groups";
 import { initials, Sidebar } from "@web/components/Sidebar/Sidebar";
-import { newChatLink, PERSONA_PARAM } from "@web/routes/home/draft";
-import path from "@web/routes/path";
+import path, { link } from "@web/routes/path";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 
@@ -56,6 +55,12 @@ describe("the sidebar's counts", () => {
     const many = Array.from({ length: 100 }, () => chat("Run", AT, { unread: true }));
     expect(countBadge(many, unread)).toBe("99+");
   });
+
+  test("an assistant is marked by its own threads", () => {
+    const threads = [chat("A", AT, { unread: true }), chat("B", AT, { personaId: "other" })];
+    expect(marks(threads, PERSONA)).toEqual({ unread: true, awaitingApproval: false });
+    expect(marks(threads, "other")).toEqual({ unread: false, awaitingApproval: false });
+  });
 });
 
 describe("chat lists", () => {
@@ -71,8 +76,8 @@ describe("chat lists", () => {
     expect(flatten(undefined)).toEqual([]);
   });
 
-  test("an untitled chat reads New Chat", () => {
-    expect(chatTitle({ title: "  " })).toBe("New Chat");
+  test("an untitled thread reads New Thread", () => {
+    expect(chatTitle({ title: "  " })).toBe("New Thread");
     expect(chatTitle({ title: "Plans" })).toBe("Plans");
   });
 
@@ -102,10 +107,6 @@ describe("chat lists", () => {
       { items: [], next: null }
     );
     expect(urls).toEqual(["/api/chats?scheduled=false&pinned=false&cursor=abc&limit=25"]);
-  });
-
-  test("a new chat link carries who it is with", () => {
-    expect(newChatLink(PERSONA)).toBe(`/?${PERSONA_PARAM}=${PERSONA}`);
   });
 });
 
@@ -140,7 +141,10 @@ const persona = (name: string, extra: Partial<PersonaResponse> = {}): PersonaRes
 });
 
 describe("the sidebar", () => {
-  function render(data: [readonly unknown[], unknown][], element = <Sidebar />) {
+  function render(
+    data: [readonly unknown[], unknown][],
+    element = <Sidebar pathname={link.persona(PERSONA)} />
+  ) {
     const client = new QueryClient();
     setToken("token");
     client.setQueryData(["auth", "me", "token"], user);
@@ -157,7 +161,7 @@ describe("the sidebar", () => {
     pageParams: [null],
   });
 
-  test("shows assistants, shared agents, pinned chats, recents, dots, and the unread runs", () => {
+  test("shows assistants, shared agents, their dots, and the unread runs", () => {
     const today = new Date().toISOString();
     const html = render([
       [
@@ -180,17 +184,15 @@ describe("the sidebar", () => {
           },
         },
       ],
-      [keys.chatList({ pinned: true }), pages([chat("Favorite", today, { pinned: true })])],
       [
-        keys.chatList({ scheduled: false, pinned: false }),
-        pages(
-          [
-            chat("Fresh", today, { unread: true }),
-            chat("Waiting", today, { awaitingApproval: true }),
-            chat("", "2025-01-02T10:00:00Z"),
-          ],
-          "next-page"
-        ),
+        keys.chatList({ scheduled: false, delegated: false }),
+        pages([
+          chat("Fresh", today, { unread: true }),
+          chat("Waiting", today, {
+            personaId: `${PERSONA.slice(0, -1)}1`,
+            awaitingApproval: true,
+          }),
+        ]),
       ],
       [
         keys.runs,
@@ -199,27 +201,18 @@ describe("the sidebar", () => {
     ]);
     expect(html).toContain("📌");
     expect(html).toContain("Research");
-    expect(html).toContain(`aria-label="New Chat with Research"`);
-    expect(html).toContain(`href="/?persona=${PERSONA}"`);
+    expect(html).toContain(`aria-label="New Thread with Research"`);
+    expect(html).toContain(`href="${link.newThread(PERSONA)}"`);
     expect(html).toContain("Runner");
     // An assistant's own agents show on its page only.
     expect(html).not.toContain("Private");
     expect(html).toMatch(/aria-expanded="true".{0,700}<\/svg>Assistants/);
-    expect(html).toMatch(/aria-expanded="true".{0,700}<\/svg>Recents/);
-    expect(html).toContain("Favorite");
-    expect(html).toContain("Fresh");
+    // Whom the page is about is marked; threads are lists of their own.
+    expect(html).toMatch(/aria-current="page" class="nav-item/);
+    expect(html).not.toContain("Fresh");
     expect(html).toContain("Needs Approval");
     expect(html).toContain("Unread");
-    expect(html).toContain("New Chat</span>");
-    expect(html).toContain("Show More");
     expect(html).toMatch(/>1<span class="sr-only"> unread<\/span>/);
-    // Every chat row has its `...` menu; the account row holds Settings and Sign out.
-    expect(html).toContain("Actions for Fresh");
-    expect(html).toContain("Actions for Favorite");
-    // A row's menu is not centered with a transform: that makes a stacking context, and the
-    // rows below would paint over the open list (hiding Pin under the next chat).
-    expect(html).toMatch(/class="absolute inset-y-0 right-1 my-auto[^"]*"><div class="relative/);
-    expect(html).not.toMatch(/-translate-y-1\/2[^>]*><div class="relative/);
     expect(html).toContain(">A</span>");
     expect(html).toContain('truncate text-sm font-medium">Ada</span>');
     expect(html).toContain('aria-label="Account" aria-haspopup="menu"');
@@ -230,7 +223,7 @@ describe("the sidebar", () => {
       /absolute top-1\/2 right-1 -translate-y-1\/2"><a[^>]*aria-label="New Assistant"/
     );
     expect(html).toMatch(
-      /aria-label="New Chat with Research" title="New Chat with Research" class="row-action absolute top-1\/2 right-1/
+      /aria-label="New Thread with Research" title="New Thread with Research" class="row-action absolute top-1\/2 right-1/
     );
   });
 
@@ -239,15 +232,6 @@ describe("the sidebar", () => {
     expect(initials("Ada King Lovelace")).toBe("AL");
     expect(initials("owner")).toBe("O");
     expect(initials("  ")).toBe("?");
-  });
-
-  test("without chats it says so and hides the pinned section", () => {
-    const html = render([
-      [keys.chatList({ pinned: true }), pages([])],
-      [keys.chatList({ scheduled: false, pinned: false }), pages([])],
-    ]);
-    expect(html).toContain("No chats yet.");
-    expect(html).not.toContain(">Pinned</h2>");
   });
 
   test("the shell has a drawer and a menu button on phones", () => {
@@ -286,12 +270,13 @@ describe("the sidebar", () => {
       collapsed,
       toggleSidebar: () => undefined,
       openShortcuts: () => undefined,
+      personaId: null,
     });
     // The sidebar's own toggle folds it (wide windows only; phones keep the drawer).
     const open = render(
       [],
       <ShellContext value={shell(false)}>
-        <Sidebar />
+        <Sidebar pathname={link.persona(PERSONA)} />
       </ShellContext>
     );
     expect(open).toMatch(/aria-label="Close Sidebar"[^>]*aria-controls="sidebar"/);

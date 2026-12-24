@@ -171,7 +171,7 @@ describe("the tools menu", () => {
 
   test("a new chat sends only the tools its draft changed", () => {
     const none = { toolOverrides: [], builtinTools: null };
-    expect(draftBody(MODEL, null, null, none)).toEqual({ modelId: MODEL });
+    expect(draftBody(MODEL, persona, null, none)).toEqual({ modelId: MODEL, personaId: PERSONA });
     expect(
       draftBody(MODEL, persona, "low", {
         toolOverrides: [{ serverId: WEATHER, enabled: false }],
@@ -211,10 +211,18 @@ describe("the tools menu", () => {
 
   test("a new chat sends its own LiteLLM tags only when the draft chose them", () => {
     const none = { toolOverrides: [], builtinTools: null };
-    expect(draftBody(MODEL, null, null, none, false, null)).toEqual({ modelId: MODEL });
-    expect(draftBody(MODEL, null, null, none, false, [])).toEqual({ modelId: MODEL, tags: [] });
-    expect(draftBody(MODEL, null, null, none, false, ["restricted"])).toEqual({
+    expect(draftBody(MODEL, persona, null, none, false, null)).toEqual({
       modelId: MODEL,
+      personaId: PERSONA,
+    });
+    expect(draftBody(MODEL, persona, null, none, false, [])).toEqual({
+      modelId: MODEL,
+      personaId: PERSONA,
+      tags: [],
+    });
+    expect(draftBody(MODEL, persona, null, none, false, ["restricted"])).toEqual({
+      modelId: MODEL,
+      personaId: PERSONA,
       tags: ["restricted"],
     });
   });

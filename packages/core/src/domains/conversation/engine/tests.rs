@@ -2216,6 +2216,10 @@ impl ChatRepository for Renaming {
         ChatRepository::insert(self.store.as_ref(), chat).await
     }
 
+    async fn insert_main(&self, chat: &Chat) -> DomainResult<()> {
+        ChatRepository::insert_main(self.store.as_ref(), chat).await
+    }
+
     async fn update(&self, chat: &Chat) -> DomainResult<()> {
         ChatRepository::update(self.store.as_ref(), chat).await
     }

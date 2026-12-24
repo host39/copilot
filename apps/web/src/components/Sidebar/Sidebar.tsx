@@ -1,21 +1,20 @@
-import type { PersonaResponse } from "@copilot/contracts";
+import type { ChatSummaryResponse, PersonaResponse } from "@copilot/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { describeError } from "@web/api/errors";
 import { fetchChats } from "@web/api/routes/chats";
 import { keys } from "@web/api/routes/keys";
 import { isAdmin, useUser } from "@web/auth/session";
-import { ChatRow } from "@web/components/Chats/ChatRow";
+import { ChatDots } from "@web/components/Chats/ChatRow";
 import { useChatPages } from "@web/components/Chats/pages";
 import { ShellContext } from "@web/components/Layout/Shell";
 import { Menu } from "@web/components/Menu/Menu";
 import { assistantsOf, sharedAgents } from "@web/components/Persona/roles";
 import { ariaKeys, KeyHint } from "@web/components/Shortcuts/Keys";
-import { countBadge } from "@web/components/Sidebar/groups";
-import { RowMenu } from "@web/components/Sidebar/RowMenu";
+import { countBadge, marks } from "@web/components/Sidebar/groups";
 import { useConfirmSignOut } from "@web/hooks/useConfirmSignOut";
+import { useCurrentPersona } from "@web/hooks/useCurrentPersona";
 import { useFeatures } from "@web/hooks/useFeatures";
 import { usePersonas } from "@web/hooks/usePersonas";
-import { newChatLink } from "@web/routes/home/draft";
 import path, { link } from "@web/routes/path";
 import { withHint } from "@web/shortcuts";
 import { readItem, writeItem } from "@web/storage";
@@ -110,29 +109,38 @@ function Section({
   );
 }
 
-/** A chat in the sidebar: its row, and the `...` menu over its right end. */
-function ChatItem({ chat }: { chat: Parameters<typeof RowMenu>[0]["chat"] }) {
+/**
+ * An assistant or an agent, marked while a thread of it is unread or waits, with a `+` for a new
+ * thread.
+ */
+function PersonaRow({
+  persona,
+  icon,
+  current,
+  threads,
+}: {
+  persona: PersonaResponse;
+  icon: ReactNode;
+  /** The page is about it. */
+  current: boolean;
+  threads: ChatSummaryResponse[];
+}) {
+  const start = `New Thread with ${persona.name}`;
   return (
     <li className="group/row relative">
-      <ChatRow chat={chat} />
-      <RowMenu chat={chat} />
-    </li>
-  );
-}
-
-/** An assistant or an agent, with a `+` for a new chat with it. */
-function PersonaRow({ persona, icon }: { persona: PersonaResponse; icon: ReactNode }) {
-  const start = `New Chat with ${persona.name}`;
-  return (
-    <li className="group/row relative">
-      <NavLink to={link.persona(persona.id)} className="nav-item pr-10">
+      <Link
+        to={link.persona(persona.id)}
+        aria-current={current ? "page" : undefined}
+        className="nav-item pr-10"
+      >
         <span aria-hidden className="flex w-4 justify-center text-muted">
           {persona.icon || icon}
         </span>
-        <span className="truncate">{persona.name}</span>
-      </NavLink>
+        <span className="min-w-0 flex-1 truncate">{persona.name}</span>
+        <ChatDots chat={marks(threads, persona.id)} />
+      </Link>
       <Link
-        to={newChatLink(persona.id)}
+        to={link.newThread(persona.id)}
         aria-label={start}
         title={start}
         // With a mouse it shows on hover or focus; touch screens always show it.
@@ -154,7 +162,9 @@ function AddLink({ to, label }: { to: string; label: string }) {
 }
 
 /** The assistants, and the agents that belong to no assistant of their own. */
-function Personas({ specialists }: { specialists: boolean }) {
+function Personas({ specialists, pathname }: { specialists: boolean; pathname: string }) {
+  const current = useCurrentPersona(pathname);
+  const { chats: threads } = useChatPages({ scheduled: false, delegated: false });
   const personas = usePersonas();
   const all = personas.data ?? [];
   const agents = sharedAgents(all);
@@ -163,7 +173,13 @@ function Personas({ specialists }: { specialists: boolean }) {
       <Section title="Assistants" action={<AddLink to={path.assistantNew} label="New Assistant" />}>
         <ul>
           {assistantsOf(all).map((persona) => (
-            <PersonaRow key={persona.id} persona={persona} icon={<LuBot />} />
+            <PersonaRow
+              key={persona.id}
+              persona={persona}
+              icon={<LuBot />}
+              current={persona.id === current}
+              threads={threads}
+            />
           ))}
         </ul>
         {personas.isError ? (
@@ -176,7 +192,13 @@ function Personas({ specialists }: { specialists: boolean }) {
         <Section title="Agents" action={<AddLink to={path.agentNew} label="New Agent" />}>
           <ul>
             {agents.map((persona) => (
-              <PersonaRow key={persona.id} persona={persona} icon={<LuSparkles />} />
+              <PersonaRow
+                key={persona.id}
+                persona={persona}
+                icon={<LuSparkles />}
+                current={persona.id === current}
+                threads={threads}
+              />
             ))}
           </ul>
           {personas.isSuccess && agents.length === 0 ? (
@@ -185,52 +207,6 @@ function Personas({ specialists }: { specialists: boolean }) {
         </Section>
       ) : null}
     </>
-  );
-}
-
-function Pinned() {
-  const pages = useChatPages({ pinned: true });
-  if (pages.chats.length === 0) return null;
-  return (
-    <Section title="Pinned">
-      <ul>
-        {pages.chats.map((chat) => (
-          <ChatItem key={chat.id} chat={chat} />
-        ))}
-      </ul>
-    </Section>
-  );
-}
-
-function Recent() {
-  const pages = useChatPages({ scheduled: false, pinned: false });
-
-  return (
-    <Section title="Recents">
-      {pages.isError ? (
-        <p role="alert" className="px-3 py-2 text-sm text-danger">
-          {describeError(pages.error).message}
-        </p>
-      ) : null}
-      {pages.isSuccess && pages.chats.length === 0 ? (
-        <p className="px-3 py-2 text-sm text-muted">No chats yet.</p>
-      ) : null}
-      <ul>
-        {pages.chats.map((chat) => (
-          <ChatItem key={chat.id} chat={chat} />
-        ))}
-      </ul>
-      {pages.hasNextPage ? (
-        <button
-          type="button"
-          onClick={() => void pages.fetchNextPage()}
-          disabled={pages.isFetchingNextPage}
-          className="nav-item w-full text-muted"
-        >
-          {pages.isFetchingNextPage ? "Loading..." : "Show More"}
-        </button>
-      ) : null}
-    </Section>
   );
 }
 
@@ -319,11 +295,11 @@ function Account() {
 }
 
 /**
- * The sidebar: New Chat, Search, Scheduled with its unread count, and Activity with what waits for
- * the user; then folding lists of assistants, agents, pinned chats, and recent chats (schedule runs
- * stay under Scheduled, delegated chats under Activity); and the account row at the bottom.
+ * The sidebar: Search, Scheduled with its unread count, and Activity with what waits for the user;
+ * then folding lists of assistants and agents (schedule runs stay under Scheduled, delegated tasks
+ * under Activity); and the account row at the bottom. `pathname` is the page beside it.
  */
-export function Sidebar() {
+export function Sidebar({ pathname }: { pathname: string }) {
   const { specialists } = useFeatures();
   const runs = useQuery({
     queryKey: keys.runs,
@@ -343,15 +319,6 @@ export function Sidebar() {
         <CloseButton />
       </div>
       <div className="space-y-0.5 px-3 pb-1">
-        <Link
-          to={path.home}
-          aria-keyshortcuts={ariaKeys("newChat")}
-          className="button-link w-full justify-start pointer-coarse:min-h-11"
-        >
-          <LuPlus aria-hidden />
-          <span className="flex-1">New Chat</span>
-          <KeyHint id="newChat" />
-        </Link>
         <Link
           to={path.search}
           aria-keyshortcuts={ariaKeys("search")}
@@ -381,9 +348,7 @@ export function Sidebar() {
         ) : null}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
-        <Personas specialists={specialists} />
-        <Pinned />
-        <Recent />
+        <Personas specialists={specialists} pathname={pathname} />
       </div>
       <div className="mx-3 border-t border-line py-1.5">
         <Account />

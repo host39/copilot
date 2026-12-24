@@ -158,7 +158,7 @@ mod tests {
             + if cfg!(feature = "retrieval") { 6 } else { 0 }
             + if cfg!(feature = "rag") { 6 } else { 0 }
             + if cfg!(feature = "plugins") { 16 } else { 0 };
-        assert_eq!(checked, 93 + optional, "every Copilot route of the spec");
+        assert_eq!(checked, 94 + optional, "every Copilot route of the spec");
     }
 
     #[tokio::test]

@@ -133,7 +133,7 @@ export default function ScheduledPage() {
                 <p className="text-sm text-muted">
                   A schedule runs a prompt every hour, day, week, or month, for example a morning
                   news summary. Start one here, from an assistant, or with "Schedule this prompt" in
-                  a chat's menu.
+                  a thread's menu.
                 </p>
               </div>
             ) : (

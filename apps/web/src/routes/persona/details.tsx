@@ -18,7 +18,6 @@ import { KIND_LABELS } from "@web/components/Persona/roles";
 import { QueryState } from "@web/components/Settings/QueryState";
 import { useFeatures } from "@web/hooks/useFeatures";
 import { useSubmit } from "@web/hooks/useSubmit";
-import { newChatLink } from "@web/routes/home/draft";
 import path, { link } from "@web/routes/path";
 import { identitySchema, NAME_MAX_CHARS } from "@web/routes/persona/forms";
 import {
@@ -117,7 +116,7 @@ function RenameForm({ persona, onDone }: { persona: PersonaDetailsResponse; onDo
 }
 
 function Chats({ persona }: { persona: PersonaDetailsResponse }) {
-  const pages = useChatPages({ personaId: persona.id });
+  const pages = useChatPages({ personaId: persona.id, main: false });
   const models = useQuery({ queryKey: keys.models, queryFn: ({ signal }) => fetchModels(signal) });
   const modelName = (chat: ChatSummaryResponse) =>
     chat.scheduleId
@@ -126,14 +125,14 @@ function Chats({ persona }: { persona: PersonaDetailsResponse }) {
   return (
     <section aria-labelledby="persona-chats" className="space-y-3">
       <h2 id="persona-chats" className="sr-only">
-        Chats
+        Threads
       </h2>
       <FormAlert>{pages.isError ? describeError(pages.error).message : null}</FormAlert>
       {pages.isSuccess && pages.chats.length === 0 ? (
         <div className="empty-state text-sm">
-          <p className="font-medium">No Chats Yet</p>
-          <Link to={newChatLink(persona.id)} className="text-link">
-            Start a Chat
+          <p className="font-medium">No Threads Yet</p>
+          <Link to={link.newThread(persona.id)} className="text-link">
+            Start a Thread
           </Link>
         </div>
       ) : null}
@@ -142,7 +141,7 @@ function Chats({ persona }: { persona: PersonaDetailsResponse }) {
           <thead className="border-b border-line text-xs text-muted">
             <tr>
               <th scope="col" className="px-2.5 py-2 font-semibold">
-                Chat
+                Thread
               </th>
               <th scope="col" className="hidden w-44 px-2.5 py-2 font-semibold sm:table-cell">
                 Model
@@ -189,7 +188,7 @@ function Chats({ persona }: { persona: PersonaDetailsResponse }) {
   );
 }
 
-/** The heading with the default model, a menu (Pin, Rename, Delete), and the new chat button. */
+/** The heading with the default model, a menu (Pin, Rename, Delete), and the New Thread button. */
 function Header({ persona }: { persona: PersonaDetailsResponse }) {
   const client = useQueryClient();
   const navigate = useNavigate();
@@ -258,9 +257,9 @@ function Header({ persona }: { persona: PersonaDetailsResponse }) {
               },
             ]}
           />
-          <Link to={newChatLink(persona.id)} className="button-link">
+          <Link to={link.newThread(persona.id)} className="button-link">
             <LuPlus aria-hidden />
-            New Chat
+            New Thread
           </Link>
         </div>
       </div>
@@ -279,7 +278,7 @@ function Header({ persona }: { persona: PersonaDetailsResponse }) {
         onCancel={() => setDeleting(false)}
       >
         <p>
-          {persona.name} is deleted with its chats, files, and schedules. This cannot be undone.
+          {persona.name} is deleted with its threads, files, and schedules. This cannot be undone.
         </p>
       </ConfirmDialog>
     </>
@@ -289,7 +288,7 @@ function Header({ persona }: { persona: PersonaDetailsResponse }) {
 type Tab = "chats" | "persona";
 
 const TABS: readonly [Tab, string][] = [
-  ["chats", "Chats"],
+  ["chats", "Threads"],
   ["persona", "Details"],
 ];
 
@@ -329,7 +328,7 @@ export function PersonaDetails({ id }: { id: string }) {
   return (
     <section className="screen max-w-6xl">
       <PageTitle page={data ? data.name : "Assistant"} />
-      <QueryState query={persona} back={{ to: path.home, label: "New Chat" }}>
+      <QueryState query={persona} back={{ to: path.home, label: "Your Assistant" }}>
         {data ? (
           <>
             <Header persona={data} />

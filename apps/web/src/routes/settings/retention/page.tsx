@@ -105,7 +105,7 @@ export function RetentionForm({
       </div>
       <ConfirmDialog
         open={question !== null}
-        title="Remove Old Chats?"
+        title="Remove Old Threads?"
         confirm="Turn On"
         busy={confirm.isPending}
         error={confirm.error ? describeError(confirm.error).message : undefined}
@@ -114,8 +114,8 @@ export function RetentionForm({
       >
         {question ? <p>{removes(question.preview)}</p> : null}
         <p>
-          The first removal comes in 7 days, so you can still change this. After that, removed chats
-          and messages cannot be brought back.
+          The first removal comes in 7 days, so you can still change this. After that, removed
+          threads and messages cannot be brought back.
         </p>
       </ConfirmDialog>
     </form>
@@ -136,7 +136,7 @@ export default function RetentionPage() {
   return (
     <SettingsPage
       title="Retention"
-      description="Copilot keeps your chats until you delete them. Turn on a limit to remove old ones. Removed chats cannot be brought back, except from your server's backups."
+      description="Copilot keeps your threads until you delete them. Turn on a limit to remove old ones. Removed threads cannot be brought back, except from your server's backups."
     >
       <QueryState query={retention}>
         {retention.data ? (
@@ -148,10 +148,10 @@ export default function RetentionPage() {
             <div className="space-y-1 text-sm text-muted">
               <p>{standing(retention.data)}</p>
               {usage.data ? (
-                <p>{`Your chats and their files take ${size(usage.data.usedBytes)}.`}</p>
+                <p>{`Your threads and their files take ${size(usage.data.usedBytes)}.`}</p>
               ) : null}
               <p>
-                Pinned chats, chats that wait for you, memories, and assistants and agents with
+                Pinned threads, threads that wait for you, memories, and assistants and agents with
                 their files are never removed.
               </p>
             </div>

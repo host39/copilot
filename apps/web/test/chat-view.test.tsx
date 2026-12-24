@@ -263,7 +263,8 @@ describe("chat settings", () => {
   });
 
   test("the menu offers to save instructions while the chat has some", () => {
-    expect(menuActions({ instructions: "Be brief." }, NO_FEATURES)).toEqual([
+    expect(menuActions({ ...chat, instructions: "Be brief." }, NO_FEATURES)).toEqual([
+      "rename",
       "persona",
       "instructions",
       "pin",
@@ -272,7 +273,19 @@ describe("chat settings", () => {
       "save-instructions",
       "delete",
     ]);
-    expect(menuActions({ instructions: " " }, NO_FEATURES)).not.toContain("save-instructions");
+    expect(menuActions({ ...chat, instructions: " " }, NO_FEATURES)).not.toContain(
+      "save-instructions"
+    );
+  });
+
+  test("a main thread has its settings on the assistant, and is cleared, not deleted", () => {
+    const main = { ...chat, id: "p1", personaId: "p1" };
+    expect(menuActions(main, { memory: true, retrieval: true })).toEqual([
+      "persona",
+      "schedule",
+      "delete",
+    ]);
+    expect(menuActions(main, NO_FEATURES, true)).toContain("usage");
   });
 
   test("copying another one's instructions appends them after a blank line", () => {
@@ -661,7 +674,7 @@ describe("the chat view", () => {
     expect(header).toContain(`href="/assistants/${PERSONA}"`);
     expect(header).toContain("✈️ Travel");
     expect(header.indexOf("✈️ Travel")).toBeLessThan(header.indexOf("Trip plans"));
-    expect(header).toMatch(/<h1[^>]*>.*Chat Actions: <\/span><span class="truncate">Trip plans/);
+    expect(header).toMatch(/<h1[^>]*>.*Thread Actions: <\/span><span class="truncate">Trip plans/);
     // The model picker is not in the top bar; it sits in the composer, before Send.
     expect(header).not.toContain("Model: </span>");
     const footer = html.slice(html.indexOf('class="composer-box"'));
@@ -670,12 +683,10 @@ describe("the chat view", () => {
     expect(footer.indexOf(">GPT</span>")).toBeLessThan(footer.indexOf('aria-label="Send"'));
     expect(footer).toContain('placeholder="Reply"');
     expect(html).not.toContain("Choose a model to continue.");
-    // The tab names the chat; phones get New chat (in the chat's persona) in the header.
+    // The tab names the thread, and the tag above the message field says so and leads back.
     expect(html).toContain("<title>Copilot | Trip plans</title>");
-    expect(html).toMatch(
-      /aria-label="New Chat" title="New Chat \(Ctrl\+Shift\+O\)" class="[^"]*lg:hidden"/
-    );
-    expect(html).toContain(`href="/?persona=${PERSONA}"`);
+    expect(html).toContain("Talking about: Trip plans");
+    expect(html).toMatch(/aria-label="Back to [^"]*Travel"/);
     // The composer's picker is cut short so the row's buttons keep their room on phones.
     expect(footer).toContain("max-w-44");
   });

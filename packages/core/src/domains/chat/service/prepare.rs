@@ -140,7 +140,7 @@ impl ChatService {
         id: ChatId,
         input: TurnInput,
     ) -> DomainResult<PreparedTurn> {
-        let chat = self.get(actor, id).await?;
+        let chat = self.answered_by(actor, self.get(actor, id).await?).await?;
         let loaded = self.load(actor, &chat).await?;
         match input {
             TurnInput::Send {
@@ -172,7 +172,7 @@ impl ChatService {
         id: ChatId,
         trigger: CompactionTrigger,
     ) -> DomainResult<Option<Compaction>> {
-        let chat = self.get(actor, id).await?;
+        let chat = self.answered_by(actor, self.get(actor, id).await?).await?;
         let loaded = self.load(actor, &chat).await?;
         if !loaded.settings.switches().summarize_chats {
             return match trigger {
@@ -396,6 +396,14 @@ impl ChatService {
                     .iter()
                     .position(|message| message.id() == from && message.role() == Role::User)
                     .ok_or_else(|| DomainError::not_found("Message", from.to_string()))?;
+                let later = &loaded.history[position + 1..];
+                if chat.is_main() && later.iter().any(|message| message.role() == Role::User) {
+                    return Err(DomainError::business_rule(
+                        "In the main thread only your last message can be edited, because \
+                         everything after it goes.",
+                        "MAIN_THREAD",
+                    ));
+                }
                 Some((from, position))
             }
             None => None,
@@ -575,6 +583,14 @@ impl ChatService {
             return Err(not_awaiting());
         }
         let decisions = checked(message, decisions)?;
+        let lasting = |decision: &CallDecision| decision.scope == DecisionScope::Chat;
+        if chat.is_main() && decisions.iter().any(lasting) {
+            return Err(DomainError::business_rule(
+                "The main thread never ends, so approve once, or set the tool to Auto in \
+                 Settings.",
+                "MAIN_THREAD",
+            ));
+        }
         let hash = message
             .context_hash()
             .ok_or_else(|| missing_snapshot(message_id))?;
@@ -803,6 +819,23 @@ impl ChatService {
             .await?;
         index.extend(found.into_iter().flatten().map(|file| (file.id(), file)));
         Ok(index)
+    }
+
+    /// The chat with the model that answers it. A main thread names none: its assistant's
+    /// answers, or the usual one.
+    pub(super) async fn answered_by(&self, actor: &Actor, chat: Chat) -> DomainResult<Chat> {
+        if !chat.is_main() {
+            return Ok(chat);
+        }
+        let persona = self.persona(actor, chat.persona_id()).await?;
+        let model = match persona.default_model_id() {
+            Some(model) => Some(model),
+            None => {
+                let models = self.stores.models.list(actor.user_id).await?;
+                self.connections.usual(&models)
+            }
+        };
+        Ok(chat.with_model(model))
     }
 
     async fn load(&self, actor: &Actor, chat: &Chat) -> DomainResult<Loaded> {
@@ -1568,6 +1601,52 @@ mod tests {
             turn.last_message().unwrap().text_content(),
             "Second, edited"
         );
+    }
+
+    #[tokio::test]
+    async fn a_main_thread_answers_with_the_assistants_model_and_edits_only_its_end() {
+        let f = fixture();
+        let caller = actor();
+        let model = model(&f, &caller).await;
+        let home = f.personas.list(&caller).await.unwrap().remove(0);
+        let chat = f.chats.main(&caller, home.id()).await.unwrap();
+        assert_eq!(chat.model_id(), None);
+        let turn = f.chats.prepare(&caller, chat.id(), send("First")).await;
+        let turn = turn.unwrap();
+        assert_eq!(turn.model.id(), model);
+        let first = turn.last_message().unwrap().id();
+        assert_eq!(turn.chat.title(), home.name());
+        let second = f.chats.prepare(&caller, chat.id(), send("Second")).await;
+        let second = second.unwrap().last_message().unwrap().id();
+
+        let edit = |from| TurnInput::Send {
+            text: "Edited".to_owned(),
+            file_ids: Vec::new(),
+            edit_from: Some(from),
+        };
+        let refused = f.chats.prepare(&caller, chat.id(), edit(first)).await;
+        assert_eq!(refused.unwrap_err().code(), "MAIN_THREAD");
+        let turn = f.chats.prepare(&caller, chat.id(), edit(second)).await;
+        assert_eq!(turn.unwrap().history.len(), 2);
+
+        let paused = pause(&f, &caller, &chat.clone().with_model(Some(model))).await;
+        let decide = |scope| TurnInput::Decide {
+            message_id: paused.id(),
+            decisions: paused
+                .pending_calls()
+                .map(|call| CallDecision {
+                    call_id: call.id,
+                    decision: Decision::Approve,
+                    scope,
+                    reason: None,
+                })
+                .collect(),
+        };
+        let lasting = decide(DecisionScope::Chat);
+        let refused = f.chats.prepare(&caller, chat.id(), lasting).await;
+        assert_eq!(refused.unwrap_err().code(), "MAIN_THREAD");
+        let once = decide(DecisionScope::Once);
+        f.chats.prepare(&caller, chat.id(), once).await.unwrap();
     }
 
     #[tokio::test]

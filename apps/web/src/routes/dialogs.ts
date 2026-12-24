@@ -1,7 +1,7 @@
 // The screens that open as dialogs over a page (Settings, Search, Scheduled, New Assistant, New
 // Agent) while keeping their own addresses: a link, a reload, or back and forward open them as before. The
 // shell remembers the page they opened over and shows it behind them; opened by their address alone,
-// they show over the new chat screen. Pure functions, so tests check every rule without a browser.
+// they show over the first assistant. Pure functions, so tests check every rule without a browser.
 
 import path from "@web/routes/path";
 

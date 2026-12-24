@@ -105,6 +105,16 @@ impl Chat {
         }
     }
 
+    /// The main thread of `persona`, which never ends. It has the persona's id, so there is one
+    /// and every device of an encrypted account makes the same, and it is named after it.
+    pub fn main(persona: &Persona, now: DateTime<Utc>) -> Self {
+        Self {
+            id: ChatId::new(persona.id().uuid()),
+            title: persona.name().to_owned(),
+            ..Self::create(persona.user_id(), persona.id(), now)
+        }
+    }
+
     /// The chat `id` of one run of `schedule`, titled `<schedule name> · <local date>`, unread.
     /// The scheduler picks the id before the run starts, so it can reserve the chat first.
     pub fn scheduled(id: ChatId, schedule: &Schedule, title: String, now: DateTime<Utc>) -> Self {
@@ -129,12 +139,13 @@ impl Chat {
         }
     }
 
-    /// A new chat with this chat's persona, model, and settings, titled "<title> (fork)". Not
+    /// A new chat with this chat's persona, model, and settings, titled "<title> (fork)", or by
+    /// its first message when it leaves the main thread. Not
     /// kept: the pin, the schedule that created it (a fork is never one of its runs), and the
     /// tools approved for this chat, which the user approves again.
     pub fn forked(&self, now: DateTime<Utc>) -> Self {
         let kept = NAME_MAX_CHARS - FORK_SUFFIX.chars().count();
-        let title = if self.title.is_empty() {
+        let title = if self.title.is_empty() || self.is_main() {
             String::new()
         } else {
             let cut: String = self.title.chars().take(kept).collect();
@@ -343,6 +354,12 @@ impl Chat {
         }
     }
 
+    /// The main thread of its assistant ([`Chat::main`]). It keeps the assistant's settings, and
+    /// it is cleared, not deleted.
+    pub fn is_main(&self) -> bool {
+        self.id.uuid() == self.persona_id.uuid()
+    }
+
     /// Changed since the user last opened it.
     pub fn unread(&self) -> bool {
         self.last_read_at.is_none_or(|read| self.updated_at > read)
@@ -470,6 +487,19 @@ mod tests {
             super::title(&format!("{} y", "a".repeat(59))),
             "a".repeat(59)
         );
+    }
+
+    #[test]
+    fn a_main_thread_is_its_assistants_and_what_leaves_it_is_not() {
+        let persona = persona(UserId::new(Uuid::now_v7()));
+        let main = Chat::main(&persona, now());
+        assert!(main.is_main());
+        assert_eq!(main.title(), "Work");
+        assert_eq!(main.id(), Chat::main(&persona, now()).id());
+        let thread = main.forked(now());
+        assert!(!thread.is_main());
+        assert_eq!(thread.title(), "", "named by its first message");
+        assert!(!chat().is_main());
     }
 
     #[test]

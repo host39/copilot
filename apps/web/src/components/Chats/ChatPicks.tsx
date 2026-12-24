@@ -28,13 +28,13 @@ export function ChatPicks({
   });
   const title = (id: string) => {
     const chat = found[others.indexOf(id)]?.data;
-    return listed.get(id) ?? (chat ? chatTitle(chat) : "Chat");
+    return listed.get(id) ?? (chat ? chatTitle(chat) : "Thread");
   };
   return (
     <>
       <Picks
-        label="Add Chat"
-        placeholder="Choose a Chat"
+        label="Add Thread"
+        placeholder="Choose a Thread"
         value={value}
         title={title}
         options={recent.chats
@@ -49,7 +49,7 @@ export function ChatPicks({
           disabled={recent.isFetchingNextPage}
           onClick={() => void recent.fetchNextPage()}
         >
-          Load Older Chats
+          Load Older Threads
         </button>
       ) : null}
     </>

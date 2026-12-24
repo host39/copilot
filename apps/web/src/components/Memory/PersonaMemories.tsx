@@ -28,7 +28,7 @@ export default function PersonaMemories({ persona }: { persona: PersonaResponse 
     >
       <FormAlert>{memories.error ? describeError(memories.error).message : null}</FormAlert>
       <TileLines
-        empty={memories.isPending ? "Loading..." : "Facts only its chats know."}
+        empty={memories.isPending ? "Loading..." : "Facts only its threads know."}
         items={list.map((memory) => {
           const source = memorySource(memory);
           return {

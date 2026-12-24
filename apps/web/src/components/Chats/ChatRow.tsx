@@ -6,7 +6,7 @@ import { NavLink } from "react-router-dom";
 
 /** A chat's title, or a stand-in while the first message has not named it. */
 export function chatTitle(chat: Pick<ChatSummaryResponse, "title">): string {
-  return chat.title.trim() || "New Chat";
+  return chat.title.trim() || "New Thread";
 }
 
 /**

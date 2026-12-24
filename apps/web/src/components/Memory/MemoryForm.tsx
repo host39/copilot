@@ -73,7 +73,7 @@ export default function MemoryForm({
       />
       {memory ? null : (
         <Select label="Used In" value={level} onChange={(event) => setLevel(event.target.value)}>
-          <option value="">All Chats</option>
+          <option value="">All Threads</option>
           {(personas.data ?? []).map((persona) => (
             <option key={persona.id} value={persona.id}>
               {personaLabel(persona)}

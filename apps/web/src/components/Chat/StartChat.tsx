@@ -26,20 +26,13 @@ import type { ChatState } from "@web/routes/chat/page";
 import { toolsOn } from "@web/routes/chat/settings";
 import type { Attached } from "@web/routes/chat/turn";
 import { link } from "@web/routes/path";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 type StartChatProps = {
-  /** Who answers the new chat; the server picks while it is not known. */
-  persona?: PersonaResponse | null;
+  /** Who answers the new thread. */
+  persona: PersonaResponse;
   placeholder?: string;
-  /** In the composer's row after the tools (who the new chat screen talks to). */
-  extra?: ReactNode;
-  /**
-   * Where the message being written is kept (`draftKey`); by default its new chat
-   * draft. The new chat screen keeps one for every choice, so the text follows a change.
-   */
-  draft?: string;
 };
 
 /**
@@ -72,7 +65,7 @@ async function uploadAll(
  */
 export function draftBody(
   modelId: string,
-  persona: Pick<PersonaResponse, "id"> | null | undefined,
+  persona: Pick<PersonaResponse, "id">,
   reasoning: ReasoningLevel | null,
   tools: ToolChoice,
   voiceReplies = false,
@@ -80,7 +73,7 @@ export function draftBody(
 ): CreateChatRequest {
   return {
     modelId,
-    ...(persona ? { personaId: persona.id } : {}),
+    personaId: persona.id,
     ...(reasoning !== null ? { reasoning } : {}),
     ...(tools.toolOverrides.length > 0 ? { toolOverrides: tools.toolOverrides } : {}),
     ...(tools.builtinTools !== null ? { builtinTools: tools.builtinTools } : {}),
@@ -119,11 +112,11 @@ export function retryBody(
  * chats never exist. When an upload fails, sending again reuses the chat and the files already
  * uploaded, with the draft's current choices; leaving without a successful send deletes it.
  */
-export function StartChat({ persona, placeholder, extra, draft }: StartChatProps) {
+export function StartChat({ persona, placeholder }: StartChatProps) {
   const models = useQuery({ queryKey: keys.models, queryFn: ({ signal }) => fetchModels(signal) });
   const latest = useQuery({
-    queryKey: keys.latestChat,
-    queryFn: ({ signal }) => fetchChats({ limit: 1 }, signal),
+    queryKey: keys.latestThread,
+    queryFn: ({ signal }) => fetchChats({ main: false, limit: 1 }, signal),
   });
   const servers = useQuery({
     queryKey: keys.toolServers,
@@ -131,7 +124,7 @@ export function StartChat({ persona, placeholder, extra, draft }: StartChatProps
   });
   const shared = useSharedToolServers();
   const reads = useReadsDocuments();
-  const choices = draftKey({ personaId: persona?.id ?? null });
+  const choices = draftKey({ personaId: persona.id });
   const [kept] = useState(() => readStart(choices));
   const [choice, setChoice] = useState(kept?.choice);
   const [tools, setTools] = useState<ToolChoice>(
@@ -172,7 +165,7 @@ export function StartChat({ persona, placeholder, extra, draft }: StartChatProps
   const model = startModel(
     list,
     choice?.modelId,
-    persona?.defaultModelId,
+    persona.defaultModelId,
     latest.data?.items[0]?.modelId
   );
   const reasoning = fitLevel(model, choice?.reasoning ?? null);
@@ -223,7 +216,7 @@ export function StartChat({ persona, placeholder, extra, draft }: StartChatProps
       </FormAlert>
       {toolsOff ? <p className="text-sm text-warn">{TOOLS_OFF_NOTE}</p> : null}
       <Composer
-        draft={draft ?? choices}
+        draft={choices}
         onSend={start}
         busy={busy}
         disabled={!model}
@@ -263,7 +256,6 @@ export function StartChat({ persona, placeholder, extra, draft }: StartChatProps
             onChange={setTags}
           />
         }
-        context={extra}
       />
     </div>
   );

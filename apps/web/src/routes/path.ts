@@ -2,7 +2,7 @@
 // `link` to fill in ids.
 
 const path = {
-  /** New chat (the default screen). */
+  /** The first assistant (the default screen). */
   home: "/",
   chat: "/chats/:chatId",
   search: "/search",
@@ -13,13 +13,14 @@ const path = {
   agentNew: "/agents/new",
   /** An assistant or an agent. */
   persona: "/assistants/:personaId",
+  newThread: "/assistants/:personaId/new",
+  personaSettings: "/assistants/:personaId/settings",
   /** What assistants and agents did for others. */
   activity: "/activity",
 
   settings: "/settings",
   account: "/settings/account",
   appearance: "/settings/appearance",
-  homeSettings: "/settings/home",
   instructions: "/settings/instructions",
   memory: "/settings/memory",
   notes: "/settings/notes",
@@ -67,6 +68,8 @@ export const link = {
   chat: (chatId: string) => `/chats/${id(chatId)}`,
   schedule: (scheduleId: string) => `/scheduled/${id(scheduleId)}`,
   persona: (personaId: string) => `/assistants/${id(personaId)}`,
+  newThread: (personaId: string) => `/assistants/${id(personaId)}/new`,
+  personaSettings: (personaId: string) => `/assistants/${id(personaId)}/settings`,
   provider: (providerId: string) => `/settings/providers/${id(providerId)}`,
   connection: (connectionId: string) => `/settings/connections/${id(connectionId)}`,
   toolServer: (serverId: string) => `/settings/tools/${id(serverId)}`,

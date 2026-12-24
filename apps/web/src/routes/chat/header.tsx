@@ -3,6 +3,8 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { describeError } from "@web/api/errors";
 import { deleteChat, forkChat, saveInstructions, updateChat } from "@web/api/routes/chats";
 import { keys } from "@web/api/routes/keys";
+import { fetchMainThread } from "@web/api/routes/personas";
+import { ThreadsButton } from "@web/components/Chat/Threads";
 import { chatTitle } from "@web/components/Chats/ChatRow";
 import { ConfirmDialog } from "@web/components/Dialog/ConfirmDialog";
 import { Modal } from "@web/components/Dialog/Modal";
@@ -13,15 +15,15 @@ import { useFeatures } from "@web/hooks/useFeatures";
 import { usePhone } from "@web/hooks/usePhone";
 import { useShortcuts } from "@web/hooks/useShortcuts";
 import { InstructionsForm, useChatSaved } from "@web/routes/chat/dialogs";
+import { isMain } from "@web/routes/chat/main";
 import { type MenuAction, menuActions, titleSchema } from "@web/routes/chat/settings";
 import { UsageButton, UsagePanel, type UsageProps } from "@web/routes/chat/usage";
-import { newChatLink } from "@web/routes/home/draft";
 import path, { link } from "@web/routes/path";
 import { personaLabel } from "@web/routes/persona/forms";
 import { newScheduleLink } from "@web/routes/schedule/draft";
-import { withHint } from "@web/shortcuts";
 import { lazy, type ReactNode, Suspense, useRef, useState } from "react";
 import {
+  LuArrowLeft,
   LuBot,
   LuBrain,
   LuCalendarPlus,
@@ -35,7 +37,6 @@ import {
   LuSave,
   LuScrollText,
   LuSearch,
-  LuSquarePen,
   LuTrash2,
 } from "react-icons/lu";
 import { Link, useNavigate } from "react-router-dom";
@@ -90,7 +91,7 @@ function TitleForm({ chat, onDone }: { chat: ChatResponse; onDone: () => void })
       }}
     >
       <label htmlFor="chat-title" className="sr-only">
-        Chat Title
+        Thread Title
       </label>
       <input
         id="chat-title"
@@ -123,7 +124,8 @@ function TitleForm({ chat, onDone }: { chat: ChatResponse; onDone: () => void })
 type Sheet =
   "instructions" | "memories" | "access" | "usage" | "delete" | "save-instructions" | null;
 
-/** Opens a copy of a chat, up to `messageId` (all of it without one), as a new chat. */
+/** Opens a copy of a thread, up to `messageId` (all of it without one), as a new one; of a main
+ * thread only the last turn up to there. */
 export function useFork(chatId: string) {
   const client = useQueryClient();
   const navigate = useNavigate();
@@ -142,6 +144,104 @@ function Later({ children }: { children: ReactNode }) {
   return <Suspense fallback={<PageLoading />}>{children}</Suspense>;
 }
 
+/** Deletes a thread, or empties a main thread, after a confirmation. */
+function DeleteDialog({ chat, onDone }: { chat: ChatResponse; onDone: () => void }) {
+  const client = useQueryClient();
+  const navigate = useNavigate();
+  const main = isMain(chat);
+  const remove = useMutation({
+    // A main thread is there again at once, empty.
+    mutationFn: async () => {
+      await deleteChat(chat.id);
+      return main ? fetchMainThread(chat.id) : null;
+    },
+    onSuccess: (fresh) => {
+      if (fresh) {
+        client.setQueryData(keys.chatMessages(chat.id), []);
+        client.setQueryData(keys.chatSummary(chat.id), null);
+        client.setQueryData(keys.chat(chat.id), fresh);
+        onDone();
+      } else client.removeQueries({ queryKey: keys.chat(chat.id) });
+      void client.invalidateQueries({ queryKey: [...keys.chats, "list"] });
+      void client.invalidateQueries({ queryKey: keys.runs });
+      if (!fresh) navigate(link.persona(chat.personaId), { replace: true });
+    },
+  });
+  return (
+    <ConfirmDialog
+      open
+      title={main ? "Clear Conversation?" : "Delete Thread?"}
+      confirm={main ? "Clear Conversation" : "Delete Thread"}
+      busy={remove.isPending}
+      error={remove.error ? describeError(remove.error).message : undefined}
+      onConfirm={() => remove.mutate()}
+      onCancel={onDone}
+    >
+      <p>
+        {main
+          ? "Its messages, attachments, and notes are deleted. Threads and memories stay."
+          : `"${chatTitle(chat)}" is deleted with its messages, attachments, and notes.`}
+      </p>
+    </ConfirmDialog>
+  );
+}
+
+/** Moves a thread's instructions to its assistant or agent, after a confirmation. */
+function SaveInstructionsDialog({
+  chatId,
+  name,
+  onDone,
+}: {
+  chatId: string;
+  name: string;
+  onDone: () => void;
+}) {
+  const client = useQueryClient();
+  const append = useMutation({
+    mutationFn: () => saveInstructions(chatId),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: keys.chat(chatId), exact: true });
+      void client.invalidateQueries({ queryKey: keys.personas });
+      onDone();
+    },
+  });
+  return (
+    <ConfirmDialog
+      open
+      title={`Save Instructions to ${name}?`}
+      confirm="Save Instructions"
+      tone="primary"
+      busy={append.isPending}
+      error={append.error ? describeError(append.error).message : undefined}
+      onConfirm={() => append.mutate()}
+      onCancel={onDone}
+    >
+      <p>
+        {`This thread's instructions are added to the end of ${name}'s instructions and cleared here, so they are not sent twice.`}
+      </p>
+    </ConfirmDialog>
+  );
+}
+
+/** The way from a thread back to its assistant or agent. */
+function Back({ persona }: { persona: PersonaResponse | null }) {
+  if (!persona) return null;
+  return (
+    <>
+      <Link
+        to={link.persona(persona.id)}
+        className="min-w-0 max-w-[40%] shrink-0 truncate rounded-md px-2 py-1 text-muted hover:bg-raised hover:text-fg max-sm:max-w-full max-sm:py-0 max-sm:text-xs"
+      >
+        <LuArrowLeft aria-hidden className="mr-1 inline size-4 align-[-0.15em]" />
+        {personaLabel(persona)}
+      </Link>
+      <span aria-hidden className="text-muted max-sm:hidden">
+        /
+      </span>
+    </>
+  );
+}
+
 type ChatHeaderProps = {
   chat: ChatResponse;
   persona: PersonaResponse | null;
@@ -149,71 +249,51 @@ type ChatHeaderProps = {
 };
 
 /**
- * The chat's thin top bar: the drawer button on phones, then a breadcrumb with the assistant or agent
- * and the title, which opens the chat's actions, and at the right what
- * the chat has used so far (its menu on phones). Phones put the name above the title, and get
- * Search and New Chat at the right.
+ * The thin top bar: the drawer button on phones, then the way back to the assistant or agent and
+ * the title, which opens the thread's actions (a main thread has the assistant's name alone), and at
+ * the right what it has used so far (its menu on phones) and Threads. Phones put the name above the
+ * title, and get Search at the right.
  */
 export function ChatHeader({ chat, persona, usage }: ChatHeaderProps) {
   const features = useFeatures();
   const phone = usePhone();
   const fork = useFork(chat.id);
   const saved = useChatSaved();
-  const client = useQueryClient();
   const navigate = useNavigate();
   const [sheet, setSheet] = useState<Sheet>(null);
   const [renaming, setRenaming] = useState(false);
   const close = () => setSheet(null);
 
+  const main = isMain(chat);
   const change = useMutation({
     mutationFn: (body: Parameters<typeof updateChat>[1]) => updateChat(chat.id, body),
     onSuccess: (result) => saved(result),
   });
-  const remove = useMutation({
-    mutationFn: () => deleteChat(chat.id),
-    onSuccess: () => {
-      client.removeQueries({ queryKey: keys.chat(chat.id) });
-      void client.invalidateQueries({ queryKey: [...keys.chats, "list"] });
-      void client.invalidateQueries({ queryKey: keys.runs });
-      navigate(path.home, { replace: true });
-    },
-  });
-
-  const append = useMutation({
-    mutationFn: () => saveInstructions(chat.id),
-    onSuccess: () => {
-      void client.invalidateQueries({ queryKey: keys.chat(chat.id), exact: true });
-      void client.invalidateQueries({ queryKey: keys.personas });
-      close();
-    },
-  });
-
   // Ctrl/Cmd+Shift+Backspace asks to delete the chat, as its menu's Delete does.
   useShortcuts({
     delete: () => {
-      remove.reset();
       setSheet("delete");
     },
   });
 
-  const rename: MenuItem = {
-    key: "rename",
-    label: "Rename",
-    icon: <LuPencil />,
-    onSelect: () => setRenaming(true),
-  };
+  const name = persona?.name ?? "Its Assistant";
+  const actions = main ? "Assistant Actions" : "Thread Actions";
   const items: Record<MenuAction, MenuItem> = {
+    rename: {
+      key: "rename",
+      label: "Rename",
+      icon: <LuPencil />,
+      onSelect: () => setRenaming(true),
+    },
     persona: {
       key: "persona",
-      label: persona ? `Open ${persona.name}` : "Open Assistant",
+      label: `${name} Settings`,
       icon: <LuBot />,
-      onSelect: () => {
-        navigate(link.persona(chat.personaId));
-      },
+      onSelect: () => navigate(link.personaSettings(chat.personaId)),
     },
     instructions: {
       key: "instructions",
-      label: "Chat Instructions",
+      label: "Thread Instructions",
       icon: <LuScrollText />,
       onSelect: () => setSheet("instructions"),
     },
@@ -225,19 +305,19 @@ export function ChatHeader({ chat, persona, usage }: ChatHeaderProps) {
     },
     access: {
       key: "access",
-      label: "Access to Other Chats",
+      label: "Access to Other Threads",
       icon: <LuKeyRound />,
       onSelect: () => setSheet("access"),
     },
     fork: {
       key: "fork",
-      label: "Fork Chat",
+      label: "Fork Thread",
       icon: <LuGitFork />,
       onSelect: () => fork.mutate(undefined),
     },
     usage: {
       key: "usage",
-      label: "Chat Usage",
+      label: "Usage",
       icon: <LuGauge />,
       onSelect: () => setSheet("usage"),
     },
@@ -255,21 +335,19 @@ export function ChatHeader({ chat, persona, usage }: ChatHeaderProps) {
     },
     "save-instructions": {
       key: "save-instructions",
-      label: `Save Instructions to ${persona?.name ?? "Its Assistant"}`,
+      label: `Save Instructions to ${name}`,
       icon: <LuSave />,
       onSelect: () => {
-        append.reset();
         setSheet("save-instructions");
       },
     },
     delete: {
       key: "delete",
-      label: "Delete",
+      label: main ? "Clear Conversation" : "Delete",
       icon: <LuTrash2 />,
       tone: "danger",
       hint: "delete",
       onSelect: () => {
-        remove.reset();
         setSheet("delete");
       },
     },
@@ -280,56 +358,35 @@ export function ChatHeader({ chat, persona, usage }: ChatHeaderProps) {
       <div className="flex min-h-11 items-center gap-1 pointer-coarse:min-h-13">
         <MenuButton />
         <div className="flex min-w-0 flex-1 items-center gap-0.5 text-sm max-sm:flex-col max-sm:items-start max-sm:gap-0 max-sm:py-1">
-          {persona ? (
-            <>
-              <Link
-                to={link.persona(persona.id)}
-                className="min-w-0 max-w-[40%] shrink-0 truncate rounded-md px-2 py-1 text-muted hover:bg-raised hover:text-fg max-sm:max-w-full max-sm:py-0 max-sm:text-xs"
-              >
-                {personaLabel(persona)}
-              </Link>
-              <span aria-hidden className="text-muted max-sm:hidden">
-                /
-              </span>
-            </>
-          ) : null}
+          <Back persona={main ? null : persona} />
           {renaming ? (
             <TitleForm chat={chat} onDone={() => setRenaming(false)} />
           ) : (
             <h1 className="max-w-full min-w-0 font-sans">
               <Menu
-                label="Chat Actions"
+                label={actions}
                 align="start"
                 className="min-w-0"
                 buttonClass="flex min-h-8 max-w-full min-w-0 items-center gap-1 rounded-md px-2 font-semibold sm:pointer-coarse:min-h-10 text-fg hover:bg-raised focus-visible:outline-2 focus-visible:outline-accent aria-expanded:bg-raised"
                 trigger={
                   <>
-                    <span className="sr-only">Chat Actions: </span>
-                    <span className="truncate">{chatTitle(chat)}</span>
+                    <span className="sr-only">{`${actions}: `}</span>
+                    <span className="truncate">
+                      {main && persona ? personaLabel(persona) : chatTitle(chat)}
+                    </span>
                     <LuChevronDown aria-hidden className="size-4 shrink-0 text-muted" />
                   </>
                 }
-                items={[
-                  rename,
-                  ...menuActions(chat, features),
-                  ...(phone ? ["usage" as const] : []),
-                ].map((action) => (typeof action === "string" ? items[action] : action))}
+                items={menuActions(chat, features, phone).map((action) => items[action])}
               />
             </h1>
           )}
         </div>
         <UsageButton {...usage} />
-        {/* Phones and narrow windows, where the sidebar's Search and New Chat are a drawer away. */}
+        <ThreadsButton personaId={chat.personaId} name={name} />
+        {/* Phones and narrow windows, where the sidebar's Search is a drawer away. */}
         <Link to={path.search} aria-label="Search" title="Search" className="icon-button lg:hidden">
           <LuSearch aria-hidden className="size-5" />
-        </Link>
-        <Link
-          to={newChatLink(chat.personaId)}
-          aria-label="New Chat"
-          title={withHint("New Chat", "newChat")}
-          className="icon-button lg:hidden"
-        >
-          <LuSquarePen aria-hidden className="size-5" />
         </Link>
       </div>
       {change.isError || fork.isError ? (
@@ -340,7 +397,7 @@ export function ChatHeader({ chat, persona, usage }: ChatHeaderProps) {
 
       <Modal
         open={sheet === "instructions"}
-        title="Chat Instructions"
+        title="Thread Instructions"
         placement="side"
         onClose={close}
       >
@@ -351,39 +408,18 @@ export function ChatHeader({ chat, persona, usage }: ChatHeaderProps) {
           <ChatMemories chatId={chat.id} />
         </Later>
       </Modal>
-      <Modal open={sheet === "access"} title="Access to Other Chats" onClose={close}>
+      <Modal open={sheet === "access"} title="Access to Other Threads" onClose={close}>
         <Later>
           <AccessForm owner={{ chatId: chat.id }} onDone={close} />
         </Later>
       </Modal>
-      <Modal open={sheet === "usage"} title="Chat Usage" onClose={close}>
+      <Modal open={sheet === "usage"} title="Usage" onClose={close}>
         <UsagePanel {...usage} />
       </Modal>
-      <ConfirmDialog
-        open={sheet === "delete"}
-        title="Delete Chat?"
-        confirm="Delete Chat"
-        busy={remove.isPending}
-        error={remove.error ? describeError(remove.error).message : undefined}
-        onConfirm={() => remove.mutate()}
-        onCancel={close}
-      >
-        <p>{`"${chatTitle(chat)}" is deleted with its messages and attachments.`}</p>
-      </ConfirmDialog>
-      <ConfirmDialog
-        open={sheet === "save-instructions"}
-        title={`Save Instructions to ${persona?.name ?? "Its Assistant"}?`}
-        confirm="Save Instructions"
-        tone="primary"
-        busy={append.isPending}
-        error={append.error ? describeError(append.error).message : undefined}
-        onConfirm={() => append.mutate()}
-        onCancel={close}
-      >
-        <p>
-          {`This chat's instructions are added to the end of ${persona?.name ?? "its assistant"}'s instructions and cleared here, so they are not sent twice.`}
-        </p>
-      </ConfirmDialog>
+      {sheet === "delete" ? <DeleteDialog chat={chat} onDone={close} /> : null}
+      {sheet === "save-instructions" ? (
+        <SaveInstructionsDialog chatId={chat.id} name={name} onDone={close} />
+      ) : null}
     </header>
   );
 }

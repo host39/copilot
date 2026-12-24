@@ -652,7 +652,7 @@ describe("the schedule_prompt approval card", () => {
     );
     expect(html).toContain("Reading the rule");
     expect(html).toContain("None");
-    expect(html).toContain("This chat&#x27;s model");
+    expect(html).toContain("This thread&#x27;s model");
   });
 });
 

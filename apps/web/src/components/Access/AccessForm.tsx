@@ -21,9 +21,9 @@ import { Link } from "react-router-dom";
 /** The modes in words. `persona` is the chats of the same assistant or agent. */
 export const ACCESS_LABELS: Record<ChatAccessMode, string> = {
   none: "None",
-  selected: "Selected Chats",
-  persona: "Its Own Chats",
-  account: "All Chats",
+  selected: "Selected Threads",
+  persona: "Its Own Threads",
+  account: "All Threads",
 };
 
 const MODES: ChatAccessMode[] = ["none", "selected", "persona", "account"];
@@ -42,7 +42,7 @@ export function AccessPicker({
   const name = useId();
   return (
     <fieldset className="space-y-2.5">
-      <legend className="field-label mb-1.5">Access to Other Chats</legend>
+      <legend className="field-label mb-1.5">Access to Other Threads</legend>
       <div className="segments">
         {MODES.map((mode) => (
           <label key={mode} className="segment">
@@ -132,7 +132,7 @@ export default function AccessForm({ owner, onDone }: { owner: AccessOwner; onDo
     <QueryState query={access}>
       <div className="space-y-4">
         <p className="text-sm text-muted">
-          Chats a model may look things up in. It reads them only when an answer needs it.
+          Threads a model may look things up in. It reads them only when an answer needs it.
         </p>
         {settings && !settings.search ? (
           <p className="form-warning">

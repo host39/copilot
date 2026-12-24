@@ -20,7 +20,9 @@ const Enroll = lazy(() => import("@web/routes/auth/enroll/page"));
 const Connect = lazy(() => import("@web/routes/connect/page"));
 const SignInDone = lazy(() => import("@web/routes/oauth-done/page"));
 
-const Home = lazy(() => import("@web/routes/home/page"));
+const Home = lazy(() => import("@web/routes/assistant/home"));
+const Assistant = lazy(() => import("@web/routes/assistant/page"));
+const NewThread = lazy(() => import("@web/routes/assistant/new"));
 const Chat = lazy(() => import("@web/routes/chat/page"));
 const Persona = lazy(() => import("@web/routes/persona/page"));
 const NotFound = lazy(() => import("@web/routes/not-found/page"));
@@ -39,7 +41,6 @@ const AddPersona = lazy(loadAddPersona);
 const Settings = lazy(loadSettings);
 const Account = lazy(() => import("@web/routes/settings/account/page"));
 const Appearance = lazy(() => import("@web/routes/settings/appearance/page"));
-const HomeSettings = lazy(() => import("@web/routes/settings/home/page"));
 const Instructions = lazy(() => import("@web/routes/settings/instructions/page"));
 const Memory = BUILD_MEMORY ? lazy(() => import("@web/routes/settings/memory/page")) : null;
 const Notes = lazy(() => import("@web/routes/settings/notes/page"));
@@ -71,7 +72,9 @@ const pages = (
   <>
     <Route path={path.home} element={<Home />} />
     <Route path={path.chat} element={<Chat />} />
-    <Route path={path.persona} element={<Persona />} />
+    <Route path={path.persona} element={<Assistant />} />
+    <Route path={path.newThread} element={<NewThread />} />
+    <Route path={path.personaSettings} element={<Persona />} />
     <Route path={path.activity} element={Activity ? <Activity /> : <NotFound />} />
     <Route path={path.notFound} element={<NotFound />} />
   </>
@@ -106,7 +109,6 @@ const dialogs = (
         <Route index element={<Account />} />
         <Route path={path.account} element={<Account />} />
         <Route path={path.appearance} element={<Appearance />} />
-        <Route path={path.homeSettings} element={<HomeSettings />} />
         <Route path={path.instructions} element={<Instructions />} />
         <Route path={path.memory} element={Memory ? <Memory /> : <MissingSection />} />
         <Route path={path.notes} element={<Notes />} />

@@ -10,6 +10,7 @@ import type {
   PersonaResponse,
 } from "@copilot/contracts";
 import { builtinOn } from "@web/components/Chat/tools";
+import { isMain } from "@web/routes/chat/main";
 import type { ViewMessage } from "@web/routes/chat/stream";
 import { z } from "zod";
 
@@ -34,7 +35,7 @@ export function modelNotice(
 ): string | null {
   if (chat.modelId === null) return "Choose a model to continue.";
   if (models && !models.some((model) => model.id === chat.modelId)) {
-    return "This chat's model is turned off or no longer listed. Choose another one to continue.";
+    return "This model is turned off or no longer listed. Choose another one to continue.";
   }
   return null;
 }
@@ -57,6 +58,7 @@ export function toolsOn(
 }
 
 export type MenuAction =
+  | "rename"
   | "persona"
   | "instructions"
   | "memories"
@@ -69,15 +71,20 @@ export type MenuAction =
   | "delete";
 
 /**
- * The overflow menu's actions: every chat offers its assistant or agent, Schedule This Prompt, and
- * Fork Chat; Save Instructions while it has some; Memories and Access to Other Chats while the
- * server has them on. `usage` is for phones, whose header has no room for it (see the header).
+ * The overflow menu's actions: every thread offers its assistant's or agent's settings, Schedule
+ * This Prompt, and Fork Thread; Save Instructions while it has some; Memories and Access to Other
+ * Threads while the server has them on. A main thread has its settings on the assistant.
+ * Phones also get `usage`, for which their header has no room.
  */
 export function menuActions(
-  chat: Pick<ChatResponse, "instructions">,
-  features: Pick<Features, "memory" | "retrieval">
+  chat: Pick<ChatResponse, "id" | "personaId" | "instructions">,
+  features: Pick<Features, "memory" | "retrieval">,
+  phone = false
 ): MenuAction[] {
+  const usage = phone ? (["usage"] as const) : [];
+  if (isMain(chat)) return ["persona", "schedule", ...usage, "delete"];
   return [
+    "rename",
     "persona",
     "instructions",
     "pin",
@@ -85,6 +92,7 @@ export function menuActions(
     ...(features.retrieval ? (["access"] as const) : []),
     "schedule",
     "fork",
+    ...usage,
     ...(chat.instructions.trim() ? (["save-instructions"] as const) : []),
     "delete",
   ];

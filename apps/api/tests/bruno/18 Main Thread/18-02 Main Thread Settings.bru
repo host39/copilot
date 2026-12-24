@@ -1,0 +1,32 @@
+meta {
+  name: 18-02 Main Thread Settings
+  type: http
+  seq: 3
+}
+
+patch {
+  url: {{baseUrl}}/api/chats/{{mainId}}
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "pinned": true
+  }
+}
+
+assert {
+  res.status: eq 422
+  res.body.code: eq MAIN_THREAD
+}
+
+docs {
+  **Endpoint:** `PATCH /api/chats/{id}`
+
+  **This test verifies:** the main thread has the assistant's settings and takes none of its own.
+}

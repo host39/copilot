@@ -142,34 +142,36 @@ where
 async fn insert_chat(
     tx: &mut Transaction<'_, Postgres>,
     chat: &Chat,
+    conflict: &str,
     key: &'static str,
 ) -> DomainResult<()> {
-    sqlx::query(
+    let sql = format!(
         "INSERT INTO chats (created_at, updated_at, last_read_at, id, user_id, persona_id, \
          model_id, schedule_id, forked_from_id, caller_chat_id, pinned, voice_replies, title, \
          instructions, reasoning, builtin_tools, tags) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)",
-    )
-    .bind(chat.created_at())
-    .bind(chat.updated_at())
-    .bind(chat.last_read_at())
-    .bind(chat.id().uuid())
-    .bind(chat.user_id().uuid())
-    .bind(chat.persona_id().uuid())
-    .bind(chat.model_id().map(ModelId::uuid))
-    .bind(chat.schedule_id().map(ScheduleId::uuid))
-    .bind(chat.forked_from_id().map(ChatId::uuid))
-    .bind(chat.caller_chat_id().map(ChatId::uuid))
-    .bind(chat.pinned())
-    .bind(chat.voice_replies())
-    .bind(chat.title())
-    .bind(chat.instructions())
-    .bind(chat.reasoning().map(ReasoningLevel::as_str))
-    .bind(builtin(chat))
-    .bind(chat.tags().map(Tags::as_slice))
-    .execute(&mut **tx)
-    .await
-    .map_err(failed(key))?;
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17){conflict}",
+    );
+    sqlx::query(sqlx::AssertSqlSafe(sql))
+        .bind(chat.created_at())
+        .bind(chat.updated_at())
+        .bind(chat.last_read_at())
+        .bind(chat.id().uuid())
+        .bind(chat.user_id().uuid())
+        .bind(chat.persona_id().uuid())
+        .bind(chat.model_id().map(ModelId::uuid))
+        .bind(chat.schedule_id().map(ScheduleId::uuid))
+        .bind(chat.forked_from_id().map(ChatId::uuid))
+        .bind(chat.caller_chat_id().map(ChatId::uuid))
+        .bind(chat.pinned())
+        .bind(chat.voice_replies())
+        .bind(chat.title())
+        .bind(chat.instructions())
+        .bind(chat.reasoning().map(ReasoningLevel::as_str))
+        .bind(builtin(chat))
+        .bind(chat.tags().map(Tags::as_slice))
+        .execute(&mut **tx)
+        .await
+        .map_err(failed(key))?;
     join_rows(tx, chat).await
 }
 
@@ -185,8 +187,9 @@ impl ChatRepository for PgStore {
              AND ($5::boolean IS NULL OR CASE WHEN $5 THEN c.schedule_id IS NOT NULL \
                ELSE c.schedule_id IS NULL AND c.caller_chat_id IS NULL END) \
              AND ($6::boolean IS NULL OR (c.caller_chat_id IS NOT NULL) = $6) \
-             AND ($7::timestamptz IS NULL OR (c.updated_at, c.id) < ($7, $8::uuid)) \
-             ORDER BY c.updated_at DESC, c.id DESC LIMIT $9"
+             AND ($7::boolean IS NULL OR (c.id = c.persona_id) = $7) \
+             AND ($8::timestamptz IS NULL OR (c.updated_at, c.id) < ($8, $9::uuid)) \
+             ORDER BY c.updated_at DESC, c.id DESC LIMIT $10"
         );
         let limit = query.limit as usize;
         let rows: Vec<SummaryRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
@@ -196,6 +199,7 @@ impl ChatRepository for PgStore {
             .bind(query.pinned)
             .bind(query.scheduled)
             .bind(query.delegated)
+            .bind(query.main)
             .bind(query.cursor.map(|cursor| cursor.updated_at))
             .bind(query.cursor.map(|cursor| cursor.id.uuid()))
             // One more than the page, to know whether another page follows.
@@ -240,7 +244,14 @@ impl ChatRepository for PgStore {
     async fn insert(&self, chat: &Chat) -> DomainResult<()> {
         let key = "database.chats.insert.failed";
         let mut tx = self.pool().begin().await.map_err(failed(key))?;
-        insert_chat(&mut tx, chat, key).await?;
+        insert_chat(&mut tx, chat, "", key).await?;
+        tx.commit().await.map_err(failed(key))
+    }
+
+    async fn insert_main(&self, chat: &Chat) -> DomainResult<()> {
+        let key = "database.chats.insert-main.failed";
+        let mut tx = self.pool().begin().await.map_err(failed(key))?;
+        insert_chat(&mut tx, chat, " ON CONFLICT DO NOTHING", key).await?;
         tx.commit().await.map_err(failed(key))
     }
 
@@ -269,7 +280,7 @@ impl ChatRepository for PgStore {
                 return Ok(false);
             }
         }
-        insert_chat(&mut tx, chat, key).await?;
+        insert_chat(&mut tx, chat, "", key).await?;
         for message in &fork.messages {
             insert(&mut tx, user, message, key).await?;
         }

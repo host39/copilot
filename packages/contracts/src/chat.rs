@@ -33,6 +33,7 @@ pub struct ApprovedTool {
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct ChatResponse {
+    /// The persona's id for its main thread.
     pub id: Uuid,
     pub persona_id: Uuid,
     /// `null` shows the model picker ("Choose a model to continue").
@@ -98,12 +99,15 @@ pub struct ChatListQuery {
     pub schedule_id: Option<Uuid>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pinned: Option<bool>,
-    /// `true`: only schedule runs (the Scheduled list); `false`: only the others (Recent chats).
+    /// `true`: only schedule runs (the Scheduled list); `false`: only the others.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scheduled: Option<bool>,
     /// `true`: only chats specialists answer tasks in (the Activity page); `false`: only the others.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delegated: Option<bool>,
+    /// `true`: only main threads; `false`: only the others.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub main: Option<bool>,
     /// The `next` of the previous page.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cursor: Option<String>,
@@ -112,7 +116,7 @@ pub struct ChatListQuery {
     pub limit: Option<u32>,
 }
 
-/// `POST /chats`: the new chat screen's draft, sent with the first message so empty chats never
+/// `POST /chats`: a new thread's draft, sent with the first message so empty chats never
 /// exist. The title comes from the first message.
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, optional_fields))]

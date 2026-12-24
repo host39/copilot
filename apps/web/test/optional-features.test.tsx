@@ -121,7 +121,7 @@ describe("the feature switches", () => {
     expect(list(all)).not.toContain("Turned Off by the Operator");
     const html = list({ ...all, plugins: false });
     expect(html.match(/Turned Off by the Operator/g)).toHaveLength(1);
-    expect(html).toContain("Summarize Long Chats");
+    expect(html).toContain("Summarize Long Threads");
     expect(list({ ...all, rag: false })).toContain("Turned Off by the Operator");
   });
 });
@@ -174,7 +174,7 @@ describe("memories", () => {
       render(
         <MemoryRow
           memory={item}
-          usedIn="All Chats"
+          usedIn="All Threads"
           busy={false}
           onChange={idle}
           onEdit={idle}
@@ -189,7 +189,7 @@ describe("memories", () => {
   });
 
   test("levels count what they hold", () => {
-    expect(levelCounts(list, [])).toEqual([{ label: "All Chats", count: 3 }]);
+    expect(levelCounts(list, [])).toEqual([{ label: "All Threads", count: 3 }]);
   });
 
   test("an answer lists the memories it used, and says when one is gone", () => {

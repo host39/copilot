@@ -1,15 +1,13 @@
-// What a chat used: the numbers of its header, what an answer drew on, the summary in place of
-// earlier messages, and an answer's menu. Also the cards of the home screen.
+// What a thread used: the numbers of its header, what an answer drew on, the summary in place of
+// earlier messages, and an answer's menu.
 
 import type { HistorySummaryResponse, MessageResponse } from "@copilot/contracts";
 import { describe, expect, test } from "@rstest/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MessageList } from "@web/components/Chat/MessageList";
+import { began, MessageList } from "@web/components/Chat/MessageList";
 import { usedIn, usedNothing } from "@web/components/Chat/used";
 import type { ToolCall, ToolResult } from "@web/routes/chat/stream";
 import { chatUsage, summarizedCount, usageText } from "@web/routes/chat/usage";
-import { waitingChats } from "@web/routes/home/tile-list";
-import { moveTile, readTiles, tilesText } from "@web/routes/home/tiles";
 import { type ComponentProps, createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
@@ -128,7 +126,7 @@ describe("what an answer used", () => {
       memories: ["m1"],
       files: ["a.pdf"],
       chats: [
-        { id: "c1", title: "New Chat" },
+        { id: "c1", title: "New Thread" },
         { id: "c2", title: "Fitness" },
       ],
     });
@@ -176,39 +174,35 @@ describe("the conversation", () => {
     expect(render({ menu: { fork: () => undefined } })).toContain("More Actions");
     expect(render({})).not.toContain("More Actions");
   });
-});
 
-describe("the home screen's cards", () => {
-  test("a stored order keeps what it hides, and new cards come last", () => {
-    const tiles = readTiles("chats,-waiting,unknown");
-    expect(tilesText(tiles)).toBe("chats,-waiting,schedules,assistants");
-    expect(tilesText(readTiles(null))).toBe("waiting,schedules,chats,assistants");
+  const actions = {
+    edit: async () => true,
+    regenerate: () => undefined,
+    retry: () => undefined,
+    continue: () => undefined,
+    decide: async () => true,
+  };
+  const count = (html: string, label: string) => html.split(`aria-label="${label}"`).length - 1;
+
+  test("only the last question of a main thread can be sent again", () => {
+    const thread = render({ actions });
+    expect(count(thread, "Edit")).toBe(2);
+    expect(count(thread, "Regenerate")).toBe(2);
+    const main = render({ actions, main: true });
+    expect(count(main, "Edit")).toBe(1);
+    expect(count(main, "Regenerate")).toBe(1);
   });
 
-  test("cards move one place and stop at the ends", () => {
-    const tiles = readTiles(null);
-    expect(tilesText(moveTile(tiles, 0, 1))).toBe("schedules,waiting,chats,assistants");
-    expect(moveTile(tiles, 0, -1)).toBe(tiles);
-    expect(moveTile(tiles, 3, 1)).toBe(tiles);
-  });
-
-  test("chats that wait for an approval come before unread ones, each once", () => {
-    const chat = (id: string, updatedAt: string, unread: boolean, awaitingApproval = false) => ({
-      id,
-      personaId: "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708200",
-      modelId: null,
-      scheduleId: null,
-      callerChatId: null,
-      title: id,
-      pinned: false,
-      unread,
-      awaitingApproval,
-      createdAt: AT,
-      updatedAt,
-    });
-    const old = chat("old", "2026-11-01T10:00:00Z", false, true);
-    const fresh = chat("fresh", AT, true);
-    const waiting = waitingChats([fresh, chat("seen", AT, false)], [old, fresh]);
-    expect(waiting.map((item) => item.id)).toEqual(["old", "fresh"]);
+  test("a thread shows between the messages it began between", () => {
+    const at = (minute: number) => `2026-11-26T10:0${minute}:00Z`;
+    const thread = (key: string, minute: number) => ({ key, at: at(minute), node: key });
+    const shown = [{ createdAt: at(1) }, { createdAt: at(3) }, { createdAt: at(5) }, {}];
+    const all = [thread("old", 0), thread("a", 2), thread("b", 4), thread("c", 6)];
+    const keys = (index: number, hidden = 0) =>
+      began(shown, index, hidden, all).map((item) => item.key);
+    expect([0, 1, 2, 3].map((index) => keys(index))).toEqual([["a"], ["b"], ["c"], []]);
+    // What a summary stands in for takes its threads along.
+    expect(keys(0, 1)).toEqual([]);
+    expect(keys(1, 1)).toEqual(["b"]);
   });
 });

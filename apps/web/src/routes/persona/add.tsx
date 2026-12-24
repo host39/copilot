@@ -29,7 +29,7 @@ const INSTRUCTIONS: Record<PersonaKind, { label: string; placeholder: string }> 
   },
   agent: {
     label: "Instructions",
-    placeholder: "Track what I eat. Always say which chat or memory each number came from.",
+    placeholder: "Track what I eat. Always say which thread or memory each number came from.",
   },
 };
 
@@ -92,7 +92,7 @@ export default function AddPersona({ kind }: { kind: PersonaKind }) {
         name="instructions"
         rows={kind === "assistant" ? 8 : 4}
         placeholder={INSTRUCTIONS[kind].placeholder}
-        hint="The system prompt of every chat with it."
+        hint="The system prompt of every thread with it."
         error={form.errors.instructions}
       />
       {BUILD_SPECIALISTS && specialists ? (

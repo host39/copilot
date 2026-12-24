@@ -37,9 +37,9 @@ subscribeToken(() => {
   starts.clear();
 });
 
-/** The composer's draft key: a chat, or the new chat screen of an assistant or agent (or of any). */
-export function draftKey(scope: { chatId: string } | { personaId: string | null }): string {
-  return "chatId" in scope ? `chat:${scope.chatId}` : `new:${scope.personaId ?? ""}`;
+/** The composer's draft key: a chat, or the New Thread screen of an assistant or agent. */
+export function draftKey(scope: { chatId: string } | { personaId: string }): string {
+  return "chatId" in scope ? `chat:${scope.chatId}` : `new:${scope.personaId}`;
 }
 
 function keep<T>(store: Map<string, T>, key: string, value: T): void {

@@ -11,7 +11,7 @@ use std::sync::Arc;
 use futures_util::future::try_join;
 
 use crate::domains::chat::entities::Chat;
-use crate::domains::chat::fork::{ChatFork, forked_history};
+use crate::domains::chat::fork::{ChatFork, forked_history, last_turn};
 use crate::domains::chat::message::Message;
 use crate::domains::chat::ports::{
     ChatQuery, ChatRepository, ChatSummary, HistorySummaryRepository, MessageRepository, Page,
@@ -111,7 +111,7 @@ pub struct NewChat {
 }
 
 /// Input of [`ChatService::update`]; `None` keeps a field, and an inner `None` clears it.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct ChatUpdate {
     pub title: Option<String>,
     pub model_id: Option<Option<ModelId>>,
@@ -230,9 +230,30 @@ impl ChatService {
         Ok(chat)
     }
 
+    /// The main thread of an assistant with privileges, made when it is first opened.
+    pub async fn main(&self, actor: &Actor, id: PersonaId) -> DomainResult<Chat> {
+        let now = self.clock.now();
+        let personas = self.stores.personas.as_ref();
+        let persona = with_persona(personas, actor.user_id, Some(id), now).await?;
+        if !persona.privileged() {
+            return Err(DomainError::business_rule(
+                "Only an assistant with privileges has a main thread.",
+                "NO_MAIN_THREAD",
+            ));
+        }
+        let main = Chat::main(&persona, now);
+        if let Some(chat) = self.stores.chats.get(actor.user_id, main.id()).await? {
+            return Ok(chat);
+        }
+        self.stores.chats.insert_main(&main).await?;
+        self.get(actor, main.id()).await
+    }
+
     /// Forks the chat: a new chat with its settings and a copy of its messages, files, and tool
-    /// history up to and including `last` (all of them without it). An answer still streaming
-    /// is left out, and calls that wait for approval are skipped in the copy.
+    /// history up to and including `last` (all of them without it). A fork of a main thread starts a
+    /// thread about one subject, so it takes only the turn that ends there, and the model that
+    /// answers the main one. An answer still streaming is left out, and calls that wait for approval
+    /// are skipped in the copy.
     pub async fn fork(
         &self,
         actor: &Actor,
@@ -252,6 +273,10 @@ impl ChatService {
                 last.map(|message| message.to_string()).unwrap_or_default(),
             )
         })?;
+        let history = match source.is_main() {
+            true => last_turn(history),
+            false => history,
+        };
         if history.is_empty() {
             return Err(DomainError::validation(
                 "This chat has no messages to fork yet.",
@@ -267,7 +292,12 @@ impl ChatService {
         };
         let owned: Vec<FileId> = files.iter().map(StoredFile::id).collect();
         let now = self.clock.now();
-        let fork = ChatFork::new(source.forked(now), &history, context, &owned, now);
+        let chat = self
+            .answered_by(actor, source)
+            .await?
+            .forked(now)
+            .titled_by(&history[0].text_content());
+        let fork = ChatFork::new(chat, &history, context, &owned, now);
         let quota = self.max_storage_mb * MEBIBYTE;
         if !self.stores.chats.insert_fork(&fork, quota).await? {
             return Err(storage_full(self.max_storage_mb));
@@ -298,6 +328,16 @@ impl ChatService {
         changes: ChatUpdate,
     ) -> DomainResult<Chat> {
         let mut chat = self.get(actor, id).await?;
+        let kept = ChatUpdate {
+            voice_replies: changes.voice_replies,
+            ..ChatUpdate::default()
+        };
+        if chat.is_main() && changes != kept {
+            return Err(DomainError::business_rule(
+                "The main thread uses the assistant's settings. Change them there.",
+                "MAIN_THREAD",
+            ));
+        }
         // Checked before anything changes, so a refused update leaves the chat as it was.
         let tags = changes
             .tags
@@ -337,7 +377,8 @@ impl ChatService {
         Ok(chat)
     }
 
-    /// Deletes the chat with its messages and attachments. The API handler cancels a live run
+    /// Deletes the chat with its messages and attachments. A main thread is there again, empty,
+    /// when it is next opened. The API handler cancels a live run
     /// of the chat first.
     pub async fn delete(&self, actor: &Actor, id: ChatId) -> DomainResult<()> {
         if self.stores.chats.delete(actor.user_id, id).await? {
@@ -484,7 +525,7 @@ mod tests {
     use crate::domains::chat::ports::{ChatCursor, MessageRepository};
     use crate::domains::chat::service::fixture::{self, chat, fixture, model, pause, send, server};
     use crate::domains::chat::turn::TurnInput;
-    use crate::domains::persona::NewPersona;
+    use crate::domains::persona::{NewPersona, PersonaUpdate};
     use crate::domains::schedule::{NewSchedule, SchedulePrompt, ScheduleQuery};
     use crate::shared::ids::ProviderId;
     use crate::testing::actor;
@@ -605,6 +646,78 @@ mod tests {
         assert_eq!(f.files.content(&caller, copy).await.unwrap().1, png);
         let fork = f.chats.get(&caller, fork.id()).await.unwrap();
         assert_eq!(fork.forked_from_id(), None);
+    }
+
+    #[tokio::test]
+    async fn a_privileged_assistant_has_one_main_thread_with_its_settings() {
+        let f = fixture();
+        let caller = actor();
+        let usual = model(&f, &caller).await;
+        let home = f.personas.list(&caller).await.unwrap().remove(0);
+        let main = f.chats.main(&caller, home.id()).await.unwrap();
+        assert!(main.is_main());
+        assert_eq!(f.chats.main(&caller, home.id()).await.unwrap(), main);
+
+        let helper = persona(&f, &caller, "Work").await;
+        let refused = f.chats.main(&caller, helper.id()).await.unwrap_err();
+        assert_eq!(refused.code(), "NO_MAIN_THREAD");
+        let foreign = f.chats.main(&actor(), home.id()).await.unwrap_err();
+        assert!(is_not_found(&foreign, "Assistant or agent"));
+
+        let pin = ChatUpdate {
+            pinned: Some(true),
+            ..ChatUpdate::default()
+        };
+        let refused = f.chats.update(&caller, main.id(), pin).await.unwrap_err();
+        assert_eq!(refused.code(), "MAIN_THREAD");
+        let speak = ChatUpdate {
+            voice_replies: Some(true),
+            ..ChatUpdate::default()
+        };
+        let main = f.chats.update(&caller, main.id(), speak).await.unwrap();
+        assert!(main.voice_replies());
+
+        let renamed = PersonaUpdate {
+            name: Some("Luna".to_owned()),
+            ..PersonaUpdate::default()
+        };
+        f.personas
+            .update(&caller, home.id(), renamed)
+            .await
+            .unwrap();
+        let main = f.chats.get(&caller, main.id()).await.unwrap();
+        assert_eq!(main.title(), "Luna");
+
+        for text in ["Good morning", "Plan a trip to Lisbon"] {
+            f.chats
+                .prepare(&caller, main.id(), send(text))
+                .await
+                .unwrap();
+        }
+        let thread = f.chats.fork(&caller, main.id(), None).await.unwrap();
+        assert_eq!(thread.title(), "Plan a trip to Lisbon");
+        assert_eq!(thread.forked_from_id(), Some(main.id()));
+        assert_eq!(thread.model_id(), Some(usual), "the one that answered");
+        let copied = f.chats.messages(&caller, thread.id()).await.unwrap();
+        assert_eq!(copied.len(), 1, "only the last question");
+        let threads = ChatQuery {
+            persona: Some(home.id()),
+            main: Some(false),
+            ..ChatQuery::default()
+        };
+        let page = f.chats.list(&caller, threads).await.unwrap();
+        assert_eq!(page.items.len(), 1);
+
+        f.chats.delete(&caller, main.id()).await.unwrap();
+        let cleared = f.chats.main(&caller, home.id()).await.unwrap();
+        assert_eq!(cleared.id(), main.id());
+        assert!(
+            f.chats
+                .messages(&caller, main.id())
+                .await
+                .unwrap()
+                .is_empty()
+        );
     }
 
     #[tokio::test]

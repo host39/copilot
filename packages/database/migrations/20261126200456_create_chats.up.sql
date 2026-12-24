@@ -6,7 +6,7 @@
 -- message write (not with settings changes) and orders the chat list. `tags` are the LiteLLM
 -- tags its answers send: NULL uses the connection's, an empty array sends none. `forked_from_id`
 -- is the chat a fork was copied from, and `caller_chat_id` the one that gave a specialist this
--- chat's task.
+-- chat's task. The main thread of an assistant has the assistant's id.
 CREATE TABLE chats (
   created_at     timestamptz NOT NULL,
   updated_at     timestamptz NOT NULL,

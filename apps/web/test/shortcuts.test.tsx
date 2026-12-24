@@ -36,7 +36,7 @@ import {
   overlaps,
   SHORTCUTS,
   scopeOpen,
-  stepChat,
+  stepIn,
   typingRule,
   withHint,
 } from "@web/shortcuts";
@@ -126,7 +126,7 @@ describe("the shortcut registry", () => {
   });
 
   test("the spec's combinations name their shortcuts", () => {
-    expect(linux(press("O", { ctrlKey: true, shiftKey: true }))).toBe("newChat");
+    expect(linux(press("O", { ctrlKey: true, shiftKey: true }))).toBe("newThread");
     expect(linux(press(",", { ctrlKey: true }))).toBe("settings");
     expect(linux(press("b", { ctrlKey: true }))).toBe("sidebar");
     expect(linux(press("M", { ctrlKey: true, shiftKey: true }))).toBe("model");
@@ -135,8 +135,8 @@ describe("the shortcut registry", () => {
     expect(linux(press("i", { ctrlKey: true }))).toBe("details");
     expect(linux(press("i", { ctrlKey: true }), "text")).toBe("details");
     expect(findShortcut(press("i", { metaKey: true }), true, "none")?.id).toBe("details");
-    expect(linux(press("ArrowUp", { altKey: true }))).toBe("previousChat");
-    expect(linux(press("ArrowDown", { altKey: true }))).toBe("nextChat");
+    expect(linux(press("ArrowUp", { altKey: true }))).toBe("previous");
+    expect(linux(press("ArrowDown", { altKey: true }))).toBe("next");
     expect(linux(press("Escape"))).toBe("stop");
     expect(linux(press("Escape", { shiftKey: true }))).toBe("focus");
     expect(linux(press("/"))).toBe("focus");
@@ -153,7 +153,7 @@ describe("the shortcut registry", () => {
 
   test("a letter counts by its place on layouts without Latin letters, never twice", () => {
     expect(linux(press("л", { ctrlKey: true, code: "KeyK" }))).toBe("search");
-    expect(linux(press("ø", { ctrlKey: true, shiftKey: true, code: "KeyO" }))).toBe("newChat");
+    expect(linux(press("ø", { ctrlKey: true, shiftKey: true, code: "KeyO" }))).toBe("newThread");
     // On Dvorak the K key types t: Ctrl+T stays the browser's, the typed letter wins.
     expect(linux(press("t", { ctrlKey: true, code: "KeyK" }))).toBeNull();
     expect(
@@ -173,7 +173,7 @@ describe("the shortcut registry", () => {
     expect(linux(press("k", { ctrlKey: true }), "text")).toBe("search");
     expect(linux(press("Escape", { shiftKey: true }), "text")).toBe("focus");
     expect(linux(press("ArrowUp", { altKey: true }), "text")).toBeNull();
-    expect(linux(press("ArrowUp", { altKey: true }), "empty")).toBe("previousChat");
+    expect(linux(press("ArrowUp", { altKey: true }), "empty")).toBe("previous");
     expect(firesWhile({ key: "/" }, "none")).toBe(true);
   });
 
@@ -211,23 +211,23 @@ describe("the shortcut registry", () => {
 
   test("previous and next chat follow the sidebar's order and stop at its ends", () => {
     const ids = ["a", "b", "c"];
-    expect(stepChat(ids, "b", 1)).toBe("c");
-    expect(stepChat(ids, "b", -1)).toBe("a");
-    expect(stepChat(ids, "c", 1)).toBeNull();
-    expect(stepChat(ids, "a", -1)).toBeNull();
-    expect(stepChat(ids, null, 1)).toBe("a");
-    expect(stepChat(ids, "gone", -1)).toBe("a");
-    expect(stepChat([], null, 1)).toBeNull();
+    expect(stepIn(ids, "b", 1)).toBe("c");
+    expect(stepIn(ids, "b", -1)).toBe("a");
+    expect(stepIn(ids, "c", 1)).toBeNull();
+    expect(stepIn(ids, "a", -1)).toBeNull();
+    expect(stepIn(ids, null, 1)).toBe("a");
+    expect(stepIn(ids, "gone", -1)).toBe("a");
+    expect(stepIn([], null, 1)).toBeNull();
   });
 });
 
 describe("shortcut keys on screen", () => {
   test("each platform's keys and order", () => {
-    const newChat = { key: "o", mod: true, shift: true };
-    expect(comboKeys(newChat, true)).toEqual(["⇧", "⌘", "O"]);
-    expect(comboKeys(newChat, false)).toEqual(["Ctrl", "Shift", "O"]);
-    expect(comboText(newChat, true)).toBe("⇧⌘O");
-    expect(comboText(newChat, false)).toBe("Ctrl+Shift+O");
+    const newThread = { key: "o", mod: true, shift: true };
+    expect(comboKeys(newThread, true)).toEqual(["⇧", "⌘", "O"]);
+    expect(comboKeys(newThread, false)).toEqual(["Ctrl", "Shift", "O"]);
+    expect(comboText(newThread, true)).toBe("⇧⌘O");
+    expect(comboText(newThread, false)).toBe("Ctrl+Shift+O");
     expect(comboText({ key: "ArrowUp", alt: true }, true)).toBe("⌥↑");
     expect(comboText({ key: "Backspace", mod: true, shift: true }, false)).toBe(
       "Ctrl+Shift+Backspace"
@@ -243,7 +243,7 @@ describe("shortcut keys on screen", () => {
     expect(ariaKeys("search", false)).toBe("Control+K");
     expect(ariaKeys("search", true)).toBe("Meta+K");
     expect(ariaKeys("help", false)).toBe("? Control+/");
-    expect(ariaKeys("newChat", false)).toBe("Control+Shift+O");
+    expect(ariaKeys("newThread", false)).toBe("Control+Shift+O");
   });
 
   test("the cheat sheet lists every shortcut by group with the platform's keys", () => {
@@ -412,7 +412,7 @@ describe("dialogs with their own addresses", () => {
     );
   }
 
-  test("a dialog's address shows the dialog over the new chat screen, which leaves the tab title", () => {
+  test("a dialog's address shows the dialog over the first assistant, which leaves the tab title", () => {
     const html = shell("/settings/providers");
     expect(html).toContain("Home screen");
     expect(html).toContain("Settings screen");
@@ -441,7 +441,6 @@ describe("Settings' sections", () => {
     expect(settingsSections(false, NO_FEATURES).map((item) => item.label)).toEqual([
       "Account",
       "Appearance",
-      "Home",
       "Personal Instructions",
       "Notes",
       "Features",

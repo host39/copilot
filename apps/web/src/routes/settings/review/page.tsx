@@ -24,7 +24,7 @@ export default function ReviewPage() {
   return (
     <SettingsPage
       title="Review"
-      description="Once a week, the model you pick reads the chats you pick and writes a report. The model's provider receives those chats. The review changes nothing."
+      description="Once a week, the model you pick reads the threads you pick and writes a report. The model's provider receives those threads. The review changes nothing."
     >
       <QueryState query={{ ...schedules, isPending: schedules.isPending || models.isPending }}>
         {review ? (

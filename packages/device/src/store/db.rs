@@ -5,13 +5,14 @@
 use std::collections::HashMap;
 
 use chrono::{DateTime, SecondsFormat, Utc};
-use copilot_core::UserId;
+use copilot_core::{RecordKind, UserId};
 use copilot_records::bytea;
 use rusqlite::types::{Value as Stored, ValueRef};
-use rusqlite::{Connection, OptionalExtension, Params, Row, params_from_iter};
+use rusqlite::{Connection, OptionalExtension, Params, Row, params, params_from_iter};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
+use uuid::Uuid;
 
 use crate::store::error::{StoreError, StoreResult};
 
@@ -203,6 +204,16 @@ impl<'a> Db<'a> {
     /// Inserts the row unless it is there.
     pub(super) fn insert_new(&self, table: &str, row: &Fields) -> StoreResult<()> {
         self.add(table, row, " ON CONFLICT DO NOTHING").map(drop)
+    }
+
+    /// Dates a record no server has seen before any change, so what another device made of it
+    /// wins.
+    pub(super) fn give_way(&self, kind: RecordKind, id: Uuid) -> StoreResult<()> {
+        self.execute(
+            "UPDATE records SET changed_at = ?1 WHERE kind = ?2 AND id = ?3 AND version = 0",
+            params![time(DateTime::UNIX_EPOCH), kind.number(), id.to_string()],
+        )?;
+        Ok(())
     }
 
     /// Inserts the row, or writes `columns` of the one with the same `key`.

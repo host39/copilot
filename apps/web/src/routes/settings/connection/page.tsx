@@ -225,7 +225,7 @@ function ConnectionForm({ saved }: { saved?: ConnectionResponse }) {
         onConfirm={() => remove.mutate()}
         onCancel={() => setAsking(false)}
       >
-        <p>Chats that use its models stay, and need another model to go on.</p>
+        <p>Threads that use its models stay, and need another model to go on.</p>
       </ConfirmDialog>
     </form>
   );

@@ -20,6 +20,8 @@ export type ToolNames = {
   servers?: ReadonlyMap<string, string>;
   /** The chat's model, persona, and `auto` tools, for the `schedule_prompt` card. */
   schedule?: ScheduleContext;
+  /** The main thread, which never ends: nothing can be approved for all of it. */
+  main?: boolean;
 };
 
 const STATUS_MAP: Record<ToolStatus, { label: string; tone: BadgeTone }> = {
@@ -222,7 +224,7 @@ type Choice = "once" | "chat" | "deny";
 
 const CHOICE_LABEL: Record<Choice, string> = {
   once: "Approved Once",
-  chat: "Approved for This Chat",
+  chat: "Approved for This Thread",
   deny: "Denied",
 };
 
@@ -291,9 +293,9 @@ function ApprovalCard({
             <Button disabled={busy} onClick={() => onChoose("once", "")}>
               Approve
             </Button>
-            {call.serverId !== null ? (
+            {call.serverId !== null && !names.main ? (
               <Button variant="secondary" disabled={busy} onClick={() => onChoose("chat", "")}>
-                Approve for This Chat
+                Approve for This Thread
               </Button>
             ) : null}
             <Button variant="secondary" disabled={busy} onClick={() => onChoose("deny", reason)}>
@@ -325,7 +327,8 @@ function typing(element: Element | null): boolean {
 }
 
 /**
- * The approval cards of an answer that waits: Approve, Approve for this chat, or Deny with an
+ * The approval cards of an answer that waits: Approve, Approve for This Thread (not in
+ * a main thread), or Deny with an
  * optional reason, per call. The decisions go together once every call has one (the server takes
  * them only together); a choice can change until then.
  */

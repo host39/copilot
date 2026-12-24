@@ -40,6 +40,8 @@ const API = {
 
   personas: "/personas",
   persona: (personaId: string) => `/personas/${id(personaId)}`,
+  /** The main thread of an assistant with privileges. */
+  personaThread: (personaId: string) => `/personas/${id(personaId)}/thread`,
   personaFiles: (personaId: string) => `/personas/${id(personaId)}/files`,
   personaAccess: (personaId: string) => `/personas/${id(personaId)}/access`,
   personaPlugins: (personaId: string) => `/personas/${id(personaId)}/plugins`,

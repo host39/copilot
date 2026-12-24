@@ -66,13 +66,13 @@ export function Numbers({ statistics }: { statistics: StatisticsResponse }) {
     <>
       <Section title="All Answers" rows={[{ key: "all", name: "Total", text: summary(all) }]} />
       <Section
-        title="Chats Close to Their Limit"
-        hint="Their last answer took at least 80% of what the model can read. Compact them, or start a new chat."
+        title="Threads Close to Their Limit"
+        hint="Their last answer took at least 80% of what the model can read. Compact them, or start a new one."
         rows={fullChats.map((chat) => ({
           key: chat.id,
           name: (
             <Link to={link.chat(chat.id)} className="underline underline-offset-2">
-              {chat.title || "New Chat"}
+              {chat.title || "New Thread"}
             </Link>
           ),
           text: `${shortTokens(chat.tokens)} of ${shortTokens(chat.contextWindow)} tokens`,
@@ -105,7 +105,7 @@ export default function UsagePage() {
   return (
     <SettingsPage
       title="Usage"
-      description="Only you see these numbers. Removed chats and the cost of summaries are not in them, and a cost is counted only when it is known or can be estimated."
+      description="Only you see these numbers. Removed threads and the cost of summaries are not in them, and a cost is counted only when it is known or can be estimated."
     >
       <div className="max-w-60">
         <Select label="Time" value={days} onChange={(event) => setDays(Number(event.target.value))}>

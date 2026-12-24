@@ -1,13 +1,13 @@
 //! Personas and the tool servers they enable.
 
 use async_trait::async_trait;
-use chrono::DateTime;
+
 use copilot_core::{DomainResult, Persona, PersonaId, PersonaRepository, RecordKind, UserId};
 use copilot_records::rows::PersonaRow;
 use rusqlite::params;
 
 use crate::store::Store;
-use crate::store::db::{Db, fields, list, time};
+use crate::store::db::{Db, fields, list};
 use crate::store::error::StoreResult;
 
 const PERSONA: &str = "SELECT p.*, (SELECT json_group_array(s.tool_server_id \
@@ -60,13 +60,7 @@ impl PersonaRepository for Store {
         let row = PersonaRow::from(persona);
         self.write("device.personas.insert-first.failed", move |db| {
             db.insert_new("personas", &fields(&row)?)?;
-            // Older than any change, so what another device made of it wins.
-            let kind = RecordKind::Persona.number();
-            db.execute(
-                "UPDATE records SET changed_at = ?1 WHERE kind = ?2 AND id = ?3 AND version = 0",
-                params![time(DateTime::UNIX_EPOCH), kind, row.id.to_string()],
-            )?;
-            Ok(())
+            db.give_way(RecordKind::Persona, row.id)
         })
         .await
     }
@@ -89,6 +83,8 @@ impl PersonaRepository for Store {
                 "builtin_tools",
             ];
             if db.update("personas", "id", &fields(&row)?, &columns)? {
+                let sql = "UPDATE chats SET title = ?2 WHERE id = ?1 AND title <> ?2";
+                db.execute(sql, params![row.id.to_string(), row.name])?;
                 let sql = "DELETE FROM persona_tool_servers WHERE persona_id = ?1";
                 db.execute(sql, [row.id.to_string()])?;
                 insert_servers(db, &row)?;

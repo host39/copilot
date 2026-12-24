@@ -226,6 +226,7 @@ mod tests {
         ("GET", "/api/personas"),
         ("POST", "/api/personas"),
         ("GET", "/api/personas/{id}"),
+        ("GET", "/api/personas/{id}/thread"),
         ("PATCH", "/api/personas/{id}"),
         ("DELETE", "/api/personas/{id}"),
         ("POST", "/api/personas/{id}/files"),

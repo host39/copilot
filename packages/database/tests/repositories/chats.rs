@@ -1351,3 +1351,34 @@ async fn a_summary_lasts_as_long_as_the_message_it_goes_up_to(pool: DbPool) {
             .unwrap()
     );
 }
+
+#[sqlx::test(migrations = false)]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
+async fn a_main_thread_is_one_and_follows_its_assistants_name(pool: DbPool) {
+    let store = store(pool).await;
+    let owner = user(&store).await;
+    let thread = chat(&store, owner).await;
+    let home = PersonaRepository::get(&store, owner, thread.persona_id());
+    let home = home.await.unwrap().unwrap();
+    let main = Chat::main(&home, thread.created_at());
+    ChatRepository::insert_main(&store, &main).await.unwrap();
+    ChatRepository::insert_main(&store, &main).await.unwrap();
+
+    for (wanted, id) in [(true, main.id()), (false, thread.id())] {
+        let query = ChatQuery {
+            main: Some(wanted),
+            ..ChatQuery::default()
+        };
+        let page = ChatRepository::list(&store, owner, query).await.unwrap();
+        assert_eq!(ids(&page), [id]);
+    }
+
+    let renamed = home.with_name("Luna").unwrap();
+    PersonaRepository::update(&store, &renamed).await.unwrap();
+    let title = |id| {
+        let chat = ChatRepository::get(&store, owner, id);
+        async { chat.await.unwrap().unwrap().title().to_owned() }
+    };
+    assert_eq!(title(main.id()).await, "Luna");
+    assert_eq!(title(thread.id()).await, thread.title());
+}

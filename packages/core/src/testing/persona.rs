@@ -4,6 +4,7 @@ use std::cmp::Reverse;
 
 use async_trait::async_trait;
 
+use crate::domains::chat::{Chat, ChatParts};
 use crate::domains::persona::{Persona, PersonaRepository};
 use crate::shared::errors::{DomainError, DomainResult};
 use crate::shared::ids::{PersonaId, UserId};
@@ -58,6 +59,13 @@ impl PersonaRepository for MemoryStore {
             && stored.user_id() == persona.user_id()
         {
             *stored = persona.clone();
+            let main = Chat::main(persona, persona.updated_at()).id();
+            if let Some(chat) = tables.chats.get_mut(&main) {
+                *chat = Chat::restore(ChatParts {
+                    title: persona.name().to_owned(),
+                    ..chat.to_parts()
+                });
+            }
         }
         Ok(())
     }

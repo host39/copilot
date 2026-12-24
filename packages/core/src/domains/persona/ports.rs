@@ -16,7 +16,8 @@ pub trait PersonaRepository: Send + Sync {
     /// Adds the assistant an account starts with ([`Persona::first`]), unless its id is taken. On
     /// a device it gives way to the one another device already changed.
     async fn insert_first(&self, persona: &Persona) -> DomainResult<()>;
-    /// Replaces the `persona_tool_servers` rows, in one transaction.
+    /// Replaces the `persona_tool_servers` rows and names the main thread after the persona, in one
+    /// transaction.
     async fn update(&self, persona: &Persona) -> DomainResult<()>;
     /// Cascades to the persona's chats, files, and schedules, and to agents that belong to it.
     /// `false` when the user has no such persona.

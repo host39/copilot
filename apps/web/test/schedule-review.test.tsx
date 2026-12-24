@@ -72,7 +72,7 @@ describe("the review", () => {
   test("is off until someone turns it on, and says who receives the chats", () => {
     const html = render([{ ...review, review: null }]);
     expect(html).toContain("Turn On Review");
-    expect(html).toContain("provider receives those chats");
+    expect(html).toContain("provider receives those threads");
   });
 
   test("shows the one that is there", () => {

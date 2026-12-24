@@ -20,6 +20,9 @@ pub trait ChatRepository: Send + Sync {
     async fn get(&self, user: UserId, id: ChatId) -> DomainResult<Option<Chat>>;
     /// With its `chat_tool_servers` and `chat_tool_approvals` rows, in one transaction.
     async fn insert(&self, chat: &Chat) -> DomainResult<()>;
+    /// Adds the main thread of an assistant ([`Chat::main`]), unless it is there. On a device it
+    /// gives way to the one another device already used.
+    async fn insert_main(&self, chat: &Chat) -> DomainResult<()>;
     /// The forked chat with its messages, snapshot, and file copies, in one transaction, only
     /// when the user's files, the copies included, stay within `quota` bytes; `false`, with
     /// nothing stored, when they do not fit. A source file that is gone is not copied.
@@ -139,6 +142,8 @@ pub struct ChatQuery {
     pub scheduled: Option<bool>,
     /// Only the chats specialists answer tasks in (`Some(true)`, the Activity page), or all others.
     pub delegated: Option<bool>,
+    /// Only main threads, or only the others.
+    pub main: Option<bool>,
     /// Continue after this chat (the `next` of the previous page).
     pub cursor: Option<ChatCursor>,
     pub limit: u32,
@@ -152,6 +157,7 @@ impl Default for ChatQuery {
             pinned: None,
             scheduled: None,
             delegated: None,
+            main: None,
             cursor: None,
             limit: DEFAULT_PAGE_SIZE,
         }

@@ -7,7 +7,11 @@ import type { ToolOverride } from "./ToolOverride";
 /**
  * A chat with its settings (details and writes).
  */
-export type ChatResponse = { id: string, personaId: string, 
+export type ChatResponse = { 
+/**
+ * The persona's id for its main thread.
+ */
+id: string, personaId: string, 
 /**
  * `null` shows the model picker ("Choose a model to continue").
  */

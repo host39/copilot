@@ -4,7 +4,7 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use copilot_core::{
     ApprovedTool, Chat, ChatCursor, ChatFork, ChatId, ChatQuery, ChatRepository, ChatSummary,
-    DomainResult, Page, UserId,
+    DomainResult, Page, RecordKind, UserId,
 };
 use copilot_records::rows::ChatRow;
 use rusqlite::params;
@@ -103,8 +103,9 @@ impl ChatRepository for Store {
                      AND (?4 IS NULL OR iif(?4, c.schedule_id IS NOT NULL, \
                        c.schedule_id IS NULL AND c.caller_chat_id IS NULL)) \
                      AND (?5 IS NULL OR (c.caller_chat_id IS NOT NULL) = ?5) \
-                     AND (?6 IS NULL OR (c.updated_at, c.id) < (?6, ?7)) \
-                     ORDER BY c.updated_at DESC, c.id DESC LIMIT ?8"
+                     AND (?6 IS NULL OR (c.id = c.persona_id) = ?6) \
+                     AND (?7 IS NULL OR (c.updated_at, c.id) < (?7, ?8)) \
+                     ORDER BY c.updated_at DESC, c.id DESC LIMIT ?9"
                 );
                 db.all(
                     &sql,
@@ -114,6 +115,7 @@ impl ChatRepository for Store {
                         query.pinned,
                         query.scheduled,
                         query.delegated,
+                        query.main,
                         query.cursor.map(|cursor| time(cursor.updated_at)),
                         query.cursor.map(|cursor| cursor.id.to_string()),
                         // One more than the page, to know whether another page follows.
@@ -156,6 +158,15 @@ impl ChatRepository for Store {
         let row = ChatRow::from(chat);
         self.write("device.chats.insert.failed", move |db| insert(db, &row))
             .await
+    }
+
+    async fn insert_main(&self, chat: &Chat) -> DomainResult<()> {
+        let row = ChatRow::from(chat);
+        self.write("device.chats.insert-main.failed", move |db| {
+            db.insert_new("chats", &fields(&row)?)?;
+            db.give_way(RecordKind::Chat, row.id)
+        })
+        .await
     }
 
     async fn insert_fork(&self, fork: &ChatFork, quota: u64) -> DomainResult<bool> {

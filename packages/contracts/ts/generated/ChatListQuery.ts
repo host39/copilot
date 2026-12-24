@@ -9,13 +9,17 @@ export type ChatListQuery = { personaId?: string,
  */
 scheduleId?: string, pinned?: boolean, 
 /**
- * `true`: only schedule runs (the Scheduled list); `false`: only the others (Recent chats).
+ * `true`: only schedule runs (the Scheduled list); `false`: only the others.
  */
 scheduled?: boolean, 
 /**
  * `true`: only chats specialists answer tasks in (the Activity page); `false`: only the others.
  */
 delegated?: boolean, 
+/**
+ * `true`: only main threads; `false`: only the others.
+ */
+main?: boolean, 
 /**
  * The `next` of the previous page.
  */

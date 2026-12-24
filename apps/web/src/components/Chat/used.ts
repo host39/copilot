@@ -34,7 +34,7 @@ function found(tool: string, value: unknown): { files?: string[]; chats?: UsedCh
       return {
         chats: chatsSchema
           .safeParse(value)
-          .data?.messages.map((item) => ({ id: item.chat_id, title: item.chat || "New Chat" })),
+          .data?.messages.map((item) => ({ id: item.chat_id, title: item.chat || "New Thread" })),
       };
     case "ask_specialist":
     case "specialist_answer": {
