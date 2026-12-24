@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed, 2026-12-24. Nothing here is built. Once accepted, it supersedes [ADR-010](./010-specialists-are-projects.md) where that keeps plain projects, and changes [ADR-009](./009-memories-and-search.md), [ADR-015](./015-retention-and-optimizer.md), and [ADR-016](./016-several-assistants.md) as described below.
+Accepted, 2026-12-24, by the owner. Nothing here is built yet. It supersedes [ADR-010](./010-specialists-are-projects.md) where that keeps plain projects, and changes [ADR-009](./009-memories-and-search.md), [ADR-015](./015-retention-and-optimizer.md), and [ADR-016](./016-several-assistants.md) as described below.
 
 ## Context
 
