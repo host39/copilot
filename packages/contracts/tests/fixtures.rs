@@ -2126,13 +2126,12 @@ fn messages(fixtures: &mut Fixtures) {
         ..message()
     };
     fixtures.types("MessageResponse", &[message(), user.clone(), failed]);
-    fixtures.bodies(
-        "messageList",
-        &[MessageListResponse {
-            items: vec![user, message()],
-            earlier: true,
-        }],
-    );
+    let page = MessageListResponse {
+        items: vec![user, message()],
+        earlier: true,
+    };
+    fixtures.types("MessageListResponse", std::slice::from_ref(&page));
+    fixtures.bodies("messageList", &[page]);
 }
 
 fn chat() -> ChatResponse {
