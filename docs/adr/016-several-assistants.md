@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-12-24, by the owner. Supersedes [ADR-007](./007-one-assistant.md).
+Accepted, 2026-12-24, by the owner. Supersedes [ADR-007](./007-one-assistant.md). [ADR-017](./017-lasting-chats.md) changes the names and the chats of an assistant, which is not built yet.
 
 ## Context
 

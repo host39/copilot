@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-12-22 (issues #15 and #24 to #27).
+Accepted, 2026-12-22 (issues #15 and #24 to #27). [ADR-017](./017-lasting-chats.md) renames the roles and removes plain projects, which is not built yet.
 
 ## Context
 
