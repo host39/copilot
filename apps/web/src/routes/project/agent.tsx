@@ -20,6 +20,7 @@ import {
   NEW_ROLE,
   type Role,
   roleSchema,
+  TIER_LABELS,
   useSpecialistsChanged,
 } from "@web/components/Specialists/specialists";
 import { useFeatures } from "@web/hooks/useFeatures";
@@ -43,10 +44,10 @@ export const agentSchema = projectSchema
 const DEFAULT_ACCESS: ChatAccess = { mode: "project", chatIds: [] };
 
 /**
- * New Agent, in its dialog: a project with a role. Files, tools, and memories come next, on its
+ * New Agent and New Assistant, in their dialogs: a project with a role. Files, tools, and memories come next, on its
  * page, which replaces the dialog once it exists.
  */
-export default function AddAgent() {
+export default function AddAgent({ assistant = false }: { assistant?: boolean }) {
   const navigate = useNavigate();
   const modal = useModal();
   const features = useFeatures();
@@ -54,7 +55,7 @@ export default function AddAgent() {
   const models = useQuery({ queryKey: keys.models, queryFn: ({ signal }) => fetchModels(signal) });
   const [typed, setTyped] = useState(false);
   const [icon, setIcon] = useState("");
-  const [role, setRole] = useState<Role>(NEW_ROLE);
+  const [role, setRole] = useState<Role>(assistant ? { ...NEW_ROLE, tier: "assistant" } : NEW_ROLE);
   const [access, setAccess] = useState<ChatAccess>(DEFAULT_ACCESS);
   // The project a failed try left behind: the next one goes on with it, not with a second one.
   const made = useRef<ProjectResponse | null>(null);
@@ -94,7 +95,7 @@ export default function AddAgent() {
         });
       }}
     >
-      <PageTitle page="New Agent" />
+      <PageTitle page={assistant ? "New Assistant" : "New Agent"} />
       <FormAlert>{form.alert}</FormAlert>
       <div className="grid gap-4 sm:grid-cols-[1fr_8rem]">
         <TextField
@@ -108,12 +109,24 @@ export default function AddAgent() {
         />
         <IconField value={icon} onChange={setIcon} error={form.errors.icon} />
       </div>
-      <RoleFields value={role} onChange={setRole} errors={form.errors} />
+      {assistant ? null : (
+        <RoleFields
+          tiers={["agent", "expert"]}
+          value={role}
+          onChange={setRole}
+          errors={form.errors}
+        />
+      )}
       <TextArea
-        label="Instructions"
+        label={assistant ? "Personality and Instructions" : "Instructions"}
         name="instructions"
-        rows={4}
-        placeholder="Track what I eat. Always say which chat or memory each number came from."
+        rows={assistant ? 8 : 4}
+        placeholder={
+          assistant
+            ? "You are warm and direct, with a dry sense of humor. Keep answers short, and say so when you are not sure."
+            : "Track what I eat. Always say which chat or memory each number came from."
+        }
+        hint={assistant ? "The system prompt of every chat with it." : undefined}
         error={form.errors.instructions}
       />
       <Select label="Model" name="model" defaultValue="" disabled={!models.isSuccess}>
@@ -128,13 +141,15 @@ export default function AddAgent() {
           </optgroup>
         ))}
       </Select>
-      {features.retrieval ? <AccessPicker value={access} onChange={setAccess} inProject /> : null}
+      {features.retrieval && !assistant ? (
+        <AccessPicker value={access} onChange={setAccess} inProject />
+      ) : null}
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <Button variant="secondary" onClick={modal?.close} disabled={form.busy}>
           Cancel
         </Button>
         <Button type="submit" busy={form.busy} disabled={form.wait > 0}>
-          {role.tier === "agent" ? "Create Agent" : "Create Expert"}
+          {`Create ${TIER_LABELS[role.tier]}`}
         </Button>
       </div>
     </form>

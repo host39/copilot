@@ -620,7 +620,11 @@ fn memories(fixtures: &mut Fixtures) {
 }
 
 fn specialists(fixtures: &mut Fixtures) {
-    let tiers = [SpecialistTier::Agent, SpecialistTier::Expert];
+    let tiers = [
+        SpecialistTier::Assistant,
+        SpecialistTier::Agent,
+        SpecialistTier::Expert,
+    ];
     fixtures.types("SpecialistTier", &tiers);
     let agent = SpecialistResponse {
         project_id: id(4),
@@ -639,18 +643,25 @@ fn specialists(fixtures: &mut Fixtures) {
         purpose: "Reads the food log".to_owned(),
         ..agent.clone()
     };
-    let requests = [&agent, &expert].map(|specialist| SpecialistRequest {
+    let assistant = SpecialistResponse {
+        project_id: id(9),
+        name: "Luna".to_owned(),
+        tier: SpecialistTier::Assistant,
+        purpose: String::new(),
+        ..agent.clone()
+    };
+    let requests = [&agent, &expert, &assistant].map(|specialist| SpecialistRequest {
         tier: specialist.tier,
         parent_id: specialist.parent_id,
         purpose: specialist.purpose.clone(),
     });
     fixtures.types("SpecialistRequest", &requests);
-    let both = [agent.clone(), expert];
-    fixtures.types("SpecialistResponse", &both);
+    let all = [agent.clone(), expert, assistant];
+    fixtures.types("SpecialistResponse", &all);
     fixtures.bodies("specialist", &[DetailsResponse { data: agent }]);
     let list = ListResponse {
-        total: 2,
-        items: both.to_vec(),
+        total: 3,
+        items: all.to_vec(),
     };
     fixtures.bodies("specialistList", &[list]);
 }

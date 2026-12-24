@@ -4,7 +4,7 @@ ADR-006 is reserved for the plugin marketplace ([#45](https://github.com/host39/
 
 ## Status
 
-Accepted as the working default. The owner may revisit it when real use shows a need.
+Superseded by [ADR-016](./016-several-assistants.md).
 
 ## Context
 

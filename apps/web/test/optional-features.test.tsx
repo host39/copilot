@@ -306,6 +306,13 @@ describe("agents and experts", () => {
     });
   });
 
+  test("an assistant needs no purpose, and has no agent", () => {
+    expect(roleSchema.parse({ tier: "assistant", parentId: PROJECT, purpose: " " })).toEqual({
+      tier: "assistant",
+      purpose: "",
+    });
+  });
+
   test("a new agent is a project and its role", () => {
     const made = agentSchema.parse({
       name: "Fitness",
@@ -327,7 +334,14 @@ describe("agents and experts", () => {
       "Expert of Fitness",
       "Agent",
     ]);
-    expect(bySpecialist(team).map((item) => item.name)).toEqual(["Fitness", "Food", "Shared"]);
+    const luna = specialist("Luna", "assistant");
+    expect(roleLabel(luna, team)).toBe("Assistant");
+    // Activity shows handed-over work, which an assistant never gets.
+    expect(bySpecialist([luna, ...team]).map((item) => item.name)).toEqual([
+      "Fitness",
+      "Food",
+      "Shared",
+    ]);
     expect(agentsFor(team, "Fitness")).toEqual([]);
     expect(agentsFor(team)).toHaveLength(1);
   });

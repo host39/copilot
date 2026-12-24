@@ -1,6 +1,7 @@
-//! `specialist`: projects that other chats hand work to. A specialist has the instructions,
-//! model, tools, files, memories, and chat access of its project and nothing of its caller's
-//! (docs/adr/007-one-assistant.md, docs/adr/010-specialists-are-projects.md).
+//! `specialist`: projects with a role, which are the user's own assistants and the agents and
+//! experts that other chats hand work to. Each has the instructions, model, tools, files,
+//! memories, and chat access of its project and nothing of its caller's
+//! (docs/adr/010-specialists-are-projects.md, docs/adr/016-several-assistants.md).
 
 mod entities;
 mod extension;

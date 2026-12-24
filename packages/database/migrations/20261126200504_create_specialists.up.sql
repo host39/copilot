@@ -1,7 +1,8 @@
 -- create_specialists: the `specialist` domain. Every build has the table; a build without the
 -- feature never writes it. Columns follow .claude/rules/postgres-column-alignment.md.
 
--- The projects that other chats hand work to. An expert with a parent is private to that agent,
+-- The projects with a role: the user's own assistants, and the agents and experts that other chats
+-- hand work to. An expert with a parent is private to that agent,
 -- and goes with it, so it never becomes one that everybody can reach.
 CREATE TABLE specialists (
   created_at timestamptz NOT NULL,
@@ -9,7 +10,7 @@ CREATE TABLE specialists (
   project_id uuid        PRIMARY KEY,
   user_id    uuid        NOT NULL,
   parent_id  uuid,
-  tier       text        NOT NULL CHECK (tier IN ('agent', 'expert')),
+  tier       text        NOT NULL CHECK (tier IN ('assistant', 'agent', 'expert')),
   purpose    text        NOT NULL,
   UNIQUE (project_id, user_id),
   CONSTRAINT specialists_parent_id_check CHECK (parent_id IS NULL OR tier = 'expert'),

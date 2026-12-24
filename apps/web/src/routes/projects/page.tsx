@@ -5,6 +5,7 @@ import { fetchProjects } from "@web/api/routes/projects";
 import { Badge } from "@web/components/Badge/Badge";
 import { PageTitle } from "@web/components/Layout/PageTitle";
 import { QueryState } from "@web/components/Settings/QueryState";
+import { useAssistants } from "@web/hooks/useRoles";
 import path, { link } from "@web/routes/path";
 import { ago } from "@web/routes/settings/format";
 import { LuChevronRight, LuFolder, LuFolders, LuPlus } from "react-icons/lu";
@@ -41,7 +42,7 @@ export default function ProjectsPage() {
     queryKey: keys.projectList({}),
     queryFn: ({ signal }) => fetchProjects({}, signal),
   });
-  const list = projects.data ?? [];
+  const { projects: list } = useAssistants(projects.data ?? []);
 
   return (
     <section className="screen max-w-3xl">

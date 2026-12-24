@@ -963,7 +963,11 @@ export const stdioPatchSchema = z.object({
 
 // Specialists
 
-export const specialistTierSchema = z.enum(["agent", "expert"]) satisfies z.ZodType<SpecialistTier>;
+export const specialistTierSchema = z.enum([
+  "assistant",
+  "agent",
+  "expert",
+]) satisfies z.ZodType<SpecialistTier>;
 
 export const specialistResponseSchema = z.object({
   projectId: id,

@@ -1,23 +1,32 @@
-// What the sidebar's lists hold: which projects and agents show, and the counts of its entries.
+// What the sidebar's lists hold: which projects, assistants, and agents show, and the counts of its entries.
 
 import type { ChatSummaryResponse, ProjectResponse, SpecialistResponse } from "@copilot/contracts";
 
 /**
- * The projects the sidebar shows (every pinned one, then the `recent` latest) and the agents. The
- * list comes most recently updated first. An agent's private experts show on the agent's page only.
+ * The projects the sidebar shows (every pinned one, then the `recent` latest), the assistants, and
+ * the agents. The list comes most recently updated first. An agent's private experts show on the agent's page only.
  * `more` says projects were left out.
  */
 export function projectLists(
   all: ProjectResponse[],
-  specialists: Pick<SpecialistResponse, "projectId" | "parentId">[],
+  specialists: Pick<SpecialistResponse, "projectId" | "parentId" | "tier">[],
   recent: number
-): { projects: ProjectResponse[]; agents: ProjectResponse[]; more: boolean } {
+): {
+  projects: ProjectResponse[];
+  assistants: ProjectResponse[];
+  agents: ProjectResponse[];
+  more: boolean;
+} {
   const roles = new Map(specialists.map((item) => [item.projectId, item]));
   const plain = all.filter((project) => !roles.has(project.id));
   const others = plain.filter((project) => !project.pinned);
   return {
     projects: [...plain.filter((project) => project.pinned), ...others.slice(0, recent)],
-    agents: all.filter((project) => roles.get(project.id)?.parentId === null),
+    assistants: all.filter((project) => roles.get(project.id)?.tier === "assistant"),
+    agents: all.filter((project) => {
+      const role = roles.get(project.id);
+      return role?.parentId === null && role.tier !== "assistant";
+    }),
     more: others.length > recent,
   };
 }

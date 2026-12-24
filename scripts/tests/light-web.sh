@@ -43,7 +43,7 @@ retrieval|Search is off for you, so no chat reads another one.
 rag|Try to Read 
 rag|source-number
 rag|Start Using This Model
-specialists|Create Expert
+specialists|Personality and Instructions
 specialists|Say what it is for.
 plugins|Whoever wrote it is telling your models what to do.
 plugins|Check for an Upgrade

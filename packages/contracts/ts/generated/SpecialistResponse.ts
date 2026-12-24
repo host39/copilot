@@ -10,11 +10,11 @@ export type SpecialistResponse = { projectId: string,
  */
 name: string, tier: SpecialistTier, 
 /**
- * The agent (by project) whose private expert this is; `null` for an agent, and for an
- * expert everyone may ask.
+ * The agent (by project) whose private expert this is; `null` for every other
+ * role, and for an expert everyone may ask.
  */
 parentId: string | null, 
 /**
- * What it is for, which is how a model picks it.
+ * What it is for, which is how a model picks it. May be empty for an assistant.
  */
 purpose: string, createdAt: string, updatedAt: string, };

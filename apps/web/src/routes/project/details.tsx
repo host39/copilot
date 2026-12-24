@@ -16,6 +16,7 @@ import { PageTitle } from "@web/components/Layout/PageTitle";
 import { Menu } from "@web/components/Menu/Menu";
 import { QueryState } from "@web/components/Settings/QueryState";
 import { useFeatures } from "@web/hooks/useFeatures";
+import { useRoles } from "@web/hooks/useRoles";
 import { useSubmit } from "@web/hooks/useSubmit";
 import { newChatLink } from "@web/routes/home/draft";
 import path, { link } from "@web/routes/path";
@@ -30,7 +31,16 @@ import {
 } from "@web/routes/project/panels";
 import { ago } from "@web/routes/settings/format";
 import { lazy, Suspense, useState } from "react";
-import { LuArrowLeft, LuFolder, LuPencil, LuPin, LuPinOff, LuPlus, LuTrash2 } from "react-icons/lu";
+import {
+  LuArrowLeft,
+  LuBot,
+  LuFolder,
+  LuPencil,
+  LuPin,
+  LuPinOff,
+  LuPlus,
+  LuTrash2,
+} from "react-icons/lu";
 import { Link, useNavigate } from "react-router-dom";
 
 const ProjectRole = BUILD_SPECIALISTS
@@ -188,11 +198,16 @@ function Chats({ project }: { project: ProjectDetailsResponse }) {
   );
 }
 
-/** The heading with the default model, a menu (Pin, Rename, Delete), and New Chat in Project. */
+/** The heading with the default model, a menu (Pin, Rename, Delete), and the new chat button. */
 function Header({ project }: { project: ProjectDetailsResponse }) {
   const client = useQueryClient();
   const navigate = useNavigate();
   const models = useQuery({ queryKey: keys.models, queryFn: ({ signal }) => fetchModels(signal) });
+  const roles = useRoles();
+  const assistant = roles.data?.some(
+    (role) => role.projectId === project.id && role.tier === "assistant"
+  );
+  const noun = assistant ? "Assistant" : "Project";
   const [renaming, setRenaming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const pin = useMutation({
@@ -214,7 +229,8 @@ function Header({ project }: { project: ProjectDetailsResponse }) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
           <span aria-hidden className="flex size-11 shrink-0 items-center justify-center text-3xl">
-            {project.icon || <LuFolder className="text-muted" />}
+            {project.icon ||
+              (assistant ? <LuBot className="text-muted" /> : <LuFolder className="text-muted" />)}
           </span>
           <div className="min-w-0">
             <h1 className="page-title break-words">{project.name}</h1>
@@ -225,7 +241,7 @@ function Header({ project }: { project: ProjectDetailsResponse }) {
         </div>
         <div className="flex shrink-0 items-center gap-2 max-sm:flex-row-reverse">
           <Menu
-            label="Project Actions"
+            label={`${noun} Actions`}
             items={[
               {
                 key: "pin",
@@ -253,19 +269,19 @@ function Header({ project }: { project: ProjectDetailsResponse }) {
           />
           <Link to={newChatLink(project.id)} className="button-link">
             <LuPlus aria-hidden />
-            New Chat in Project
+            {assistant ? "New Chat" : "New Chat in Project"}
           </Link>
         </div>
       </div>
       <FormAlert>{pin.error ? describeError(pin.error).message : null}</FormAlert>
 
-      <Modal open={renaming} title="Rename Project" onClose={() => setRenaming(false)}>
+      <Modal open={renaming} title={`Rename ${noun}`} onClose={() => setRenaming(false)}>
         <RenameForm project={project} onDone={() => setRenaming(false)} />
       </Modal>
       <ConfirmDialog
         open={deleting}
-        title="Delete Project?"
-        confirm="Delete Project"
+        title={`Delete ${noun}?`}
+        confirm={`Delete ${noun}`}
         busy={remove.isPending}
         error={remove.error ? describeError(remove.error).message : undefined}
         onConfirm={() => remove.mutate()}

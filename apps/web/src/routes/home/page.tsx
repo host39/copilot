@@ -1,3 +1,4 @@
+import type { ProjectResponse } from "@copilot/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { keys } from "@web/api/routes/keys";
 import { fetchProjects } from "@web/api/routes/projects";
@@ -7,21 +8,27 @@ import { draftKey } from "@web/components/Chat/drafts";
 import { StartChat } from "@web/components/Chat/StartChat";
 import { Modal } from "@web/components/Dialog/Modal";
 import { PageTitle } from "@web/components/Layout/PageTitle";
-import { Menu } from "@web/components/Menu/Menu";
 import { usePhone } from "@web/hooks/usePhone";
+import { useAssistants } from "@web/hooks/useRoles";
 import { TileEditor } from "@web/routes/home/customize";
 import { PROJECT_PARAM } from "@web/routes/home/draft";
 import { greeting } from "@web/routes/home/greeting";
+import { ChatPickers } from "@web/routes/home/pickers";
 import { TileList } from "@web/routes/home/tile-list";
 import { readTiles, saveTiles, type TileChoice } from "@web/routes/home/tiles";
 import { useState } from "react";
-import { LuChevronDown, LuFolder, LuFolderX } from "react-icons/lu";
 import { useSearchParams } from "react-router-dom";
+
+function placeholder(project: ProjectResponse | null, assistant: boolean): string {
+  if (!project) return "How can I help you today?";
+  return assistant ? `Message ${project.name}` : `Start a chat in ${project.name}`;
+}
 
 /**
  * Home and new chat: the default screen, a greeting, the composer (at the bottom on phones), and
- * the cards the user chose. The draft holds the project (chosen under the composer), the
- * model, and the reasoning level (in the composer); the first message creates the chat.
+ * the cards the user chose. The draft holds the assistant or the project (chosen under the
+ * composer), the model, and the reasoning level (in the composer); the first message creates the
+ * chat.
  */
 export default function HomePage() {
   const [params, setParams] = useSearchParams();
@@ -40,46 +47,8 @@ export default function HomePage() {
   const pick = (next: string) =>
     setParams(next ? { [PROJECT_PARAM]: next } : {}, { replace: true });
 
-  // The project of the new chat: a quiet button in the composer's row, like the model's (its
-  // name shows from small tablets up; phones keep the folder, or the project's emoji).
-  const choose = (
-    <Menu
-      label="Project"
-      side="adaptive"
-      align="start"
-      buttonClass="composer-chip"
-      trigger={
-        <>
-          {project?.icon ? (
-            <span aria-hidden>{project.icon}</span>
-          ) : (
-            <LuFolder aria-hidden className="size-4 shrink-0 text-muted" />
-          )}
-          <span className="sr-only sm:not-sr-only sm:truncate">
-            <span className="sr-only">Project: </span>
-            {project ? project.name : "No Project"}
-          </span>
-          <LuChevronDown aria-hidden className="size-3.5 shrink-0 text-muted" />
-        </>
-      }
-      items={[
-        {
-          key: "none",
-          label: "No Project",
-          icon: <LuFolderX />,
-          checked: project === null,
-          onSelect: () => pick(""),
-        },
-        ...(projects.data ?? []).map((item) => ({
-          key: item.id,
-          label: item.name,
-          icon: item.icon ? <span>{item.icon}</span> : <LuFolder />,
-          checked: item.id === project?.id,
-          onSelect: () => pick(item.id),
-        })),
-      ]}
-    />
-  );
+  const { assistants, projects: others } = useAssistants(projects.data ?? []);
+  const assistant = project !== null && assistants.includes(project);
 
   const change = (next: TileChoice[]) => {
     saveTiles(next);
@@ -90,8 +59,10 @@ export default function HomePage() {
     <StartChat
       key={project?.id ?? "standalone"}
       project={project}
-      placeholder={project ? `Start a chat in ${project.name}` : "How can I help you today?"}
-      extra={choose}
+      placeholder={placeholder(project, assistant)}
+      extra={
+        <ChatPickers assistants={assistants} projects={others} chosen={project} onPick={pick} />
+      }
       draft={draftKey({ projectId: null })}
     />
   );
@@ -111,7 +82,11 @@ export default function HomePage() {
             <h1 className="text-[1.625rem] font-semibold sm:text-[2rem]">
               {greeting(now, user.displayName)}
             </h1>
-            {project ? <p className="text-sm text-muted">{`New Chat in ${project.name}`}</p> : null}
+            {project ? (
+              <p className="text-sm text-muted">
+                {`New Chat ${assistant ? "with" : "in"} ${project.name}`}
+              </p>
+            ) : null}
           </div>
           {phone ? null : <div className="mb-8">{start}</div>}
           <TileList

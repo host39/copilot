@@ -1,6 +1,6 @@
 // The route table: every path in `path.ts` and its screen. The signed-in shell shows pages
-// beside the sidebar and opens Settings, Search, Scheduled, New Project, and New Agent as dialogs over them
-// (`routes/dialogs.ts`). Screens load on demand, so a screen's code (and the Markdown renderer)
+// beside the sidebar and opens Settings, Search, Scheduled, New Project, New Assistant, and New Agent as
+// dialogs over them (`routes/dialogs.ts`). Screens load on demand, so a screen's code (and the Markdown renderer)
 // stays off the sign-in screens.
 
 import { GuestOnly, RequireAdmin, RequireServer, RequireSession } from "@web/auth/guards";
@@ -90,6 +90,12 @@ const dialogs = (
     </Route>
     <Route element={<RouteDialog title="New Project" />}>
       <Route path={path.projectNew} element={<AddProject />} />
+    </Route>
+    <Route element={<RouteDialog title="New Assistant" />}>
+      <Route
+        path={path.assistantNew}
+        element={AddAgent ? <AddAgent assistant /> : <MissingSection />}
+      />
     </Route>
     <Route element={<RouteDialog title="New Agent" />}>
       <Route path={path.agentNew} element={AddAgent ? <AddAgent /> : <MissingSection />} />
