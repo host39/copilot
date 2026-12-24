@@ -17,10 +17,10 @@ mod replay;
 pub use crate::domains::conversation::approval::{Policy, Verdict, decide};
 pub use crate::domains::conversation::compaction::{Compaction, CompactionTrigger};
 pub use crate::domains::conversation::context::{
-    ContextInputs, DATA_NOTE, SCHEDULE_NOTE, build, output_limit, references, request,
+    ContextInputs, DATA_NOTE, REPORT_NOTE, SCHEDULE_NOTE, build, output_limit, references, request,
 };
 pub use crate::domains::conversation::draft::Draft;
-pub use crate::domains::conversation::engine::{ChatEngine, TurnOutcome};
+pub use crate::domains::conversation::engine::{ChatEngine, RUN_STOPPED, TurnOutcome};
 pub use crate::domains::conversation::events::TurnEvent;
 pub use crate::domains::conversation::extension::{
     ChatRuns, Delegation, Extension, ExtensionTurn, Extensions, Offer,

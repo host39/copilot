@@ -21,7 +21,8 @@
 //!
 //! How the run ended is recorded in core's terms (`RunOutcome`): an answer resets the failure
 //! count, a failure raises it and the third in a row turns the schedule off, an approval keeps
-//! it, and a schedule whose model was removed or turned off pauses at once. The owner's event
+//! it, and a schedule whose model was removed or turned off pauses at once. The main thread of the
+//! assistant then gets the result as a message ([`turns::report`]). The owner's event
 //! streams hear `schedule.updated` after each claim and each record, and the run's own
 //! `run.started` and `run.finished`.
 
@@ -158,7 +159,9 @@ pub async fn fire(
     firing: Firing,
 ) -> DomainResult<ChatId> {
     let schedule = firing.schedule.id();
-    let owner = firing.actor.user_id;
+    let actor = firing.actor;
+    let owner = actor.user_id;
+    let review = firing.schedule.review().is_some();
     let at = firing.at;
     let chat = firing.chat_id;
     let turn = match state.chats.prepare_scheduled(firing).await {
@@ -184,7 +187,8 @@ pub async fn fire(
     state.tasks.clone().spawn(async move {
         let limit = Duration::from_secs(SCHEDULED_RUN_MAX_SECS);
         let outcome = ended(task, &cancel, limit, || state.runs.is_closing()).await;
-        record(&state, schedule, owner, outcome, at).await;
+        record(&state, schedule, owner, outcome.clone(), at).await;
+        turns::report(&state, &actor, chat, &outcome, review).await;
     });
     Ok(chat)
 }

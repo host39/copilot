@@ -17,7 +17,8 @@ use std::collections::{HashMap, HashSet};
 use serde_json::{Map, Value};
 
 use crate::domains::chat::{
-    Message, MessageStatus, Part, Rendering, ResultContent, Role, SnapshotTool, ToolResultPart,
+    Message, MessageStatus, Part, Rendering, ReportOutcome, ReportPart, ResultContent, Role,
+    SnapshotTool, ToolResultPart,
 };
 use crate::domains::conversation::context::ContextInputs;
 use crate::domains::conversation::draft::{
@@ -34,6 +35,9 @@ pub(crate) const UNFINISHED: &str = "The call was interrupted before it finished
 
 /// The block that holds the summary of the earlier messages.
 const SUMMARY_TAG: &str = "conversation_summary";
+
+/// The block that holds a schedule's report.
+const REPORT_TAG: &str = "schedule_report";
 
 /// What to lower and how.
 pub(crate) struct Plan<'a> {
@@ -127,6 +131,11 @@ impl Lowering<'_> {
     fn user(&mut self, index: usize, message: &Message) {
         let fixed = self.current(index);
         let mut parts = std::mem::take(&mut self.drawn);
+        if let Some(report) = message.as_report() {
+            let text = report_block(report, &message.text_content());
+            parts.push(DraftPart::Ready(LlmPart::Text(text)));
+            return self.push(Role::User, parts, None, index);
+        }
         for part in message.parts() {
             match part {
                 Part::Text { text } if !text.is_empty() => {
@@ -391,6 +400,19 @@ pub(crate) fn summary_block(text: &str) -> String {
     format!(
         "<{SUMMARY_TAG}>\nEarlier messages of this conversation, summarized:\n{text}\n</{SUMMARY_TAG}>"
     )
+}
+
+/// A schedule's report as the model reads it: a record, not the user's words, which cannot end its
+/// block early.
+fn report_block(report: &ReportPart, text: &str) -> String {
+    let title = neutralize(&report.title, REPORT_TAG);
+    let text = neutralize(text, REPORT_TAG);
+    let head = match report.outcome {
+        ReportOutcome::Done => "answered:",
+        ReportOutcome::AwaitingApproval => "waits for the user's approval in its own chat.",
+        ReportOutcome::Failed => "failed:",
+    };
+    format!("<{REPORT_TAG}>\nThe scheduled run \"{title}\" {head}\n{text}\n</{REPORT_TAG}>")
 }
 
 /// How a file goes to this model by its kind and the model's capabilities. Text files always go

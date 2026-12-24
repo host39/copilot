@@ -190,14 +190,15 @@ impl ScheduleRepository for MemoryStore {
             .collect())
     }
 
-    async fn record(&self, id: ScheduleId, outcome: &RunRecord) -> DomainResult<()> {
+    async fn record(&self, id: ScheduleId, outcome: &RunRecord) -> DomainResult<bool> {
         let mut tables = self.tables();
         if let Some(schedule) = tables.schedules.get_mut(&id)
             && schedule.takes(outcome)
         {
             *schedule = schedule.clone().recorded(outcome);
+            return Ok(true);
         }
-        Ok(())
+        Ok(false)
     }
 }
 

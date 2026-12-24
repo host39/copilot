@@ -4,15 +4,22 @@ import { ChatDots, chatTitle } from "@web/components/Chats/ChatRow";
 import { useChatPages } from "@web/components/Chats/pages";
 import { Modal } from "@web/components/Dialog/Modal";
 import { FormAlert } from "@web/components/Form/FormAlert";
+import { usePersonas } from "@web/hooks/usePersonas";
 import path, { link } from "@web/routes/path";
 import { ago } from "@web/routes/settings/format";
 import { useEffect, useState } from "react";
 import { LuMessageSquare, LuPlus } from "react-icons/lu";
 import { Link, useLocation } from "react-router-dom";
 
-/** The threads of an assistant or agent, without its main one and what tasks and schedules began. */
+/**
+ * The threads of an assistant or agent, without its main one and what tasks began. The main thread
+ * of a privileged assistant tells what its schedules found; for the others a run is a thread.
+ */
 export function useThreads(personaId: string, enabled = true) {
-  return useChatPages({ personaId, main: false, scheduled: false, delegated: false }, enabled);
+  const persona = usePersonas().data?.find((item) => item.id === personaId);
+  const scheduled = persona?.privileged ? false : undefined;
+  const filter = { personaId, main: false, scheduled, delegated: false };
+  return useChatPages(filter, enabled && persona !== undefined);
 }
 
 /** A thread: its name, when it was last used, and the way into it. */

@@ -248,7 +248,7 @@ impl ScheduleRepository for PgStore {
         rows.into_iter().map(Schedule::try_from).collect()
     }
 
-    async fn record(&self, id: ScheduleId, outcome: &RunRecord) -> DomainResult<()> {
+    async fn record(&self, id: ScheduleId, outcome: &RunRecord) -> DomainResult<bool> {
         let key = "database.schedules.record.failed";
         let mut tx = self.pool().begin().await.map_err(failed(key))?;
         // The row lock makes the read and the write one step: a user's change waits.
@@ -260,12 +260,12 @@ impl ScheduleRepository for PgStore {
             .map_err(failed(key))?;
         let Some(row) = row else {
             // Deleted meanwhile: nothing to record.
-            return Ok(());
+            return Ok(false);
         };
         let stored = Schedule::try_from(row)?;
         if !stored.takes(outcome) {
             // A later run, or a decision recorded already: nothing to change.
-            return Ok(());
+            return Ok(false);
         }
         let recorded = stored.recorded(outcome);
         sqlx::query(
@@ -284,6 +284,7 @@ impl ScheduleRepository for PgStore {
         .execute(&mut *tx)
         .await
         .map_err(failed(key))?;
-        tx.commit().await.map_err(failed(key))
+        tx.commit().await.map_err(failed(key))?;
+        Ok(true)
     }
 }

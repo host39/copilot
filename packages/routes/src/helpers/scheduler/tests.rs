@@ -22,7 +22,7 @@ use crate::helpers::testing::{self, config, config_with, live, mock, other_user,
 use crate::routes::chats::flows::{
     attach, call, content, messages, new_chat, requested, say, setup, text,
 };
-use crate::routes::chats::tools::{answer, calls, completions, events, next, script};
+use crate::routes::chats::tools::{answer, calls, completions, decide, docs, events, next, script};
 use crate::{App, AppDependencies, assemble};
 
 /// The app with a wiremock provider: the app, the first account's token, the model's id, and
@@ -90,7 +90,13 @@ async fn runs(app: &Router, token: &str, schedule: &Value) -> Vec<Value> {
     page["items"].as_array().expect("items").clone()
 }
 
-/// Waits until every scheduled run ended and recorded how.
+/// The main thread as the lists show it.
+async fn main_thread(app: &Router, token: &str) -> Value {
+    let page = call(app, token, Method::GET, "/api/chats?main=true", None).await;
+    page["items"][0].clone()
+}
+
+/// Waits until every scheduled run ended, recorded how, and reported.
 async fn quiet(state: &AppState) {
     let started = Instant::now();
     while !state.tasks.is_empty() {
@@ -264,7 +270,24 @@ async fn a_due_schedule_runs_as_its_owner_in_a_new_chat_with_a_streamed_answer(p
     assert_eq!(opened["data"]["modelId"], model.as_str());
     let listed = runs(&app, &token, &schedule).await;
     assert_eq!(listed.len(), 1);
-    assert_eq!(listed[0]["unread"], true, "nobody has read the run yet");
+    assert_eq!(listed[0]["unread"], false, "the main thread shows the dot");
+    let main = main_thread(&app, &token).await;
+    assert_eq!(main["unread"], true);
+    let main = main["id"].as_str().expect("an id").to_owned();
+    let told = messages(&app, &token, &main).await;
+    assert_eq!(told.len(), 1);
+    assert_eq!(
+        told[0]["parts"],
+        json!([
+            {
+                "type": "report",
+                "title": format!("Digest · {}", now.date_naive()),
+                "chatId": chat,
+                "outcome": "done",
+            },
+            { "type": "text", "text": "Three things happened." },
+        ])
+    );
 
     let stored = read(&app, &token, &schedule).await;
     assert_eq!(stored["lastStatus"], "ok");
@@ -298,6 +321,12 @@ async fn a_due_schedule_runs_as_its_owner_in_a_new_chat_with_a_streamed_answer(p
         Some(json!({ "type": "run.finished", "chatId": chat, "status": "complete" }))
     );
     assert_eq!(heard.next().await, Some(schedule_updated), "the record");
+    for changed in [&main, &chat] {
+        assert_eq!(
+            heard.next().await,
+            Some(json!({ "type": "chat.updated", "chatId": changed }))
+        );
+    }
 }
 
 #[sqlx::test(migrations = false)]
@@ -735,4 +764,55 @@ async fn run_now_starts_an_unattended_run_and_keeps_the_next_run(pool: DbPool) {
         ["create_file"],
         "unattended, like a scheduled fire"
     );
+}
+
+#[sqlx::test(migrations = false)]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
+async fn a_run_that_waits_says_so_in_the_main_thread_and_reports_once_it_is_approved(pool: DbPool) {
+    let (app, token, model, provider) = start(pool).await;
+    let state = app.state.clone();
+    let app = app.router;
+    let (_mcp, server) = docs(&app, &token, "ask").await;
+    let home = call(&app, &token, Method::GET, "/api/personas", None).await;
+    let home = home["items"][0]["id"].as_str().expect("an id").to_owned();
+    let tools = json!({ "toolServerIds": [server] });
+    let route = format!("/api/personas/{home}");
+    call(&app, &token, Method::PATCH, &route, Some(tools)).await;
+    let schedule = schedule(&app, &token, &model, json!({ "onAsk": "pause" })).await;
+    script(&provider, calls(&[("docs__delete", r#"{"page":"old"}"#)])).await;
+    let started = Scheduler::new(state.clone())
+        .tick(due(&schedule) + second())
+        .await;
+    quiet(&state).await;
+    let run = started[0].to_string();
+
+    let outcomes = async || -> Vec<Value> {
+        let told = messages(&app, &token, &home).await;
+        told.iter()
+            .map(|message| message["parts"][0]["outcome"].clone())
+            .collect()
+    };
+    assert_eq!(outcomes().await, ["awaiting_approval"]);
+
+    let paused = messages(&app, &token, &run).await[1].clone();
+    let message = paused["id"].as_str().expect("an id");
+    let approve = json!([{ "callId": paused["parts"][0]["callId"], "decision": "approve" }]);
+    script(&provider, answer("The page is gone.")).await;
+    decide(&app, &token, &run, message, approve).await;
+    let started = Instant::now();
+    while outcomes().await.len() < 2 {
+        assert!(started.elapsed() < Duration::from_secs(10), "it reports");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(outcomes().await, ["awaiting_approval", "done"]);
+
+    // What the user asks in the run's chat later is no report.
+    script(&provider, answer("Yes.")).await;
+    say(&app, &token, &run, "Sure?").await;
+    script(&provider, answer("Which page?")).await;
+    say(&app, &token, &home, "What went?").await;
+    let sent = completions(&provider).await;
+    let asked = sent.last().expect("a request")["messages"].to_string();
+    assert!(asked.contains("<schedule_report>") && asked.contains("The page is gone."));
+    assert_eq!(messages(&app, &token, &home).await.len(), 4);
 }

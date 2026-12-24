@@ -185,7 +185,7 @@ describe("the sidebar", () => {
         },
       ],
       [
-        keys.chatList({ scheduled: false, delegated: false }),
+        keys.chatList({ delegated: false }),
         pages([
           chat("Fresh", today, { unread: true }),
           chat("Waiting", today, {

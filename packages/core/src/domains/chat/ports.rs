@@ -105,8 +105,8 @@ pub trait MessageRepository: Send + Sync {
     /// Chats whose title or message text matches, best first.
     async fn search(&self, user: UserId, query: &str, limit: u32) -> DomainResult<Vec<SearchHit>>;
     /// System, at startup: every `streaming` message becomes `error` with the text
-    /// `INTERRUPTED`, and so does a `complete` answer with tool calls that is the last message
-    /// of its chat (the process stopped while its calls ran, before their `tool` message), so
+    /// `INTERRUPTED`, and so does a `complete` answer with tool calls that only messages of the
+    /// user's role follow (the process stopped while its calls ran, before their `tool` message), so
     /// Retry answers both. Returns how many.
     async fn recover(&self, now: DateTime<Utc>) -> DomainResult<u64>;
 }

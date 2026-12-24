@@ -22,6 +22,7 @@ import type {
 import type { BadgeTone } from "@web/components/Badge/Badge";
 import { messageText } from "@web/components/Chat/messages";
 import { startModel } from "@web/components/ModelPicker/models";
+import { isQuestion } from "@web/routes/chat/stream";
 import { personaLabel } from "@web/routes/persona/forms";
 import { modeFor } from "@web/routes/settings/tool-server/modes";
 import { z } from "zod";
@@ -283,7 +284,7 @@ export function chatValues(
   messages: Pick<MessageResponse, "role" | "parts">[],
   timezone = deviceZone()
 ): ScheduleValues {
-  const last = [...messages].reverse().find((message) => message.role === "user");
+  const last = [...messages].reverse().find(isQuestion);
   const prompt = last ? messageText(last.parts).trim() : "";
   return {
     ...blankValues(timezone),

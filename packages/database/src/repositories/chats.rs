@@ -860,13 +860,15 @@ impl MessageRepository for PgStore {
     async fn recover(&self, now: DateTime<Utc>) -> DomainResult<u64> {
         // A system write at startup: chats keep their `updated_at`, so nothing turns unread.
         // An answer is saved `complete` before its calls run and the `tool` message follows
-        // them, so a complete answer with calls that ends its chat was stopped mid-round.
+        // them (only a schedule's report can come between), so a complete answer with calls that
+        // no answer or result follows was stopped mid-round.
         let recovered = sqlx::query(
             "UPDATE messages m SET status = 'error', error = $1, updated_at = $2 \
              WHERE m.status = 'streaming' OR (m.status = 'complete' AND m.role = 'assistant' \
              AND m.parts @> '[{\"type\": \"tool_call\"}]' \
              AND NOT EXISTS (SELECT 1 FROM messages later \
-             WHERE later.chat_id = m.chat_id AND later.seq > m.seq))",
+             WHERE later.chat_id = m.chat_id AND later.seq > m.seq \
+             AND later.role <> 'user'))",
         )
         .bind(INTERRUPTED)
         .bind(now)

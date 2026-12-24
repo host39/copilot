@@ -26,9 +26,9 @@ pub use crate::domains::chat::{
     DETAIL_MAX_CHARS, Decision, DecisionScope, FileCopy, FinishReason, Folded, HistorySummary,
     HistorySummaryRepository, INTERRUPTED, MODEL_UNAVAILABLE, Message, MessagePage, MessageParts,
     MessageRange, MessageRepository, MessageStatus, NewChat, Page, Part, PreparedTurn, Rendering,
-    ResultContent, Role, Routing, RunMode, SKIPPED, ScheduledTurn, SearchHit, Served, SnapshotFile,
-    SnapshotTool, Source, ToolCallPart, ToolResultPart, ToolStatus, TurnContext,
-    TurnContextRepository, TurnInput, Usage, skipped_results,
+    ReportOutcome, ReportPart, ResultContent, Role, Routing, RunMode, SKIPPED, ScheduledTurn,
+    SearchHit, Served, SnapshotFile, SnapshotTool, Source, ToolCallPart, ToolResultPart,
+    ToolStatus, TurnContext, TurnContextRepository, TurnInput, Usage, skipped_results,
 };
 pub use crate::domains::conversation::{
     ChatEngine, ChatRuns, Compaction, CompactionTrigger, ContextInputs, Delegation, Draft,

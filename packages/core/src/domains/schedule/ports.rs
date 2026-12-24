@@ -58,7 +58,7 @@ pub trait ScheduleRepository: Send + Sync {
     /// System: stores how a run ended (see `RunRecord`): under a row lock, when
     /// `Schedule::takes` accepts it, writes what `Schedule::recorded` gives. A gone schedule
     /// records nothing.
-    async fn record(&self, id: ScheduleId, outcome: &RunRecord) -> DomainResult<()>;
+    async fn record(&self, id: ScheduleId, outcome: &RunRecord) -> DomainResult<bool>;
 }
 
 /// Which schedules to list; the filters combine.

@@ -176,14 +176,15 @@ impl ScheduleRepository for Store {
         rows.into_iter().map(Schedule::try_from).collect()
     }
 
-    async fn record(&self, id: ScheduleId, outcome: &RunRecord) -> DomainResult<()> {
+    async fn record(&self, id: ScheduleId, outcome: &RunRecord) -> DomainResult<bool> {
         let outcome = outcome.clone();
         self.write("device.schedules.record.failed", move |db| {
             let Some(row) = db.one::<ScheduleRow>(ONE, [id.to_string()])? else {
-                return Ok(());
+                return Ok(false);
             };
             let stored = Schedule::try_from(row)?;
-            if stored.takes(&outcome) {
+            let takes = stored.takes(&outcome);
+            if takes {
                 let columns = [
                     "last_run_at",
                     "last_status",
@@ -196,7 +197,7 @@ impl ScheduleRepository for Store {
                 let recorded = ScheduleRow::from(&stored.recorded(&outcome));
                 db.update("schedules", "id", &fields(recorded)?, &columns)?;
             }
-            Ok(())
+            Ok(takes)
         })
         .await
     }

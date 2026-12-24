@@ -204,6 +204,18 @@ pub enum ResultContent {
     },
 }
 
+/// How the scheduled run of a report went.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "snake_case")]
+pub enum ReportOutcome {
+    Done,
+    /// It waits for the user in its own chat.
+    AwaitingApproval,
+    /// The text says why.
+    Failed,
+}
+
 /// One part of a message, tagged by `type`.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize, ToSchema)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
@@ -257,6 +269,16 @@ pub enum MessagePartDto {
         content: Vec<ResultContent>,
         /// Cut to the result size limit, with a visible note.
         truncated: bool,
+    },
+    /// A schedule's report in a main thread (a `user` message nobody typed); the answer follows
+    /// as text.
+    #[serde(rename_all = "camelCase")]
+    Report {
+        /// The schedule's name and the date.
+        title: String,
+        /// The run's chat, which may be gone.
+        chat_id: Uuid,
+        outcome: ReportOutcome,
     },
 }
 

@@ -281,7 +281,7 @@ describe("a chat page and the live events", () => {
     expect(
       eventAction({ type: "approval.pending", chatId: CHAT, messageId: MESSAGE }, CHAT, false)
     ).toBe("refresh");
-    expect(eventAction({ type: "chat.updated", chatId: CHAT }, CHAT, false)).toBeNull();
+    expect(eventAction({ type: "chat.updated", chatId: CHAT }, CHAT, false)).toBe("refresh");
   });
 
   test("ignores other chats, schedules, and everything while it follows a stream", () => {

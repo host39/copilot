@@ -1,7 +1,8 @@
 //! `PartRecord`: one element of `messages.parts`.
 
 use copilot_core::{
-    CallId, FileId, Part, ResultContent, ToolAlias, ToolCallPart, ToolResultPart, ToolServerId,
+    CallId, ChatId, FileId, Part, ReportPart, ResultContent, ToolAlias, ToolCallPart,
+    ToolResultPart, ToolServerId,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -60,6 +61,13 @@ pub enum PartRecord {
         is_error: bool,
         content: Vec<ContentRecord>,
         truncated: bool,
+    },
+    Report {
+        v: u8,
+        title: String,
+        chat_id: Uuid,
+        /// `done`, `awaiting_approval`, or `failed`.
+        outcome: String,
     },
 }
 
@@ -135,6 +143,12 @@ impl From<&Part> for PartRecord {
                 is_error: result.is_error,
                 content: result.content.iter().map(ContentRecord::from).collect(),
                 truncated: result.truncated,
+            },
+            Part::Report(report) => Self::Report {
+                v,
+                title: report.title.clone(),
+                chat_id: report.chat_id.uuid(),
+                outcome: report.outcome.as_str().to_owned(),
             },
         }
     }
@@ -223,6 +237,19 @@ impl TryFrom<PartRecord> for Part {
                     is_error,
                     content: content.into_iter().map(ResultContent::from).collect(),
                     truncated,
+                })
+            }
+            PartRecord::Report {
+                v,
+                title,
+                chat_id,
+                outcome,
+            } => {
+                check(v)?;
+                Self::Report(ReportPart {
+                    title,
+                    chat_id: ChatId::new(chat_id),
+                    outcome: parse(&outcome)?,
                 })
             }
         })

@@ -132,6 +132,7 @@ import type { ReadyResponse } from "@contracts/generated/ReadyResponse";
 import type { ReasoningLevel } from "@contracts/generated/ReasoningLevel";
 import type { RecoveryKeyResponse } from "@contracts/generated/RecoveryKeyResponse";
 import type { Refusal } from "@contracts/generated/Refusal";
+import type { ReportOutcome } from "@contracts/generated/ReportOutcome";
 import type { ResultContent } from "@contracts/generated/ResultContent";
 import type { RetentionPreviewResponse } from "@contracts/generated/RetentionPreviewResponse";
 import type { RetentionResponse } from "@contracts/generated/RetentionResponse";
@@ -312,6 +313,7 @@ export type { ReadyResponse } from "@contracts/generated/ReadyResponse";
 export type { ReasoningLevel } from "@contracts/generated/ReasoningLevel";
 export type { RecoveryKeyResponse } from "@contracts/generated/RecoveryKeyResponse";
 export type { Refusal } from "@contracts/generated/Refusal";
+export type { ReportOutcome } from "@contracts/generated/ReportOutcome";
 export type { ResultContent } from "@contracts/generated/ResultContent";
 export type { RetentionPreviewResponse } from "@contracts/generated/RetentionPreviewResponse";
 export type { RetentionResponse } from "@contracts/generated/RetentionResponse";
@@ -1522,6 +1524,12 @@ export const resultContentSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("file"), fileId: id, name: z.string() }),
 ]) satisfies z.ZodType<ResultContent>;
 
+export const reportOutcomeSchema = z.enum([
+  "done",
+  "awaiting_approval",
+  "failed",
+]) satisfies z.ZodType<ReportOutcome>;
+
 export const messagePartSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("text"), text: z.string() }),
   z.object({ type: z.literal("file"), fileId: id, name: z.string(), mediaType: z.string() }),
@@ -1550,6 +1558,12 @@ export const messagePartSchema = z.discriminatedUnion("type", [
     isError: z.boolean(),
     content: z.array(resultContentSchema),
     truncated: z.boolean(),
+  }),
+  z.object({
+    type: z.literal("report"),
+    title: z.string(),
+    chatId: id,
+    outcome: reportOutcomeSchema,
   }),
 ]) satisfies z.ZodType<MessagePartDto>;
 

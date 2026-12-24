@@ -103,7 +103,7 @@ async fn start(pool: DbPool) -> (Router, String, String, MockServer) {
 /// The tool server "Docs" (slug `docs`, so the aliases are `docs__search` and `docs__delete`)
 /// on an in-process rmcp server of the 2026-07-28 revision, with the approval mode `approval`;
 /// the server and its id.
-async fn docs(app: &Router, token: &str, approval: &str) -> (McpServer, String) {
+pub(crate) async fn docs(app: &Router, token: &str, approval: &str) -> (McpServer, String) {
     docs_on(app, token, approval, false).await
 }
 
@@ -193,7 +193,7 @@ async fn pause(app: &Router, token: &str, chat: &str, text: &str) -> (String, St
 }
 
 /// Posts `decisions` on `message` and reads the continuation to its end.
-async fn decide(
+pub(crate) async fn decide(
     app: &Router,
     token: &str,
     chat: &str,

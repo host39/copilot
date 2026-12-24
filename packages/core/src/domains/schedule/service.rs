@@ -399,16 +399,18 @@ impl ScheduleService {
     ) -> DomainResult<()> {
         self.schedules
             .record(id, &RunRecord::new(outcome, started_at))
-            .await
+            .await?;
+        Ok(())
     }
 
     /// A later turn in `chat`, the chat of a scheduled run that paused for approval (the owner
     /// approved or skipped the calls), or the chat's deletion, ended with `outcome`: records it
     /// while that run is still the schedule's latest and still shows as awaiting approval, so the
-    /// Scheduled page stops saying "Awaiting approval". Any other chat records nothing.
-    pub async fn follow_up(&self, chat: &Chat, outcome: RunOutcome) -> DomainResult<()> {
+    /// Scheduled page stops saying "Awaiting approval". Any other chat records nothing. Whether it
+    /// recorded.
+    pub async fn follow_up(&self, chat: &Chat, outcome: RunOutcome) -> DomainResult<bool> {
         let Some(id) = chat.schedule_id() else {
-            return Ok(());
+            return Ok(false);
         };
         self.schedules
             .record(id, &RunRecord::follow_up(outcome, chat.created_at()))
@@ -1531,7 +1533,7 @@ mod tests {
             self.store.abandoned(before).await
         }
 
-        async fn record(&self, id: ScheduleId, outcome: &RunRecord) -> DomainResult<()> {
+        async fn record(&self, id: ScheduleId, outcome: &RunRecord) -> DomainResult<bool> {
             self.store.record(id, outcome).await
         }
     }

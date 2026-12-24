@@ -112,6 +112,24 @@
         "status": "ok",
         "truncated": true,
         "type": "toolResult"
+      },
+      {
+        "chatId": "019abf6c-2f6e-7a51-8c3e-000000000005",
+        "outcome": "done",
+        "title": "Morning News · 2026-01-01",
+        "type": "report"
+      },
+      {
+        "chatId": "019abf6c-2f6e-7a51-8c3e-000000000005",
+        "outcome": "awaiting_approval",
+        "title": "Morning News · 2026-01-01",
+        "type": "report"
+      },
+      {
+        "chatId": "019abf6c-2f6e-7a51-8c3e-000000000005",
+        "outcome": "failed",
+        "title": "Morning News · 2026-01-01",
+        "type": "report"
       }
     ],
     "role": "assistant",

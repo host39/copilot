@@ -284,7 +284,11 @@ fn message_section(message: &Message, models: &HashMap<ModelId, &str>) -> Option
     let text = message.text_content();
     match message.role() {
         Role::User => {
-            let mut section = format!("## User\n\n{text}");
+            let speaker = match message.as_report() {
+                Some(_) => "Schedule",
+                None => "User",
+            };
+            let mut section = format!("## {speaker}\n\n{text}");
             for part in message.parts() {
                 if let Part::File { name, .. } = part {
                     let _ = write!(section, "\nAttached: {name}");

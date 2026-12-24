@@ -425,7 +425,8 @@ impl MessageRepository for MemoryStore {
     async fn recover(&self, now: DateTime<Utc>) -> DomainResult<u64> {
         let mut tables = self.tables();
         let mut last = std::collections::HashMap::new();
-        for (seq, message) in &tables.messages {
+        let answers = tables.messages.iter();
+        for (seq, message) in answers.filter(|(_, item)| item.role() != Role::User) {
             last.insert(message.chat_id(), *seq);
         }
         let mut count = 0;

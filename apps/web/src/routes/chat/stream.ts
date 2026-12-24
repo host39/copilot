@@ -338,6 +338,19 @@ export type Draft = {
 /** The id the screen gives the user's message until it is saved. */
 export const DRAFT_ID = "draft";
 
+type Report = Extract<MessageResponse["parts"][number], { type: "report" }>;
+
+/** What a schedule reported, when `message` is its report and not the user's. */
+export function reportOf(message: Pick<ViewMessage, "parts">): Report | null {
+  const part = message.parts.find((item) => item.type === "report");
+  return part?.type === "report" ? part : null;
+}
+
+/** Whether the user wrote `message`; a schedule's report has the user's role too. */
+export function isQuestion(message: Pick<ViewMessage, "role" | "parts">): boolean {
+  return message.role === "user" && reportOf(message) === null;
+}
+
 /**
  * The conversation on screen: the saved messages (without those a new turn replaces), the user's
  * new message until it is saved, then the run's messages. A saved message the run is still
@@ -358,7 +371,7 @@ export function timeline(
   );
 
   const after = draft?.after ? kept.findIndex((message) => message.id === draft.after) : -1;
-  const saves = kept.slice(after + 1).some((message) => message.role === "user");
+  const saves = kept.slice(after + 1).some(isQuestion);
   const own = draft?.message && !saves ? [draft.message] : [];
 
   return [...merged, ...own, ...live.filter((message) => !shown.has(message.id))];

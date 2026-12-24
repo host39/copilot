@@ -83,7 +83,7 @@ pub use crate::memory::{
 };
 pub use crate::message::{
     AnswerDetails, AnswerSource, Approval, FinishReason, LitellmRouting, MessagePartDto,
-    MessageResponse, MessageStatus, ResultContent, Role, ToolStatus, Usage,
+    MessageResponse, MessageStatus, ReportOutcome, ResultContent, Role, ToolStatus, Usage,
 };
 pub use crate::model::{Capabilities, Capability, ModelResponse};
 pub use crate::note::{NoteListQuery, NoteResponse, UpdateNoteRequest};
