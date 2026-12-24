@@ -36,6 +36,18 @@ Two words stay. "Expert" goes, and "agent" takes its meaning:
 - **A schedule reports in the privileged assistant's chat.** The run works apart, as today, and only its result arrives as a message. Schedules of the others start a thread.
 - **Assistants are always there.** `FEATURE_SPECIALISTS` turns off everything except privileged assistants.
 
+### What One Lasting Chat Needs
+
+These rules close the gaps in "Use Cases Checked".
+
+- **New Topic draws a line in the chat.** The model starts fresh below it: it no longer gets the messages or the summary from above, but still finds them by search. The user can delete a topic with its notes. There is no list of topics.
+- **Handed-over work does not block the chat.** The assistant says that a task is under way, the user goes on, and the answer arrives as a message.
+- **What goes to the model has a limit of its own,** 50,000 tokens of messages unless changed, and less for a model with a smaller window. Older messages are folded.
+- **"Approve for this chat" becomes "Approve for this topic"** and ends after a day at the latest. In a chat without an end it would last forever.
+- **Only the last question can be edited or answered again.** Today both remove everything after the message, which could be months.
+- **The chat loads in pages,** and a search result opens the place in the chat.
+- **Folding uses the assistant's own model,** also when the last answer came from one that only draws pictures. It cannot be turned off while messages expire.
+
 ### Three Layers of Remembering
 
 | Layer | What it holds | When the model sees it | How long it stays |
@@ -61,6 +73,34 @@ Two words stay. "Expert" goes, and "agent" takes its meaning:
 - **Threads end as a whole.** A thread not used for the same number of days leaves its notes with its assistant or agent, and is removed.
 - **Encrypted accounts** do all of this on the device, as with retention today.
 
+## Use Cases Checked
+
+Checked on 2026-12-24 against the code, the changelog, the [requirements](../product/requirements.md), and the issues. Nothing was tried with real users.
+
+| Use today | In the new shape |
+| --- | --- |
+| Everyday questions, reminders, "what did I say about ..." | Better: one place that remembers |
+| Logging a meal, controlling the home, Notion through a specialist | Same. The live check is still open ([#26](https://github.com/host39/copilot/issues/26)) |
+| An area with its own files and instructions (a project) | Same, as an assistant without privileges. The limit of 50 has to grow, because it did not count plain projects |
+| Voice, phone and desktop, answers on another device | Same |
+| Usage numbers, memories, plugins, tool servers | Same, by assistant or agent instead of by project |
+| A quick question about something else | Worse without a line between topics. New Topic |
+| Several things at once | Breaks: a chat answers one message at a time, and a handed-over task holds it for up to 15 minutes. Background tasks |
+| A short question late in a long chat | Slower and dearer: messages pile up to 75% of the model's window, and each question sends them. The limit of 50,000 tokens |
+| "Approve for this chat" | Unsafe: it would never end. Approve for this topic |
+| Editing or regenerating an earlier message | Dangerous: it removes everything after it. Only the last question |
+| Deleting a conversation | Breaks: there is only one. Delete a topic with its notes |
+| Finding and opening an old chat by its title | Changes: search opens the place in the chat, or a note once the messages are gone |
+| Schedules | Same, but one that runs often would fill the chat. A run with nothing to report stays silent, and a schedule can belong to an agent |
+| Drawing pictures | Same, with folding by the assistant's own model. The pictures stay as files and count toward the storage limit |
+| Long documents and research with cited sources | Same in a thread or topic. Sources in expired messages go with them, so a note names the file and page |
+| The weekly review of picked chats | Has to read by date, since it picks chats that were used |
+| Retention by unused chats and by size | The first applies to threads only. The size limit removes the oldest messages that notes cover |
+| Encrypted accounts on two devices, both offline | Worse: both now write in the same chat, so their messages have to be put in order, and the later summary replaces the other. The messages are folded again |
+| Model, tools, tags, and instructions for one chat | Go to the assistant. A thread keeps its own |
+| Forking a chat to try another way | Lost. New Topic or a thread comes closest |
+| Moving a chat to a project, Save as Project | Lost. The assistant can set up another assistant or agent instead |
+
 ## Consequences
 
 ### Positive
@@ -73,8 +113,8 @@ Two words stay. "Expert" goes, and "agent" takes its meaning:
 ### Negative
 
 - What a note misses is lost for good when its messages go. A small model writes worse notes.
-- Unrelated topics share one context. An answer can pick up something from an earlier topic.
-- Two devices cannot get two answers from the same assistant at once.
+- Without New Topic, unrelated topics share one context, and an answer can pick up something from an earlier one.
+- Forks and settings for a single chat are gone for privileged assistants.
 - Without an embedding model, a question in other words than the note finds nothing.
 - Deleting a note does not take the same fact out of the summary until the next folding, which is told to leave it out.
 
@@ -101,7 +141,7 @@ Two words stay. "Expert" goes, and "agent" takes its meaning:
 1. Notes: written at folding, folding by age, search by word, and a screen to read, correct, and delete them
 2. Notes in the search by meaning
 3. The new names, and removing plain projects
-4. One lasting chat for each privileged assistant with its schedules, threads for the others, and removing Recents, forks, and pinned chats
+4. One lasting chat for each privileged assistant with everything in "What One Lasting Chat Needs", its schedules, threads for the others, and removing Recents, forks, and pinned chats
 5. Messages go after 90 days
 6. Encrypted accounts, and a security review
 
