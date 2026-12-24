@@ -155,7 +155,7 @@ pub(super) fn insert_pieces(
 }
 
 /// The notes `n` of the chats `c` that a [`NoteSearch`] looks through, by its [`NotePlaces`].
-pub(super) const SEARCHED_NOTES: &str = "NOT n.deleted AND (n.chat_id = ?1 OR ?2 \
+pub(super) const SEARCHED_NOTES: &str = "NOT n.deleted AND NOT n.replaced AND (n.chat_id = ?1 OR ?2 \
      OR c.persona_id = ?3 OR n.chat_id IN (SELECT value FROM json_each(?4))) \
      AND (?5 IS NULL OR n.chat_id = ?5) AND (?6 IS NULL OR n.ends_at >= ?6) \
      AND (?7 IS NULL OR n.starts_at < ?7)";
@@ -439,7 +439,7 @@ impl RetrievalRepository for Store {
 
     async fn has_notes(&self, _user: UserId, chat: ChatId) -> DomainResult<bool> {
         self.read("device.notes.exist.failed", move |db| {
-            let sql = "SELECT EXISTS (SELECT 1 FROM notes WHERE chat_id = ?1 AND NOT deleted)";
+            let sql = "SELECT EXISTS (SELECT 1 FROM notes WHERE chat_id = ?1 AND NOT deleted AND NOT replaced)";
             Ok(db.value(sql, [chat.to_string()])? == Some(true))
         })
         .await

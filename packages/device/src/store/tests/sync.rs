@@ -93,12 +93,19 @@ pub(super) async fn sync(store: &Store, server: &mut Server) {
 }
 
 /// Everything that is synchronized, by record.
-async fn everything(store: &Store) -> BTreeMap<(i16, Uuid), String> {
+pub(super) async fn everything(store: &Store) -> BTreeMap<(i16, Uuid), String> {
     let mut all = BTreeMap::new();
     for kind in records::ALL {
         for record in store.export(kind, None).await.unwrap() {
             all.insert((kind.number(), record.id), record.rows.to_string());
         }
+    }
+    let replaced = store.read("test.notes", |db| {
+        db.values::<String>("SELECT id FROM notes WHERE replaced", [])
+    });
+    for id in replaced.await.unwrap() {
+        let key = (RecordKind::Note.number(), id.parse().unwrap());
+        all.insert(key, "replaced".to_owned());
     }
     all
 }
@@ -564,10 +571,10 @@ async fn plaintext_of_the_server_is_imported_to_be_sealed() {
 }
 
 /// Numbers that look random and are the same in every run.
-struct Dice(u64);
+pub(super) struct Dice(pub(super) u64);
 
 impl Dice {
-    fn roll(&mut self, sides: usize) -> usize {
+    pub(super) fn roll(&mut self, sides: usize) -> usize {
         self.0 = self
             .0
             .wrapping_mul(6_364_136_223_846_793_005)
@@ -575,7 +582,7 @@ impl Dice {
         usize::try_from(self.0 >> 33).unwrap() % sides
     }
 
-    fn pick<T: Copy>(&mut self, items: &[T]) -> Option<T> {
+    pub(super) fn pick<T: Copy>(&mut self, items: &[T]) -> Option<T> {
         (!items.is_empty()).then(|| items[self.roll(items.len())])
     }
 }

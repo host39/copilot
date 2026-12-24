@@ -16,6 +16,7 @@ use uuid::Uuid;
 use crate::store::Store;
 use crate::store::db::{Db, Fields, fields, list, time};
 use crate::store::error::StoreResult;
+use crate::store::threads::{self, KEEP_FILES};
 
 /// The chat `c`, when it was last used, and whether an answer runs or waits in it.
 const CHAT: &str = "SELECT c.id, c.id = c.persona_id AS \"is_main [boolean]\", \
@@ -28,28 +29,28 @@ const IS_UNCOVERED: &str = "EXISTS (SELECT 1 FROM messages m WHERE m.chat_id = c
      AND NOT EXISTS (SELECT 1 FROM chat_summaries s \
        JOIN messages through ON through.id = s.through_message_id \
        WHERE s.chat_id = c.id AND (m.seq, m.id) <= (through.seq, through.id)))";
-/// Makes the files of the chat `?1` its assistant's, left out of the prompt.
-const KEEP_FILES: &str = "UPDATE files SET chat_id = NULL, included = false, \
-     persona_id = (SELECT persona_id FROM chats WHERE id = ?1) WHERE chat_id = ?1";
 
-/// Adds the numbers of deleted messages to those of their chat, and drops the ones nobody can ask
-/// for any more.
-fn keep_usage(
+/// The numbers of a chat's deleted messages with `usage` added, without the ones nobody can ask for
+/// any more.
+fn past(
     db: &Db<'_>,
     chat: &str,
     now: DateTime<Utc>,
     (answers, calls): &(Value, Value),
-) -> StoreResult<()> {
+) -> StoreResult<Fields> {
     let since = time(now - Duration::days(STATISTICS_DAYS_MAX.into()));
+    let mut past = Fields::new();
     for (column, new) in [("past_answers", answers), ("past_calls", calls)] {
         let sql = format!(
-            "UPDATE chats SET {column} = (SELECT json_group_array(json(past.value)) FROM ( \
+            "SELECT (SELECT json_group_array(json(past.value)) FROM ( \
                SELECT value FROM json_each({column}) WHERE value->>'at' >= ?3 \
-               UNION ALL SELECT value FROM json_each(?2)) past) WHERE id = ?1"
+               UNION ALL SELECT value FROM json_each(?2)) past) FROM chats WHERE id = ?1"
         );
-        db.execute(&sql, [chat, &new.to_string(), &since])?;
+        let all: Option<String> = db.value(&sql, [chat, &new.to_string(), &since])?;
+        let all = serde_json::from_str(all.as_deref().unwrap_or("[]"))?;
+        past.insert(column.to_owned(), all);
     }
-    Ok(())
+    Ok(past)
 }
 
 #[derive(Deserialize)]
@@ -218,34 +219,57 @@ impl RetentionRepository for Store {
         usage: &PastUsage,
     ) -> DomainResult<bool> {
         let (now, usage) = (self.clock.now(), past_usage(usage));
-        self.write("device.retention.end.failed", move |db| {
-            let chat = chat.to_string();
+        let id = chat.to_string();
+        let ending = self.read("device.retention.end.failed", move |db| {
             let sql = format!(
-                "UPDATE chats AS c SET ended = true, instructions = '', model_id = NULL, \
-                 title = iif(EXISTS (SELECT 1 FROM notes n WHERE n.chat_id = c.id \
-                   AND NOT n.deleted), c.title, '') \
+                "SELECT c.closed_at, iif(EXISTS (SELECT 1 FROM notes n WHERE n.chat_id = c.id \
+                   AND NOT n.deleted AND NOT n.replaced), c.title, '') AS title FROM chats c \
                  WHERE c.id = ?1 AND c.closed_at < ?2 AND NOT c.ended AND NOT {IS_UNCOVERED}"
             );
-            if db.execute(&sql, [&chat, &time(before)])? == 0 {
-                return Ok(false);
+            let Some(mut row) = db.one::<Fields>(&sql, [&id, &time(before)])? else {
+                return Ok(None);
+            };
+            row.remove("user_id");
+            row.extend(past(db, &id, now, &usage)?);
+            row.insert("ended".to_owned(), true.into());
+            row.insert("instructions".to_owned(), "".into());
+            row.insert("model_id".to_owned(), Value::Null);
+            Ok(Some(row))
+        });
+        let Some(ended) = ending.await? else {
+            return Ok(false);
+        };
+        // Another device may have opened it again. Once the server has the end, none can.
+        let (closed_at, record) = (
+            ended.get("closed_at").cloned(),
+            (RecordKind::Chat, chat.uuid()),
+        );
+        let is_taken = self.claim(record, move |row| {
+            let is_same = row.get("closed_at") == closed_at.as_ref()
+                && row.get("ended") == Some(&false.into());
+            Ok(is_same.then_some(ended))
+        });
+        if !is_taken.await? {
+            return Ok(false);
+        }
+        self.write("device.retention.end.failed", move |db| {
+            // Opened again here while the server was asked.
+            let sql = "SELECT id FROM chats WHERE id = ?1 AND closed_at IS NULL";
+            if db.value::<String>(sql, [chat.to_string()])?.is_some() {
+                threads::copy(db, chat.uuid())?;
+                let sql = "UPDATE chats SET closed_at = ?2 WHERE id = ?1";
+                db.execute(sql, [chat.to_string(), time(before)])?;
             }
-            keep_usage(db, &chat, now, &usage)?;
-            for sql in [
-                KEEP_FILES,
-                "DELETE FROM chat_summaries WHERE chat_id = ?1",
-                "DELETE FROM messages WHERE chat_id = ?1",
-                "DELETE FROM turn_contexts WHERE chat_id = ?1",
-                "DELETE FROM notes WHERE chat_id = ?1 AND deleted",
-            ] {
-                db.execute(sql, [&chat])?;
-            }
-            Ok(true)
+            threads::clear_ended(db)
         })
-        .await
+        .await?;
+        Ok(true)
     }
 
     async fn forget(&self, before: DateTime<Utc>) -> DomainResult<()> {
         self.write("device.retention.forget.failed", move |db| {
+            // The app may have been closed before a thread had gone entirely.
+            threads::clear_ended(db)?;
             let sql = "DELETE FROM chats WHERE ended AND closed_at < ?1 \
                        AND NOT EXISTS (SELECT 1 FROM notes n WHERE n.chat_id = chats.id)";
             db.execute(sql, [time(before)])?;
@@ -267,6 +291,7 @@ impl RetentionRepository for Store {
                          AND (m.seq, m.id) <= (through.seq, through.id) AND m.created_at < ?1 \
                          ORDER BY m.seq DESC, m.id DESC LIMIT 1) AS first_kept \
                        FROM chat_summaries s \
+                       JOIN chats c ON c.id = s.chat_id AND c.closed_at IS NULL \
                        JOIN messages through ON through.id = s.through_message_id), \
                      counted AS (SELECT q.chat_id, q.first_kept, (SELECT count(*) \
                          FROM messages m WHERE m.chat_id = q.chat_id \
@@ -290,6 +315,7 @@ impl RetentionRepository for Store {
         let (files, now) = (list(&left.files), self.clock.now());
         let usage = past_usage(&left.usage);
         self.write("device.retention.remove-covered.failed", move |db| {
+            threads::delete_replaced(db, &chat)?;
             let deleted = db.execute(
                 "DELETE FROM messages WHERE chat_id = ?1 AND (seq, id) < \
                  (SELECT first.seq, first.id FROM chat_summaries s \
@@ -301,7 +327,9 @@ impl RetentionRepository for Store {
             if deleted > 0 {
                 let sql = format!("{KEEP_FILES} AND id IN (SELECT value FROM json_each(?2))");
                 db.execute(&sql, [&chat, &files])?;
-                keep_usage(db, &chat, now, &usage)?;
+                let mut past = past(db, &chat, now, &usage)?;
+                past.insert("id".to_owned(), chat.into());
+                db.update("chats", "id", &past, &["past_answers", "past_calls"])?;
             }
             Ok(u32::try_from(deleted).unwrap_or(u32::MAX))
         })
@@ -376,6 +404,8 @@ impl RetentionRepository for Store {
         if !self.is_settled().await? {
             return Ok(Vec::new());
         }
+        // Another device may have written the notes already.
+        self.exchange().await;
         let rows: Vec<IdRow> = self
             .read("device.retention.unfolded.failed", move |db| {
                 let sql = format!(
@@ -392,7 +422,7 @@ impl RetentionRepository for Store {
 
 impl Store {
     /// The closed threads whose time to be restored is over and that have their notes.
-    async fn ending(
+    pub(super) async fn ending(
         &self,
         before: DateTime<Utc>,
         limit: u32,

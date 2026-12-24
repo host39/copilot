@@ -123,6 +123,16 @@ The server cannot run a schedule it cannot read, so an open app does, with the s
 
 The rules of Settings, Retention are sealed like everything else, so an open app applies them, once a day and on one device only. That device has to reach the server, reads the changes of the others first, and goes by its own clock. Closing threads that nobody uses, and deleting closed ones after 7 days, work the same way, but any open app does it. The server learns that messages were deleted, not why.
 
+### Threads on Two Devices
+
+Two devices can use the same thread while neither hears of the other. When their changes meet, no message goes that no note covers:
+
+- Questions are put in order by time, and each one keeps its answers behind it. While a device writes an answer, the messages of others wait.
+- One of two summaries stays, with its notes. Messages that it did not read are moved behind it, so the next one reads them. The other summary's notes are hidden on every device until the summary that stays covers the same messages, and then deleted.
+- A thread that one device closed and another one used afterwards is open.
+- A thread whose messages one device deleted 7 days after closing it, and another one used without a connection, goes on there as a new thread with the same messages. The old one keeps its notes.
+- Before a device deletes the messages of a closed thread, it asks the server, which refuses when another device opened the thread again.
+
 ### Shared Sign-Ins
 
 All devices share the tokens of a sign-in, and many refresh tokens work once. A device therefore asks the server for changes before it renews a token, and uses what another device renewed. Two devices that renew at the same moment can still end the sign-in. When two devices changed the same tool server, the tokens that last longer stay, whichever change wins.

@@ -74,8 +74,8 @@ pub struct Compaction {
     pub(crate) previous: Option<String>,
     /// The transcript in pieces that fit a request each, oldest first; never empty.
     pub(crate) pieces: Vec<Piece>,
-    /// When the first message it folds was written.
-    pub(crate) since: DateTime<Utc>,
+    /// When the first message it folds was written, unless it goes on from a summary.
+    pub(crate) since: Option<DateTime<Utc>>,
     model: String,
     max_output_tokens: u32,
     summary_tokens: u64,
@@ -148,7 +148,10 @@ impl Compaction {
             chat_id: inputs.chat.id(),
             user_id: inputs.chat.user_id(),
             through: folded.last()?.id(),
-            since: folded.first()?.created_at(),
+            since: match previous {
+                Some(_) => None,
+                None => Some(folded.first()?.created_at()),
+            },
             target: target.clone(),
             source_tokens,
             previous,

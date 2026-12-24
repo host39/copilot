@@ -27,11 +27,26 @@ const CONNECTION: &[RecordPart] = &[RecordPart {
     references: &[],
 }];
 
+/// With what two devices need to agree on, and a server does not have.
+const NOTE: &[RecordPart] = &[RecordPart {
+    columns: &[
+        "starts_at",
+        "ends_at",
+        "created_at",
+        "corrected_at",
+        "chat_id",
+        "deleted",
+        "replaced",
+        "content",
+    ],
+    ..RecordKind::Note.parts()[0]
+}];
+
 pub(super) fn parts(kind: RecordKind) -> &'static [RecordPart] {
-    if kind == RecordKind::Connection {
-        CONNECTION
-    } else {
-        kind.parts()
+    match kind {
+        RecordKind::Connection => CONNECTION,
+        RecordKind::Note => NOTE,
+        _ => kind.parts(),
     }
 }
 

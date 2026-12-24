@@ -50,9 +50,10 @@ pub struct Folded {
     pub summary: HistorySummary,
     /// One for each part of the transcript that had anything worth keeping, oldest first.
     pub notes: Vec<Note>,
-    /// When the first message it read was written. Notes from then on that the user did not
-    /// correct are of an earlier compaction whose summary is gone, and these take their place.
-    pub since: DateTime<Utc>,
+    /// When the first message it read was written, if there was no summary to go on from. Notes
+    /// from then on that the user did not correct are of an earlier compaction whose summary is
+    /// gone, and these take their place.
+    pub since: Option<DateTime<Utc>>,
     /// The deleted notes the summary was told to leave out ([`NoteChanges::deleted`]).
     ///
     /// [`NoteChanges::deleted`]: crate::domains::note::NoteChanges::deleted

@@ -310,9 +310,11 @@ impl RetentionRepository for PgStore {
         user: UserId,
         before: DateTime<Utc>,
     ) -> DomainResult<Vec<CoveredMessages>> {
+        // The notes of a closed thread go when it is opened again, so its messages stay until it ends.
         let rows: Vec<CoveredRow> = sqlx::query_as(
             "SELECT s.chat_id, question.id AS first_kept, earlier.covered \
              FROM chat_summaries s \
+             JOIN chats c ON c.id = s.chat_id AND c.closed_at IS NULL \
              JOIN messages through ON through.id = s.through_message_id \
              CROSS JOIN LATERAL (SELECT m.id, m.seq FROM messages m \
                WHERE m.chat_id = s.chat_id AND m.role = 'user' AND m.seq <= through.seq \

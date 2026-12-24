@@ -31,7 +31,7 @@ impl NoteRepository for Store {
             .read("device.notes.list.failed", move |db| {
                 let sql = format!(
                     "SELECT {ENTRY} FROM notes n JOIN chats c ON c.id = n.chat_id \
-                     WHERE NOT n.deleted AND (?1 IS NULL OR c.persona_id = ?1) \
+                     WHERE NOT n.deleted AND NOT n.replaced AND (?1 IS NULL OR c.persona_id = ?1) \
                      AND (?2 IS NULL OR n.chat_id = ?2) AND (?3 IS NULL OR n.id < ?3) \
                      ORDER BY n.id DESC"
                 );
@@ -52,7 +52,7 @@ impl NoteRepository for Store {
             .read("device.notes.get.failed", move |db| {
                 let sql = format!(
                     "SELECT {ENTRY} FROM notes n JOIN chats c ON c.id = n.chat_id \
-                     WHERE n.id = ?1 AND NOT n.deleted"
+                     WHERE n.id = ?1 AND NOT n.deleted AND NOT n.replaced"
                 );
                 db.one(&sql, [id.to_string()])
             })
@@ -65,7 +65,7 @@ impl NoteRepository for Store {
         let corrected_at = note.corrected_at.map(time);
         self.write("device.notes.update.failed", move |db| {
             let sql = "UPDATE notes SET content = ?2, corrected_at = ?3 \
-                       WHERE id = ?1 AND NOT deleted";
+                       WHERE id = ?1 AND NOT deleted AND NOT replaced";
             Ok(db.execute(sql, params![id, content, corrected_at])? > 0)
         })
         .await
@@ -74,12 +74,12 @@ impl NoteRepository for Store {
     async fn delete(&self, _user: UserId, id: NoteId) -> DomainResult<bool> {
         self.write("device.notes.delete.failed", move |db| {
             let id = id.to_string();
-            let sql = "UPDATE notes SET deleted = 1 WHERE id = ?1 AND NOT deleted \
+            let sql = "UPDATE notes SET deleted = 1 WHERE id = ?1 AND NOT deleted AND NOT replaced \
                        AND EXISTS (SELECT 1 FROM chat_summaries s WHERE s.chat_id = notes.chat_id)";
             if db.execute(sql, [&id])? > 0 {
                 return Ok(true);
             }
-            let sql = "SELECT chat_id FROM notes WHERE id = ?1 AND NOT deleted";
+            let sql = "SELECT chat_id FROM notes WHERE id = ?1 AND NOT deleted AND NOT replaced";
             let Some(chat) = db.value::<String>(sql, [&id])? else {
                 return Ok(false);
             };
@@ -118,20 +118,23 @@ impl NoteRepository for Store {
     }
 }
 
-/// Adds the notes of a compaction that read the messages from `since` on, and deletes those they
-/// take the place of and `forgotten`, a list of ids.
+/// Adds the notes of a compaction. Those from `since` on are replaced, and `forgotten`, a list of
+/// ids, are deleted.
 pub(super) fn save_notes(
     db: &Db<'_>,
     chat: &str,
     notes: Vec<NoteRow>,
-    since: DateTime<Utc>,
+    since: Option<DateTime<Utc>>,
     forgotten: &str,
 ) -> StoreResult<()> {
-    db.execute(
-        "DELETE FROM notes WHERE chat_id = ?1 AND ((starts_at >= ?2 AND corrected_at IS NULL) \
-         OR (deleted AND id IN (SELECT value FROM json_each(?3))))",
-        [chat, &time(since), forgotten],
-    )?;
+    if let Some(since) = since {
+        let sql = "UPDATE notes SET replaced = 1 WHERE chat_id = ?1 AND starts_at >= ?2 \
+                   AND corrected_at IS NULL AND NOT deleted AND NOT replaced";
+        db.execute(sql, [chat, &time(since)])?;
+    }
+    let sql = "DELETE FROM notes WHERE chat_id = ?1 AND deleted \
+               AND id IN (SELECT value FROM json_each(?2))";
+    db.execute(sql, [chat, forgotten])?;
     for note in notes {
         db.insert("notes", &fields(note)?)?;
     }

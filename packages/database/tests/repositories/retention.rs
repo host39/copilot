@@ -347,7 +347,15 @@ async fn covered_messages_go_and_their_files_become_the_assistants(pool: DbPool)
         chats: 0,
         messages: 2,
     };
-    assert_eq!(run(&store, at(32 * day)).await, [gone]);
+    for (closed_at, days, removed) in [(Some(at(5)), 31, Removed::default()), (None, 32, gone)] {
+        sqlx::query("UPDATE chats SET closed_at = $2 WHERE id = $1")
+            .bind(chat.uuid())
+            .bind(closed_at)
+            .execute(store.pool())
+            .await
+            .unwrap();
+        assert_eq!(run(&store, at(days * day)).await, [removed]);
+    }
     let left = store.history(owner, chat).await.unwrap();
     let left: Vec<_> = left.iter().map(Message::id).collect();
     assert_eq!(left, [third.id(), fourth.id()]);

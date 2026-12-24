@@ -24,7 +24,7 @@ const WANTED: &str = "f.read_failure IS NULL AND NOT (f.persona_id IS NOT NULL A
      'application/vnd.openxmlformats-officedocument.wordprocessingml.document')";
 
 /// The notes `n` that the model was not given as they read now.
-const UNEMBEDDED: &str = "NOT n.deleted AND NOT EXISTS (SELECT 1 FROM note_vectors v \
+const UNEMBEDDED: &str = "NOT n.deleted AND NOT n.replaced AND NOT EXISTS (SELECT 1 FROM note_vectors v \
      WHERE v.no = n.no AND v.corrected_at IS n.corrected_at)";
 
 #[derive(Deserialize)]
@@ -342,7 +342,7 @@ impl VectorRepository for Store {
         let model = model.uuid().to_string();
         self.read("device.vectors.any-note.failed", move |db| {
             let sql = "SELECT EXISTS (SELECT 1 FROM note_vectors v JOIN notes n ON n.no = v.no \
-                 WHERE NOT n.deleted AND v.vector IS NOT NULL)";
+                 WHERE NOT n.deleted AND NOT n.replaced AND v.vector IS NOT NULL)";
             Ok(is_current(db, &model)? && db.value(sql, [])? == Some(true))
         })
         .await
