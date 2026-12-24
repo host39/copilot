@@ -235,7 +235,7 @@ jobs:
         with:
           persist-credentials: false
 
-      # A tag must name the version in Cargo.toml, apps/dap/package.json, and apps/apk/package.json.
+      # A tag must name the version in Cargo.toml, apps/dca/package.json, and apps/apk/package.json.
       - name: Version
         id: version
         run: |

@@ -1,5 +1,5 @@
 // The Android job of the CI workflow that builds both apps (.github/workflows/native.yml): its runner,
-// what it builds, signs, checks, and uploads. The triggers and the release are tested in apps/dap.
+// what it builds, signs, checks, and uploads. The triggers and the release are tested in apps/dca.
 
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "@rstest/core";

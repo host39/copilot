@@ -10,7 +10,7 @@ target
 **/.env
 **/.env*.local
 apps/apk
-apps/dap
+apps/dca
 packages/native
 deploy
 docs

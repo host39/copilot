@@ -1,4 +1,4 @@
-//! The Tauri shell both Copilot apps share: the Linux desktop app (`apps/dap`) and the Android
+//! The Tauri shell both Copilot apps share: the Linux desktop app (`apps/dca`) and the Android
 //! app (`apps/apk`). Each app is one window with the web app's production build. The page makes no
 //! network requests of its own: every API call comes through `api` (`api.rs`) to `copilot-device`,
 //! which answers it for an encrypted account or sends it to the server. Links in chats open in the

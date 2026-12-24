@@ -1,5 +1,5 @@
 [package]
-name = "copilot-dap"
+name = "copilot-dca"
 version = "0.1.0"
 description = "Copilot for Linux: the shared Tauri shell (packages/native) around the web app"
 edition = "2024"

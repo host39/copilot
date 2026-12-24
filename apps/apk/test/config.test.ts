@@ -1,6 +1,6 @@
 // The Android app's configuration: what it bundles, its Content-Security-Policy (the web app's
 // policy with API traffic on IPC), the capability that scopes every plugin it ships, and the
-// Android project (gen/android). The shell it shares with the Linux app is tested in apps/dap.
+// Android project (gen/android). The shell it shares with the Linux app is tested in apps/dca.
 
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "@rstest/core";
@@ -276,7 +276,7 @@ describe("deep links", () => {
 describe("workspace", () => {
   test("the app builds outside the root Cargo workspace and inside the pnpm workspace", () => {
     expect(read("../../Cargo.toml")).toContain(
-      'exclude = ["apps/apk", "apps/dap", "packages/native", "packages/plugin-kit"]'
+      'exclude = ["apps/apk", "apps/dca", "packages/native", "packages/plugin-kit"]'
     );
     expect(read("../../pnpm-workspace.yaml")).toMatch(/^ {2}- apps\/apk$/m);
   });

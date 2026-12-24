@@ -6,8 +6,8 @@ The Linux app: the shared shell ([`packages/native`](../../packages/native/READM
 
 | Path | What it is |
 | --- | --- |
-| `package.json` | `@copilot/dap`: the Tauri CLI (`pnpm --filter @copilot/dap tauri ...`) and the configuration tests |
-| `Cargo.toml` | The `copilot-dap` crate (its binary is `copilot-dap`), with its own `Cargo.lock`; outside the root Cargo workspace |
+| `package.json` | `@copilot/dca`: the Tauri CLI (`pnpm --filter @copilot/dca tauri ...`) and the configuration tests |
+| `Cargo.toml` | The `copilot-dca` crate (its binary is `copilot-dca`), with its own `Cargo.lock`; outside the root Cargo workspace |
 | `tauri.conf.json` | Name (`Copilot`), identifier (`com.host39.copilot`), version (from `package.json`), the web build it bundles, the window, the Content-Security-Policy, the desktop entry, and the `copilot` scheme |
 | `capabilities/default.json` | Everything the page may ask of the shell (the shell's README, "Security") |
 | `build.rs` | The app manifest: the shell's commands get permissions like those of a plugin (`allow-api`, `allow-cancel`, `allow-save-file`), and so do the commands of `src/programs` and `src/background.rs` (`programs:default`, `background:default`) |
@@ -25,16 +25,16 @@ The Linux app: the shared shell ([`packages/native`](../../packages/native/READM
 | Command | What it does |
 | --- | --- |
 | `make dev-desktop` | Starts the web dev server on port 4000 and opens the app on it, with live reload. Run the API too (`make dev-api`) and connect to `http://localhost:3000` |
-| `pnpm --filter @copilot/dap tauri:build` | `target/tauri/release/bundle/deb/Copilot_<version>_amd64.deb`. `pnpm --filter @copilot/dap tauri build` without `--bundles` also builds the `.rpm` and the AppImage |
-| `pnpm --filter @copilot/dap test` | The configuration tests (part of `make check`; no WebKitGTK needed) |
+| `pnpm --filter @copilot/dca tauri:build` | `target/tauri/release/bundle/deb/Copilot_<version>_amd64.deb`. `pnpm --filter @copilot/dca tauri build` without `--bundles` also builds the `.rpm` and the AppImage |
+| `pnpm --filter @copilot/dca test` | The configuration tests (part of `make check`; no WebKitGTK needed) |
 
 Build the `.deb` on the oldest distribution you want to support: it requires that system's glibc or newer. CI builds it on Ubuntu 24.04.
 
 ## Sign-In Links
 
-**AppImage caveats.** Nothing installs an AppImage, so the scheme is unknown to the desktop until the AppImage has run once. The registration names the AppImage's path at that start: after moving or renaming the file, links open nothing until it runs again from its new place (an AppImage launcher such as AppImageLauncher or Gear Lever registers its own entry instead). Only the AppImage registers: its `xdg-mime default` is a per-user choice (`~/.config/mimeapps.list`) that outranks the `.deb`'s system entry, and the `.deb` never writes one. So once an AppImage has run, a link starts the AppImage whenever no Copilot runs, even when the `.deb` started later; a running copy of either kind still receives the link through the single-instance handoff. Among several AppImages, the latest to start owns the scheme. To give it back to the `.deb`, run `xdg-mime default Copilot.desktop x-scheme-handler/copilot` and delete `~/.local/share/applications/copilot-dap-handler.desktop` (the next AppImage start takes the scheme again). Without `xdg-mime` (`xdg-utils`), nothing is registered and the code is the way in.
+**AppImage caveats.** Nothing installs an AppImage, so the scheme is unknown to the desktop until the AppImage has run once. The registration names the AppImage's path at that start: after moving or renaming the file, links open nothing until it runs again from its new place (an AppImage launcher such as AppImageLauncher or Gear Lever registers its own entry instead). Only the AppImage registers: its `xdg-mime default` is a per-user choice (`~/.config/mimeapps.list`) that outranks the `.deb`'s system entry, and the `.deb` never writes one. So once an AppImage has run, a link starts the AppImage whenever no Copilot runs, even when the `.deb` started later; a running copy of either kind still receives the link through the single-instance handoff. Among several AppImages, the latest to start owns the scheme. To give it back to the `.deb`, run `xdg-mime default Copilot.desktop x-scheme-handler/copilot` and delete `~/.local/share/applications/copilot-dca-handler.desktop` (the next AppImage start takes the scheme again). Without `xdg-mime` (`xdg-utils`), nothing is registered and the code is the way in.
 
-**Trying it on a desktop.** A link given as the program's one argument reaches the running app, as the browser's would: `copilot-dap 'copilot://oauth/done?server=<id>&state=<state>#ABCD-EFGH'` (from `make dev-desktop`, the binary is `target/tauri/debug/copilot-dap`). An unknown or forged link does nothing but log `web.sign-in.link-ignored` in the web view's console.
+**Trying it on a desktop.** A link given as the program's one argument reaches the running app, as the browser's would: `copilot-dca 'copilot://oauth/done?server=<id>&state=<state>#ABCD-EFGH'` (from `make dev-desktop`, the binary is `target/tauri/debug/copilot-dca`). An unknown or forged link does nothing but log `web.sign-in.link-ignored` in the web view's console.
 
 ## Programs as Tool Servers
 
@@ -47,7 +47,7 @@ A user can add a program on this computer that speaks MCP over stdio ([how](../.
 
 ## Staying Without a Window
 
-The schedules of an encrypted account run only while an app does ([how](../../docs/encryption.md#schedules)). Keep Running When the Window Is Closed, in Scheduled, writes the empty file `background` in the app's configuration folder. While it is there, closing the window hides it. A second start shows it again, and Quit Copilot or `copilot-dap --quit` ends the app.
+The schedules of an encrypted account run only while an app does ([how](../../docs/encryption.md#schedules)). Keep Running When the Window Is Closed, in Scheduled, writes the empty file `background` in the app's configuration folder. While it is there, closing the window hides it. A second start shows it again, and Quit Copilot or `copilot-dca --quit` ends the app.
 
 ## Device Test Checklist
 

@@ -14,7 +14,7 @@ updates:
   - package-ecosystem: cargo
     directories:
       - /
-      - /apps/dap
+      - /apps/dca
       - /apps/apk
       - /packages/native
       - /packages/plugin-kit

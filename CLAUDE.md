@@ -16,7 +16,7 @@ Copilot: a lightweight self-hosted chat app for OpenAI-compatible, Anthropic, Ge
 | Models and assistant | [AI connections](docs/PROVIDERS.md), [ADR-008](docs/adr/008-connections-from-a-file.md) and [one assistant](docs/adr/007-one-assistant.md) |
 | Logs and errors | [Structured logging](.claude/rules/structured-logging.md) and [error messages](.claude/skills/dotted-error-messages/SKILL.md) |
 | Web and assets | [Page titles](.claude/rules/document-titles.md), [shared styles](.claude/rules/shared-css-styles.md), [illustrations](.claude/skills/undraw-illustrations/SKILL.md) and [brand assets](.claude/skills/brand-kit/SKILL.md) |
-| Apps | [Linux app](apps/dap/README.md), [Android app](apps/apk/README.md), [shared shell](packages/native/README.md) and [ADR-005](docs/adr/005-copilot-architecture.md) |
+| Apps | [Linux app](apps/dca/README.md), [Android app](apps/apk/README.md), [shared shell](packages/native/README.md) and [ADR-005](docs/adr/005-copilot-architecture.md) |
 | Install and offline use | [Progressive web app](docs/PWA.md): list every path the server answers in `serverPaths` |
 | Maintenance | [Version files and migration hook](.claude/skills/version-bump/SKILL.md), [dependency updates](docs/dependency-updates.md) and footprint budgets (`scripts/tests/footprint.sh`) |
 

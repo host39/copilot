@@ -23,7 +23,7 @@ classify() (
       # The Rust job builds the kit, and Biome in the web job reads its scripts.
       packages/plugin-kit/*) rust=true web=true ;;
       # The Tauri apps build in the Apps workflow; here only their configuration tests run.
-      apps/apk/*|apps/dap/*|packages/native/*) web=true ;;
+      apps/apk/*|apps/dca/*|packages/native/*) web=true ;;
       apps/api/*|packages/core/*|packages/database/*|packages/device/*|packages/logger/*|packages/mcp/*|\
       packages/middleware/*|packages/providers/*|packages/records/*|packages/routes/*|packages/documents/*|packages/security/*|scripts/tests/mockllm/*|\
       rustfmt.toml) rust=true ;;

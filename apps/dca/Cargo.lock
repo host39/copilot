@@ -901,7 +901,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "copilot-dap"
+name = "copilot-dca"
 version = "0.1.0"
 dependencies = [
  "copilot-native",

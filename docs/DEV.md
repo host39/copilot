@@ -83,7 +83,7 @@ Keep the API running (`make dev`, or `make dev-api` for the API alone), then ope
 make dev-desktop
 ```
 
-When it asks for the server, enter `http://localhost:3000`. To build an installable package instead, run `pnpm --filter @copilot/dap tauri:build`; the `.deb` lands in `target/tauri/release/bundle/deb/`. More in [apps/dap/README.md](../apps/dap/README.md); the Android app is in [apps/apk/README.md](../apps/apk/README.md).
+When it asks for the server, enter `http://localhost:3000`. To build an installable package instead, run `pnpm --filter @copilot/dca tauri:build`; the `.deb` lands in `target/tauri/release/bundle/deb/`. More in [apps/dca/README.md](../apps/dca/README.md); the Android app is in [apps/apk/README.md](../apps/apk/README.md).
 
 ## Package Map
 
@@ -92,7 +92,7 @@ When it asks for the server, enter `http://localhost:3000`. To build an installa
 | `apps/api` | The `server` binary, its Dockerfile, settings sample and Bruno tests; everything it serves is `packages/routes` |
 | `apps/web` | Rsbuild + React Router SPA |
 | `scripts/tests/e2e` | Playwright browser tests at phone size (`tests/`), run by `scripts/tests/e2e.sh`; no Copilot code imports it |
-| `apps/dap` | The Linux app (`.deb`, AppImage): the `copilot-dap` crate around `packages/native`, its `tauri.conf.json`, capability, the programs it runs as tool servers, desktop entry, and configuration tests; see `apps/dap/README.md` |
+| `apps/dca` | The Linux app (`.deb`, AppImage): the `copilot-dca` crate around `packages/native`, its `tauri.conf.json`, capability, the programs it runs as tool servers, desktop entry, and configuration tests; see `apps/dca/README.md` |
 | `apps/apk` | The Android app (APK): the `copilot-apk` library around `packages/native`, its `tauri.conf.json`, capability, the committed Android project (`gen/android`), and configuration tests; see `apps/apk/README.md` |
 | `packages/native` | `copilot-native`: the Tauri 2 shell both apps share (plugins, the page's requests to `packages/device`, the secret store, `save_file`, the navigation guard, the microphone answer) and their icons; see `packages/native/README.md` |
 | `packages/core` | Domain entities, services, repository traits (ports), `DomainError` |
@@ -110,7 +110,7 @@ When it asks for the server, enter `http://localhost:3000`. To build an installa
 | `packages/security` | `copilot-security`: AES-256-GCM sealing (`SecretCipher`) and the hardened outbound reqwest client builder |
 | `scripts/tests/mockllm` | Dev only: a scriptable fake model server (OpenAI Chat Completions and Responses, and Anthropic) with an MCP server at `/mcp` (and over stdio with `--stdio`); no Copilot crate depends on it and it depends on none (`pnpm boundaries`), so it never reaches the image |
 
-The four adapter crates use only core ports and the outbound client the composition root injects. The Tauri apps (`apps/dap`, `apps/apk`) and their shell (`packages/native`) are excluded from the Cargo workspace, so `make check` never needs WebKitGTK; check them with `scripts/tests/native.sh` where WebKitGTK is installed. An app's build script reads plugin permissions only from its own dependencies, so each app also depends on the plugins its capability grants.
+The four adapter crates use only core ports and the outbound client the composition root injects. The Tauri apps (`apps/dca`, `apps/apk`) and their shell (`packages/native`) are excluded from the Cargo workspace, so `make check` never needs WebKitGTK; check them with `scripts/tests/native.sh` where WebKitGTK is installed. An app's build script reads plugin permissions only from its own dependencies, so each app also depends on the plugins its capability grants.
 
 Identity comes from rsauth (`atb00ker/rsauth`, a Cargo git dependency): users, sessions, passwords, roles, user administration, and the `auth` schema. `copilot-core` never depends on it.
 
