@@ -12,7 +12,7 @@ use copilot_core::{
     ModelService, NoteService, Owners, PersonaService, PrivateNetwork, ProviderRepository,
     ProviderService, RetentionRepository, RetentionService, ScheduleService, SecretCipher,
     SettingsService, SignInConfig, SignInRepository, StatisticsRepository, StatisticsService,
-    StdioPolicy, ToolAuth, ToolHost, ToolService,
+    StdioPolicy, Threads, ToolAuth, ToolHost, ToolService,
 };
 #[cfg(feature = "rag")]
 use copilot_core::{
@@ -264,7 +264,9 @@ pub fn wire(
         )),
         expect(unused_mut, reason = "a light build adds no other extension")
     )]
-    let mut extensions = Extensions::default().with(statistics.clone());
+    let mut extensions = Extensions::default()
+        .with(statistics.clone())
+        .with(Arc::new(Threads::new(stores.chats.clone())));
     #[cfg(feature = "memory")]
     let memories = features.memory.then(|| {
         Arc::new(MemoryService::new(

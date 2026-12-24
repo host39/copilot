@@ -1,5 +1,6 @@
 import type {
   ChatResponse,
+  MessageResponse,
   ModelResponse,
   PersonaDetailsResponse,
   PersonaResponse,
@@ -28,8 +29,9 @@ import {
 import { lastAnswer, messageText, VOICE_MESSAGE } from "@web/components/Chat/messages";
 import { RequestSettings } from "@web/components/Chat/RequestSettings";
 import { withSourceNames } from "@web/components/Chat/references";
-import { ThreadCard, useThreads } from "@web/components/Chat/Threads";
+import { StartedCard, ThreadCard, useThreads } from "@web/components/Chat/Threads";
 import { type ToolChoice, ToolsMenu } from "@web/components/Chat/ToolsMenu";
+import { startedNames, undoable } from "@web/components/Chat/thread-tools";
 import { TOOLS_OFF_NOTE, toolsWarning } from "@web/components/Chat/tools";
 import { chatTitle } from "@web/components/Chats/ChatRow";
 import { Modal } from "@web/components/Dialog/Modal";
@@ -53,7 +55,7 @@ import { useChatSaved } from "@web/routes/chat/dialogs";
 import { ChatHeader, useFork } from "@web/routes/chat/header";
 import { isMain, mainChange, mainView } from "@web/routes/chat/main";
 import { useMessages } from "@web/routes/chat/messages";
-import { contextUse, modelNotice, toolsOn } from "@web/routes/chat/settings";
+import { contextUse, modelNotice, toolResults, toolsOn } from "@web/routes/chat/settings";
 import {
   pendingCalls,
   type Run,
@@ -516,17 +518,24 @@ function Greeting() {
 }
 
 /** The threads of the main thread's assistant as cards, each where it began. */
-function useThreadCards(personaId: string, enabled: boolean): Between[] {
+function useThreadCards(
+  personaId: string,
+  enabled: boolean,
+  messages: MessageResponse[] | undefined
+): Between[] {
   const { chats } = useThreads(personaId, enabled);
-  return useMemo(
-    () =>
-      chats.map((thread) => ({
-        key: thread.id,
-        at: thread.createdAt,
-        node: <ThreadCard thread={thread} />,
-      })),
-    [chats]
-  );
+  return useMemo(() => {
+    const started = startedNames(messages ?? [], toolResults(messages ?? []));
+    return chats.map((thread) => ({
+      key: thread.id,
+      at: thread.createdAt,
+      node: undoable(thread, started) ? (
+        <StartedCard thread={thread} />
+      ) : (
+        <ThreadCard thread={thread} />
+      ),
+    }));
+  }, [chats, messages]);
 }
 
 /** The message field, with the turn's failure and what keeps the chat from answering. */
@@ -712,7 +721,7 @@ export function ChatView({ chatId, main = false }: { chatId: string; main?: bool
   );
   const actions = running ? undefined : listActions(turn, scroll.latest);
 
-  const cards = useThreadCards(chatId, main);
+  const cards = useThreadCards(chatId, main, messages.data);
   const conversation = conversationQuery(messages, turn.run !== null);
   // A failed load the conversation shows (with a retry) is not repeated above the composer.
   const problem = conversation.isError ? null : messages.error;

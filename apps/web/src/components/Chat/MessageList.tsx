@@ -22,6 +22,7 @@ import {
 } from "@web/components/Chat/messages";
 import { withoutReferences, withSourceNames } from "@web/components/Chat/references";
 import { SummaryCard } from "@web/components/Chat/Summary";
+import { OfferedThreads } from "@web/components/Chat/Threads";
 import { ApprovalPanel, ToolGroup, type ToolNames } from "@web/components/Chat/ToolCard";
 import { type Used, usedIn, usedNothing } from "@web/components/Chat/used";
 import { AudioPart } from "@web/components/Chat/Voice";
@@ -262,13 +263,10 @@ function Assistant({
         const key = `${message.id}-${item.index}`;
         if ("calls" in item) {
           return (
-            <ToolGroup
-              key={key}
-              calls={item.calls}
-              results={results}
-              running={running}
-              {...names}
-            />
+            <Fragment key={key}>
+              <ToolGroup calls={item.calls} results={results} running={running} {...names} />
+              <OfferedThreads calls={item.calls} results={results} />
+            </Fragment>
           );
         }
         const { part, index } = item;

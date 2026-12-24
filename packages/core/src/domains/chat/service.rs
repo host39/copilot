@@ -19,6 +19,7 @@ use crate::domains::chat::ports::{
     MessageRepository, Page, SearchHit, TurnContextRepository,
 };
 use crate::domains::chat::summary::HistorySummary;
+use crate::domains::chat::threads::asked;
 use crate::domains::conversation::Extensions;
 use crate::domains::file::{
     FileLimits, FileOwner, FileRepository, MEBIBYTE, StoredFile, storage_full,
@@ -266,6 +267,41 @@ impl ChatService {
         id: ChatId,
         last: Option<MessageId>,
     ) -> DomainResult<Chat> {
+        let fork = self.forking(actor, id, last).await?;
+        self.store_fork(fork).await
+    }
+
+    /// Starts the thread that the answer ending with `last` in the main thread `id` asked for
+    /// (`start_thread`), with that answer and its question. They stay in the main thread too, so
+    /// deleting the new one undoes it. `None` when the answer asked for none.
+    pub async fn start_thread(
+        &self,
+        actor: &Actor,
+        id: ChatId,
+        last: MessageId,
+    ) -> DomainResult<Option<Chat>> {
+        let mut fork = self.forking(actor, id, Some(last)).await?;
+        let Some(name) = asked(&fork.messages) else {
+            return Ok(None);
+        };
+        fork.chat = fork.chat.with_title(&name)?;
+        self.store_fork(fork).await.map(Some)
+    }
+
+    async fn store_fork(&self, fork: ChatFork) -> DomainResult<Chat> {
+        let quota = self.max_storage_mb * MEBIBYTE;
+        if !self.stores.chats.insert_fork(&fork, quota).await? {
+            return Err(storage_full(self.max_storage_mb));
+        }
+        Ok(fork.chat)
+    }
+
+    async fn forking(
+        &self,
+        actor: &Actor,
+        id: ChatId,
+        last: Option<MessageId>,
+    ) -> DomainResult<ChatFork> {
         let user = actor.user_id;
         let source = self.get(actor, id).await?;
         let (history, files) = try_join(
@@ -303,12 +339,7 @@ impl ChatService {
             .await?
             .forked(now)
             .titled_by(&history[0].text_content());
-        let fork = ChatFork::new(chat, &history, context, &owned, now);
-        let quota = self.max_storage_mb * MEBIBYTE;
-        if !self.stores.chats.insert_fork(&fork, quota).await? {
-            return Err(storage_full(self.max_storage_mb));
-        }
-        Ok(fork.chat)
+        Ok(ChatFork::new(chat, &history, context, &owned, now))
     }
 
     /// The summary that stands in for the chat's earlier messages, if it has one.

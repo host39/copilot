@@ -344,6 +344,42 @@ describe("the chat screens", () => {
     expect(box.indexOf(">GPT</span>")).toBeLessThan(box.indexOf('aria-label="Send"'));
   });
 
+  test("a thread the assistant started can be undone until it is used, and a card opens one", () => {
+    const thread = { id: CHAT, title: "Lisbon Trip", pinned: false, unread: false };
+    const used = "2026-11-26T11:00:00Z";
+    const turn = (toolName: string, answer: object) => {
+      const callId = "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708400";
+      const content = [{ type: "text", text: JSON.stringify(answer) }];
+      const base = { status: "complete", usage: null, details: null, createdAt: AT, updatedAt: AT };
+      const call = { type: "toolCall", callId, serverId: null, toolName, arguments: {} };
+      const result = { type: "toolResult", callId, status: "ok", content, truncated: false };
+      return [
+        { ...base, id: CHAT, role: "assistant", parts: [call] },
+        { ...base, id: REPLY, role: "tool", parts: [result] },
+      ];
+    };
+    const main = (items: object[], updatedAt: string) =>
+      open([
+        [keys.personaList, [{ ...persona(LUNA, "Luna"), privileged: true }]],
+        [
+          keys.chatList({ personaId: LUNA, main: false, scheduled: false, delegated: false }),
+          {
+            pages: [{ items: [{ ...thread, createdAt: AT, updatedAt }], next: null }],
+            pageParams: [null],
+          },
+        ],
+        [keys.chatMessages(LUNA), { items, earlier: false }],
+      ]);
+    const started = turn("start_thread", { starts: "Lisbon Trip" });
+    expect(main(started, AT)).toContain(">Undo</button>");
+    expect(main(started, AT)).toContain(`href="/chats/${CHAT}"`);
+    expect(main(started, used)).not.toContain(">Undo</button>");
+    expect(main([], AT)).not.toContain(">Undo</button>");
+
+    const card = turn("show_thread", { thread: { id: OTHER, name: "Kitchen" } });
+    expect(main(card, used)).toContain(`href="/chats/${OTHER}"`);
+  });
+
   test("a new thread is with who the address names", () => {
     const html = render(link.newThread(LUNA), [
       [keys.models, [model(MODEL, "GPT")]],

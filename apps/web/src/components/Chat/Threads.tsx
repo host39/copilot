@@ -1,13 +1,18 @@
 import type { ChatSummaryResponse } from "@copilot/contracts";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { describeError } from "@web/api/errors";
+import { deleteChat } from "@web/api/routes/chats";
+import { keys } from "@web/api/routes/keys";
+import { offeredThread, type Results } from "@web/components/Chat/thread-tools";
 import { ChatDots, chatTitle } from "@web/components/Chats/ChatRow";
 import { useChatPages } from "@web/components/Chats/pages";
 import { Modal } from "@web/components/Dialog/Modal";
 import { FormAlert } from "@web/components/Form/FormAlert";
 import { usePersonas } from "@web/hooks/usePersonas";
+import type { ToolCall } from "@web/routes/chat/stream";
 import path, { link } from "@web/routes/path";
 import { ago } from "@web/routes/settings/format";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { LuMessageSquare, LuPlus } from "react-icons/lu";
 import { Link, useLocation } from "react-router-dom";
 
@@ -22,8 +27,10 @@ export function useThreads(personaId: string, enabled = true) {
   return useChatPages(filter, enabled && persona !== undefined);
 }
 
-/** A thread: its name, when it was last used, and the way into it. */
-export function ThreadCard({ thread }: { thread: ChatSummaryResponse }) {
+type CardProps = { chatId: string; name: string; detail?: string; children?: ReactNode };
+
+/** The way into a thread. `children` stand beside its name. */
+function Card({ chatId, name, detail, children }: CardProps) {
   return (
     <div className="relative flex items-center gap-3 rounded-lg border border-line bg-canvas px-3.5 py-3 hover:bg-raised">
       <span
@@ -35,23 +42,68 @@ export function ThreadCard({ thread }: { thread: ChatSummaryResponse }) {
       <div className="min-w-0 flex-1">
         <p className="flex items-center gap-2">
           <Link
-            to={link.chat(thread.id)}
+            to={link.chat(chatId)}
             // The whole card is the link.
             className="min-w-0 truncate font-semibold after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:rounded-lg focus-visible:after:outline-2 focus-visible:after:outline-accent"
           >
-            {chatTitle(thread)}
+            {name}
           </Link>
-          <ChatDots chat={thread} />
+          {children}
         </p>
-        <p className="text-xs text-muted">
-          {[thread.pinned ? "Pinned" : "", ago(thread.updatedAt)].filter(Boolean).join(" · ")}
-        </p>
+        {detail ? <p className="text-xs text-muted">{detail}</p> : null}
       </div>
       <span aria-hidden className="text-sm font-medium text-accent">
         Open
       </span>
     </div>
   );
+}
+
+/** A thread: its name, when it was last used, and the way into it. */
+export function ThreadCard({ thread }: { thread: ChatSummaryResponse }) {
+  const detail = [thread.pinned ? "Pinned" : "", ago(thread.updatedAt)].filter(Boolean).join(" · ");
+  return (
+    <Card chatId={thread.id} name={chatTitle(thread)} detail={detail}>
+      <ChatDots chat={thread} />
+    </Card>
+  );
+}
+
+/** The card of a thread that the assistant started, with Undo until it is used. */
+export function StartedCard({ thread }: { thread: ChatSummaryResponse }) {
+  const client = useQueryClient();
+  const undo = useMutation({
+    mutationFn: () => deleteChat(thread.id),
+    onSettled: () => client.invalidateQueries({ queryKey: [...keys.chats, "list"] }),
+  });
+  return (
+    <div className="space-y-1">
+      <ThreadCard thread={thread} />
+      <p className="flex items-center gap-2 text-xs text-muted">
+        The assistant started this thread. The messages stay here too.
+        <button
+          type="button"
+          className="text-link"
+          disabled={undo.isPending}
+          onClick={() => undo.mutate()}
+        >
+          Undo
+        </button>
+      </p>
+      <FormAlert>{undo.isError ? describeError(undo.error).message : null}</FormAlert>
+    </div>
+  );
+}
+
+/** The cards that `show_thread` calls ask for, one for each thread. */
+export function OfferedThreads({ calls, results }: { calls: ToolCall[]; results: Results }) {
+  const offered = new Map(
+    calls.flatMap((call) => {
+      const thread = offeredThread(call, results.get(call.callId));
+      return thread ? [[thread.id, thread.name] as const] : [];
+    })
+  );
+  return [...offered].map(([id, name]) => <Card key={id} chatId={id} name={name} />);
 }
 
 /** The Threads button of a conversation, and the list it opens (a sheet on phones). */

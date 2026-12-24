@@ -6,8 +6,8 @@ use std::sync::Arc;
 
 use copilot_contracts::UserEvent;
 use copilot_core::{
-    Actor, Chat, ChatId, MessageStatus, PreparedTurn, RUN_FAILED, RunMode, RunOutcome, TurnOutcome,
-    TurnSink,
+    Actor, Chat, ChatId, MessageId, MessageStatus, PreparedTurn, RUN_FAILED, RunMode, RunOutcome,
+    TurnOutcome, TurnSink,
 };
 use tokio::task::JoinHandle;
 
@@ -40,6 +40,9 @@ pub fn launch(
     // that run ended; the scheduler records the run's own turn.
     let follow = (turn.mode == RunMode::Interactive && turn.chat.schedule_id().is_some())
         .then(|| (state.clone(), turn.actor, turn.chat.clone()));
+    // An answer in the main thread can ask for a thread of its own.
+    let main = (turn.mode == RunMode::Interactive && turn.chat.is_main())
+        .then(|| (state.clone(), turn.actor));
     state.compactions.stop(chat);
     let idle = (state.clone(), turn.actor);
     reservation.start();
@@ -71,6 +74,10 @@ pub fn launch(
         {
             let (state, actor) = idle;
             compactions::when_idle(&state, actor, chat);
+            let last = outcome.as_ref().and_then(|outcome| outcome.message_id);
+            if let (Some((state, actor)), Some(last)) = (main, last) {
+                start_thread(&state, &actor, chat, last).await;
+            }
         }
         if let Some((state, actor, chat)) = follow {
             let ended = outcome.as_ref().map_or_else(
@@ -81,6 +88,23 @@ pub fn launch(
         }
         outcome
     })
+}
+
+/// Starts the thread that the answer `last` in the main thread `chat` asked for, if it did, and
+/// tells the owner's event streams.
+async fn start_thread(state: &AppState, actor: &Actor, chat: ChatId, last: MessageId) {
+    match state.chats.start_thread(actor, chat, last).await {
+        Ok(Some(thread)) => {
+            let event = UserEvent::ChatUpdated {
+                chat_id: thread.id().uuid(),
+            };
+            state.runs.publish(actor.user_id, event);
+        }
+        Ok(None) => {}
+        Err(error) => {
+            tracing::error!(chat_id = %chat, error = %error, "api.chats.start-thread.failed");
+        }
+    }
 }
 
 /// Records how a scheduled run's chat ended after the run paused (see
