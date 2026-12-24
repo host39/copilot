@@ -202,7 +202,12 @@ impl ChatService {
             history: &loaded.history,
             summary: loaded.summary.as_ref(),
         };
-        Ok(Compaction::plan(&inputs, &loaded.target, trigger))
+        Ok(Compaction::plan(
+            &inputs,
+            &loaded.target,
+            trigger,
+            self.clock.now(),
+        ))
     }
 
     /// Starts the unattended run of a claimed schedule (or a Run now): the new chat

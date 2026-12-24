@@ -38,6 +38,7 @@ use crate::domains::conversation::engine::calls::{builtin, convert, failed, huma
 use crate::domains::conversation::events::TurnEvent;
 use crate::domains::conversation::extension::{ExtensionTurn, Extensions};
 use crate::domains::file::{FileOwner, FileService, MediaType, StoredFile, duration_ms, wav};
+use crate::domains::note::NoteRepository;
 use crate::domains::provider::DeploymentService;
 use crate::domains::schedule::{RunOutcome, ScheduleService};
 use crate::domains::tool::{ToolServer, ToolService};
@@ -84,6 +85,7 @@ pub struct ChatEngine {
     messages: Arc<dyn MessageRepository>,
     contexts: Arc<dyn TurnContextRepository>,
     summaries: Arc<dyn HistorySummaryRepository>,
+    notes: Arc<dyn NoteRepository>,
     tools: ToolService,
     schedules: ScheduleService,
     files: FileService,
@@ -136,6 +138,7 @@ impl ChatEngine {
             messages: stores.messages.clone(),
             contexts: stores.contexts.clone(),
             summaries: stores.summaries.clone(),
+            notes: stores.notes.clone(),
             tools,
             schedules,
             files,

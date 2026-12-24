@@ -33,26 +33,26 @@ use copilot_contracts::{
     InstallPluginRequest, KeyState, ListResponse, LitellmRouting, MemoryLevel, MemoryListQuery,
     MemoryResponse, MemorySource, MessagePartDto, MessageResponse, MessageStatus, ModelChoice,
     ModelGrant, ModelResponse, MoveFileRequest, NewKeyRequest, NewPluginSourceRequest,
-    OAuthClientInput, OAuthConfirmRequest, OAuthStartRequest, OAuthStartResponse, OAuthStatus,
-    OnAsk, OnMissed, PageResponse, PartKind, PassageResponse, PluginCatalog, PluginListing,
-    PluginModule, PluginRef, PluginResponse, PluginReviewResponse, PluginSecret, PluginSourceKind,
-    PluginSourceResponse, PluginSummary, PluginType, Preset, ProjectDetailsResponse,
-    ProjectListQuery, ProjectPluginRequest, ProjectPluginResponse, ProjectResponse,
-    ProviderAccessRequest, ProviderAccessResponse, ProviderApi, ProviderKind, ProviderModel,
-    ProviderResponse, ProviderStatus, ReadyResponse, ReasoningLevel, RecoveryKeyResponse, Refusal,
-    ResultContent, RetentionPreviewResponse, RetentionResponse, RetentionRules, RetentionRun,
-    ReviewPluginRequest, Role, RunStatus, ScannedPages, ScheduleListQuery, SchedulePreviewRequest,
-    SchedulePreviewResponse, ScheduleResponse, ScheduleReview, ScheduleRunResponse,
-    SearchHitResponse, SearchModelChoice, SearchQuery, SendMessageRequest, ServerTool,
-    SettingsResponse, SharedTool, SharedToolServerResponse, SignInState, SpecialistRequest,
-    SpecialistResponse, SpecialistTier, StatisticsLine, StatisticsQuery, StatisticsResponse,
-    StdioInput, StdioPatch, StdioProgram, StreamQuery, ToolCallTotals, ToolChanges, ToolMode,
-    ToolOverride, ToolServerAccessRequest, ToolServerAccessResponse, ToolServerResponse,
-    ToolServerSharing, ToolStatus, ToolTestResponse, Transport, UnlockRequest, UnlockWay,
-    UnlockWayKind, UpdateChatRequest, UpdateFileRequest, UpdateMemoryRequest, UpdatePluginRequest,
-    UpdatePluginSourceRequest, UpdateProjectRequest, UpdateScheduleRequest, UpdateSettingsRequest,
-    UpdateToolServerRequest, UpgradePluginRequest, Usage, UserAccessRequest, UserAccessResponse,
-    UserEvent,
+    NoteListQuery, NoteResponse, OAuthClientInput, OAuthConfirmRequest, OAuthStartRequest,
+    OAuthStartResponse, OAuthStatus, OnAsk, OnMissed, PageResponse, PartKind, PassageResponse,
+    PluginCatalog, PluginListing, PluginModule, PluginRef, PluginResponse, PluginReviewResponse,
+    PluginSecret, PluginSourceKind, PluginSourceResponse, PluginSummary, PluginType, Preset,
+    ProjectDetailsResponse, ProjectListQuery, ProjectPluginRequest, ProjectPluginResponse,
+    ProjectResponse, ProviderAccessRequest, ProviderAccessResponse, ProviderApi, ProviderKind,
+    ProviderModel, ProviderResponse, ProviderStatus, ReadyResponse, ReasoningLevel,
+    RecoveryKeyResponse, Refusal, ResultContent, RetentionPreviewResponse, RetentionResponse,
+    RetentionRules, RetentionRun, ReviewPluginRequest, Role, RunStatus, ScannedPages,
+    ScheduleListQuery, SchedulePreviewRequest, SchedulePreviewResponse, ScheduleResponse,
+    ScheduleReview, ScheduleRunResponse, SearchHitResponse, SearchModelChoice, SearchQuery,
+    SendMessageRequest, ServerTool, SettingsResponse, SharedTool, SharedToolServerResponse,
+    SignInState, SpecialistRequest, SpecialistResponse, SpecialistTier, StatisticsLine,
+    StatisticsQuery, StatisticsResponse, StdioInput, StdioPatch, StdioProgram, StreamQuery,
+    ToolCallTotals, ToolChanges, ToolMode, ToolOverride, ToolServerAccessRequest,
+    ToolServerAccessResponse, ToolServerResponse, ToolServerSharing, ToolStatus, ToolTestResponse,
+    Transport, UnlockRequest, UnlockWay, UnlockWayKind, UpdateChatRequest, UpdateFileRequest,
+    UpdateMemoryRequest, UpdateNoteRequest, UpdatePluginRequest, UpdatePluginSourceRequest,
+    UpdateProjectRequest, UpdateScheduleRequest, UpdateSettingsRequest, UpdateToolServerRequest,
+    UpgradePluginRequest, Usage, UserAccessRequest, UserAccessResponse, UserEvent,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -157,6 +157,7 @@ fn export_fixtures() {
     encryption(&mut fixtures);
     app(&mut fixtures);
     memories(&mut fixtures);
+    notes(&mut fixtures);
     specialists(&mut fixtures);
     plugins(&mut fixtures);
     chat_access(&mut fixtures);
@@ -528,6 +529,53 @@ fn app(fixtures: &mut Fixtures) {
         "backgroundModels",
         &answers.map(|data| DetailsResponse { data }),
     );
+}
+
+fn notes(fixtures: &mut Fixtures) {
+    let written = NoteResponse {
+        id: id(61),
+        chat_id: id(5),
+        chat_title: "Lisbon Trip".to_owned(),
+        project_id: Some(id(2)),
+        starts_at: at(1),
+        ends_at: at(9),
+        content: "The hotel is booked from June 3 to June 7.".to_owned(),
+        created_at: at(20),
+        corrected_at: None,
+    };
+    let corrected = NoteResponse {
+        id: id(62),
+        project_id: None,
+        corrected_at: Some(at(30)),
+        ..written.clone()
+    };
+    fixtures.types("NoteResponse", &[written.clone(), corrected.clone()]);
+    fixtures.types(
+        "NoteListQuery",
+        &[
+            NoteListQuery {
+                project_id: Some(id(2)),
+                chat_id: Some(id(5)),
+                q: Some("hotel".to_owned()),
+                cursor: Some(id(61).to_string()),
+            },
+            NoteListQuery::default(),
+        ],
+    );
+    fixtures.types(
+        "UpdateNoteRequest",
+        &[UpdateNoteRequest {
+            content: "The hotel is booked from June 3 to June 8.".to_owned(),
+        }],
+    );
+    fixtures.bodies(
+        "notePage",
+        &[PageResponse {
+            next: Some(id(61).to_string()),
+            items: vec![corrected.clone(), written],
+        }],
+    );
+    fixtures.bodies("note", &[DetailsResponse { data: corrected }]);
 }
 
 fn memories(fixtures: &mut Fixtures) {

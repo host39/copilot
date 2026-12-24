@@ -10,6 +10,8 @@
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
+use chrono::{DateTime, Duration, Utc};
+
 use crate::domains::chat::{
     Chat, HistorySummary, Message, Part, Rendering, ResultContent, Role, RunMode, SnapshotFile,
     SnapshotTool, TurnContext,
@@ -32,8 +34,8 @@ use crate::ports::llm_gateway::{AudioOut, ImageOut};
 use crate::shared::builtin_tool::BuiltinTool;
 use crate::shared::constants::{
     AUDIO_OUT_FORMAT, AUDIO_OUT_VOICE, COMPACT_KEEP_PERCENT, COMPACT_SOFT_PERCENT,
-    DEFAULT_MAX_OUTPUT_TOKENS, DEFAULT_REASONING_OUTPUT_TOKENS, GEMINI_REQUEST_MAX_BYTES,
-    REQUEST_MAX_BYTES, REQUEST_MAX_PDF_PAGES,
+    DEFAULT_MAX_OUTPUT_TOKENS, DEFAULT_REASONING_OUTPUT_TOKENS, FOLD_AFTER_DAYS, FOLD_KEEP_DAYS,
+    GEMINI_REQUEST_MAX_BYTES, REQUEST_MAX_BYTES, REQUEST_MAX_PDF_PAGES,
 };
 use crate::shared::errors::{DomainError, DomainResult};
 use crate::shared::ids::FileId;
@@ -530,6 +532,7 @@ impl Measure {
 pub(crate) fn foldable(
     inputs: &ContextInputs<'_>,
     trigger: CompactionTrigger,
+    now: DateTime<Utc>,
 ) -> Option<Range<usize>> {
     if inputs.history.is_empty() {
         return None;
@@ -549,25 +552,40 @@ pub(crate) fn foldable(
         replay: None,
     };
     let measure = Measure::new(inputs, &plan, &system, &tools);
-    let due = match trigger {
-        CompactionTrigger::Manual => true,
-        CompactionTrigger::Limit => measure.window(inputs).is_ok_and(|start| start > plan.start),
-        CompactionTrigger::Idle => measure.budget.is_some_and(|budget| {
-            let used = measure.fixed + measure.cost(plan.start, measure.costs.len());
-            used * 100 > budget * COMPACT_SOFT_PERCENT
-        }),
+    // Where the turns start that fit the share of the room kept after a compaction.
+    let kept = |budget: u64| {
+        let room = budget.saturating_sub(measure.fixed);
+        measure.newest(inputs.history, room * COMPACT_KEEP_PERCENT / 100)
     };
-    if !due {
-        return None;
-    }
-    let end = match (trigger, measure.budget) {
-        (CompactionTrigger::Manual, _) | (_, None) => plan.current,
-        (_, Some(budget)) => {
-            let room = budget.saturating_sub(measure.fixed);
-            measure.newest(inputs.history, room * COMPACT_KEEP_PERCENT / 100)
+    let end = match trigger {
+        CompactionTrigger::Manual => plan.current,
+        CompactionTrigger::Limit => {
+            let is_over = measure.window(inputs).is_ok_and(|start| start > plan.start);
+            measure.budget.filter(|_| is_over).map(kept)?
+        }
+        CompactionTrigger::Idle => {
+            let used = measure.fixed + measure.cost(plan.start, measure.costs.len());
+            let is_full = |budget: &u64| used * 100 > budget * COMPACT_SOFT_PERCENT;
+            let full = measure.budget.filter(is_full).map_or(plan.start, kept);
+            let is_aged = since(inputs.history, now, FOLD_AFTER_DAYS) > plan.start;
+            let aged = if is_aged {
+                since(inputs.history, now, FOLD_KEEP_DAYS).min(plan.current)
+            } else {
+                plan.start
+            };
+            full.max(aged)
         }
     };
     (end > plan.start).then_some(plan.start..end)
+}
+
+/// Where the turns start whose question is at most `days` old.
+fn since(history: &[Message], now: DateTime<Utc>, days: i64) -> usize {
+    let oldest = now - Duration::days(days);
+    history
+        .iter()
+        .position(|message| message.role() == Role::User && message.created_at() >= oldest)
+        .unwrap_or(history.len())
 }
 
 fn too_long(inputs: &ContextInputs<'_>) -> DomainError {

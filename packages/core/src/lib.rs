@@ -23,7 +23,7 @@ pub use crate::domains::access::{
 pub use crate::domains::chat::{
     AnswerDetails, Approval, ApprovedTool, CallDecision, Chat, ChatCursor, ChatFork, ChatParts,
     ChatQuery, ChatRepositories, ChatRepository, ChatService, ChatSummary, ChatUpdate, ContextHash,
-    DETAIL_MAX_CHARS, Decision, DecisionScope, FileCopy, FinishReason, HistorySummary,
+    DETAIL_MAX_CHARS, Decision, DecisionScope, FileCopy, FinishReason, Folded, HistorySummary,
     HistorySummaryRepository, INTERRUPTED, MODEL_UNAVAILABLE, Message, MessageParts,
     MessageRepository, MessageStatus, NewChat, Page, Part, PreparedTurn, Rendering, ResultContent,
     Role, Routing, RunMode, SKIPPED, ScheduledTurn, SearchHit, Served, SnapshotFile, SnapshotTool,
@@ -54,6 +54,9 @@ pub use crate::domains::file::{
 pub use crate::domains::memory::{
     ChatMemory, Memory, MemoryParts, MemoryQuery, MemoryRepository, MemoryService, MemorySource,
     MemoryUpdate, NewMemory,
+};
+pub use crate::domains::note::{
+    Note, NoteChanges, NoteEntry, NoteQuery, NoteRepository, NoteService,
 };
 #[cfg(feature = "plugins")]
 pub use crate::domains::plugin::{
@@ -138,8 +141,8 @@ pub use crate::shared::caps::{CapError, cap_events, read_capped};
 pub use crate::shared::constants::{DEFAULT_PAGE_SIZE, SIGN_IN_FLOW_SECS};
 pub use crate::shared::errors::{BoxError, Context, DomainError, DomainResult};
 pub use crate::shared::ids::{
-    CallId, ChatId, FileId, MemoryId, MessageId, ModelId, PluginId, PluginSourceId, ProjectId,
-    ProviderId, ScheduleId, ToolServerId, UserId,
+    CallId, ChatId, FileId, MemoryId, MessageId, ModelId, NoteId, PluginId, PluginSourceId,
+    ProjectId, ProviderId, ScheduleId, ToolServerId, UserId,
 };
 pub use crate::shared::net::{
     AddressClass, Blocked, NetworkScope, Outbound, PrivateNetwork, classify, is_allowed,

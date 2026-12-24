@@ -14,7 +14,7 @@ use copilot_database::{DbPool, PgStore};
 use serde_json::json;
 
 use crate::schedules::schedule;
-use crate::{NOW, at, model, server, store, updated_at, user};
+use crate::{NOW, at, folded, model, server, store, updated_at, user};
 
 async fn chat(store: &PgStore, owner: UserId) -> Chat {
     let chat = Chat::create(owner, at(0));
@@ -1305,7 +1305,7 @@ async fn a_summary_lasts_as_long_as_the_message_it_goes_up_to(pool: DbPool) {
         ..summary.clone()
     };
     assert!(
-        !HistorySummaryRepository::save(&store, &unknown)
+        !HistorySummaryRepository::save(&store, &folded(&unknown, &[]))
             .await
             .unwrap()
     );
@@ -1315,7 +1315,7 @@ async fn a_summary_lasts_as_long_as_the_message_it_goes_up_to(pool: DbPool) {
             ..summary.clone()
         };
         assert!(
-            HistorySummaryRepository::save(&store, &summary)
+            HistorySummaryRepository::save(&store, &folded(&summary, &[]))
                 .await
                 .unwrap()
         );
@@ -1340,7 +1340,7 @@ async fn a_summary_lasts_as_long_as_the_message_it_goes_up_to(pool: DbPool) {
         ..summary
     };
     assert!(
-        HistorySummaryRepository::save(&store, &shorter)
+        HistorySummaryRepository::save(&store, &folded(&shorter, &[]))
             .await
             .unwrap()
     );

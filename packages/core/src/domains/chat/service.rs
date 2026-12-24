@@ -22,6 +22,7 @@ use crate::domains::conversation::Extensions;
 use crate::domains::file::{
     FileLimits, FileOwner, FileRepository, MEBIBYTE, StoredFile, storage_full,
 };
+use crate::domains::note::NoteRepository;
 use crate::domains::project::{Project, ProjectRepository};
 use crate::domains::provider::{Connections, ModelRepository};
 use crate::domains::schedule::ScheduleRepository;
@@ -51,6 +52,7 @@ pub struct ChatRepositories {
     pub messages: Arc<dyn MessageRepository>,
     pub contexts: Arc<dyn TurnContextRepository>,
     pub summaries: Arc<dyn HistorySummaryRepository>,
+    pub notes: Arc<dyn NoteRepository>,
     pub settings: Arc<dyn SettingsRepository>,
     pub projects: Arc<dyn ProjectRepository>,
     pub models: Arc<dyn ModelRepository>,
@@ -68,6 +70,7 @@ impl ChatRepositories {
             + MessageRepository
             + TurnContextRepository
             + HistorySummaryRepository
+            + NoteRepository
             + SettingsRepository
             + ProjectRepository
             + ModelRepository
@@ -81,6 +84,7 @@ impl ChatRepositories {
             messages: store.clone(),
             contexts: store.clone(),
             summaries: store.clone(),
+            notes: store.clone(),
             settings: store.clone(),
             projects: store.clone(),
             models: store.clone(),

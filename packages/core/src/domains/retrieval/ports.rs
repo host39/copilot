@@ -2,6 +2,7 @@
 
 use async_trait::async_trait;
 
+use crate::domains::note::NoteEntry;
 use crate::domains::retrieval::entities::{
     ChatAccess, ChatFilter, ChatPassage, ChatScope, FilePassage, Hit, Piece, ReadFrom, Reader,
 };
@@ -65,4 +66,16 @@ pub trait RetrievalRepository: Send + Sync {
         filter: &ChatFilter,
         limit: u32,
     ) -> DomainResult<Vec<ChatPassage>>;
+    /// Notes of the chats of `scope`, and of `reader` itself, whose older messages are no longer
+    /// in its requests. A note is in a period when it covers any of it.
+    async fn search_notes(
+        &self,
+        user: UserId,
+        reader: ChatId,
+        scope: Option<&ChatScope>,
+        filter: &ChatFilter,
+        limit: u32,
+    ) -> DomainResult<Vec<NoteEntry>>;
+    /// Whether `chat` itself has a note.
+    async fn has_notes(&self, user: UserId, chat: ChatId) -> DomainResult<bool>;
 }

@@ -12,6 +12,7 @@ mod documents;
 mod files;
 #[cfg(feature = "memory")]
 mod memories;
+mod notes;
 #[cfg(feature = "plugins")]
 mod plugins;
 mod projects;
@@ -33,9 +34,9 @@ use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
 use copilot_core::{
-    Audience, BaseUrl, Capabilities, ChatRepository, Clock, Model, ModelRepository, NetworkScope,
-    NewProvider, OfferedModel, Preset, Provider, ProviderRepository, ReasoningLevel, Slug,
-    ToolServer, ToolServerRepository, UserId,
+    Audience, BaseUrl, Capabilities, ChatRepository, Clock, Folded, HistorySummary, Model,
+    ModelRepository, NetworkScope, NewProvider, Note, NoteId, OfferedModel, Preset, Provider,
+    ProviderRepository, ReasoningLevel, Slug, ToolServer, ToolServerRepository, UserId,
 };
 use copilot_database::operations::migrate;
 use copilot_database::{DbPool, PgStore};
@@ -78,6 +79,26 @@ pub async fn user(store: &PgStore) -> UserId {
 /// A time Postgres stores exactly (microseconds), `seconds` after a fixed instant.
 pub fn at(seconds: i64) -> DateTime<Utc> {
     DateTime::from_timestamp(1_800_000_000 + seconds, 123_456_000).expect("a valid instant")
+}
+
+/// `summary` as a compaction saves it, with a note for each time it read and its words.
+pub fn folded(summary: &HistorySummary, notes: &[(i64, &str)]) -> Folded {
+    let note = |(second, content): &(i64, &str)| Note {
+        id: NoteId::generate(),
+        user_id: summary.user_id,
+        chat_id: summary.chat_id,
+        starts_at: at(*second),
+        ends_at: at(*second),
+        content: (*content).to_owned(),
+        created_at: summary.created_at,
+        corrected_at: None,
+    };
+    Folded {
+        summary: summary.clone(),
+        notes: notes.iter().map(note).collect(),
+        since: notes.first().map_or(summary.created_at, |note| at(note.0)),
+        forgotten: Vec::new(),
+    }
 }
 
 /// The connection `key` of a providers file, for `audience`.

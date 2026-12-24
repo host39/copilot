@@ -230,6 +230,10 @@ async fn rows_cannot_reference_another_users_rows(pool: DbPool) {
             a.reply, b.chat
         ),
         format!(
+            "UPDATE notes SET chat_id = '{}' WHERE chat_id = '{}'",
+            a.chat, b.chat
+        ),
+        format!(
             "UPDATE memories SET project_id = '{}' WHERE id = '{}'",
             a.project, b.memory
         ),

@@ -4,7 +4,8 @@
 use chrono::{DateTime, Utc};
 
 use crate::domains::chat::message::Message;
-use crate::shared::ids::{ChatId, MessageId, UserId};
+use crate::domains::note::Note;
+use crate::shared::ids::{ChatId, MessageId, NoteId, UserId};
 
 /// What a chat's messages up to `through` say, with what writing it cost. A chat has at most
 /// one; a newer one covers more messages and replaces it.
@@ -40,4 +41,20 @@ impl HistorySummary {
             .position(|message| message.id() == self.through)
             .map(|index| index + 1)
     }
+}
+
+/// What a compaction leaves, stored in one step: a message never counts as covered without its
+/// note.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Folded {
+    pub summary: HistorySummary,
+    /// One for each part of the transcript that had anything worth keeping, oldest first.
+    pub notes: Vec<Note>,
+    /// When the first message it read was written. Notes from then on that the user did not
+    /// correct are of an earlier compaction whose summary is gone, and these take their place.
+    pub since: DateTime<Utc>,
+    /// The deleted notes the summary was told to leave out ([`NoteChanges::deleted`]).
+    ///
+    /// [`NoteChanges::deleted`]: crate::domains::note::NoteChanges::deleted
+    pub forgotten: Vec<NoteId>,
 }

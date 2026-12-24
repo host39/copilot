@@ -10,6 +10,7 @@ pub mod encryption;
 pub mod file;
 #[cfg(feature = "memory")]
 pub mod memory;
+pub mod note;
 #[cfg(feature = "plugins")]
 pub mod plugin;
 pub mod project;

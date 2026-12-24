@@ -194,6 +194,7 @@ async fn deleting_a_chat_removes_its_rows_and_keeps_its_schedules(pool: DbPool) 
     for table in [
         "messages",
         "chat_summaries",
+        "notes",
         "turn_contexts",
         "chat_tool_approvals",
         "chat_memories_off",

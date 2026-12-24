@@ -21,6 +21,7 @@ use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
 use crate::repositories::files::{copy_documents, lock_storage};
+use crate::repositories::notes::drop_notes;
 use crate::repositories::store::{PgStore, failed, json};
 
 /// Copies a chat's choices for the optional features to its fork: `$1` the fork, `$2` the chat,
@@ -663,6 +664,16 @@ impl MessageRepository for PgStore {
         let key = "database.messages.replace-tail.failed";
         let mut tx = self.pool().begin().await.map_err(failed(key))?;
         // An unknown `from` matches nothing (`seq >= NULL`), so only the append happens.
+        let at: Option<DateTime<Utc>> = sqlx::query_scalar(
+            "SELECT created_at FROM messages WHERE id = $1 AND chat_id = $2 AND user_id = $3",
+        )
+        .bind(from.uuid())
+        .bind(chat.uuid())
+        .bind(user.uuid())
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(failed(key))?;
+        drop_notes(&mut tx, chat, at, key).await?;
         sqlx::query(
             "DELETE FROM messages WHERE chat_id = $1 AND user_id = $2 AND seq >= \
              (SELECT seq FROM messages WHERE id = $3 AND chat_id = $1 AND user_id = $2)",
@@ -688,6 +699,17 @@ impl MessageRepository for PgStore {
     ) -> DomainResult<u64> {
         let key = "database.messages.delete-after.failed";
         let mut tx = self.pool().begin().await.map_err(failed(key))?;
+        let at: Option<DateTime<Utc>> = sqlx::query_scalar(
+            "SELECT min(created_at) FROM messages WHERE chat_id = $1 AND user_id = $2 AND seq > \
+             (SELECT seq FROM messages WHERE id = $3 AND chat_id = $1 AND user_id = $2)",
+        )
+        .bind(chat.uuid())
+        .bind(user.uuid())
+        .bind(after.uuid())
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(failed(key))?;
+        drop_notes(&mut tx, chat, at, key).await?;
         let deleted = sqlx::query(
             "DELETE FROM messages WHERE chat_id = $1 AND user_id = $2 AND seq > \
              (SELECT seq FROM messages WHERE id = $3 AND chat_id = $1 AND user_id = $2)",

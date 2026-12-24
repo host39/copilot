@@ -5,6 +5,7 @@ mod file;
 #[cfg(feature = "memory")]
 mod memory;
 mod model;
+mod note;
 #[cfg(feature = "plugins")]
 mod plugin;
 mod project;
@@ -22,6 +23,7 @@ pub use crate::rows::file::FileRow;
 #[cfg(feature = "memory")]
 pub use crate::rows::memory::MemoryRow;
 pub use crate::rows::model::ModelRow;
+pub use crate::rows::note::{NoteEntryRow, NoteRow};
 #[cfg(feature = "plugins")]
 pub use crate::rows::plugin::{PluginRow, SourceRow};
 pub use crate::rows::project::ProjectRow;

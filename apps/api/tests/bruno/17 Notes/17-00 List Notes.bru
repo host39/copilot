@@ -1,0 +1,27 @@
+meta {
+  name: 17-00 List Notes
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/api/notes?q=garden
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.items: isEmpty
+  res.body.next: isNull
+}
+
+docs {
+  **Endpoint:** `GET /api/notes`
+
+  **This test verifies:** an account without summaries has no notes.
+}

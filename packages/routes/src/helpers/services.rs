@@ -7,10 +7,10 @@ use std::sync::Arc;
 use copilot_core::{
     Accounts, BoxError, ChatEngine, ChatRepositories, ChatService, Clock, Connections,
     DeploymentRepository, DeploymentService, Extensions, FileLimits, FileService, LlmGateway,
-    ModelService, Owners, PrivateNetwork, ProjectService, ProviderRepository, ProviderService,
-    RetentionRepository, RetentionService, ScheduleService, SecretCipher, SettingsService,
-    SignInConfig, SignInRepository, StatisticsRepository, StatisticsService, StdioPolicy, ToolAuth,
-    ToolHost, ToolService,
+    ModelService, NoteService, Owners, PrivateNetwork, ProjectService, ProviderRepository,
+    ProviderService, RetentionRepository, RetentionService, ScheduleService, SecretCipher,
+    SettingsService, SignInConfig, SignInRepository, StatisticsRepository, StatisticsService,
+    StdioPolicy, ToolAuth, ToolHost, ToolService,
 };
 #[cfg(feature = "rag")]
 use copilot_core::{
@@ -207,7 +207,9 @@ pub fn wire(
         stores.messages.clone(),
         stores.settings.clone(),
         clock.clone(),
-    );
+    )
+    .with_owners(owners.clone());
+    let notes = NoteService::new(stores.notes.clone(), clock.clone());
     let statistics = Arc::new(StatisticsService::new(storage.statistics, clock.clone()));
     let connections = setup.connections;
     let providers = ProviderService::new(
@@ -388,6 +390,7 @@ pub fn wire(
         shutdown,
         settings: Arc::new(settings),
         retention: Arc::new(retention),
+        notes: Arc::new(notes),
         statistics,
         providers: Arc::new(providers),
         models: Arc::new(models),

@@ -5,6 +5,7 @@ use async_trait::async_trait;
 
 use crate::domains::chat::{MessageStatus, Part, Role};
 use crate::domains::file::StoredFile;
+use crate::domains::note::NoteEntry;
 use crate::domains::retrieval::{
     ChatAccess, ChatFilter, ChatPassage, ChatScope, FilePassage, Hit, Piece, ReadFrom, Reader,
     RetrievalRepository,
@@ -200,5 +201,41 @@ impl RetrievalRepository for MemoryStore {
             })
             .take(limit as usize)
             .collect())
+    }
+
+    async fn search_notes(
+        &self,
+        user: UserId,
+        reader: ChatId,
+        scope: Option<&ChatScope>,
+        filter: &ChatFilter,
+        limit: u32,
+    ) -> DomainResult<Vec<NoteEntry>> {
+        let is_found = |entry: &NoteEntry| {
+            let note = &entry.note;
+            let in_scope = match scope {
+                None => false,
+                Some(ChatScope::Account) => true,
+                Some(ChatScope::Project(id)) => entry.project_id == Some(*id),
+                Some(ChatScope::Chats(ids)) => ids.contains(&note.chat_id),
+            };
+            (in_scope || note.chat_id == reader)
+                && filter.chat.is_none_or(|id| id == note.chat_id)
+                && filter.after.is_none_or(|at| note.ends_at >= at)
+                && filter.before.is_none_or(|at| note.starts_at < at)
+                && filter
+                    .query
+                    .as_ref()
+                    .is_none_or(|query| matches(&note.content, query))
+        };
+        let tables = self.tables();
+        let notes = tables.notes_of(user).filter(is_found);
+        Ok(notes.take(limit as usize).collect())
+    }
+
+    async fn has_notes(&self, user: UserId, chat: ChatId) -> DomainResult<bool> {
+        let tables = self.tables();
+        let mut notes = tables.notes_of(user);
+        Ok(notes.any(|entry| entry.note.chat_id == chat))
     }
 }

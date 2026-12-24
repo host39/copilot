@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use chrono::{DateTime, Duration, Utc};
 
+use crate::domains::access::Owners;
 use crate::domains::chat::{Message, MessageRepository};
 use crate::domains::retention::entities::{
     CoveredMessages, Removed, Retention, RetentionPreview, RetentionRules, plan,
@@ -13,7 +14,9 @@ use crate::domains::retention::ports::RetentionRepository;
 use crate::domains::settings::SettingsRepository;
 use crate::ports::clock::Clock;
 use crate::shared::actor::Actor;
-use crate::shared::constants::{RETENTION_RUN_HOURS, RETENTION_USERS_PER_TICK};
+use crate::shared::constants::{
+    FOLD_AFTER_DAYS, FOLD_CHATS_PER_RUN, RETENTION_RUN_HOURS, RETENTION_USERS_PER_TICK,
+};
 use crate::shared::errors::{DomainError, DomainResult};
 use crate::shared::ids::{ChatId, FileId, UserId};
 
@@ -32,6 +35,7 @@ pub struct RetentionService {
     messages: Arc<dyn MessageRepository>,
     settings: Arc<dyn SettingsRepository>,
     clock: Arc<dyn Clock>,
+    owners: Owners,
 }
 
 impl RetentionService {
@@ -46,7 +50,44 @@ impl RetentionService {
             messages,
             settings,
             clock,
+            owners: Owners::default(),
         }
+    }
+
+    /// Who may use what when a chat is folded for its owner.
+    #[must_use]
+    pub fn with_owners(mut self, owners: Owners) -> Self {
+        self.owners = owners;
+        self
+    }
+
+    /// System: the chats of `user` whose old messages have to be folded before a later run may
+    /// remove them, and the user to do it as. A chat that is not used is folded by nothing else.
+    pub async fn to_fold(
+        &self,
+        user: UserId,
+        now: DateTime<Utc>,
+    ) -> DomainResult<Option<(Actor, Vec<ChatId>)>> {
+        let retention = self.store.get(user).await?;
+        let removes = retention.is_some_and(|it| it.rules.message_days.is_some());
+        if !removes || !self.summarizes(user).await? {
+            return Ok(None);
+        }
+        if self.owners.active(&[user]).await?.is_empty() {
+            return Ok(None);
+        }
+        let actor = Actor::new(user, self.owners.admin(user).await?);
+        let before = now - Duration::days(FOLD_AFTER_DAYS);
+        let chats = self
+            .store
+            .uncovered(user, before, FOLD_CHATS_PER_RUN)
+            .await?;
+        Ok(Some((actor, chats)))
+    }
+
+    async fn summarizes(&self, user: UserId) -> DomainResult<bool> {
+        let settings = self.settings.get(user).await?;
+        Ok(settings.is_none_or(|settings| settings.switches().summarize_chats))
     }
 
     pub async fn get(&self, actor: &Actor) -> DomainResult<Retention> {
@@ -175,8 +216,7 @@ impl RetentionService {
         let Some(days) = rules.message_days else {
             return Ok(Vec::new());
         };
-        let settings = self.settings.get(user).await?;
-        if settings.is_some_and(|settings| !settings.switches().summarize_chats) {
+        if !self.summarizes(user).await? {
             return Ok(Vec::new());
         }
         let before = now - Duration::days(days.into());

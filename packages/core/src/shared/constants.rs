@@ -206,8 +206,18 @@ pub const COMPACT_KEEP_PERCENT: u64 = 50;
 pub const SUMMARY_MAX_TOKENS: u64 = 4_096;
 /// What one summary request reads when the model's context window is unknown.
 pub const SUMMARY_CHUNK_TOKENS: u64 = 32_000;
-/// Requests of one compaction; past it the oldest messages are left out, as without a summary.
+/// Requests of one compaction; what is left over is for the next one.
 pub const SUMMARY_MAX_REQUESTS: usize = 16;
+/// Once a question is older than this, the turns older than `FOLD_KEEP_DAYS` are folded too,
+/// however little of the context window is used, so that they have a note long before they may be
+/// removed. The days between keep a chat that is used daily from being folded daily.
+pub const FOLD_AFTER_DAYS: i64 = 14;
+pub const FOLD_KEEP_DAYS: i64 = 7;
+/// Chats with such questions that one run folds for a user.
+pub const FOLD_CHATS_PER_RUN: u32 = 100;
+/// Longest note, whoever wrote it, and how many a page lists.
+pub const NOTE_MAX_CHARS: usize = 8_000;
+pub const NOTES_PER_PAGE: u32 = 50;
 /// How much of a tool result, and of a call's arguments, a summary request reads.
 pub const SUMMARY_TOOL_MAX_CHARS: usize = 2_000;
 /// Project files above this share of the context window warn.
@@ -317,9 +327,13 @@ pub const FILE_PASSAGES: u32 = 8;
 /// How many pieces a search by word and one by meaning each give before they are merged.
 pub const FILE_CANDIDATES: u32 = 40;
 pub const CHAT_PASSAGES: u32 = 30;
+pub const NOTE_PASSAGES: u32 = 10;
 /// Longest text of one message in a search result, and of all of them.
 pub const CHAT_PASSAGE_CHARS: usize = 2_000;
 pub const CHAT_RESULT_CHARS: usize = 24_000;
+/// Longest text of one note in a search result, and of all of them.
+pub const NOTE_PASSAGE_CHARS: usize = 4_000;
+pub const NOTE_RESULT_CHARS: usize = 12_000;
 /// Chats a chat may name as the ones it reads.
 pub const READABLE_CHATS_MAX: usize = 100;
 /// Specialists per user: a turn that may ask them lists each one.

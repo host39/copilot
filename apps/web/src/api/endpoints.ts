@@ -52,6 +52,9 @@ const API = {
   memories: "/memories",
   memory: (memoryId: string) => `/memories/${id(memoryId)}`,
 
+  notes: "/notes",
+  note: (noteId: string) => `/notes/${id(noteId)}`,
+
   pluginSources: "/plugin-sources",
   pluginSource: (sourceId: string) => `/plugin-sources/${id(sourceId)}`,
   pluginSourceRefresh: (sourceId: string) => `/plugin-sources/${id(sourceId)}/refresh`,

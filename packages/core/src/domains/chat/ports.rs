@@ -7,7 +7,7 @@ use crate::domains::chat::context::{ContextHash, TurnContext};
 use crate::domains::chat::entities::{ApprovedTool, Chat};
 use crate::domains::chat::fork::ChatFork;
 use crate::domains::chat::message::{CallDecision, Message};
-use crate::domains::chat::summary::HistorySummary;
+use crate::domains::chat::summary::{Folded, HistorySummary};
 use crate::shared::constants::DEFAULT_PAGE_SIZE;
 use crate::shared::errors::DomainResult;
 use crate::shared::ids::{ChatId, FileId, MessageId, ProjectId, ScheduleId, UserId};
@@ -51,7 +51,8 @@ pub trait ChatRepository: Send + Sync {
 }
 
 /// Every write here also sets the chat's `updated_at` to the message's `updated_at` (or the
-/// repository's clock for deletes), which drives the recent list and the unread dot.
+/// repository's clock for deletes), which drives the recent list and the unread dot. Deleting
+/// messages from one on (`replace_tail`, `delete_after`) deletes the notes that cover any of them.
 #[async_trait]
 pub trait MessageRepository: Send + Sync {
     /// The chat's messages, ordered by `seq`.
@@ -117,11 +118,12 @@ pub trait TurnContextRepository: Send + Sync {
 pub trait HistorySummaryRepository: Send + Sync {
     async fn get(&self, user: UserId, chat: ChatId) -> DomainResult<Option<HistorySummary>>;
 
-    /// Replaces the chat's summary. `false`, with nothing written, when the chat no longer has
-    /// the message the summary goes up to.
-    async fn save(&self, summary: &HistorySummary) -> DomainResult<bool>;
+    /// Replaces the chat's summary and adds the notes, in one transaction. `false`, with nothing
+    /// written, when the chat no longer has the message the summary goes up to.
+    async fn save(&self, folded: &Folded) -> DomainResult<bool>;
 
-    /// `false` when the user's chat has none.
+    /// Deletes the summary, and the notes that were only kept for the next one
+    /// (`NoteChanges::deleted`). `false` when the user's chat has none.
     async fn delete(&self, user: UserId, chat: ChatId) -> DomainResult<bool>;
 }
 

@@ -1,0 +1,15 @@
+[
+  {
+    "data": {
+      "chatId": "019abf6c-2f6e-7a51-8c3e-000000000005",
+      "chatTitle": "Lisbon Trip",
+      "content": "The hotel is booked from June 3 to June 7.",
+      "correctedAt": "2026-11-26T12:30:00.123456Z",
+      "createdAt": "2026-11-26T12:20:00.123456Z",
+      "endsAt": "2026-11-26T12:09:00.123456Z",
+      "id": "019abf6c-2f6e-7a51-8c3e-00000000003e",
+      "projectId": null,
+      "startsAt": "2026-11-26T12:01:00.123456Z"
+    }
+  }
+]

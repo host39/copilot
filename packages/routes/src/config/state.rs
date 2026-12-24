@@ -9,7 +9,7 @@ use copilot_core::RetrievalService;
 #[cfg(feature = "specialists")]
 use copilot_core::SpecialistService;
 use copilot_core::{
-    ChatEngine, ChatService, FileLimits, FileService, ModelService, ProjectService,
+    ChatEngine, ChatService, FileLimits, FileService, ModelService, NoteService, ProjectService,
     ProviderService, RetentionService, ScheduleService, SettingsService, StatisticsService,
     ToolService,
 };
@@ -36,6 +36,7 @@ pub struct AppState {
     pub shutdown: CancellationToken,
     pub settings: Arc<SettingsService>,
     pub retention: Arc<RetentionService>,
+    pub notes: Arc<NoteService>,
     pub statistics: Arc<StatisticsService>,
     pub providers: Arc<ProviderService>,
     pub models: Arc<ModelService>,

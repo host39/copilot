@@ -23,6 +23,7 @@ use crate::domains::conversation::approval::{
 use crate::domains::conversation::context::{DATA_NOTE, SCHEDULE_NOTE};
 use crate::domains::conversation::engine::calls::FAILED;
 use crate::domains::file::{FileLimits, FileOwner, FileRepository};
+use crate::domains::note::{Note, NoteChanges, NoteQuery, NoteService};
 use crate::domains::project::{NewProject, ProjectService};
 use crate::domains::provider::{Connections, DeploymentService, NewProvider, OpenAiApi, Preset};
 use crate::domains::schedule::{CreatedBy, NewSchedule, OnAsk, ScheduleQuery};
@@ -3236,6 +3237,7 @@ async fn filled_chat(f: &Fixture) -> Chat {
     for name in ["one", "two", "three"] {
         f.gateway.push_events(text_reply("Noted"));
         f.send(&chat, &long(name)).await;
+        f.clock.advance(chrono::Duration::minutes(1));
     }
     chat
 }
@@ -3259,7 +3261,7 @@ async fn a_turn_past_the_limit_summarizes_the_earlier_messages_first() {
     assert!(folded.contains("Assistant: Noted"));
     assert!(requests[3].tools.is_empty());
     assert!(
-        sent(&requests[4]).contains("<previous_notes>\nNotes 1\n</previous_notes>"),
+        sent(&requests[4]).contains("<previous_summary>\nNotes 1\n</previous_summary>"),
         "each piece goes on from the notes so far"
     );
     let answered = sent(&requests[6]);
@@ -3397,4 +3399,132 @@ async fn an_idle_chat_is_summarized_only_when_it_is_nearly_full() {
     let history = f.history(&chat).await;
     assert_eq!(summary.through, history[3].id());
     assert!(planned(CompactionTrigger::Idle).await.unwrap().is_none());
+}
+
+/// The notes of `chat`, oldest first.
+async fn notes(f: &Fixture, chat: &Chat) -> Vec<Note> {
+    let query = NoteQuery {
+        chat: Some(chat.id()),
+        ..NoteQuery::default()
+    };
+    let listed = NoteRepository::list(f.store.as_ref(), f.caller.user_id, &query, 100).await;
+    let mut notes: Vec<Note> = listed.unwrap().into_iter().map(|it| it.note).collect();
+    notes.reverse();
+    notes
+}
+
+fn folding(summary: &str, note: &str) -> Vec<LlmEvent> {
+    text_reply(&format!(
+        "<summary>{summary}</summary>\n<note>{note}</note>"
+    ))
+}
+
+#[tokio::test]
+async fn each_piece_leaves_a_note_with_its_dates() {
+    let f = fixture();
+    let chat = filled_chat(&f).await;
+    let history = f.history(&chat).await;
+    f.gateway
+        .push_events(folding("One", "The user chose blue."));
+    f.gateway.push_events(folding("Two", ""));
+    f.gateway
+        .push_events(folding("Three", "Ana calls on 2026-01-05."));
+    f.gateway.push_events(text_reply("Fourth"));
+    f.send(&chat, &long("four")).await;
+
+    let written = notes(&f, &chat).await;
+    let contents: Vec<&str> = written.iter().map(|note| note.content.as_str()).collect();
+    assert_eq!(
+        contents,
+        ["The user chose blue.", "Ana calls on 2026-01-05."],
+        "small talk leaves none"
+    );
+    assert_eq!(written[0].starts_at, history[0].created_at());
+    assert_eq!(written[0].ends_at, history[1].created_at());
+    let summary = f.chats.summary(&f.caller, chat.id()).await.unwrap();
+    assert_eq!(summary.unwrap().text, "Three");
+}
+
+#[tokio::test]
+async fn the_next_summary_hears_what_the_user_changed_in_the_notes() {
+    let f = fixture();
+    let chat = filled_chat(&f).await;
+    for note in ["Wrong", "Secret", "Right"] {
+        f.gateway.push_events(folding("So far", note));
+    }
+    f.gateway.push_events(text_reply("Fourth"));
+    f.send(&chat, &long("four")).await;
+    let service = NoteService::new(f.store.clone(), f.clock.clone());
+    let written = notes(&f, &chat).await;
+    f.clock.advance(chrono::Duration::seconds(1));
+    service
+        .correct(&f.caller, written[0].id, " Corrected \n")
+        .await
+        .unwrap();
+    service.delete(&f.caller, written[1].id).await.unwrap();
+    assert_eq!(notes(&f, &chat).await.len(), 2, "gone for the user at once");
+
+    f.gateway.push_events(text_reply("Fifth"));
+    f.send(&chat, "five").await;
+    let compaction = f
+        .chats
+        .compaction(&f.caller, chat.id(), CompactionTrigger::Manual)
+        .await
+        .unwrap()
+        .unwrap();
+    f.gateway.push_events(folding("Now", "Four"));
+    f.engine
+        .compact(&compaction, &CancellationToken::new())
+        .await
+        .unwrap();
+    let request = sent(f.gateway.requests().last().unwrap());
+    assert!(request.contains("<corrected_notes>\nCorrected\n</corrected_notes>"));
+    assert!(request.contains("<deleted_notes>\nSecret\n</deleted_notes>"));
+    let changes = NoteRepository::changes(f.store.as_ref(), f.caller.user_id, chat.id()).await;
+    assert_eq!(changes.unwrap(), NoteChanges::default(), "told once");
+    let contents: Vec<String> = notes(&f, &chat)
+        .await
+        .into_iter()
+        .map(|note| note.content)
+        .collect();
+    assert_eq!(contents, ["Corrected", "Right", "Four"]);
+
+    // An edit takes the notes of what it deletes along.
+    let history = f.history(&chat).await;
+    f.chats
+        .prepare(&f.caller, chat.id(), edit(&history[2], "two again"))
+        .await
+        .unwrap();
+    assert_eq!(notes(&f, &chat).await.len(), 1);
+}
+
+#[tokio::test]
+async fn old_questions_are_folded_in_a_chat_with_room() {
+    let f = fixture();
+    let chat = f.chat(NewChat::default()).await;
+    for (text, days) in [("one", 8), ("two", 6), ("three", 0)] {
+        f.gateway.push_events(text_reply("Noted"));
+        f.send(&chat, text).await;
+        f.clock.advance(chrono::Duration::days(days));
+    }
+    let planned = || {
+        f.chats
+            .compaction(&f.caller, chat.id(), CompactionTrigger::Idle)
+    };
+    assert!(planned().await.unwrap().is_none(), "exactly 14 days");
+    f.clock.advance(chrono::Duration::minutes(1));
+    let compaction = planned().await.unwrap().unwrap();
+    let history = f.history(&chat).await;
+    assert_eq!(
+        compaction.through,
+        history[1].id(),
+        "the second is not a week old"
+    );
+    f.clock.advance(chrono::Duration::days(60));
+    let compaction = planned().await.unwrap().unwrap();
+    assert_eq!(
+        compaction.through,
+        history[3].id(),
+        "the last turn is always kept"
+    );
 }

@@ -37,6 +37,7 @@ pub const TABLES: &[&str] = &[
     "messages",
     "model_grants",
     "models",
+    "notes",
     "oauth_flows",
     "opening_files",
     "opening_records",
@@ -284,6 +285,13 @@ impl Graph {
             .bind(graph.chat)
             .bind(user)
             .bind(graph.reply),
+            sqlx::query(
+                "INSERT INTO notes (starts_at, ends_at, created_at, id, user_id, chat_id, content) \
+                 VALUES (now(), now(), now(), $1, $2, $3, 'They said hi.')",
+            )
+            .bind(Uuid::now_v7())
+            .bind(user)
+            .bind(graph.chat),
             file(graph.project_file, user)
                 .bind(Some(graph.project))
                 .bind(None::<Uuid>),

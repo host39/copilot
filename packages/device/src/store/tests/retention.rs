@@ -2,11 +2,12 @@
 
 use chrono::Duration;
 use copilot_core::{
-    HistorySummary, HistorySummaryRepository, Removed, Retention, RetentionRepository,
-    RetentionRules, RetentionService,
+    HistorySummary, HistorySummaryRepository, NoteQuery, NoteRepository, Removed, Retention,
+    RetentionRepository, RetentionRules, RetentionService,
 };
 
 use super::*;
+use crate::store::tests::notes::folded;
 use crate::store::tests::sync::{Direct, pair, sync};
 
 async fn run(store: &Store, now: DateTime<Utc>) -> Vec<Removed> {
@@ -46,7 +47,7 @@ async fn one_device_removes_what_is_old_and_the_other_follows() {
         created_at: at(3),
     };
     assert!(
-        HistorySummaryRepository::save(&first, &summary)
+        HistorySummaryRepository::save(&first, &folded(&summary, &[(1, "One and two")]))
             .await
             .unwrap()
     );
@@ -81,6 +82,13 @@ async fn one_device_removes_what_is_old_and_the_other_follows() {
         let left = store.history(user, kept.id()).await.unwrap();
         let left: Vec<MessageId> = left.iter().map(Message::id).collect();
         assert_eq!(left, said[1..]);
+        let notes = NoteRepository::list(store, user, &NoteQuery::default(), 10).await;
+        let notes: Vec<String> = notes
+            .unwrap()
+            .into_iter()
+            .map(|it| it.note.content)
+            .collect();
+        assert_eq!(notes, ["One and two"], "stays without its messages");
         let read = FileRepository::get(store, user, old.id()).await.unwrap();
         assert_eq!(read, None);
         let stored = RetentionRepository::get(store, user).await.unwrap();
