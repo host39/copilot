@@ -1632,6 +1632,11 @@ export const messageListQuerySchema = z.object({
   from: id.optional(),
 }) satisfies z.ZodType<MessageListQuery>;
 
+export const messageListResponseSchema = z.object({
+  items: z.array(messageResponseSchema),
+  earlier: z.boolean(),
+}) satisfies z.ZodType<MessageListResponse>;
+
 export const chatListQuerySchema = z.object({
   personaId: id.optional(),
   scheduleId: id.optional(),
@@ -1878,10 +1883,7 @@ export const chatPageBodySchema = pageResponseSchema(chatSummaryResponseSchema);
 /** `POST /chats`, `GET` and `PATCH /chats/{id}` */
 export const chatBodySchema = detailsResponseSchema(chatResponseSchema);
 /** `GET /chats/{id}/messages` */
-export const messageListBodySchema = z.object({
-  items: z.array(messageResponseSchema),
-  earlier: z.boolean(),
-}) satisfies z.ZodType<MessageListResponse>;
+export const messageListBodySchema = messageListResponseSchema;
 /** `GET /search` */
 export const searchListBodySchema = listResponseSchema(searchHitResponseSchema);
 /** `GET /personas` */
