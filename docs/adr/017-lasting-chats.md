@@ -188,6 +188,8 @@ Checked on 2026-12-24 against the code, the changelog, the [requirements](../pro
 
 Deleting anything comes after the notes have been in use, so their quality can be judged while the messages still exist.
 
+The security review of 2026-12-24 read every new route, query, background job, and model tool: who owns what, encrypted accounts, approvals in the main thread and in closed and copied threads, the privileges a model can give, and what untrusted text reaches a model. It found one thing, now fixed: the names of open threads, which a model can choose, went into the main thread's instructions without being marked as data. Nobody tried a real model against it.
+
 ## References
 
 - [ADR-009: Memories and Search Without Embeddings](./009-memories-and-search.md)
