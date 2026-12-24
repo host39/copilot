@@ -92,7 +92,7 @@ pub fn newest<'a>(parts: impl IntoIterator<Item = Option<&'a str>>) -> (String, 
 }
 
 /// Notice prefixes Copilot writes in place of a file the model does not get (`[image "a.png"
-/// omitted: ...]`, `[file "a.txt" was deleted]`, `[file "a.txt" is in the project files]`).
+/// omitted: ...]`, `[file "a.txt" was deleted]`, `[file "a.txt" is in the persona files]`).
 const NOTICES: [&str; 5] = [
     "[file \"",
     "[image \"",
@@ -582,7 +582,7 @@ mod tests {
                 Some("[file \"a.txt\" was deleted]"),
                 Some("[PDF \"b.pdf\" omitted: the request is too large]"),
                 Some("[image \"c.png\" omitted: this model cannot read images]"),
-                Some("[file \"d.md\" is in the project files]"),
+                Some("[file \"d.md\" is in the persona files]"),
             ]),
             ("failed 429".to_owned(), 5),
             "notices"

@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 use chrono::{DateTime, Duration, Utc};
 use copilot_core::{
     Chat, ChatId, ChatParts, ChatRepository, HistorySummary, HistorySummaryRepository, Message,
-    MessageRepository, Part, Removed, Retention, RetentionRepository, RetentionRules,
+    MessageRepository, Part, PersonaId, Removed, Retention, RetentionRepository, RetentionRules,
     RetentionService, SettingsRepository, SystemClock, UserId, UserSettings,
 };
 use copilot_database::{DbPool, PgStore};
@@ -32,7 +32,7 @@ async fn set(store: &PgStore, owner: UserId, rules: RetentionRules) {
 }
 
 async fn chat(store: &PgStore, owner: UserId, change: impl FnOnce(&mut ChatParts)) -> ChatId {
-    let mut parts = Chat::create(owner, at(0)).to_parts();
+    let mut parts = Chat::create(owner, PersonaId::first(owner), at(0)).to_parts();
     change(&mut parts);
     let chat = Chat::restore(parts);
     ChatRepository::insert(store, &chat).await.unwrap();

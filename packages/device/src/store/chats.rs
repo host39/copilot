@@ -97,7 +97,7 @@ impl ChatRepository for Store {
             .read("device.chats.list.failed", move |db| {
                 let sql = format!(
                     "{CHAT}, {FLAGS} FROM chats c \
-                     WHERE (?1 IS NULL OR c.project_id = ?1) \
+                     WHERE (?1 IS NULL OR c.persona_id = ?1) \
                      AND (?2 IS NULL OR c.schedule_id = ?2) \
                      AND (?3 IS NULL OR c.pinned = ?3) \
                      AND (?4 IS NULL OR iif(?4, c.schedule_id IS NOT NULL, \
@@ -109,7 +109,7 @@ impl ChatRepository for Store {
                 db.all(
                     &sql,
                     params![
-                        query.project.map(|id| id.to_string()),
+                        query.persona.map(|id| id.to_string()),
                         query.schedule.map(|id| id.to_string()),
                         query.pinned,
                         query.scheduled,
@@ -223,7 +223,6 @@ impl ChatRepository for Store {
         let row = ChatRow::from(chat);
         self.write("device.chats.update.failed", move |db| {
             let columns = [
-                "project_id",
                 "model_id",
                 "schedule_id",
                 "pinned",

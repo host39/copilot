@@ -1,0 +1,40 @@
+[
+  {
+    "builtinTools": [
+      "schedules"
+    ],
+    "createdAt": "2026-11-26T12:05:00.123456Z",
+    "defaultModelId": "019abf6c-2f6e-7a51-8c3e-000000000002",
+    "icon": "🔬",
+    "id": "019abf6c-2f6e-7a51-8c3e-000000000004",
+    "instructions": "Cite sources.",
+    "kind": "agent",
+    "name": "Research",
+    "parentId": "019abf6c-2f6e-7a51-8c3e-000000000008",
+    "pinned": true,
+    "privileged": false,
+    "purpose": "Finds sources",
+    "reasoning": "high",
+    "toolServerIds": [
+      "019abf6c-2f6e-7a51-8c3e-000000000006"
+    ],
+    "updatedAt": "2026-11-26T12:06:00.123456Z"
+  },
+  {
+    "builtinTools": [],
+    "createdAt": "2026-11-26T12:05:00.123456Z",
+    "defaultModelId": null,
+    "icon": "",
+    "id": "019abf6c-2f6e-7a51-8c3e-000000000004",
+    "instructions": "",
+    "kind": "assistant",
+    "name": "Research",
+    "parentId": null,
+    "pinned": false,
+    "privileged": true,
+    "purpose": "",
+    "reasoning": null,
+    "toolServerIds": [],
+    "updatedAt": "2026-11-26T12:06:00.123456Z"
+  }
+]

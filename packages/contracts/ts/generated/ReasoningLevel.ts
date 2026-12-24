@@ -2,6 +2,6 @@
 
 /**
  * How hard a reasoning model thinks. Where a level is optional, `null` means the next default:
- * a chat inherits its project's level, a project or schedule the model's own default.
+ * a chat inherits its persona's level, a persona or schedule the model's own default.
  */
 export type ReasoningLevel = "off" | "low" | "medium" | "high";

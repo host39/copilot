@@ -181,13 +181,13 @@ describe("the conversation", () => {
 describe("the home screen's cards", () => {
   test("a stored order keeps what it hides, and new cards come last", () => {
     const tiles = readTiles("chats,-waiting,unknown");
-    expect(tilesText(tiles)).toBe("chats,-waiting,schedules,projects");
-    expect(tilesText(readTiles(null))).toBe("waiting,schedules,chats,projects");
+    expect(tilesText(tiles)).toBe("chats,-waiting,schedules,assistants");
+    expect(tilesText(readTiles(null))).toBe("waiting,schedules,chats,assistants");
   });
 
   test("cards move one place and stop at the ends", () => {
     const tiles = readTiles(null);
-    expect(tilesText(moveTile(tiles, 0, 1))).toBe("schedules,waiting,chats,projects");
+    expect(tilesText(moveTile(tiles, 0, 1))).toBe("schedules,waiting,chats,assistants");
     expect(moveTile(tiles, 0, -1)).toBe(tiles);
     expect(moveTile(tiles, 3, 1)).toBe(tiles);
   });
@@ -195,7 +195,7 @@ describe("the home screen's cards", () => {
   test("chats that wait for an approval come before unread ones, each once", () => {
     const chat = (id: string, updatedAt: string, unread: boolean, awaitingApproval = false) => ({
       id,
-      projectId: null,
+      personaId: "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708200",
       modelId: null,
       scheduleId: null,
       callerChatId: null,

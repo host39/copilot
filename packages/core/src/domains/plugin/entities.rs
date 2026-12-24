@@ -113,7 +113,7 @@ pub struct Plugin {
     pub content: String,
     /// The tool server made from an `Mcp` or a `Wasm` plugin.
     pub tool_server_id: Option<ToolServerId>,
-    /// Whether it applies where a project does not choose.
+    /// Whether it applies where a persona does not choose.
     pub enabled: bool,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,

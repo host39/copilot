@@ -26,7 +26,7 @@
 #   5. the same text flow over an Anthropic connection to the fake server;
 #   6. a written memory goes with a turn, `search_chats` finds an earlier chat, and a proposed
 #      memory waits;
-#   7. a chat hands a task to an expert, whose tool call waits in the expert's own chat; once
+#   7. a chat hands a task to an agent, whose tool call waits in the agent's own chat; once
 #      approved there, the chat that asked reads the answer;
 #   8. a marketplace is added, one plugin of each type is reviewed and installed, a chat reads the
 #      installed skill, and removing the MCP plugin removes its tool server;
@@ -695,12 +695,12 @@ end.writeUInt32LE(position, 12);
 const docx = Buffer.concat([...files, index, Buffer.from("PK\x05\x06"), end]);
 writeFileSync(`${process.argv[2]}/care.docx`, docx);
 JS
-request POST /projects "{\"name\":\"Machine\",\"defaultModelId\":\"$responses_model\"}"
-expect 201 "create a project for documents"
+request POST /personas "{\"name\":\"Machine\",\"defaultModelId\":\"$responses_model\"}"
+expect 201 "create a persona for documents"
 machine="$(field .data.id)"
 for name in manual.pdf broken.pdf care.docx scan.pdf; do
   status="$(curl -sS -o "$RUN_DIR/body" -w '%{http_code}' -H "authorization: Bearer $token" \
-    --form "file=@$RUN_DIR/$name" "$API/api/projects/$machine/files")"
+    --form "file=@$RUN_DIR/$name" "$API/api/personas/$machine/files")"
   body="$(cat "$RUN_DIR/body")"
   expect 201 "upload $name"
   field '.data | select(.document == null)' >/dev/null
@@ -711,7 +711,7 @@ done
 request PATCH /settings '{"documents":true}'
 expect 200 "turn on documents"
 for _ in $(seq 1 100); do
-  request GET "/projects/$machine/files"
+  request GET "/personas/$machine/files"
   jq -e 'all(.items[]; .document.state == "ready" or .document.state == "failed")' <<<"$body" >/dev/null && break
   sleep 0.1
 done
@@ -741,7 +741,7 @@ done
 field '.data | select(.confirmed and .files == 0 and .error == null and .model == "openai/fake-embedding")' >/dev/null
 # The fake cites the first passage and a made-up one. Only the first is a source, over each API.
 for model in "$openai_model" "$responses_model" "$anthropic_model"; do
-  request POST /chats "{\"modelId\":\"$model\",\"projectId\":\"$machine\"}"
+  request POST /chats "{\"modelId\":\"$model\",\"personaId\":\"$machine\"}"
   expect 201 "create a chat about the documents"
   manual_chat="$(field .data.id)"
   stream "/chats/$manual_chat/messages" '{"text":"tool search_files {\"query\":\"valve\"}"}'
@@ -759,7 +759,7 @@ field '.data | select(.page == 2 and (.text | contains("80 degrees")))' >/dev/nu
 stream "/chats/$manual_chat/messages" \
   "$(jq -c '{text: "tool read_pages \({ref: .reference, page: 1})"}' <<<"$source")"
 [[ "$(text)" == *'"page":1'*"Contents"* ]] || fail "read_pages read: $(text)"
-request POST /chats "{\"modelId\":\"$responses_model\",\"projectId\":\"$machine\"}"
+request POST /chats "{\"modelId\":\"$responses_model\",\"personaId\":\"$machine\"}"
 expect 201 "create a chat about the Word file"
 stream "/chats/$(field .data.id)/messages" '{"text":"tool search_files {\"query\":\"hinge\"}"}'
 [[ "$(text)" == *'"heading":"Care"'* ]] || fail "search_files found: $(text)"
@@ -768,7 +768,7 @@ expect 204 "delete the manual"
 request GET "$passage"
 expect 404 "the passage of a deleted file"
 # No picture of a scanned page leaves before the user asks, because the limit is 0 pages.
-request GET "/projects/$machine/files"
+request GET "/personas/$machine/files"
 scan="$(field '.items[] | select(.name == "scan.pdf" and .document.scans.waiting) | .id')"
 request POST "/files/$scan/scan"
 expect 200 "read the scanned page"
@@ -779,7 +779,7 @@ for _ in $(seq 1 100); do
   sleep 0.1
 done
 field '.data.document | select(.state == "ready" and .scans == null and .blankPages == 0)' >/dev/null
-request POST /chats "{\"modelId\":\"$responses_model\",\"projectId\":\"$machine\"}"
+request POST /chats "{\"modelId\":\"$responses_model\",\"personaId\":\"$machine\"}"
 expect 201 "create a chat about the scan"
 scan_chat="$(field .data.id)"
 stream "/chats/$scan_chat/messages" '{"text":"tool search_files {\"query\":\"attachment\"}"}'
@@ -793,35 +793,33 @@ pass "documents: the page of a PDF and the heading of a Word file are found and 
 
 request PATCH /settings '{"specialists":true}'
 expect 200 "turn on specialists"
-request POST /projects "{\"name\":\"Echo expert\",\"defaultModelId\":\"$openai_model\",\"toolServerIds\":[\"$server\"]}"
-expect 201 "create the expert's project"
-expert="$(field .data.id)"
-request PUT "/projects/$expert/specialist" '{"tier":"expert","purpose":"Repeats things."}'
-expect 200 "make the project an expert"
+request POST /personas "{\"name\":\"Echo agent\",\"kind\":\"agent\",\"purpose\":\"Repeats things.\",\"defaultModelId\":\"$openai_model\",\"toolServerIds\":[\"$server\"]}"
+expect 201 "create the agent"
+agent="$(field .data.id)"
 request POST /chats "{\"modelId\":\"$openai_model\"}"
-expect 201 "create a chat that asks the expert"
+expect 201 "create a chat that asks the agent"
 asking_chat="$(field .data.id)"
 
-task='tool echo {"text":"from the expert"}'
-arguments="$(jq -cn --arg task "$task" '{specialist: "Echo expert", task: $task}')"
+task='tool echo {"text":"from the agent"}'
+arguments="$(jq -cn --arg task "$task" '{specialist: "Echo agent", task: $task}')"
 stream "/chats/$asking_chat/messages" "$(jq -cn --arg text "tool ask_specialist $arguments" '{text: $text}')"
-[[ "$(text)" == *waiting_for_approval* ]] || fail "the expert should wait for approval: $(text)"
-request GET "/chats?projectId=$expert"
-expect 200 "list the expert's chats"
-expert_chat="$(field '.items | select(length == 1) | .[0].id')"
-request GET "/chats/$expert_chat"
-expect 200 "read the expert's chat"
-[[ "$(field .data.callerChatId)" == "$asking_chat" ]] || fail "the expert's chat names its caller: $body"
-request GET "/chats/$expert_chat/messages"
-expect 200 "read the expert's messages"
+[[ "$(text)" == *waiting_for_approval* ]] || fail "the agent should wait for approval: $(text)"
+request GET "/chats?personaId=$agent"
+expect 200 "list the agent's chats"
+agent_chat="$(field '.items | select(length == 1) | .[0].id')"
+request GET "/chats/$agent_chat"
+expect 200 "read the agent's chat"
+[[ "$(field .data.callerChatId)" == "$asking_chat" ]] || fail "the agent's chat names its caller: $body"
+request GET "/chats/$agent_chat/messages"
+expect 200 "read the agent's messages"
 message="$(field '.items[-1] | select(.status == "awaiting_approval") | .id')"
 call="$(field '.items[-1].parts[] | select(.type == "toolCall") | .callId')"
-stream "/chats/$expert_chat/messages/$message/decisions" "{\"decisions\":[{\"callId\":\"$call\",\"decision\":\"approve\"}]}"
-[[ "$(text)" == "Tool said: from the expert" ]] || fail "the approved expert streamed $(text)"
+stream "/chats/$agent_chat/messages/$message/decisions" "{\"decisions\":[{\"callId\":\"$call\",\"decision\":\"approve\"}]}"
+[[ "$(text)" == "Tool said: from the agent" ]] || fail "the approved agent streamed $(text)"
 
-arguments="$(jq -cn --arg id "$expert_chat" '{chat_id: $id}')"
+arguments="$(jq -cn --arg id "$agent_chat" '{chat_id: $id}')"
 stream "/chats/$asking_chat/messages" "$(jq -cn --arg text "tool specialist_answer $arguments" '{text: $text}')"
-[[ "$(text)" == *answered* && "$(text)" == *"from the expert"* ]] || fail "the expert's answer: $(text)"
+[[ "$(text)" == *answered* && "$(text)" == *"from the agent"* ]] || fail "the agent's answer: $(text)"
 pass "specialists: a routed tool call waits for the user, and its answer comes back"
 
 # --- 10. Plugins -------------------------------------------------------------------------------

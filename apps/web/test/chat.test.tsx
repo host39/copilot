@@ -4,6 +4,7 @@ import type {
   ChatStreamEvent,
   MessageResponse,
   ModelResponse,
+  PersonaResponse,
   UserResponse,
 } from "@copilot/contracts";
 import { afterEach, describe, expect, test } from "@rstest/core";
@@ -179,7 +180,7 @@ describe("the chat API", () => {
         {
           data: {
             id: CHAT,
-            projectId: null,
+            personaId: "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708200",
             modelId: MODEL,
             scheduleId: null,
             forkedFromId: null,
@@ -227,7 +228,8 @@ describe("the chat API", () => {
 });
 
 describe("who answers a new chat", () => {
-  const project = (id: string, name: string) => ({
+  const LUNA = "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708901";
+  const persona = (id: string, name: string, extra: Partial<PersonaResponse> = {}) => ({
     id,
     name,
     icon: "",
@@ -237,33 +239,46 @@ describe("who answers a new chat", () => {
     builtinTools: [],
     toolServerIds: [],
     pinned: false,
+    kind: "assistant",
+    privileged: true,
+    parentId: null,
+    purpose: "",
     createdAt: AT,
     updatedAt: AT,
+    ...extra,
   });
-  const LUNA = "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708901";
-  const TAXES = "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708902";
-  const home = (url: string, assistants: string[]) =>
+  const home = (url: string, personas?: unknown[]) =>
     render(url, [
       [keys.models, [model(MODEL, "GPT")]],
-      [keys.projectList({}), [project(LUNA, "Luna"), project(TAXES, "Taxes")]],
-      [keys.specialists, assistants.map((projectId) => ({ projectId, tier: "assistant" }))],
+      ...(personas ? [[keys.personaList, personas] as [readonly unknown[], unknown]] : []),
     ]).replaceAll("<!-- -->", "");
+  const all = [
+    persona(LUNA, "Luna"),
+    persona("0196f6a4-7c1e-7d2a-9b3c-4d5e6f708902", "Copilot", {
+      createdAt: "2026-11-01T10:00:00Z",
+    }),
+    persona("0196f6a4-7c1e-7d2a-9b3c-4d5e6f708903", "Fitness", {
+      privileged: false,
+      createdAt: "2026-10-01T10:00:00Z",
+    }),
+  ];
 
-  test("is Copilot until an assistant is picked", () => {
-    expect(home("/", [])).not.toContain("Assistant: ");
-    expect(home("/", [LUNA])).toContain("Assistant: </span>Copilot");
-    const html = home(`/?project=${LUNA}`, [LUNA]);
-    expect(html).toContain("Assistant: </span>Luna");
-    expect(html).toContain("Project: </span>No Project");
+  test("is the oldest assistant with privileges until another one is picked", () => {
+    const html = home("/", all);
+    expect(html).toContain("Talk To: </span>Copilot");
+    expect(html).toContain("Message Copilot");
+    expect(html).not.toContain("New Chat with");
+  });
+
+  test("is the one the address names", () => {
+    const html = home(`/?persona=${LUNA}`, all);
+    expect(html).toContain("Talk To: </span>Luna");
     expect(html).toContain("New Chat with Luna");
     expect(html).toContain("Message Luna");
   });
 
-  test("is Copilot in a project", () => {
-    const html = home(`/?project=${TAXES}`, [LUNA]);
-    expect(html).toContain("Assistant: </span>Copilot");
-    expect(html).toContain("Project: </span>Taxes");
-    expect(html).toContain("Start a chat in Taxes");
+  test("waits for the one the address names, so nobody else gets the message", () => {
+    expect(home(`/?persona=${LUNA}`)).not.toContain('class="composer-box"');
   });
 });
 
@@ -307,7 +322,7 @@ describe("the chat screens", () => {
     ).toBe("One\n\nTwo");
   });
 
-  test("the new chat screen starts with the first enabled model and no project", () => {
+  test("the new chat screen starts with the first enabled model", () => {
     const html = render(path.home, [
       [["models"], [model(MODEL, "GPT"), model("0196f6a4-7c1e-7d2a-9b3c-4d5e6f708102", "Other")]],
     ]);
@@ -319,7 +334,6 @@ describe("the chat screens", () => {
     expect(box).toContain("Model: </span>");
     expect(box).toContain(">GPT</span>");
     expect(box.indexOf(">GPT</span>")).toBeLessThan(box.indexOf('aria-label="Send"'));
-    expect(html).toContain("No Project");
   });
 
   test("the greeting follows the time of day and names the user", () => {
@@ -343,7 +357,7 @@ describe("the chat screens", () => {
         ["chats", CHAT],
         {
           id: CHAT,
-          projectId: null,
+          personaId: "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708200",
           modelId: MODEL,
           scheduleId: null,
           forkedFromId: null,

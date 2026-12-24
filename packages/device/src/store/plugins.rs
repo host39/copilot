@@ -1,9 +1,9 @@
-//! Marketplaces, plugins and what each project chose.
+//! Marketplaces, plugins and what each persona chose.
 
 use async_trait::async_trait;
 use copilot_core::{
-    DomainResult, Plugin, PluginId, PluginRepository, PluginSource, PluginSourceId, ProjectId,
-    ProjectPlugin, UserId,
+    DomainResult, PersonaId, PersonaPlugin, Plugin, PluginId, PluginRepository, PluginSource,
+    PluginSourceId, UserId,
 };
 use copilot_records::rows::{PluginRow, SourceRow};
 use rusqlite::params;
@@ -42,18 +42,18 @@ impl PluginRepository for Store {
     async fn plugins(
         &self,
         _user: UserId,
-        project: Option<ProjectId>,
-    ) -> DomainResult<Vec<ProjectPlugin>> {
+        persona: Option<PersonaId>,
+    ) -> DomainResult<Vec<PersonaPlugin>> {
         let rows: Vec<PluginRow> = self
             .read("device.plugins.list.failed", move |db| {
                 db.all(
-                    "SELECT p.*, c.enabled AS choice FROM plugins p LEFT JOIN project_plugins c \
-                     ON c.plugin_id = p.id AND c.project_id = ?1 ORDER BY p.id",
-                    [project.map(|id| id.to_string())],
+                    "SELECT p.*, c.enabled AS choice FROM plugins p LEFT JOIN persona_plugins c \
+                     ON c.plugin_id = p.id AND c.persona_id = ?1 ORDER BY p.id",
+                    [persona.map(|id| id.to_string())],
                 )
             })
             .await?;
-        rows.into_iter().map(ProjectPlugin::try_from).collect()
+        rows.into_iter().map(PersonaPlugin::try_from).collect()
     }
 
     async fn save_plugin(&self, plugin: &Plugin) -> DomainResult<()> {
@@ -107,22 +107,22 @@ impl PluginRepository for Store {
     async fn choose(
         &self,
         _user: UserId,
-        project: ProjectId,
+        persona: PersonaId,
         plugin: PluginId,
         choice: Option<bool>,
     ) -> DomainResult<()> {
         self.write("device.plugins.choose.failed", move |db| {
-            let (project, plugin) = (project.to_string(), plugin.to_string());
+            let (persona, plugin) = (persona.to_string(), plugin.to_string());
             match choice {
                 Some(enabled) => db.execute(
-                    "INSERT INTO project_plugins (project_id, plugin_id, enabled) \
-                     VALUES (?1, ?2, ?3) ON CONFLICT (project_id, plugin_id) \
+                    "INSERT INTO persona_plugins (persona_id, plugin_id, enabled) \
+                     VALUES (?1, ?2, ?3) ON CONFLICT (persona_id, plugin_id) \
                      DO UPDATE SET enabled = excluded.enabled",
-                    params![project, plugin, enabled],
+                    params![persona, plugin, enabled],
                 )?,
                 None => db.execute(
-                    "DELETE FROM project_plugins WHERE project_id = ?1 AND plugin_id = ?2",
-                    [project, plugin],
+                    "DELETE FROM persona_plugins WHERE persona_id = ?1 AND plugin_id = ?2",
+                    [persona, plugin],
                 )?,
             };
             Ok(())

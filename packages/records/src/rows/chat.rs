@@ -3,7 +3,7 @@
 use chrono::{DateTime, Utc};
 use copilot_core::{
     AnswerDetails, ApprovedTool, BuiltinTool, Chat, ChatId, ChatParts, ContextHash, DomainError,
-    DomainResult, MemoryId, Message, MessageId, MessageParts, ModelId, Part, ProjectId, ProviderId,
+    DomainResult, MemoryId, Message, MessageId, MessageParts, ModelId, Part, PersonaId, ProviderId,
     ReasoningLevel, ScheduleId, ServerOverride, SnapshotFile, SnapshotTool, Tags, ToolServerId,
     TurnContext, Usage, UserId,
 };
@@ -26,7 +26,7 @@ pub struct ChatRow {
     pub last_read_at: Option<DateTime<Utc>>,
     pub id: Uuid,
     pub user_id: Uuid,
-    pub project_id: Option<Uuid>,
+    pub persona_id: Uuid,
     pub model_id: Option<Uuid>,
     pub schedule_id: Option<Uuid>,
     pub forked_from_id: Option<Uuid>,
@@ -60,7 +60,7 @@ impl TryFrom<ChatRow> for Chat {
         Ok(Self::restore(ChatParts {
             id: ChatId::new(row.id),
             user_id: UserId::new(row.user_id),
-            project_id: row.project_id.map(ProjectId::new),
+            persona_id: PersonaId::new(row.persona_id),
             model_id: row.model_id.map(ModelId::new),
             schedule_id: row.schedule_id.map(ScheduleId::new),
             forked_from_id: row.forked_from_id.map(ChatId::new),
@@ -252,7 +252,7 @@ impl From<&Chat> for ChatRow {
             last_read_at: chat.last_read_at(),
             id: chat.id().uuid(),
             user_id: chat.user_id().uuid(),
-            project_id: chat.project_id().map(ProjectId::uuid),
+            persona_id: chat.persona_id().uuid(),
             model_id: chat.model_id().map(ModelId::uuid),
             schedule_id: chat.schedule_id().map(ScheduleId::uuid),
             forked_from_id: chat.forked_from_id().map(ChatId::uuid),

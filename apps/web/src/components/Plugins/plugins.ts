@@ -93,11 +93,11 @@ export function sourceProblems(source: PluginSourceResponse): string[] {
   ];
 }
 
-/** Refreshes what a change of plugins shows in: the lists, each project's, and tool servers. */
+/** Refreshes what a change of plugins shows in: the lists, each persona's, and tool servers. */
 export function usePluginsChanged() {
   const client = useQueryClient();
   return () => {
-    for (const queryKey of [keys.plugins, keys.pluginSources, keys.projects, keys.toolServers]) {
+    for (const queryKey of [keys.plugins, keys.pluginSources, keys.personas, keys.toolServers]) {
       void client.invalidateQueries({ queryKey });
     }
   };

@@ -25,7 +25,7 @@ fn wanted(tables: &Tables) -> impl Iterator<Item = &StoredFile> {
                 FileKind::Text | FileKind::Pdf | FileKind::Word
             )
         });
-        let sent = matches!(file.owner(), FileOwner::Project(_)) && file.included();
+        let sent = matches!(file.owner(), FileOwner::Persona(_)) && file.included();
         let settings = tables.settings.get(&file.user_id());
         text && !sent
             && !matches!(file.reading(), Some(Reading::Failed(_)))

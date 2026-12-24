@@ -1,13 +1,13 @@
 use copilot_core::{
     Chat, ChatFork, ChatId, ChatRepository, Memory, MemoryId, MemoryQuery, MemoryRepository,
-    Project, ProjectRepository, UserId,
+    Persona, PersonaId, PersonaRepository, UserId,
 };
 use copilot_database::{DbPool, PgStore};
 
 use crate::{at, store, user};
 
 async fn chat(store: &PgStore, owner: UserId) -> Chat {
-    let chat = Chat::create(owner, at(0));
+    let chat = Chat::create(owner, PersonaId::first(owner), at(0));
     ChatRepository::insert(store, &chat).await.unwrap();
     chat
 }
@@ -19,7 +19,7 @@ fn ids(memories: &[Memory]) -> Vec<MemoryId> {
 /// The memories of `chat` that are on there.
 async fn on(memories: &dyn MemoryRepository, owner: UserId, chat: ChatId) -> Vec<MemoryId> {
     memories
-        .of_chat(owner, chat, None)
+        .of_chat(owner, chat, PersonaId::first(owner))
         .await
         .unwrap()
         .into_iter()
@@ -35,12 +35,12 @@ async fn memories_round_trip_and_filter_for_their_owner_only(pool: DbPool) {
     let memories: &dyn MemoryRepository = &store;
     let owner = user(&store).await;
     let other = user(&store).await;
-    let project = Project::create(owner, "Meals", at(0)).unwrap();
-    ProjectRepository::insert(&store, &project).await.unwrap();
+    let persona = Persona::create(owner, "Meals", at(0)).unwrap();
+    PersonaRepository::insert(&store, &persona).await.unwrap();
     let chat = chat(&store, owner).await;
 
     let own = Memory::written(owner, None, "Vegetarian.", at(1)).unwrap();
-    let meals = Memory::written(owner, Some(project.id()), "Cooks 50% less salt.", at(2)).unwrap();
+    let meals = Memory::written(owner, Some(persona.id()), "Cooks 50% less salt.", at(2)).unwrap();
     let waiting = Memory::proposed(owner, None, chat.id(), "Runs on Sunday.", at(3)).unwrap();
     for memory in [&own, &meals, &waiting] {
         assert!(memories.insert(memory, 9).await.unwrap());
@@ -61,14 +61,14 @@ async fn memories_round_trip_and_filter_for_their_owner_only(pool: DbPool) {
     for (query, expected) in [
         (
             MemoryQuery {
-                project: Some(None),
+                persona: Some(None),
                 ..MemoryQuery::default()
             },
             vec![waiting.id(), own.id()],
         ),
         (
             MemoryQuery {
-                project: Some(Some(project.id())),
+                persona: Some(Some(persona.id())),
                 ..MemoryQuery::default()
             },
             vec![meals.id()],
@@ -92,7 +92,7 @@ async fn memories_round_trip_and_filter_for_their_owner_only(pool: DbPool) {
     }
 
     let applied = memories
-        .of_chat(owner, chat.id(), Some(project.id()))
+        .of_chat(owner, chat.id(), persona.id())
         .await
         .unwrap();
     assert_eq!(
@@ -101,7 +101,7 @@ async fn memories_round_trip_and_filter_for_their_owner_only(pool: DbPool) {
             .map(|entry| entry.memory.id())
             .collect::<Vec<_>>(),
         [own.id(), meals.id()],
-        "accepted ones of the user and the project, oldest first"
+        "accepted ones of the user and the persona, oldest first"
     );
     assert_eq!(on(memories, owner, chat.id()).await, [own.id()]);
 

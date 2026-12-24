@@ -15,11 +15,11 @@ use crate::repositories::retrieval::{HitRow, PassageRow, note_places, searched_n
 use crate::repositories::store::{PgStore, failed};
 
 /// The files a search reads (`RetrievalService::files`) of users who have documents on, `f`.
-/// Project files in every prompt are not searched, so the service never gets them.
+/// Persona files in every prompt are not searched, so the service never gets them.
 macro_rules! wanted {
     () => {
         "files f JOIN user_settings s ON s.user_id = f.user_id AND s.documents \
-         WHERE f.read_failure IS NULL AND NOT (f.project_id IS NOT NULL AND f.included) AND f.media_type IN ('text/plain', 'text/markdown', \
+         WHERE f.read_failure IS NULL AND NOT (f.persona_id IS NOT NULL AND f.included) AND f.media_type IN ('text/plain', 'text/markdown', \
          'application/pdf', \
          'application/vnd.openxmlformats-officedocument.wordprocessingml.document')"
     };
@@ -406,7 +406,7 @@ impl VectorRepository for PgStore {
         vector: &[f32],
         limit: u32,
     ) -> DomainResult<Vec<NoteEntry>> {
-        let (everywhere, project, chats) = note_places(search.scope);
+        let (everywhere, persona, chats) = note_places(search.scope);
         let rows: Vec<NoteEntryRow> = sqlx::query_as(concat!(
             "SELECT ",
             entry_columns!(),
@@ -420,7 +420,7 @@ impl VectorRepository for PgStore {
         .bind(user.uuid())
         .bind(search.reader.uuid())
         .bind(everywhere)
-        .bind(project)
+        .bind(persona)
         .bind(chats)
         .bind(search.filter.chat.map(ChatId::uuid))
         .bind(search.filter.after)

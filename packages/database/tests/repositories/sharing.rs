@@ -3,7 +3,8 @@
 
 use copilot_core::{
     Audience, AuthMode, BaseUrl, Chat, ChatRepository, CredentialMode, GrantRepository,
-    NetworkScope, ServerOverride, SignIn, SignInFlow, SignInRepository, ToolServerRepository,
+    NetworkScope, PersonaId, ServerOverride, SignIn, SignInFlow, SignInRepository,
+    ToolServerRepository,
 };
 use copilot_database::DbPool;
 use uuid::Uuid;
@@ -110,10 +111,12 @@ async fn shared_tool_servers_keep_each_users_own_credentials(pool: DbPool) {
     );
 
     // The viewer's chat selects it; unsharing removes it from the chat with the credentials.
-    let chat = Chat::create(viewer, at(0)).with_tool_overrides(vec![ServerOverride {
-        server_id: id,
-        enabled: true,
-    }]);
+    let chat = Chat::create(viewer, PersonaId::first(viewer), at(0)).with_tool_overrides(vec![
+        ServerOverride {
+            server_id: id,
+            enabled: true,
+        },
+    ]);
     ChatRepository::insert(&store, &chat).await.unwrap();
     assert!(store.save_headers(viewer, id, Some(&[8])).await.unwrap());
     ToolServerRepository::share(&store, id, None, CredentialMode::PerUser)

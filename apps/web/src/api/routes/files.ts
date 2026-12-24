@@ -1,4 +1,4 @@
-// Project files and chat attachments (`/projects/{id}/files`, `/chats/{id}/files`, `/files/{id}`).
+// Persona files and chat attachments (`/personas/{id}/files`, `/chats/{id}/files`, `/files/{id}`).
 // Uploads are `multipart/form-data` with one part named `file`; the server checks the type, the
 // size, and the storage quota. The client reports an upload's progress where its transport can
 // (`RequestOptions.onUploadProgress`).
@@ -15,25 +15,25 @@ import API from "@web/api/endpoints";
 
 export type { UploadProgress } from "@web/api/client";
 
-/** `GET /projects/{id}/files`: oldest first. */
-export async function fetchProjectFiles(
-  projectId: string,
+/** `GET /personas/{id}/files`: oldest first. */
+export async function fetchPersonaFiles(
+  personaId: string,
   signal?: AbortSignal
 ): Promise<FileResponse[]> {
-  return (await apiFetch(API.projectFiles(projectId), fileListBodySchema, { signal })).items;
+  return (await apiFetch(API.personaFiles(personaId), fileListBodySchema, { signal })).items;
 }
 
-/** `PATCH /files/{id}`: the name, or (project files only) whether chats include it. */
+/** `PATCH /files/{id}`: the name, or (persona files only) whether chats include it. */
 export async function updateFile(fileId: string, body: UpdateFileRequest): Promise<FileResponse> {
   return (await apiFetch(API.file(fileId), fileBodySchema, { method: "PATCH", body })).data;
 }
 
-/** `POST /files/{id}/move`: into another project, without a copy. */
-export async function moveFile(fileId: string, projectId: string): Promise<FileResponse> {
+/** `POST /files/{id}/move`: into another persona, without a copy. */
+export async function moveFile(fileId: string, personaId: string): Promise<FileResponse> {
   return (
     await apiFetch(API.fileMove(fileId), fileBodySchema, {
       method: "POST",
-      body: { projectId },
+      body: { personaId },
     })
   ).data;
 }
@@ -50,7 +50,7 @@ export async function fetchFileContent(fileId: string, signal?: AbortSignal): Pr
 }
 
 /** Where an upload goes. */
-export type UploadTarget = { projectId: string } | { chatId: string };
+export type UploadTarget = { personaId: string } | { chatId: string };
 
 export type UploadOptions = {
   onProgress?: (progress: UploadProgress) => void;
@@ -58,11 +58,11 @@ export type UploadOptions = {
 };
 
 function uploadPath(target: UploadTarget): string {
-  return "projectId" in target ? API.projectFiles(target.projectId) : API.chatFiles(target.chatId);
+  return "personaId" in target ? API.personaFiles(target.personaId) : API.chatFiles(target.chatId);
 }
 
 /**
- * `POST /projects/{id}/files` or `POST /chats/{id}/files`: stores one file and returns it.
+ * `POST /personas/{id}/files` or `POST /chats/{id}/files`: stores one file and returns it.
  * `onProgress` hears the bytes sent while the browser uploads, and the whole size once done.
  */
 export async function uploadFile(

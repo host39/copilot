@@ -11,9 +11,9 @@ pub mod file;
 #[cfg(feature = "memory")]
 pub mod memory;
 pub mod note;
+pub mod persona;
 #[cfg(feature = "plugins")]
 pub mod plugin;
-pub mod project;
 pub mod provider;
 pub mod retention;
 #[cfg(feature = "retrieval")]

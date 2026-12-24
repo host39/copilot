@@ -14,9 +14,9 @@ const TOKENS_MAX = 200_000;
 const PICKS_MAX = 50;
 
 /** What a review reads, with the budget as typed. */
-export type ReviewDraft = { projectIds: string[]; chatIds: string[]; tokens: string };
+export type ReviewDraft = { personaIds: string[]; chatIds: string[]; tokens: string };
 
-export const BLANK_REVIEW: ReviewDraft = { projectIds: [], chatIds: [], tokens: "20000" };
+export const BLANK_REVIEW: ReviewDraft = { personaIds: [], chatIds: [], tokens: "20000" };
 
 /** A new review: weekly. The server brings the prompt. */
 export function reviewValues(modelId: string): ScheduleValues {
@@ -31,7 +31,7 @@ export function reviewValues(modelId: string): ScheduleValues {
 
 export function toReview(draft: ReviewDraft): ScheduleReview {
   return {
-    projectIds: draft.projectIds,
+    personaIds: draft.personaIds,
     chatIds: draft.chatIds,
     tokens: Number(draft.tokens),
   };
@@ -41,11 +41,11 @@ export function toReview(draft: ReviewDraft): ScheduleReview {
 export function checkReview(values: ScheduleValues, draft: ReviewDraft): Checked {
   const checked = checkValues(values);
   const errors: Record<string, string> = checked.ok ? {} : checked.errors;
-  const { projectIds, chatIds, tokens } = toReview(draft);
-  if (projectIds.length + chatIds.length === 0) {
-    errors.review = "Pick at least one project or chat to review.";
-  } else if (Math.max(projectIds.length, chatIds.length) > PICKS_MAX) {
-    errors.review = `A review reads at most ${PICKS_MAX} projects and ${PICKS_MAX} chats.`;
+  const { personaIds, chatIds, tokens } = toReview(draft);
+  if (personaIds.length + chatIds.length === 0) {
+    errors.review = "Pick at least one assistant, agent, or chat to review.";
+  } else if (Math.max(personaIds.length, chatIds.length) > PICKS_MAX) {
+    errors.review = `A review reads at most ${PICKS_MAX} assistants and agents and ${PICKS_MAX} chats.`;
   }
   if (!Number.isInteger(tokens) || tokens < TOKENS_MIN || tokens > TOKENS_MAX) {
     errors.tokens = "Choose a budget from 1,000 to 200,000 tokens.";

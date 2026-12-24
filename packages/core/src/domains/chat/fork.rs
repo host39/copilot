@@ -33,7 +33,7 @@ pub struct ChatFork {
 impl ChatFork {
     /// Copies `history` (what [`forked_history`] kept) of `source` into the new `chat`.
     /// `owned` are the files the source chat owns: those the messages name are copied, and any
-    /// other file (one moved to a project) stays shared by its id.
+    /// other file (one moved to a persona) stays shared by its id.
     pub(super) fn new(
         chat: Chat,
         history: &[Message],

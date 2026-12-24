@@ -3,16 +3,16 @@
 use copilot_contracts::{
     Approval, ApprovalMode, ApprovedTool, BuiltinTool, CallDecision, Capabilities, Capability,
     Capacity, CapacityLevel, ChatListQuery, ChatResponse, ChatStreamEvent, ChatSummaryResponse,
-    CreateChatRequest, CreateProjectRequest, CreateScheduleRequest, CreateToolServerRequest,
+    CreateChatRequest, CreatePersonaRequest, CreateScheduleRequest, CreateToolServerRequest,
     CreatedBy, Credentials, Decision, DecisionScope, DecisionsRequest, DocumentFailure,
     DocumentReading, FileResponse, FinishReason, KeyState, MessagePartDto, MessageResponse,
-    MessageStatus, ModelResponse, MoveFileRequest, OnAsk, OnMissed, PartKind, Preset,
-    ProjectDetailsResponse, ProjectListQuery, ProjectResponse, ProviderKind, ProviderResponse,
+    MessageStatus, ModelResponse, MoveFileRequest, OnAsk, OnMissed, PartKind,
+    PersonaDetailsResponse, PersonaKind, PersonaResponse, Preset, ProviderKind, ProviderResponse,
     ReasoningLevel, Refusal, ResultContent, Role, RunStatus, ScheduleListQuery,
     SchedulePreviewRequest, SchedulePreviewResponse, ScheduleResponse, ScheduleRunResponse,
     SearchHitResponse, SearchQuery, SendMessageRequest, ServerTool, SettingsResponse, ToolChanges,
     ToolMode, ToolOverride, ToolServerResponse, ToolStatus, ToolTestResponse, UpdateChatRequest,
-    UpdateFileRequest, UpdateProjectRequest, UpdateScheduleRequest, UpdateSettingsRequest,
+    UpdateFileRequest, UpdatePersonaRequest, UpdateScheduleRequest, UpdateSettingsRequest,
     UpdateToolServerRequest, UploadFileForm, Usage, UserEvent,
 };
 use serde_json::Value;
@@ -33,7 +33,7 @@ use utoipa::{IntoParams, OpenApi};
     ChatStreamEvent,
     ChatSummaryResponse,
     CreateChatRequest,
-    CreateProjectRequest,
+    CreatePersonaRequest,
     CreateScheduleRequest,
     CreateToolServerRequest,
     CreatedBy,
@@ -55,8 +55,9 @@ use utoipa::{IntoParams, OpenApi};
     OnMissed,
     PartKind,
     Preset,
-    ProjectDetailsResponse,
-    ProjectResponse,
+    PersonaDetailsResponse,
+    PersonaKind,
+    PersonaResponse,
     ProviderKind,
     ProviderResponse,
     ReasoningLevel,
@@ -80,7 +81,7 @@ use utoipa::{IntoParams, OpenApi};
     ToolTestResponse,
     UpdateChatRequest,
     UpdateFileRequest,
-    UpdateProjectRequest,
+    UpdatePersonaRequest,
     UpdateScheduleRequest,
     UpdateSettingsRequest,
     UpdateToolServerRequest,
@@ -142,8 +143,8 @@ fn fields_are_camel_case() {
 #[test]
 fn details_flatten_their_base() {
     let schemas = schemas();
-    let project = properties(&schemas["ProjectDetailsResponse"]);
-    assert!(project.contains(&"capacity".to_owned()), "{project:?}");
+    let persona = properties(&schemas["PersonaDetailsResponse"]);
+    assert!(persona.contains(&"capacity".to_owned()), "{persona:?}");
 }
 
 #[test]
@@ -162,17 +163,13 @@ fn queries_name_camel_case_parameters() {
             .collect()
     };
     assert_eq!(
-        names(ProjectListQuery::into_params(|| None)),
-        ["pinned", "limit"]
-    );
-    assert_eq!(
         names(ScheduleListQuery::into_params(|| None)),
-        ["projectId"]
+        ["personaId"]
     );
     assert_eq!(
         names(ChatListQuery::into_params(|| None)),
         [
-            "projectId",
+            "personaId",
             "scheduleId",
             "pinned",
             "scheduled",

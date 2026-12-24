@@ -45,7 +45,7 @@ export type Combo = {
 
 /**
  * Where a shortcut acts: `app` also over a dialog the address opened (Settings, Search,
- * Scheduled, New project), `page` only while no dialog is open (it acts on the screen behind),
+ * Scheduled, New Assistant), `page` only while no dialog is open (it acts on the screen behind),
  * and `local` is handled by the composer itself, listed here for the cheat sheet only.
  */
 export type Scope = "app" | "page" | "local";

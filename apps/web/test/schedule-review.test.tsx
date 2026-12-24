@@ -13,11 +13,11 @@ import { MemoryRouter } from "react-router-dom";
 
 const AT = "2026-12-23T10:00:00Z";
 const ID = "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708400";
-const PROJECT = "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708200";
+const PERSONA = "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708200";
 
 const review: ScheduleResponse = {
   id: ID,
-  projectId: null,
+  personaId: "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708200",
   modelId: null,
   sourceChatId: null,
   name: "Weekly Review",
@@ -25,7 +25,6 @@ const review: ScheduleResponse = {
   timezone: "UTC",
   description: "At 09:00, only on Monday",
   prompt: "Review the attached chats and write the report.",
-  instructions: "",
   reasoning: null,
   onAsk: "deny",
   onMissed: "run",
@@ -37,7 +36,7 @@ const review: ScheduleResponse = {
   lastError: null,
   consecutiveFailures: 0,
   disabledReason: null,
-  review: { projectIds: [PROJECT], chatIds: [], tokens: 20_000 },
+  review: { personaIds: [PERSONA], chatIds: [], tokens: 20_000 },
   createdAt: AT,
   updatedAt: AT,
 };
@@ -65,7 +64,7 @@ describe("the review", () => {
       "review",
       "tokens",
     ]);
-    const draft = { ...BLANK_REVIEW, projectIds: [PROJECT] };
+    const draft = { ...BLANK_REVIEW, personaIds: [PERSONA] };
     expect(checkReview(reviewValues(ID), draft).ok).toBe(true);
     expect(toReview(draft)).toEqual(review.review);
   });

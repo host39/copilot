@@ -1,0 +1,26 @@
+meta {
+  name: 14-11 No Activity Yet
+  type: http
+  seq: 12
+}
+
+get {
+  url: {{baseUrl}}/api/chats?delegated=true
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.items: length 0
+  res.body.next: isNull
+}
+
+docs {
+  **Endpoint:** `GET /api/chats?delegated=true`
+  **This test verifies:** only chats that others answer tasks in are listed, and there are none.
+}

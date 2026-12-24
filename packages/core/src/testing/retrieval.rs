@@ -17,7 +17,7 @@ use crate::testing::store::{MemoryStore, Tables};
 fn owns(tables: &Tables, user: UserId, reader: Reader) -> bool {
     match reader {
         Reader::Chat(id) => tables.chats.get(&id).map(|row| row.user_id()),
-        Reader::Project(id) => tables.projects.get(&id).map(|row| row.user_id()),
+        Reader::Persona(id) => tables.personas.get(&id).map(|row| row.user_id()),
     }
     .is_some_and(|owner| owner == user)
 }
@@ -165,7 +165,7 @@ impl RetrievalRepository for MemoryStore {
                 let chat = tables.chats.get(&message.chat_id())?;
                 let in_scope = match scope {
                     ChatScope::Account => true,
-                    ChatScope::Project(id) => chat.project_id() == Some(*id),
+                    ChatScope::Persona(id) => chat.persona_id() == *id,
                     ChatScope::Chats(ids) => ids.contains(&chat.id()),
                 };
                 let text: Vec<&str> = message
@@ -241,7 +241,7 @@ impl Tables {
             let in_scope = match scope {
                 None => false,
                 Some(ChatScope::Account) => true,
-                Some(ChatScope::Project(id)) => entry.project_id == Some(*id),
+                Some(ChatScope::Persona(id)) => entry.persona_id == *id,
                 Some(ChatScope::Chats(ids)) => ids.contains(&note.chat_id),
             };
             (in_scope || note.chat_id == reader)

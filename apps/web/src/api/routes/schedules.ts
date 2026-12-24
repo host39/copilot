@@ -16,7 +16,7 @@ import {
 import { apiFetch, apiRequest } from "@web/api/client";
 import API from "@web/api/endpoints";
 
-/** `GET /schedules`: the caller's schedules, oldest first; `projectId` keeps one project's. */
+/** `GET /schedules`: the caller's schedules, oldest first; `personaId` keeps one persona's. */
 export async function fetchSchedules(
   query: ScheduleListQuery = {},
   signal?: AbortSignal

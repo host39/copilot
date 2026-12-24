@@ -1,4 +1,4 @@
-// Chat lists (`GET /chats`) a page at a time, for the sidebar, a project's chats, and the runs of
+// Chat lists (`GET /chats`) a page at a time, for the sidebar, a persona's chats, and the runs of
 // a schedule.
 
 import type { ChatSummaryResponse, PageResponse } from "@copilot/contracts";

@@ -276,7 +276,7 @@ fn files_spec(documents: bool) -> ToolSpec {
     ToolSpec {
         alias: ToolAlias::builtin(SEARCH_FILES),
         description: format!(
-            "Search the {kinds} of this chat and its project that are not in the conversation. \
+            "Search the {kinds} of this chat and your own ones that are not in the conversation. \
              Returns the passages that match best."
         ),
         input_schema: json!({

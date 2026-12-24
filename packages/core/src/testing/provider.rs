@@ -239,9 +239,9 @@ impl Tables {
                 .values()
                 .any(|message| message.model_id() == Some(id))
             || self
-                .projects
+                .personas
                 .values()
-                .any(|project| project.default_model_id() == Some(id))
+                .any(|persona| persona.default_model_id() == Some(id))
             || self
                 .schedules
                 .values()

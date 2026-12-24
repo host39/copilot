@@ -5,21 +5,15 @@ import type {
   ChatResponse,
   MessageResponse,
   ModelResponse,
-  ProjectDetailsResponse,
-  ProjectResponse,
+  PersonaDetailsResponse,
+  PersonaResponse,
   ReasoningLevel,
   UserResponse,
 } from "@copilot/contracts";
 import { afterEach, describe, expect, test } from "@rstest/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { resetTransport, setTransport } from "@web/api/client";
-import {
-  deleteChat,
-  markRead,
-  saveAsProject,
-  saveInstructions,
-  updateChat,
-} from "@web/api/routes/chats";
+import { deleteChat, markRead, saveInstructions, updateChat } from "@web/api/routes/chats";
 import { keys } from "@web/api/routes/keys";
 import { clearToken, setToken } from "@web/auth/token";
 import { Markdown, nodeText } from "@web/components/Chat/Markdown";
@@ -30,7 +24,7 @@ import { inlineImage, safeLink, transformUrl } from "@web/components/Chat/urls";
 import { ATTENTION_MARK, pageTitle } from "@web/components/Layout/PageTitle";
 import { Menu } from "@web/components/Menu/Menu";
 import { ModelPicker, Sheet } from "@web/components/ModelPicker/ModelPicker";
-import { InstructionsForm, MoveForm } from "@web/routes/chat/dialogs";
+import { InstructionsForm } from "@web/routes/chat/dialogs";
 import ChatPage from "@web/routes/chat/page";
 import {
   contextUse,
@@ -48,7 +42,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 const AT = "2026-11-26T10:00:00Z";
 const CHAT = "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708192";
-const PROJECT = "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708200";
+const PERSONA = "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708200";
 const OTHER = "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708201";
 const MODEL = "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708101";
 const SERVER = "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708300";
@@ -57,7 +51,7 @@ const FILE = "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708210";
 
 const chat: ChatResponse = {
   id: CHAT,
-  projectId: null,
+  personaId: PERSONA,
   modelId: MODEL,
   scheduleId: null,
   forkedFromId: null,
@@ -76,8 +70,8 @@ const chat: ChatResponse = {
   updatedAt: AT,
 };
 
-const project: ProjectResponse = {
-  id: PROJECT,
+const persona: PersonaResponse = {
+  id: PERSONA,
   name: "Travel",
   icon: "✈️",
   instructions: "Plan cheap trips.",
@@ -86,6 +80,10 @@ const project: ProjectResponse = {
   builtinTools: [],
   toolServerIds: [],
   pinned: false,
+  kind: "assistant",
+  privileged: false,
+  parentId: null,
+  purpose: "",
   createdAt: AT,
   updatedAt: AT,
 };
@@ -197,10 +195,10 @@ afterEach(() => {
 
 describe("the chat request helpers", () => {
   test("change, read, delete, and save a chat", async () => {
-    serve(() => json({ data: { ...chat, projectId: null } }));
-    await updateChat(CHAT, { projectId: null, title: "Trips" });
+    serve(() => json({ data: { ...chat, modelId: null } }));
+    await updateChat(CHAT, { modelId: null, title: "Trips" });
     expect(calls[0]).toMatchObject({ url: `/api/chats/${CHAT}`, method: "PATCH" });
-    expect(JSON.parse(String(calls[0]?.body))).toEqual({ projectId: null, title: "Trips" });
+    expect(JSON.parse(String(calls[0]?.body))).toEqual({ modelId: null, title: "Trips" });
 
     calls = [];
     serve(() => new Response(null, { status: 204 }));
@@ -212,11 +210,9 @@ describe("the chat request helpers", () => {
     ]);
 
     calls = [];
-    serve(() => json({ data: project }));
-    expect((await saveAsProject(CHAT)).id).toBe(PROJECT);
-    expect((await saveInstructions(CHAT)).id).toBe(PROJECT);
+    serve(() => json({ data: persona }));
+    expect((await saveInstructions(CHAT)).id).toBe(PERSONA);
     expect(calls.map((call) => [call.method, call.url])).toEqual([
-      ["POST", `/api/chats/${CHAT}/save-as-project`],
       ["POST", `/api/chats/${CHAT}/save-instructions`],
     ]);
   });
@@ -243,8 +239,8 @@ describe("chat settings", () => {
     expect(modelNotice({ modelId: MODEL }, undefined)).toBeNull();
   });
 
-  test("tools are on with the project's servers after the chat's overrides, or built-in tools", () => {
-    const withServer = { ...project, toolServerIds: [SERVER] };
+  test("tools are on with the persona's servers after the chat's overrides, or built-in tools", () => {
+    const withServer = { ...persona, toolServerIds: [SERVER] };
     expect(toolsOn(chat, null)).toBe(false);
     expect(toolsOn(chat, withServer)).toBe(true);
     expect(
@@ -253,7 +249,7 @@ describe("chat settings", () => {
     expect(toolsOn({ ...chat, toolOverrides: [{ serverId: SERVER, enabled: true }] }, null)).toBe(
       true
     );
-    const schedules = { ...project, builtinTools: ["schedules" as const] };
+    const schedules = { ...persona, builtinTools: ["schedules" as const] };
     expect(toolsOn(chat, schedules)).toBe(true);
     expect(toolsOn({ ...chat, builtinTools: [] }, schedules)).toBe(false);
   });
@@ -266,32 +262,20 @@ describe("chat settings", () => {
     expect(actions).toContain("access");
   });
 
-  test("the menu offers save as project alone, and save instructions in a project", () => {
-    expect(menuActions(chat, NO_FEATURES)).toEqual([
+  test("the menu offers to save instructions while the chat has some", () => {
+    expect(menuActions({ instructions: "Be brief." }, NO_FEATURES)).toEqual([
+      "persona",
       "instructions",
-      "move",
-      "pin",
-      "schedule",
-      "fork",
-      "save-as-project",
-      "delete",
-    ]);
-    expect(menuActions({ projectId: PROJECT, instructions: "Be brief." }, NO_FEATURES)).toEqual([
-      "project",
-      "instructions",
-      "move",
       "pin",
       "schedule",
       "fork",
       "save-instructions",
       "delete",
     ]);
-    expect(menuActions({ projectId: PROJECT, instructions: " " }, NO_FEATURES)).not.toContain(
-      "save-instructions"
-    );
+    expect(menuActions({ instructions: " " }, NO_FEATURES)).not.toContain("save-instructions");
   });
 
-  test("inserting another project's instructions appends them after a blank line", () => {
+  test("copying another one's instructions appends them after a blank line", () => {
     expect(insertInstructions("", " Be brief. ")).toBe("Be brief.");
     expect(insertInstructions("Use metric units.\n", "Be brief.")).toBe(
       "Use metric units.\n\nBe brief."
@@ -632,42 +616,32 @@ describe("the chat view", () => {
     expect(panel(undefined, null, false)).not.toContain("Reasoning</legend>");
   });
 
-  test("the instructions drawer shows the project's, offers others, and saves to the project", () => {
+  test("the instructions drawer shows the assistant's, offers others, and saves to the assistant", () => {
     const html = render(
       <InstructionsForm
-        chat={{ ...chat, projectId: PROJECT, instructions: "Use trains." }}
-        project={project}
+        chat={{ ...chat, personaId: PERSONA, instructions: "Use trains." }}
+        persona={persona}
         onDone={() => undefined}
       />,
       [
         [
-          keys.projectList({}),
-          [project, { ...project, id: OTHER, name: "Style", icon: "", instructions: "Be brief." }],
+          keys.personaList,
+          [persona, { ...persona, id: OTHER, name: "Style", icon: "", instructions: "Be brief." }],
         ],
       ]
     );
     expect(html).toContain("From Travel");
     expect(html).toContain("Plan cheap trips.");
     expect(html).toContain("Use trains.");
-    expect(html).toContain("Insert From Project");
+    expect(html).toContain("Copy Instructions From");
     expect(html).toContain(`<option value="${OTHER}">Style</option>`);
-    expect(html).not.toContain(`<option value="${PROJECT}">`);
-    expect(html).toContain("Save to Project");
+    expect(html).not.toContain(`<option value="${PERSONA}">`);
+    expect(html).toContain("Save to Travel");
   });
 
-  test("moving offers no project and every project, with the current one chosen", () => {
-    const html = render(
-      <MoveForm chat={{ ...chat, projectId: PROJECT }} onDone={() => undefined} />,
-      [[keys.projectList({}), [project]]]
-    );
-    expect(html).toContain("No Project");
-    expect(html).toContain("✈️ Travel");
-    expect(html).toContain(`checked="" value="${PROJECT}"`);
-  });
-
-  test("a chat shows its project and title in the top bar and its model in the composer", () => {
-    const details: ProjectDetailsResponse = {
-      ...project,
+  test("a chat shows its persona and title in the top bar and its model in the composer", () => {
+    const details: PersonaDetailsResponse = {
+      ...persona,
       capacity: { used: 0, window: null, level: "unknown" },
     };
     const html = render(
@@ -675,16 +649,16 @@ describe("the chat view", () => {
         <Route path={path.chat} element={<ChatPage />} />
       </Routes>,
       [
-        [keys.chat(CHAT), { ...chat, projectId: PROJECT }],
+        [keys.chat(CHAT), { ...chat, personaId: PERSONA }],
         [keys.chatMessages(CHAT), []],
         [keys.models, [model(MODEL, "GPT")]],
-        [keys.project(PROJECT), details],
+        [keys.persona(PERSONA), details],
       ],
       `/chats/${CHAT}`
     );
-    // The breadcrumb: the project, then the title, which opens the chat's actions.
+    // The breadcrumb: the persona, then the title, which opens the chat's actions.
     const header = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
-    expect(header).toContain(`href="/projects/${PROJECT}"`);
+    expect(header).toContain(`href="/assistants/${PERSONA}"`);
     expect(header).toContain("✈️ Travel");
     expect(header.indexOf("✈️ Travel")).toBeLessThan(header.indexOf("Trip plans"));
     expect(header).toMatch(/<h1[^>]*>.*Chat Actions: <\/span><span class="truncate">Trip plans/);
@@ -696,12 +670,12 @@ describe("the chat view", () => {
     expect(footer.indexOf(">GPT</span>")).toBeLessThan(footer.indexOf('aria-label="Send"'));
     expect(footer).toContain('placeholder="Reply"');
     expect(html).not.toContain("Choose a model to continue.");
-    // The tab names the chat; phones get New chat (in the chat's project) in the header.
+    // The tab names the chat; phones get New chat (in the chat's persona) in the header.
     expect(html).toContain("<title>Copilot | Trip plans</title>");
     expect(html).toMatch(
       /aria-label="New Chat" title="New Chat \(Ctrl\+Shift\+O\)" class="[^"]*lg:hidden"/
     );
-    expect(html).toContain(`href="/?project=${PROJECT}"`);
+    expect(html).toContain(`href="/?persona=${PERSONA}"`);
     // The composer's picker is cut short so the row's buttons keep their room on phones.
     expect(footer).toContain("max-w-44");
   });

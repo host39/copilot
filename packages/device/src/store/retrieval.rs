@@ -25,7 +25,7 @@ use crate::store::notes::ENTRY;
 fn table(reader: Reader) -> (&'static str, &'static str, &'static str, String) {
     match reader {
         Reader::Chat(id) => ("chat_access", "chat_id", "chats", id.to_string()),
-        Reader::Project(id) => ("project_access", "project_id", "projects", id.to_string()),
+        Reader::Persona(id) => ("persona_access", "persona_id", "personas", id.to_string()),
     }
 }
 
@@ -156,7 +156,7 @@ pub(super) fn insert_pieces(
 
 /// The notes `n` of the chats `c` that a [`NoteSearch`] looks through, by its [`NotePlaces`].
 pub(super) const SEARCHED_NOTES: &str = "NOT n.deleted AND (n.chat_id = ?1 OR ?2 \
-     OR c.project_id = ?3 OR n.chat_id IN (SELECT value FROM json_each(?4))) \
+     OR c.persona_id = ?3 OR n.chat_id IN (SELECT value FROM json_each(?4))) \
      AND (?5 IS NULL OR n.chat_id = ?5) AND (?6 IS NULL OR n.ends_at >= ?6) \
      AND (?7 IS NULL OR n.starts_at < ?7)";
 
@@ -164,7 +164,7 @@ pub(super) const SEARCHED_NOTES: &str = "NOT n.deleted AND (n.chat_id = ?1 OR ?2
 pub(super) struct NotePlaces {
     pub reader: String,
     pub everywhere: bool,
-    pub project: Option<String>,
+    pub persona: Option<String>,
     pub chats: String,
     pub chat: Option<String>,
     pub after: Option<String>,
@@ -180,8 +180,8 @@ impl NotePlaces {
         Self {
             reader: search.reader.to_string(),
             everywhere: matches!(search.scope, Some(ChatScope::Account)),
-            project: match search.scope {
-                Some(ChatScope::Project(id)) => Some(id.to_string()),
+            persona: match search.scope {
+                Some(ChatScope::Persona(id)) => Some(id.to_string()),
                 _ => None,
             },
             chats: list(picked),
@@ -328,9 +328,9 @@ impl RetrievalRepository for Store {
         filter: &ChatFilter,
         limit: u32,
     ) -> DomainResult<Vec<ChatPassage>> {
-        let (project, chats) = match scope {
+        let (persona, chats) = match scope {
             ChatScope::Account => (None, None),
-            ChatScope::Project(id) => (Some(id.to_string()), None),
+            ChatScope::Persona(id) => (Some(id.to_string()), None),
             ChatScope::Chats(ids) => (None, Some(list(ids))),
         };
         let query = filter.query.as_deref().map(any_word);
@@ -359,7 +359,7 @@ impl RetrievalRepository for Store {
                     "SELECT m.chat_id, c.title, m.id, m.role, m.created_at, m.text_content \
                      FROM {from} JOIN chats c ON c.id = m.chat_id \
                      WHERE {words} AND c.id <> ?2 \
-                     AND (?3 IS NULL OR c.project_id = ?3) \
+                     AND (?3 IS NULL OR c.persona_id = ?3) \
                      AND (?4 IS NULL OR c.id IN (SELECT value FROM json_each(?4))) \
                      AND (?5 IS NULL OR c.id = ?5) \
                      AND (?6 IS NULL OR m.created_at >= ?6) \
@@ -371,7 +371,7 @@ impl RetrievalRepository for Store {
                 let reader = reader.to_string();
                 db.all(
                     &sql,
-                    params![query, reader, project, chats, chat, after, before, limit],
+                    params![query, reader, persona, chats, chat, after, before, limit],
                 )
             })
             .await?;
@@ -420,7 +420,7 @@ impl RetrievalRepository for Store {
                 let NotePlaces {
                     reader,
                     everywhere,
-                    project,
+                    persona,
                     chats,
                     chat,
                     after,
@@ -429,7 +429,7 @@ impl RetrievalRepository for Store {
                 db.all(
                     &sql,
                     params![
-                        reader, everywhere, project, chats, chat, after, before, query, limit
+                        reader, everywhere, persona, chats, chat, after, before, query, limit
                     ],
                 )
             })

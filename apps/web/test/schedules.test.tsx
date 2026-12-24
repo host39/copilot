@@ -1,12 +1,12 @@
 // Schedules: the request helpers, the presets and the cron rules they write and read back, the
-// form's checks and bodies, prefilling from a chat or a project, what the Scheduled list says, the
+// form's checks and bodies, prefilling from a chat or an assistant, what the Scheduled list says, the
 // tools a run would use, the `schedule_prompt` approval card, and the screens.
 
 import type {
   ChatResponse,
   MessageResponse,
   ModelResponse,
-  ProjectResponse,
+  PersonaResponse,
   ScheduleResponse,
   ToolServerResponse,
   UserResponse,
@@ -39,7 +39,7 @@ import {
   DEFAULT_RULE,
   deviceZone,
   formatRun,
-  projectValues,
+  personaValues,
   type Rule,
   readProposal,
   readRule,
@@ -64,7 +64,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 const AT = "2026-11-26T10:00:00Z";
 const SCHEDULE = "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708400";
-const PROJECT = "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708200";
+const PERSONA = "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708200";
 const MODEL = "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708101";
 const OTHER_MODEL = "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708102";
 const SERVER = "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708300";
@@ -103,7 +103,7 @@ afterEach(() => {
 
 const schedule: ScheduleResponse = {
   id: SCHEDULE,
-  projectId: null,
+  personaId: PERSONA,
   modelId: MODEL,
   sourceChatId: null,
   name: "Morning news",
@@ -111,7 +111,6 @@ const schedule: ScheduleResponse = {
   timezone: "Europe/Berlin",
   description: "At 07:00 on Monday through Friday",
   prompt: "Summarize the news.",
-  instructions: "Be brief.",
   reasoning: null,
   onAsk: "deny",
   onMissed: "run",
@@ -128,8 +127,8 @@ const schedule: ScheduleResponse = {
   updatedAt: AT,
 };
 
-const project: ProjectResponse = {
-  id: PROJECT,
+const persona: PersonaResponse = {
+  id: PERSONA,
   name: "Research",
   icon: "📚",
   instructions: "",
@@ -138,6 +137,10 @@ const project: ProjectResponse = {
   builtinTools: [],
   toolServerIds: [SERVER],
   pinned: false,
+  kind: "assistant",
+  privileged: false,
+  parentId: null,
+  purpose: "",
   createdAt: AT,
   updatedAt: AT,
 };
@@ -221,9 +224,9 @@ const user: UserResponse = {
 describe("the schedule request helpers", () => {
   test("list, read, create, change, delete, run, and preview", async () => {
     serve(() => json({ items: [schedule], total: 1 }));
-    expect(await fetchSchedules({ projectId: PROJECT })).toEqual([schedule]);
+    expect(await fetchSchedules({ personaId: PERSONA })).toEqual([schedule]);
     expect(calls[0]).toEqual({
-      url: `/api/schedules?projectId=${PROJECT}`,
+      url: `/api/schedules?personaId=${PERSONA}`,
       method: "GET",
       body: undefined,
     });
@@ -267,9 +270,9 @@ describe("the schedule request helpers", () => {
     });
   });
 
-  test("the new schedule link carries a project or a chat", () => {
+  test("the new schedule link carries an assistant or a chat", () => {
     expect(newScheduleLink()).toBe("/scheduled/new");
-    expect(newScheduleLink({ projectId: PROJECT })).toBe(`/scheduled/new?project=${PROJECT}`);
+    expect(newScheduleLink({ personaId: PERSONA })).toBe(`/scheduled/new?persona=${PERSONA}`);
     expect(newScheduleLink({ chatId: CHAT })).toBe(`/scheduled/new?chat=${CHAT}`);
   });
 });
@@ -392,8 +395,8 @@ describe("the schedule form", () => {
     });
   });
 
-  test("a new schedule sends instructions only without a project, and a level only when set", () => {
-    expect(createBody({ ...valid, instructions: "Be brief." }, "0 9 * * *")).toEqual({
+  test("a new schedule sends who runs it and a level only when set", () => {
+    const body = {
       name: valid.name,
       cron: "0 9 * * *",
       timezone: "UTC",
@@ -401,29 +404,18 @@ describe("the schedule form", () => {
       modelId: MODEL,
       onAsk: "deny",
       onMissed: "run",
-      instructions: "Be brief.",
-    });
+    };
+    expect(createBody(valid, "0 9 * * *")).toEqual(body);
     expect(
       createBody(
-        {
-          ...valid,
-          projectId: PROJECT,
-          instructions: "Ignored.",
-          reasoning: "low",
-          onAsk: "pause",
-          onMissed: "skip",
-        },
+        { ...valid, personaId: PERSONA, reasoning: "low", onAsk: "pause", onMissed: "skip" },
         "0 9 * * *"
       )
     ).toEqual({
-      name: valid.name,
-      cron: "0 9 * * *",
-      timezone: "UTC",
-      prompt: valid.prompt,
-      modelId: MODEL,
+      ...body,
       onAsk: "pause",
       onMissed: "skip",
-      projectId: PROJECT,
+      personaId: PERSONA,
       reasoning: "low",
     });
   });
@@ -440,7 +432,6 @@ describe("the schedule form", () => {
           name: "Evening news",
           timezone: "UTC",
           prompt: "Other.",
-          instructions: "",
           modelId: OTHER_MODEL,
           reasoning: "high",
           onAsk: "pause",
@@ -453,33 +444,26 @@ describe("the schedule form", () => {
       cron: "0 18 * * *",
       timezone: "UTC",
       prompt: "Other.",
-      instructions: "",
       modelId: OTHER_MODEL,
       reasoning: "high",
       onAsk: "pause",
       onMissed: "skip",
     });
-    // A level goes back to the default with `null`; a project schedule never sends instructions.
+    // A level goes back to the default with `null`.
     expect(updateBody({ ...schedule, reasoning: "low" }, values, schedule.cron)).toEqual({
       reasoning: null,
     });
-    const inProject = { ...schedule, projectId: PROJECT, instructions: "" };
-    expect(
-      updateBody(inProject, { ...scheduleValues(inProject), instructions: "x" }, schedule.cron)
-    ).toEqual({});
     // A schedule whose model was deleted keeps it unset until one is chosen.
     const orphan = { ...schedule, modelId: null };
     expect(updateBody(orphan, scheduleValues(orphan), schedule.cron)).toEqual({});
   });
 
-  const chat: Pick<ChatResponse, "title" | "modelId" | "projectId" | "instructions" | "reasoning"> =
-    {
-      title: "News digest",
-      modelId: MODEL,
-      projectId: null,
-      instructions: "Be brief.",
-      reasoning: "medium",
-    };
+  const chat: Pick<ChatResponse, "title" | "modelId" | "personaId" | "reasoning"> = {
+    title: "News digest",
+    modelId: MODEL,
+    personaId: PERSONA,
+    reasoning: "medium",
+  };
   const messages: Pick<MessageResponse, "role" | "parts">[] = [
     { role: "user", parts: [{ type: "text", text: "First." }] },
     { role: "assistant", parts: [{ type: "text", text: "Answer." }] },
@@ -505,35 +489,29 @@ describe("the schedule form", () => {
       prompt: "Summarize the news.",
       modelId: MODEL,
       reasoning: "medium",
-      projectId: null,
-      instructions: "Be brief.",
+      personaId: PERSONA,
     });
-    const inProject = chatValues({ ...chat, projectId: PROJECT, title: "" }, messages, "UTC");
-    expect(inProject).toMatchObject({
-      projectId: PROJECT,
-      instructions: "",
-      name: "Summarize the news.",
-    });
+    expect(chatValues({ ...chat, title: "" }, messages, "UTC").name).toBe("Summarize the news.");
     expect(chatValues(chat, [], "UTC").prompt).toBe("");
   });
 
-  test("a new schedule starts with the chat's model, else the project's, else the first usable", () => {
+  test("a new schedule starts with the chat's model, else the assistant's, else the first usable", () => {
     const models = [model(MODEL, "Fast"), model(OTHER_MODEL, "Smart")];
     expect(startValues({ chat, messages, models, timezone: "UTC" }).modelId).toBe(MODEL);
     expect(
       startValues({
         chat: { ...chat, modelId: null },
         messages,
-        project,
+        persona,
         models,
         timezone: "UTC",
       }).modelId
     ).toBe(OTHER_MODEL);
-    expect(startValues({ project, models, timezone: "UTC" })).toMatchObject({
-      projectId: PROJECT,
+    expect(startValues({ persona, models, timezone: "UTC" })).toMatchObject({
+      personaId: PERSONA,
       modelId: OTHER_MODEL,
     });
-    expect(projectValues(project, "UTC").modelId).toBe(OTHER_MODEL);
+    expect(personaValues(persona, "UTC").modelId).toBe(OTHER_MODEL);
     expect(
       startValues({
         models: [model(MODEL, "First"), model(OTHER_MODEL, "Main", { isDefault: true })],
@@ -571,39 +549,38 @@ describe("the Scheduled list", () => {
   });
 
   test("names the target and counts unread runs per schedule", () => {
-    expect(targetLabel(null, [project])).toBe("Standalone");
-    expect(targetLabel(PROJECT, [project])).toBe("📚 Research");
-    expect(targetLabel(PROJECT, [{ ...project, icon: "" }])).toBe("Research");
-    expect(targetLabel(PROJECT, undefined)).toBe("Project");
+    expect(targetLabel(PERSONA, [persona])).toBe("📚 Research");
+    expect(targetLabel(PERSONA, [{ ...persona, icon: "" }])).toBe("Research");
+    expect(targetLabel(PERSONA, undefined)).toBe("Assistant");
     const counts = unreadRuns([
       { scheduleId: SCHEDULE, unread: true },
       { scheduleId: SCHEDULE, unread: true },
       { scheduleId: SCHEDULE, unread: false },
       { scheduleId: null, unread: true },
-      { scheduleId: PROJECT, unread: true },
+      { scheduleId: PERSONA, unread: true },
     ]);
     expect(counts.get(SCHEDULE)).toBe(2);
-    expect(counts.get(PROJECT)).toBe(1);
+    expect(counts.get(PERSONA)).toBe(1);
   });
 });
 
 describe("the tools a run would use", () => {
-  test("a project's enabled servers, without off tools; a standalone schedule has none", () => {
-    expect(targetTools(project, [server()])).toEqual([
+  test("an assistant's enabled servers, without off tools", () => {
+    expect(targetTools(persona, [server()])).toEqual([
       { server: "Weather", tool: "Forecast", mode: "auto" },
       { server: "Weather", tool: "history", mode: "ask" },
     ]);
     expect(targetTools(null, [server()])).toEqual([]);
     expect(targetTools({ toolServerIds: [] }, [server()])).toEqual([]);
-    expect(targetTools(project, [server({ enabled: false })])).toEqual([]);
-    expect(targetTools(project, [server({ tools: null })])).toEqual([]);
+    expect(targetTools(persona, [server({ enabled: false })])).toEqual([]);
+    expect(targetTools(persona, [server({ tools: null })])).toEqual([]);
   });
 
   test("a server whose list changed asks for every tool until it is reviewed", () => {
     expect(
-      targetTools(project, [server({ reviewRequired: true })]).map((tool) => tool.mode)
+      targetTools(persona, [server({ reviewRequired: true })]).map((tool) => tool.mode)
     ).toEqual(["ask", "ask", "ask"]);
-    expect(toolNames(targetTools(project, [server()]))).toBe("Weather: Forecast, Weather: history");
+    expect(toolNames(targetTools(persona, [server()]))).toBe("Weather: Forecast, Weather: history");
   });
 });
 
@@ -631,15 +608,15 @@ describe("the schedule_prompt approval card", () => {
     expect(readProposal(call(input, { serverId: SERVER }))).toBeNull();
   });
 
-  test("the context names the chat's model, its project, and the tools that run without asking", () => {
-    expect(scheduleContext(model(MODEL, "Fast"), project, [server()])).toEqual({
+  test("the context names the chat's model, its assistant, and the tools that run without asking", () => {
+    expect(scheduleContext(model(MODEL, "Fast"), persona, [server()])).toEqual({
       model: "Fast",
       target: "📚 Research",
       autoTools: "Weather: Forecast",
     });
     expect(scheduleContext(undefined, null, [server()])).toEqual({
       model: null,
-      target: "Standalone",
+      target: "",
       autoTools: "",
     });
   });
@@ -671,10 +648,7 @@ describe("the schedule_prompt approval card", () => {
 
   test("the preview lists the rule in words and the next runs", () => {
     const html = wrap(
-      <ScheduleProposal
-        proposal={input}
-        context={{ model: null, target: "Standalone", autoTools: "" }}
-      />
+      <ScheduleProposal proposal={input} context={{ model: null, target: "", autoTools: "" }} />
     );
     expect(html).toContain("Reading the rule");
     expect(html).toContain("None");
@@ -709,9 +683,9 @@ describe("the schedule screens", () => {
           schedule,
           {
             ...schedule,
-            id: PROJECT,
+            id: PERSONA,
             name: "Weekly digest",
-            projectId: PROJECT,
+            personaId: PERSONA,
             createdBy: "assistant",
             enabled: false,
             nextRunAt: null,
@@ -719,14 +693,14 @@ describe("the schedule screens", () => {
           },
         ],
       ],
-      [keys.projectList({}), [project]],
+      [keys.personaList, [persona]],
       [
         keys.runs,
         {
           items: [
             {
               id: CHAT,
-              projectId: null,
+              personaId: PERSONA,
               modelId: MODEL,
               scheduleId: SCHEDULE,
               title: "Morning news · Nov 26",
@@ -742,7 +716,7 @@ describe("the schedule screens", () => {
       ],
     ]);
     expect(html).toContain("Morning news");
-    expect(html).toContain("Standalone · At 07:00 on Monday through Friday");
+    expect(html).toContain("📚 Research · At 07:00 on Monday through Friday");
     expect(html).toContain("📚 Research");
     expect(html).toContain("By Assistant");
     expect(html).toContain("Paused");
@@ -762,31 +736,30 @@ describe("the schedule screens", () => {
   test("the new schedule form starts daily in the device's zone with the first usable model", () => {
     const html = render(path.scheduleNew, [
       [keys.models, [model(MODEL, "Fast")]],
-      [keys.projectList({}), [project]],
+      [keys.personaList, [persona]],
     ]);
     expect(html).toContain("New Schedule");
     expect(html).toContain("Every Day At");
     expect(html).toContain('value="09:00"');
     expect(html).toContain(`value="${deviceZone()}" selected=""`);
     expect(html).toContain(`value="${MODEL}" selected=""`);
-    expect(html).toContain("Standalone");
-    expect(html).toContain("Instructions");
+    expect(html).toContain("Run By");
     expect(html).toContain("Create Schedule");
     expect(html).toContain("Run Once Later");
     expect(html).toContain("Skip It");
   });
 
-  test("a project's new schedule asks what a run does when a tool asks", () => {
-    const html = render(newScheduleLink({ projectId: PROJECT }), [
+  test("an assistant's new schedule asks what a run does when a tool asks", () => {
+    const html = render(newScheduleLink({ personaId: PERSONA }), [
       [keys.models, [model(MODEL, "Fast"), model(OTHER_MODEL, "Smart")]],
-      [keys.projectList({}), [project]],
+      [keys.personaList, [persona]],
       [
-        keys.project(PROJECT),
-        { ...project, capacity: { used: 0, window: null, level: "unknown" } },
+        keys.persona(PERSONA),
+        { ...persona, capacity: { used: 0, window: null, level: "unknown" } },
       ],
       [keys.toolServers, [server()]],
     ]);
-    expect(html).toContain(`value="${PROJECT}" selected=""`);
+    expect(html).toContain(`value="${PERSONA}" selected=""`);
     expect(html).toContain(`value="${OTHER_MODEL}" selected=""`);
     expect(html).toContain("Deny and Continue");
     expect(html).toContain("Pause Until I Approve");
@@ -797,7 +770,7 @@ describe("the schedule screens", () => {
     const html = render(`/scheduled/${SCHEDULE}`, [
       [keys.schedule(SCHEDULE), { ...schedule, createdBy: "assistant" }],
       [keys.models, [model(MODEL, "Fast")]],
-      [keys.projectList({}), []],
+      [keys.personaList, []],
     ]);
     expect(html).toContain("Morning news");
     expect(html).toContain("By Assistant");

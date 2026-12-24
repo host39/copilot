@@ -1,7 +1,7 @@
 //! History lowering: stored messages to request messages, in place and deterministic.
 //!
 //! - A part the model cannot read becomes a notice (`[image "a.png" omitted: ...]`).
-//! - An attachment that is also an included project file, or that was deleted, becomes a notice.
+//! - An attachment that is also an included persona file, or that was deleted, becomes a notice.
 //! - Images an answer drew go with the user message after it.
 //! - Assistant audio becomes its transcript; reasoning never goes back as text.
 //! - A call whose alias the request does not offer (or every call, when the request has no
@@ -46,8 +46,8 @@ pub(crate) struct Plan<'a> {
     pub(crate) summary: Option<&'a str>,
     /// The file preamble, placed at the start of the first user message in the window.
     pub(crate) preamble: Vec<FileRef>,
-    /// The preamble's files: attachments among them become "is in the project files".
-    pub(crate) in_project: HashSet<FileId>,
+    /// The preamble's files: attachments among them become "is among the files above".
+    pub(crate) in_persona: HashSet<FileId>,
     pub(crate) tools: &'a [SnapshotTool],
     pub(crate) sends_tools: bool,
     /// `None` while planning the window: nothing replays.
@@ -324,8 +324,8 @@ impl Lowering<'_> {
         let Some(file) = self.inputs.files.get(&id) else {
             return file_ref(id, None, name, Rendering::Deleted, fixed);
         };
-        let rendering = if self.plan.in_project.contains(&id) {
-            Rendering::InProject
+        let rendering = if self.plan.in_persona.contains(&id) {
+            Rendering::InPersona
         } else {
             readable(file, self.inputs)
         };

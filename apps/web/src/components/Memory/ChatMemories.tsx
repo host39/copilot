@@ -77,7 +77,7 @@ export default function ChatMemories({ chatId }: { chatId: string }) {
           <li key={memory.id} className="py-2.5">
             <Switch
               label={memory.content}
-              hint={memory.projectId ? "This Project" : "All Chats"}
+              hint={memory.personaId ? "Only Here" : "All Chats"}
               checked={enabled}
               disabled={change.isPending}
               onChange={(event) => change.mutate({ id: memory.id, enabled: event.target.checked })}

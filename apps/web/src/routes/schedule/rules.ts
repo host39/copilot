@@ -12,7 +12,7 @@ import type {
   ModelResponse,
   OnAsk,
   OnMissed,
-  ProjectResponse,
+  PersonaResponse,
   ReasoningLevel,
   ScheduleResponse,
   ToolMode,
@@ -22,6 +22,7 @@ import type {
 import type { BadgeTone } from "@web/components/Badge/Badge";
 import { messageText } from "@web/components/Chat/messages";
 import { startModel } from "@web/components/ModelPicker/models";
+import { personaLabel } from "@web/routes/persona/forms";
 import { modeFor } from "@web/routes/settings/tool-server/modes";
 import { z } from "zod";
 
@@ -221,7 +222,6 @@ export const scheduleSchema = z.object({
   prompt: z.string().trim().min(1, "Enter the prompt to run."),
   modelId: z.string().min(1, "Choose a model for this schedule."),
   timezone: z.string().trim().min(1, "Choose a time zone, for example Europe/Berlin."),
-  instructions: z.string().trim(),
 });
 
 /** Everything the form holds. */
@@ -230,13 +230,12 @@ export type ScheduleValues = {
   prompt: string;
   modelId: string;
   timezone: string;
-  instructions: string;
   reasoning: ReasoningLevel | null;
   onAsk: OnAsk;
   onMissed: OnMissed;
   rule: Rule;
-  /** The target: a project, or `null` for a standalone schedule. Fixed once created. */
-  projectId: string | null;
+  /** Whose chats the runs are; empty picks the first assistant. Fixed once created. */
+  personaId: string;
 };
 
 /** A new schedule's form: the device's time zone, a daily rule, and "Deny and Continue". */
@@ -246,12 +245,11 @@ export function blankValues(timezone = deviceZone()): ScheduleValues {
     prompt: "",
     modelId: "",
     timezone,
-    instructions: "",
     reasoning: null,
     onAsk: "deny",
     onMissed: "run",
     rule: DEFAULT_RULE,
-    projectId: null,
+    personaId: "",
   };
 }
 
@@ -262,12 +260,11 @@ export function scheduleValues(schedule: ScheduleResponse): ScheduleValues {
     prompt: schedule.prompt,
     modelId: schedule.modelId ?? "",
     timezone: schedule.timezone,
-    instructions: schedule.instructions,
     reasoning: schedule.reasoning,
     onAsk: schedule.onAsk,
     onMissed: schedule.onMissed,
     rule: readRule(schedule.cron),
-    projectId: schedule.projectId,
+    personaId: schedule.personaId,
   };
 }
 
@@ -278,11 +275,11 @@ function firstLine(text: string): string {
 }
 
 /**
- * "Schedule this prompt...": the chat's last user message, model, reasoning, and project; a
- * standalone chat also gives its instructions. The name is the chat's title.
+ * "Schedule this prompt...": the chat's last user message, model, reasoning, and
+ * assistant or agent. The name is the chat's title.
  */
 export function chatValues(
-  chat: Pick<ChatResponse, "title" | "modelId" | "projectId" | "instructions" | "reasoning">,
+  chat: Pick<ChatResponse, "title" | "modelId" | "personaId" | "reasoning">,
   messages: Pick<MessageResponse, "role" | "parts">[],
   timezone = deviceZone()
 ): ScheduleValues {
@@ -294,35 +291,34 @@ export function chatValues(
     prompt,
     modelId: chat.modelId ?? "",
     reasoning: chat.reasoning,
-    projectId: chat.projectId,
-    instructions: chat.projectId === null ? chat.instructions : "",
+    personaId: chat.personaId,
   };
 }
 
-/** A new schedule in a project: the project's default model. */
-export function projectValues(
-  project: Pick<ProjectResponse, "id" | "defaultModelId">,
+/** A new schedule of an assistant or agent: its default model. */
+export function personaValues(
+  persona: Pick<PersonaResponse, "id" | "defaultModelId">,
   timezone = deviceZone()
 ): ScheduleValues {
-  return { ...blankValues(timezone), projectId: project.id, modelId: project.defaultModelId ?? "" };
+  return { ...blankValues(timezone), personaId: persona.id, modelId: persona.defaultModelId ?? "" };
 }
 
 /**
- * The new schedule form's start: prefilled from a chat, else in a project, else blank. Without a
- * usable model of its own it takes the project's default model, else the first usable one.
+ * The new schedule form's start: prefilled from a chat, else for an assistant or agent, else blank.
+ * Without a usable model of its own it takes that one's default model, else the first usable one.
  */
 export function startValues(from: {
-  chat?: Pick<ChatResponse, "title" | "modelId" | "projectId" | "instructions" | "reasoning">;
+  chat?: Pick<ChatResponse, "title" | "modelId" | "personaId" | "reasoning">;
   messages?: Pick<MessageResponse, "role" | "parts">[];
-  project?: Pick<ProjectResponse, "id" | "defaultModelId">;
+  persona?: Pick<PersonaResponse, "id" | "defaultModelId">;
   models: ModelResponse[];
   timezone?: string;
 }): ScheduleValues {
   const timezone = from.timezone ?? deviceZone();
   let values = blankValues(timezone);
   if (from.chat) values = chatValues(from.chat, from.messages ?? [], timezone);
-  else if (from.project) values = projectValues(from.project, timezone);
-  const model = startModel(from.models, values.modelId, from.project?.defaultModelId);
+  else if (from.persona) values = personaValues(from.persona, timezone);
+  const model = startModel(from.models, values.modelId, from.persona?.defaultModelId);
   return { ...values, modelId: model?.id ?? values.modelId };
 }
 
@@ -345,7 +341,7 @@ export function checkValues(values: ScheduleValues): Checked {
   return { ok: true, cron: toCron(values.rule), values: { ...values, ...parsed.data } };
 }
 
-/** The `POST /schedules` body. Instructions go only with a standalone schedule. */
+/** The `POST /schedules` body. */
 export function createBody(values: ScheduleValues, cron: string): CreateScheduleRequest {
   return {
     name: values.name,
@@ -355,7 +351,7 @@ export function createBody(values: ScheduleValues, cron: string): CreateSchedule
     modelId: values.modelId,
     onAsk: values.onAsk,
     onMissed: values.onMissed,
-    ...(values.projectId ? { projectId: values.projectId } : { instructions: values.instructions }),
+    ...(values.personaId ? { personaId: values.personaId } : {}),
     ...(values.reasoning ? { reasoning: values.reasoning } : {}),
   };
 }
@@ -371,9 +367,6 @@ export function updateBody(
   if (cron !== schedule.cron) body.cron = cron;
   if (values.timezone !== schedule.timezone) body.timezone = values.timezone;
   if (values.prompt !== schedule.prompt) body.prompt = values.prompt;
-  if (schedule.projectId === null && values.instructions !== schedule.instructions) {
-    body.instructions = values.instructions;
-  }
   if (values.modelId && values.modelId !== schedule.modelId) body.modelId = values.modelId;
   if (values.reasoning !== schedule.reasoning) body.reasoning = values.reasoning;
   if (values.onAsk !== schedule.onAsk) body.onAsk = values.onAsk;
@@ -429,15 +422,13 @@ export function scheduleStatus(
   }
 }
 
-/** Where a schedule runs: its project's name, or "Standalone". */
+/** Who runs a schedule, by name. */
 export function targetLabel(
-  projectId: string | null,
-  projects: Pick<ProjectResponse, "id" | "name" | "icon">[] | undefined
+  personaId: string,
+  personas: Pick<PersonaResponse, "id" | "name" | "icon">[] | undefined
 ): string {
-  if (projectId === null) return "Standalone";
-  const project = projects?.find((item) => item.id === projectId);
-  if (!project) return "Project";
-  return project.icon ? `${project.icon} ${project.name}` : project.name;
+  const persona = personas?.find((item) => item.id === personaId);
+  return persona ? personaLabel(persona) : "Assistant";
 }
 
 /** Unread runs per schedule, from the latest schedule runs. */
@@ -454,17 +445,16 @@ export function unreadRuns(runs: Pick<ChatSummaryResponse, "scheduleId" | "unrea
 export type TargetTool = { server: string; tool: string; mode: Exclude<ToolMode, "off"> };
 
 /**
- * The tools a run in `project` would offer, with the mode each runs with: the project's enabled
+ * The tools a run in `persona` would offer, with the mode each runs with: the persona's enabled
  * servers and their listed tools (a server whose list changed asks for every tool until it is
- * reviewed). Off tools are never offered. A standalone schedule runs without tools; unattended
- * runs never get the built-in schedule tools.
+ * reviewed). Off tools are never offered. Unattended runs never get the built-in schedule tools.
  */
 export function targetTools(
-  project: Pick<ProjectResponse, "toolServerIds"> | null | undefined,
+  persona: Pick<PersonaResponse, "toolServerIds"> | null | undefined,
   servers: ToolServerResponse[] | undefined
 ): TargetTool[] {
-  if (!project) return [];
-  const chosen = new Set(project.toolServerIds);
+  if (!persona) return [];
+  const chosen = new Set(persona.toolServerIds);
   return (servers ?? [])
     .filter((server) => chosen.has(server.id) && server.enabled)
     .flatMap(serverTools);
@@ -517,24 +507,20 @@ export function readProposal(
 }
 
 /**
- * What a schedule made in this chat would run with: the chat's model, its project (or standalone,
- * with the chat's instructions and no tools), and the tools that would run without asking.
+ * What a schedule made in this chat would run with: the chat's model, its assistant or agent, and the
+ * tools that would run without asking.
  */
 export type ScheduleContext = { model: string | null; target: string; autoTools: string };
 
 /** The context of the `schedule_prompt` card for a chat. */
 export function scheduleContext(
   model: Pick<ModelResponse, "displayName"> | undefined,
-  project: Pick<ProjectResponse, "toolServerIds" | "name" | "icon"> | null | undefined,
+  persona: Pick<PersonaResponse, "toolServerIds" | "name" | "icon"> | null | undefined,
   servers: ToolServerResponse[] | undefined
 ): ScheduleContext {
   return {
     model: model?.displayName ?? null,
-    target: project
-      ? project.icon
-        ? `${project.icon} ${project.name}`
-        : project.name
-      : "Standalone",
-    autoTools: toolNames(targetTools(project, servers).filter((tool) => tool.mode === "auto")),
+    target: persona ? personaLabel(persona) : "",
+    autoTools: toolNames(targetTools(persona, servers).filter((tool) => tool.mode === "auto")),
   };
 }

@@ -29,9 +29,21 @@
           "outputTokens": 80000,
           "slowestMs": 61000
         }
+      },
+      {
+        "name": null,
+        "totals": {
+          "answers": 120,
+          "averageMs": null,
+          "cost": 1.25,
+          "failed": 3,
+          "inputTokens": 900000,
+          "outputTokens": 80000,
+          "slowestMs": 61000
+        }
       }
     ],
-    "projects": [
+    "personas": [
       {
         "name": "Home Server",
         "totals": {
@@ -45,7 +57,7 @@
         }
       },
       {
-        "name": null,
+        "name": "Copilot",
         "totals": {
           "answers": 120,
           "averageMs": null,

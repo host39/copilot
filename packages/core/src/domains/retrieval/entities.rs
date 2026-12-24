@@ -5,14 +5,14 @@ use chrono::{DateTime, Utc};
 use crate::domains::chat::{Chat, Role};
 use crate::domains::file::DocumentPage;
 use crate::shared::constants::{CHUNK_CHARS, CHUNK_OVERLAP_CHARS, HEADING_MAX_CHARS};
-use crate::shared::ids::{ChatId, FileId, MessageId, ProjectId};
+use crate::shared::ids::{ChatId, FileId, MessageId, PersonaId};
 use crate::shared::text::text_enum;
 
-/// Whose access it is: a chat's own, or what a project's chats have until one has its own.
+/// Whose access it is: a chat's own, or what a persona's chats have until one has its own.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum Reader {
     Chat(ChatId),
-    Project(ProjectId),
+    Persona(PersonaId),
 }
 
 /// Which other chats a chat may read.
@@ -21,8 +21,8 @@ pub enum ChatAccessMode {
     None,
     /// The chats the user picked.
     Selected,
-    /// Every chat of its project.
-    Project,
+    /// Every chat of its persona.
+    Persona,
     /// Every chat of the user.
     Account,
 }
@@ -30,7 +30,7 @@ pub enum ChatAccessMode {
 text_enum!(ChatAccessMode {
     None => "none",
     Selected => "selected",
-    Project => "project",
+    Persona => "persona",
     Account => "account",
 });
 
@@ -42,27 +42,24 @@ pub struct ChatAccess {
     pub chats: Vec<ChatId>,
 }
 
-impl ChatAccess {
-    /// Without a choice of the user, a chat in `project` reads the project's chats, and any
-    /// other chat reads all of the user's.
-    pub fn default_in(project: Option<ProjectId>) -> Self {
+impl Default for ChatAccess {
+    /// Without a choice of the user, a chat reads the chats of its persona.
+    fn default() -> Self {
         Self {
-            mode: match project {
-                Some(_) => ChatAccessMode::Project,
-                None => ChatAccessMode::Account,
-            },
+            mode: ChatAccessMode::Persona,
             chats: Vec::new(),
         }
     }
+}
 
+impl ChatAccess {
     /// What `chat` may read; `None` for nothing.
     pub fn scope(self, chat: &Chat) -> Option<ChatScope> {
         match self.mode {
             ChatAccessMode::None => None,
             ChatAccessMode::Selected if self.chats.is_empty() => None,
             ChatAccessMode::Selected => Some(ChatScope::Chats(self.chats)),
-            // A chat moved out of its project has no project to read.
-            ChatAccessMode::Project => chat.project_id().map(ChatScope::Project),
+            ChatAccessMode::Persona => Some(ChatScope::Persona(chat.persona_id())),
             ChatAccessMode::Account => Some(ChatScope::Account),
         }
     }
@@ -72,7 +69,7 @@ impl ChatAccess {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum ChatScope {
     Account,
-    Project(ProjectId),
+    Persona(PersonaId),
     Chats(Vec<ChatId>),
 }
 

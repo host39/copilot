@@ -23,16 +23,7 @@ impl ScheduleRepository for MemoryStore {
             .schedules
             .values()
             .filter(|schedule| schedule.user_id() == user)
-            .filter(|schedule| {
-                query
-                    .project
-                    .is_none_or(|id| schedule.project_id() == Some(id))
-            })
-            .filter(|schedule| {
-                query
-                    .source_chat
-                    .is_none_or(|id| schedule.source_chat_id() == Some(id))
-            })
+            .filter(|schedule| query.persona.is_none_or(|id| schedule.persona_id() == id))
             .filter(|schedule| {
                 query
                     .created_by
@@ -227,18 +218,17 @@ impl Accounts for MemoryStore {
 }
 
 impl Tables {
-    /// The composite foreign keys of `project_id` and `model_id`.
+    /// The composite foreign keys of `persona_id` and `model_id`.
     fn check_schedule_references(&self, schedule: &Schedule) -> DomainResult<()> {
         let user = schedule.user_id();
-        let project_ok = schedule.project_id().is_none_or(|project| {
-            self.projects
-                .get(&project)
-                .is_some_and(|stored| stored.user_id() == user)
-        });
+        let persona_ok = self
+            .personas
+            .get(&schedule.persona_id())
+            .is_some_and(|stored| stored.user_id() == user);
         let model_ok = schedule
             .model_id()
             .is_none_or(|model| self.models.contains_key(&model));
-        if project_ok && model_ok {
+        if persona_ok && model_ok {
             Ok(())
         } else {
             Err(DomainError::Internal {
@@ -266,13 +256,12 @@ pub(crate) fn parts(schedule: &Schedule) -> ScheduleParts {
     ScheduleParts {
         id: schedule.id(),
         user_id: schedule.user_id(),
-        project_id: schedule.project_id(),
+        persona_id: schedule.persona_id(),
         model_id: schedule.model_id(),
         source_chat_id: schedule.source_chat_id(),
         name: schedule.name().to_owned(),
         rule: schedule.rule().clone(),
         prompt: schedule.prompt().to_owned(),
-        instructions: schedule.instructions().to_owned(),
         reasoning: schedule.reasoning(),
         on_ask: schedule.on_ask(),
         on_missed: schedule.on_missed(),

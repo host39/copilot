@@ -9,7 +9,7 @@ use chrono::{DateTime, Utc};
 use copilot_core::{
     ApprovedTool, CallDecision, Chat, ChatCursor, ChatFork, ChatId, ChatQuery, ChatRepository,
     ChatSummary, ContextHash, DomainError, DomainResult, FileId, INTERRUPTED, Message, MessageId,
-    MessageRepository, ModelId, Page, ProjectId, ProviderId, ReasoningLevel, ScheduleId, SearchHit,
+    MessageRepository, ModelId, Page, PersonaId, ProviderId, ReasoningLevel, ScheduleId, SearchHit,
     Tags, TurnContext, TurnContextRepository, UserId,
 };
 use copilot_records::rows::{ChatRow, ContextRow, MessageRow};
@@ -36,7 +36,7 @@ const FORKED_CHOICES: [&str; 3] = [
 ];
 
 const CHAT_COLUMNS: &str = "c.created_at, c.updated_at, c.last_read_at, c.id, c.user_id, \
-     c.project_id, c.model_id, c.schedule_id, c.forked_from_id, c.caller_chat_id, c.pinned, \
+     c.persona_id, c.model_id, c.schedule_id, c.forked_from_id, c.caller_chat_id, c.pinned, \
      c.voice_replies, c.title, c.instructions, c.reasoning, c.builtin_tools, c.tags, \
      ARRAY(SELECT s.tool_server_id FROM chat_tool_servers s WHERE s.chat_id = c.id \
        ORDER BY s.tool_server_id) AS override_ids, \
@@ -145,7 +145,7 @@ async fn insert_chat(
     key: &'static str,
 ) -> DomainResult<()> {
     sqlx::query(
-        "INSERT INTO chats (created_at, updated_at, last_read_at, id, user_id, project_id, \
+        "INSERT INTO chats (created_at, updated_at, last_read_at, id, user_id, persona_id, \
          model_id, schedule_id, forked_from_id, caller_chat_id, pinned, voice_replies, title, \
          instructions, reasoning, builtin_tools, tags) \
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)",
@@ -155,7 +155,7 @@ async fn insert_chat(
     .bind(chat.last_read_at())
     .bind(chat.id().uuid())
     .bind(chat.user_id().uuid())
-    .bind(chat.project_id().map(ProjectId::uuid))
+    .bind(chat.persona_id().uuid())
     .bind(chat.model_id().map(ModelId::uuid))
     .bind(chat.schedule_id().map(ScheduleId::uuid))
     .bind(chat.forked_from_id().map(ChatId::uuid))
@@ -179,7 +179,7 @@ impl ChatRepository for PgStore {
         let sql = format!(
             "SELECT {CHAT_COLUMNS}, {SUMMARY_COLUMNS} FROM chats c \
              WHERE c.user_id = $1 \
-             AND ($2::uuid IS NULL OR c.project_id = $2) \
+             AND ($2::uuid IS NULL OR c.persona_id = $2) \
              AND ($3::uuid IS NULL OR c.schedule_id = $3) \
              AND ($4::boolean IS NULL OR c.pinned = $4) \
              AND ($5::boolean IS NULL OR CASE WHEN $5 THEN c.schedule_id IS NOT NULL \
@@ -191,7 +191,7 @@ impl ChatRepository for PgStore {
         let limit = query.limit as usize;
         let rows: Vec<SummaryRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
             .bind(user.uuid())
-            .bind(query.project.map(ProjectId::uuid))
+            .bind(query.persona.map(PersonaId::uuid))
             .bind(query.schedule.map(ScheduleId::uuid))
             .bind(query.pinned)
             .bind(query.scheduled)
@@ -362,13 +362,12 @@ impl ChatRepository for PgStore {
             .await
             .map_err(failed("database.chats.update.failed"))?;
         let updated = sqlx::query(
-            "UPDATE chats SET project_id = $3, model_id = $4, schedule_id = $5, pinned = $6, \
-             voice_replies = $7, title = $8, instructions = $9, reasoning = $10, \
-             builtin_tools = $11, tags = $12 WHERE id = $1 AND user_id = $2",
+            "UPDATE chats SET model_id = $3, schedule_id = $4, pinned = $5, \
+             voice_replies = $6, title = $7, instructions = $8, reasoning = $9, \
+             builtin_tools = $10, tags = $11 WHERE id = $1 AND user_id = $2",
         )
         .bind(chat.id().uuid())
         .bind(chat.user_id().uuid())
-        .bind(chat.project_id().map(ProjectId::uuid))
         .bind(chat.model_id().map(ModelId::uuid))
         .bind(chat.schedule_id().map(ScheduleId::uuid))
         .bind(chat.pinned())
@@ -528,7 +527,7 @@ async fn touch(
     Ok(())
 }
 
-/// Deletes the files of `ids` that `chat` still owns (a file moved to a project stays), inside
+/// Deletes the files of `ids` that `chat` still owns (a file moved to a persona stays), inside
 /// `tx`. Their bytes go with them (`ON DELETE CASCADE`).
 pub(crate) async fn drop_orphans(
     tx: &mut Transaction<'_, Postgres>,

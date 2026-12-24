@@ -1,5 +1,4 @@
-// The screens of the optional features: memories, access to other chats, agents and experts,
-// plugins, activity, and the switches that turn them on.
+// The screens of the optional features: memories, access to other chats, plugins, activity, and the switches that turn them on.
 
 import type {
   ChatSummaryResponse,
@@ -9,7 +8,6 @@ import type {
   PluginSourceResponse,
   PluginSummary,
   SettingsResponse,
-  SpecialistResponse,
 } from "@copilot/contracts";
 import { afterEach, describe, expect, test } from "@rstest/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -18,7 +16,7 @@ import { fetchAccess, resetAccess, saveAccess } from "@web/api/routes/access";
 import { keys } from "@web/api/routes/keys";
 import { setChatMemory, updateMemory } from "@web/api/routes/memories";
 import { clearToken, setToken } from "@web/auth/token";
-import AccessForm, { accessModes } from "@web/components/Access/AccessForm";
+import AccessForm from "@web/components/Access/AccessForm";
 import ChatMemories, { MemoriesUsed } from "@web/components/Memory/ChatMemories";
 import {
   filterMemories,
@@ -27,14 +25,11 @@ import {
   memorySchema,
   memorySource,
 } from "@web/components/Memory/memories";
+import { PluginChoices } from "@web/components/Plugins/PersonaPlugins";
 import { PluginReview } from "@web/components/Plugins/PluginReview";
-import { PluginChoices } from "@web/components/Plugins/ProjectPlugins";
 import { filterOffers, offers, refLabel, sourceProblems } from "@web/components/Plugins/plugins";
-import { agentsFor, roleLabel, roleSchema } from "@web/components/Specialists/specialists";
-import { fieldErrors } from "@web/forms";
 import { builtFeatures } from "@web/hooks/useFeatures";
-import { bySpecialist, filterActivity, resultOf } from "@web/routes/activity/activity";
-import { agentSchema } from "@web/routes/project/agent";
+import { filterActivity, resultOf } from "@web/routes/activity/activity";
 import { FeatureList } from "@web/routes/settings/features/page";
 import { levelCounts, MemoryRow } from "@web/routes/settings/memory/page";
 import { OfferRow } from "@web/routes/settings/plugins/browse";
@@ -46,7 +41,7 @@ import { MemoryRouter } from "react-router-dom";
 
 const AT = "2026-11-26T10:00:00Z";
 const CHAT = "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708301";
-const PROJECT = "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708302";
+const PERSONA = "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708302";
 const MEMORY = "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708303";
 const idle = () => undefined;
 
@@ -72,7 +67,7 @@ const all: Features = {
 function memory(id: string, extra: Partial<MemoryResponse> = {}): MemoryResponse {
   return {
     id,
-    projectId: null,
+    personaId: null,
     chatId: null,
     content: `Memory ${id}`,
     source: "user",
@@ -134,7 +129,7 @@ describe("the feature switches", () => {
 describe("memories", () => {
   const list = [
     memory("mine"),
-    memory("project", { projectId: PROJECT }),
+    memory("persona", { personaId: PERSONA }),
     memory("accepted", { source: "model" }),
     memory("proposed", { source: "model", accepted: false }),
   ];
@@ -142,9 +137,9 @@ describe("memories", () => {
     filterMemories(list, { text, level, source }).map((item) => item.id);
 
   test("filters by words, level, and source, proposals first", () => {
-    expect(ids("any", "any")).toEqual(["proposed", "mine", "project", "accepted"]);
+    expect(ids("any", "any")).toEqual(["proposed", "mine", "persona", "accepted"]);
     expect(ids("user", "you")).toEqual(["mine"]);
-    expect(ids(PROJECT, "any")).toEqual(["project"]);
+    expect(ids(PERSONA, "any")).toEqual(["persona"]);
     expect(ids("any", "model")).toEqual(["accepted"]);
     expect(ids("any", "proposed")).toEqual(["proposed"]);
     expect(ids("any", "any", "ACC memory")).toEqual(["accepted"]);
@@ -168,7 +163,7 @@ describe("memories", () => {
   });
 
   test("the form follows core's limits, counted in characters", () => {
-    const parse = (content: string) => memorySchema.safeParse({ content, projectId: "" }).success;
+    const parse = (content: string) => memorySchema.safeParse({ content, personaId: "" }).success;
     expect(parse(" ")).toBe(false);
     expect(parse("🙂".repeat(MEMORY_MAX_CHARS))).toBe(true);
     expect(parse("x".repeat(MEMORY_MAX_CHARS + 1))).toBe(false);
@@ -212,14 +207,9 @@ describe("memories", () => {
 });
 
 describe("access to other chats", () => {
-  test("This Project is only offered inside one", () => {
-    expect(accessModes(true)).toContain("project");
-    expect(accessModes(false)).not.toContain("project");
-  });
-
   test("the form shows the choice, and warns while search is off for the user", () => {
     const form = (search: boolean) =>
-      render(<AccessForm owner={{ chatId: CHAT }} inProject={false} />, [
+      render(<AccessForm owner={{ chatId: CHAT }} />, [
         [keys.chatAccess(CHAT), { mode: "account", chatIds: [] }],
         [keys.settings, { ...settings, search }],
       ]);
@@ -244,15 +234,15 @@ describe("the requests", () => {
     return calls;
   }
 
-  test("access is read, saved, and reset for a chat or a project", async () => {
+  test("access is read, saved, and reset for a chat or an assistant", async () => {
     const access = { mode: "none" as const, chatIds: [] };
     const calls = serve({ data: access });
     expect(await fetchAccess({ chatId: CHAT })).toEqual(access);
-    await saveAccess({ projectId: PROJECT }, access);
+    await saveAccess({ personaId: PERSONA }, access);
     await resetAccess({ chatId: CHAT });
     expect(calls).toEqual([
       `GET /api/chats/${CHAT}/access`,
-      `PUT /api/projects/${PROJECT}/access {"mode":"none","chatIds":[]}`,
+      `PUT /api/personas/${PERSONA}/access {"mode":"none","chatIds":[]}`,
       `DELETE /api/chats/${CHAT}/access`,
     ]);
   });
@@ -268,87 +258,10 @@ describe("the requests", () => {
   });
 });
 
-function specialist(
-  projectId: string,
-  tier: SpecialistResponse["tier"],
-  parentId: string | null = null
-): SpecialistResponse {
-  return {
-    projectId,
-    name: projectId,
-    tier,
-    parentId,
-    purpose: "Helps.",
-    createdAt: AT,
-    updatedAt: AT,
-  };
-}
-
-describe("agents and experts", () => {
-  const team = [
-    specialist("Shared", "expert"),
-    specialist("Food", "expert", "Fitness"),
-    specialist("Fitness", "agent"),
-  ];
-
-  test("a role needs a purpose, and only an expert has an agent", () => {
-    const empty = roleSchema.safeParse({ tier: "agent", parentId: "", purpose: " " });
-    expect(empty.success).toBe(false);
-    if (!empty.success) expect(fieldErrors(empty.error).purpose).toBe("Say what it is for.");
-    expect(roleSchema.parse({ tier: "agent", parentId: PROJECT, purpose: "Runs" })).toEqual({
-      tier: "agent",
-      purpose: "Runs",
-    });
-    expect(roleSchema.parse({ tier: "expert", parentId: PROJECT, purpose: "Runs" })).toEqual({
-      tier: "expert",
-      purpose: "Runs",
-      parentId: PROJECT,
-    });
-  });
-
-  test("an assistant needs no purpose, and has no agent", () => {
-    expect(roleSchema.parse({ tier: "assistant", parentId: PROJECT, purpose: " " })).toEqual({
-      tier: "assistant",
-      purpose: "",
-    });
-  });
-
-  test("a new agent is a project and its role", () => {
-    const made = agentSchema.parse({
-      name: "Fitness",
-      icon: "",
-      instructions: "",
-      defaultModelId: "",
-      tier: "agent",
-      parentId: "",
-      purpose: "Tracks runs.",
-    });
-    expect(made.name).toBe("Fitness");
-    expect(made.role).toEqual({ tier: "agent", purpose: "Tracks runs." });
-    expect(made).not.toHaveProperty("defaultModelId");
-  });
-
-  test("labels name an expert's agent, and lists put it under its agent", () => {
-    expect(team.map((item) => roleLabel(item, team))).toEqual([
-      "Expert",
-      "Expert of Fitness",
-      "Agent",
-    ]);
-    const luna = specialist("Luna", "assistant");
-    expect(roleLabel(luna, team)).toBe("Assistant");
-    // Activity shows handed-over work, which an assistant never gets.
-    expect(bySpecialist([luna, ...team]).map((item) => item.name)).toEqual([
-      "Fitness",
-      "Food",
-      "Shared",
-    ]);
-    expect(agentsFor(team, "Fitness")).toEqual([]);
-    expect(agentsFor(team)).toHaveLength(1);
-  });
-
-  test("activity filters by who and by what became of it", () => {
-    const task = (id: string, projectId: string, unread: boolean, awaitingApproval = false) =>
-      ({ id, projectId, unread, awaitingApproval }) as ChatSummaryResponse;
+describe("activity", () => {
+  test("it filters by who and by what became of it", () => {
+    const task = (id: string, personaId: string, unread: boolean, awaitingApproval = false) =>
+      ({ id, personaId, unread, awaitingApproval }) as ChatSummaryResponse;
     const tasks = [
       task("a", "Food", true),
       task("b", "Food", false),
@@ -473,7 +386,7 @@ describe("plugins", () => {
         />
       );
     expect(row(installed)).toContain('role="switch"');
-    expect(row({ ...installed, toolServerId: PROJECT })).toContain("Open Tool Server");
+    expect(row({ ...installed, toolServerId: PERSONA })).toContain("Open Tool Server");
     expect(
       render(
         <SourceRow
@@ -487,7 +400,7 @@ describe("plugins", () => {
     ).toContain("1 Problem");
   });
 
-  test("a project follows a plugin's own switch or chooses", () => {
+  test("an assistant follows a plugin's own switch or chooses", () => {
     const choices = (choice: boolean | null) =>
       render(
         <PluginChoices

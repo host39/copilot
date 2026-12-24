@@ -1,4 +1,4 @@
-//! `chat`: chats, their messages and turn snapshots, read state, search, save as project, and
+//! `chat`: chats, their messages and turn snapshots, read state, search, save as persona, and
 //! turn preparation (`prepare`, which saves the user message and hands the engine a
 //! `PreparedTurn`).
 

@@ -11,7 +11,7 @@ export type PluginSummary = { id: string, repository: PluginRef, plugin: PluginL
  */
 toolServerId: string | null, 
 /**
- * Whether it applies where a project does not choose. Always `true` for an `mcp`
+ * Whether it applies where a persona does not choose. Always `true` for an `mcp`
  * or a `wasm` plugin, which has a tool server's switches.
  */
 enabled: boolean, createdAt: string, updatedAt: string, };

@@ -44,7 +44,7 @@ Sign-ins and passwords for tool servers that others share are deleted too, becau
 3. `POST /open/finish` puts all of it into the tables in one transaction and deletes the sealed records. If a row breaks a rule or a file is missing, nothing changes (`RECORDS_INVALID`).
 4. `POST /disable` deletes the key. rsauth's own route for that is closed, because it does not know whether records still need the key.
 
-A plaintext record is the rows of one thing, by table: a chat with its tools, approvals and summary, for example. The same layout moves the rows in both directions, so a new column has to be added to it. The test `every_column_is_sealed_or_left_out_on_purpose` in `packages/database/tests/schema/encryption.rs` fails until it is there or listed as left out. A row whose project, chat or tool server is gone is dropped or loses the reference, as if that had been deleted on the server.
+A plaintext record is the rows of one thing, by table: a chat with its tools, approvals and summary, for example. The same layout moves the rows in both directions, so a new column has to be added to it. The test `every_column_is_sealed_or_left_out_on_purpose` in `packages/database/tests/schema/encryption.rs` fails until it is there or listed as left out. A row whose assistant, chat or tool server is gone is dropped or loses the reference, as if that had been deleted on the server.
 
 The text that a search made from documents, and the vectors of it and of the notes, are not moved. The server makes them again. The text of scanned pages is moved, because reading them costs money.
 
@@ -52,7 +52,7 @@ The text that a search made from documents, and the vectors of it and of the not
 
 The server has no key, but it stores and delivers the records. It sees this of an encrypted account:
 
-- The kind of each record (chat, message, project, schedule and so on), its size, how many there are, and when each was made and changed. From that it can tell when a person writes, how long answers are and when schedules run.
+- The kind of each record (chat, message, persona, schedule and so on), its size, how many there are, and when each was made and changed. From that it can tell when a person writes, how long answers are and when schedules run.
 - The size of each file, and that it belongs to the account.
 - The network address of each device, sign-ins and what administrators decide.
 
@@ -111,7 +111,7 @@ With 10,000 messages and 1,000 pages (2,000 pieces, 1,536 numbers each) in the e
 
 ### Schedules
 
-The server cannot run a schedule it cannot read, so an open app does, with the same agents, experts and tools as in a chat. When several devices are open, one takes the run: it saves the schedule with its next time, and the server accepts only one change of a version. All that the server learns is that a schedule changed, and when.
+The server cannot run a schedule it cannot read, so an open app does, with the same assistants, agents and tools as in a chat. When several devices are open, one takes the run: it saves the schedule with its next time, and the server accepts only one change of a version. All that the server learns is that a schedule changed, and when.
 
 - A device takes a run only while it reaches the server and has every change. Without a connection no schedule runs, because another device may have taken the run.
 - A run that is more than an hour late counts as missed. The schedule says what happens then: it runs once as soon as an app is open (the default), however many runs were missed, or it is skipped. The Scheduled list shows a missed run with its time.

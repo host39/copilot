@@ -84,7 +84,7 @@ test("a phone signs in, chats, approves a tool call, and closes dialogs with bac
   await expect(drawer).not.toBeVisible();
   await menuButton(page).tap();
   await expect(drawer).toBeVisible();
-  await expect(drawer.getByRole("link", { name: "New Chat" })).toBeVisible();
+  await expect(drawer.getByRole("link", { name: "New Chat", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(drawer).not.toBeVisible();
 
@@ -219,7 +219,7 @@ test("a phone signs in, chats, approves a tool call, and closes dialogs with bac
 
   // The chat is in the drawer's list, and following it closes the drawer.
   await menuButton(page).tap();
-  await drawer.getByRole("link", { name: "New Chat" }).tap();
+  await drawer.getByRole("link", { name: "New Chat", exact: true }).tap();
   await expect(drawer).not.toBeVisible();
   await expect(greeting(page)).toBeVisible();
 });
@@ -259,13 +259,13 @@ test("a phone gets a picture and a file from the model", async ({ page }) => {
   await fitsTheScreen(page);
 });
 
-// A project's icon on a phone: the field opens the emoji picker as a sheet along the bottom of
-// the screen, a search narrows it, a tap picks, Clear empties the field, and the project saves
-// with the emoji the person tapped. The New project dialog opens by its address.
-test("a phone picks a project icon from the emoji sheet", async ({ page }) => {
+// An assistant's icon on a phone: the field opens the emoji picker as a sheet along the bottom of
+// the screen, a search narrows it, a tap picks, Clear empties the field, and the assistant saves
+// with the emoji the person tapped. The New Assistant dialog opens by its address.
+test("a phone picks an assistant's icon from the emoji sheet", async ({ page }) => {
   await signIn(page);
-  await page.goto("/projects/new");
-  const dialog = page.getByRole("dialog", { name: "New Project" });
+  await page.goto("/assistants/new");
+  const dialog = page.getByRole("dialog", { name: "New Assistant" });
   await expect(dialog).toBeVisible();
   await expect(greeting(page)).toBeAttached();
   const icon = dialog.getByRole("button", { name: /^Icon/ });
@@ -301,8 +301,8 @@ test("a phone picks a project icon from the emoji sheet", async ({ page }) => {
   await expect(icon).toHaveAccessibleName("Icon 🌍");
 
   await dialog.getByRole("textbox", { name: "Name" }).fill("Trips");
-  await dialog.getByRole("button", { name: "Create Project" }).tap();
-  await expect(page).toHaveURL(/\/projects\/[0-9a-f-]+$/);
+  await dialog.getByRole("button", { name: "Create Assistant" }).tap();
+  await expect(page).toHaveURL(/\/assistants\/[0-9a-f-]+$/);
   await expect(page.getByRole("heading", { level: 1, name: "Trips" })).toBeVisible();
   await fitsTheScreen(page);
 });
@@ -391,7 +391,7 @@ function pdf(lines: string[]): Buffer {
   return Buffer.from(file, "latin1");
 }
 
-// A PDF on a phone: turns on Read Documents, uploads one to a project, waits until it is read, asks
+// A PDF on a phone: turns on Read Documents, uploads one to an assistant, waits until it is read, asks
 // about it, and opens the cited passage from the number in the answer by touch and from the list
 // under it by keyboard.
 test("a phone asks about a PDF and opens the page an answer cites", async ({ page }) => {
@@ -403,10 +403,10 @@ test("a phone asks about a PDF and opens the page an answer cites", async ({ pag
     await expect(feature).toBeChecked();
   }
 
-  await page.goto("/projects/new");
-  const dialog = page.getByRole("dialog", { name: "New Project" });
+  await page.goto("/assistants/new");
+  const dialog = page.getByRole("dialog", { name: "New Assistant" });
   await dialog.getByRole("textbox", { name: "Name" }).fill("Machine");
-  await dialog.getByRole("button", { name: "Create Project" }).tap();
+  await dialog.getByRole("button", { name: "Create Assistant" }).tap();
   await expect(page.getByRole("heading", { level: 1, name: "Machine" })).toBeVisible();
   await page.getByRole("tab", { name: "Details" }).tap();
   await page.getByRole("button", { name: "Manage Files" }).tap();
@@ -425,7 +425,7 @@ test("a phone asks about a PDF and opens the page an answer cites", async ({ pag
   await fitsTheScreen(page);
   await page.keyboard.press("Escape");
 
-  await page.getByRole("link", { name: "New Chat in Project" }).tap();
+  await page.getByRole("main").getByRole("link", { name: "New Chat", exact: true }).tap();
   const composer = page.getByRole("textbox", { name: "Message" });
   await composer.tap();
   await composer.fill('tool search_files {"query": "valve"}');

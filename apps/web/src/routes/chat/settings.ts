@@ -7,7 +7,7 @@ import type {
   Features,
   MessageResponse,
   ModelResponse,
-  ProjectResponse,
+  PersonaResponse,
 } from "@copilot/contracts";
 import { builtinOn } from "@web/components/Chat/tools";
 import type { ViewMessage } from "@web/routes/chat/stream";
@@ -40,66 +40,57 @@ export function modelNotice(
 }
 
 /**
- * Whether tools were turned on for the chat's next turn: the project's servers with the chat's
+ * Whether tools were turned on for the chat's next turn: the persona's servers with the chat's
  * overrides applied, or a built-in tool other than Files, which is on unless turned off.
  */
 export function toolsOn(
   chat: Pick<ChatResponse, "toolOverrides" | "builtinTools">,
-  project: Pick<ProjectResponse, "toolServerIds" | "builtinTools"> | null | undefined
+  persona: Pick<PersonaResponse, "toolServerIds" | "builtinTools"> | null | undefined
 ): boolean {
-  const servers = new Set(project?.toolServerIds ?? []);
+  const servers = new Set(persona?.toolServerIds ?? []);
   for (const item of chat.toolOverrides) {
     if (item.enabled) servers.add(item.serverId);
     else servers.delete(item.serverId);
   }
-  const builtin = builtinOn(chat.builtinTools, project);
+  const builtin = builtinOn(chat.builtinTools, persona);
   return servers.size > 0 || builtin.some((tool) => tool !== "files");
 }
 
 export type MenuAction =
-  | "project"
+  | "persona"
   | "instructions"
-  | "move"
   | "memories"
   | "access"
   | "fork"
   | "usage"
   | "pin"
   | "schedule"
-  | "save-as-project"
   | "save-instructions"
   | "delete";
 
 /**
- * The overflow menu's actions: a project chat offers its project and Save instructions to
- * project (while it has instructions); a standalone chat offers Save as project. Every chat offers
- * Schedule This Prompt and Fork Chat; Memories and Access to Other Chats show while the server has
- * them on. `usage` is for phones, whose header has no room for it (see the header).
+ * The overflow menu's actions: every chat offers its assistant or agent, Schedule This Prompt, and
+ * Fork Chat; Save Instructions while it has some; Memories and Access to Other Chats while the
+ * server has them on. `usage` is for phones, whose header has no room for it (see the header).
  */
 export function menuActions(
-  chat: Pick<ChatResponse, "projectId" | "instructions">,
+  chat: Pick<ChatResponse, "instructions">,
   features: Pick<Features, "memory" | "retrieval">
 ): MenuAction[] {
-  const inProject = chat.projectId !== null;
   return [
-    ...(inProject ? (["project"] as const) : []),
+    "persona",
     "instructions",
-    "move",
     "pin",
     ...(features.memory ? (["memories"] as const) : []),
     ...(features.retrieval ? (["access"] as const) : []),
     "schedule",
     "fork",
-    ...(inProject
-      ? chat.instructions.trim()
-        ? (["save-instructions"] as const)
-        : []
-      : (["save-as-project"] as const)),
+    ...(chat.instructions.trim() ? (["save-instructions"] as const) : []),
     "delete",
   ];
 }
 
-/** `addition` after `current`, separated by a blank line ("Insert from project..."). */
+/** `addition` after `current`, separated by a blank line ("Copy Instructions From"). */
 export function insertInstructions(current: string, addition: string): string {
   const before = current.trimEnd();
   const text = addition.trim();

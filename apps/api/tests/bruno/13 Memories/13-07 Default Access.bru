@@ -16,11 +16,11 @@ auth:bearer {
 
 assert {
   res.status: eq 200
-  res.body.data.mode: eq account
+  res.body.data.mode: eq persona
 }
 
 docs {
   **Endpoint:** `GET /api/chats/{id}/access`
 
-  **This test verifies:** a chat outside a project may read all of the user's chats.
+  **This test verifies:** a chat may read the chats of its own assistant.
 }

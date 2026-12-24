@@ -7,11 +7,11 @@ use crate::domains::chat::{Message, MessageRepository, Part, RunMode};
 use crate::domains::conversation::{Extension, ExtensionTurn};
 use crate::domains::file::{FileLimits, FileService, FileUpdate};
 use crate::domains::note::Note;
-use crate::domains::project::{NewProject, ProjectService};
+use crate::domains::persona::{NewPersona, PersonaService};
 use crate::domains::retrieval::{SEARCH_CHATS, SEARCH_FILES};
 use crate::domains::settings::{Switches, UserSettings};
 use crate::shared::constants::SEARCH_QUERY_CHARS;
-use crate::shared::ids::{NoteId, ProjectId};
+use crate::shared::ids::{NoteId, PersonaId};
 use crate::testing::{FixedClock, MemoryStore, actor};
 
 struct Fixture {
@@ -39,14 +39,14 @@ fn fixture() -> Fixture {
 }
 
 impl Fixture {
-    async fn project(&self) -> ProjectId {
+    async fn persona(&self) -> PersonaId {
         let store = self.store.clone();
-        let projects = ProjectService::new(store.clone(), store.clone(), store, self.clock.clone());
-        let input = NewProject {
+        let personas = PersonaService::new(store.clone(), store.clone(), store, self.clock.clone());
+        let input = NewPersona {
             name: "Health".to_owned(),
-            ..NewProject::default()
+            ..NewPersona::default()
         };
-        projects.create(&self.user, input).await.unwrap().id()
+        personas.create(&self.user, input).await.unwrap().id()
     }
 
     /// A chat of `user` with one message.
@@ -54,12 +54,15 @@ impl Fixture {
         &self,
         user: &Actor,
         title: &str,
-        project: Option<ProjectId>,
+        persona: Option<PersonaId>,
         text: &str,
     ) -> Chat {
-        let chat = Chat::create(user.user_id, self.clock.now())
-            .with_project(project)
-            .titled_by(title);
+        let chat = Chat::create(
+            user.user_id,
+            persona.unwrap_or(PersonaId::first(user.user_id)),
+            self.clock.now(),
+        )
+        .titled_by(title);
         ChatRepository::insert(&*self.store, &chat).await.unwrap();
         let part = Part::Text {
             text: text.to_owned(),
@@ -144,12 +147,12 @@ impl Fixture {
 #[tokio::test]
 async fn a_chat_reads_the_chats_its_access_allows() {
     let f = fixture();
-    let project = f.project().await;
+    let persona = f.persona().await;
     let food = f
         .chat(
             &f.user,
             "Nutrition",
-            Some(project),
+            Some(persona),
             "Lunch had 600 calories",
         )
         .await;
@@ -159,14 +162,10 @@ async fn a_chat_reads_the_chats_its_access_allows() {
     let asking = f.chat(&f.user, "Asking", None, "How many calories?").await;
     let words = json!({"query": "calories"});
 
-    let both = f.found(&asking, words.clone()).await;
-    assert_eq!(
-        both,
-        ["Exercise", "Nutrition"],
-        "all of the user's, not itself"
-    );
+    let own = f.found(&asking, words.clone()).await;
+    assert_eq!(own, ["Exercise"], "those of its assistant, not itself");
     let inside = f
-        .chat(&f.user, "Inside", Some(project), "How many calories?")
+        .chat(&f.user, "Inside", Some(persona), "How many calories?")
         .await;
     assert_eq!(f.found(&inside, words.clone()).await, ["Nutrition"]);
 
@@ -178,12 +177,7 @@ async fn a_chat_reads_the_chats_its_access_allows() {
     .await;
     assert_eq!(f.found(&asking, words.clone()).await, ["Nutrition"]);
 
-    for mode in [
-        ChatAccessMode::None,
-        ChatAccessMode::Selected,
-        // It is in no project.
-        ChatAccessMode::Project,
-    ] {
+    for mode in [ChatAccessMode::None, ChatAccessMode::Selected] {
         f.access(&asking, mode, Vec::new()).await;
         assert!(f.tools(&asking, true).await.is_empty(), "{mode}");
         assert!(f.call(&asking, SEARCH_CHATS, words.clone()).await.is_err());
@@ -192,13 +186,13 @@ async fn a_chat_reads_the_chats_its_access_allows() {
         .search
         .set_access(&f.user, Reader::Chat(asking.id()), None)
         .await;
-    assert_eq!(reset.unwrap().mode, ChatAccessMode::Account);
+    assert_eq!(reset.unwrap().mode, ChatAccessMode::Persona);
 }
 
 #[tokio::test]
-async fn a_projects_chats_have_its_access_until_one_has_its_own() {
+async fn a_personas_chats_have_its_access_until_one_has_its_own() {
     let f = fixture();
-    let agent = f.project().await;
+    let agent = f.persona().await;
     let food = f
         .chat(&f.user, "Nutrition", None, "Lunch had 600 calories")
         .await;
@@ -214,17 +208,17 @@ async fn a_projects_chats_have_its_access_until_one_has_its_own() {
     };
     assert!(f.found(&asking, words.clone()).await.is_empty());
 
-    set(Reader::Project(agent), ChatAccessMode::Account, Vec::new()).await;
-    let both = f.found(&asking, words.clone()).await;
-    assert_eq!(both, ["Exercise", "Nutrition"]);
+    set(Reader::Persona(agent), ChatAccessMode::Account, Vec::new()).await;
+    let own = f.found(&asking, words.clone()).await;
+    assert_eq!(own, ["Exercise", "Nutrition"]);
     let picked = vec![food.id()];
-    set(Reader::Project(agent), ChatAccessMode::Selected, picked).await;
+    set(Reader::Persona(agent), ChatAccessMode::Selected, picked).await;
     assert_eq!(f.found(&asking, words.clone()).await, ["Nutrition"]);
     set(Reader::Chat(asking.id()), ChatAccessMode::None, Vec::new()).await;
     assert!(f.tools(&asking, true).await.is_empty());
 
     let stranger = actor();
-    let foreign = f.search.access(&stranger, Reader::Project(agent)).await;
+    let foreign = f.search.access(&stranger, Reader::Persona(agent)).await;
     assert!(matches!(foreign, Err(DomainError::EntityNotFound { .. })));
 }
 
@@ -270,10 +264,10 @@ async fn messages_are_found_by_time() {
 }
 
 #[tokio::test]
-async fn project_files_outside_the_prompt_are_searched() {
+async fn persona_files_outside_the_prompt_are_searched() {
     let f = fixture();
-    let project = f.project().await;
-    let chat = f.chat(&f.user, "Manual", Some(project), "Hi").await;
+    let persona = f.persona().await;
+    let chat = f.chat(&f.user, "Manual", Some(persona), "Hi").await;
     let files = FileService::new(
         f.store.clone(),
         f.store.clone(),
@@ -286,7 +280,7 @@ async fn project_files_outside_the_prompt_are_searched() {
         "{}The valve closes at 80 degrees.",
         "Filler line.\n".repeat(400)
     );
-    let owner = FileOwner::Project(project);
+    let owner = FileOwner::Persona(persona);
     let file = files
         .upload(&f.user, owner, "manual.txt", Bytes::from(text))
         .await
@@ -708,7 +702,7 @@ fn entry(user: crate::shared::ids::UserId, number: u32) -> NoteEntry {
             corrected_at: None,
         },
         chat_title: String::new(),
-        project_id: None,
+        persona_id: PersonaId::first(user),
     }
 }
 

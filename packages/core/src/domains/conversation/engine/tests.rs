@@ -24,7 +24,7 @@ use crate::domains::conversation::context::{DATA_NOTE, SCHEDULE_NOTE};
 use crate::domains::conversation::engine::calls::FAILED;
 use crate::domains::file::{FileLimits, FileOwner, FileRepository};
 use crate::domains::note::{Note, NoteChanges, NoteQuery, NoteService};
-use crate::domains::project::{NewProject, ProjectService};
+use crate::domains::persona::{NewPersona, PersonaService};
 use crate::domains::provider::{Connections, DeploymentService, NewProvider, OpenAiApi, Preset};
 use crate::domains::schedule::{CreatedBy, NewSchedule, OnAsk, ScheduleQuery};
 use crate::domains::settings::{SettingsRepository, Switches, UserSettings};
@@ -41,7 +41,7 @@ use crate::shared::actor::Actor;
 use crate::shared::base_url::BaseUrl;
 use crate::shared::builtin_tool::BuiltinTool;
 use crate::shared::constants::{AUDIO_OUT_MAX_BYTES, MCP_RESULT_MAX_BYTES};
-use crate::shared::ids::{ChatId, ModelId, ProjectId, ToolServerId, UserId};
+use crate::shared::ids::{ChatId, ModelId, PersonaId, ToolServerId, UserId};
 use crate::shared::net::PrivateNetwork;
 use crate::shared::reasoning::ReasoningLevel;
 use crate::testing::{
@@ -57,7 +57,7 @@ struct Fixture {
     chats: ChatService,
     engine: ChatEngine,
     connections: Connections,
-    projects: ProjectService,
+    personas: PersonaService,
     schedules: ScheduleService,
     tools: ToolService,
     gateway: Arc<ScriptedGateway>,
@@ -126,7 +126,7 @@ fn fixture_with(limits: FileLimits, connection: NewProvider) -> Fixture {
             clock.clone(),
         ),
         connections,
-        projects: ProjectService::new(store.clone(), store.clone(), store.clone(), clock.clone()),
+        personas: PersonaService::new(store.clone(), store.clone(), store.clone(), clock.clone()),
         clock,
         schedules,
         tools,
@@ -189,7 +189,7 @@ impl Fixture {
             .server
     }
 
-    /// A standalone chat with the GitHub server turned on.
+    /// A chat with the GitHub server turned on.
     async fn tool_chat(&self, approval: ApprovalMode) -> (Chat, ToolServer) {
         let server = self.server(approval).await;
         let chat = self
@@ -1475,15 +1475,15 @@ async fn unattended_runs_deny_or_pause_ask_tools() {
     let f = fixture();
     let server = f.server(ApprovalMode::Ask).await;
     let model = f.model(ReportedCapabilities::default()).await;
-    let project = f
-        .projects
+    let persona = f
+        .personas
         .create(
             &f.caller,
-            NewProject {
+            NewPersona {
                 name: "Work".to_owned(),
                 builtin_tools: Some(vec![BuiltinTool::Schedules]),
                 tool_server_ids: vec![server.id()],
-                ..NewProject::default()
+                ..NewPersona::default()
             },
         )
         .await
@@ -1493,7 +1493,7 @@ async fn unattended_runs_deny_or_pause_ask_tools() {
         cron: "0 9 * * *".to_owned(),
         timezone: "UTC".to_owned(),
         prompt: "News?".to_owned(),
-        project_id: Some(project.id()),
+        persona_id: Some(persona.id()),
         model_id: Some(model),
         on_ask,
         ..NewSchedule::default()
@@ -1836,8 +1836,8 @@ impl FileRepository for Gauge {
         FileRepository::update(self.store.as_ref(), file).await
     }
 
-    async fn move_to(&self, user: UserId, ids: &[FileId], project: ProjectId) -> DomainResult<()> {
-        FileRepository::move_to(self.store.as_ref(), user, ids, project).await
+    async fn move_to(&self, user: UserId, ids: &[FileId], persona: PersonaId) -> DomainResult<()> {
+        FileRepository::move_to(self.store.as_ref(), user, ids, persona).await
     }
 
     async fn delete(&self, user: UserId, id: FileId) -> DomainResult<bool> {
@@ -2000,13 +2000,13 @@ async fn prepare_and_run_read_at_most_four_rows_at_once() {
         files.clone(),
         f.clock.clone(),
     );
-    let project = f
-        .projects
+    let persona = f
+        .personas
         .create(
             &f.caller,
-            NewProject {
+            NewPersona {
                 name: "Docs".to_owned(),
-                ..NewProject::default()
+                ..NewPersona::default()
             },
         )
         .await
@@ -2015,7 +2015,7 @@ async fn prepare_and_run_read_at_most_four_rows_at_once() {
         files
             .upload(
                 &f.caller,
-                FileOwner::Project(project.id()),
+                FileOwner::Persona(persona.id()),
                 &format!("notes-{index}.md"),
                 Bytes::from(format!("Note {index}")),
             )
@@ -2024,7 +2024,7 @@ async fn prepare_and_run_read_at_most_four_rows_at_once() {
     }
     let chat = f
         .chat(NewChat {
-            project_id: Some(project.id()),
+            persona_id: Some(persona.id()),
             ..NewChat::default()
         })
         .await;

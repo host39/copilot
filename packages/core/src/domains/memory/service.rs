@@ -5,12 +5,12 @@ use std::sync::Arc;
 use crate::domains::chat::{Chat, ChatRepository};
 use crate::domains::memory::entities::Memory;
 use crate::domains::memory::ports::{ChatMemory, MemoryQuery, MemoryRepository};
-use crate::domains::project::ProjectRepository;
+use crate::domains::persona::PersonaRepository;
 use crate::ports::clock::Clock;
 use crate::shared::actor::Actor;
 use crate::shared::constants::{MEMORIES_PER_LEVEL, PROPOSALS_PER_LEVEL};
 use crate::shared::errors::{DomainError, DomainResult};
-use crate::shared::ids::{ChatId, MemoryId, ProjectId};
+use crate::shared::ids::{ChatId, MemoryId, PersonaId};
 
 /// Code of a memory over the count limit of its level.
 const MEMORY_LIMIT: &str = "MEMORY_LIMIT";
@@ -19,7 +19,7 @@ const MEMORY_LIMIT: &str = "MEMORY_LIMIT";
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct NewMemory {
     pub content: String,
-    pub project_id: Option<ProjectId>,
+    pub persona_id: Option<PersonaId>,
 }
 
 /// Input of [`MemoryService::update`]; `None` keeps a field.
@@ -35,7 +35,7 @@ pub struct MemoryUpdate {
 #[derive(Clone)]
 pub struct MemoryService {
     memories: Arc<dyn MemoryRepository>,
-    projects: Arc<dyn ProjectRepository>,
+    personas: Arc<dyn PersonaRepository>,
     chats: Arc<dyn ChatRepository>,
     clock: Arc<dyn Clock>,
 }
@@ -43,13 +43,13 @@ pub struct MemoryService {
 impl MemoryService {
     pub fn new(
         memories: Arc<dyn MemoryRepository>,
-        projects: Arc<dyn ProjectRepository>,
+        personas: Arc<dyn PersonaRepository>,
         chats: Arc<dyn ChatRepository>,
         clock: Arc<dyn Clock>,
     ) -> Self {
         Self {
             memories,
-            projects,
+            personas,
             chats,
             clock,
         }
@@ -60,36 +60,30 @@ impl MemoryService {
     }
 
     pub async fn create(&self, actor: &Actor, input: NewMemory) -> DomainResult<Memory> {
-        if let Some(id) = input.project_id {
-            self.projects
+        if let Some(id) = input.persona_id {
+            self.personas
                 .get(actor.user_id, id)
                 .await?
-                .ok_or_else(|| DomainError::not_found("Project", id.to_string()))?;
+                .ok_or_else(|| DomainError::not_found("Assistant or agent", id.to_string()))?;
         }
         let memory = Memory::written(
             actor.user_id,
-            input.project_id,
+            input.persona_id,
             &input.content,
             self.clock.now(),
         )?;
         self.insert(memory).await
     }
 
-    /// What a model asks to remember in `chat`, for its project when `project` says so.
+    /// What a model asks to remember in `chat`, for its persona when `persona` says so.
     pub async fn propose(
         &self,
         actor: &Actor,
         chat: &Chat,
         content: &str,
-        project: bool,
+        persona: bool,
     ) -> DomainResult<Memory> {
-        let level = match (project, chat.project_id()) {
-            (true, None) => {
-                return Err(DomainError::validation("This chat is not in a project."));
-            }
-            (true, id) => id,
-            (false, _) => None,
-        };
+        let level = persona.then(|| chat.persona_id());
         let memory = Memory::proposed(actor.user_id, level, chat.id(), content, self.clock.now())?;
         self.insert(memory).await
     }
@@ -156,7 +150,7 @@ impl MemoryService {
 
     pub(crate) async fn active(&self, actor: &Actor, chat: &Chat) -> DomainResult<Vec<ChatMemory>> {
         self.memories
-            .of_chat(actor.user_id, chat.id(), chat.project_id())
+            .of_chat(actor.user_id, chat.id(), chat.persona_id())
             .await
     }
 

@@ -1,7 +1,7 @@
 use chrono::{DateTime, Utc};
 use copilot_core::{
-    Chat, ChatId, ChatRepository, CreatedBy, CronRule, OnAsk, OnMissed, Project, ProjectId,
-    ProjectRepository, ReasoningLevel, Review, RunOutcome, RunRecord, RunStatus, Schedule,
+    Chat, ChatId, ChatRepository, CreatedBy, CronRule, OnAsk, OnMissed, Persona, PersonaId,
+    PersonaRepository, ReasoningLevel, Review, RunOutcome, RunRecord, RunStatus, Schedule,
     ScheduleId, ScheduleParts, ScheduleQuery, ScheduleRepository, UserId,
 };
 use copilot_database::{DbPool, PgStore};
@@ -14,14 +14,15 @@ use crate::{NOW, at, model, store, user};
 pub async fn schedule(store: &PgStore, owner: UserId, model: Uuid, enabled: bool) -> Uuid {
     let id = Uuid::now_v7();
     sqlx::query(
-        "INSERT INTO schedules (created_at, updated_at, next_run_at, id, user_id, model_id, \
-         enabled, name, cron, timezone, prompt, created_by) \
-         VALUES ($1, $1, $2, $3, $4, $5, $6, 'Daily', '0 9 * * *', 'UTC', 'Summarize.', 'user')",
+        "INSERT INTO schedules (created_at, updated_at, next_run_at, id, user_id, persona_id, \
+         model_id, enabled, name, cron, timezone, prompt, created_by) \
+         VALUES ($1, $1, $2, $3, $4, $5, $6, $7, 'Daily', '0 9 * * *', 'UTC', 'Summarize.', 'user')",
     )
     .bind(at(0))
     .bind(enabled.then(|| at(60)))
     .bind(id)
     .bind(owner.uuid())
+    .bind(PersonaId::first(owner).uuid())
     .bind(model)
     .bind(enabled)
     .execute(store.pool())
@@ -85,9 +86,16 @@ async fn due_schedules_take_turns_between_owners_and_busy_owners_wait(pool: DbPo
 /// A daily schedule of `owner` on `model` at 09:00 UTC, created at `at(0)`.
 fn daily(owner: UserId, model: &copilot_core::Model) -> Schedule {
     let rule = CronRule::parse("0 9 * * *", "UTC", at(0)).unwrap();
-    Schedule::create(owner, "Daily", rule, "Summarize.", at(0))
-        .unwrap()
-        .with_model(Some(model.id()))
+    Schedule::create(
+        owner,
+        PersonaId::first(owner),
+        "Daily",
+        rule,
+        "Summarize.",
+        at(0),
+    )
+    .unwrap()
+    .with_model(Some(model.id()))
 }
 
 /// The schedule as stored.
@@ -105,21 +113,16 @@ async fn schedules_round_trip_and_list_by_target(pool: DbPool) {
     let owner = user(&store).await;
     let other = user(&store).await;
     let model = model(&store).await;
-    let project = Project::create(owner, "Research", at(0)).unwrap();
-    ProjectRepository::insert(&store, &project).await.unwrap();
-    let chat = Chat::create(owner, at(0)).with_project(Some(project.id()));
+    let persona = Persona::create(owner, "Research", at(0)).unwrap();
+    PersonaRepository::insert(&store, &persona).await.unwrap();
+    let chat = Chat::create(owner, persona.id(), at(0));
     ChatRepository::insert(&store, &chat).await.unwrap();
 
-    let standalone = daily(owner, &model)
-        .with_instructions("Be brief.")
-        .with_reasoning(Some(ReasoningLevel::Low));
-    ScheduleRepository::insert(&store, &standalone)
-        .await
-        .unwrap();
+    let first = daily(owner, &model).with_reasoning(Some(ReasoningLevel::Low));
+    ScheduleRepository::insert(&store, &first).await.unwrap();
     let rule = CronRule::parse("30 7 * * 1-5", "Europe/Berlin", at(0)).unwrap();
-    let assistant = Schedule::create(owner, "Weekday news", rule, "News.", at(1))
+    let assistant = Schedule::create(owner, persona.id(), "Weekday news", rule, "News.", at(1))
         .unwrap()
-        .in_project(Some(project.id()))
         .with_model(Some(model.id()))
         .with_on_ask(OnAsk::Pause)
         .by_assistant(chat.id())
@@ -128,10 +131,10 @@ async fn schedules_round_trip_and_list_by_target(pool: DbPool) {
         .await
         .unwrap();
 
-    assert_eq!(stored(&store, owner, standalone.id()).await, standalone);
+    assert_eq!(stored(&store, owner, first.id()).await, first);
     assert_eq!(stored(&store, owner, assistant.id()).await, assistant);
     assert_eq!(
-        ScheduleRepository::get(&store, other, standalone.id())
+        ScheduleRepository::get(&store, other, first.id())
             .await
             .unwrap(),
         None
@@ -149,25 +152,24 @@ async fn schedules_round_trip_and_list_by_target(pool: DbPool) {
     };
     assert_eq!(
         list(ScheduleQuery::default()).await,
-        vec![standalone.id(), assistant.id()],
+        vec![first.id(), assistant.id()],
         "oldest first"
     );
-    let in_project = ScheduleQuery {
-        project: Some(project.id()),
+    let in_persona = ScheduleQuery {
+        persona: Some(persona.id()),
         ..ScheduleQuery::default()
     };
-    assert_eq!(list(in_project).await, vec![assistant.id()]);
-    let from_chat = ScheduleQuery {
-        source_chat: Some(chat.id()),
+    assert_eq!(list(in_persona).await, vec![assistant.id()]);
+    let by_assistant = ScheduleQuery {
         created_by: Some(CreatedBy::Assistant),
         ..ScheduleQuery::default()
     };
-    assert_eq!(list(from_chat).await, vec![assistant.id()]);
+    assert_eq!(list(by_assistant).await, vec![assistant.id()]);
     let by_user = ScheduleQuery {
         created_by: Some(CreatedBy::User),
         ..ScheduleQuery::default()
     };
-    assert_eq!(list(by_user).await, vec![standalone.id()]);
+    assert_eq!(list(by_user).await, vec![first.id()]);
     assert!(
         ScheduleRepository::list(&store, other, ScheduleQuery::default())
             .await
@@ -178,12 +180,12 @@ async fn schedules_round_trip_and_list_by_target(pool: DbPool) {
     assert_eq!(store.count_enabled(other).await.unwrap(), 0);
 
     assert!(
-        !ScheduleRepository::delete(&store, other, standalone.id())
+        !ScheduleRepository::delete(&store, other, first.id())
             .await
             .unwrap()
     );
     assert!(
-        ScheduleRepository::delete(&store, owner, standalone.id())
+        ScheduleRepository::delete(&store, owner, first.id())
             .await
             .unwrap()
     );
@@ -196,7 +198,7 @@ async fn what_a_review_reads_is_stored_with_each_kind_of_write(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
     let review = |tokens| Review {
-        projects: vec![ProjectId::generate()],
+        personas: vec![PersonaId::generate()],
         chats: vec![ChatId::generate(), ChatId::generate()],
         tokens,
     };
@@ -237,7 +239,6 @@ async fn settings_writes_never_touch_the_rule_or_the_schedulers_columns(pool: Db
         .unwrap()
         .with_prompt("Lunch ideas.")
         .unwrap()
-        .with_instructions("Short.")
         .with_model(Some(other_model.id()))
         .with_reasoning(Some(ReasoningLevel::High))
         .with_on_ask(OnAsk::Pause)
@@ -249,7 +250,6 @@ async fn settings_writes_never_touch_the_rule_or_the_schedulers_columns(pool: Db
     let after = stored(&store, owner, schedule.id()).await;
     assert_eq!(after.name(), "Noon");
     assert_eq!(after.prompt(), "Lunch ideas.");
-    assert_eq!(after.instructions(), "Short.");
     assert_eq!(after.model_id(), Some(other_model.id()));
     assert_eq!(after.reasoning(), Some(ReasoningLevel::High));
     assert_eq!(after.on_ask(), OnAsk::Pause);
@@ -406,6 +406,7 @@ async fn due_reads_copilots_tables_only_and_leaves_out_skipped_owners(pool: DbPo
     ScheduleRepository::insert(&store, &off).await.unwrap();
     let later = Schedule::create(
         second,
+        PersonaId::first(second),
         "Later",
         CronRule::parse("0 9 1 1 *", "UTC", at(0)).unwrap(),
         "Happy new year.",
@@ -528,13 +529,12 @@ fn parts(schedule: &Schedule) -> ScheduleParts {
     ScheduleParts {
         id: schedule.id(),
         user_id: schedule.user_id(),
-        project_id: schedule.project_id(),
+        persona_id: schedule.persona_id(),
         model_id: schedule.model_id(),
         source_chat_id: schedule.source_chat_id(),
         name: schedule.name().to_owned(),
         rule: schedule.rule().clone(),
         prompt: schedule.prompt().to_owned(),
-        instructions: schedule.instructions().to_owned(),
         reasoning: schedule.reasoning(),
         on_ask: schedule.on_ask(),
         on_missed: schedule.on_missed(),

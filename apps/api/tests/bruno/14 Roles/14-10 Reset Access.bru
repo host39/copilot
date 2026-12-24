@@ -1,0 +1,25 @@
+meta {
+  name: 14-10 Reset Access
+  type: http
+  seq: 11
+}
+
+delete {
+  url: {{baseUrl}}/api/personas/{{assistantId}}/access
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.data.mode: eq persona
+}
+
+docs {
+  **Endpoint:** `DELETE /api/personas/{id}/access`
+  **This test verifies:** the default applies again.
+}

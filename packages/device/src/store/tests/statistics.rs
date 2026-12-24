@@ -77,11 +77,12 @@ async fn answers_tools_and_full_chats_add_up() {
         .unwrap()
         .remove(0);
 
-    let project = Project::create(owner, "Work", at(0)).unwrap();
-    ProjectRepository::insert(&store, &project).await.unwrap();
-    let plain = Chat::create(owner, at(0));
-    let mut parts = Chat::create(owner, at(0)).to_parts();
-    parts.project_id = Some(project.id());
+    let persona = Persona::create(owner, "Work", at(0)).unwrap();
+    PersonaRepository::insert(&store, &persona).await.unwrap();
+    let home = super::home(&store, owner).await;
+    let plain = Chat::create(owner, home, at(0));
+    let mut parts = Chat::create(owner, home, at(0)).to_parts();
+    parts.persona_id = persona.id();
     parts.caller_chat_id = Some(plain.id());
     parts.title = "Task".to_owned();
     let task = Chat::restore(parts);
@@ -136,9 +137,10 @@ async fn answers_tools_and_full_chats_add_up() {
     };
     assert_eq!(groups.len(), 2);
     assert_eq!(groups[0].model.as_deref(), Some("gpt"));
-    assert_eq!((&groups[0].project, groups[0].totals), (&None, expected));
-    let work = Some((project.id(), "Work".to_owned()));
-    assert_eq!((&groups[1].project, groups[1].delegated), (&work, true));
+    let home = (home, "Copilot".to_owned());
+    assert_eq!((&groups[0].persona, groups[0].totals), (&home, expected));
+    let work = (persona.id(), "Work".to_owned());
+    assert_eq!((&groups[1].persona, groups[1].delegated), (&work, true));
     assert_eq!(groups[1].totals.input_tokens, 120_000);
     assert_eq!(groups[1].totals.average_ms(), None);
 

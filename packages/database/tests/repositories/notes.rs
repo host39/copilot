@@ -3,7 +3,7 @@
 use copilot_core::{
     ChatFilter, ChatId, ChatRepository, ChatScope, Folded, HistorySummary,
     HistorySummaryRepository, Message, MessageId, MessageRepository, NoteQuery, NoteRepository,
-    NoteSearch, Part, RetentionRepository, RetrievalRepository, UserId,
+    NoteSearch, Part, PersonaId, RetentionRepository, RetrievalRepository, UserId,
 };
 use copilot_database::{DbPool, PgStore};
 
@@ -11,7 +11,7 @@ use crate::{at, folded, store, user};
 
 /// A chat with a message for each of the seconds 1 to 4.
 async fn chat(store: &PgStore, owner: UserId) -> (ChatId, Vec<MessageId>) {
-    let chat = copilot_core::Chat::create(owner, at(0));
+    let chat = copilot_core::Chat::create(owner, PersonaId::first(owner), at(0));
     ChatRepository::insert(store, &chat).await.unwrap();
     let mut said = Vec::new();
     for second in 1..=4 {

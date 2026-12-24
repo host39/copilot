@@ -3,7 +3,6 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { describeError } from "@web/api/errors";
 import { keys } from "@web/api/routes/keys";
 import { fetchModels } from "@web/api/routes/models";
-import { fetchProjects } from "@web/api/routes/projects";
 import { createSchedule, updateSchedule } from "@web/api/routes/schedules";
 import Button from "@web/components/Button/Button";
 import { ChatPicks } from "@web/components/Chats/ChatPicks";
@@ -18,7 +17,8 @@ import {
   toReview,
 } from "@web/components/Schedule/review";
 import { ModelFields, OnMissedPicker } from "@web/components/Schedule/ScheduleForm";
-import { projectLabel } from "@web/routes/project/forms";
+import { usePersonas } from "@web/hooks/usePersonas";
+import { personaLabel } from "@web/routes/persona/forms";
 import {
   createBody,
   NAME_MAX_CHARS,
@@ -44,10 +44,7 @@ export function ReviewForm({
   );
   const [errors, setErrors] = useState<Record<string, string>>({});
   const models = useQuery({ queryKey: keys.models, queryFn: ({ signal }) => fetchModels(signal) });
-  const projects = useQuery({
-    queryKey: keys.projectList({}),
-    queryFn: ({ signal }) => fetchProjects({}, signal),
-  });
+  const personas = usePersonas();
   const save = useMutation({
     mutationFn: async (checked: { values: ScheduleValues; cron: string }) => {
       const review = toReview(draft);
@@ -68,7 +65,7 @@ export function ReviewForm({
   const set = (change: Partial<ScheduleValues>) =>
     setValues((current) => ({ ...current, ...change }));
   const pick = (change: Partial<ReviewDraft>) => setDraft((current) => ({ ...current, ...change }));
-  const listed = projects.data ?? [];
+  const listed = personas.data ?? [];
   const problem = save.error ? describeError(save.error) : null;
 
   return (
@@ -99,20 +96,20 @@ export function ReviewForm({
       <fieldset className="space-y-2.5">
         <legend className="field-label">Chats to Review</legend>
         <p className="field-hint">
-          All chats of the projects you pick, and single chats. Each report covers those used since
-          the last one, up to 50.
+          All chats of the assistants and agents you pick, and single chats. Each report covers
+          those used since the last one, up to 50.
         </p>
         <Picks
-          label="Add Project"
-          placeholder="Choose a Project"
-          value={draft.projectIds}
+          label="Add Assistant or Agent"
+          placeholder="Choose One"
+          value={draft.personaIds}
           title={(id) => {
-            const project = listed.find((item) => item.id === id);
-            return project ? projectLabel(project) : "Project";
+            const persona = listed.find((item) => item.id === id);
+            return persona ? personaLabel(persona) : "Deleted";
           }}
-          options={listed.map((item) => ({ id: item.id, label: projectLabel(item) }))}
+          options={listed.map((item) => ({ id: item.id, label: personaLabel(item) }))}
           error={errors.review}
-          onChange={(projectIds) => pick({ projectIds })}
+          onChange={(personaIds) => pick({ personaIds })}
         />
         <ChatPicks value={draft.chatIds} onChange={(chatIds) => pick({ chatIds })} />
       </fieldset>

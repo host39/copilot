@@ -7,9 +7,13 @@ import type { ToolOverride } from "./ToolOverride";
  * `POST /chats`: the new chat screen's draft, sent with the first message so empty chats never
  * exist. The title comes from the first message.
  */
-export type CreateChatRequest = { projectId?: string, modelId?: string, instructions?: string, reasoning?: ReasoningLevel, 
+export type CreateChatRequest = { 
 /**
- * Absent inherits the project's.
+ * Absent: the oldest privileged assistant.
+ */
+personaId?: string, modelId?: string, instructions?: string, reasoning?: ReasoningLevel, 
+/**
+ * Absent inherits the persona's.
  */
 builtinTools?: Array<BuiltinTool>, toolOverrides?: Array<ToolOverride>, voiceReplies?: boolean, 
 /**

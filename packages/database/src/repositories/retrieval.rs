@@ -1,11 +1,11 @@
-//! `RetrievalRepository` on Postgres (`chat_access` and `project_access` with their
+//! `RetrievalRepository` on Postgres (`chat_access` and `persona_access` with their
 //! `_chats`, `file_indexes`, `file_chunks`, and the text index of `messages`).
 
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use copilot_core::{
     ChatAccess, ChatFilter, ChatId, ChatPassage, ChatScope, DomainResult, FileId, FilePassage, Hit,
-    MessageId, NoteEntry, NoteSearch, Piece, ProjectId, ReadFrom, Reader, RetrievalRepository,
+    MessageId, NoteEntry, NoteSearch, PersonaId, Piece, ReadFrom, Reader, RetrievalRepository,
     UserId,
 };
 use copilot_records::rows::NoteEntryRow;
@@ -32,7 +32,7 @@ macro_rules! any_word {
 macro_rules! searched_notes {
     () => {
         "n.user_id = $1 AND NOT n.deleted \
-         AND (n.chat_id = $2 OR $3 OR c.project_id = $4 OR n.chat_id = ANY($5)) \
+         AND (n.chat_id = $2 OR $3 OR c.persona_id = $4 OR n.chat_id = ANY($5)) \
          AND ($6::uuid IS NULL OR n.chat_id = $6) \
          AND ($7::timestamptz IS NULL OR n.ends_at >= $7) \
          AND ($8::timestamptz IS NULL OR n.starts_at < $8)"
@@ -41,11 +41,11 @@ macro_rules! searched_notes {
 #[cfg(feature = "rag")]
 pub(crate) use searched_notes;
 
-/// Where a search of notes looks besides the reader itself: everywhere, in a project, in chats.
+/// Where a search of notes looks besides the reader itself: everywhere, in a persona, in chats.
 pub(crate) fn note_places(scope: Option<&ChatScope>) -> (bool, Option<Uuid>, Vec<Uuid>) {
     match scope {
         Some(ChatScope::Account) => (true, None, Vec::new()),
-        Some(ChatScope::Project(id)) => (false, Some(id.uuid()), Vec::new()),
+        Some(ChatScope::Persona(id)) => (false, Some(id.uuid()), Vec::new()),
         Some(ChatScope::Chats(ids)) => (false, None, ids.iter().map(|id| id.uuid()).collect()),
         None => (false, None, Vec::new()),
     }
@@ -114,7 +114,7 @@ impl Table {
     fn of(reader: Reader) -> Self {
         let (name, id, reader) = match reader {
             Reader::Chat(chat) => ("chat_access", "chat_id", chat.uuid()),
-            Reader::Project(project) => ("project_access", "project_id", project.uuid()),
+            Reader::Persona(persona) => ("persona_access", "persona_id", persona.uuid()),
         };
         Self { name, id, reader }
     }
@@ -159,7 +159,7 @@ impl RetrievalRepository for PgStore {
             .collect();
         let mut tx = self.pool().begin().await.map_err(failed(key))?;
         // Locked, so nothing named here is deleted before the rows that name it are written.
-        let owner = if id == "chat_id" { "chats" } else { "projects" };
+        let owner = if id == "chat_id" { "chats" } else { "personas" };
         for (table, ids) in [(owner, &vec![reader]), ("chats", &picked)] {
             let sql = format!(
                 "SELECT id FROM {table} WHERE user_id = $1 AND id = ANY($2) \
@@ -326,9 +326,9 @@ impl RetrievalRepository for PgStore {
         filter: &ChatFilter,
         limit: u32,
     ) -> DomainResult<Vec<ChatPassage>> {
-        let (project, chats) = match scope {
+        let (persona, chats) = match scope {
             ChatScope::Account => (None, None),
-            ChatScope::Project(id) => (Some(*id), None),
+            ChatScope::Persona(id) => (Some(*id), None),
             ChatScope::Chats(ids) => (None, Some(ids)),
         };
         let chats: Option<Vec<Uuid>> = chats.map(|ids| ids.iter().map(|id| id.uuid()).collect());
@@ -338,7 +338,7 @@ impl RetrievalRepository for PgStore {
             " AS words) SELECT m.chat_id, c.title, m.id, m.role, m.created_at, m.text_content \
              FROM q, messages m JOIN chats c ON c.id = m.chat_id \
              WHERE m.user_id = $1 AND c.user_id = $1 AND c.id <> $2 \
-             AND ($3::uuid IS NULL OR c.project_id = $3) \
+             AND ($3::uuid IS NULL OR c.persona_id = $3) \
              AND ($4::uuid[] IS NULL OR c.id = ANY($4)) \
              AND ($5::uuid IS NULL OR c.id = $5) \
              AND ($6::timestamptz IS NULL OR m.created_at >= $6) \
@@ -352,7 +352,7 @@ impl RetrievalRepository for PgStore {
         ))
         .bind(user.uuid())
         .bind(reader.uuid())
-        .bind(project.map(ProjectId::uuid))
+        .bind(persona.map(PersonaId::uuid))
         .bind(chats)
         .bind(filter.chat.map(ChatId::uuid))
         .bind(filter.after)
@@ -382,7 +382,7 @@ impl RetrievalRepository for PgStore {
         search: &NoteSearch<'_>,
         limit: u32,
     ) -> DomainResult<Vec<NoteEntry>> {
-        let (everywhere, project, chats) = note_places(search.scope);
+        let (everywhere, persona, chats) = note_places(search.scope);
         let filter = search.filter;
         let rows: Vec<NoteEntryRow> = sqlx::query_as(concat!(
             "WITH q AS (SELECT ",
@@ -399,7 +399,7 @@ impl RetrievalRepository for PgStore {
         .bind(user.uuid())
         .bind(search.reader.uuid())
         .bind(everywhere)
-        .bind(project)
+        .bind(persona)
         .bind(chats)
         .bind(filter.chat.map(ChatId::uuid))
         .bind(filter.after)

@@ -1,0 +1,26 @@
+meta {
+  name: 05-04 Other User Get Persona
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{baseUrl}}/api/personas/{{personaId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{otherToken}}
+}
+
+assert {
+  res.status: eq 404
+  res.body.code: eq ENTITY_NOT_FOUND
+}
+
+docs {
+  **Endpoint:** `GET /api/personas/{id}` as user B
+
+  **This test verifies:** user B gets `404` for user A's persona, never its instructions.
+}

@@ -1,20 +1,19 @@
-//! Roles in a turn: an assistant knows its name, assistants and agents hand work over with
-//! `ask_specialist`, and an assistant sets agents and experts up with the user's approval.
+//! Roles in a turn: a privileged assistant knows its name, assistants hand work over with
+//! `ask_specialist`, and a privileged one sets the others up with the user's approval.
 
 use async_trait::async_trait;
 use serde_json::{Value, json};
 
 use crate::domains::chat::{Chat, FinishReason, Message, MessageStatus, Role, RunMode};
 use crate::domains::conversation::{Delegation, Extension, ExtensionTurn, Offer};
-use crate::domains::project::{NewProject, Project, ProjectUpdate};
+use crate::domains::persona::{NewPersona, Persona, PersonaUpdate, Role as PersonaRole};
 use crate::domains::schedule::OnAsk;
-use crate::domains::specialist::entities::{Specialist, Tier};
-use crate::domains::specialist::service::{NewRole, SpecialistService, checked};
+use crate::domains::specialist::service::SpecialistService;
 use crate::domains::tool::{ToolAlias, ToolServer, ToolSpec};
 use crate::shared::actor::Actor;
 use crate::shared::constants::SPECIALIST_ANSWER_CHARS;
 use crate::shared::errors::{DomainError, DomainResult};
-use crate::shared::ids::{ChatId, ProjectId, ToolServerId};
+use crate::shared::ids::{ChatId, ToolServerId};
 
 pub const ASK_SPECIALIST: &str = "ask_specialist";
 pub const SPECIALIST_ANSWER: &str = "specialist_answer";
@@ -38,19 +37,12 @@ impl Extension for SpecialistService {
     async fn offer(&self, turn: &ExtensionTurn<'_>) -> DomainResult<Offer> {
         let mut offer = Offer::default();
         let enabled = turn.settings.switches().specialists;
-        if !enabled && turn.chat.project_id().is_none() {
-            return Ok(offer);
-        }
         let (caller, reached) = self.around(turn.actor, turn.chat).await?;
-        match &caller {
+        if caller.privileged() {
             // The name is the assistant's own, whether or not it may ask anyone.
-            Some(assistant) if assistant.tier == Tier::Assistant => {
-                offer
-                    .notes
-                    .push(format!("Your name is {}.", assistant.name));
-            }
-            Some(_) if enabled => offer.notes.push(SPECIALIST_NOTE.to_owned()),
-            _ => {}
+            offer.notes.push(format!("Your name is {}.", caller.name()));
+        } else if enabled {
+            offer.notes.push(SPECIALIST_NOTE.to_owned());
         }
         if !enabled || !turn.tools {
             return Ok(offer);
@@ -59,7 +51,7 @@ impl Extension for SpecialistService {
             offer.notes.push(ASSISTANT_NOTE.to_owned());
             offer.tools.extend([ask_spec(&reached), answer_spec()]);
         }
-        if manages(turn, caller.as_ref()) {
+        if manages(turn, &caller) {
             let servers = self.servers(turn.actor).await?;
             offer.tools.push(create_spec(&servers));
             let all = self.changeable(turn.actor).await?;
@@ -103,9 +95,9 @@ impl Extension for SpecialistService {
     }
 }
 
-/// Only an assistant changes specialists, and only while the user is there to approve it.
-fn manages(turn: &ExtensionTurn<'_>, caller: Option<&Specialist>) -> bool {
-    caller.is_none_or(|caller| caller.tier == Tier::Assistant) && turn.mode == RunMode::Interactive
+/// Only a privileged assistant sets others up, and only while the user is there to approve it.
+fn manages(turn: &ExtensionTurn<'_>, caller: &Persona) -> bool {
+    caller.privileged() && turn.mode == RunMode::Interactive
 }
 
 impl SpecialistService {
@@ -122,16 +114,13 @@ impl SpecialistService {
         };
         let new = earlier.is_none();
         let chat = match earlier {
-            Some(chat) if chat.project_id() == Some(specialist.project_id) => chat,
+            Some(chat) if chat.persona_id() == specialist.id() => chat,
             Some(_) => {
                 return Err(DomainError::validation(
                     "That chat is with another specialist.",
                 ));
             }
-            None => {
-                let project = self.projects.get(turn.actor, specialist.project_id).await?;
-                turn.chat.delegated(&project, &task, self.clock.now())
-            }
+            None => turn.chat.delegated(specialist, &task, self.clock.now()),
         };
         let id = chat.id();
         let delegation = Delegation {
@@ -151,7 +140,7 @@ impl SpecialistService {
         let message = history
             .iter()
             .find(|message| Some(message.id()) == outcome.message_id);
-        Ok(report(&specialist.name, id, message))
+        Ok(report(specialist.name(), id, message))
     }
 
     /// The answer of a chat that `ask` started, for one that waited for the user.
@@ -161,8 +150,8 @@ impl SpecialistService {
         let chat = self.asked(turn, &id, &reached).await?;
         let name = reached
             .iter()
-            .find(|specialist| Some(specialist.project_id) == chat.project_id())
-            .map(|specialist| specialist.name.as_str())
+            .find(|specialist| specialist.id() == chat.persona_id())
+            .map(Persona::name)
             .unwrap_or_default();
         let history = self.messages.history(turn.actor.user_id, chat.id()).await?;
         let message = history
@@ -176,7 +165,7 @@ impl SpecialistService {
         &self,
         turn: &ExtensionTurn<'_>,
         id: &str,
-        reached: &[Specialist],
+        reached: &[Persona],
     ) -> DomainResult<Chat> {
         let chat = match id.parse::<ChatId>() {
             Ok(id) => self.chats.get(turn.actor.user_id, id).await?,
@@ -186,7 +175,7 @@ impl SpecialistService {
             chat.caller_chat_id() == Some(turn.chat.id())
                 && reached
                     .iter()
-                    .any(|specialist| Some(specialist.project_id) == chat.project_id())
+                    .any(|specialist| specialist.id() == chat.persona_id())
         })
         .ok_or_else(|| {
             DomainError::validation("chat_id is not a specialist's chat that this chat started.")
@@ -195,73 +184,64 @@ impl SpecialistService {
 
     async fn set_up(&self, turn: &ExtensionTurn<'_>, arguments: &Value) -> DomainResult<Value> {
         let (all, servers) = self.managed(turn).await?;
-        let tier = match required(arguments, "kind")?.as_str() {
-            "agent" => Tier::Agent,
-            "expert" => Tier::Expert,
-            _ => return Err(DomainError::validation("kind is agent or expert.")),
-        };
-        let parent = optional(arguments, "agent")?;
-        let role = NewRole {
-            tier,
-            parent_id: parent
-                .map(|name| find(&all, &name).map(|agent| agent.project_id))
-                .transpose()?,
-            purpose: required(arguments, "purpose")?,
-        };
-        // Checked first, so a role that does not fit leaves no project behind.
-        checked(&all, ProjectId::generate(), &role)?;
-        let project = NewProject {
+        let kind = required(arguments, "kind")?;
+        let kind = kind
+            .parse()
+            .map_err(|_| DomainError::validation("kind is assistant or agent."))?;
+        let parent = optional(arguments, "assistant")?;
+        let persona = NewPersona {
             name: required(arguments, "name")?,
             instructions: required(arguments, "instructions")?,
             tool_server_ids: named(&servers, arguments, "tools")?,
-            ..NewProject::default()
+            // Privileges are never a model's to give.
+            role: PersonaRole {
+                kind,
+                privileged: false,
+                parent_id: parent
+                    .map(|name| find(&all, &name).map(Persona::id))
+                    .transpose()?,
+                purpose: required(arguments, "purpose")?,
+            },
+            ..NewPersona::default()
         };
-        let project = self.projects.create(turn.actor, project).await?;
-        self.save(&project, &all, role).await?;
-        Ok(json!({ "created": summary(&project, &servers) }))
+        let persona = self.personas.create(turn.actor, persona).await?;
+        Ok(json!({ "created": summary(&persona, &servers) }))
     }
 
     async fn change(&self, turn: &ExtensionTurn<'_>, arguments: &Value) -> DomainResult<Value> {
         let (all, servers) = self.managed(turn).await?;
-        let specialist = find(&all, &required(arguments, "specialist")?)?;
-        let id = specialist.project_id;
-        let project = self.projects.get(turn.actor, id).await?;
+        let persona = find(&all, &required(arguments, "specialist")?)?;
+        let id = persona.id();
         let added = named(&servers, arguments, "add_tools")?;
         let removed = named(&servers, arguments, "remove_tools")?;
-        let kept = project.tool_server_ids().iter().chain(&added).copied();
-        let update = ProjectUpdate {
+        let kept = persona.tool_server_ids().iter().chain(&added).copied();
+        let update = PersonaUpdate {
             instructions: optional(arguments, "instructions")?,
             tool_server_ids: Some(kept.filter(|server| !removed.contains(server)).collect()),
-            ..ProjectUpdate::default()
+            purpose: optional(arguments, "purpose")?,
+            ..PersonaUpdate::default()
         };
-        if let Some(purpose) = optional(arguments, "purpose")? {
-            let role = NewRole {
-                tier: specialist.tier,
-                parent_id: specialist.parent_id,
-                purpose,
-            };
-            self.assign(turn.actor, id, role).await?;
-        }
-        let project = self.projects.update(turn.actor, id, update).await?;
-        Ok(json!({ "changed": summary(&project, &servers) }))
+        let persona = self.personas.update(turn.actor, id, update).await?;
+        Ok(json!({ "changed": summary(&persona, &servers) }))
     }
 
-    /// The agents and experts. What an assistant is, only the user changes.
-    async fn changeable(&self, actor: &Actor) -> DomainResult<Vec<Specialist>> {
-        let mut all = self.list(actor).await?;
-        all.retain(|specialist| specialist.tier != Tier::Assistant);
+    /// Everyone without privileges. What a privileged assistant is, only the user changes.
+    async fn changeable(&self, actor: &Actor) -> DomainResult<Vec<Persona>> {
+        let mut all = self.personas.list(actor).await?;
+        all.retain(|persona| !persona.privileged());
+        all.sort_by(|one, other| (one.name(), one.id()).cmp(&(other.name(), other.id())));
         Ok(all)
     }
 
-    /// Every agent, expert, and tool server, for an assistant only.
+    /// Everyone it may change and every tool server, for a privileged assistant only.
     async fn managed(
         &self,
         turn: &ExtensionTurn<'_>,
-    ) -> DomainResult<(Vec<Specialist>, Vec<ToolServer>)> {
+    ) -> DomainResult<(Vec<Persona>, Vec<ToolServer>)> {
         let (caller, _) = self.around(turn.actor, turn.chat).await?;
-        if !manages(turn, caller.as_ref()) {
+        if !manages(turn, &caller) {
             return Err(DomainError::validation(
-                "Only an assistant changes specialists, in a chat with the user.",
+                "Only a privileged assistant changes specialists, in a chat with the user.",
             ));
         }
         Ok((
@@ -316,33 +296,33 @@ fn report(name: &str, chat: ChatId, message: Option<&Message>) -> Value {
     report
 }
 
-fn summary(project: &Project, servers: &[ToolServer]) -> Value {
+fn summary(persona: &Persona, servers: &[ToolServer]) -> Value {
     json!({
-        "name": project.name(),
-        "project_id": project.id().to_string(),
+        "name": persona.name(),
+        "id": persona.id().to_string(),
         "tools": servers
             .iter()
-            .filter(|server| project.tool_server_ids().contains(&server.id()))
+            .filter(|server| persona.tool_server_ids().contains(&server.id()))
             .map(|server| server.slug().to_string())
             .collect::<Vec<_>>(),
     })
 }
 
 /// How a model names `specialist`: its name, or its id while another one has the same name.
-fn label(all: &[Specialist], specialist: &Specialist) -> String {
-    let same = |other: &&Specialist| other.name.to_lowercase() == specialist.name.to_lowercase();
+fn label(all: &[Persona], specialist: &Persona) -> String {
+    let same = |other: &&Persona| other.name().to_lowercase() == specialist.name().to_lowercase();
     if all.iter().filter(same).count() > 1 {
-        specialist.project_id.to_string()
+        specialist.id().to_string()
     } else {
-        specialist.name.clone()
+        specialist.name().to_owned()
     }
 }
 
-fn find<'a>(all: &'a [Specialist], name: &str) -> DomainResult<&'a Specialist> {
+fn find<'a>(all: &'a [Persona], name: &str) -> DomainResult<&'a Persona> {
     all.iter()
         .find(|specialist| {
             label(all, specialist).to_lowercase() == name.to_lowercase()
-                || specialist.project_id.to_string() == name
+                || specialist.id().to_string() == name
         })
         .ok_or_else(|| DomainError::validation(format!("You cannot reach a specialist {name}.")))
 }
@@ -381,17 +361,20 @@ fn required(arguments: &Value, name: &str) -> DomainResult<String> {
         .ok_or_else(|| DomainError::validation(format!("{name} is required.")))
 }
 
-fn listed(specialists: &[Specialist]) -> String {
+fn listed(specialists: &[Persona]) -> String {
     specialists
         .iter()
         .map(|specialist| {
             let name = label(specialists, specialist);
-            format!("\n- {name}: {}", specialist.purpose)
+            match specialist.role().purpose.as_str() {
+                "" => format!("\n- {name}"),
+                purpose => format!("\n- {name}: {purpose}"),
+            }
         })
         .collect()
 }
 
-fn labels(specialists: &[Specialist]) -> Vec<String> {
+fn labels(specialists: &[Persona]) -> Vec<String> {
     specialists
         .iter()
         .map(|specialist| label(specialists, specialist))
@@ -411,7 +394,7 @@ fn tools_schema(servers: &[ToolServer], description: &str) -> Value {
     }
 }
 
-fn ask_spec(reached: &[Specialist]) -> ToolSpec {
+fn ask_spec(reached: &[Persona]) -> ToolSpec {
     ToolSpec {
         alias: ToolAlias::builtin(ASK_SPECIALIST),
         description: format!(
@@ -457,10 +440,10 @@ fn create_spec(servers: &[ToolServer]) -> ToolSpec {
             "type": "object",
             "properties": {
                 "name": {"type": "string"},
-                "kind": {"type": "string", "enum": ["agent", "expert"], "description": "An agent coordinates one area and asks experts. An expert does one narrow job."},
+                "kind": {"type": "string", "enum": ["assistant", "agent"], "description": "An assistant looks after one area and may have agents of its own. An agent does one narrow job."},
                 "purpose": {"type": "string", "description": "One line on what it is for."},
                 "instructions": {"type": "string", "description": "How it works, as its system prompt."},
-                "agent": {"type": "string", "description": "For an expert that only this agent may ask."},
+                "assistant": {"type": "string", "description": "For an agent that only this assistant may ask."},
                 "tools": tools_schema(servers, "The tool servers it needs, and no others.")
             },
             "required": ["name", "kind", "purpose", "instructions"],
@@ -469,7 +452,7 @@ fn create_spec(servers: &[ToolServer]) -> ToolSpec {
     }
 }
 
-fn change_spec(all: &[Specialist], servers: &[ToolServer]) -> ToolSpec {
+fn change_spec(all: &[Persona], servers: &[ToolServer]) -> ToolSpec {
     ToolSpec {
         alias: ToolAlias::builtin(CHANGE_SPECIALIST),
         description: "Change a specialist when the user wants it. Fields left out stay as they \

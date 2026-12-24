@@ -13,9 +13,9 @@ mod files;
 #[cfg(feature = "memory")]
 mod memories;
 mod notes;
+mod personas;
 #[cfg(feature = "plugins")]
 mod plugins;
-mod projects;
 mod providers;
 mod retention;
 #[cfg(feature = "retrieval")]
@@ -23,8 +23,6 @@ mod retrieval;
 mod schedules;
 mod settings;
 mod sharing;
-#[cfg(feature = "specialists")]
-mod specialists;
 mod statistics;
 mod tools;
 #[cfg(feature = "rag")]
@@ -35,8 +33,9 @@ use std::sync::Arc;
 use chrono::{DateTime, Utc};
 use copilot_core::{
     Audience, BaseUrl, Capabilities, ChatRepository, Clock, Folded, HistorySummary, Model,
-    ModelRepository, NetworkScope, NewProvider, Note, NoteId, OfferedModel, Preset, Provider,
-    ProviderRepository, ReasoningLevel, Slug, ToolServer, ToolServerRepository, UserId,
+    ModelRepository, NetworkScope, NewProvider, Note, NoteId, OfferedModel, Persona,
+    PersonaRepository, Preset, Provider, ProviderRepository, ReasoningLevel, Slug, ToolServer,
+    ToolServerRepository, UserId,
 };
 use copilot_database::operations::migrate;
 use copilot_database::{DbPool, PgStore};
@@ -60,7 +59,7 @@ pub async fn store(pool: DbPool) -> PgStore {
     PgStore::new(pool, Arc::new(Still))
 }
 
-/// A new account in rsauth's `auth.users` (Copilot code never writes there; the tests need
+/// A new account with its first assistant, in rsauth's `auth.users` (Copilot code never writes there; the tests need
 /// accounts without rsauth's services).
 pub async fn user(store: &PgStore) -> UserId {
     let id = Uuid::now_v7();
@@ -73,7 +72,12 @@ pub async fn user(store: &PgStore) -> UserId {
     .execute(store.pool())
     .await
     .expect("user inserted");
-    UserId::new(id)
+    let user = UserId::new(id);
+    let first = Persona::first(user, at(0));
+    PersonaRepository::insert_first(store, &first)
+        .await
+        .expect("the first assistant inserted");
+    user
 }
 
 /// A time Postgres stores exactly (microseconds), `seconds` after a fixed instant.
@@ -151,24 +155,24 @@ pub async fn model(store: &PgStore) -> Model {
         .expect("synced")
 }
 
-/// A small text file of `owner` in a project or a chat, written with SQL (the file repository
+/// A small text file of `owner` in a persona or a chat, written with SQL (the file repository
 /// has its own tests); its id.
 pub async fn file_in(
     store: &PgStore,
     owner: UserId,
-    project: Option<copilot_core::ProjectId>,
+    persona: Option<copilot_core::PersonaId>,
     chat: Option<copilot_core::ChatId>,
 ) -> Uuid {
     let id = Uuid::now_v7();
     sqlx::query(
-        "INSERT INTO files (created_at, size_bytes, token_estimate, id, user_id, project_id, \
+        "INSERT INTO files (created_at, size_bytes, token_estimate, id, user_id, persona_id, \
          chat_id, name, media_type, sha256) \
          VALUES ($1, 5, 2, $2, $3, $4, $5, 'notes.txt', 'text/plain', $6)",
     )
     .bind(at(0))
     .bind(id)
     .bind(owner.uuid())
-    .bind(project.map(copilot_core::ProjectId::uuid))
+    .bind(persona.map(copilot_core::PersonaId::uuid))
     .bind(chat.map(copilot_core::ChatId::uuid))
     .bind(vec![0_u8; 32])
     .execute(store.pool())

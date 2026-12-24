@@ -92,7 +92,7 @@ async fn deleting_a_model_clears_references_to_it(pool: DbPool) {
     delete(&pool, "models", g.model).await;
 
     assert_eq!(
-        reference(&pool, "projects", "default_model_id", g.project).await,
+        reference(&pool, "personas", "default_model_id", g.persona).await,
         None
     );
     assert_eq!(
@@ -101,7 +101,7 @@ async fn deleting_a_model_clears_references_to_it(pool: DbPool) {
     );
     assert_eq!(reference(&pool, "chats", "model_id", g.chat).await, None);
     assert_eq!(
-        reference(&pool, "chats", "model_id", g.standalone).await,
+        reference(&pool, "chats", "model_id", g.elsewhere).await,
         None
     );
     assert_eq!(
@@ -113,7 +113,7 @@ async fn deleting_a_model_clears_references_to_it(pool: DbPool) {
         Some(g.provider)
     );
     for (table, id) in [
-        ("projects", g.project),
+        ("personas", g.persona),
         ("schedules", g.schedule),
         ("chats", g.chat),
         ("messages", g.reply),
@@ -150,7 +150,7 @@ async fn deleting_a_provider_removes_its_models_and_keeps_messages(pool: DbPool)
         None
     );
     assert_eq!(
-        reference(&pool, "projects", "default_model_id", g.project).await,
+        reference(&pool, "personas", "default_model_id", g.persona).await,
         None
     );
 }
@@ -179,13 +179,13 @@ async fn deleting_a_chat_removes_its_rows_and_keeps_its_schedules(pool: DbPool) 
     let g = Graph::insert(&pool, user).await;
 
     // The chat that created the schedule: the schedule stays and forgets it.
-    delete(&pool, "chats", g.standalone).await;
+    delete(&pool, "chats", g.elsewhere).await;
     assert_eq!(
         reference(&pool, "schedules", "source_chat_id", g.schedule).await,
         None
     );
     assert_eq!(
-        fixtures::count(&pool, "chat_tool_servers", "chat_id = $1", g.standalone).await,
+        fixtures::count(&pool, "chat_tool_servers", "chat_id = $1", g.elsewhere).await,
         0
     );
 
@@ -225,44 +225,44 @@ async fn deleting_a_chat_removes_its_rows_and_keeps_its_schedules(pool: DbPool) 
         None
     );
     assert!(exists(&pool, "schedules", g.schedule).await);
-    assert!(exists(&pool, "files", g.project_file).await);
+    assert!(exists(&pool, "files", g.persona_file).await);
 }
 
 #[sqlx::test(migrations = false)]
 #[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
-async fn deleting_a_project_removes_its_chats_files_and_schedules(pool: DbPool) {
+async fn deleting_a_persona_removes_its_chats_files_and_schedules(pool: DbPool) {
     fixtures::migrated(&pool).await;
     let user = fixtures::user(&pool).await;
     let g = Graph::insert(&pool, user).await;
 
-    delete(&pool, "projects", g.project).await;
+    delete(&pool, "personas", g.persona).await;
 
     assert!(!exists(&pool, "chats", g.chat).await);
     assert!(!exists(&pool, "schedules", g.schedule).await);
     assert!(!exists(&pool, "memories", g.memory).await);
-    assert!(!exists(&pool, "files", g.project_file).await);
+    assert!(!exists(&pool, "files", g.persona_file).await);
     assert!(
         !exists(&pool, "files", g.chat_file).await,
-        "files of the project's chats"
+        "files of the persona's chats"
     );
     assert_eq!(
-        fixtures::count(&pool, "project_tool_servers", "project_id = $1", g.project).await,
+        fixtures::count(&pool, "persona_tool_servers", "persona_id = $1", g.persona).await,
         0
     );
     assert_eq!(
         fixtures::count(&pool, "messages", "chat_id = $1", g.chat).await,
         0
     );
-    for file in [g.project_file, g.chat_file] {
+    for file in [g.persona_file, g.chat_file] {
         assert_eq!(
             fixtures::count(&pool, "file_contents", "file_id = $1", file).await,
             0
         );
     }
-    // A standalone chat stays, with its tool servers.
-    assert!(exists(&pool, "chats", g.standalone).await);
+    // A chat with another persona stays, with its tool servers.
+    assert!(exists(&pool, "chats", g.elsewhere).await);
     assert_eq!(
-        fixtures::count(&pool, "chat_tool_servers", "chat_id = $1", g.standalone).await,
+        fixtures::count(&pool, "chat_tool_servers", "chat_id = $1", g.elsewhere).await,
         1
     );
     assert!(exists(&pool, "tool_servers", g.tool_server).await);
@@ -279,7 +279,7 @@ async fn deleting_a_tool_server_removes_its_selections(pool: DbPool) {
 
     for table in [
         "plugins",
-        "project_tool_servers",
+        "persona_tool_servers",
         "chat_tool_servers",
         "chat_tool_approvals",
     ] {
@@ -289,9 +289,9 @@ async fn deleting_a_tool_server_removes_its_selections(pool: DbPool) {
             "{table}"
         );
     }
-    assert!(exists(&pool, "projects", g.project).await);
+    assert!(exists(&pool, "personas", g.persona).await);
     assert!(exists(&pool, "chats", g.chat).await);
-    assert!(exists(&pool, "chats", g.standalone).await);
+    assert!(exists(&pool, "chats", g.elsewhere).await);
 }
 
 #[sqlx::test(migrations = false)]
@@ -301,10 +301,10 @@ async fn deleting_a_file_removes_its_bytes(pool: DbPool) {
     let user = fixtures::user(&pool).await;
     let g = Graph::insert(&pool, user).await;
 
-    delete(&pool, "files", g.project_file).await;
+    delete(&pool, "files", g.persona_file).await;
 
     assert_eq!(
-        fixtures::count(&pool, "file_contents", "file_id = $1", g.project_file).await,
+        fixtures::count(&pool, "file_contents", "file_id = $1", g.persona_file).await,
         0
     );
     assert_eq!(
@@ -325,11 +325,11 @@ async fn deleting_shared_items_clears_every_users_references(pool: DbPool) {
 
     delete(&pool, "models", a.model).await;
     assert_eq!(
-        reference(&pool, "chats", "model_id", b.standalone).await,
+        reference(&pool, "chats", "model_id", b.elsewhere).await,
         None
     );
     assert_eq!(
-        reference(&pool, "projects", "default_model_id", b.project).await,
+        reference(&pool, "personas", "default_model_id", b.persona).await,
         None
     );
     assert_eq!(
@@ -360,7 +360,7 @@ async fn deleting_shared_items_clears_every_users_references(pool: DbPool) {
         "chat_tool_servers",
         "chat_tool_approvals",
         "oauth_flows",
-        "project_tool_servers",
+        "persona_tool_servers",
     ] {
         let filter = format!("user_id = $1 AND tool_server_id = '{}'", a.tool_server);
         assert_eq!(
@@ -370,7 +370,7 @@ async fn deleting_shared_items_clears_every_users_references(pool: DbPool) {
         );
     }
     assert!(exists(&pool, "chats", b.chat).await);
-    assert!(exists(&pool, "projects", b.project).await);
+    assert!(exists(&pool, "personas", b.persona).await);
 }
 
 #[sqlx::test(migrations = false)]
@@ -393,7 +393,7 @@ async fn deleting_the_owner_of_a_shared_server_deletes_it_and_keeps_other_users_
         .expect("owner deleted without a blocking reference");
     assert!(!exists(&pool, "tool_servers", a.tool_server).await);
     assert_eq!(
-        reference(&pool, "chats", "model_id", b.standalone).await,
+        reference(&pool, "chats", "model_id", b.elsewhere).await,
         Some(a.model)
     );
     for table in ["tool_server_grants", "tool_server_credentials"] {
@@ -403,7 +403,7 @@ async fn deleting_the_owner_of_a_shared_server_deletes_it_and_keeps_other_users_
             "{table}"
         );
     }
-    assert!(exists(&pool, "chats", b.standalone).await);
+    assert!(exists(&pool, "chats", b.elsewhere).await);
     assert!(exists(&pool, "providers", b.provider).await);
 }
 

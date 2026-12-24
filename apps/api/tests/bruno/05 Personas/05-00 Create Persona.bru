@@ -1,0 +1,51 @@
+meta {
+  name: 05-00 Create Persona
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/api/personas
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "name": "  Bruno Research  ",
+    "icon": "🔬",
+    "instructions": "Cite sources.",
+    "reasoning": "low",
+    "builtinTools": ["schedules"],
+    "pinned": true
+  }
+}
+
+script:post-response {
+  if (res.status === 201) {
+    bru.setVar("personaId", res.body.data.id);
+  }
+}
+
+assert {
+  res.status: eq 201
+  res.body.data.id: isString
+  res.body.data.name: eq "Bruno Research"
+  res.body.data.icon: eq 🔬
+  res.body.data.reasoning: eq low
+  res.body.data.builtinTools[0]: eq schedules
+  res.body.data.toolServerIds: isEmpty
+  res.body.data.defaultModelId: isNull
+  res.body.data.pinned: eq true
+}
+
+docs {
+  **Endpoint:** `POST /api/personas`
+
+  **This test verifies:** a persona is created with its settings (the name trimmed); its id is
+  stored as `personaId`.
+}

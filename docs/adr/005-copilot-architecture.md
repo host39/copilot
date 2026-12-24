@@ -14,7 +14,7 @@ A six-lens review (UX, architecture, security, protocols, footprint, delivery) o
 
 ### Product Model
 
-- **Projects replace agents.** One concept (name, instructions, files, default model, reasoning level, tools, schedules) covers both "saved prompt" and "saved prompt plus files". A chat belongs to a project or stands alone. Users also have personal instructions.
+- **Projects replace agents.** (Since [ADR-017](./017-lasting-chats.md), assistants and agents replace projects.) One concept (name, instructions, files, default model, reasoning level, tools, schedules) covers both "saved prompt" and "saved prompt plus files". A chat belongs to a project or stands alone. Users also have personal instructions.
 - **Four concepts:** Project, Chat, Schedule, Tool server. "Session" means a login only.
 
 ### Identity Comes From rsauth

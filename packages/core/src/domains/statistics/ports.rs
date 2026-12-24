@@ -9,7 +9,7 @@ use crate::shared::ids::UserId;
 
 #[async_trait]
 pub trait StatisticsRepository: Send + Sync {
-    /// The ended answers since `since`, one group for each model, project, and whether another
+    /// The ended answers since `since`, one group for each model, persona, and whether another
     /// chat asked.
     async fn answers(&self, user: UserId, since: DateTime<Utc>) -> DomainResult<Vec<AnswerGroup>>;
     /// The tools called since `since`, the ones that failed most first, at most `limit`.

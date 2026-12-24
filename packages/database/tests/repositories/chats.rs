@@ -5,10 +5,10 @@ use copilot_core::{
     ChatFork, ChatId, ChatQuery, ChatRepository, ContextHash, Decision, DecisionScope, FileCopy,
     FileId, FileOwner, FileRepository, FinishReason, HistorySummary, HistorySummaryRepository,
     Measured, MediaType, MemoryId, Message, MessageId, MessageParts, MessageRepository,
-    MessageStatus, Part, Project, ProjectRepository, ReasoningLevel, Rendering, ResultContent,
-    Routing, ScheduleId, ServerOverride, SnapshotFile, SnapshotTool, Source, StoredFile, Tags,
-    ToolAlias, ToolCallPart, ToolResultPart, ToolStatus, TurnContext, TurnContextRepository, Usage,
-    UserId,
+    MessageStatus, Part, Persona, PersonaId, PersonaRepository, ReasoningLevel, Rendering,
+    ResultContent, Routing, ScheduleId, ScheduleRepository, ServerOverride, SnapshotFile,
+    SnapshotTool, Source, StoredFile, Tags, ToolAlias, ToolCallPart, ToolResultPart, ToolStatus,
+    TurnContext, TurnContextRepository, Usage, UserId,
 };
 use copilot_database::{DbPool, PgStore};
 use serde_json::json;
@@ -17,7 +17,7 @@ use crate::schedules::schedule;
 use crate::{NOW, at, folded, model, server, store, updated_at, user};
 
 async fn chat(store: &PgStore, owner: UserId) -> Chat {
-    let chat = Chat::create(owner, at(0));
+    let chat = Chat::create(owner, PersonaId::first(owner), at(0));
     ChatRepository::insert(store, &chat).await.unwrap();
     chat
 }
@@ -32,7 +32,7 @@ async fn chats_round_trip_with_their_overrides_and_approvals(pool: DbPool) {
     let docs = server(&store, owner, "docs").await;
     let web = server(&store, owner, "web").await;
 
-    let created = Chat::create(owner, at(0))
+    let created = Chat::create(owner, PersonaId::first(owner), at(0))
         .with_model(Some(model.id()))
         .with_instructions("Be brief.")
         .with_reasoning(Some(ReasoningLevel::High))
@@ -155,7 +155,7 @@ async fn a_stale_chat_update_keeps_later_approvals_and_skips_deleted_servers(poo
     let owner = user(&store).await;
     let docs = server(&store, owner, "docs").await;
     let web = server(&store, owner, "web").await;
-    let created = Chat::create(owner, at(0)).with_tool_overrides(vec![
+    let created = Chat::create(owner, PersonaId::first(owner), at(0)).with_tool_overrides(vec![
         ServerOverride {
             server_id: docs.id(),
             enabled: true,
@@ -744,26 +744,26 @@ async fn the_chat_list_pages_by_update_time_and_filters(pool: DbPool) {
     let owner = user(&store).await;
     let other = user(&store).await;
     let model = model(&store).await;
-    let project = Project::create(owner, "Research", at(0)).unwrap();
-    ProjectRepository::insert(&store, &project).await.unwrap();
+    let persona = Persona::create(owner, "Research", at(0)).unwrap();
+    PersonaRepository::insert(&store, &persona).await.unwrap();
     let daily = ScheduleId::new(schedule(&store, owner, model.id().uuid(), true).await);
 
-    // Oldest first: standalone, pinned in the project, a schedule run, and two chats written at
+    // Oldest first: with the first assistant, pinned in the persona, a schedule run, and two chats written at
     // the same instant (the id breaks the tie).
     let plain = chat(&store, owner).await;
     say(&store, owner, plain.id(), "first", 1).await;
-    let pinned = Chat::create(owner, at(0))
-        .with_project(Some(project.id()))
-        .with_pinned(true);
+    let pinned = Chat::create(owner, persona.id(), at(0)).with_pinned(true);
     ChatRepository::insert(&store, &pinned).await.unwrap();
     say(&store, owner, pinned.id(), "second", 2).await;
+    let daily = ScheduleRepository::get(&store, owner, daily).await;
+    let daily = daily.unwrap().expect("the schedule exists");
     let run = Chat::scheduled(
         ChatId::generate(),
-        owner,
-        daily,
+        &daily,
         "Daily · 1 Jan".to_owned(),
         at(3),
     );
+    let daily = daily.id();
     ChatRepository::insert(&store, &run).await.unwrap();
     let tied = [chat(&store, owner).await, chat(&store, owner).await];
     for chat in &tied {
@@ -828,7 +828,7 @@ async fn the_chat_list_pages_by_update_time_and_filters(pool: DbPool) {
     };
     assert_eq!(
         filtered(ChatQuery {
-            project: Some(project.id()),
+            persona: Some(persona.id()),
             ..ChatQuery::default()
         })
         .await,
@@ -868,7 +868,7 @@ async fn the_chat_list_pages_by_update_time_and_filters(pool: DbPool) {
     assert!(!recent.contains(&run.id()) && !recent.contains(&pinned.id()));
     assert!(
         filtered(ChatQuery {
-            project: Some(project.id()),
+            persona: Some(persona.id()),
             scheduled: Some(true),
             ..ChatQuery::default()
         })
@@ -916,7 +916,7 @@ async fn list_rows_flag_unread_chats_and_pending_approvals(pool: DbPool) {
 
     let unopened = Chat::restore(copilot_core::ChatParts {
         last_read_at: None,
-        ..Chat::create(owner, at(1)).to_parts()
+        ..Chat::create(owner, PersonaId::first(owner), at(1)).to_parts()
     });
     ChatRepository::insert(&store, &unopened).await.unwrap();
     assert!(row(unopened.id()).await.unread, "never opened");
@@ -1042,7 +1042,8 @@ async fn search_finds_title_and_message_words_by_prefix(pool: DbPool) {
     let store = store(pool).await;
     let owner = user(&store).await;
     let other = user(&store).await;
-    let notes = Chat::create(owner, at(0)).titled_by("Rust ownership notes");
+    let notes =
+        Chat::create(owner, PersonaId::first(owner), at(0)).titled_by("Rust ownership notes");
     ChatRepository::insert(&store, &notes).await.unwrap();
     let borrow = say(
         &store,
@@ -1058,10 +1059,10 @@ async fn search_finds_title_and_message_words_by_prefix(pool: DbPool) {
         "and words after ".repeat(40)
     );
     let long = say(&store, owner, notes.id(), &long_text, 2).await;
-    let shopping = Chat::create(owner, at(0)).titled_by("Groceries");
+    let shopping = Chat::create(owner, PersonaId::first(owner), at(0)).titled_by("Groceries");
     ChatRepository::insert(&store, &shopping).await.unwrap();
     let bread = say(&store, owner, shopping.id(), "Buy rustic bread", 3).await;
-    let foreign = Chat::create(other, at(0)).titled_by("Rust secrets");
+    let foreign = Chat::create(other, PersonaId::first(other), at(0)).titled_by("Rust secrets");
     ChatRepository::insert(&store, &foreign).await.unwrap();
     say(&store, other, foreign.id(), "rust rust rust", 4).await;
 

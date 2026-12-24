@@ -14,7 +14,7 @@ use crate::store::error::StoreResult;
 
 /// The columns of a [`NoteEntryRow`] from the notes `n` and their chats `c`.
 pub(super) const ENTRY: &str = "n.starts_at, n.ends_at, n.created_at, n.corrected_at, n.id, \
-     n.chat_id, n.deleted, n.content, c.title AS chat_title, c.project_id";
+     n.chat_id, n.deleted, n.content, c.title AS chat_title, c.persona_id";
 
 #[async_trait]
 impl NoteRepository for Store {
@@ -24,18 +24,18 @@ impl NoteRepository for Store {
         query: &NoteQuery,
         limit: u32,
     ) -> DomainResult<Vec<NoteEntry>> {
-        let project = query.project.map(|id| id.to_string());
+        let persona = query.persona.map(|id| id.to_string());
         let chat = query.chat.map(|id| id.to_string());
         let before = query.before.map(|id| id.to_string());
         let mut rows: Vec<NoteEntryRow> = self
             .read("device.notes.list.failed", move |db| {
                 let sql = format!(
                     "SELECT {ENTRY} FROM notes n JOIN chats c ON c.id = n.chat_id \
-                     WHERE NOT n.deleted AND (?1 IS NULL OR c.project_id = ?1) \
+                     WHERE NOT n.deleted AND (?1 IS NULL OR c.persona_id = ?1) \
                      AND (?2 IS NULL OR n.chat_id = ?2) AND (?3 IS NULL OR n.id < ?3) \
                      ORDER BY n.id DESC"
                 );
-                db.all(&sql, params![project, chat, before])
+                db.all(&sql, params![persona, chat, before])
             })
             .await?;
         if let Some(text) = &query.text {

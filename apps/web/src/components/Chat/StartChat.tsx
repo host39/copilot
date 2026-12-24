@@ -1,6 +1,6 @@
 import type {
   CreateChatRequest,
-  ProjectResponse,
+  PersonaResponse,
   ReasoningLevel,
   UpdateChatRequest,
 } from "@copilot/contracts";
@@ -30,14 +30,14 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 type StartChatProps = {
-  /** The project the new chat goes into. */
-  project?: ProjectResponse | null;
+  /** Who answers the new chat; the server picks while it is not known. */
+  persona?: PersonaResponse | null;
   placeholder?: string;
-  /** In the composer's row after the tools (the new chat screen's project choice). */
+  /** In the composer's row after the tools (who the new chat screen talks to). */
   extra?: ReactNode;
   /**
-   * Where the message being written is kept (`draftKey`); by default the project's new chat
-   * draft. The new chat screen keeps one for every project choice, so the text follows a change.
+   * Where the message being written is kept (`draftKey`); by default its new chat
+   * draft. The new chat screen keeps one for every choice, so the text follows a change.
    */
   draft?: string;
 };
@@ -65,14 +65,14 @@ async function uploadAll(
 }
 
 /**
- * The `POST /chats` body of the draft: only what differs from the defaults, so a chat in a project
- * keeps following the project's tools unless the draft changed them. `voiceReplies` is Speak
+ * The `POST /chats` body of the draft: only what differs from the defaults, so a chat in a persona
+ * keeps following the persona's tools unless the draft changed them. `voiceReplies` is Speak
  * replies, sent only when on; `tags` only when the draft names its own (`[]` sends none), so the
  * chat otherwise uses the connection's.
  */
 export function draftBody(
   modelId: string,
-  project: Pick<ProjectResponse, "id"> | null | undefined,
+  persona: Pick<PersonaResponse, "id"> | null | undefined,
   reasoning: ReasoningLevel | null,
   tools: ToolChoice,
   voiceReplies = false,
@@ -80,7 +80,7 @@ export function draftBody(
 ): CreateChatRequest {
   return {
     modelId,
-    ...(project ? { projectId: project.id } : {}),
+    ...(persona ? { personaId: persona.id } : {}),
     ...(reasoning !== null ? { reasoning } : {}),
     ...(tools.toolOverrides.length > 0 ? { toolOverrides: tools.toolOverrides } : {}),
     ...(tools.builtinTools !== null ? { builtinTools: tools.builtinTools } : {}),
@@ -111,15 +111,15 @@ export function retryBody(
 }
 
 /**
- * The new chat draft: a model (the project's default, else the model of the most recently updated
- * chat, else the instance's default), its reasoning level, the tools (the project's, with the
+ * The new chat draft: a model (the persona's default, else the model of the most recently updated
+ * chat, else the instance's default), its reasoning level, the tools (the persona's, with the
  * draft's changes on top), and the LiteLLM tags (the connection's unless the request settings
  * choose others). The first send creates the chat with
  * the draft, uploads the attached files to it, and opens it, which sends the message, so empty
  * chats never exist. When an upload fails, sending again reuses the chat and the files already
  * uploaded, with the draft's current choices; leaving without a successful send deletes it.
  */
-export function StartChat({ project, placeholder, extra, draft }: StartChatProps) {
+export function StartChat({ persona, placeholder, extra, draft }: StartChatProps) {
   const models = useQuery({ queryKey: keys.models, queryFn: ({ signal }) => fetchModels(signal) });
   const latest = useQuery({
     queryKey: keys.latestChat,
@@ -131,7 +131,7 @@ export function StartChat({ project, placeholder, extra, draft }: StartChatProps
   });
   const shared = useSharedToolServers();
   const reads = useReadsDocuments();
-  const choices = draftKey({ projectId: project?.id ?? null });
+  const choices = draftKey({ personaId: persona?.id ?? null });
   const [kept] = useState(() => readStart(choices));
   const [choice, setChoice] = useState(kept?.choice);
   const [tools, setTools] = useState<ToolChoice>(
@@ -172,11 +172,11 @@ export function StartChat({ project, placeholder, extra, draft }: StartChatProps
   const model = startModel(
     list,
     choice?.modelId,
-    project?.defaultModelId,
+    persona?.defaultModelId,
     latest.data?.items[0]?.modelId
   );
   const reasoning = fitLevel(model, choice?.reasoning ?? null);
-  const toolsOff = toolsWarning(toolsOn(tools, project), model?.capabilities);
+  const toolsOff = toolsWarning(toolsOn(tools, persona), model?.capabilities);
   // Speak replies counts only for a model that answers with audio.
   const voiceReplies = speak && Boolean(model?.capabilities.audioOut);
 
@@ -187,7 +187,7 @@ export function StartChat({ project, placeholder, extra, draft }: StartChatProps
     try {
       if (!created.current) {
         const chat = await createChat(
-          draftBody(model.id, project, reasoning, tools, voiceReplies, tags)
+          draftBody(model.id, persona, reasoning, tools, voiceReplies, tags)
         );
         created.current = { chatId: chat.id, files: new Map() };
         void client.invalidateQueries({ queryKey: keys.chats });
@@ -246,7 +246,7 @@ export function StartChat({ project, placeholder, extra, draft }: StartChatProps
           <ToolsMenu
             servers={servers.data}
             shared={shared.data}
-            project={project}
+            persona={persona}
             choice={tools}
             onChange={setTools}
             warning={toolsOff}
@@ -259,7 +259,7 @@ export function StartChat({ project, placeholder, extra, draft }: StartChatProps
             model={model}
             reasoning={reasoning}
             onReasoning={(next) => setChoice({ modelId: model?.id ?? "", reasoning: next })}
-            toolsOn={toolsOn(tools, project)}
+            toolsOn={toolsOn(tools, persona)}
             onChange={setTags}
           />
         }

@@ -7,13 +7,9 @@ import type { ToolOverride } from "./ToolOverride";
  * `PATCH /chats/{id}`: only the given fields change; `null` clears the nullable ones. Settings
  * apply from the next user message.
  */
-export type UpdateChatRequest = { title?: string, 
+export type UpdateChatRequest = { title?: string, modelId?: string | null, instructions?: string, reasoning?: ReasoningLevel | null, 
 /**
- * Moves the chat into a project, or out of one with `null`.
- */
-projectId?: string | null, modelId?: string | null, instructions?: string, reasoning?: ReasoningLevel | null, 
-/**
- * `null` inherits the project's again.
+ * `null` inherits the persona's again.
  */
 builtinTools?: Array<BuiltinTool> | null, 
 /**

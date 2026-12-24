@@ -8,7 +8,7 @@ use serde_json::{Map, Value, json};
 
 use crate::domains::tool::{ToolAlias, ToolSpec};
 use crate::shared::errors::{DomainError, DomainResult};
-use crate::shared::ids::{ChatId, ModelId, ProjectId, ScheduleId};
+use crate::shared::ids::{ChatId, ModelId, PersonaId, ScheduleId};
 
 /// One of the built-in schedule tools.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -46,8 +46,8 @@ impl ScheduleTool {
     pub fn spec(self) -> ToolSpec {
         let (description, input_schema) = match self {
             Self::Prompt => (
-                "Schedule a prompt to run at set times. Each run starts a new chat with the same \
-                 model and project. The user approves every new schedule.",
+                "Schedule a prompt to run at set times. Each run starts a new chat with you and \
+                 the same model. The user approves every new schedule.",
                 json!({
                     "type": "object",
                     "properties": {
@@ -64,8 +64,7 @@ impl ScheduleTool {
                 }),
             ),
             Self::List => (
-                "List the schedules you created in this project, or from this chat outside a \
-                 project.",
+                "List the schedules you created.",
                 json!({"type": "object", "properties": {}, "additionalProperties": false}),
             ),
             Self::Cancel => (
@@ -89,15 +88,13 @@ impl ScheduleTool {
     }
 }
 
-/// The chat a built-in tool call comes from. The service fills the user, project, model, and
+/// The chat a built-in tool call comes from. The service fills the user, persona, model, and
 /// source chat of a new schedule from it, never from the model's arguments.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ToolOrigin {
     pub chat_id: ChatId,
-    pub project_id: Option<ProjectId>,
+    pub persona_id: PersonaId,
     pub model_id: Option<ModelId>,
-    /// The chat instructions, copied into a standalone schedule.
-    pub instructions: String,
 }
 
 /// The `schedule_prompt` input: only `name`, `cron`, `timezone`, and `prompt`.
@@ -201,11 +198,11 @@ mod tests {
     fn rejects_other_fields_and_wrong_types() {
         let extra = json!({
             "name": "Digest", "cron": "0 9 * * *", "timezone": "UTC", "prompt": "News?",
-            "project": "other"
+            "persona": "other"
         });
         assert_eq!(
             SchedulePrompt::parse(&extra).unwrap_err().to_string(),
-            "schedule_prompt takes only name, cron, timezone, and prompt, not project."
+            "schedule_prompt takes only name, cron, timezone, and prompt, not persona."
         );
         let missing = json!({"name": "Digest", "cron": "0 9 * * *", "timezone": "UTC"});
         assert_eq!(

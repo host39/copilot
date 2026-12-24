@@ -104,7 +104,7 @@ type AppShellProps = {
  * The signed-in layout: a sidebar beside the screen on wide windows, and a drawer behind a menu
  * button on phones (a modal `<dialog>`, so Escape, focus, and the inert page come from the
  * browser). A page with its own top bar (`useOwnHeader`) replaces the phone header's row.
- * Settings, Search, Scheduled, and New project open as dialogs over the page ([`useLayers`]).
+ * Settings, Search, Scheduled, New Assistant, and New Agent open as dialogs over the page ([`useLayers`]).
  * The shell reads the user's live events (`useEventStream`), so lists and dots stay current,
  * takes the native apps' sign-in links (`useAppLinks`), runs the tool servers of this computer
  * (`useDeviceLink`), and owns the platform behavior: the

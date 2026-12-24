@@ -54,7 +54,7 @@ fn response(statistics: Statistics) -> StatisticsResponse {
     StatisticsResponse {
         all: totals(&statistics.all),
         models: lines(statistics.models),
-        projects: lines(statistics.projects),
+        personas: lines(statistics.personas),
         specialists: lines(statistics.specialists),
         tools: statistics.tools.into_iter().map(tool).collect(),
         full_chats: statistics.full_chats.into_iter().map(chat).collect(),

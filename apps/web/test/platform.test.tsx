@@ -1,7 +1,7 @@
 // Platform behavior and the tools menu: the Android back button, the chat list beneath a deep link on phones, closing the topmost dialog, and which tools
 // a chat uses with what each change stores.
 
-import type { ProjectResponse, ToolServerResponse } from "@copilot/contracts";
+import type { PersonaResponse, ToolServerResponse } from "@copilot/contracts";
 import { describe, expect, test } from "@rstest/core";
 import { draftBody, retryBody } from "@web/components/Chat/StartChat";
 import { ToolsMenu } from "@web/components/Chat/ToolsMenu";
@@ -18,7 +18,7 @@ import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 
 const AT = "2026-11-26T10:00:00Z";
-const PROJECT = "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708200";
+const PERSONA = "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708200";
 const MODEL = "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708101";
 const WEATHER = "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708300";
 const FILES = "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708301";
@@ -100,43 +100,43 @@ const servers = [
   server(OFF, "Retired", { enabled: false }),
 ];
 
-const project: Pick<ProjectResponse, "id" | "toolServerIds" | "builtinTools"> = {
-  id: PROJECT,
+const persona: Pick<PersonaResponse, "id" | "toolServerIds" | "builtinTools"> = {
+  id: PERSONA,
   toolServerIds: [WEATHER],
   builtinTools: ["schedules"],
 };
 
 describe("the tools menu", () => {
-  test("lists the servers turned on in Settings, the project's checked and labeled", () => {
-    expect(serverRows(servers, project, [])).toEqual([
-      { id: WEATHER, name: "Weather", on: true, fromProject: true, review: false },
-      { id: FILES, name: "Files", on: false, fromProject: false, review: true },
+  test("lists the servers turned on in Settings, the persona's checked and labeled", () => {
+    expect(serverRows(servers, persona, [])).toEqual([
+      { id: WEATHER, name: "Weather", on: true, fromPersona: true, review: false },
+      { id: FILES, name: "Files", on: false, fromPersona: false, review: true },
     ]);
     expect(
-      serverRows(servers, project, [
+      serverRows(servers, persona, [
         { serverId: WEATHER, enabled: false },
         { serverId: FILES, enabled: true },
       ]).map((row) => row.on)
     ).toEqual([false, true]);
-    expect(serverRows(servers, null, []).every((row) => !row.on && !row.fromProject)).toBe(true);
-    expect(serverRows(undefined, project, [])).toEqual([]);
+    expect(serverRows(servers, null, []).every((row) => !row.on && !row.fromPersona)).toBe(true);
+    expect(serverRows(undefined, persona, [])).toEqual([]);
   });
 
-  test("a change stores an override only where the chat differs from its project", () => {
-    expect(setServer(project, [], WEATHER, false)).toEqual([{ serverId: WEATHER, enabled: false }]);
-    expect(setServer(project, [{ serverId: WEATHER, enabled: false }], WEATHER, true)).toEqual([]);
-    expect(setServer(project, [], FILES, true)).toEqual([{ serverId: FILES, enabled: true }]);
-    expect(setServer(project, [{ serverId: FILES, enabled: true }], FILES, false)).toEqual([]);
+  test("a change stores an override only where the chat differs from its persona", () => {
+    expect(setServer(persona, [], WEATHER, false)).toEqual([{ serverId: WEATHER, enabled: false }]);
+    expect(setServer(persona, [{ serverId: WEATHER, enabled: false }], WEATHER, true)).toEqual([]);
+    expect(setServer(persona, [], FILES, true)).toEqual([{ serverId: FILES, enabled: true }]);
+    expect(setServer(persona, [{ serverId: FILES, enabled: true }], FILES, false)).toEqual([]);
     expect(setServer(null, [], WEATHER, true)).toEqual([{ serverId: WEATHER, enabled: true }]);
-    expect(setServer(project, [{ serverId: FILES, enabled: true }], WEATHER, false)).toEqual([
+    expect(setServer(persona, [{ serverId: FILES, enabled: true }], WEATHER, false)).toEqual([
       { serverId: FILES, enabled: true },
       { serverId: WEATHER, enabled: false },
     ]);
   });
 
-  test("built-in tools follow the project until the chat chooses its own", () => {
-    expect(builtinOn(null, project)).toEqual(["schedules"]);
-    expect(builtinOn([], project)).toEqual([]);
+  test("built-in tools follow the persona until the chat chooses its own", () => {
+    expect(builtinOn(null, persona)).toEqual(["schedules"]);
+    expect(builtinOn([], persona)).toEqual([]);
     expect(builtinOn(null, null)).toEqual(["files"]);
     expect(setBuiltin([], "schedules", true)).toEqual(["schedules"]);
     expect(setBuiltin(["schedules"], "schedules", true)).toEqual(["schedules"]);
@@ -157,7 +157,7 @@ describe("the tools menu", () => {
         <MemoryRouter>
           <ToolsMenu
             servers={servers}
-            project={project}
+            persona={persona}
             choice={{ toolOverrides: [], builtinTools: null }}
             onChange={() => undefined}
             warning={warning}
@@ -173,13 +173,13 @@ describe("the tools menu", () => {
     const none = { toolOverrides: [], builtinTools: null };
     expect(draftBody(MODEL, null, null, none)).toEqual({ modelId: MODEL });
     expect(
-      draftBody(MODEL, project, "low", {
+      draftBody(MODEL, persona, "low", {
         toolOverrides: [{ serverId: WEATHER, enabled: false }],
         builtinTools: [],
       })
     ).toEqual({
       modelId: MODEL,
-      projectId: PROJECT,
+      personaId: PERSONA,
       reasoning: "low",
       toolOverrides: [{ serverId: WEATHER, enabled: false }],
       builtinTools: [],

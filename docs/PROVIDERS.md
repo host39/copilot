@@ -150,7 +150,7 @@ price = 0.02
 | `query_prefix`, `document_prefix` | No | Text the model expects before a question and before a piece of a document (its model card says so). `{title}` becomes the file's name |
 | `price` | No | US dollars per million tokens (default `0`) |
 
-**The model receives the text of every document** of the users who turn documents on, whatever the `access` of its connection says. A local model keeps it at home. Project files that are in every prompt are not searched and not sent.
+**The model receives the text of every document** of the users who turn documents on, whatever the `access` of its connection says. A local model keeps it at home. Files of an assistant or agent that are in every prompt are not searched and not sent.
 
 The search needs a Postgres with `pgvector` ([Search by Meaning](./SELF-HOSTING.md#search-by-meaning)). A file that waits for its vectors is found by word meanwhile, and so is every file while the service is down.
 

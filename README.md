@@ -16,7 +16,7 @@
 
 **A lightweight, self-hosted chat app for the models you already pay for or run yourself.**
 
-Copilot is a ChatGPT-style app you run on your own server. It talks to OpenAI-compatible, Anthropic, Gemini, and Ollama-type models, keeps your chats, projects, and files in your own Postgres database, and works in the browser and as Linux and Android apps.
+Copilot is a ChatGPT-style app you run on your own server. It talks to OpenAI-compatible, Anthropic, Gemini, and Ollama-type models, keeps your assistants, chats, and files in your own Postgres database, and works in the browser and as Linux and Android apps.
 
 It is deliberately small: the server only **forwards** requests to model providers and never runs a model, an embedding, or speech processing itself. One Rust binary serves the API and the web app, Postgres holds everything else, and the server idles at about 31 MB of memory. There is no Python, no GPU, and no plugin runtime.
 
@@ -24,9 +24,9 @@ It is deliberately small: the server only **forwards** requests to model provide
 
 - **Any provider.** OpenAI, Anthropic, Gemini (through Google's OpenAI-compatible endpoint), OpenRouter, Ollama, and any OpenAI-compatible server (vLLM, LM Studio, llama.cpp, Groq, gateways) or Anthropic-compatible gateway. The operator sets the connections in [one file](./docs/PROVIDERS.md), and an administrator chooses who may use them. Keys never reach the database or the app.
 - **Chats that keep going.** Streamed answers with reasoning, stop, regenerate, retry, edit and resend, and Continue. An answer keeps streaming when you close the tab, and any of your devices can open it mid-stream. Search across every chat, unread dots, and Markdown with code copy.
-- **Projects instead of agents.** A project is a reusable context: instructions (the system prompt), files, a default model and reasoning level, tools, and schedules. Every chat in it inherits them. A prompt-only "agent" is a project without files; Save as project turns a good chat into one.
-- **Assistants of your own.** Next to Copilot itself, add assistants with a name, an icon, a personality, and a system prompt, and pick who answers when you start a chat. Each has its own model, tools, files, memories, and chats.
-- **Files.** Images, PDFs, text and code, and audio, attached to a chat or shared by a project, sent to the models that can read them (with a capacity bar against the model's context window). With [`FEATURE_RAG`](./docs/ENV.md#optional-features), Copilot also takes Word files and reads the text of documents, for search by page or heading and for models that take no PDFs. With an [embedding model](./docs/PROVIDERS.md#embeddings) of your choice, a search also finds what is said in other words, and a [vision model](./docs/PROVIDERS.md#scans) reads scanned pages.
+- **Assistants of your own.** You talk to an assistant, and every account starts with one named Copilot. Add others, each with a name, an icon, instructions, a model, tools, files, memories, schedules, and chats of its own, and pick who answers when you start a chat.
+- **Agents for narrow jobs.** An assistant can look after one area, such as fitness, with agents that each do one narrow job. Turn on Ask Assistants and Agents and they hand work to each other, each with only its own files and tools. Only you give an assistant the privilege to set up and change the others, and it asks you each time.
+- **Files.** Images, PDFs, text and code, and audio, attached to a chat or kept with an assistant, sent to the models that can read them (with a capacity bar against the model's context window). With [`FEATURE_RAG`](./docs/ENV.md#optional-features), Copilot also takes Word files and reads the text of documents, for search by page or heading and for models that take no PDFs. With an [embedding model](./docs/PROVIDERS.md#embeddings) of your choice, a search also finds what is said in other words, and a [vision model](./docs/PROVIDERS.md#scans) reads scanned pages.
 - **Images and files back.** Models that draw answer with images, which you can download or ask to change ([which models](./docs/PROVIDERS.md#models-that-draw)). Any model with tools can hand you a text file it wrote, such as Markdown, CSV, or code.
 - **MCP tools.** Remote MCP servers over Streamable HTTP, with a bearer token, custom headers, or an OAuth sign-in ([`PUBLIC_URL`](./docs/SELF-HOSTING.md#tool-server-sign-in-oauth)), Off, Ask, or Auto per tool, approval cards (Approve, Approve for this chat, Deny with a reason), and a fresh review whenever a server changes its tools. Administrators may also run stdio MCP programs on the server, off by default ([stdio servers](./docs/SELF-HOSTING.md#local-stdio-mcp-servers)): no shell, only the environment they enter, checked again before every start. In the Linux app, any user can run one on their own computer for their own chats ([how](./docs/SELF-HOSTING.md#on-your-own-computer)).
 - **Schedules.** Run a prompt on a cron rule in your time zone; each run opens a new chat. The assistant can propose a schedule with the built-in schedule tools, but only you approve it, and the system clock (never the model) decides when it runs.
@@ -186,7 +186,7 @@ Run `make check` before pushing; CI runs the same checks plus contract drift, th
  server (axum) ----- providers: OpenAI-compatible, Anthropic   (forward only)
    |  web bundle  `-- MCP tool servers (Streamable HTTP, or stdio programs)
    v
- Postgres: accounts (auth schema), chats, projects, files, schedules
+ Postgres: accounts (auth schema), assistants, chats, files, schedules
 ```
 
 One process per install holds the runs in flight, the approvals, the scheduler, and the live event streams; everything durable is in Postgres, including file bytes. The Rust code follows a clean, domain-driven layering ([ADR-001](./docs/adr/001-domain-driven-design.md)): the domain (`copilot-core`) defines entities, services, and ports and depends on no framework; adapters implement the ports; `copilot-routes` wires them together. `pnpm boundaries` enforces the dependency rules.
@@ -194,7 +194,7 @@ One process per install holds the runs in flight, the approvals, the scheduler, 
 | Path | Package | Responsibility |
 | --- | --- | --- |
 | `apps/api` | `copilot-api` | The `server` binary |
-| `apps/web` | `@copilot/web` | Rsbuild + React Router SPA: chats, projects, schedules, settings |
+| `apps/web` | `@copilot/web` | Rsbuild + React Router SPA: chats, assistants, schedules, settings |
 | `scripts/tests/e2e` | `@copilot/e2e` | Playwright browser tests at phone size (`scripts/tests/e2e.sh`) |
 | `apps/dca` | `@copilot/dca` + `copilot-dca` | The Linux app (`.deb`, AppImage) around the shared shell (outside the Cargo workspace) |
 | `apps/apk` | `@copilot/apk` + `copilot-apk` | The Android app (APK) around the shared shell (outside the Cargo workspace) |

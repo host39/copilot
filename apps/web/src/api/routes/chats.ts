@@ -18,8 +18,8 @@ import {
   type MessageResponse,
   messageListBodySchema,
   type PageResponse,
-  type ProjectResponse,
-  projectBodySchema,
+  type PersonaResponse,
+  personaBodySchema,
   type SendMessageRequest,
   type StreamQuery,
   type UpdateChatRequest,
@@ -48,10 +48,7 @@ export async function fetchChat(chatId: string, signal?: AbortSignal): Promise<C
   return (await apiFetch(API.chat(chatId), chatBodySchema, { signal })).data;
 }
 
-/**
- * `PATCH /chats/{id}`: changes only the fields `body` carries; `null` clears one (a `projectId`
- * of `null` moves the chat out of its project).
- */
+/** `PATCH /chats/{id}`: changes only the fields `body` carries; `null` clears one. */
 export async function updateChat(chatId: string, body: UpdateChatRequest): Promise<ChatResponse> {
   return (await apiFetch(API.chat(chatId), chatBodySchema, { method: "PATCH", body })).data;
 }
@@ -67,20 +64,11 @@ export async function markRead(chatId: string): Promise<void> {
 }
 
 /**
- * `POST /chats/{id}/save-as-project`: a project made from a standalone chat (its title,
- * instructions, model, reasoning, tools, and attachments), which the chat moves into.
- */
-export async function saveAsProject(chatId: string): Promise<ProjectResponse> {
-  return (await apiFetch(API.chatSaveAsProject(chatId), projectBodySchema, { method: "POST" }))
-    .data;
-}
-
-/**
- * `POST /chats/{id}/save-instructions`: appends the chat's instructions to its project's and
+ * `POST /chats/{id}/save-instructions`: appends the chat's instructions to its persona's and
  * clears them on the chat.
  */
-export async function saveInstructions(chatId: string): Promise<ProjectResponse> {
-  return (await apiFetch(API.chatSaveInstructions(chatId), projectBodySchema, { method: "POST" }))
+export async function saveInstructions(chatId: string): Promise<PersonaResponse> {
+  return (await apiFetch(API.chatSaveInstructions(chatId), personaBodySchema, { method: "POST" }))
     .data;
 }
 

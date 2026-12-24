@@ -51,16 +51,16 @@ function Section({ title, hint, rows }: { title: string; hint?: string; rows: Ro
 
 function rowsOf(lines: StatisticsLine[], unnamed: string): Row[] {
   return lines.map(({ name, totals }, index) => ({
-    // Two projects may share a name.
+    // Two of them may share a name.
     key: `${index}-${name}`,
     name: name ?? unnamed,
     text: summary(totals),
   }));
 }
 
-/** The sums, by model, project, specialist, and tool. */
+/** The sums, by model, assistant or agent, tasks they gave each other, and tool. */
 export function Numbers({ statistics }: { statistics: StatisticsResponse }) {
-  const { all, models, projects, specialists, tools, fullChats } = statistics;
+  const { all, models, personas, specialists, tools, fullChats } = statistics;
   if (all.answers === 0) return <p className="text-sm text-muted">No answers in this time.</p>;
   return (
     <>
@@ -79,8 +79,8 @@ export function Numbers({ statistics }: { statistics: StatisticsResponse }) {
         }))}
       />
       <Section title="Models" rows={rowsOf(models, "Unknown Model")} />
-      <Section title="Projects" rows={rowsOf(projects, "No Project")} />
-      <Section title="Agents and Experts" rows={rowsOf(specialists, "No Project")} />
+      <Section title="Assistants and Agents" rows={rowsOf(personas, "Deleted")} />
+      <Section title="Tasks for Others" rows={rowsOf(specialists, "Deleted")} />
       <Section
         title="Tools"
         hint="Those that failed most come first."

@@ -1,0 +1,26 @@
+meta {
+  name: 05-12 Get Deleted Persona
+  type: http
+  seq: 13
+}
+
+get {
+  url: {{baseUrl}}/api/personas/{{doomedPersonaId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+assert {
+  res.status: eq 404
+  res.body.code: eq ENTITY_NOT_FOUND
+}
+
+docs {
+  **Endpoint:** `GET /api/personas/{id}`
+
+  **This test verifies:** a deleted persona is gone.
+}

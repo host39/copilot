@@ -15,12 +15,11 @@ use crate::store::Store;
 use crate::store::db::{Fields, fields, time};
 
 /// What a person changes of a schedule.
-const SETTINGS: [&str; 9] = [
+const SETTINGS: [&str; 8] = [
     "updated_at",
     "model_id",
     "name",
     "prompt",
-    "instructions",
     "reasoning",
     "on_ask",
     "on_missed",
@@ -35,12 +34,10 @@ impl ScheduleRepository for Store {
         let rows: Vec<ScheduleRow> = self
             .read("device.schedules.list.failed", move |db| {
                 db.all(
-                    "SELECT * FROM schedules WHERE (?1 IS NULL OR project_id = ?1) \
-                     AND (?2 IS NULL OR source_chat_id = ?2) \
-                     AND (?3 IS NULL OR created_by = ?3) ORDER BY created_at, id",
+                    "SELECT * FROM schedules WHERE (?1 IS NULL OR persona_id = ?1) \
+                     AND (?2 IS NULL OR created_by = ?2) ORDER BY created_at, id",
                     params![
-                        query.project.map(|id| id.to_string()),
-                        query.source_chat.map(|id| id.to_string()),
+                        query.persona.map(|id| id.to_string()),
                         query.created_by.map(|by| by.as_str()),
                     ],
                 )

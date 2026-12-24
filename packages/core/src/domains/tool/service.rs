@@ -750,7 +750,7 @@ impl ToolService {
         }))
     }
 
-    /// Deletes the server; projects and chats lose it, every user's of a shared one.
+    /// Deletes the server; personas and chats lose it, every user's of a shared one.
     pub async fn delete(&self, actor: &Actor, id: ToolServerId) -> DomainResult<()> {
         let (server, _) = self.managed(actor, id).await?;
         if self.servers.delete(server.user_id(), id).await? {
@@ -1821,11 +1821,11 @@ mod tests {
     }
 
     fn selection(
-        project: Vec<ToolServerId>,
+        persona: Vec<ToolServerId>,
         overrides: Vec<(ToolServerId, bool)>,
     ) -> ToolSelection {
         ToolSelection {
-            project,
+            persona,
             overrides: overrides
                 .into_iter()
                 .map(|(server_id, enabled)| ServerOverride { server_id, enabled })
@@ -2622,7 +2622,7 @@ mod tests {
         let error = service.test(&user, server.id()).await.unwrap_err();
         assert_eq!(error.code(), crate::domains::tool::DEVICE_OFFLINE);
         let selection = ToolSelection {
-            project: vec![server.id()],
+            persona: vec![server.id()],
             ..ToolSelection::default()
         };
         let offline = service.effective_tools(&user, &selection).await.unwrap();

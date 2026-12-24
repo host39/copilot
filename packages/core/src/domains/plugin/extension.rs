@@ -19,7 +19,9 @@ impl Extension for PluginService {
         if !turn.settings.switches().plugins {
             return Ok(offer);
         }
-        let active = self.active(turn.actor, turn.chat.project_id()).await?;
+        let active = self
+            .active(turn.actor, Some(turn.chat.persona_id()))
+            .await?;
         let (rules, texts): (Vec<Plugin>, Vec<Plugin>) = active
             .into_iter()
             .partition(|plugin| plugin.listed.kind == PluginKind::Rule);
@@ -52,7 +54,9 @@ impl PluginService {
             return Err(DomainError::validation("The user turned plugins off."));
         }
         let wanted = arguments["name"].as_str().unwrap_or_default();
-        let active = self.active(turn.actor, turn.chat.project_id()).await?;
+        let active = self
+            .active(turn.actor, Some(turn.chat.persona_id()))
+            .await?;
         let plugin = active
             .iter()
             .filter(|plugin| plugin.listed.kind != PluginKind::Rule)

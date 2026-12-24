@@ -1,0 +1,33 @@
+meta {
+  name: 06-16 Move Attachment to Persona
+  type: http
+  seq: 17
+}
+
+post {
+  url: {{baseUrl}}/api/files/{{attachmentId}}/move
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "personaId": "{{personaId}}"
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.data.personaId: eq {{personaId}}
+  res.body.data.chatId: isNull
+}
+
+docs {
+  **Endpoint:** `POST /api/files/{id}/move`
+
+  **This test verifies:** "Add to persona" moves the attachment without a copy.
+}

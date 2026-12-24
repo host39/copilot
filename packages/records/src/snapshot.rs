@@ -26,7 +26,7 @@ pub struct SnapshotFileRecord {
     pub file_id: Uuid,
     /// Lowercase hex; all zeros for a deleted file.
     pub sha256: String,
-    /// `inline`, `native`, `placeholder`, `in_project`, `deleted`, or `too_large`.
+    /// `inline`, `native`, `placeholder`, `in_persona`, `deleted`, or `too_large`.
     pub rendering: String,
 }
 
@@ -105,10 +105,10 @@ mod tests {
         let file = SnapshotFile {
             file_id: FileId::generate(),
             sha256: [0x0f; 32],
-            rendering: Rendering::InProject,
+            rendering: Rendering::InPersona,
         };
         let json = serde_json::to_value(SnapshotFileRecord::from(&file)).unwrap();
-        assert_eq!(json["rendering"], "in_project");
+        assert_eq!(json["rendering"], "in_persona");
         assert_eq!(json["sha256"], "0f".repeat(32));
         let record: SnapshotFileRecord = serde_json::from_value(json).unwrap();
         assert_eq!(SnapshotFile::try_from(record).unwrap(), file);

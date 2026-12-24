@@ -6,13 +6,13 @@ import type { MemoryLevel } from "./MemoryLevel";
  */
 export type MemoryListQuery = { 
 /**
- * `user` leaves the projects' memories out.
+ * `user` leaves the personas' memories out.
  */
 level?: MemoryLevel, 
 /**
- * One project's memories.
+ * One persona's memories.
  */
-projectId?: string, 
+personaId?: string, 
 /**
  * `false`: only proposals.
  */

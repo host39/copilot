@@ -1,11 +1,11 @@
-// The project icon picker: the curated emojis (each one a valid icon), the search, the pasted
+// The persona icon picker: the curated emojis (each one a valid icon), the search, the pasted
 // emoji's check, the arrows' moves by place on the screen, and what the grid and the field show.
 
 import { describe, expect, test } from "@rstest/core";
 import { EmojiGrid, nearest, pasteProblem } from "@web/components/EmojiPicker/EmojiPicker";
 import { EMOJI_GROUPS, findEmojis } from "@web/components/EmojiPicker/emojis";
 import { IconField } from "@web/components/EmojiPicker/IconField";
-import { isIcon } from "@web/routes/project/forms";
+import { isIcon } from "@web/routes/persona/forms";
 import { renderToString } from "react-dom/server";
 
 const ALL = EMOJI_GROUPS.flatMap((group) => group.emojis.map(([emoji]) => emoji));
@@ -33,7 +33,7 @@ describe("the curated emojis", () => {
     }
   });
 
-  test("every one passes the project icon rule (core's `project_icon`)", () => {
+  test("every one passes the persona icon rule (core's `persona_icon`)", () => {
     for (const emoji of ALL) expect([emoji, isIcon(emoji)]).toEqual([emoji, true]);
   });
 

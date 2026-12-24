@@ -4,7 +4,7 @@ use async_trait::async_trait;
 
 use crate::domains::memory::{ChatMemory, Memory, MemoryQuery, MemoryRepository};
 use crate::shared::errors::DomainResult;
-use crate::shared::ids::{ChatId, MemoryId, ProjectId, UserId};
+use crate::shared::ids::{ChatId, MemoryId, PersonaId, UserId};
 use crate::testing::store::{MemoryStore, Tables};
 
 #[async_trait]
@@ -19,7 +19,7 @@ impl MemoryRepository for MemoryStore {
             .filter(|memory| {
                 let parts = memory.parts();
                 parts.user_id == user
-                    && query.project.is_none_or(|level| level == parts.project_id)
+                    && query.persona.is_none_or(|level| level == parts.persona_id)
                     && query.accepted.is_none_or(|state| state == parts.accepted)
                     && text
                         .as_ref()
@@ -55,17 +55,17 @@ impl MemoryRepository for MemoryStore {
         &self,
         user: UserId,
         chat: ChatId,
-        project: Option<ProjectId>,
+        persona: PersonaId,
     ) -> DomainResult<Vec<ChatMemory>> {
         let tables = self.tables();
         Ok(tables
             .memories
             .values()
             .filter(|memory| {
-                let level = memory.parts().project_id;
+                let level = memory.parts().persona_id;
                 memory.parts().user_id == user
                     && memory.active()
-                    && (level.is_none() || level == project)
+                    && (level.is_none_or(|level| level == persona))
             })
             .map(|memory| ChatMemory {
                 memory: memory.clone(),
@@ -100,8 +100,8 @@ impl Tables {
             .filter(|other| {
                 let other = other.parts();
                 other.id != parts.id
-                    && (other.user_id, other.project_id, other.accepted)
-                        == (parts.user_id, parts.project_id, parts.accepted)
+                    && (other.user_id, other.persona_id, other.accepted)
+                        == (parts.user_id, parts.persona_id, parts.accepted)
             })
             .count();
         if others < limit {

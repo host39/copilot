@@ -1,16 +1,16 @@
 use bytes::Bytes;
 use copilot_core::{
     Chat, ChatRepository, FileId, FileOwner, FileRepository, Measured, MediaType, Message,
-    MessageRepository, Part, Project, ProjectRepository, StoredFile, UserId,
+    MessageRepository, Part, Persona, PersonaId, PersonaRepository, StoredFile, UserId,
 };
 use copilot_database::{DbPool, PgStore};
 
 use crate::{at, lock_waiters, store, user};
 
-async fn project(store: &PgStore, owner: UserId, name: &str) -> Project {
-    let project = Project::create(owner, name, at(0)).unwrap();
-    ProjectRepository::insert(store, &project).await.unwrap();
-    project
+async fn persona(store: &PgStore, owner: UserId, name: &str) -> Persona {
+    let persona = Persona::create(owner, name, at(0)).unwrap();
+    PersonaRepository::insert(store, &persona).await.unwrap();
+    persona
 }
 
 /// A text file of `owner` with `bytes`, created `seconds` after the test's start.
@@ -38,8 +38,8 @@ async fn files_round_trip_with_their_bytes_for_their_owner_only(pool: DbPool) {
     let files: &dyn FileRepository = &store;
     let owner = user(&store).await;
     let other = user(&store).await;
-    let research = project(&store, owner, "Research").await;
-    let to = FileOwner::Project(research.id());
+    let research = persona(&store, owner, "Research").await;
+    let to = FileOwner::Persona(research.id());
     let second = text_file(owner, to, "b.md", b"second", 2);
     let first = text_file(owner, to, "a.md", b"# first", 1);
     assert!(
@@ -104,10 +104,10 @@ async fn files_move_between_owners_of_one_user(pool: DbPool) {
     let files: &dyn FileRepository = &store;
     let owner = user(&store).await;
     let other = user(&store).await;
-    let chat = Chat::create(owner, at(0));
+    let chat = Chat::create(owner, PersonaId::first(owner), at(0));
     ChatRepository::insert(&store, &chat).await.unwrap();
-    let research = project(&store, owner, "Research").await;
-    let theirs = project(&store, other, "Theirs").await;
+    let research = persona(&store, owner, "Research").await;
+    let theirs = persona(&store, other, "Theirs").await;
     let attachment = text_file(owner, FileOwner::Chat(chat.id()), "a.md", b"hi", 1);
     assert!(
         files
@@ -125,7 +125,7 @@ async fn files_move_between_owners_of_one_user(pool: DbPool) {
         .await
         .unwrap();
     let moved = files.get(owner, attachment.id()).await.unwrap().unwrap();
-    assert_eq!(moved.owner(), FileOwner::Project(research.id()));
+    assert_eq!(moved.owner(), FileOwner::Persona(research.id()));
     assert!(moved.included());
     assert!(
         files
@@ -140,7 +140,7 @@ async fn files_move_between_owners_of_one_user(pool: DbPool) {
             .move_to(owner, &[attachment.id()], theirs.id())
             .await
             .is_err(),
-        "the composite key refuses another user's project"
+        "the composite key refuses another user's persona"
     );
     files
         .move_to(other, &[attachment.id()], theirs.id())
@@ -153,17 +153,17 @@ async fn files_move_between_owners_of_one_user(pool: DbPool) {
             .unwrap()
             .unwrap()
             .owner(),
-        FileOwner::Project(research.id()),
+        FileOwner::Persona(research.id()),
         "another user's move changes nothing"
     );
 
-    let foreign = text_file(owner, FileOwner::Project(theirs.id()), "x.md", b"x", 2);
+    let foreign = text_file(owner, FileOwner::Persona(theirs.id()), "x.md", b"x", 2);
     assert!(
         files
             .create(&foreign, Bytes::from_static(b"x"), u64::MAX)
             .await
             .is_err(),
-        "a file never lands in another user's project"
+        "a file never lands in another user's persona"
     );
     assert_eq!(files.get(owner, foreign.id()).await.unwrap(), None);
     let contents: i64 = sqlx::query_scalar("SELECT count(*) FROM file_contents WHERE file_id = $1")
@@ -181,7 +181,7 @@ async fn uploads_at_once_never_pass_the_quota_together(pool: DbPool) {
     let files: &dyn FileRepository = &store;
     let owner = user(&store).await;
     let other = user(&store).await;
-    let to = FileOwner::Project(project(&store, owner, "Research").await.id());
+    let to = FileOwner::Persona(persona(&store, owner, "Research").await.id());
     let quota = 10;
     assert!(
         files
@@ -230,7 +230,7 @@ async fn uploads_at_once_never_pass_the_quota_together(pool: DbPool) {
     assert_eq!(contents, 0, "nothing of the refused upload is stored");
 
     // The quota counts the user's own files only.
-    let theirs = FileOwner::Project(project(&store, other, "Theirs").await.id());
+    let theirs = FileOwner::Persona(persona(&store, other, "Theirs").await.id());
     assert!(
         files
             .create(
@@ -249,17 +249,17 @@ async fn tail_changes_delete_the_orphans_the_chat_still_owns(pool: DbPool) {
     let store = store(pool).await;
     let files: &dyn FileRepository = &store;
     let owner = user(&store).await;
-    let chat = Chat::create(owner, at(0));
+    let chat = Chat::create(owner, PersonaId::first(owner), at(0));
     ChatRepository::insert(&store, &chat).await.unwrap();
-    let other_chat = Chat::create(owner, at(0));
+    let other_chat = Chat::create(owner, PersonaId::first(owner), at(0));
     ChatRepository::insert(&store, &other_chat).await.unwrap();
-    let research = project(&store, owner, "Research").await;
+    let research = persona(&store, owner, "Research").await;
     let to = FileOwner::Chat(chat.id());
     let spoken = text_file(owner, to, "spoken.md", b"one", 1);
     let draft = text_file(owner, to, "draft.md", b"two", 2);
     let moved = text_file(
         owner,
-        FileOwner::Project(research.id()),
+        FileOwner::Persona(research.id()),
         "moved.md",
         b"three",
         3,

@@ -23,9 +23,9 @@ export function ScheduleProposal({
         <dt className="text-muted">Model</dt>
         <dd>{context?.model ?? "This chat's model"}</dd>
         <dt className="text-muted">Runs In</dt>
-        <dd>{context?.target ?? "This chat's project"}</dd>
+        <dd>{context?.target || "This chat's assistant or agent"}</dd>
         <dt className="text-muted">Tools without asking</dt>
-        <dd>{context ? context.autoTools || "None" : "This project's tools set to Auto"}</dd>
+        <dd>{context ? context.autoTools || "None" : "Its tools set to Auto"}</dd>
       </dl>
     </div>
   );

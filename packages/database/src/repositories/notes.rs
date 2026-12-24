@@ -4,7 +4,7 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use copilot_core::{
     ChatId, DomainResult, Note, NoteChanges, NoteEntry, NoteId, NoteQuery, NoteRepository,
-    ProjectId, UserId,
+    PersonaId, UserId,
 };
 use copilot_records::rows::{NoteEntryRow, NoteRow};
 use sqlx::{Postgres, Transaction};
@@ -15,7 +15,7 @@ use crate::repositories::store::{PgStore, failed};
 macro_rules! entry_columns {
     () => {
         "n.starts_at, n.ends_at, n.created_at, n.corrected_at, n.id, n.chat_id, n.deleted, \
-         n.content, c.title AS chat_title, c.project_id"
+         n.content, c.title AS chat_title, c.persona_id"
     };
 }
 #[cfg(feature = "retrieval")]
@@ -34,14 +34,14 @@ impl NoteRepository for PgStore {
             entry_columns!(),
             " FROM notes n JOIN chats c ON c.id = n.chat_id \
              WHERE n.user_id = $1 AND NOT n.deleted \
-             AND ($2::uuid IS NULL OR c.project_id = $2) \
+             AND ($2::uuid IS NULL OR c.persona_id = $2) \
              AND ($3::uuid IS NULL OR n.chat_id = $3) \
              AND ($4::text IS NULL OR strpos(lower(n.content), lower($4)) > 0) \
              AND ($5::uuid IS NULL OR n.id < $5) \
              ORDER BY n.id DESC LIMIT $6"
         ))
         .bind(user.uuid())
-        .bind(query.project.map(ProjectId::uuid))
+        .bind(query.persona.map(PersonaId::uuid))
         .bind(query.chat.map(ChatId::uuid))
         .bind(&query.text)
         .bind(query.before.map(NoteId::uuid))

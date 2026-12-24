@@ -1,0 +1,32 @@
+meta {
+  name: 14-08 Set Access
+  type: http
+  seq: 9
+}
+
+put {
+  url: {{baseUrl}}/api/personas/{{assistantId}}/access
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "mode": "account",
+    "chatIds": []
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.data.mode: eq account
+}
+
+docs {
+  **Endpoint:** `PUT /api/personas/{id}/access`
+  **This test verifies:** the user can let an assistant's chats read all of the user's chats.
+}

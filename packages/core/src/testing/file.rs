@@ -5,7 +5,7 @@ use bytes::Bytes;
 
 use crate::domains::file::{DocumentPage, FileOwner, FileRepository, StoredFile};
 use crate::shared::errors::{DomainError, DomainResult};
-use crate::shared::ids::{FileId, ProjectId, UserId};
+use crate::shared::ids::{FileId, PersonaId, UserId};
 use crate::testing::store::{MemoryStore, Tables, duplicate};
 
 /// What `file` takes of its user's storage: its bytes, and the text read from it.
@@ -76,14 +76,14 @@ impl FileRepository for MemoryStore {
         Ok(())
     }
 
-    async fn move_to(&self, user: UserId, ids: &[FileId], project: ProjectId) -> DomainResult<()> {
+    async fn move_to(&self, user: UserId, ids: &[FileId], persona: PersonaId) -> DomainResult<()> {
         let mut tables = self.tables();
-        tables.check_owner(user, FileOwner::Project(project))?;
+        tables.check_owner(user, FileOwner::Persona(persona))?;
         for id in ids {
             if let Some((stored, _)) = tables.files.get_mut(id)
                 && stored.user_id() == user
             {
-                *stored = stored.clone().moved(project);
+                *stored = stored.clone().moved(persona);
             }
         }
         Ok(())
@@ -131,12 +131,12 @@ impl FileRepository for MemoryStore {
 }
 
 impl Tables {
-    /// The composite foreign keys `(project_id, user_id)` and `(chat_id, user_id)`.
+    /// The composite foreign keys `(persona_id, user_id)` and `(chat_id, user_id)`.
     fn check_owner(&self, user: UserId, owner: FileOwner) -> DomainResult<()> {
         let exists = match owner {
-            FileOwner::Project(project) => self
-                .projects
-                .get(&project)
+            FileOwner::Persona(persona) => self
+                .personas
+                .get(&persona)
                 .is_some_and(|stored| stored.user_id() == user),
             FileOwner::Chat(chat) => self
                 .chats

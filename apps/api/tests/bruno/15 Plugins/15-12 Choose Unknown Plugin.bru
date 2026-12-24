@@ -5,7 +5,7 @@ meta {
 }
 
 put {
-  url: {{baseUrl}}/api/projects/{{pluginProjectId}}/plugins/00000000-0000-4000-8000-000000000000
+  url: {{baseUrl}}/api/personas/{{pluginPersonaId}}/plugins/00000000-0000-4000-8000-000000000000
   body: json
   auth: bearer
 }
@@ -26,7 +26,7 @@ assert {
 }
 
 docs {
-  **Endpoint:** `PUT /api/projects/{id}/plugins/{pluginId}`
+  **Endpoint:** `PUT /api/personas/{id}/plugins/{pluginId}`
 
-  **This test verifies:** a project chooses only among installed plugins.
+  **This test verifies:** a persona chooses only among installed plugins.
 }

@@ -1,0 +1,35 @@
+meta {
+  name: 05-01 List Personas
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/api/personas
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.items: isArray
+  res.body.total: gte 2
+}
+
+tests {
+  test("lists it beside the first assistant", function () {
+    const ids = res.body.items.map((persona) => persona.id);
+    expect(ids).to.include(bru.getVar("personaId"));
+    expect(res.body.items.some((persona) => persona.privileged)).to.equal(true);
+  });
+}
+
+docs {
+  **Endpoint:** `GET /api/personas`
+
+  **This test verifies:** all assistants and agents of the caller, the first assistant included.
+}

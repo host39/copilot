@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::shared::ids::{ChatId, ProjectId};
+use crate::shared::ids::{ChatId, PersonaId};
 
 /// Sums over answers.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -37,14 +37,13 @@ impl AnswerTotals {
     }
 }
 
-/// The answers of one model in one project.
+/// The answers of one model in one persona.
 #[derive(Clone, Debug, PartialEq)]
 pub struct AnswerGroup {
     /// The id Copilot asked for.
     pub model: Option<String>,
-    /// `None` outside a project.
-    pub project: Option<(ProjectId, String)>,
-    /// Written for another chat, by an agent or an expert.
+    pub persona: (PersonaId, String),
+    /// Written for another chat, on a task it handed over.
     pub delegated: bool,
     pub totals: AnswerTotals,
 }
@@ -52,7 +51,7 @@ pub struct AnswerGroup {
 /// The answers with one name in common.
 #[derive(Clone, Debug, PartialEq)]
 pub struct StatisticsLine {
-    /// `None` for an unknown model, or for chats outside a project.
+    /// `None` for an unknown model.
     pub name: Option<String>,
     pub totals: AnswerTotals,
 }
@@ -79,8 +78,8 @@ pub struct FullChat {
 pub struct Statistics {
     pub all: AnswerTotals,
     pub models: Vec<StatisticsLine>,
-    pub projects: Vec<StatisticsLine>,
-    /// Projects again, for what they did as an agent or an expert.
+    pub personas: Vec<StatisticsLine>,
+    /// Personas again, for what they did on tasks other chats handed over.
     pub specialists: Vec<StatisticsLine>,
     pub tools: Vec<ToolCalls>,
     pub full_chats: Vec<FullChat>,
@@ -96,12 +95,12 @@ impl Statistics {
         for group in groups {
             all.add(&group.totals);
         }
-        let project = |group: &AnswerGroup| group.project.clone().unzip();
+        let persona = |group: &AnswerGroup| (group.persona.0, Some(group.persona.1.clone()));
         Self {
             all,
             models: lines(groups, |group| (group.model.clone(), group.model.clone())),
-            projects: lines(groups.iter().filter(|group| !group.delegated), project),
-            specialists: lines(groups.iter().filter(|group| group.delegated), project),
+            personas: lines(groups.iter().filter(|group| !group.delegated), persona),
+            specialists: lines(groups.iter().filter(|group| group.delegated), persona),
             tools,
             full_chats,
         }
@@ -130,9 +129,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn groups_add_up_by_model_project_and_specialist() {
-        let work = Some((ProjectId::generate(), "Work".to_owned()));
-        let group = |model: &str, project: &Option<(ProjectId, String)>, delegated, answers| {
+    fn groups_add_up_by_model_persona_and_specialist() {
+        let work = (PersonaId::generate(), "Work".to_owned());
+        let home = (PersonaId::generate(), "Home".to_owned());
+        let group = |model: &str, persona: &(PersonaId, String), delegated, answers| {
             let totals = AnswerTotals {
                 answers,
                 failed: 1,
@@ -145,13 +145,13 @@ mod tests {
             };
             AnswerGroup {
                 model: Some(model.to_owned()),
-                project: project.clone(),
+                persona: persona.clone(),
                 delegated,
                 totals,
             }
         };
         let groups = [
-            group("small", &None, false, 2),
+            group("small", &home, false, 2),
             group("large", &work, false, 3),
             group("large", &work, true, 4),
         ];
@@ -168,7 +168,10 @@ mod tests {
             names(&statistics.models),
             [named("large", 7), named("small", 2)]
         );
-        assert_eq!(names(&statistics.projects), [named("Work", 3), (None, 2)]);
+        assert_eq!(
+            names(&statistics.personas),
+            [named("Work", 3), named("Home", 2)]
+        );
         assert_eq!(names(&statistics.specialists), [named("Work", 4)]);
         assert_eq!(AnswerTotals::default().average_ms(), None);
     }

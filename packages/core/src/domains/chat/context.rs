@@ -60,8 +60,8 @@ pub enum Rendering {
     Native,
     /// A notice: the model cannot read this kind of file.
     Placeholder,
-    /// A notice: the attachment is also an included project file.
-    InProject,
+    /// A notice: the attachment is also an included persona file.
+    InPersona,
     /// A notice: the file no longer exists.
     Deleted,
     /// A notice: left out to keep the request under the provider's size limit.
@@ -72,7 +72,7 @@ text_enum!(Rendering {
     Inline => "inline",
     Native => "native",
     Placeholder => "placeholder",
-    InProject => "in_project",
+    InPersona => "in_persona",
     Deleted => "deleted",
     TooLarge => "too_large",
 });
@@ -92,7 +92,7 @@ pub struct TurnContext {
     pub system: String,
     /// Sorted by alias.
     pub tools: Vec<SnapshotTool>,
-    /// The file preamble: the included project files, oldest first. (The hash also covers the
+    /// The file preamble: the included persona files, oldest first. (The hash also covers the
     /// file parts of the history in the window.)
     pub files: Vec<SnapshotFile>,
     /// The memories the system text holds.
@@ -133,7 +133,7 @@ mod tests {
             Rendering::Inline,
             Rendering::Native,
             Rendering::Placeholder,
-            Rendering::InProject,
+            Rendering::InPersona,
             Rendering::Deleted,
             Rendering::TooLarge,
         ] {

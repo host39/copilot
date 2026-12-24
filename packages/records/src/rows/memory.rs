@@ -2,7 +2,7 @@
 
 use chrono::{DateTime, Utc};
 use copilot_core::{
-    ChatId, DomainError, DomainResult, Memory, MemoryId, MemoryParts, ProjectId, UserId,
+    ChatId, DomainError, DomainResult, Memory, MemoryId, MemoryParts, PersonaId, UserId,
 };
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -16,7 +16,7 @@ pub struct MemoryRow {
     pub updated_at: DateTime<Utc>,
     pub id: Uuid,
     pub user_id: Uuid,
-    pub project_id: Option<Uuid>,
+    pub persona_id: Option<Uuid>,
     pub chat_id: Option<Uuid>,
     pub accepted: bool,
     pub enabled: bool,
@@ -31,7 +31,7 @@ impl TryFrom<MemoryRow> for Memory {
         Ok(Self::restore(MemoryParts {
             id: MemoryId::new(row.id),
             user_id: UserId::new(row.user_id),
-            project_id: row.project_id.map(ProjectId::new),
+            persona_id: row.persona_id.map(PersonaId::new),
             chat_id: row.chat_id.map(ChatId::new),
             content: row.content,
             source: text(&row.source, "database.memories.source.invalid")?,
@@ -51,7 +51,7 @@ impl From<&Memory> for MemoryRow {
             updated_at: parts.updated_at,
             id: parts.id.uuid(),
             user_id: parts.user_id.uuid(),
-            project_id: parts.project_id.map(ProjectId::uuid),
+            persona_id: parts.persona_id.map(PersonaId::uuid),
             chat_id: parts.chat_id.map(ChatId::uuid),
             accepted: parts.accepted,
             enabled: parts.enabled,

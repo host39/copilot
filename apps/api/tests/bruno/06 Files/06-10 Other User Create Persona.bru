@@ -1,0 +1,38 @@
+meta {
+  name: 06-10 Other User Create Persona
+  type: http
+  seq: 11
+}
+
+post {
+  url: {{baseUrl}}/api/personas
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{otherToken}}
+}
+
+body:json {
+  {
+    "name": "Bruno B Persona"
+  }
+}
+
+script:post-response {
+  if (res.status === 201) {
+    bru.setVar("otherPersonaId", res.body.data.id);
+  }
+}
+
+assert {
+  res.status: eq 201
+}
+
+docs {
+  **Endpoint:** `POST /api/personas` as user B
+
+  **This test verifies:** user B creates a persona of their own (`otherPersonaId`) for the
+  checks of ids in bodies.
+}

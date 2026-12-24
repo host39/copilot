@@ -1,11 +1,11 @@
-//! Stored files: project files and chat attachments.
+//! Stored files: persona files and chat attachments.
 
 use chrono::{DateTime, Utc};
 
 use crate::domains::file::media::{FileKind, MediaType};
 use crate::shared::constants::FILE_NAME_MAX_CHARS;
 use crate::shared::errors::{DomainError, DomainResult};
-use crate::shared::ids::{ChatId, FileId, ProjectId, UserId};
+use crate::shared::ids::{ChatId, FileId, PersonaId, UserId};
 use crate::shared::text::text_enum;
 
 /// Why a document could not be read. It is final: the same bytes fail the same way.
@@ -68,11 +68,11 @@ pub fn document_text(media: MediaType, pages: &[DocumentPage]) -> String {
     pages.join("\n\n")
 }
 
-/// Where a file belongs. Exactly one of `project_id` and `chat_id` is set in storage.
+/// Where a file belongs. Exactly one of `persona_id` and `chat_id` is set in storage.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum FileOwner {
-    /// A project file, sent as context to every chat of the project while included.
-    Project(ProjectId),
+    /// A persona file, sent as context to every chat of the persona while included.
+    Persona(PersonaId),
     /// A chat attachment.
     Chat(ChatId),
 }
@@ -170,11 +170,11 @@ impl StoredFile {
         Ok(self)
     }
 
-    /// Only project files can be left out of the context.
+    /// Only files of an assistant or agent can be left out of the context.
     pub fn with_included(mut self, included: bool) -> DomainResult<Self> {
         if !included && matches!(self.owner, FileOwner::Chat(_)) {
             return Err(DomainError::validation(
-                "Only project files can be left out of the context.",
+                "Only files of an assistant or agent can be left out of the context.",
             )
             .with_field("included"));
         }
@@ -182,10 +182,10 @@ impl StoredFile {
         Ok(self)
     }
 
-    /// The same file, now in `project`.
+    /// The same file, now in `persona`.
     #[must_use]
-    pub fn moved(mut self, project: ProjectId) -> Self {
-        self.owner = FileOwner::Project(project);
+    pub fn moved(mut self, persona: PersonaId) -> Self {
+        self.owner = FileOwner::Persona(persona);
         self
     }
 
@@ -333,29 +333,29 @@ mod tests {
 
     #[test]
     fn starts_included_with_the_detected_type() {
-        let file = file(FileOwner::Project(ProjectId::generate()));
+        let file = file(FileOwner::Persona(PersonaId::generate()));
         assert!(file.included());
         assert_eq!(file.media_type(), "text/plain");
         assert_eq!(file.media(), Some(MediaType::Text));
     }
 
     #[test]
-    fn lets_only_project_files_leave_the_context() {
-        let project_file = file(FileOwner::Project(ProjectId::generate()));
-        assert!(!project_file.with_included(false).unwrap().included());
+    fn lets_only_persona_files_leave_the_context() {
+        let persona_file = file(FileOwner::Persona(PersonaId::generate()));
+        assert!(!persona_file.with_included(false).unwrap().included());
         let attachment = file(FileOwner::Chat(ChatId::generate()));
         let error = attachment.clone().with_included(false).unwrap_err();
         assert_eq!(
             error.to_string(),
-            "Only project files can be left out of the context."
+            "Only files of an assistant or agent can be left out of the context."
         );
         assert!(attachment.with_included(true).is_ok());
     }
 
     #[test]
-    fn moves_into_a_project() {
-        let project = ProjectId::generate();
-        let moved = file(FileOwner::Chat(ChatId::generate())).moved(project);
-        assert_eq!(moved.owner(), FileOwner::Project(project));
+    fn moves_into_a_persona() {
+        let persona = PersonaId::generate();
+        let moved = file(FileOwner::Chat(ChatId::generate())).moved(persona);
+        assert_eq!(moved.owner(), FileOwner::Persona(persona));
     }
 }

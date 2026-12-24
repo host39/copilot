@@ -1,4 +1,4 @@
-import type { ChatSummaryResponse, SpecialistResponse } from "@copilot/contracts";
+import type { ChatSummaryResponse, PersonaResponse } from "@copilot/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { fetchChat } from "@web/api/routes/chats";
 import { keys } from "@web/api/routes/keys";
@@ -8,11 +8,11 @@ import { chatTitle } from "@web/components/Chats/ChatRow";
 import { useChatPages } from "@web/components/Chats/pages";
 import { Select } from "@web/components/Form/Select";
 import { PageTitle } from "@web/components/Layout/PageTitle";
+import { everyone, KIND_LABELS, roleLabel } from "@web/components/Persona/roles";
 import { QueryState } from "@web/components/Settings/QueryState";
-import { roleLabel, TIER_LABELS, useSpecialists } from "@web/components/Specialists/specialists";
+import { usePersonas } from "@web/hooks/usePersonas";
 import {
   type ActivityFilter,
-  bySpecialist,
   filterActivity,
   RESULTS,
   type Result,
@@ -46,16 +46,16 @@ function From({ chatId }: { chatId: string | null }) {
 
 function TaskRow({
   chat,
-  specialist,
+  persona,
 }: {
   chat: ChatSummaryResponse;
-  specialist: SpecialistResponse | undefined;
+  persona: PersonaResponse | undefined;
 }) {
   const result = RESULTS[resultOf(chat)];
   return (
     <li className="relative flex items-center gap-3 px-4 py-3 text-sm hover:bg-raised">
       <span className="w-16 shrink-0">
-        {specialist ? <Badge>{TIER_LABELS[specialist.tier]}</Badge> : null}
+        {persona ? <Badge>{KIND_LABELS[persona.kind]}</Badge> : null}
       </span>
       <div className="min-w-0 flex-1">
         <p className="font-semibold">
@@ -64,7 +64,7 @@ function TaskRow({
             to={link.chat(chat.id)}
             className="break-words after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-accent"
           >
-            {[specialist?.name, chatTitle(chat)].filter(Boolean).join(", ")}
+            {[persona?.name, chatTitle(chat)].filter(Boolean).join(", ")}
           </Link>
         </p>
         <p className="text-xs text-muted">
@@ -77,12 +77,12 @@ function TaskRow({
   );
 }
 
-function People({ all }: { all: SpecialistResponse[] }) {
+function People({ all }: { all: PersonaResponse[] }) {
   return (
     <section aria-labelledby="activity-people" className="tile self-start">
       <div className="flex min-h-8 items-center justify-between gap-2">
         <h2 id="activity-people" className="tile-title">
-          Agents and Experts
+          Assistants and Agents
         </h2>
         <Link
           to={path.agentNew}
@@ -93,43 +93,44 @@ function People({ all }: { all: SpecialistResponse[] }) {
           <LuPlus aria-hidden />
         </Link>
       </div>
-      {all.length === 0 ? (
-        <p className="mt-1.5 text-sm text-muted">
-          None yet. An agent looks after one area for you.
-        </p>
+      {all.every((item) => item.privileged) ? (
+        <p className="mt-1.5 text-sm text-muted">None yet. One looks after one area for you.</p>
       ) : (
         <ul className="mt-1.5 divide-y divide-line text-sm">
-          {bySpecialist(all).map((item) => (
-            <li key={item.projectId} className="flex items-center gap-2 py-2">
-              <span className="min-w-0 flex-1">
-                <Link to={link.project(item.projectId)} className="font-medium hover:underline">
-                  {item.name}
+          {everyone(all)
+            .filter((item) => !item.privileged)
+            .map((item) => (
+              <li key={item.id} className="flex items-center gap-2 py-2">
+                <span className="min-w-0 flex-1">
+                  <Link to={link.persona(item.id)} className="font-medium hover:underline">
+                    {item.name}
+                  </Link>
+                  <span className="block text-xs text-muted">{roleLabel(item, all)}</span>
+                </span>
+                <Link to={newChatLink(item.id)} className="button-quiet">
+                  Open Chat
                 </Link>
-                <span className="block text-xs text-muted">{roleLabel(item, all)}</span>
-              </span>
-              <Link to={newChatLink(item.projectId)} className="button-quiet">
-                Open Chat
-              </Link>
-            </li>
-          ))}
+              </li>
+            ))}
         </ul>
       )}
     </section>
   );
 }
 
-/** Activity: the tasks chats handed to agents and experts, each a chat of its own. */
+/** Activity: the tasks chats handed to other assistants and agents, each a chat of its own. */
 export default function ActivityPage() {
   const [filter, setFilter] = useState<ActivityFilter>({ who: "any", result: "any" });
   const pages = useChatPages({ delegated: true });
-  const specialists = useSpecialists();
-  const all = specialists.data ?? [];
+  const all = usePersonas().data ?? [];
   const shown = filterActivity(pages.chats, filter);
   return (
     <section className="screen max-w-6xl">
       <PageTitle page="Activity" />
       <h1 className="page-title">Activity</h1>
-      <p className="mt-1 text-sm text-muted">What agents and experts did for you.</p>
+      <p className="mt-1 text-sm text-muted">
+        What your assistants asked each other and your agents to do.
+      </p>
       <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1fr)_21rem]">
         <div className="min-w-0 space-y-4">
           <div className="grid grid-cols-2 gap-3">
@@ -140,7 +141,7 @@ export default function ActivityPage() {
             >
               <option value="any">Anyone</option>
               {all.map((item) => (
-                <option key={item.projectId} value={item.projectId}>
+                <option key={item.id} value={item.id}>
                   {item.name}
                 </option>
               ))}
@@ -168,7 +169,7 @@ export default function ActivityPage() {
                 </p>
                 {pages.chats.length === 0 ? (
                   <p className="text-muted">
-                    When a chat hands a task to an agent or expert, it shows here.
+                    When a chat hands a task to another assistant or an agent, it shows here.
                   </p>
                 ) : null}
               </div>
@@ -178,7 +179,7 @@ export default function ActivityPage() {
                   <TaskRow
                     key={chat.id}
                     chat={chat}
-                    specialist={all.find((item) => item.projectId === chat.projectId)}
+                    persona={all.find((item) => item.id === chat.personaId)}
                   />
                 ))}
               </ul>

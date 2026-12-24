@@ -58,7 +58,7 @@ export async function updateToolServer(
     .data;
 }
 
-/** `DELETE /tool-servers/{id}`: projects and chats lose the server. */
+/** `DELETE /tool-servers/{id}`: personas and chats lose the server. */
 export async function deleteToolServer(serverId: string): Promise<void> {
   await apiRequest(API.toolServer(serverId), { method: "DELETE" });
 }

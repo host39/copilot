@@ -9,7 +9,7 @@ use crate::domains::file::{
     FileKind, FileOwner, FileRepository, MediaType, ReadFailure, Reading, StoredFile,
 };
 use crate::domains::note::NoteEntry;
-use crate::domains::project::ProjectRepository;
+use crate::domains::persona::PersonaRepository;
 use crate::domains::retrieval::citation::{parse, tag};
 use crate::domains::retrieval::entities::{
     ChatAccess, ChatAccessMode, ChatFilter, ChatPassage, ChatScope, FilePassage, Hit, NoteSearch,
@@ -30,7 +30,7 @@ use crate::shared::ids::{ChatId, FileId, UserId};
 pub struct RetrievalService {
     store: Arc<dyn RetrievalRepository>,
     chats: Arc<dyn ChatRepository>,
-    projects: Arc<dyn ProjectRepository>,
+    personas: Arc<dyn PersonaRepository>,
     files: Arc<dyn FileRepository>,
     pub(crate) clock: Arc<dyn Clock>,
     worker: Arc<dyn Worker>,
@@ -41,14 +41,14 @@ impl RetrievalService {
     pub fn new(
         store: Arc<dyn RetrievalRepository>,
         chats: Arc<dyn ChatRepository>,
-        projects: Arc<dyn ProjectRepository>,
+        personas: Arc<dyn PersonaRepository>,
         files: Arc<dyn FileRepository>,
         clock: Arc<dyn Clock>,
     ) -> Self {
         Self {
             store,
             chats,
-            projects,
+            personas,
             files,
             clock,
             worker: Arc::new(InlineWorker),
@@ -70,7 +70,7 @@ impl RetrievalService {
         self
     }
 
-    /// Which other chats `reader` may read: the user's choice, else its project's, else the
+    /// Which other chats `reader` may read: the user's choice, else its persona's, else the
     /// default.
     pub async fn access(&self, actor: &Actor, reader: Reader) -> DomainResult<ChatAccess> {
         let user = actor.user_id;
@@ -80,11 +80,11 @@ impl RetrievalService {
                 let chat = chat.ok_or_else(|| not_found(reader))?;
                 self.access_of(actor, &chat).await
             }
-            Reader::Project(id) => {
-                let project = self.projects.get(user, id).await?;
-                project.ok_or_else(|| not_found(reader))?;
+            Reader::Persona(id) => {
+                let persona = self.personas.get(user, id).await?;
+                persona.ok_or_else(|| not_found(reader))?;
                 let saved = self.store.access(user, reader).await?;
-                Ok(saved.unwrap_or_else(|| ChatAccess::default_in(Some(id))))
+                Ok(saved.unwrap_or_default())
             }
         }
     }
@@ -125,7 +125,7 @@ impl RetrievalService {
         self.access(actor, reader).await
     }
 
-    /// The files `chat` can search: its own, and the project files that are not already in every
+    /// The files `chat` can search: its own, and the persona files that are not already in every
     /// prompt. Text files, and with `documents` those Copilot reads the text of.
     pub(crate) async fn files(
         &self,
@@ -135,7 +135,7 @@ impl RetrievalService {
     ) -> DomainResult<Vec<StoredFile>> {
         let mut files = self.all_files(actor, chat).await?;
         files.retain(|file| {
-            let sent = matches!(file.owner(), FileOwner::Project(_)) && file.included();
+            let sent = matches!(file.owner(), FileOwner::Persona(_)) && file.included();
             !sent
                 && match file.media().map(MediaType::kind) {
                     Some(FileKind::Text) => true,
@@ -146,7 +146,7 @@ impl RetrievalService {
         Ok(files)
     }
 
-    /// Every file of `chat` and its project.
+    /// Every file of `chat` and its persona.
     pub(crate) async fn all_files(
         &self,
         actor: &Actor,
@@ -154,9 +154,8 @@ impl RetrievalService {
     ) -> DomainResult<Vec<StoredFile>> {
         let user = actor.user_id;
         let mut files = self.files.list(user, FileOwner::Chat(chat.id())).await?;
-        if let Some(project) = chat.project_id() {
-            files.extend(self.files.list(user, FileOwner::Project(project)).await?);
-        }
+        let owner = FileOwner::Persona(chat.persona_id());
+        files.extend(self.files.list(user, owner).await?);
         Ok(files)
     }
 
@@ -331,10 +330,11 @@ impl RetrievalService {
     async fn access_of(&self, actor: &Actor, chat: &Chat) -> DomainResult<ChatAccess> {
         let user = actor.user_id;
         let mut saved = self.store.access(user, Reader::Chat(chat.id())).await?;
-        if let (None, Some(project)) = (&saved, chat.project_id()) {
-            saved = self.store.access(user, Reader::Project(project)).await?;
+        if saved.is_none() {
+            let reader = Reader::Persona(chat.persona_id());
+            saved = self.store.access(user, reader).await?;
         }
-        Ok(saved.unwrap_or_else(|| ChatAccess::default_in(chat.project_id())))
+        Ok(saved.unwrap_or_default())
     }
 }
 
@@ -421,7 +421,7 @@ fn unique(mut chats: Vec<ChatId>, reader: Reader) -> Vec<ChatId> {
 fn not_found(reader: Reader) -> DomainError {
     match reader {
         Reader::Chat(id) => DomainError::not_found("Chat", id.to_string()),
-        Reader::Project(id) => DomainError::not_found("Project", id.to_string()),
+        Reader::Persona(id) => DomainError::not_found("Assistant or agent", id.to_string()),
     }
 }
 

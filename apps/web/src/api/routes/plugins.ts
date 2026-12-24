@@ -3,18 +3,18 @@
 import {
   type InstallPluginRequest,
   type NewPluginSourceRequest,
+  type PersonaPluginResponse,
   type PluginResponse,
   type PluginReviewResponse,
   type PluginSourceResponse,
   type PluginSummary,
-  type ProjectPluginResponse,
+  personaPluginListBodySchema,
   pluginBodySchema,
   pluginListBodySchema,
   pluginReviewBodySchema,
   pluginSourceBodySchema,
   pluginSourceListBodySchema,
   pluginSummaryBodySchema,
-  projectPluginListBodySchema,
   type ReviewPluginRequest,
 } from "@copilot/contracts";
 import { apiFetch, apiRequest } from "@web/api/client";
@@ -72,7 +72,7 @@ export async function fetchPlugin(pluginId: string, signal?: AbortSignal): Promi
   return (await apiFetch(API.plugin(pluginId), pluginBodySchema, { signal })).data;
 }
 
-/** `PATCH /plugins/{id}`: whether it applies where a project does not choose. */
+/** `PATCH /plugins/{id}`: whether it applies where a persona does not choose. */
 export async function enablePlugin(pluginId: string, enabled: boolean): Promise<PluginSummary> {
   return (
     await apiFetch(API.plugin(pluginId), pluginSummaryBodySchema, {
@@ -102,23 +102,23 @@ export async function upgradePlugin(pluginId: string, digest: string): Promise<P
   ).data;
 }
 
-/** `GET /projects/{id}/plugins`: the installed plugins with the project's choices. */
-export async function fetchProjectPlugins(
-  projectId: string,
+/** `GET /personas/{id}/plugins`: the installed plugins with the persona's choices. */
+export async function fetchPersonaPlugins(
+  personaId: string,
   signal?: AbortSignal
-): Promise<ProjectPluginResponse[]> {
-  return (await apiFetch(API.projectPlugins(projectId), projectPluginListBodySchema, { signal }))
+): Promise<PersonaPluginResponse[]> {
+  return (await apiFetch(API.personaPlugins(personaId), personaPluginListBodySchema, { signal }))
     .items;
 }
 
-/** `PUT /projects/{id}/plugins/{pluginId}`; `null` follows the plugin again. */
-export async function chooseProjectPlugin(
-  projectId: string,
+/** `PUT /personas/{id}/plugins/{pluginId}`; `null` follows the plugin again. */
+export async function choosePersonaPlugin(
+  personaId: string,
   pluginId: string,
   choice: boolean | null
-): Promise<ProjectPluginResponse[]> {
+): Promise<PersonaPluginResponse[]> {
   return (
-    await apiFetch(API.projectPlugin(projectId, pluginId), projectPluginListBodySchema, {
+    await apiFetch(API.personaPlugin(personaId, pluginId), personaPluginListBodySchema, {
       method: "PUT",
       body: { choice },
     })

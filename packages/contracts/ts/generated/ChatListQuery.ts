@@ -3,7 +3,7 @@
 /**
  * Query of `GET /chats`: most recently updated first, one [`crate::PageResponse`] at a time.
  */
-export type ChatListQuery = { projectId?: string, 
+export type ChatListQuery = { personaId?: string, 
 /**
  * The runs of one schedule.
  */

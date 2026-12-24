@@ -14,7 +14,7 @@ export const ATTENTION_MARK = "(!)";
 type PageTitleProps = {
   /**
    * Short page label in title case, for example "Page Not Found", or a name the user gave (a
-   * chat's or a project's). Omit on the home page.
+   * chat's or a persona's). Omit on the home page.
    */
   page?: string;
   /** The page waits for the user (a tool approval): the title starts with `ATTENTION_MARK`. */

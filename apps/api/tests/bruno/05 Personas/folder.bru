@@ -1,0 +1,10 @@
+meta {
+  name: 05 Personas
+  seq: 6
+}
+
+docs {
+  `/api/personas`: a persona is created, listed, read with its capacity, and changed by its
+  owner, while user B (`otherToken`) gets `404` for its id in paths and in bodies. The persona
+  stays as `personaId` for `06 Files`, which deletes it at the end.
+}

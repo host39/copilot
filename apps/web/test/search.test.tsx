@@ -148,7 +148,7 @@ describe("the search screen", () => {
           items: [
             {
               id: CHAT,
-              projectId: null,
+              personaId: CHAT,
               modelId: null,
               scheduleId: null,
               title: "Trip plans",
@@ -175,8 +175,8 @@ describe("the search screen", () => {
 
   test("actions match every typed word; the arrows move through the options and wrap", () => {
     expect(matchActions("").length).toBe(ACTIONS.length);
-    expect(matchActions("new").map((action) => action.id)).toEqual(["new-chat", "new-project"]);
-    expect(matchActions("NEW proj").map((action) => action.id)).toEqual(["new-project"]);
+    expect(matchActions("new").map((action) => action.id)).toEqual(["new-chat", "new-assistant"]);
+    expect(matchActions("NEW assi").map((action) => action.id)).toEqual(["new-assistant"]);
     expect(matchActions("zebra")).toEqual([]);
     expect(moveActive("ArrowDown", 0, 3)).toBe(1);
     expect(moveActive("ArrowDown", 2, 3)).toBe(0);

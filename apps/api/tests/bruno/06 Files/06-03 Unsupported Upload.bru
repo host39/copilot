@@ -5,7 +5,7 @@ meta {
 }
 
 post {
-  url: {{baseUrl}}/api/projects/{{projectId}}/files
+  url: {{baseUrl}}/api/personas/{{personaId}}/files
   body: multipartForm
   auth: bearer
 }
@@ -25,7 +25,7 @@ assert {
 }
 
 docs {
-  **Endpoint:** `POST /api/projects/{id}/files`
+  **Endpoint:** `POST /api/personas/{id}/files`
 
   **This test verifies:** an SVG (which can carry scripts) is refused, never stored.
 }

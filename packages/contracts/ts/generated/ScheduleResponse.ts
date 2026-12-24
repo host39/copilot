@@ -9,11 +9,7 @@ import type { ScheduleReview } from "./ScheduleReview";
 /**
  * A schedule.
  */
-export type ScheduleResponse = { id: string, 
-/**
- * `null` for a standalone schedule.
- */
-projectId: string | null, 
+export type ScheduleResponse = { id: string, personaId: string, 
 /**
  * `null` after the model was deleted (the schedule is then turned off).
  */
@@ -35,11 +31,7 @@ timezone: string,
  */
 description: string, prompt: string, 
 /**
- * Used only without a project.
- */
-instructions: string, 
-/**
- * `null`: the project's level, then the model's default.
+ * `null`: the persona's level, then the model's default.
  */
 reasoning: ReasoningLevel | null, onAsk: OnAsk, onMissed: OnMissed, createdBy: CreatedBy, enabled: boolean, 
 /**

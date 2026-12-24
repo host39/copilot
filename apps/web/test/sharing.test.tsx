@@ -611,17 +611,17 @@ describe("the tools menu's rows", () => {
       ]
     );
     expect(rows).toEqual([
-      { id: OPEN, name: "Mine", on: false, fromProject: false, review: false },
+      { id: OPEN, name: "Mine", on: false, fromPersona: false, review: false },
       {
         id: DOCS,
         name: "Docs",
         on: false,
-        fromProject: false,
+        fromPersona: false,
         review: false,
         shared: true,
         setup: true,
       },
-      { id: OPEN, name: "Wiki", on: false, fromProject: false, review: false, shared: true },
+      { id: OPEN, name: "Wiki", on: false, fromPersona: false, review: false, shared: true },
     ]);
   });
 
@@ -635,14 +635,14 @@ describe("the tools menu's rows", () => {
     expect(rows[0]).not.toHaveProperty("setup");
   });
 
-  test("a shared server follows the project and the chat like any other", () => {
+  test("a shared server follows the persona and the chat like any other", () => {
     const rows = serverRows(
       undefined,
       { toolServerIds: [DOCS], builtinTools: [] },
       [{ serverId: OPEN, enabled: true }],
       [given(DOCS, "Docs"), given(OPEN, "Wiki")]
     );
-    expect(rows.map((row) => [row.on, row.fromProject])).toEqual([
+    expect(rows.map((row) => [row.on, row.fromPersona])).toEqual([
       [true, true],
       [true, false],
     ]);

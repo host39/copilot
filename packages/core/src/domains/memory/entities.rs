@@ -4,7 +4,7 @@ use chrono::{DateTime, Utc};
 
 use crate::shared::constants::MEMORY_MAX_CHARS;
 use crate::shared::errors::{DomainError, DomainResult};
-use crate::shared::ids::{ChatId, MemoryId, ProjectId, UserId};
+use crate::shared::ids::{ChatId, MemoryId, PersonaId, UserId};
 use crate::shared::text::text_enum;
 
 /// Who wrote a memory.
@@ -30,7 +30,7 @@ pub struct MemoryParts {
     pub id: MemoryId,
     pub user_id: UserId,
     /// `None` for every chat of the user.
-    pub project_id: Option<ProjectId>,
+    pub persona_id: Option<PersonaId>,
     /// The chat a model proposed it in, while that chat exists.
     pub chat_id: Option<ChatId>,
     pub content: String,
@@ -46,14 +46,14 @@ impl Memory {
     /// A memory the user wrote: accepted, and on.
     pub fn written(
         user_id: UserId,
-        project_id: Option<ProjectId>,
+        persona_id: Option<PersonaId>,
         content: &str,
         now: DateTime<Utc>,
     ) -> DomainResult<Self> {
         Ok(Self(MemoryParts {
             id: MemoryId::generate(),
             user_id,
-            project_id,
+            persona_id,
             chat_id: None,
             content: fact(content)?,
             source: MemorySource::User,
@@ -67,12 +67,12 @@ impl Memory {
     /// A proposal of a model in `chat`, which waits for the user.
     pub fn proposed(
         user_id: UserId,
-        project_id: Option<ProjectId>,
+        persona_id: Option<PersonaId>,
         chat: ChatId,
         content: &str,
         now: DateTime<Utc>,
     ) -> DomainResult<Self> {
-        let written = Self::written(user_id, project_id, content, now)?;
+        let written = Self::written(user_id, persona_id, content, now)?;
         Ok(Self(MemoryParts {
             chat_id: Some(chat),
             source: MemorySource::Model,

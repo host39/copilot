@@ -11,9 +11,9 @@ use crate::repositories::store::{PgStore, failed};
 impl StatisticsRepository for PgStore {
     async fn answers(&self, user: UserId, since: DateTime<Utc>) -> DomainResult<Vec<AnswerGroup>> {
         let rows: Vec<AnswerGroupRow> = sqlx::query_as(
-            "SELECT a.model, a.project_id, p.name AS project, a.delegated, a.answers, a.failed, \
+            "SELECT a.model, a.persona_id, p.name AS persona, a.delegated, a.answers, a.failed, \
                a.timed, a.total_ms, a.slowest_ms, a.input_tokens, a.output_tokens, a.cost \
-             FROM (SELECT m.details->>'requested_model' AS model, c.project_id, \
+             FROM (SELECT m.details->>'requested_model' AS model, c.persona_id, \
                  c.caller_chat_id IS NOT NULL AS delegated, count(*) AS answers, \
                  count(*) FILTER (WHERE m.status IN ('error', 'refused')) AS failed, \
                  count(m.details->>'total_ms') AS timed, \
@@ -26,7 +26,7 @@ impl StatisticsRepository for PgStore {
                WHERE c.user_id = $1 AND m.role = 'assistant' AND m.status <> 'streaming' \
                  AND m.created_at >= $2 \
                GROUP BY 1, 2, 3) a \
-             LEFT JOIN projects p ON p.id = a.project_id",
+             JOIN personas p ON p.id = a.persona_id",
         )
         .bind(user.uuid())
         .bind(since)

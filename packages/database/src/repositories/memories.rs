@@ -2,7 +2,7 @@
 
 use async_trait::async_trait;
 use copilot_core::{
-    ChatId, ChatMemory, DomainResult, Memory, MemoryId, MemoryQuery, MemoryRepository, ProjectId,
+    ChatId, ChatMemory, DomainResult, Memory, MemoryId, MemoryQuery, MemoryRepository, PersonaId,
     UserId,
 };
 use copilot_records::rows::MemoryRow;
@@ -10,7 +10,7 @@ use sqlx::{Postgres, Transaction};
 
 use crate::repositories::store::{PgStore, failed};
 
-const COLUMNS: &str = "m.created_at, m.updated_at, m.id, m.user_id, m.project_id, m.chat_id, \
+const COLUMNS: &str = "m.created_at, m.updated_at, m.id, m.user_id, m.persona_id, m.chat_id, \
      m.accepted, m.enabled, m.source, m.content";
 
 #[derive(sqlx::FromRow)]
@@ -25,14 +25,14 @@ impl MemoryRepository for PgStore {
     async fn list(&self, user: UserId, query: &MemoryQuery) -> DomainResult<Vec<Memory>> {
         let rows: Vec<MemoryRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT {COLUMNS} FROM memories m WHERE m.user_id = $1 \
-             AND (NOT $2 OR m.project_id IS NOT DISTINCT FROM $3) \
+             AND (NOT $2 OR m.persona_id IS NOT DISTINCT FROM $3) \
              AND ($4::boolean IS NULL OR m.accepted = $4) \
              AND ($5::text IS NULL OR strpos(lower(m.content), lower($5)) > 0) \
              ORDER BY m.id DESC"
         )))
         .bind(user.uuid())
-        .bind(query.project.is_some())
-        .bind(query.project.flatten().map(ProjectId::uuid))
+        .bind(query.persona.is_some())
+        .bind(query.persona.flatten().map(PersonaId::uuid))
         .bind(query.accepted)
         .bind(&query.text)
         .fetch_all(self.pool())
@@ -61,7 +61,7 @@ impl MemoryRepository for PgStore {
         }
         let parts = memory.parts();
         sqlx::query(
-            "INSERT INTO memories (created_at, updated_at, id, user_id, project_id, chat_id, \
+            "INSERT INTO memories (created_at, updated_at, id, user_id, persona_id, chat_id, \
              accepted, enabled, source, content) \
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
         )
@@ -69,7 +69,7 @@ impl MemoryRepository for PgStore {
         .bind(parts.updated_at)
         .bind(parts.id.uuid())
         .bind(parts.user_id.uuid())
-        .bind(parts.project_id.map(ProjectId::uuid))
+        .bind(parts.persona_id.map(PersonaId::uuid))
         .bind(parts.chat_id.map(ChatId::uuid))
         .bind(parts.accepted)
         .bind(parts.enabled)
@@ -120,17 +120,17 @@ impl MemoryRepository for PgStore {
         &self,
         user: UserId,
         chat: ChatId,
-        project: Option<ProjectId>,
+        persona: PersonaId,
     ) -> DomainResult<Vec<ChatMemory>> {
         let rows: Vec<ChatMemoryRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT {COLUMNS}, NOT EXISTS (SELECT 1 FROM chat_memories_off o \
              WHERE o.chat_id = $2 AND o.memory_id = m.id) AS on_here \
              FROM memories m WHERE m.user_id = $1 AND m.accepted AND m.enabled \
-             AND (m.project_id IS NULL OR m.project_id = $3) ORDER BY m.id"
+             AND (m.persona_id IS NULL OR m.persona_id = $3) ORDER BY m.id"
         )))
         .bind(user.uuid())
         .bind(chat.uuid())
-        .bind(project.map(ProjectId::uuid))
+        .bind(persona.uuid())
         .fetch_all(self.pool())
         .await
         .map_err(failed("database.memories.of-chat.failed"))?;
@@ -183,10 +183,10 @@ async fn others(
         .map_err(failed(key))?;
     let count: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM memories WHERE user_id = $1 \
-         AND project_id IS NOT DISTINCT FROM $2 AND accepted = $3 AND id <> $4",
+         AND persona_id IS NOT DISTINCT FROM $2 AND accepted = $3 AND id <> $4",
     )
     .bind(parts.user_id.uuid())
-    .bind(parts.project_id.map(ProjectId::uuid))
+    .bind(parts.persona_id.map(PersonaId::uuid))
     .bind(parts.accepted)
     .bind(parts.id.uuid())
     .fetch_one(&mut **tx)

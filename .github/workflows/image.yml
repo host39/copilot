@@ -159,7 +159,7 @@ jobs:
           base=http://127.0.0.1:3000
           login() { node scripts/tests/e2e/session.mjs "$base" admin compose-smoke-password; }
           token="$(login)"
-          curl -sf -X POST "$base/api/projects" -H "authorization: Bearer $token" \
+          curl -sf -X POST "$base/api/personas" -H "authorization: Bearer $token" \
             -H 'content-type: application/json' -d '{"name":"Restore check"}' | jq -e '.data.id'
 
           BACKUP_DIR="$RUNNER_TEMP/backups" sh deploy/backup.sh
@@ -179,11 +179,11 @@ jobs:
           done
           test "$(docker inspect -f '{{.State.ExitCode}}' copilot-migrate-1)" = 0
 
-          # The administrator signs in with the old password and finds the project, read by the
+          # The administrator signs in with the old password and finds the assistant, read by the
           # server through copilot_server.
           token="$(login)"
           curl -sf "$base/api/auth/me" -H "authorization: Bearer $token" | jq -e '.data.role == "administrator"'
-          curl -sf "$base/api/projects" -H "authorization: Bearer $token" \
+          curl -sf "$base/api/personas" -H "authorization: Bearer $token" \
             | jq -e '[.items[].name] | index("Restore check") != null'
           # migrate granted the recreated server role every restored table again.
           test "$(sql "SELECT count(*) FROM pg_stat_activity WHERE usename = 'copilot_server'")" -gt 0

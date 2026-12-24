@@ -38,7 +38,7 @@ pub trait ToolServerRepository: Send + Sync {
     /// Shares the server with `audience` and `credentials`, or stops sharing it (`None`). Shared,
     /// it keeps no sign-in of its own, nor its own headers with `PerUser` credentials. Unshared,
     /// its grants and every user's own credentials and sign-ins are deleted, and it leaves every
-    /// other user's projects, chats, and approvals, in one transaction.
+    /// other user's personas, chats, and approvals, in one transaction.
     async fn share(
         &self,
         id: ToolServerId,
@@ -64,7 +64,7 @@ pub trait ToolServerRepository: Send + Sync {
     /// On a shared server the same changes clear every user's own sign-in, and a new URL or a
     /// mode other than `headers` clears every user's own headers too.
     async fn update(&self, server: &ToolServer) -> DomainResult<()>;
-    /// Cascades to the `project_tool_servers` and `chat_tool_servers` rows. `false` when the
+    /// Cascades to the `persona_tool_servers` and `chat_tool_servers` rows. `false` when the
     /// user has no such server.
     async fn delete(&self, user: UserId, id: ToolServerId) -> DomainResult<bool>;
     /// Stores a `tools/list` result of the server at `location`: `tools_cached` (with `ttlMs`),

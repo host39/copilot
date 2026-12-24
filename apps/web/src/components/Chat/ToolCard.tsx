@@ -18,7 +18,7 @@ export type ToolNames = {
   titles?: Record<string, string>;
   /** Tool server names by id. */
   servers?: ReadonlyMap<string, string>;
-  /** The chat's model, project, and `auto` tools, for the `schedule_prompt` card. */
+  /** The chat's model, persona, and `auto` tools, for the `schedule_prompt` card. */
   schedule?: ScheduleContext;
 };
 

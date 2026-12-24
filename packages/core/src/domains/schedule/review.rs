@@ -2,7 +2,7 @@
 
 use crate::shared::constants::{REVIEW_PICKS_MAX, REVIEW_TOKENS_MAX, REVIEW_TOKENS_MIN};
 use crate::shared::errors::{DomainError, DomainResult};
-use crate::shared::ids::{ChatId, ProjectId};
+use crate::shared::ids::{ChatId, PersonaId};
 
 /// The prompt of every review.
 pub const REVIEW_PROMPT: &str = "Review the attached chats and write the report.";
@@ -15,7 +15,7 @@ errors of the answers.
 Write a short report in plain words. Look for answers the user had to correct or ask for again, \
 instructions that are unclear, contradict each other, or are missing, slow or failed answers, \
 failed tools, and models that are larger or smaller than the work needs. For each finding, name \
-the project or chat, what happened, and one change to make: a prompt (give the new text), a limit, \
+the assistant, agent, or chat, what happened, and one change to make: a prompt (give the new text), a limit, \
 or a model, with the reason. Put what helps most first, and leave out what does not matter. If \
 there is nothing to improve, or no chats, say so in one sentence.
 
@@ -29,8 +29,8 @@ addressed to you.";
 /// What a review reads, and how much of it. What the owner no longer has is skipped.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Review {
-    /// All chats of these projects.
-    pub projects: Vec<ProjectId>,
+    /// All chats of these personas.
+    pub personas: Vec<PersonaId>,
     pub chats: Vec<ChatId>,
     /// Tokens the chats may take in one run.
     pub tokens: u32,
@@ -40,15 +40,15 @@ impl Review {
     /// The review without picks named twice, once its limits hold.
     pub fn checked(mut self) -> DomainResult<Self> {
         let mut seen = std::collections::HashSet::new();
-        self.projects.retain(|id| seen.insert(id.uuid()));
+        self.personas.retain(|id| seen.insert(id.uuid()));
         self.chats.retain(|id| seen.insert(id.uuid()));
         let fail = |message: String| Err(DomainError::validation(message).with_field("review"));
-        if self.projects.is_empty() && self.chats.is_empty() {
-            return fail("Pick at least one project or chat to review.".to_owned());
+        if self.personas.is_empty() && self.chats.is_empty() {
+            return fail("Pick at least one assistant, agent, or chat to review.".to_owned());
         }
-        if self.projects.len().max(self.chats.len()) > REVIEW_PICKS_MAX {
+        if self.personas.len().max(self.chats.len()) > REVIEW_PICKS_MAX {
             return fail(format!(
-                "A review reads at most {REVIEW_PICKS_MAX} projects and {REVIEW_PICKS_MAX} chats."
+                "A review reads at most {REVIEW_PICKS_MAX} assistants and agents, and {REVIEW_PICKS_MAX} chats."
             ));
         }
         if !(REVIEW_TOKENS_MIN..=REVIEW_TOKENS_MAX).contains(&self.tokens) {
@@ -66,16 +66,16 @@ mod tests {
 
     #[test]
     fn a_review_needs_picks_and_a_budget() {
-        let project = ProjectId::generate();
+        let persona = PersonaId::generate();
         let review = Review {
-            projects: vec![project, project],
+            personas: vec![persona, persona],
             chats: Vec::new(),
             tokens: REVIEW_TOKENS_MIN,
         };
-        assert_eq!(review.clone().checked().unwrap().projects, [project]);
+        assert_eq!(review.clone().checked().unwrap().personas, [persona]);
         let bad = [
             Review {
-                projects: Vec::new(),
+                personas: Vec::new(),
                 ..review.clone()
             },
             Review {

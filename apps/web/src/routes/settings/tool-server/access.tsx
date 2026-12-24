@@ -65,9 +65,9 @@ function CredentialChoice({
 }
 
 const UNSHARE =
-  "Other users' projects and chats lose the server, and every user's own credentials and sign-ins for it are deleted.";
+  "Other users' assistants, agents, and chats lose the server, and every user's own credentials and sign-ins for it are deleted.";
 const NARROW =
-  "Users you do not select lose the server in their projects and chats, and their own credentials and sign-ins for it are deleted.";
+  "Users you do not select lose the server in their assistants, agents, and chats, and their own credentials and sign-ins for it are deleted.";
 
 /** The question before a save that takes access away: stopping to share, or fewer users. */
 function Narrow({

@@ -9,7 +9,6 @@ license.workspace = true
 
 [features]
 memory = ["copilot-core/memory"]
-specialists = ["copilot-core/specialists"]
 plugins = ["copilot-core/plugins"]
 # Reads the rows from Postgres.
 sqlx = ["dep:sqlx"]

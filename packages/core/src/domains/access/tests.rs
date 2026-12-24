@@ -509,7 +509,7 @@ async fn viewers_use_shared_tool_servers_and_never_change_them() {
     );
 
     let selection = ToolSelection {
-        project: Vec::new(),
+        persona: Vec::new(),
         overrides: vec![ServerOverride {
             server_id: id,
             enabled: true,

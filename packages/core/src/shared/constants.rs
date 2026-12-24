@@ -155,7 +155,7 @@ pub const SCHEDULE_MIN_INTERVAL_MINUTES: u32 = 15;
 pub const MAX_SCHEDULES_PER_USER: u32 = 20;
 /// Consecutive failed runs before a schedule disables itself.
 pub const SCHEDULE_MAX_FAILURES: u32 = 3;
-/// Projects, and chats, that a review can read.
+/// Personas, and chats, that a review can read.
 pub const REVIEW_PICKS_MAX: usize = 50;
 /// Chats that one run of a review reads at most, the ones used last first.
 pub const REVIEW_CHATS_MAX: usize = 50;
@@ -220,9 +220,9 @@ pub const NOTE_MAX_CHARS: usize = 8_000;
 pub const NOTES_PER_PAGE: u32 = 50;
 /// How much of a tool result, and of a call's arguments, a summary request reads.
 pub const SUMMARY_TOOL_MAX_CHARS: usize = 2_000;
-/// Project files above this share of the context window warn.
+/// Persona files above this share of the context window warn.
 pub const CONTEXT_WARN_RATIO: f64 = 0.8;
-/// Token estimates for project files and context windows (rough, by design).
+/// Token estimates for persona files and context windows (rough, by design).
 pub const TOKENS_PER_PDF_PAGE: u32 = 3_000;
 pub const TOKENS_PER_IMAGE: u32 = 1_600;
 pub const BYTES_PER_TOKEN: u64 = 4;
@@ -251,7 +251,7 @@ pub const EVENT_STREAMS_PER_USER: usize = 8;
 pub const RUN_BUFFER_MAX_BYTES: usize = 32 * 1_024 * 1_024;
 /// On shutdown, live runs get this long to finish on their own; then they are cancelled and get
 /// up to `SHUTDOWN_DRAIN_SECS` more to save their partial answers. Stopping a run (or deleting
-/// its chat or project) waits up to `SHUTDOWN_DRAIN_SECS` for it to save too.
+/// its chat or persona) waits up to `SHUTDOWN_DRAIN_SECS` for it to save too.
 pub const SHUTDOWN_GRACE_SECS: u64 = 5;
 pub const SHUTDOWN_DRAIN_SECS: u64 = 10;
 /// Then open connections, such as a slow download, are dropped so they cannot keep the process
@@ -262,12 +262,12 @@ pub const SHUTDOWN_LIMIT_SECS: u64 = SHUTDOWN_GRACE_SECS + SHUTDOWN_DRAIN_SECS +
 pub const DEFAULT_MAX_UPLOAD_MB: u64 = 25;
 pub const DEFAULT_MAX_STORAGE_MB_PER_USER: u64 = 1_024;
 
-/// Longest name of a provider, model, project, schedule, or tool server.
+/// Longest name of a provider, model, persona, schedule, or tool server.
 pub const NAME_MAX_CHARS: usize = 100;
 /// Longest file name (display only).
 pub const FILE_NAME_MAX_CHARS: usize = 255;
 
-/// Longest memory, and how many a user, or one project, keeps. Together they bound what the
+/// Longest memory, and how many a user, or one persona, keeps. Together they bound what the
 /// memories add to a prompt.
 pub const MEMORY_MAX_CHARS: usize = 500;
 pub const MEMORIES_PER_LEVEL: usize = 50;
@@ -336,10 +336,10 @@ pub const NOTE_PASSAGE_CHARS: usize = 4_000;
 pub const NOTE_RESULT_CHARS: usize = 12_000;
 /// Chats a chat may name as the ones it reads.
 pub const READABLE_CHATS_MAX: usize = 100;
-/// Specialists per user: a turn that may ask them lists each one.
-pub const SPECIALISTS_MAX: usize = 50;
-/// Longest text that says what a specialist is for.
-pub const SPECIALIST_PURPOSE_MAX_CHARS: usize = 300;
+/// Assistants and agents per user: a turn that may ask them lists each one.
+pub const PERSONAS_MAX: usize = 100;
+/// Longest text that says what a persona is for.
+pub const PERSONA_PURPOSE_MAX_CHARS: usize = 300;
 /// Longest answer of a specialist that goes back to the chat that asked; its own chat keeps all.
 pub const SPECIALIST_ANSWER_CHARS: usize = 24_000;
 /// Longest wait for a specialist's answer; past it the specialist is stopped.

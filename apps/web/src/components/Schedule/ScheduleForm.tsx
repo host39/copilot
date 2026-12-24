@@ -2,7 +2,7 @@ import type {
   ModelResponse,
   OnAsk,
   OnMissed,
-  ProjectResponse,
+  PersonaResponse,
   ReasoningLevel,
   ScheduleResponse,
 } from "@copilot/contracts";
@@ -10,7 +10,6 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { describeError } from "@web/api/errors";
 import { keys } from "@web/api/routes/keys";
 import { fetchModels } from "@web/api/routes/models";
-import { fetchProjects } from "@web/api/routes/projects";
 import { createSchedule, updateSchedule } from "@web/api/routes/schedules";
 import { fetchToolServers } from "@web/api/routes/tool-servers";
 import Button from "@web/components/Button/Button";
@@ -19,8 +18,10 @@ import { Select } from "@web/components/Form/Select";
 import { TextArea } from "@web/components/Form/TextArea";
 import { TextField } from "@web/components/Form/TextField";
 import { groupModels, levelLabel, reasoningLevels } from "@web/components/ModelPicker/models";
+import { everyone, firstAssistant } from "@web/components/Persona/roles";
 import { RuleFields } from "@web/components/Schedule/RuleFields";
-import { projectLabel } from "@web/routes/project/forms";
+import { usePersonas } from "@web/hooks/usePersonas";
+import { personaLabel } from "@web/routes/persona/forms";
 import {
   checkValues,
   createBody,
@@ -60,9 +61,7 @@ function OnAskPicker({
     <fieldset>
       <legend className="field-label">When a tool asks for approval</legend>
       <p className="field-hint">
-        {askTools
-          ? `Tools that ask: ${askTools}.`
-          : "No tool of this project asks for approval now."}
+        {askTools ? `Tools that ask: ${askTools}.` : "None of its tools asks for approval now."}
       </p>
       <div className="mt-2 grid gap-2 sm:grid-cols-2">
         {ON_ASK.map((option) => (
@@ -131,37 +130,32 @@ export function OnMissedPicker({
   );
 }
 
-/** The project a new schedule runs in, or standalone. */
+/** The assistant or agent that runs a new schedule. */
 function TargetField({
-  projects,
-  projectId,
+  personas,
+  personaId,
   error,
   onChange,
 }: {
-  projects: ProjectResponse[] | undefined;
-  projectId: string | null;
+  personas: PersonaResponse[] | undefined;
+  personaId: string;
   error: string | undefined;
-  onChange: (projectId: string | null, defaultModelId: string | null) => void;
+  onChange: (personaId: string, defaultModelId: string | null) => void;
 }) {
   return (
     <Select
-      label="Runs In"
-      value={projectId ?? ""}
+      label="Run By"
+      value={personaId}
       error={error}
       onChange={(event) => {
-        const next = projects?.find((item) => item.id === event.target.value);
-        onChange(next?.id ?? null, next?.defaultModelId ?? null);
+        const next = personas?.find((item) => item.id === event.target.value);
+        if (next) onChange(next.id, next.defaultModelId);
       }}
-      hint={
-        projectId
-          ? "Runs use the project's instructions, files, and tools."
-          : "Runs use only the instructions below: no files and no tools."
-      }
+      hint="Runs use its instructions, files, and tools."
     >
-      <option value="">Standalone</option>
-      {(projects ?? []).map((item) => (
+      {everyone(personas ?? []).map((item) => (
         <option key={item.id} value={item.id}>
-          {projectLabel(item)}
+          {personaLabel(item)}
         </option>
       ))}
     </Select>
@@ -176,7 +170,7 @@ export function ModelFields({
   onChange,
 }: {
   models: ModelResponse[] | undefined;
-  values: Pick<ScheduleValues, "modelId" | "reasoning" | "projectId">;
+  values: Pick<ScheduleValues, "modelId" | "reasoning" | "personaId">;
   errors: Record<string, string>;
   onChange: (modelId: string, reasoning: ReasoningLevel | null) => void;
 }) {
@@ -216,7 +210,7 @@ export function ModelFields({
             onChange(values.modelId, (event.target.value || null) as ReasoningLevel | null)
           }
         >
-          <option value="">{values.projectId ? "Project default" : levelLabel(null, model)}</option>
+          <option value="">{"Its Default"}</option>
           {levels.map((level) => (
             <option key={level} value={level}>
               {levelLabel(level)}
@@ -236,19 +230,15 @@ type ScheduleFormProps = {
 };
 
 /**
- * A schedule's settings: name, target (a project or standalone, chosen when created), model and
- * reasoning, when it runs with the preview of its next runs, the prompt, the instructions of a
- * standalone schedule, what a run does when a tool asks, and what happens with a missed run. Checks core's rules before sending
+ * A schedule's settings: name, the assistant or agent that runs it (chosen when created), model and
+ * reasoning, when it runs with the preview of its next runs, the prompt, what a run does when a tool asks, and what happens with a missed run. Checks core's rules before sending
  * and puts the server's answer next to the field it names.
  */
 export function ScheduleForm({ initial, schedule, onSaved }: ScheduleFormProps) {
   const [values, setValues] = useState(initial);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const models = useQuery({ queryKey: keys.models, queryFn: ({ signal }) => fetchModels(signal) });
-  const projects = useQuery({
-    queryKey: keys.projectList({}),
-    queryFn: ({ signal }) => fetchProjects({}, signal),
-  });
+  const personas = usePersonas();
   const servers = useQuery({
     queryKey: keys.toolServers,
     queryFn: ({ signal }) => fetchToolServers(signal),
@@ -268,9 +258,10 @@ export function ScheduleForm({ initial, schedule, onSaved }: ScheduleFormProps) 
 
   const set = (change: Partial<ScheduleValues>) =>
     setValues((current) => ({ ...current, ...change }));
-  const project = projects.data?.find((item) => item.id === values.projectId) ?? null;
+  const personaId = values.personaId || firstAssistant(personas.data ?? [])?.id || "";
+  const persona = personas.data?.find((item) => item.id === personaId) ?? null;
   const askTools = toolNames(
-    targetTools(project, servers.data).filter((tool) => tool.mode === "ask")
+    targetTools(persona, servers.data).filter((tool) => tool.mode === "ask")
   );
   const problem = save.error ? describeError(save.error) : null;
 
@@ -299,16 +290,16 @@ export function ScheduleForm({ initial, schedule, onSaved }: ScheduleFormProps) 
       />
       {schedule ? (
         <div>
-          <p className="field-label">Runs In</p>
-          <p className="mt-1.5 text-sm">{targetLabel(schedule.projectId, projects.data)}</p>
+          <p className="field-label">Run By</p>
+          <p className="mt-1.5 text-sm">{targetLabel(schedule.personaId, personas.data)}</p>
         </div>
       ) : (
         <TargetField
-          projects={projects.data}
-          projectId={values.projectId}
-          error={errors.projectId}
-          onChange={(projectId, defaultModelId) =>
-            set({ projectId, modelId: values.modelId || defaultModelId || "" })
+          personas={personas.data}
+          personaId={personaId}
+          error={errors.personaId}
+          onChange={(personaId, defaultModelId) =>
+            set({ personaId, modelId: values.modelId || defaultModelId || "" })
           }
         />
       )}
@@ -333,22 +324,7 @@ export function ScheduleForm({ initial, schedule, onSaved }: ScheduleFormProps) 
         onChange={(event) => set({ prompt: event.target.value })}
         hint="Sent as the first message of each run's chat. Runs are unattended."
       />
-      {values.projectId === null ? (
-        <TextArea
-          label="Instructions"
-          value={values.instructions}
-          error={errors.instructions}
-          rows={4}
-          onChange={(event) => set({ instructions: event.target.value })}
-          hint="The system prompt of each run. Optional."
-        />
-      ) : (
-        <OnAskPicker
-          value={values.onAsk}
-          onChange={(onAsk) => set({ onAsk })}
-          askTools={askTools}
-        />
-      )}
+      <OnAskPicker value={values.onAsk} onChange={(onAsk) => set({ onAsk })} askTools={askTools} />
       <OnMissedPicker value={values.onMissed} onChange={(onMissed) => set({ onMissed })} />
       <FormAlert>{problem && !problem.field ? problem.message : null}</FormAlert>
       <Button type="submit" busy={save.isPending}>

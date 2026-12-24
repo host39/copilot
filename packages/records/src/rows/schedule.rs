@@ -2,7 +2,7 @@
 
 use chrono::{DateTime, Utc};
 use copilot_core::{
-    ChatId, CronRule, DomainError, DomainResult, ModelId, ProjectId, Review, Schedule, ScheduleId,
+    ChatId, CronRule, DomainError, DomainResult, ModelId, PersonaId, Review, Schedule, ScheduleId,
     ScheduleParts, UserId,
 };
 use serde::{Deserialize, Serialize};
@@ -21,7 +21,7 @@ pub struct ScheduleRow {
     pub consecutive_failures: i32,
     pub id: Uuid,
     pub user_id: Uuid,
-    pub project_id: Option<Uuid>,
+    pub persona_id: Uuid,
     pub model_id: Option<Uuid>,
     pub source_chat_id: Option<Uuid>,
     pub enabled: bool,
@@ -29,7 +29,6 @@ pub struct ScheduleRow {
     pub cron: String,
     pub timezone: String,
     pub prompt: String,
-    pub instructions: String,
     pub reasoning: Option<String>,
     pub on_ask: String,
     pub on_missed: String,
@@ -42,7 +41,7 @@ pub struct ScheduleRow {
 
 #[derive(Deserialize, Serialize)]
 struct ReviewRecord {
-    projects: Vec<Uuid>,
+    personas: Vec<Uuid>,
     chats: Vec<Uuid>,
     tokens: u32,
 }
@@ -51,7 +50,7 @@ struct ReviewRecord {
 pub fn schedule_review(schedule: &Schedule) -> Option<Value> {
     schedule.review().map(|review| {
         json(ReviewRecord {
-            projects: review.projects.iter().map(|id| id.uuid()).collect(),
+            personas: review.personas.iter().map(|id| id.uuid()).collect(),
             chats: review.chats.iter().map(|id| id.uuid()).collect(),
             tokens: review.tokens,
         })
@@ -65,13 +64,12 @@ impl TryFrom<ScheduleRow> for Schedule {
         Ok(Self::restore(ScheduleParts {
             id: ScheduleId::new(row.id),
             user_id: UserId::new(row.user_id),
-            project_id: row.project_id.map(ProjectId::new),
+            persona_id: PersonaId::new(row.persona_id),
             model_id: row.model_id.map(ModelId::new),
             source_chat_id: row.source_chat_id.map(ChatId::new),
             name: row.name,
             rule: CronRule::restore(&row.cron, &row.timezone)?,
             prompt: row.prompt,
-            instructions: row.instructions,
             reasoning: row
                 .reasoning
                 .map(|level| text(&level, "database.schedules.reasoning.invalid"))
@@ -83,7 +81,7 @@ impl TryFrom<ScheduleRow> for Schedule {
                 .map(|review| record(review, "database.schedules.review.invalid"))
                 .transpose()?
                 .map(|review: ReviewRecord| Review {
-                    projects: review.projects.into_iter().map(ProjectId::new).collect(),
+                    personas: review.personas.into_iter().map(PersonaId::new).collect(),
                     chats: review.chats.into_iter().map(ChatId::new).collect(),
                     tokens: review.tokens,
                 }),
@@ -116,7 +114,7 @@ impl From<&Schedule> for ScheduleRow {
             consecutive_failures: int(Some(schedule.consecutive_failures())).unwrap_or_default(),
             id: schedule.id().uuid(),
             user_id: schedule.user_id().uuid(),
-            project_id: schedule.project_id().map(ProjectId::uuid),
+            persona_id: schedule.persona_id().uuid(),
             model_id: schedule.model_id().map(ModelId::uuid),
             source_chat_id: schedule.source_chat_id().map(ChatId::uuid),
             enabled: schedule.enabled(),
@@ -124,7 +122,6 @@ impl From<&Schedule> for ScheduleRow {
             cron: schedule.rule().expression().to_owned(),
             timezone: schedule.rule().timezone().to_owned(),
             prompt: schedule.prompt().to_owned(),
-            instructions: schedule.instructions().to_owned(),
             reasoning: schedule.reasoning().map(|level| level.as_str().to_owned()),
             on_ask: schedule.on_ask().as_str().to_owned(),
             on_missed: schedule.on_missed().as_str().to_owned(),

@@ -1,6 +1,6 @@
 # Plugin Marketplace
 
-Status: built and reviewed for security. The screens are Settings, Plugins (installed plugins, Browse, and Sources) and the Plugins card of a project. The file formats and decisions are in [ADR-006](../adr/006-plugin-marketplace.md).
+Status: built and reviewed for security. The screens are Settings, Plugins (installed plugins, Browse, and Sources) and the Plugins card of an assistant or agent. The file formats and decisions are in [ADR-006](../adr/006-plugin-marketplace.md).
 
 ## Idea
 
@@ -13,7 +13,7 @@ A plugin is one of five types:
 | Type | What it does |
 | --- | --- |
 | Skill | Instructions for a kind of task that the assistant loads when the task comes up |
-| Rule | Instructions that always apply, like personal or project instructions |
+| Rule | Instructions that always apply, like personal instructions or an assistant's |
 | Workflow | Predefined steps the assistant follows to get something done |
 | MCP server | A tool server, which gives the assistant tools |
 | WASM | A tool server that runs on the user's own device, so an encrypted app's key stays there. The user allows it on each device ([ADR-014](../adr/014-plugins-on-your-device.md)) |

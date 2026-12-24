@@ -6,7 +6,7 @@ use std::sync::{MutexGuard, PoisonError};
 use async_trait::async_trait;
 use bytes::Bytes;
 use copilot_core::{
-    ChatId, DocumentPage, DomainError, DomainResult, FileId, FileOwner, FileRepository, ProjectId,
+    ChatId, DocumentPage, DomainError, DomainResult, FileId, FileOwner, FileRepository, PersonaId,
     StoredFile, UserId,
 };
 use copilot_records::rows::FileRow;
@@ -53,7 +53,7 @@ pub(super) fn copy_files(db: &Db<'_>, chat: Uuid, files: &[(FileId, FileId)]) ->
         };
         let copy = FileRow {
             id: to.uuid(),
-            project_id: None,
+            persona_id: None,
             chat_id: Some(chat),
             ..row
         };
@@ -119,7 +119,7 @@ impl Store {
 impl FileRepository for Store {
     async fn list(&self, _user: UserId, owner: FileOwner) -> DomainResult<Vec<StoredFile>> {
         let (column, id) = match owner {
-            FileOwner::Project(project) => ("project_id", project.to_string()),
+            FileOwner::Persona(persona) => ("persona_id", persona.to_string()),
             FileOwner::Chat(chat) => ("chat_id", ChatId::to_string(&chat)),
         };
         let rows: Vec<FileRow> = self
@@ -197,13 +197,13 @@ impl FileRepository for Store {
         .await
     }
 
-    async fn move_to(&self, _user: UserId, ids: &[FileId], project: ProjectId) -> DomainResult<()> {
+    async fn move_to(&self, _user: UserId, ids: &[FileId], persona: PersonaId) -> DomainResult<()> {
         let ids = list(ids);
         self.write("device.files.move.failed", move |db| {
             db.execute(
-                "UPDATE files SET project_id = ?2, chat_id = NULL \
+                "UPDATE files SET persona_id = ?2, chat_id = NULL \
                  WHERE id IN (SELECT value FROM json_each(?1))",
-                [ids, project.to_string()],
+                [ids, persona.to_string()],
             )?;
             Ok(())
         })

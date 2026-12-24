@@ -205,7 +205,7 @@ h2 {
     @apply flex min-h-8 w-full items-center gap-2.5 rounded-[4px] px-2.5 text-left text-sm hover:bg-raised focus-visible:bg-raised focus-visible:outline-none pointer-coarse:min-h-10;
   }
 
-  /* The button that shows a project's icon and opens the emoji picker (EmojiPicker/IconField). */
+  /* The button that shows a persona's icon and opens the emoji picker (EmojiPicker/IconField). */
   .icon-trigger {
     @apply flex size-[2.375rem] shrink-0 items-center justify-center rounded-md border border-line bg-canvas hover:bg-raised focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent aria-invalid:border-danger pointer-coarse:size-11;
   }
@@ -233,7 +233,7 @@ h2 {
     @apply flex h-9 cursor-pointer items-center justify-center rounded-md text-xl leading-none outline-none select-none hover:bg-raised focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent aria-selected:bg-tint pointer-coarse:h-11;
   }
 
-  /* A quiet choice under or in the composer (the new chat's project). */
+  /* A quiet choice under or in the composer (the new chat's persona). */
   .composer-chip {
     @apply inline-flex min-h-8 max-w-48 min-w-0 items-center gap-1.5 rounded-md px-2 text-sm text-muted hover:bg-raised hover:text-fg focus-visible:outline-2 focus-visible:outline-accent aria-expanded:bg-raised aria-expanded:text-fg pointer-coarse:min-h-10;
   }
@@ -247,14 +247,9 @@ h2 {
     @apply flex min-h-12 items-center gap-3 px-3.5 py-2.5 text-sm hover:bg-raised focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent;
   }
 
-  /* A signed-in screen's frame outside Settings (projects, search, a chat); pages set the width. */
+  /* A signed-in screen's frame outside Settings (personas, search, a chat); pages set the width. */
   .screen {
     @apply mx-auto w-full px-4 py-6 sm:px-8;
-  }
-
-  /* The link back to a screen's list ("Projects"), above its heading. */
-  .back-link {
-    @apply mb-3 inline-flex min-h-10 items-center gap-1.5 rounded-md text-sm text-muted hover:text-fg focus-visible:outline-2 focus-visible:outline-accent;
   }
 
   /* A square icon button in a toolbar or a row (menus, row actions). */
@@ -262,7 +257,7 @@ h2 {
     @apply flex size-9 shrink-0 items-center justify-center rounded-md text-muted pointer-coarse:size-10 hover:bg-raised hover:text-fg focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60;
   }
 
-  /* The smaller icon button inside a row (a file's or a project's actions). */
+  /* The smaller icon button inside a row (a file's or a persona's actions). */
   .icon-button-sm {
     @apply flex size-8 items-center justify-center rounded-md text-muted hover:bg-raised hover:text-fg;
   }
@@ -282,7 +277,7 @@ h2 {
     @apply mt-2 text-xl font-semibold text-fg sm:text-2xl;
   }
 
-  /* A page's title row (Projects, a project): the heading, its line, and its actions. */
+  /* A page's title row (Personas, a persona): the heading, its line, and its actions. */
   .page-title {
     @apply text-xl font-semibold;
   }
@@ -323,7 +318,7 @@ h2 {
     }
   }
 
-  /* A bordered card on the home screen or a project's page, with its heading row. */
+  /* A bordered card on the home screen or a persona's page, with its heading row. */
   .tile {
     @apply rounded-lg border border-line bg-canvas px-4 py-3;
   }

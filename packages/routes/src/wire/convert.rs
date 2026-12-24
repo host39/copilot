@@ -113,7 +113,7 @@ out!(core::MemorySource, dto::MemorySource, [User, Model]);
 both_ways!(
     core::ChatAccessMode,
     dto::ChatAccessMode,
-    [None, Selected, Project, Account]
+    [None, Selected, Persona, Account]
 );
 
 impl ToDto for &core::RemoteTool {
@@ -141,8 +141,7 @@ both_ways!(
     dto::PluginSourceKind,
     [Marketplace, Repository]
 );
-#[cfg(feature = "specialists")]
-both_ways!(core::Tier, dto::SpecialistTier, [Assistant, Agent, Expert]);
+both_ways!(core::PersonaKind, dto::PersonaKind, [Assistant, Agent]);
 
 impl ToDto for core::AuthMode {
     type Dto = dto::AuthMode;

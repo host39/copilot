@@ -1,5 +1,5 @@
 //! The walking skeleton end to end, then the chat list, settings, read state, deletes, and save
-//! as project (needs Postgres): rsauth and Copilot on a throwaway Postgres database, and a
+//! instructions (needs Postgres): rsauth and Copilot on a throwaway Postgres database, and a
 //! wiremock server as the OpenAI-compatible provider, reached through the real adapter and the
 //! hardened clients.
 
@@ -341,7 +341,7 @@ async fn a_provider_failure_ends_the_stream_with_a_saved_error(pool: DbPool) {
 
 #[sqlx::test(migrations = false)]
 #[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
-async fn a_chat_in_an_unknown_project_is_not_found(pool: DbPool) {
+async fn a_chat_in_an_unknown_persona_is_not_found(pool: DbPool) {
     let app = live_app(pool).await;
     let token = register(&app, "admin").await;
 
@@ -351,7 +351,7 @@ async fn a_chat_in_an_unknown_project_is_not_found(pool: DbPool) {
             Method::POST,
             "/api/chats",
             Some(&token),
-            Some(json!({ "projectId": "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708192" })),
+            Some(json!({ "personaId": "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708192" })),
         ),
     )
     .await;
@@ -410,15 +410,15 @@ async fn chats_are_listed_changed_read_and_deleted(pool: DbPool) {
     let token = register(&app, "admin").await;
     let model = model(&app, &token).await;
     let docs = tool_server(&pool, "admin", "docs").await;
-    let project = call(
+    let persona = call(
         &app,
         &token,
         Method::POST,
-        "/api/projects",
+        "/api/personas",
         Some(json!({ "name": "Research" })),
     )
     .await;
-    let project = project["data"]["id"].as_str().expect("an id").to_owned();
+    let persona = persona["data"]["id"].as_str().expect("an id").to_owned();
 
     // Oldest first: an empty chat, then two chats that answered.
     let third = new_chat(&app, &token, json!({})).await;
@@ -427,7 +427,7 @@ async fn chats_are_listed_changed_read_and_deleted(pool: DbPool) {
     let second = new_chat(
         &app,
         &token,
-        json!({ "projectId": project, "modelId": model }),
+        json!({ "personaId": persona, "modelId": model }),
     )
     .await;
     say(&app, &token, &second, "Plan the week").await;
@@ -440,7 +440,7 @@ async fn chats_are_listed_changed_read_and_deleted(pool: DbPool) {
     assert_eq!(all["next"], Value::Null);
     let row = &all["items"][0];
     assert_eq!(row["title"], "Plan the week");
-    assert_eq!(row["projectId"], project.as_str());
+    assert_eq!(row["personaId"], persona.as_str());
     assert_eq!(row["modelId"], model.as_str());
     assert_eq!(row["scheduleId"], Value::Null);
     assert_eq!(row["unread"], true, "answered after it was opened");
@@ -461,15 +461,15 @@ async fn chats_are_listed_changed_read_and_deleted(pool: DbPool) {
     }
     assert_eq!(seen, ids(&all));
 
-    let in_project = call(
+    let in_persona = call(
         &app,
         &token,
         Method::GET,
-        &format!("/api/chats?projectId={project}&scheduled=false"),
+        &format!("/api/chats?personaId={persona}&scheduled=false"),
         None,
     )
     .await;
-    assert_eq!(ids(&in_project), vec![second.clone()]);
+    assert_eq!(ids(&in_persona), vec![second.clone()]);
     let runs = call(&app, &token, Method::GET, "/api/chats?scheduled=true", None).await;
     assert!(ids(&runs).is_empty(), "no schedule runs yet");
     for (uri, field) in [
@@ -485,7 +485,7 @@ async fn chats_are_listed_changed_read_and_deleted(pool: DbPool) {
         &app,
         &token,
         Method::GET,
-        "/api/chats?projectId=0196f6a4-7c1e-7d2a-9b3c-4d5e6f708192",
+        "/api/chats?personaId=0196f6a4-7c1e-7d2a-9b3c-4d5e6f708192",
         None,
     )
     .await;
@@ -499,7 +499,6 @@ async fn chats_are_listed_changed_read_and_deleted(pool: DbPool) {
         &uri,
         Some(json!({
             "title": "  Rust notes ",
-            "projectId": project,
             "reasoning": "high",
             "builtinTools": ["schedules"],
             "toolOverrides": [{ "serverId": docs, "enabled": false }],
@@ -510,7 +509,6 @@ async fn chats_are_listed_changed_read_and_deleted(pool: DbPool) {
     .await;
     let data = &changed["data"];
     assert_eq!(data["title"], "Rust notes");
-    assert_eq!(data["projectId"], project.as_str());
     assert_eq!(data["reasoning"], "high");
     assert_eq!(data["builtinTools"], json!(["schedules"]));
     assert_eq!(
@@ -526,7 +524,6 @@ async fn chats_are_listed_changed_read_and_deleted(pool: DbPool) {
         Method::PATCH,
         &uri,
         Some(json!({
-            "projectId": null,
             "modelId": null,
             "reasoning": null,
             "builtinTools": null,
@@ -535,7 +532,6 @@ async fn chats_are_listed_changed_read_and_deleted(pool: DbPool) {
     )
     .await;
     let data = &cleared["data"];
-    assert_eq!(data["projectId"], Value::Null);
     assert_eq!(data["modelId"], Value::Null);
     assert_eq!(data["reasoning"], Value::Null);
     assert_eq!(data["builtinTools"], Value::Null);
@@ -604,19 +600,19 @@ async fn another_user_gets_404_for_chats_and_for_ids_in_bodies(pool: DbPool) {
     let bob = other_user(&app, &alice, "bob").await;
     let model = granted_model(&app, &alice).await;
     let docs = tool_server(&pool, "alice", "docs").await;
-    let project = call(
+    let persona = call(
         &app,
         &alice,
         Method::POST,
-        "/api/projects",
+        "/api/personas",
         Some(json!({ "name": "Private" })),
     )
     .await;
-    let project = project["data"]["id"].as_str().expect("an id").to_owned();
+    let persona = persona["data"]["id"].as_str().expect("an id").to_owned();
     let chat = new_chat(
         &app,
         &alice,
-        json!({ "projectId": project, "modelId": model, "instructions": "Secret plans." }),
+        json!({ "personaId": persona, "modelId": model, "instructions": "Secret plans." }),
     )
     .await;
     say(&app, &alice, &chat, "Hello").await;
@@ -632,7 +628,6 @@ async fn another_user_gets_404_for_chats_and_for_ids_in_bodies(pool: DbPool) {
         (Method::DELETE, uri.clone(), None),
         (Method::POST, format!("{uri}/read"), None),
         (Method::GET, format!("{uri}/messages"), None),
-        (Method::POST, format!("{uri}/save-as-project"), None),
         (Method::POST, format!("{uri}/save-instructions"), None),
         (
             Method::POST,
@@ -650,20 +645,19 @@ async fn another_user_gets_404_for_chats_and_for_ids_in_bodies(pool: DbPool) {
         &app,
         &bob,
         Method::GET,
-        &format!("/api/chats?projectId={project}"),
+        &format!("/api/chats?personaId={persona}"),
         None,
     )
     .await;
     assert_eq!(
         filtered.status,
         StatusCode::NOT_FOUND,
-        "A's project as a filter"
+        "A's persona as a filter"
     );
 
     let own = new_chat(&app, &bob, json!({})).await;
     let own = format!("/api/chats/{own}");
     for body in [
-        json!({ "projectId": project }),
         json!({ "modelId": model }),
         json!({ "toolOverrides": [{ "serverId": docs, "enabled": true }] }),
     ] {
@@ -691,99 +685,27 @@ async fn another_user_gets_404_for_chats_and_for_ids_in_bodies(pool: DbPool) {
 
 #[sqlx::test(migrations = false)]
 #[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
-async fn save_as_project_moves_the_chat_and_save_instructions_appends_them(pool: DbPool) {
-    let server = provider().await;
-    let app = connected(pool.clone(), &server).await;
+async fn save_instructions_moves_them_to_the_chats_assistant(pool: DbPool) {
+    let app = live_app(pool).await;
     let token = register(&app, "admin").await;
-    let model = model(&app, &token).await;
-    let docs = tool_server(&pool, "admin", "docs").await;
-    let chat = new_chat(
-        &app,
-        &token,
-        json!({
-            "modelId": model,
-            "instructions": "Answer in French.",
-            "reasoning": "low",
-            "toolOverrides": [{ "serverId": docs, "enabled": true }],
-        }),
-    )
-    .await;
-    say(&app, &token, &chat, "Trip ideas").await;
+    let chat = new_chat(&app, &token, json!({})).await;
     let uri = format!("/api/chats/{chat}");
-
-    let saved = call(
-        &app,
-        &token,
-        Method::POST,
-        &format!("{uri}/save-as-project"),
-        None,
-    )
-    .await;
-    let project = &saved["data"];
-    assert_eq!(project["name"], "Trip ideas");
-    assert_eq!(project["instructions"], "Answer in French.");
-    assert_eq!(project["defaultModelId"], model.as_str());
-    assert_eq!(project["reasoning"], "low");
-    assert_eq!(project["toolServerIds"], json!([docs]));
-    let project_id = project["id"].as_str().expect("an id").to_owned();
-    let moved = call(&app, &token, Method::GET, &uri, None).await;
-    assert_eq!(moved["data"]["projectId"], project_id.as_str());
-    assert_eq!(moved["data"]["instructions"], "", "nothing is sent twice");
-    assert_eq!(moved["data"]["toolOverrides"], json!([]));
-    let again = answer(
-        &app,
-        &token,
-        Method::POST,
-        &format!("{uri}/save-as-project"),
-        None,
-    )
-    .await;
-    assert_eq!(again.status, StatusCode::UNPROCESSABLE_ENTITY);
-    assert_eq!(again.body["code"], "CHAT_IN_PROJECT");
-
-    let empty = answer(
-        &app,
-        &token,
-        Method::POST,
-        &format!("{uri}/save-instructions"),
-        None,
-    )
-    .await;
+    let save = format!("{uri}/save-instructions");
+    let empty = answer(&app, &token, Method::POST, &save, None).await;
     assert_eq!(empty.status, StatusCode::BAD_REQUEST);
-    call(
-        &app,
-        &token,
-        Method::PATCH,
-        &uri,
-        Some(json!({ "instructions": "Keep it short." })),
-    )
-    .await;
-    let appended = call(
-        &app,
-        &token,
-        Method::POST,
-        &format!("{uri}/save-instructions"),
-        None,
-    )
-    .await;
-    assert_eq!(
-        appended["data"]["instructions"],
-        "Answer in French.\n\nKeep it short."
-    );
-    let chat = call(&app, &token, Method::GET, &uri, None).await;
-    assert_eq!(chat["data"]["instructions"], "");
-
-    let standalone = new_chat(&app, &token, json!({ "instructions": "Hi." })).await;
-    let outside = answer(
-        &app,
-        &token,
-        Method::POST,
-        &format!("/api/chats/{standalone}/save-instructions"),
-        None,
-    )
-    .await;
-    assert_eq!(outside.status, StatusCode::UNPROCESSABLE_ENTITY);
-    assert_eq!(outside.body["code"], "CHAT_NOT_IN_PROJECT");
+    for (instructions, saved) in [
+        ("Answer in French.", "Answer in French."),
+        ("Keep it short.", "Answer in French.\n\nKeep it short."),
+    ] {
+        let body = json!({ "instructions": instructions });
+        call(&app, &token, Method::PATCH, &uri, Some(body)).await;
+        let persona = call(&app, &token, Method::POST, &save, None).await;
+        assert_eq!(persona["data"]["name"], "Copilot", "the first assistant");
+        assert_eq!(persona["data"]["instructions"], saved);
+        let chat = call(&app, &token, Method::GET, &uri, None).await;
+        assert_eq!(chat["data"]["personaId"], persona["data"]["id"]);
+        assert_eq!(chat["data"]["instructions"], "", "nothing is sent twice");
+    }
 }
 
 #[sqlx::test(migrations = false)]

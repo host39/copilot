@@ -1,20 +1,20 @@
-import type { ProjectResponse } from "@copilot/contracts";
+import type { PersonaResponse } from "@copilot/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { describeError } from "@web/api/errors";
 import { fetchChats } from "@web/api/routes/chats";
 import { keys } from "@web/api/routes/keys";
-import { fetchProjects } from "@web/api/routes/projects";
 import { isAdmin, useUser } from "@web/auth/session";
 import { ChatRow } from "@web/components/Chats/ChatRow";
 import { useChatPages } from "@web/components/Chats/pages";
 import { ShellContext } from "@web/components/Layout/Shell";
 import { Menu } from "@web/components/Menu/Menu";
+import { assistantsOf, sharedAgents } from "@web/components/Persona/roles";
 import { ariaKeys, KeyHint } from "@web/components/Shortcuts/Keys";
-import { countBadge, projectLists } from "@web/components/Sidebar/groups";
+import { countBadge } from "@web/components/Sidebar/groups";
 import { RowMenu } from "@web/components/Sidebar/RowMenu";
 import { useConfirmSignOut } from "@web/hooks/useConfirmSignOut";
 import { useFeatures } from "@web/hooks/useFeatures";
-import { useRoles } from "@web/hooks/useRoles";
+import { usePersonas } from "@web/hooks/usePersonas";
 import { newChatLink } from "@web/routes/home/draft";
 import path, { link } from "@web/routes/path";
 import { withHint } from "@web/shortcuts";
@@ -24,7 +24,6 @@ import {
   LuBot,
   LuChevronDown,
   LuClock,
-  LuFolder,
   LuKeyboard,
   LuLogOut,
   LuPanelLeftClose,
@@ -35,9 +34,7 @@ import {
 } from "react-icons/lu";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 
-/** The sidebar shows the 5 most recently updated projects after the pinned ones. */
-const RECENT_PROJECTS = 5;
-/** Schedule runs and specialists' chats read for the counts of their entries. */
+/** Schedule runs and delegated chats read for the counts of their entries. */
 const COUNTED = 100;
 
 function Item({
@@ -123,27 +120,19 @@ function ChatItem({ chat }: { chat: Parameters<typeof RowMenu>[0]["chat"] }) {
   );
 }
 
-/** A project, an assistant, or an agent, with a `+` for a new chat in it. */
-function ProjectRow({
-  project,
-  icon,
-  assistant = false,
-}: {
-  project: ProjectResponse;
-  icon: ReactNode;
-  assistant?: boolean;
-}) {
-  const start = `New Chat ${assistant ? "with" : "in"} ${project.name}`;
+/** An assistant or an agent, with a `+` for a new chat with it. */
+function PersonaRow({ persona, icon }: { persona: PersonaResponse; icon: ReactNode }) {
+  const start = `New Chat with ${persona.name}`;
   return (
     <li className="group/row relative">
-      <NavLink to={link.project(project.id)} className="nav-item pr-10">
+      <NavLink to={link.persona(persona.id)} className="nav-item pr-10">
         <span aria-hidden className="flex w-4 justify-center text-muted">
-          {project.icon || icon}
+          {persona.icon || icon}
         </span>
-        <span className="truncate">{project.name}</span>
+        <span className="truncate">{persona.name}</span>
       </NavLink>
       <Link
-        to={newChatLink(project.id)}
+        to={newChatLink(persona.id)}
         aria-label={start}
         title={start}
         // With a mouse it shows on hover or focus; touch screens always show it.
@@ -164,59 +153,33 @@ function AddLink({ to, label }: { to: string; label: string }) {
   );
 }
 
-/** Assistants, projects (pinned, then the most recent), and agents. The first and last have a role. */
-function Projects({ specialists }: { specialists: boolean }) {
-  const all = useQuery({
-    queryKey: keys.projectList({}),
-    queryFn: ({ signal }) => fetchProjects({}, signal),
-  });
-  const roles = useRoles();
-  const { projects, assistants, agents, more } = projectLists(
-    all.data ?? [],
-    specialists ? (roles.data ?? []) : [],
-    RECENT_PROJECTS
-  );
-
+/** The assistants, and the agents that belong to no assistant of their own. */
+function Personas({ specialists }: { specialists: boolean }) {
+  const personas = usePersonas();
+  const all = personas.data ?? [];
+  const agents = sharedAgents(all);
   return (
     <>
-      {specialists ? (
-        <Section
-          title="Assistants"
-          action={<AddLink to={path.assistantNew} label="New Assistant" />}
-        >
-          <ul>
-            {assistants.map((project) => (
-              <ProjectRow key={project.id} project={project} icon={<LuBot />} assistant />
-            ))}
-          </ul>
-          {roles.isSuccess && assistants.length === 0 ? (
-            <p className="px-2.5 py-1 text-sm text-muted">Only Copilot so far.</p>
-          ) : null}
-        </Section>
-      ) : null}
-      <Section title="Projects" action={<AddLink to={path.projectNew} label="New Project" />}>
+      <Section title="Assistants" action={<AddLink to={path.assistantNew} label="New Assistant" />}>
         <ul>
-          {projects.map((project) => (
-            <ProjectRow key={project.id} project={project} icon={<LuFolder />} />
+          {assistantsOf(all).map((persona) => (
+            <PersonaRow key={persona.id} persona={persona} icon={<LuBot />} />
           ))}
         </ul>
-        {more ? (
-          <NavLink to={path.projects} end className="nav-item text-muted">
-            All Projects
-          </NavLink>
-        ) : null}
-        {all.isSuccess && projects.length === 0 ? (
-          <p className="px-2.5 py-1 text-sm text-muted">No projects yet.</p>
+        {personas.isError ? (
+          <p role="alert" className="px-3 py-2 text-sm text-danger">
+            {describeError(personas.error).message}
+          </p>
         ) : null}
       </Section>
       {specialists ? (
         <Section title="Agents" action={<AddLink to={path.agentNew} label="New Agent" />}>
           <ul>
-            {agents.map((project) => (
-              <ProjectRow key={project.id} project={project} icon={<LuSparkles />} />
+            {agents.map((persona) => (
+              <PersonaRow key={persona.id} persona={persona} icon={<LuSparkles />} />
             ))}
           </ul>
-          {roles.isSuccess && agents.length === 0 ? (
+          {personas.isSuccess && agents.length === 0 ? (
             <p className="px-2.5 py-1 text-sm text-muted">No agents yet.</p>
           ) : null}
         </Section>
@@ -357,8 +320,8 @@ function Account() {
 
 /**
  * The sidebar: New Chat, Search, Scheduled with its unread count, and Activity with what waits for
- * the user; then folding lists of assistants, projects, agents, pinned chats, and recent chats (schedule runs
- * stay under Scheduled, specialists' chats under Activity); and the account row at the bottom.
+ * the user; then folding lists of assistants, agents, pinned chats, and recent chats (schedule runs
+ * stay under Scheduled, delegated chats under Activity); and the account row at the bottom.
  */
 export function Sidebar() {
   const { specialists } = useFeatures();
@@ -418,7 +381,7 @@ export function Sidebar() {
         ) : null}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
-        <Projects specialists={specialists} />
+        <Personas specialists={specialists} />
         <Pinned />
         <Recent />
       </div>

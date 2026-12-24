@@ -1,8 +1,8 @@
 use bytes::Bytes;
 use copilot_core::{
     Chat, ChatFork, ChatRepository, Document, DocumentPage, DocumentRepository, FileCopy, FileId,
-    FileOwner, FileRepository, Measured, MediaType, Piece, ReadFailure, ReadFrom, Reading,
-    RetrievalRepository, ScanRepository, SettingsRepository, StoredFile, Switches, UserId,
+    FileOwner, FileRepository, Measured, MediaType, PersonaId, Piece, ReadFailure, ReadFrom,
+    Reading, RetrievalRepository, ScanRepository, SettingsRepository, StoredFile, Switches, UserId,
     UserSettings,
 };
 use copilot_database::{DbPool, PgStore};
@@ -19,7 +19,7 @@ async fn turn(store: &PgStore, user: UserId, documents: bool) {
 }
 
 async fn chat(store: &PgStore, user: UserId) -> Chat {
-    let chat = Chat::create(user, at(0));
+    let chat = Chat::create(user, PersonaId::first(user), at(0));
     ChatRepository::insert(store, &chat).await.unwrap();
     chat
 }
@@ -166,7 +166,7 @@ async fn a_copy_gets_the_text_of_the_same_users_file(pool: DbPool) {
     let copy = FileId::generate();
     let unread = FileId::generate();
     let fork = ChatFork {
-        chat: Chat::create(owner, at(5)),
+        chat: Chat::create(owner, PersonaId::first(owner), at(5)),
         messages: Vec::new(),
         files: vec![
             FileCopy {

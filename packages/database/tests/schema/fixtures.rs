@@ -41,14 +41,14 @@ pub const TABLES: &[&str] = &[
     "oauth_flows",
     "opening_files",
     "opening_records",
+    "persona_access",
+    "persona_access_chats",
+    "persona_plugins",
+    "persona_tool_servers",
+    "personas",
     "plugin_modules",
     "plugin_sources",
     "plugins",
-    "project_access",
-    "project_access_chats",
-    "project_plugins",
-    "project_tool_servers",
-    "projects",
     "provider_deployments",
     "providers",
     "retention",
@@ -56,7 +56,6 @@ pub const TABLES: &[&str] = &[
     "sealed_accounts",
     "sealed_files",
     "sealed_records",
-    "specialists",
     "tool_server_credentials",
     "tool_server_grants",
     "tool_servers",
@@ -116,40 +115,43 @@ pub struct Graph {
     pub provider: Uuid,
     pub model: Uuid,
     pub tool_server: Uuid,
-    pub project: Uuid,
-    /// In the project, on the model.
+    /// The assistant whose own agent `persona` is.
+    pub assistant: Uuid,
+    pub persona: Uuid,
+    /// In the persona, on the model.
     pub schedule: Uuid,
-    /// In the project, on the model, started by the schedule.
+    /// In the persona, on the model, started by the schedule.
     pub chat: Uuid,
-    /// Standalone, on the model; the schedule's source chat.
-    pub standalone: Uuid,
+    /// With the assistant, on the model; the schedule's source chat.
+    pub elsewhere: Uuid,
     /// An assistant message of `chat`, from the provider and model.
     pub reply: Uuid,
-    pub project_file: Uuid,
+    pub persona_file: Uuid,
     pub chat_file: Uuid,
-    /// Of the project, proposed in `chat`, and turned off there.
+    /// Of the persona, proposed in `chat`, and turned off there.
     pub memory: Uuid,
 }
 
 impl Graph {
     /// Inserts a provider with a model and a deployment name, a tool server signed in with OAuth (with a sign-in in
-    /// progress), a project that uses both, a schedule in
-    /// the project, two chats (one started by the schedule, one standalone that created it) with
-    /// tool overrides, an approval, messages, and a turn snapshot, a project file and a chat
+    /// progress), a persona that uses both, a schedule in
+    /// the persona, two chats (one started by the schedule, one with the assistant that created it) with
+    /// tool overrides, an approval, messages, and a turn snapshot, a persona file and a chat
     /// file with their bytes, a search index of the chat file, a memory, access from the chat to
-    /// the standalone one, and the user's settings.
+    /// the other one, and the user's settings.
     pub async fn insert(pool: &DbPool, user: Uuid) -> Self {
         let graph = Self {
             user,
             provider: Uuid::now_v7(),
             model: Uuid::now_v7(),
             tool_server: Uuid::now_v7(),
-            project: Uuid::now_v7(),
+            assistant: Uuid::now_v7(),
+            persona: Uuid::now_v7(),
             schedule: Uuid::now_v7(),
             chat: Uuid::now_v7(),
-            standalone: Uuid::now_v7(),
+            elsewhere: Uuid::now_v7(),
             reply: Uuid::now_v7(),
-            project_file: Uuid::now_v7(),
+            persona_file: Uuid::now_v7(),
             chat_file: Uuid::now_v7(),
             memory: Uuid::now_v7(),
         };
@@ -197,17 +199,25 @@ impl Graph {
             .bind(user)
             .bind(graph.tool_server),
             sqlx::query(
-                "INSERT INTO projects (created_at, updated_at, id, user_id, default_model_id, name) \
-                 VALUES (now(), now(), $1, $2, $3, 'Research')",
+                "INSERT INTO personas (created_at, updated_at, id, user_id, name, purpose) \
+                 VALUES (now(), now(), $1, $2, 'Work', 'The office')",
             )
-            .bind(graph.project)
-            .bind(user)
-            .bind(graph.model),
+            .bind(graph.assistant)
+            .bind(user),
             sqlx::query(
-                "INSERT INTO project_tool_servers (project_id, tool_server_id, user_id) \
+                "INSERT INTO personas (created_at, updated_at, id, user_id, default_model_id, \
+                  parent_id, kind, name, purpose) \
+                 VALUES (now(), now(), $1, $2, $3, $4, 'agent', 'Research', 'Finds sources')",
+            )
+            .bind(graph.persona)
+            .bind(user)
+            .bind(graph.model)
+            .bind(graph.assistant),
+            sqlx::query(
+                "INSERT INTO persona_tool_servers (persona_id, tool_server_id, user_id) \
                  VALUES ($1, $2, $3)",
             )
-            .bind(graph.project)
+            .bind(graph.persona)
             .bind(graph.tool_server)
             .bind(user),
             sqlx::query(
@@ -217,29 +227,29 @@ impl Graph {
             .bind(user),
             sqlx::query(
                 "INSERT INTO schedules \
-                 (created_at, updated_at, next_run_at, id, user_id, project_id, model_id, name, \
+                 (created_at, updated_at, next_run_at, id, user_id, persona_id, model_id, name, \
                   cron, timezone, prompt, created_by) \
                  VALUES (now(), now(), now(), $1, $2, $3, $4, 'Daily', '0 9 * * *', 'UTC', \
                   'Summarize the news.', 'user')",
             )
             .bind(graph.schedule)
             .bind(user)
-            .bind(graph.project)
+            .bind(graph.persona)
             .bind(graph.model),
             chat(graph.chat, user, graph.model)
-                .bind(Some(graph.project))
+                .bind(Some(graph.persona))
                 .bind(Some(graph.schedule)),
-            chat(graph.standalone, user, graph.model)
-                .bind(None::<Uuid>)
+            chat(graph.elsewhere, user, graph.model)
+                .bind(Some(graph.assistant))
                 .bind(None::<Uuid>),
             sqlx::query("UPDATE schedules SET source_chat_id = $1 WHERE id = $2")
-                .bind(graph.standalone)
+                .bind(graph.elsewhere)
                 .bind(graph.schedule),
             sqlx::query(
                 "INSERT INTO chat_tool_servers (chat_id, tool_server_id, user_id, enabled) \
                  VALUES ($1, $2, $3, true)",
             )
-            .bind(graph.standalone)
+            .bind(graph.elsewhere)
             .bind(graph.tool_server)
             .bind(user),
             sqlx::query(
@@ -292,13 +302,13 @@ impl Graph {
             .bind(Uuid::now_v7())
             .bind(user)
             .bind(graph.chat),
-            file(graph.project_file, user)
-                .bind(Some(graph.project))
+            file(graph.persona_file, user)
+                .bind(Some(graph.persona))
                 .bind(None::<Uuid>),
             file(graph.chat_file, user)
                 .bind(None::<Uuid>)
                 .bind(Some(graph.chat)),
-            content(graph.project_file),
+            content(graph.persona_file),
             content(graph.chat_file),
             sqlx::query("INSERT INTO document_pages (file_id, page, content) VALUES ($1, 1, 'Hi')")
                 .bind(graph.chat_file),
@@ -307,13 +317,13 @@ impl Graph {
             sqlx::query("INSERT INTO file_chunks (file_id, part, content) VALUES ($1, 1, 'Hi')")
                 .bind(graph.chat_file),
             sqlx::query(
-                "INSERT INTO memories (created_at, updated_at, id, user_id, project_id, chat_id, \
+                "INSERT INTO memories (created_at, updated_at, id, user_id, persona_id, chat_id, \
                  accepted, enabled, source, content) \
                  VALUES (now(), now(), $1, $2, $3, $4, true, true, 'model', 'Vegetarian.')",
             )
             .bind(graph.memory)
             .bind(user)
-            .bind(graph.project)
+            .bind(graph.persona)
             .bind(graph.chat),
             sqlx::query(
                 "INSERT INTO chat_memories_off (chat_id, memory_id, user_id) VALUES ($1, $2, $3)",
@@ -330,25 +340,19 @@ impl Graph {
                 "INSERT INTO chat_access_chats (chat_id, readable_id, user_id) VALUES ($1, $2, $3)",
             )
             .bind(graph.chat)
-            .bind(graph.standalone)
+            .bind(graph.elsewhere)
             .bind(user),
             sqlx::query(
-                "INSERT INTO project_access (project_id, user_id, mode) VALUES ($1, $2, 'selected')",
+                "INSERT INTO persona_access (persona_id, user_id, mode) VALUES ($1, $2, 'selected')",
             )
-            .bind(graph.project)
+            .bind(graph.persona)
             .bind(user),
             sqlx::query(
-                "INSERT INTO project_access_chats (project_id, readable_id, user_id) \
+                "INSERT INTO persona_access_chats (persona_id, readable_id, user_id) \
                  VALUES ($1, $2, $3)",
             )
-            .bind(graph.project)
-            .bind(graph.standalone)
-            .bind(user),
-            sqlx::query(
-                "INSERT INTO specialists (created_at, updated_at, project_id, user_id, tier, purpose) \
-                 VALUES (now(), now(), $1, $2, 'agent', 'Knows things')",
-            )
-            .bind(graph.project)
+            .bind(graph.persona)
+            .bind(graph.elsewhere)
             .bind(user),
             sqlx::query(
                 "INSERT INTO plugin_sources (created_at, updated_at, id, user_id, kind, url, name, \
@@ -372,10 +376,10 @@ impl Graph {
             .bind(plugin)
             .bind(user),
             sqlx::query(
-                "INSERT INTO project_plugins (project_id, plugin_id, user_id, enabled) \
+                "INSERT INTO persona_plugins (persona_id, plugin_id, user_id, enabled) \
                  VALUES ($1, $2, $3, false)",
             )
-            .bind(graph.project)
+            .bind(graph.persona)
             .bind(plugin)
             .bind(user),
             sqlx::query(
@@ -409,8 +413,8 @@ impl Graph {
 }
 
 /// Shares `owner`'s tool server with selected users, grants it and `owner`'s model to `grantee`,
-/// and points every kind of `grantee`'s reference at them: the project's default model and tool
-/// server, the schedule's and the standalone chat's model, the chat's tool server and approval,
+/// and points every kind of `grantee`'s reference at them: the persona's default model and tool
+/// server, the schedule's and the other chat's model, the chat's tool server and approval,
 /// the reply's model and provider, a sign-in in progress, and `grantee`'s own credentials.
 pub async fn share(pool: &DbPool, owner: &Graph, grantee: &Graph) {
     let user = grantee.user;
@@ -440,14 +444,14 @@ pub async fn share(pool: &DbPool, owner: &Graph, grantee: &Graph) {
         )
         .bind(owner.tool_server)
         .bind(user),
-        sqlx::query("UPDATE projects SET default_model_id = $1 WHERE id = $2")
+        sqlx::query("UPDATE personas SET default_model_id = $1 WHERE id = $2")
             .bind(owner.model)
-            .bind(grantee.project),
+            .bind(grantee.persona),
         sqlx::query(
-            "INSERT INTO project_tool_servers (project_id, tool_server_id, user_id) \
+            "INSERT INTO persona_tool_servers (persona_id, tool_server_id, user_id) \
              VALUES ($1, $2, $3)",
         )
-        .bind(grantee.project)
+        .bind(grantee.persona)
         .bind(owner.tool_server)
         .bind(user),
         sqlx::query("UPDATE schedules SET model_id = $1 WHERE id = $2")
@@ -455,7 +459,7 @@ pub async fn share(pool: &DbPool, owner: &Graph, grantee: &Graph) {
             .bind(grantee.schedule),
         sqlx::query("UPDATE chats SET model_id = $1 WHERE id = $2")
             .bind(owner.model)
-            .bind(grantee.standalone),
+            .bind(grantee.elsewhere),
         sqlx::query(
             "INSERT INTO chat_tool_servers (chat_id, tool_server_id, user_id, enabled) \
              VALUES ($1, $2, $3, true)",
@@ -467,7 +471,7 @@ pub async fn share(pool: &DbPool, owner: &Graph, grantee: &Graph) {
             "INSERT INTO chat_tool_approvals (chat_id, tool_server_id, user_id, tool_name) \
              VALUES ($1, $2, $3, 'search')",
         )
-        .bind(grantee.standalone)
+        .bind(grantee.elsewhere)
         .bind(owner.tool_server)
         .bind(user),
         sqlx::query("UPDATE messages SET model_id = $1, provider_id = $2 WHERE id = $3")
@@ -492,11 +496,11 @@ pub async fn share(pool: &DbPool, owner: &Graph, grantee: &Graph) {
     }
 }
 
-/// A chat insert on `model`; bind `project_id` and `schedule_id` next.
+/// A chat insert on `model`; bind `persona_id` and `schedule_id` next.
 fn chat(id: Uuid, user: Uuid, model: Uuid) -> Query<'static, Postgres, PgArguments> {
     sqlx::query(
         "INSERT INTO chats \
-         (created_at, updated_at, id, user_id, model_id, title, project_id, schedule_id) \
+         (created_at, updated_at, id, user_id, model_id, title, persona_id, schedule_id) \
          VALUES (now(), now(), $1, $2, $3, 'Chat', $4, $5)",
     )
     .bind(id)
@@ -504,12 +508,12 @@ fn chat(id: Uuid, user: Uuid, model: Uuid) -> Query<'static, Postgres, PgArgumen
     .bind(model)
 }
 
-/// A file insert; bind `project_id` and `chat_id` next.
+/// A file insert; bind `persona_id` and `chat_id` next.
 fn file(id: Uuid, user: Uuid) -> Query<'static, Postgres, PgArguments> {
     sqlx::query(
         "INSERT INTO files \
          (created_at, size_bytes, token_estimate, id, user_id, name, media_type, sha256, \
-          project_id, chat_id) \
+          persona_id, chat_id) \
          VALUES (now(), 5, 2, $1, $2, 'notes.txt', 'text/plain', sha256('hello'), $3, $4)",
     )
     .bind(id)

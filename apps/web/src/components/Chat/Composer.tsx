@@ -18,7 +18,7 @@ import { AudioPreview, MicButton, RecordingBar, SpeakToggle } from "@web/compone
 import { isDocument } from "@web/components/Files/documents";
 import { type MicNote, useRecorder } from "@web/hooks/useRecorder";
 import { useShortcuts } from "@web/hooks/useShortcuts";
-import { size } from "@web/routes/project/files";
+import { size } from "@web/routes/persona/files";
 import { withHint } from "@web/shortcuts";
 import {
   lazy,
@@ -64,7 +64,7 @@ type ComposerProps = {
   tools?: ReactNode;
   /** The request settings button (LiteLLM tags), after the tools. */
   settings?: ReactNode;
-  /** A quiet choice after the tools and voice (the new chat's project). */
+  /** A quiet choice after the tools and voice (who answers the new chat). */
   context?: ReactNode;
   /** The model picker, at the right of the bottom row beside Send. */
   model?: ReactNode;

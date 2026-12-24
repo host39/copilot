@@ -45,7 +45,7 @@ const DELETE_OPENING: [&str; 2] = [
 /// What else there is goes with these. Grants stay: they are the administrators'.
 const DELETE_PLAINTEXT: [&str; 10] = [
     "DELETE FROM chats WHERE user_id = $1",
-    "DELETE FROM projects WHERE user_id = $1",
+    "DELETE FROM personas WHERE user_id = $1",
     "DELETE FROM schedules WHERE user_id = $1",
     "DELETE FROM memories WHERE user_id = $1",
     "DELETE FROM plugins WHERE user_id = $1",

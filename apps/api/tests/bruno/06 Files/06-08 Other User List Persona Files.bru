@@ -1,0 +1,26 @@
+meta {
+  name: 06-08 Other User List Persona Files
+  type: http
+  seq: 9
+}
+
+get {
+  url: {{baseUrl}}/api/personas/{{personaId}}/files
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{otherToken}}
+}
+
+assert {
+  res.status: eq 404
+  res.body.code: eq ENTITY_NOT_FOUND
+}
+
+docs {
+  **Endpoint:** `GET /api/personas/{id}/files` as user B
+
+  **This test verifies:** user B cannot list the files of user A's persona.
+}

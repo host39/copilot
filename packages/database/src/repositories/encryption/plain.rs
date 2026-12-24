@@ -6,20 +6,19 @@ use sqlx::PgConnection;
 
 /// The order in which rows are written: each table after the ones its rows name. A reference to a
 /// later table, or to its own, is set at the end.
-const ORDER: [&str; 25] = [
+const ORDER: [&str; 24] = [
     "user_settings",
     "retention",
     "tool_servers",
     "plugin_sources",
     "plugins",
-    "projects",
-    "project_tool_servers",
-    "project_plugins",
-    "specialists",
-    "project_access",
+    "personas",
+    "persona_tool_servers",
+    "persona_plugins",
+    "persona_access",
     "schedules",
     "chats",
-    "project_access_chats",
+    "persona_access_chats",
     "chat_tool_servers",
     "chat_tool_approvals",
     "chat_access",
@@ -140,17 +139,12 @@ fn staged(kind: RecordKind, part: &RecordPart) -> String {
 /// Finds the row that a column of `plain` names, if it is there and the user's own.
 fn target(reference: &Reference) -> String {
     let (table, column) = (reference.table, reference.column);
-    let id = if table == "specialists" {
-        "project_id"
-    } else {
-        "id"
-    };
     let owner = if ORDER.contains(&table) {
         " AND target.user_id = $1"
     } else {
         ""
     };
-    format!("SELECT target.{id} FROM {table} target WHERE target.{id} = plain.\"{column}\"{owner}")
+    format!("SELECT target.id FROM {table} target WHERE target.id = plain.\"{column}\"{owner}")
 }
 
 fn insert(kind: RecordKind, part: &RecordPart) -> String {

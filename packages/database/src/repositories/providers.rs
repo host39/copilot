@@ -163,7 +163,7 @@ impl ModelRepository for PgStore {
             "DELETE FROM models m WHERE m.provider_id = $1 AND NOT m.available \
              AND NOT EXISTS (SELECT 1 FROM chats c WHERE c.model_id = m.id) \
              AND NOT EXISTS (SELECT 1 FROM messages x WHERE x.model_id = m.id) \
-             AND NOT EXISTS (SELECT 1 FROM projects p WHERE p.default_model_id = m.id) \
+             AND NOT EXISTS (SELECT 1 FROM personas p WHERE p.default_model_id = m.id) \
              AND NOT EXISTS (SELECT 1 FROM schedules s WHERE s.model_id = m.id) \
              AND NOT EXISTS (SELECT 1 FROM model_grants g WHERE g.model_id = m.id)",
         )

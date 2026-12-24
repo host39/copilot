@@ -204,8 +204,6 @@ pub fn state(dependencies: AppDependencies) -> ServerState {
         memories: store.clone(),
         #[cfg(feature = "retrieval")]
         retrieval: store.clone(),
-        #[cfg(feature = "specialists")]
-        specialists: store.clone(),
         #[cfg(feature = "plugins")]
         plugins: store.clone(),
     };

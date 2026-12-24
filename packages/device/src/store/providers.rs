@@ -130,7 +130,7 @@ impl ModelRepository for Store {
                 "DELETE FROM models WHERE provider_id = ?1 AND NOT available \
                  AND id NOT IN (SELECT model_id FROM chats WHERE model_id IS NOT NULL \
                    UNION SELECT model_id FROM messages WHERE model_id IS NOT NULL \
-                   UNION SELECT default_model_id FROM projects WHERE default_model_id IS NOT NULL \
+                   UNION SELECT default_model_id FROM personas WHERE default_model_id IS NOT NULL \
                    UNION SELECT model_id FROM schedules WHERE model_id IS NOT NULL)",
                 [&id],
             )?;

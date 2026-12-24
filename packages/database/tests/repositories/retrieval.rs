@@ -2,7 +2,7 @@ use bytes::Bytes;
 use copilot_core::{
     Chat, ChatAccess, ChatAccessMode, ChatFilter, ChatFork, ChatId, ChatPassage, ChatRepository,
     ChatScope, FileOwner, FileRepository, Measured, MediaType, Message, MessageRepository, Part,
-    Piece, Project, ProjectRepository, Reader, RetrievalRepository, StoredFile, UserId,
+    Persona, PersonaId, PersonaRepository, Piece, Reader, RetrievalRepository, StoredFile, UserId,
 };
 use copilot_database::{DbPool, PgStore};
 
@@ -10,7 +10,7 @@ use crate::{at, store, user};
 
 /// A chat with one user message of `text`, sent `seconds` after the test's start.
 async fn chat(store: &PgStore, owner: UserId, text: &str, seconds: i64) -> Chat {
-    let chat = Chat::create(owner, at(0));
+    let chat = Chat::create(owner, PersonaId::first(owner), at(0));
     ChatRepository::insert(store, &chat).await.unwrap();
     let message = Message::user(
         owner,
@@ -79,10 +79,10 @@ async fn chats_are_searched_in_scope_and_never_across_users(pool: DbPool) {
         ..ChatFilter::default()
     };
     assert_eq!(find(ChatScope::Account, filter).await, [food.id()]);
-    let project = Project::create(owner, "Travel", at(0)).unwrap();
-    ProjectRepository::insert(&store, &project).await.unwrap();
+    let persona = Persona::create(owner, "Travel", at(0)).unwrap();
+    PersonaRepository::insert(&store, &persona).await.unwrap();
     assert!(
-        find(ChatScope::Project(project.id()), about("Lisbon"))
+        find(ChatScope::Persona(persona.id()), about("Lisbon"))
             .await
             .is_empty()
     );
@@ -270,16 +270,16 @@ async fn files_are_indexed_once_and_forgotten_with_the_file(pool: DbPool) {
 
 #[sqlx::test(migrations = false)]
 #[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
-async fn a_projects_access_is_kept_apart_from_its_chats(pool: DbPool) {
+async fn a_personas_access_is_kept_apart_from_its_chats(pool: DbPool) {
     let store = store(pool).await;
     let search: &dyn RetrievalRepository = &store;
     let owner = user(&store).await;
     let other = user(&store).await;
     let picked = chat(&store, owner, "Hello", 1).await;
     let foreign = chat(&store, other, "Hello", 2).await;
-    let project = Project::create(owner, "Coordinator", at(0)).unwrap();
-    ProjectRepository::insert(&store, &project).await.unwrap();
-    let reader = Reader::Project(project.id());
+    let persona = Persona::create(owner, "Coordinator", at(0)).unwrap();
+    PersonaRepository::insert(&store, &persona).await.unwrap();
+    let reader = Reader::Persona(persona.id());
     let access = |chats: Vec<ChatId>| ChatAccess {
         mode: ChatAccessMode::Selected,
         chats,

@@ -1,8 +1,9 @@
 //! Typed ids.
 //!
 //! Every entity id is a UUID wrapped in its own type, so a `ChatId` can never be passed where a
-//! `ProjectId` is expected. Copilot generates ids in Rust as time-ordered UUID v7
-//! (`ProjectId::generate()`), with two exceptions: `UserId` wraps the id of a rsauth user, and
+//! `PersonaId` is expected. Copilot generates ids in Rust as time-ordered UUID v7
+//! (`PersonaId::generate()`), with exceptions: `UserId` wraps the id of a rsauth user,
+//! `PersonaId::first` follows from it, and
 //! `ProviderId` comes from the connection's key in the providers file.
 
 use std::fmt;
@@ -94,11 +95,18 @@ generated_id!(
     ModelId
 );
 generated_id!(
-    /// A project.
-    ProjectId
+    /// A persona.
+    PersonaId
 );
+
+impl PersonaId {
+    /// The id of the assistant that `user` starts with.
+    pub fn first(user: UserId) -> Self {
+        Self(user.uuid())
+    }
+}
 generated_id!(
-    /// A stored file (project file or chat attachment).
+    /// A stored file (persona file or chat attachment).
     FileId
 );
 generated_id!(
@@ -144,8 +152,8 @@ mod tests {
 
     #[test]
     fn generates_time_ordered_v7_ids() {
-        let first = ProjectId::generate();
-        let second = ProjectId::generate();
+        let first = PersonaId::generate();
+        let second = PersonaId::generate();
         assert_eq!(first.uuid().get_version_num(), 7);
         assert!(first < second);
     }

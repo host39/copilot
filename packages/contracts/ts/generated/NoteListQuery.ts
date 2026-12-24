@@ -4,7 +4,7 @@
  * Query of `GET /notes`, newest first, one [`crate::PageResponse`] at a time; the filters
  * combine.
  */
-export type NoteListQuery = { projectId?: string, chatId?: string, 
+export type NoteListQuery = { personaId?: string, chatId?: string, 
 /**
  * Text the note contains, in any case.
  */

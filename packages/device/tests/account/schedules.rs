@@ -64,24 +64,20 @@ async fn provider() -> MockServer {
     server
 }
 
-/// A project that others hand work to.
+/// A persona that others hand work to.
 async fn specialist(
     app: &App,
     name: &str,
     model: &str,
-    tier: &str,
+    kind: &str,
     parent: Option<&str>,
 ) -> String {
-    let body = json!({ "name": name, "defaultModelId": model });
-    let project = app.done(Method::POST, "/api/projects", body).await;
-    let id = project["id"].as_str().expect("an id").to_owned();
-    let mut body = json!({ "tier": tier, "purpose": "Knows trains." });
-    if let Some(parent) = parent {
-        body["parentId"] = parent.into();
-    }
-    let uri = format!("/api/projects/{id}/specialist");
-    app.done(Method::PUT, &uri, body).await;
-    id
+    let body = json!({
+        "name": name, "defaultModelId": model, "kind": kind, "parentId": parent,
+        "purpose": "Knows trains.",
+    });
+    let persona = app.done(Method::POST, "/api/personas", body).await;
+    persona["id"].as_str().expect("an id").to_owned()
 }
 
 /// The runs of `schedule` that `app` knows.
@@ -135,8 +131,8 @@ async fn agents_work_on_the_device_and_one_device_runs_a_schedule(pool: DbPool) 
 
     let on = json!({ "specialists": true });
     laptop.done(Method::PATCH, "/api/settings", on).await;
-    let agent = specialist(&laptop, "Travel", model, "agent", None).await;
-    let expert = specialist(&laptop, "Timetables", model, "expert", Some(&agent)).await;
+    let assistant = specialist(&laptop, "Travel", model, "assistant", None).await;
+    let agent = specialist(&laptop, "Timetables", model, "agent", Some(&assistant)).await;
     let chat = json!({ "modelId": model });
     let chat = laptop.done(Method::POST, "/api/chats", chat).await;
     let uri = format!("/api/chats/{}/messages", chat["id"].as_str().unwrap());
@@ -145,8 +141,8 @@ async fn agents_work_on_the_device_and_one_device_runs_a_schedule(pool: DbPool) 
     let events = String::from_utf8(read(answer.await).await.to_vec()).expect("text");
     assert!(events.contains("It leaves at 17:04."), "{events}");
     // Each of them worked in a chat of its own.
-    for (project, task) in [(&agent, "Find a train"), (&expert, "Look it up")] {
-        let chats = laptop.get(&format!("/api/chats?projectId={project}")).await;
+    for (persona, task) in [(&assistant, "Find a train"), (&agent, "Look it up")] {
+        let chats = laptop.get(&format!("/api/chats?personaId={persona}")).await;
         assert_eq!(chats["items"][0]["title"], task, "{chats}");
     }
 

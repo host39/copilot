@@ -88,7 +88,7 @@ async fn the_server_role_writes_rows_and_nothing_else(pool: DbPool) {
          SELECT now(), now(), id, user_id FROM tool_servers",
         "DELETE FROM tool_server_credentials",
         "DELETE FROM model_grants",
-        "UPDATE project_tool_servers SET tool_server_id = tool_server_id",
+        "UPDATE persona_tool_servers SET tool_server_id = tool_server_id",
         "DELETE FROM file_contents",
         "SELECT version FROM auth._sqlx_migrations",
     ] {

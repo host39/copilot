@@ -1,0 +1,33 @@
+meta {
+  name: 12-07 Viewer Persona Ungranted Model
+  type: http
+  seq: 8
+}
+
+post {
+  url: {{baseUrl}}/api/personas
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{viewerToken}}
+}
+
+body:json {
+  {
+    "name": "Bruno Shared Persona",
+    "defaultModelId": "{{ungrantedModelId}}"
+  }
+}
+
+assert {
+  res.status: eq 404
+  res.body.code: eq ENTITY_NOT_FOUND
+}
+
+docs {
+  **Endpoint:** `POST /api/personas` as the viewer
+
+  **This test verifies:** a persona cannot default to a model of the connection that is not granted.
+}

@@ -264,15 +264,14 @@ describe("dialogs with their own addresses", () => {
   test("names the addresses that open as dialogs", () => {
     expect(dialogAt("/search")).toBe("search");
     expect(dialogAt("/search/")).toBe("search");
-    expect(dialogAt("/projects/new")).toBe("project");
     expect(dialogAt("/settings")).toBe("settings");
     expect(dialogAt("/settings/providers/abc")).toBe("settings");
     expect(dialogAt("/settings/tools/abc")).toBe("settings");
     expect(dialogAt("/scheduled")).toBe("scheduled");
     expect(dialogAt("/scheduled/abc")).toBe("scheduled");
     expect(dialogAt("/")).toBeNull();
-    expect(dialogAt("/projects")).toBeNull();
-    expect(dialogAt("/projects/abc")).toBeNull();
+    expect(dialogAt("/assistants")).toBeNull();
+    expect(dialogAt("/assistants/abc")).toBeNull();
     expect(dialogAt("/chats/abc")).toBeNull();
     expect(dialogAt("/settingsx")).toBeNull();
   });

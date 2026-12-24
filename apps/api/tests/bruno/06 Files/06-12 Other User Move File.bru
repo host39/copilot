@@ -16,7 +16,7 @@ auth:bearer {
 
 body:json {
   {
-    "projectId": "{{otherProjectId}}"
+    "personaId": "{{otherPersonaId}}"
   }
 }
 
@@ -28,5 +28,5 @@ assert {
 docs {
   **Endpoint:** `POST /api/files/{id}/move` as user B
 
-  **This test verifies:** user B cannot take user A's file into their own project.
+  **This test verifies:** user B cannot take user A's file into their own persona.
 }

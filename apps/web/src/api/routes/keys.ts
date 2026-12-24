@@ -6,7 +6,6 @@ import type {
   ChatListQuery,
   MemoryListQuery,
   NoteListQuery,
-  ProjectListQuery,
   ScheduleListQuery,
 } from "@copilot/contracts";
 
@@ -54,20 +53,17 @@ export const keys = {
 
   fileContent: (fileId: string) => ["files", fileId, "content"] as const,
 
-  projects: ["projects"] as const,
-  projectList: (query: ProjectListQuery) => ["projects", "list", query] as const,
-  project: (projectId: string) => ["projects", projectId] as const,
-  projectFiles: (projectId: string) => ["projects", projectId, "files"] as const,
-  projectAccess: (projectId: string) => ["projects", projectId, "access"] as const,
-  projectPlugins: (projectId: string) => ["projects", projectId, "plugins"] as const,
+  personas: ["personas"] as const,
+  personaList: ["personas", "list"] as const,
+  persona: (personaId: string) => ["personas", personaId] as const,
+  personaFiles: (personaId: string) => ["personas", personaId, "files"] as const,
+  personaAccess: (personaId: string) => ["personas", personaId, "access"] as const,
+  personaPlugins: (personaId: string) => ["personas", personaId, "plugins"] as const,
 
   /** How far reading a file attached to a message is. */
   fileReading: (fileId: string) => ["files", fileId, "reading"] as const,
   /** The passage behind a source of an answer. */
   passage: (fileId: string, part: number) => ["files", fileId, "passages", part] as const,
-
-  /** The projects with a role; a project's name is in each. */
-  specialists: ["specialists"] as const,
 
   memories: ["memories"] as const,
   memoryList: (query: MemoryListQuery) => ["memories", "list", query] as const,
@@ -86,7 +82,7 @@ export const keys = {
   chatList: (filter: ChatFilter) => ["chats", "list", filter] as const,
   /** The latest schedule runs, for the sidebar's unread count. */
   runs: ["chats", "runs"] as const,
-  /** The latest chats specialists answer tasks in, for the sidebar's unread count. */
+  /** The latest chats other assistants and agents answer tasks in, for the sidebar's unread count. */
   activity: ["chats", "activity"] as const,
   /** The most recently updated chat, whose model a new chat starts with. */
   latestChat: ["chats", "latest"] as const,

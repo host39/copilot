@@ -51,7 +51,7 @@ impl StatisticsService {
     }
 }
 
-/// An agent or an expert gets none: the numbers name chats and projects beyond its own.
+/// Whoever works on a task gets none: the numbers name chats and personas beyond its own.
 fn is_allowed(turn: &ExtensionTurn<'_>) -> bool {
     turn.settings.switches().statistics && turn.chat.caller_chat_id().is_none()
 }
@@ -86,8 +86,8 @@ fn answer(days: u32, statistics: &Statistics) -> Value {
         "days": days,
         "all": totals(&statistics.all),
         "models": lines(&statistics.models, "unknown"),
-        "projects": lines(&statistics.projects, "no project"),
-        "agents_and_experts": lines(&statistics.specialists, "no project"),
+        "assistants_and_agents": lines(&statistics.personas, "unknown"),
+        "on_tasks_handed_over": lines(&statistics.specialists, "unknown"),
         "tools": tools,
         "chats_close_to_their_limit": chats,
     })
@@ -109,7 +109,7 @@ fn spec() -> ToolSpec {
     ToolSpec {
         alias: ToolAlias::builtin(READ_STATISTICS),
         description: "Read how fast, costly, and reliable the user's answers were, by model, \
-                      project, agent or expert, and tool, and which chats are close to the \
+                      assistant or agent, and tool, and which chats are close to the \
                       limit of their model. Costs are only those that are known."
             .to_owned(),
         input_schema: json!({
@@ -138,7 +138,7 @@ mod tests {
     use crate::domains::settings::{Switches, UserSettings};
     use crate::domains::statistics::entities::{AnswerGroup, FullChat, ToolCalls};
     use crate::domains::statistics::ports::StatisticsRepository;
-    use crate::shared::ids::UserId;
+    use crate::shared::ids::{PersonaId, UserId};
     use crate::testing::{FixedClock, actor};
 
     struct Stored;
@@ -152,7 +152,7 @@ mod tests {
             };
             Ok(vec![AnswerGroup {
                 model: Some("small".to_owned()),
-                project: None,
+                persona: (PersonaId::first(actor().user_id), "Work".to_owned()),
                 delegated: false,
                 totals,
             }])
@@ -183,8 +183,9 @@ mod tests {
         let service = StatisticsService::new(Arc::new(Stored), Arc::new(FixedClock::default()));
         let actor = actor();
         let now = Utc::now();
-        let chat = Chat::create(actor.user_id, now);
-        let mut parts = Chat::create(actor.user_id, now).to_parts();
+        let chat = Chat::create(actor.user_id, PersonaId::first(actor.user_id), now);
+        let mut parts =
+            Chat::create(actor.user_id, PersonaId::first(actor.user_id), now).to_parts();
         parts.caller_chat_id = Some(chat.id());
         let delegated = Chat::restore(parts);
         let off = UserSettings::empty(actor.user_id, now);
@@ -214,7 +215,7 @@ mod tests {
             if let Ok(value) = read {
                 assert_eq!(value["days"], STATISTICS_DAYS);
                 assert_eq!(value["models"][0]["name"], "small");
-                assert_eq!(value["projects"][0]["name"], "no project");
+                assert_eq!(value["assistants_and_agents"][0]["name"], "Work");
                 let wrong = json!({"days": 0});
                 let refused = service.call(&turn, READ_STATISTICS, &wrong).await;
                 assert!(refused.expect("its own tool").is_err());

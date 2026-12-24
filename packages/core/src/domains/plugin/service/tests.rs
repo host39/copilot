@@ -4,9 +4,9 @@ use sha2::{Digest, Sha256};
 use super::*;
 use crate::domains::chat::{Chat, RunMode};
 use crate::domains::conversation::{Extension, ExtensionTurn, Offer};
+use crate::domains::persona::NewPersona;
 use crate::domains::plugin::USE_PLUGIN;
 use crate::domains::plugin::entities::hex;
-use crate::domains::project::NewProject;
 use crate::domains::settings::{Switches, UserSettings};
 use crate::domains::tool::{AuthMode, ToolServer, Transport};
 use crate::testing::{
@@ -20,7 +20,7 @@ const RAW: &str = "https://raw.githubusercontent.com/acme/tools/HEAD";
 struct Fixture {
     store: Arc<MemoryStore>,
     plugins: PluginService,
-    projects: ProjectService,
+    personas: PersonaService,
     tools: ToolService,
     files: Arc<FakeFiles>,
     clock: Arc<FixedClock>,
@@ -40,18 +40,18 @@ fn fixture() -> Fixture {
         clock.clone(),
         PrivateNetwork::Admins,
     );
-    let projects = ProjectService::new(store.clone(), store.clone(), store.clone(), clock.clone());
+    let personas = PersonaService::new(store.clone(), store.clone(), store.clone(), clock.clone());
     let fixture = Fixture {
         store: store.clone(),
         plugins: PluginService::new(
             store,
             files.clone(),
-            projects.clone(),
+            personas.clone(),
             tools.clone(),
             clock.clone(),
             PrivateNetwork::Admins,
         ),
-        projects,
+        personas,
         tools,
         files,
         clock,
@@ -121,17 +121,18 @@ impl Fixture {
 
     async fn turn(
         &self,
-        project: Option<ProjectId>,
+        persona: Option<PersonaId>,
         on: bool,
         call: Option<&str>,
     ) -> (Offer, Value) {
         let now = self.clock.now();
-        let chat = match project {
+        let chat = match persona {
             Some(id) => {
-                let project = self.projects.get(&self.user, id).await.unwrap();
-                Chat::create(self.user.user_id, now).delegated(&project, "Hi", now)
+                let persona = self.personas.get(&self.user, id).await.unwrap();
+                Chat::create(self.user.user_id, PersonaId::first(self.user.user_id), now)
+                    .delegated(&persona, "Hi", now)
             }
-            None => Chat::create(self.user.user_id, now),
+            None => Chat::create(self.user.user_id, PersonaId::first(self.user.user_id), now),
         };
         let switches = Switches {
             plugins: on,
@@ -374,14 +375,14 @@ async fn rules_apply_and_the_model_reads_the_rest() {
     assert_eq!(offer, Offer::default(), "the user's switch");
     assert!(refused["error"].is_string());
 
-    let input = NewProject {
+    let input = NewPersona {
         name: "Fitness".to_owned(),
-        ..NewProject::default()
+        ..NewPersona::default()
     };
-    let project = f.projects.create(&f.user, input).await.unwrap().id();
+    let persona = f.personas.create(&f.user, input).await.unwrap().id();
     let choose = async |plugin: PluginId, choice| {
         f.plugins
-            .choose(&f.user, project, plugin, choice)
+            .choose(&f.user, persona, plugin, choice)
             .await
             .unwrap()
     };
@@ -391,9 +392,9 @@ async fn rules_apply_and_the_model_reads_the_rest() {
         .await
         .unwrap();
     choose(food.id, Some(true)).await;
-    let (offer, read) = f.turn(Some(project), true, Some("FOOD")).await;
-    assert!(offer.notes.is_empty(), "off in this project");
-    assert_eq!(read["text"], "Reads the log.", "on in this project only");
+    let (offer, read) = f.turn(Some(persona), true, Some("FOOD")).await;
+    assert!(offer.notes.is_empty(), "off in this persona");
+    assert_eq!(read["text"], "Reads the log.", "on in this persona only");
     let (_, refused) = f.turn(None, true, Some("FOOD")).await;
     assert!(refused["error"].is_string());
     let follows = choose(food.id, None).await;
