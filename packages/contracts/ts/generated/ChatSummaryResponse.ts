@@ -15,4 +15,8 @@ unread: boolean,
 /**
  * Its latest answer waits for a tool decision.
  */
-awaitingApproval: boolean, createdAt: string, updatedAt: string, };
+awaitingApproval: boolean, closedAt: string | null, 
+/**
+ * How many notes were taken from its messages.
+ */
+notes: number, createdAt: string, updatedAt: string, };

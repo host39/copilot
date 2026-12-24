@@ -22,7 +22,7 @@ const CHAT: &str = "SELECT c.id, c.caller_chat_id, \
        AND m.status IN ('streaming', 'awaiting_approval')) AS \"is_open [boolean]\"";
 
 #[derive(Deserialize)]
-struct UncoveredRow {
+struct IdRow {
     id: Uuid,
 }
 
@@ -213,7 +213,7 @@ impl RetentionRepository for Store {
         limit: u32,
     ) -> DomainResult<Vec<ChatId>> {
         self.read("device.retention.uncovered.failed", move |db| {
-            let rows: Vec<UncoveredRow> = db.all(
+            let rows: Vec<IdRow> = db.all(
                 "SELECT c.id FROM chats c \
                  LEFT JOIN chat_summaries s ON s.chat_id = c.id \
                  LEFT JOIN messages through ON through.id = s.through_message_id \
@@ -230,5 +230,64 @@ impl RetentionRepository for Store {
             Ok(rows.into_iter().map(|row| ChatId::new(row.id)).collect())
         })
         .await
+    }
+    async fn close_unused(
+        &self,
+        unused: DateTime<Utc>,
+        answered: DateTime<Utc>,
+        at: DateTime<Utc>,
+        _limit: u32,
+    ) -> DomainResult<Vec<(UserId, ChatId)>> {
+        if !self.is_settled().await? {
+            return Ok(Vec::new());
+        }
+        // Another device may have used a thread that looks unused here.
+        self.exchange().await;
+        let user = self.user;
+        self.write("device.retention.close-unused.failed", move |db| {
+            let sql = "SELECT c.id FROM chats c WHERE c.closed_at IS NULL AND c.id <> c.persona_id \
+                       AND NOT c.pinned AND NOT EXISTS (SELECT 1 FROM messages m \
+                         WHERE m.chat_id = c.id AND m.status IN ('streaming', 'awaiting_approval')) \
+                       AND max(c.updated_at, COALESCE(c.last_read_at, c.updated_at)) \
+                         < CASE WHEN c.caller_chat_id IS NULL THEN ?1 ELSE ?2 END";
+            let rows: Vec<IdRow> = db.all(sql, [time(unused), time(answered)])?;
+            let ids = list(rows.iter().map(|row| ChatId::new(row.id)));
+            db.execute(
+                "UPDATE chats SET closed_at = ?2 WHERE id IN (SELECT value FROM json_each(?1))",
+                [&ids, &time(at)],
+            )?;
+            db.execute(
+                "DELETE FROM chat_tool_approvals \
+                 WHERE chat_id IN (SELECT value FROM json_each(?1))",
+                [&ids],
+            )?;
+            Ok(rows
+                .into_iter()
+                .map(|row| (user, ChatId::new(row.id)))
+                .collect())
+        })
+        .await
+    }
+
+    async fn unfolded(&self, limit: u32) -> DomainResult<Vec<(UserId, ChatId)>> {
+        if !self.is_settled().await? {
+            return Ok(Vec::new());
+        }
+        let rows: Vec<IdRow> = self
+            .read("device.retention.unfolded.failed", move |db| {
+                db.all(
+                    "SELECT c.id FROM chats c \
+                     LEFT JOIN chat_summaries s ON s.chat_id = c.id \
+                     LEFT JOIN messages through ON through.id = s.through_message_id \
+                     WHERE c.closed_at IS NOT NULL AND EXISTS (SELECT 1 FROM messages m \
+                       WHERE m.chat_id = c.id AND (through.id IS NULL \
+                         OR (m.seq, m.id) > (through.seq, through.id))) \
+                     ORDER BY c.closed_at DESC, c.id LIMIT ?1",
+                    [limit],
+                )
+            })
+            .await?;
+        let chats = rows.into_iter().map(|row| (self.user, ChatId::new(row.id)));
+        Ok(chats.collect())
     }
 }

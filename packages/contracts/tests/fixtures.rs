@@ -2171,6 +2171,7 @@ fn chat() -> ChatResponse {
         pinned: true,
         voice_replies: true,
         last_read_at: Some(at(13)),
+        closed_at: Some(at(14)),
         created_at: at(12),
         updated_at: at(13),
     }
@@ -2187,6 +2188,8 @@ fn summary() -> ChatSummaryResponse {
         pinned: true,
         unread: true,
         awaiting_approval: false,
+        closed_at: Some(at(14)),
+        notes: 3,
         created_at: at(12),
         updated_at: at(13),
     }
@@ -2208,6 +2211,7 @@ fn chats(fixtures: &mut Fixtures) {
         pinned: false,
         voice_replies: false,
         last_read_at: None,
+        closed_at: None,
         ..chat()
     };
     let untagged = ChatResponse {
@@ -2222,6 +2226,8 @@ fn chats(fixtures: &mut Fixtures) {
         pinned: false,
         unread: false,
         awaiting_approval: true,
+        closed_at: None,
+        notes: 0,
         ..summary()
     };
     let hit = SearchHitResponse {
@@ -2272,6 +2278,7 @@ fn chats(fixtures: &mut Fixtures) {
                 scheduled: Some(true),
                 delegated: Some(false),
                 main: Some(false),
+                closed: Some(true),
                 cursor: Some("MjAyNi0xMS0yNlQxMjowMDowMC4xMjM0NTZaXzAxOWFiZjZj".to_owned()),
                 limit: Some(50),
             },

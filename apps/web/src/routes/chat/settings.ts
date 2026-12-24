@@ -68,16 +68,19 @@ export type MenuAction =
   | "pin"
   | "schedule"
   | "save-instructions"
+  | "close"
+  | "reopen"
   | "delete";
 
 /**
  * The overflow menu's actions: every thread offers its assistant's or agent's settings, Schedule
- * This Prompt, and Fork Thread; Save Instructions while it has some; Memories and Access to Other
+ * This Prompt, and Fork Thread; Save Instructions while it has some; Close Thread, or
+ * Restore Thread on a closed one; Memories and Access to Other
  * Threads while the server has them on. A main thread has its settings on the assistant.
  * Phones also get `usage`, for which their header has no room.
  */
 export function menuActions(
-  chat: Pick<ChatResponse, "id" | "personaId" | "instructions">,
+  chat: Pick<ChatResponse, "id" | "personaId" | "instructions" | "closedAt">,
   features: Pick<Features, "memory" | "retrieval">,
   phone = false
 ): MenuAction[] {
@@ -94,6 +97,7 @@ export function menuActions(
     "fork",
     ...usage,
     ...(chat.instructions.trim() ? (["save-instructions"] as const) : []),
+    chat.closedAt ? "reopen" : "close",
     "delete",
   ];
 }

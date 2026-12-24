@@ -1,0 +1,26 @@
+meta {
+  name: 19-08 Main Thread Stays Open
+  type: http
+  seq: 9
+}
+
+post {
+  url: {{baseUrl}}/api/chats/{{mainId}}/close
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+assert {
+  res.status: eq 422
+  res.body.code: eq MAIN_THREAD
+}
+
+docs {
+  **Endpoint:** `POST /api/chats/{id}/close`
+
+  **This test verifies:** a main thread never closes.
+}

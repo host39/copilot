@@ -1,0 +1,36 @@
+meta {
+  name: 19-00 Create Thread
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/api/chats
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {}
+}
+
+script:post-response {
+  if (res.status === 201) {
+    bru.setVar("closedId", res.body.data.id);
+  }
+}
+
+assert {
+  res.status: eq 201
+  res.body.data.closedAt: isNull
+}
+
+docs {
+  **Endpoint:** `POST /api/chats`
+
+  **This test verifies:** a new thread is open; its id is stored as `closedId`.
+}

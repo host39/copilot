@@ -707,6 +707,8 @@ describe("the schedule screens", () => {
               pinned: false,
               unread: true,
               awaitingApproval: false,
+              closedAt: null,
+              notes: 0,
               createdAt: AT,
               updatedAt: AT,
             },

@@ -65,6 +65,8 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(compact))
         .routes(routes!(summary, delete_summary))
         .routes(routes!(read))
+        .routes(routes!(close))
+        .routes(routes!(reopen))
         .routes(routes!(messages, send))
         .routes(routes!(regenerate))
         .routes(routes!(retry))
@@ -88,8 +90,12 @@ async fn start(
     chat: ChatId,
     input: TurnInput,
 ) -> Result<Response, HttpError> {
-    state.chats.get(caller, chat).await?;
+    let found = state.chats.get(caller, chat).await?;
     let reservation = state.runs.reserve(caller.user_id, chat)?;
+    if found.closed_at().is_some() {
+        // The notes it is given: the turn opens the thread again.
+        state.compactions.stop(chat);
+    }
     let task = tokio::spawn({
         let state = state.clone();
         let caller = *caller;
@@ -171,6 +177,7 @@ pub async fn list(
                 scheduled: query.scheduled,
                 delegated: query.delegated,
                 main: query.main,
+                closed: query.closed,
                 cursor,
                 limit: query.limit.unwrap_or(DEFAULT_PAGE_SIZE),
             },
@@ -446,6 +453,58 @@ pub async fn delete_summary(
     state.compactions.stop(chat);
     state.chats.delete_summary(&caller, chat).await?;
     changed(&state, caller.user_id, chat);
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(
+    post,
+    path = "/chats/{id}/close",
+    operation_id = "chats_close",
+    tag = "chats",
+    security(("bearerAuth" = [])),
+    params(("id" = Uuid, Path, description = "The chat's id")),
+    responses(
+        (status = NO_CONTENT, description = "The thread is closed and its tool approvals ended. Notes of everything in it are written in the background"),
+        (status = NOT_FOUND, description = "The caller has no such chat", body = ErrorResponse),
+        (status = UNPROCESSABLE_ENTITY, description = "The chat is answering or waits for an approval (`CHAT_BUSY`), or is a main thread (`MAIN_THREAD`)", body = ErrorResponse)
+    )
+)]
+pub async fn close(
+    State(state): State<AppState>,
+    Caller(caller): Caller,
+    Id(id): Id,
+) -> Result<StatusCode, HttpError> {
+    let chat = ChatId::new(id);
+    state.chats.close(&caller, chat).await?;
+    turns::closed(&state, &caller, chat);
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(
+    post,
+    path = "/chats/{id}/reopen",
+    operation_id = "chats_reopen",
+    tag = "chats",
+    security(("bearerAuth" = [])),
+    params(("id" = Uuid, Path, description = "The chat's id")),
+    responses(
+        (status = NO_CONTENT, description = "The thread is open, and the notes from closing it are gone, except those the caller corrected. Its tool approvals do not come back"),
+        (status = NOT_FOUND, description = "The caller has no such chat", body = ErrorResponse)
+    )
+)]
+pub async fn reopen(
+    State(state): State<AppState>,
+    Caller(caller): Caller,
+    Id(id): Id,
+) -> Result<StatusCode, HttpError> {
+    let chat = ChatId::new(id);
+    let found = state.chats.get(&caller, chat).await?;
+    if found.closed_at().is_some() {
+        state.compactions.stop(chat);
+        state.chats.reopen(&caller, chat).await?;
+        changed(&state, caller.user_id, chat);
+        state.texts_changed();
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 

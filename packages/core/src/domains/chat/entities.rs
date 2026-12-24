@@ -50,6 +50,7 @@ pub struct Chat {
     pinned: bool,
     voice_replies: bool,
     last_read_at: Option<DateTime<Utc>>,
+    closed_at: Option<DateTime<Utc>>,
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
 }
@@ -74,6 +75,8 @@ pub struct ChatParts {
     pub pinned: bool,
     pub voice_replies: bool,
     pub last_read_at: Option<DateTime<Utc>>,
+    /// Since when the thread is closed.
+    pub closed_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -100,6 +103,7 @@ impl Chat {
             pinned: false,
             voice_replies: false,
             last_read_at: Some(now),
+            closed_at: None,
             created_at: now,
             updated_at: now,
         }
@@ -160,6 +164,7 @@ impl Chat {
             approved_tools: Vec::new(),
             pinned: false,
             last_read_at: Some(now),
+            closed_at: None,
             created_at: now,
             updated_at: now,
             ..self.clone()
@@ -186,6 +191,7 @@ impl Chat {
             pinned: parts.pinned,
             voice_replies: parts.voice_replies,
             last_read_at: parts.last_read_at,
+            closed_at: parts.closed_at,
             created_at: parts.created_at,
             updated_at: parts.updated_at,
         }
@@ -211,6 +217,7 @@ impl Chat {
             pinned: self.pinned,
             voice_replies: self.voice_replies,
             last_read_at: self.last_read_at,
+            closed_at: self.closed_at,
             created_at: self.created_at,
             updated_at: self.updated_at,
         }
@@ -363,6 +370,11 @@ impl Chat {
     /// Changed since the user last opened it.
     pub fn unread(&self) -> bool {
         self.last_read_at.is_none_or(|read| self.updated_at > read)
+    }
+
+    /// Since when the thread is closed: it is out of the lists of open ones until it is reopened.
+    pub fn closed_at(&self) -> Option<DateTime<Utc>> {
+        self.closed_at
     }
 
     pub fn id(&self) -> ChatId {

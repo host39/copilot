@@ -246,6 +246,8 @@ mod tests {
         ("GET", "/api/chats/{id}/summary"),
         ("DELETE", "/api/chats/{id}/summary"),
         ("POST", "/api/chats/{id}/read"),
+        ("POST", "/api/chats/{id}/close"),
+        ("POST", "/api/chats/{id}/reopen"),
         ("GET", "/api/chats/{id}/messages"),
         ("POST", "/api/chats/{id}/messages"),
         ("POST", "/api/chats/{id}/regenerate"),

@@ -1611,6 +1611,7 @@ export const chatResponseSchema = z.object({
   pinned: z.boolean(),
   voiceReplies: z.boolean(),
   lastReadAt: timestamp.nullable(),
+  closedAt: timestamp.nullable(),
   createdAt: timestamp,
   updatedAt: timestamp,
 }) satisfies z.ZodType<ChatResponse>;
@@ -1625,6 +1626,8 @@ export const chatSummaryResponseSchema = z.object({
   pinned: z.boolean(),
   unread: z.boolean(),
   awaitingApproval: z.boolean(),
+  closedAt: timestamp.nullable(),
+  notes: count,
   createdAt: timestamp,
   updatedAt: timestamp,
 }) satisfies z.ZodType<ChatSummaryResponse>;
@@ -1658,6 +1661,7 @@ export const chatListQuerySchema = z.object({
   scheduled: z.boolean().optional(),
   delegated: z.boolean().optional(),
   main: z.boolean().optional(),
+  closed: z.boolean().optional(),
   cursor: z.string().optional(),
   limit: count.optional(),
 }) satisfies z.ZodType<ChatListQuery>;

@@ -76,6 +76,8 @@ const API = {
   chats: "/chats",
   chat: (chatId: string) => `/chats/${id(chatId)}`,
   chatRead: (chatId: string) => `/chats/${id(chatId)}/read`,
+  chatClose: (chatId: string) => `/chats/${id(chatId)}/close`,
+  chatReopen: (chatId: string) => `/chats/${id(chatId)}/reopen`,
   chatFiles: (chatId: string) => `/chats/${id(chatId)}/files`,
   chatMessages: (chatId: string) => `/chats/${id(chatId)}/messages`,
   chatRegenerate: (chatId: string) => `/chats/${id(chatId)}/regenerate`,

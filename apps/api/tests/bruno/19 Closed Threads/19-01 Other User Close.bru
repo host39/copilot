@@ -1,0 +1,26 @@
+meta {
+  name: 19-01 Other User Close
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/api/chats/{{closedId}}/close
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{otherToken}}
+}
+
+assert {
+  res.status: eq 404
+  res.body.code: eq ENTITY_NOT_FOUND
+}
+
+docs {
+  **Endpoint:** `POST /api/chats/{id}/close` as user B
+
+  **This test verifies:** user B cannot close user A's thread.
+}

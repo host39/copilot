@@ -5,6 +5,9 @@
 //! old messages have notes before they are removed. A new turn of the chat, or shutdown, stops
 //! the wait and the summary being written; nothing is lost, since the engine summarizes at the
 //! limit anyway.
+//!
+//! A closed thread is folded whole and at once (`CompactionTrigger::Close`), so everything in it
+//! has notes. What fails is tried again with the next retention tick.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -23,6 +26,7 @@ use crate::config::AppState;
 struct Waiting {
     id: Uuid,
     owner: UserId,
+    trigger: CompactionTrigger,
     cancel: CancellationToken,
 }
 
@@ -64,12 +68,26 @@ impl Compactions {
 
 /// Summarizes `chat` of `actor` in the background once it has been idle long enough.
 pub fn when_idle(state: &AppState, actor: Actor, chat: ChatId) {
+    start(state, actor, chat, CompactionTrigger::Idle);
+}
+
+/// Writes the notes of the closed thread `chat` of `actor` in the background, unless that is
+/// being done.
+pub fn when_closed(state: &AppState, actor: Actor, chat: ChatId) {
+    let is_closing = |waiting: &Waiting| waiting.trigger == CompactionTrigger::Close;
+    if !state.compactions.lock().get(&chat).is_some_and(is_closing) {
+        start(state, actor, chat, CompactionTrigger::Close);
+    }
+}
+
+fn start(state: &AppState, actor: Actor, chat: ChatId, trigger: CompactionTrigger) {
     let id = Uuid::now_v7();
     let cancel = state.shutdown.child_token();
     let compactions = Arc::clone(&state.compactions);
     let waiting = Waiting {
         id,
         owner: actor.user_id,
+        trigger,
         cancel: cancel.clone(),
     };
     if let Some(earlier) = compactions.lock().insert(chat, waiting) {
@@ -78,16 +96,18 @@ pub fn when_idle(state: &AppState, actor: Actor, chat: ChatId) {
     let state = state.clone();
     tokio::spawn(async move {
         let work = async {
-            tokio::time::sleep(Duration::from_secs(COMPACT_IDLE_SECS)).await;
+            if trigger == CompactionTrigger::Idle {
+                tokio::time::sleep(Duration::from_secs(COMPACT_IDLE_SECS)).await;
+            }
             let _slot = compactions.slots.acquire().await.ok()?;
-            Some(summarize(&state, &actor, chat, &cancel).await)
+            Some(summarize(&state, &actor, chat, trigger, &cancel).await)
         };
         let result = tokio::select! {
             result = work => result,
             () = cancel.cancelled() => None,
         };
         if let Some(Err(error)) = result {
-            tracing::warn!(chat_id = %chat, error = %error, "api.chats.compact.idle-failed");
+            tracing::warn!(chat_id = %chat, error = %error, "api.chats.compact.background-failed");
         }
         let mut waiting = compactions.lock();
         if waiting.get(&chat).is_some_and(|current| current.id == id) {
@@ -100,14 +120,12 @@ async fn summarize(
     state: &AppState,
     actor: &Actor,
     chat: ChatId,
+    trigger: CompactionTrigger,
     cancel: &CancellationToken,
 ) -> DomainResult<()> {
     // What one compaction leaves over, the next one takes: each gets further.
     loop {
-        let planned = state
-            .chats
-            .compaction(actor, chat, CompactionTrigger::Idle)
-            .await?;
+        let planned = state.chats.compaction(actor, chat, trigger).await?;
         let Some(compaction) = planned else {
             return Ok(());
         };

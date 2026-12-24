@@ -1,7 +1,7 @@
 import type { ChatSummaryResponse } from "@copilot/contracts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { describeError } from "@web/api/errors";
-import { deleteChat } from "@web/api/routes/chats";
+import { closeChat, deleteChat, reopenChat } from "@web/api/routes/chats";
 import { keys } from "@web/api/routes/keys";
 import { offeredThread, type Results } from "@web/components/Chat/thread-tools";
 import { ChatDots, chatTitle } from "@web/components/Chats/ChatRow";
@@ -19,15 +19,67 @@ import { Link, useLocation } from "react-router-dom";
 /**
  * The threads of an assistant or agent, without its main one and what tasks began. The main thread
  * of a privileged assistant tells what its schedules found; for the others a run is a thread.
+ * `closed` leaves only the closed or only the open ones.
  */
-export function useThreads(personaId: string, enabled = true) {
+export function useThreads(personaId: string, closed?: boolean, enabled = true) {
   const persona = usePersonas().data?.find((item) => item.id === personaId);
   const scheduled = persona?.privileged ? false : undefined;
-  const filter = { personaId, main: false, scheduled, delegated: false };
+  const filter = { personaId, main: false, scheduled, delegated: false, closed };
   return useChatPages(filter, enabled && persona !== undefined);
 }
 
-type CardProps = { chatId: string; name: string; detail?: string; children?: ReactNode };
+/** Closes a thread, or opens a closed one again. */
+export function useOpenState(chatId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (to: "close" | "reopen") => (to === "close" ? closeChat : reopenChat)(chatId),
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: keys.chat(chatId), exact: true });
+      void client.invalidateQueries({ queryKey: [...keys.chats, "list"] });
+      void client.invalidateQueries({ queryKey: keys.notes });
+    },
+  });
+}
+
+/** The button that opens a closed thread again, and why it could not. */
+function Reopen({ chatId, label }: { chatId: string; label: string }) {
+  const open = useOpenState(chatId);
+  return (
+    <>
+      <button
+        type="button"
+        className="text-link relative"
+        disabled={open.isPending}
+        onClick={() => open.mutate("reopen")}
+      >
+        {label}
+      </button>
+      {open.isError ? (
+        <span role="alert" className="text-danger">
+          {describeError(open.error).message}
+        </span>
+      ) : null}
+    </>
+  );
+}
+
+/** Says in a conversation that a thread was closed (`name`, or the one shown), with Undo. */
+export function ClosedLine({ chatId, name }: { chatId: string; name?: string }) {
+  return (
+    <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted">
+      {name ? `"${name}" was closed.` : "This thread is closed. Writing here opens it again."}
+      <Reopen chatId={chatId} label="Undo" />
+    </p>
+  );
+}
+
+/** What a closed thread left behind. */
+function kept(notes: number): string {
+  if (notes === 0) return "";
+  return notes === 1 ? "1 note" : `${notes} notes`;
+}
+
+type CardProps = { chatId: string; name: string; detail?: ReactNode; children?: ReactNode };
 
 /** The way into a thread. `children` stand beside its name. */
 function Card({ chatId, name, detail, children }: CardProps) {
@@ -59,8 +111,26 @@ function Card({ chatId, name, detail, children }: CardProps) {
   );
 }
 
-/** A thread: its name, when it was last used, and the way into it. */
+/**
+ * A thread: its name, when it was last used, and the way into it. A closed one says what it left,
+ * and can be restored.
+ */
 export function ThreadCard({ thread }: { thread: ChatSummaryResponse }) {
+  if (thread.closedAt) {
+    const detail = ["Closed", ago(thread.closedAt), kept(thread.notes)].filter(Boolean).join(" · ");
+    return (
+      <Card
+        chatId={thread.id}
+        name={chatTitle(thread)}
+        detail={
+          <span className="flex flex-wrap items-center gap-x-2">
+            {detail}
+            <Reopen chatId={thread.id} label="Restore" />
+          </span>
+        }
+      />
+    );
+  }
   const detail = [thread.pinned ? "Pinned" : "", ago(thread.updatedAt)].filter(Boolean).join(" · ");
   return (
     <Card chatId={thread.id} name={chatTitle(thread)} detail={detail}>
@@ -106,6 +176,19 @@ export function OfferedThreads({ calls, results }: { calls: ToolCall[]; results:
   return [...offered].map(([id, name]) => <Card key={id} chatId={id} name={name} />);
 }
 
+function More({ pages }: { pages: ReturnType<typeof useThreads> }) {
+  return (
+    <button
+      type="button"
+      className="text-link text-sm"
+      disabled={pages.isFetchingNextPage}
+      onClick={() => void pages.fetchNextPage()}
+    >
+      Show More
+    </button>
+  );
+}
+
 /** The Threads button of a conversation, and the list it opens (a sheet on phones). */
 export function ThreadsButton({ personaId, name }: { personaId: string; name: string }) {
   const [open, setOpen] = useState(false);
@@ -113,7 +196,8 @@ export function ThreadsButton({ personaId, name }: { personaId: string; name: st
   // Following a link closes the list.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs on every navigation
   useEffect(() => setOpen(false), [location.key]);
-  const pages = useThreads(personaId);
+  const pages = useThreads(personaId, false);
+  const closed = useThreads(personaId, true, open);
   const pinned = pages.chats.filter((thread) => thread.pinned);
   const others = pages.chats.filter((thread) => !thread.pinned);
   const count = pages.hasNextPage ? `${pages.chats.length}+` : String(pages.chats.length);
@@ -138,7 +222,7 @@ export function ThreadsButton({ personaId, name }: { personaId: string; name: st
           <FormAlert>{pages.isError ? describeError(pages.error).message : null}</FormAlert>
           {pages.isSuccess && pages.chats.length === 0 ? (
             <p className="text-sm text-muted">
-              No threads yet. Start one for a subject you want to keep apart.
+              No open threads. Start one for a subject you want to keep apart.
             </p>
           ) : null}
           <ul className="space-y-2">
@@ -148,15 +232,19 @@ export function ThreadsButton({ personaId, name }: { personaId: string; name: st
               </li>
             ))}
           </ul>
-          {pages.hasNextPage ? (
-            <button
-              type="button"
-              className="text-link text-sm"
-              disabled={pages.isFetchingNextPage}
-              onClick={() => void pages.fetchNextPage()}
-            >
-              Show More
-            </button>
+          {pages.hasNextPage ? <More pages={pages} /> : null}
+          {closed.chats.length > 0 ? (
+            <section className="space-y-2">
+              <h3 className="text-sm font-semibold text-muted">Closed</h3>
+              <ul className="space-y-2">
+                {closed.chats.map((thread) => (
+                  <li key={thread.id}>
+                    <ThreadCard thread={thread} />
+                  </li>
+                ))}
+              </ul>
+              {closed.hasNextPage ? <More pages={closed} /> : null}
+            </section>
           ) : null}
           <Link to={path.notes} className="button-quiet">
             {`Show What ${name} Remembers`}

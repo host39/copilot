@@ -7,7 +7,7 @@ use copilot_core::{
 };
 
 use super::*;
-use crate::store::tests::notes::folded;
+use crate::store::tests::notes::{asked, folded, save, summary};
 use crate::store::tests::sync::{Direct, pair, sync};
 
 async fn run(store: &Store, now: DateTime<Utc>) -> Vec<Removed> {
@@ -97,4 +97,64 @@ async fn one_device_removes_what_is_old_and_the_other_follows() {
         let later = now + Duration::hours(23);
         assert!(run(store, later).await.is_empty(), "once a day");
     }
+}
+
+#[tokio::test]
+async fn a_thread_nobody_uses_closes_until_it_is_opened_again() {
+    let (_folders, store, _second, server, owner) = pair();
+    let server = Arc::new(tokio::sync::Mutex::new(server));
+    let (unused, said) = asked(&store, owner).await;
+    let mut parts = Chat::create(owner, home(&store, owner).await, at(0)).to_parts();
+    parts.caller_chat_id = Some(unused);
+    let task = Chat::restore(parts);
+    ChatRepository::insert(&store, &task).await.unwrap();
+    let task = task.id();
+
+    let close = async |unused, answered, now| {
+        let closed = store.close_unused(at(unused), at(answered), at(now), 10);
+        closed.await.unwrap()
+    };
+    assert!(close(9, 9, 9).await.is_empty(), "not all is there yet");
+    store.set_server(Arc::new(Direct(server.clone())));
+    sync(&store, &mut *server.lock().await).await;
+    // Whoever waits for an exchange goes on at once.
+    let exchanges = store.clone();
+    tokio::spawn(async move {
+        loop {
+            exchanges.changed().await;
+            exchanges.take_waiting();
+        }
+    });
+    assert_eq!(
+        close(4, 1, 8).await,
+        [(owner, task)],
+        "a task closes sooner"
+    );
+    assert_eq!(close(5, 5, 9).await, [(owner, unused)]);
+    assert!(close(9, 9, 9).await.is_empty());
+    let unfolded = async || store.unfolded(10).await.unwrap();
+    assert_eq!(
+        unfolded().await,
+        [(owner, unused)],
+        "the task has no message"
+    );
+
+    let written = folded(&summary(owner, unused, said[3], 10), &[(1, "Hello")]);
+    save(&store, &written).await;
+    assert!(unfolded().await.is_empty());
+    let closed = ChatQuery {
+        closed: Some(true),
+        ..ChatQuery::default()
+    };
+    let listed = ChatRepository::list(&store, owner, closed).await.unwrap();
+    let notes = listed.items.iter().map(|item| (item.chat.id(), item.notes));
+    assert_eq!(notes.collect::<Vec<_>>(), [(unused, 1), (task, 0)]);
+
+    assert!(store.reopen(owner, unused, at(11)).await.unwrap());
+    assert!(!store.reopen(owner, unused, at(11)).await.unwrap());
+    let notes = NoteRepository::list(&store, owner, &NoteQuery::default(), 10).await;
+    assert!(notes.unwrap().is_empty());
+    assert!(close(11, 11, 12).await.is_empty(), "just opened");
+    let closes = ChatRepository::close(&store, owner, unused, at(12)).await;
+    assert!(closes.unwrap());
 }

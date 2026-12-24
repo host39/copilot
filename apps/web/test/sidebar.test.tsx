@@ -35,6 +35,8 @@ function chat(title: string, updatedAt: string, extra: Partial<ChatSummaryRespon
     pinned: false,
     unread: false,
     awaitingApproval: false,
+    closedAt: null,
+    notes: 0,
     createdAt: updatedAt,
     updatedAt,
     ...extra,
@@ -185,7 +187,7 @@ describe("the sidebar", () => {
         },
       ],
       [
-        keys.chatList({ delegated: false }),
+        keys.chatList({ delegated: false, closed: false }),
         pages([
           chat("Fresh", today, { unread: true }),
           chat("Waiting", today, {

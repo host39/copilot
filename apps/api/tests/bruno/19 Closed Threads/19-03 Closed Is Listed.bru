@@ -1,0 +1,32 @@
+meta {
+  name: 19-03 Closed Is Listed
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{baseUrl}}/api/chats?closed=true
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+assert {
+  res.status: eq 200
+}
+
+tests {
+  test("lists the thread", function () {
+    const ids = res.body.items.map((chat) => chat.id);
+    expect(ids).to.include(bru.getVar("closedId"));
+  });
+}
+
+docs {
+  **Endpoint:** `GET /api/chats?closed=true`
+
+  **This test verifies:** the filter finds the closed thread.
+}

@@ -1,0 +1,25 @@
+meta {
+  name: 19-02 Close Thread
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/api/chats/{{closedId}}/close
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+assert {
+  res.status: eq 204
+}
+
+docs {
+  **Endpoint:** `POST /api/chats/{id}/close`
+
+  **This test verifies:** the owner closes the thread.
+}

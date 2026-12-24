@@ -289,6 +289,7 @@ const CHAT: &[Part] = &[
             "created_at",
             "updated_at",
             "last_read_at",
+            "closed_at",
             "persona_id",
             "model_id",
             "schedule_id",

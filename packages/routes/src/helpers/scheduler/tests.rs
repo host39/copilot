@@ -520,7 +520,12 @@ async fn unattended_runs_never_see_the_schedule_tools(pool: DbPool) {
         .collect();
     assert_eq!(
         tools,
-        ["cancel_schedule", "list_schedules", "schedule_prompt"]
+        [
+            "cancel_schedule",
+            "close_thread",
+            "list_schedules",
+            "schedule_prompt"
+        ]
     );
 }
 

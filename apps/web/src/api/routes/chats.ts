@@ -59,6 +59,16 @@ export async function deleteChat(chatId: string): Promise<void> {
   await apiRequest(API.chat(chatId), { method: "DELETE" });
 }
 
+/** `POST /chats/{id}/close`: the thread leaves the open ones, and what mattered stays in notes. */
+export async function closeChat(chatId: string): Promise<void> {
+  await apiRequest(API.chatClose(chatId), { method: "POST" });
+}
+
+/** `POST /chats/{id}/reopen`: opens a closed thread again. */
+export async function reopenChat(chatId: string): Promise<void> {
+  await apiRequest(API.chatReopen(chatId), { method: "POST" });
+}
+
 /** `POST /chats/{id}/read`: clears the unread dot. */
 export async function markRead(chatId: string): Promise<void> {
   await apiRequest(API.chatRead(chatId), { method: "POST" });

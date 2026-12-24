@@ -137,7 +137,9 @@ impl ChatService {
         id: ChatId,
         input: TurnInput,
     ) -> DomainResult<PreparedTurn> {
-        let chat = self.answered_by(actor, self.get(actor, id).await?).await?;
+        // Whoever goes on in a closed thread opens it again.
+        let chat = self.reopen(actor, id).await?;
+        let chat = self.answered_by(actor, chat).await?;
         let loaded = self.load(actor, &chat).await?;
         match input {
             TurnInput::Send {
@@ -331,6 +333,10 @@ impl ChatService {
             mode,
         } = delegation;
         let user = actor.user_id;
+        let chat = match chat.closed_at() {
+            Some(_) => self.reopen(actor, chat.id()).await?,
+            None => chat,
+        };
         let loaded = self.load(actor, &chat).await?;
         if paused(&loaded.history).is_some() {
             return Err(DomainError::business_rule(

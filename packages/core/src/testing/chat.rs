@@ -51,6 +51,11 @@ impl ChatRepository for MemoryStore {
             })
             .filter(|chat| query.main.is_none_or(|main| chat.is_main() == main))
             .filter(|chat| {
+                query
+                    .closed
+                    .is_none_or(|closed| chat.closed_at().is_some() == closed)
+            })
+            .filter(|chat| {
                 query.cursor.is_none_or(|cursor| {
                     (chat.updated_at(), chat.id()) < (cursor.updated_at, cursor.id)
                 })
@@ -76,6 +81,13 @@ impl ChatRepository for MemoryStore {
                     .rev()
                     .find(|message| message.role() == Role::Assistant)
                     .is_some_and(|message| message.status() == MessageStatus::AwaitingApproval),
+                notes: tables
+                    .notes
+                    .values()
+                    .filter(|(note, deleted)| note.chat_id == chat.id() && !deleted)
+                    .count()
+                    .try_into()
+                    .expect("few notes"),
             })
             .collect();
         Ok(Page { items, next })
@@ -267,6 +279,51 @@ impl ChatRepository for MemoryStore {
             tables.delete_chat(id);
         }
         Ok(owned)
+    }
+
+    async fn close(&self, user: UserId, id: ChatId, at: DateTime<Utc>) -> DomainResult<bool> {
+        let mut tables = self.tables();
+        let is_open = tables.chat_messages(id).any(|message| {
+            matches!(
+                message.status(),
+                MessageStatus::Streaming | MessageStatus::AwaitingApproval
+            )
+        });
+        let chat = tables.chats.get_mut(&id).filter(|chat| {
+            chat.user_id() == user && !is_open && !chat.is_main() && chat.closed_at().is_none()
+        });
+        let Some(chat) = chat else {
+            return Ok(false);
+        };
+        *chat = Chat::restore(ChatParts {
+            closed_at: Some(at),
+            approved_tools: Vec::new(),
+            ..chat.to_parts()
+        });
+        Ok(true)
+    }
+
+    async fn reopen(&self, user: UserId, id: ChatId, at: DateTime<Utc>) -> DomainResult<bool> {
+        let mut tables = self.tables();
+        let chat = tables.chats.get_mut(&id);
+        let Some(chat) = chat.filter(|chat| chat.user_id() == user) else {
+            return Ok(false);
+        };
+        let Some(closed_at) = chat.closed_at() else {
+            return Ok(false);
+        };
+        *chat = Chat::restore(ChatParts {
+            closed_at: None,
+            last_read_at: Some(at),
+            ..chat.to_parts()
+        });
+        tables.notes.retain(|_, (note, _)| {
+            note.chat_id != id || note.created_at < closed_at || note.corrected_at.is_some()
+        });
+        tables
+            .chat_summaries
+            .retain(|chat, summary| *chat != id || summary.created_at < closed_at);
+        Ok(true)
     }
 
     async fn mark_read(&self, user: UserId, id: ChatId, at: DateTime<Utc>) -> DomainResult<()> {

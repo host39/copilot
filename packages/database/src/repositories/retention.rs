@@ -273,4 +273,62 @@ impl RetentionRepository for PgStore {
         .map_err(failed("database.retention.uncovered.failed"))?;
         Ok(ids.into_iter().map(ChatId::new).collect())
     }
+    async fn close_unused(
+        &self,
+        unused: DateTime<Utc>,
+        answered: DateTime<Utc>,
+        at: DateTime<Utc>,
+        limit: u32,
+    ) -> DomainResult<Vec<(UserId, ChatId)>> {
+        let key = "database.retention.close-unused.failed";
+        let mut tx = self.pool().begin().await.map_err(failed(key))?;
+        let closed: Vec<(Uuid, Uuid)> = sqlx::query_as(concat!(
+            "UPDATE chats SET closed_at = $3 WHERE id IN (SELECT c.id FROM chats c \
+             WHERE c.closed_at IS NULL AND c.id <> c.persona_id AND NOT c.pinned AND ",
+            used_at!(),
+            " < CASE WHEN c.caller_chat_id IS NULL THEN $1 ELSE $2 END AND ",
+            changeable!("c"),
+            " AND NOT ",
+            is_open!(),
+            " ORDER BY c.updated_at LIMIT $4 FOR UPDATE OF c SKIP LOCKED) RETURNING user_id, id"
+        ))
+        .bind(unused)
+        .bind(answered)
+        .bind(at)
+        .bind(i64::from(limit))
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(failed(key))?;
+        let ids: Vec<Uuid> = closed.iter().map(|(_, chat)| *chat).collect();
+        sqlx::query("DELETE FROM chat_tool_approvals WHERE chat_id = ANY($1)")
+            .bind(ids)
+            .execute(&mut *tx)
+            .await
+            .map_err(failed(key))?;
+        tx.commit().await.map_err(failed(key))?;
+        Ok(owned(closed))
+    }
+
+    async fn unfolded(&self, limit: u32) -> DomainResult<Vec<(UserId, ChatId)>> {
+        let rows: Vec<(Uuid, Uuid)> = sqlx::query_as(concat!(
+            "SELECT c.user_id, c.id FROM chats c \
+             LEFT JOIN chat_summaries s ON s.chat_id = c.id \
+             LEFT JOIN messages through ON through.id = s.through_message_id \
+             WHERE c.closed_at IS NOT NULL AND EXISTS (SELECT FROM messages m \
+               WHERE m.chat_id = c.id AND (through.seq IS NULL OR m.seq > through.seq)) \
+             AND ",
+            changeable!("c"),
+            " ORDER BY c.closed_at DESC, c.id LIMIT $1"
+        ))
+        .bind(i64::from(limit))
+        .fetch_all(self.pool())
+        .await
+        .map_err(failed("database.retention.unfolded.failed"))?;
+        Ok(owned(rows))
+    }
+}
+
+fn owned(rows: Vec<(Uuid, Uuid)>) -> Vec<(UserId, ChatId)> {
+    let ids = |(user, chat)| (UserId::new(user), ChatId::new(chat));
+    rows.into_iter().map(ids).collect()
 }

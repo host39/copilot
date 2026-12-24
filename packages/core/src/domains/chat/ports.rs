@@ -49,6 +49,13 @@ pub trait ChatRepository: Send + Sync {
     /// Cascades to its messages, snapshots, attachments, and join rows; schedules created from
     /// it keep existing (`source_chat_id` becomes null). `false` when the user has no such chat.
     async fn delete(&self, user: UserId, id: ChatId) -> DomainResult<bool>;
+    /// Closes the thread at `at` and ends its approvals. `false` when it is closed, is a main
+    /// thread, or has an answer that runs or waits for approval.
+    async fn close(&self, user: UserId, id: ChatId, at: DateTime<Utc>) -> DomainResult<bool>;
+    /// Opens a closed thread again, read at `at`. The summary and the notes written since it
+    /// closed go, except notes the user corrected, because the messages are there again. `false`
+    /// when it is not closed.
+    async fn reopen(&self, user: UserId, id: ChatId, at: DateTime<Utc>) -> DomainResult<bool>;
     /// Sets `last_read_at = at`.
     async fn mark_read(&self, user: UserId, id: ChatId, at: DateTime<Utc>) -> DomainResult<()>;
 }
@@ -151,6 +158,8 @@ pub struct ChatQuery {
     pub delegated: Option<bool>,
     /// Only main threads, or only the others.
     pub main: Option<bool>,
+    /// Only closed threads, or only the others.
+    pub closed: Option<bool>,
     /// Continue after this chat (the `next` of the previous page).
     pub cursor: Option<ChatCursor>,
     pub limit: u32,
@@ -165,6 +174,7 @@ impl Default for ChatQuery {
             scheduled: None,
             delegated: None,
             main: None,
+            closed: None,
             cursor: None,
             limit: DEFAULT_PAGE_SIZE,
         }
@@ -231,6 +241,8 @@ pub struct ChatSummary {
     pub unread: bool,
     /// Its latest assistant message waits for a tool decision.
     pub awaiting_approval: bool,
+    /// How many notes were taken from its messages.
+    pub notes: u32,
 }
 
 /// A search result: a chat title match (`message_id` is `None`) or a message match.

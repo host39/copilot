@@ -154,7 +154,7 @@ export default function SearchPage() {
     enabled: problem === null,
     placeholderData: keepPreviousData,
   });
-  const recent = useChatPages({ scheduled: false });
+  const recent = useChatPages({ scheduled: false, closed: false });
 
   // Typing updates the address after a pause, which runs the search.
   useEffect(() => {

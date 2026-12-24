@@ -56,4 +56,17 @@ pub trait RetentionRepository: Send + Sync {
         before: DateTime<Utc>,
         limit: u32,
     ) -> DomainResult<Vec<ChatId>>;
+    /// System: closes the threads nobody used since `unused`, and those that worked on a task of
+    /// another assistant and did not since `answered`, like `ChatRepository::close`. Pinned ones,
+    /// main threads, and those an answer runs or waits in stay open. At most `limit`.
+    async fn close_unused(
+        &self,
+        unused: DateTime<Utc>,
+        answered: DateTime<Utc>,
+        at: DateTime<Utc>,
+        limit: u32,
+    ) -> DomainResult<Vec<(UserId, ChatId)>>;
+    /// System: closed threads with a message that no summary covers, the last closed ones first,
+    /// at most `limit`.
+    async fn unfolded(&self, limit: u32) -> DomainResult<Vec<(UserId, ChatId)>>;
 }

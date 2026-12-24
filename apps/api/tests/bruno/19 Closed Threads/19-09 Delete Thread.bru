@@ -1,0 +1,25 @@
+meta {
+  name: 19-09 Delete Thread
+  type: http
+  seq: 10
+}
+
+delete {
+  url: {{baseUrl}}/api/chats/{{closedId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+assert {
+  res.status: eq 204
+}
+
+docs {
+  **Endpoint:** `DELETE /api/chats/{id}`
+
+  **This test verifies:** this folder's thread is deleted again.
+}

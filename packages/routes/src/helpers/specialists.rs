@@ -26,6 +26,8 @@ impl ChatRuns for SpecialistRuns {
         let reservation = state
             .runs
             .reserve_delegated(actor.user_id, delegation.chat.id())?;
+        // The notes a closed thread is given, when it goes on.
+        state.compactions.stop(delegation.chat.id());
         let turn = state.chats.prepare_delegated(actor, delegation).await?;
         let cancel = reservation.cancel();
         // The run that asked was stopped: this future is dropped, and the specialist stops too.

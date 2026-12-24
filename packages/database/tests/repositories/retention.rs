@@ -2,9 +2,9 @@ use std::sync::{Arc, Mutex};
 
 use chrono::{DateTime, Duration, Utc};
 use copilot_core::{
-    Chat, ChatId, ChatParts, ChatRepository, HistorySummary, HistorySummaryRepository, Message,
-    MessageRepository, Part, PersonaId, Removed, Retention, RetentionRepository, RetentionRules,
-    RetentionService, SystemClock, UserId,
+    Chat, ChatId, ChatParts, ChatQuery, ChatRepository, HistorySummary, HistorySummaryRepository,
+    Message, MessageRepository, MessageStatus, Part, PersonaId, PersonaRepository, Removed,
+    Retention, RetentionRepository, RetentionRules, RetentionService, Role, SystemClock, UserId,
 };
 use copilot_database::{DbPool, PgStore};
 
@@ -193,5 +193,96 @@ async fn summarized_messages_go_with_their_files_and_the_last_covered_question_s
         run(&store, at(33 * day)).await,
         [Removed::default()],
         "nothing is left"
+    );
+}
+
+#[sqlx::test(migrations = false)]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
+async fn threads_nobody_uses_close_until_they_are_opened_again(pool: DbPool) {
+    let store = store(pool).await;
+    let owner = user(&store).await;
+    let unused = chat(&store, owner, |_| {}).await;
+    let task = chat(&store, owner, |chat| chat.caller_chat_id = Some(unused)).await;
+    chat(&store, owner, |chat| chat.pinned = true).await;
+    let home = PersonaRepository::get(&store, owner, PersonaId::first(owner)).await;
+    let main = Chat::main(&home.unwrap().unwrap(), at(0));
+    store.insert_main(&main).await.unwrap();
+    let waits = chat(&store, owner, |_| {}).await;
+    let mut parts = Message::user(owner, waits, vec![text("Hi")], at(1)).to_parts();
+    parts.role = Role::Assistant;
+    parts.status = MessageStatus::AwaitingApproval;
+    store.append(owner, &Message::restore(parts)).await.unwrap();
+    let said = ask(&store, owner, unused, vec![text("Hello")], 5).await;
+
+    let close = async |unused, answered, now| {
+        let closed = store.close_unused(at(unused), at(answered), at(now), 10);
+        closed.await.unwrap()
+    };
+    assert_eq!(
+        close(5, 1, 8).await,
+        [(owner, task)],
+        "a task closes sooner"
+    );
+    assert_eq!(close(6, 6, 9).await, [(owner, unused)]);
+    assert!(close(9, 9, 9).await.is_empty());
+    let unfolded = async || store.unfolded(10).await.unwrap();
+    assert_eq!(
+        unfolded().await,
+        [(owner, unused)],
+        "the task has no message"
+    );
+
+    let summary = HistorySummary {
+        chat_id: unused,
+        user_id: owner,
+        through: said.id(),
+        text: "They said hello.".to_owned(),
+        model: "gpt-test".to_owned(),
+        tokens: 4,
+        source_tokens: 4,
+        input_tokens: None,
+        output_tokens: None,
+        duration_ms: 1,
+        created_at: at(10),
+    };
+    let written = folded(&summary, &[(5, "Hello")]);
+    assert!(store.save(&written).await.unwrap());
+    assert!(unfolded().await.is_empty());
+    let closed = ChatQuery {
+        closed: Some(true),
+        ..ChatQuery::default()
+    };
+    let listed = ChatRepository::list(&store, owner, closed).await.unwrap();
+    let notes = listed.items.iter().map(|item| (item.chat.id(), item.notes));
+    assert_eq!(notes.collect::<Vec<_>>(), [(unused, 1), (task, 0)]);
+
+    assert!(store.reopen(owner, unused, at(11)).await.unwrap());
+    assert!(!store.reopen(owner, unused, at(11)).await.unwrap());
+    let summary = HistorySummaryRepository::get(&store, owner, unused).await;
+    assert_eq!(summary.unwrap(), None);
+    let listed = ChatRepository::list(&store, owner, closed).await.unwrap();
+    assert_eq!(listed.items.len(), 1);
+    assert!(close(11, 11, 12).await.is_empty(), "just opened");
+
+    assert!(
+        !ChatRepository::close(&store, owner, main.id(), at(12))
+            .await
+            .unwrap()
+    );
+    assert!(
+        !ChatRepository::close(&store, owner, waits, at(12))
+            .await
+            .unwrap()
+    );
+    let other = user(&store).await;
+    assert!(
+        !ChatRepository::close(&store, other, unused, at(12))
+            .await
+            .unwrap()
+    );
+    assert!(
+        ChatRepository::close(&store, owner, unused, at(12))
+            .await
+            .unwrap()
     );
 }

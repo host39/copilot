@@ -36,7 +36,7 @@ const FORKED_CHOICES: [&str; 3] = [
      SELECT $1, readable_id, user_id FROM chat_access_chats WHERE chat_id = $2 AND user_id = $3",
 ];
 
-const CHAT_COLUMNS: &str = "c.created_at, c.updated_at, c.last_read_at, c.id, c.user_id, \
+const CHAT_COLUMNS: &str = "c.created_at, c.updated_at, c.last_read_at, c.closed_at, c.id, c.user_id, \
      c.persona_id, c.model_id, c.schedule_id, c.forked_from_id, c.caller_chat_id, c.pinned, \
      c.voice_replies, c.title, c.instructions, c.reasoning, c.builtin_tools, c.tags, \
      ARRAY(SELECT s.tool_server_id FROM chat_tool_servers s WHERE s.chat_id = c.id \
@@ -56,7 +56,8 @@ const SUMMARY_COLUMNS: &str = "(c.last_read_at IS NULL OR c.updated_at > c.last_
      EXISTS (SELECT 1 FROM messages m WHERE m.chat_id = c.id AND m.user_id = c.user_id \
        AND m.status = 'awaiting_approval' AND m.role = 'assistant' \
        AND NOT EXISTS (SELECT 1 FROM messages later WHERE later.chat_id = m.chat_id \
-         AND later.role = 'assistant' AND later.seq > m.seq)) AS awaiting_approval";
+         AND later.role = 'assistant' AND later.seq > m.seq)) AS awaiting_approval, \
+     (SELECT count(*)::integer FROM notes n WHERE n.chat_id = c.id AND NOT n.deleted) AS notes";
 
 #[derive(sqlx::FromRow)]
 struct SummaryRow {
@@ -64,6 +65,7 @@ struct SummaryRow {
     chat: ChatRow,
     unread: bool,
     awaiting_approval: bool,
+    notes: i32,
 }
 
 fn builtin(chat: &Chat) -> Option<Vec<&'static str>> {
@@ -149,8 +151,8 @@ async fn insert_chat(
     let sql = format!(
         "INSERT INTO chats (created_at, updated_at, last_read_at, id, user_id, persona_id, \
          model_id, schedule_id, forked_from_id, caller_chat_id, pinned, voice_replies, title, \
-         instructions, reasoning, builtin_tools, tags) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17){conflict}",
+         instructions, reasoning, builtin_tools, tags, closed_at) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18){conflict}",
     );
     sqlx::query(sqlx::AssertSqlSafe(sql))
         .bind(chat.created_at())
@@ -170,6 +172,7 @@ async fn insert_chat(
         .bind(chat.reasoning().map(ReasoningLevel::as_str))
         .bind(builtin(chat))
         .bind(chat.tags().map(Tags::as_slice))
+        .bind(chat.closed_at())
         .execute(&mut **tx)
         .await
         .map_err(failed(key))?;
@@ -190,6 +193,7 @@ impl ChatRepository for PgStore {
              AND ($6::boolean IS NULL OR (c.caller_chat_id IS NOT NULL) = $6) \
              AND ($7::boolean IS NULL OR (c.id = c.persona_id) = $7) \
              AND ($8::timestamptz IS NULL OR (c.updated_at, c.id) < ($8, $9::uuid)) \
+             AND ($11::boolean IS NULL OR (c.closed_at IS NOT NULL) = $11) \
              ORDER BY c.updated_at DESC, c.id DESC LIMIT $10"
         );
         let limit = query.limit as usize;
@@ -205,6 +209,7 @@ impl ChatRepository for PgStore {
             .bind(query.cursor.map(|cursor| cursor.id.uuid()))
             // One more than the page, to know whether another page follows.
             .bind(i64::from(query.limit) + 1)
+            .bind(query.closed)
             .fetch_all(self.pool())
             .await
             .map_err(failed("database.chats.list.failed"))?;
@@ -217,6 +222,7 @@ impl ChatRepository for PgStore {
                     chat: Chat::try_from(row.chat)?,
                     unread: row.unread,
                     awaiting_approval: row.awaiting_approval,
+                    notes: row.notes.cast_unsigned(),
                 })
             })
             .collect::<DomainResult<Vec<_>>>()?;
@@ -427,6 +433,70 @@ impl ChatRepository for PgStore {
             .map_err(failed("database.chats.delete.failed"))?
             .rows_affected();
         Ok(deleted > 0)
+    }
+
+    async fn close(&self, user: UserId, id: ChatId, at: DateTime<Utc>) -> DomainResult<bool> {
+        let key = "database.chats.close.failed";
+        let mut tx = self.pool().begin().await.map_err(failed(key))?;
+        let closed = sqlx::query(
+            "UPDATE chats c SET closed_at = $3 WHERE c.id = $1 AND c.user_id = $2 \
+             AND c.closed_at IS NULL AND c.id <> c.persona_id \
+             AND NOT EXISTS (SELECT FROM messages m WHERE m.chat_id = c.id \
+               AND m.status IN ('streaming', 'awaiting_approval'))",
+        )
+        .bind(id.uuid())
+        .bind(user.uuid())
+        .bind(at)
+        .execute(&mut *tx)
+        .await
+        .map_err(failed(key))?
+        .rows_affected();
+        if closed == 0 {
+            return Ok(false);
+        }
+        sqlx::query("DELETE FROM chat_tool_approvals WHERE chat_id = $1")
+            .bind(id.uuid())
+            .execute(&mut *tx)
+            .await
+            .map_err(failed(key))?;
+        tx.commit().await.map_err(failed(key))?;
+        Ok(true)
+    }
+
+    async fn reopen(&self, user: UserId, id: ChatId, at: DateTime<Utc>) -> DomainResult<bool> {
+        let key = "database.chats.reopen.failed";
+        let mut tx = self.pool().begin().await.map_err(failed(key))?;
+        let closed_at: Option<DateTime<Utc>> = sqlx::query_scalar(
+            "SELECT closed_at FROM chats \
+             WHERE id = $1 AND user_id = $2 AND closed_at IS NOT NULL FOR UPDATE",
+        )
+        .bind(id.uuid())
+        .bind(user.uuid())
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(failed(key))?;
+        let Some(closed_at) = closed_at else {
+            return Ok(false);
+        };
+        for sql in [
+            "DELETE FROM notes WHERE chat_id = $1 AND created_at >= $2 AND corrected_at IS NULL",
+            "DELETE FROM chat_summaries WHERE chat_id = $1 AND created_at >= $2",
+        ] {
+            sqlx::query(sql)
+                .bind(id.uuid())
+                .bind(closed_at)
+                .execute(&mut *tx)
+                .await
+                .map_err(failed(key))?;
+        }
+        sqlx::query("UPDATE chats SET closed_at = NULL, last_read_at = $2 WHERE id = $1")
+            .bind(id.uuid())
+            .bind(at)
+            .execute(&mut *tx)
+            .await
+            .map_err(failed(key))?;
+        tx.commit().await.map_err(failed(key))?;
+        Ok(true)
     }
 
     async fn mark_read(&self, user: UserId, id: ChatId, at: DateTime<Utc>) -> DomainResult<()> {

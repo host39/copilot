@@ -155,6 +155,8 @@ describe("the search screen", () => {
               pinned: false,
               unread: false,
               awaitingApproval: false,
+              closedAt: null,
+              notes: 0,
               createdAt: AT,
               updatedAt: AT,
             },
@@ -164,7 +166,7 @@ describe("the search screen", () => {
       ],
       pageParams: [null],
     };
-    const html = render("/search", [[keys.chatList({ scheduled: false }), recent]]);
+    const html = render("/search", [[keys.chatList({ scheduled: false, closed: false }), recent]]);
     expect(html).toContain("Recent Threads");
     expect(html).toContain("Trip plans");
     expect(html).toContain("Actions");
