@@ -34,7 +34,7 @@ import {
 import path, { link } from "@web/routes/path";
 import { messageAnchor } from "@web/routes/search/highlight";
 import { plural } from "@web/routes/settings/format";
-import { lazy, memo, type ReactNode, Suspense, useId, useState } from "react";
+import { Fragment, lazy, memo, type ReactNode, Suspense, useId, useState } from "react";
 import {
   LuBrain,
   LuCheck,
@@ -73,7 +73,7 @@ export type ListActions = {
 
 /** What an answer's menu offers besides Copy, running turn or not. */
 export type AnswerMenu = {
-  /** Starts a new chat with a copy of this one up to the answer. */
+  /** Starts a thread with a copy of this one up to the answer (of a main thread, its last turn). */
   fork: (messageId: string) => void;
   /** Opens a new memory with the answer's text; missing while memory is off. */
   remember?: (text: string) => void;
@@ -96,7 +96,11 @@ type MessageListProps = ToolNames & {
   memoryChatId?: string;
   /** The message to open at (a search result's), which a summary must not hide. */
   target?: string;
+  /** What shows between the messages, by when it began (the threads started from a main thread). */
+  between?: Between[];
 };
+
+export type Between = { key: string; at: string; node: ReactNode };
 
 /** A user message's text: a soft rounded bubble at the right, as typed. */
 function Bubble({ children }: { children: ReactNode }) {
@@ -549,22 +553,48 @@ function Approvals({
 }
 
 /** Copy and Regenerate, on the answer that ends a turn. */
-function TurnActions({ text, onRegenerate }: { text: string; onRegenerate?: () => void }) {
+function TurnActions({
+  text,
+  redo,
+  onRegenerate,
+}: {
+  text: string;
+  /** Whether the answer can be asked for again at all; it waits while a turn runs. */
+  redo: boolean;
+  onRegenerate?: () => void;
+}) {
   return (
     <>
       {text ? <CopyAction text={text} /> : null}
-      <Action label="Regenerate" onClick={() => onRegenerate?.()} disabled={!onRegenerate}>
-        <LuRefreshCw aria-hidden />
-      </Action>
+      {redo ? (
+        <Action label="Regenerate" onClick={() => onRegenerate?.()} disabled={!onRegenerate}>
+          <LuRefreshCw aria-hidden />
+        </Action>
+      ) : null}
     </>
   );
 }
 
 /** An answer's `...` menu. */
-function MoreActions({ id, text, menu }: { id: string; text: string; menu: AnswerMenu }) {
+function MoreActions({
+  id,
+  text,
+  menu,
+  main = false,
+}: {
+  id: string;
+  text: string;
+  menu: AnswerMenu;
+  main?: boolean;
+}) {
   const { fork, remember } = menu;
   const items: MenuItem[] = [
-    { key: "fork", label: "Fork From Here", icon: <LuGitFork />, onSelect: () => fork(id) },
+    {
+      key: "fork",
+      label: main ? "Continue in Thread" : "Fork From Here",
+      icon: <LuGitFork />,
+      onSelect: () => fork(id),
+    },
     ...(remember && text
       ? [
           {
@@ -607,6 +637,8 @@ type RowProps = {
   latest: boolean;
   writing: boolean;
   running: boolean;
+  /** Its question can be sent again: any in a thread, only the last one of a main thread. */
+  redoable: boolean;
   /** Earlier messages were left out of the model's context. */
   divider: boolean;
   actions?: ListActions;
@@ -627,6 +659,7 @@ function Answer({
   running,
   latest,
   final,
+  redoable,
   question,
   actions,
   own,
@@ -645,7 +678,7 @@ function Answer({
   const text = messageText(message.parts);
   const sources = message.details?.sources ?? NO_SOURCES;
   const written = message.status !== "streaming" && !writing;
-  const redo = final && written && pending.length === 0 && question !== undefined;
+  const ended = final && written && pending.length === 0 && question !== undefined;
   const regenerate = () => {
     if (own) own.regenerate();
     else if (actions && question) void actions.edit(question, messageText(question.parts));
@@ -665,15 +698,21 @@ function Answer({
       {used ? <UsedRow used={used} /> : null}
       {written ? (
         <div className="-ml-1.5 flex min-w-0 items-center gap-0.5">
-          {redo ? (
+          {ended ? (
             <TurnActions
+              redo={redoable}
               text={withSourceNames(text, sources)}
               onRegenerate={actions ? regenerate : undefined}
             />
           ) : null}
           <AnswerInfo message={message} shortcut={latest} chatId={memoryChatId} />
-          {redo && menu ? (
-            <MoreActions id={message.id} text={withoutReferences(text, false)} menu={menu} />
+          {ended && menu ? (
+            <MoreActions
+              id={message.id}
+              text={withoutReferences(text, false)}
+              menu={menu}
+              main={names.main}
+            />
           ) : null}
         </div>
       ) : null}
@@ -705,7 +744,9 @@ function Row({ message, messages, last, divider, actions, ...rest }: RowProps) {
         <User
           message={message}
           later={laterCount(messages, message.id)}
-          onEdit={actions && !draft ? (value) => actions.edit(message, value) : undefined}
+          onEdit={
+            actions && !draft && rest.redoable ? (value) => actions.edit(message, value) : undefined
+          }
         />
       ) : (
         <Answer
@@ -719,6 +760,23 @@ function Row({ message, messages, last, divider, actions, ...rest }: RowProps) {
       )}
     </li>
   );
+}
+
+/**
+ * What of `between` shows after the message at `index`: what began before the next message was
+ * saved. What began before the first visible message (`hidden` ones come earlier) does not show.
+ */
+export function began(
+  shown: Pick<ViewMessage, "createdAt">[],
+  index: number,
+  hidden: number,
+  between: Between[]
+): Between[] {
+  const from = shown[index]?.createdAt;
+  const first = shown[hidden]?.createdAt;
+  if (!from || !first || index < hidden) return [];
+  const next = shown[index + 1]?.createdAt;
+  return between.filter(({ at }) => at >= from && (next === undefined || at < next));
 }
 
 /**
@@ -743,6 +801,8 @@ export function MessageList({
   titles,
   servers,
   schedule,
+  main = false,
+  between = [],
 }: MessageListProps) {
   const results = toolResults(messages);
   const last = lastAnswer(messages);
@@ -752,7 +812,7 @@ export function MessageList({
       (message) =>
         message.role === "assistant" && message.status !== "streaming" && !writing?.has(message.id)
     );
-  const names: ToolNames = { titles, servers, schedule };
+  const names: ToolNames = { titles, servers, schedule, main };
   const shown = messages.filter((message) => message.role !== "tool");
   // The summary covers whole turns, so its last message may be a tool's, which does not show.
   const through = summary
@@ -762,6 +822,8 @@ export function MessageList({
   const [chosen, setChosen] = useState<boolean | null>(null);
   const originals = chosen ?? covered.some((message) => messageAnchor(message.id) === target);
   const hidden = originals ? 0 : covered.length;
+  const question = [...shown].reverse().find((message) => message.role === "user");
+  const newest = question ? shown.indexOf(question) : 0;
   return (
     <ol className="space-y-4">
       {summary && covered.length > 0 ? (
@@ -774,22 +836,27 @@ export function MessageList({
       ) : null}
       {shown.map((message, index) =>
         index < hidden ? null : (
-          <Row
-            key={message.id}
-            message={message}
-            messages={messages}
-            results={results}
-            names={names}
-            last={message.id === last?.id}
-            final={shown[index + 1]?.role !== "assistant"}
-            latest={message.id === latest?.id}
-            writing={writing?.has(message.id) ?? false}
-            running={running}
-            divider={message.id === windowStartId && index > covered.length}
-            actions={actions}
-            menu={menu}
-            memoryChatId={memoryChatId}
-          />
+          <Fragment key={message.id}>
+            <Row
+              message={message}
+              messages={messages}
+              results={results}
+              names={names}
+              last={message.id === last?.id}
+              final={shown[index + 1]?.role !== "assistant"}
+              latest={message.id === latest?.id}
+              writing={writing?.has(message.id) ?? false}
+              running={running}
+              divider={message.id === windowStartId && index > covered.length}
+              actions={actions}
+              menu={menu}
+              memoryChatId={memoryChatId}
+              redoable={!main || index >= newest}
+            />
+            {began(shown, index, hidden, between).map((item) => (
+              <li key={item.key}>{item.node}</li>
+            ))}
+          </Fragment>
         )
       )}
     </ol>

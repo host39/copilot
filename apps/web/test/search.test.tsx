@@ -140,7 +140,7 @@ describe("the search screen", () => {
 
   test("says when nothing matches; before typing it offers recent chats and every action", () => {
     expect(render("/search?q=zebra", [[keys.search("zebra"), []]])).toContain(
-      "No chats match “zebra”."
+      "No threads match “zebra”."
     );
     const recent = {
       pages: [
@@ -164,8 +164,8 @@ describe("the search screen", () => {
       ],
       pageParams: [null],
     };
-    const html = render("/search", [[keys.chatList({ scheduled: false, pinned: false }), recent]]);
-    expect(html).toContain("Recent Chats");
+    const html = render("/search", [[keys.chatList({ scheduled: false }), recent]]);
+    expect(html).toContain("Recent Threads");
     expect(html).toContain("Trip plans");
     expect(html).toContain("Actions");
     for (const action of ACTIONS) expect(html).toContain(action.label);
@@ -175,7 +175,7 @@ describe("the search screen", () => {
 
   test("actions match every typed word; the arrows move through the options and wrap", () => {
     expect(matchActions("").length).toBe(ACTIONS.length);
-    expect(matchActions("new").map((action) => action.id)).toEqual(["new-chat", "new-assistant"]);
+    expect(matchActions("new").map((action) => action.id)).toEqual(["new-thread", "new-assistant"]);
     expect(matchActions("NEW assi").map((action) => action.id)).toEqual(["new-assistant"]);
     expect(matchActions("zebra")).toEqual([]);
     expect(moveActive("ArrowDown", 0, 3)).toBe(1);

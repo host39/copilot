@@ -23,7 +23,11 @@ import type {
 export type ViewMessage = Pick<
   MessageResponse,
   "id" | "role" | "status" | "finishReason" | "usage" | "details" | "error"
-> & { parts: ViewPart[] };
+> & {
+  parts: ViewPart[];
+  /** When it was saved; missing while a run writes it. */
+  createdAt?: string;
+};
 
 /** A message's part on screen. */
 export type ViewPart = MessagePartDto | DrawingPart;

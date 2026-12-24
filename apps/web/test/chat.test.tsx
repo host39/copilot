@@ -1,6 +1,7 @@
 // The walking skeleton's chat: the streamed reply, the chat API helpers, and the two screens.
 
 import type {
+  ChatResponse,
   ChatStreamEvent,
   MessageResponse,
   ModelResponse,
@@ -15,11 +16,13 @@ import { keys } from "@web/api/routes/keys";
 import { fetchModels } from "@web/api/routes/models";
 import { clearToken, setToken } from "@web/auth/token";
 import { MessageList, messageText } from "@web/components/Chat/MessageList";
+import { greeting } from "@web/routes/assistant/greeting";
+import NewThreadPage from "@web/routes/assistant/new";
+import AssistantPage from "@web/routes/assistant/page";
+import { mainChange, mainView } from "@web/routes/chat/main";
 import ChatPage from "@web/routes/chat/page";
 import { apply, emptyRun, view } from "@web/routes/chat/stream";
-import { greeting } from "@web/routes/home/greeting";
-import HomePage from "@web/routes/home/page";
-import path from "@web/routes/path";
+import path, { link } from "@web/routes/path";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 
@@ -152,7 +155,8 @@ function render(url: string, data: [readonly unknown[], unknown][]): string {
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[url]}>
         <Routes>
-          <Route path={path.home} element={<HomePage />} />
+          <Route path={path.persona} element={<AssistantPage />} />
+          <Route path={path.newThread} element={<NewThreadPage />} />
           <Route path={path.chat} element={<ChatPage />} />
         </Routes>
       </MemoryRouter>
@@ -227,59 +231,47 @@ describe("the chat API", () => {
   });
 });
 
-describe("who answers a new chat", () => {
-  const LUNA = "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708901";
-  const persona = (id: string, name: string, extra: Partial<PersonaResponse> = {}) => ({
-    id,
-    name,
-    icon: "",
-    instructions: "",
-    defaultModelId: null,
-    reasoning: null,
-    builtinTools: [],
-    toolServerIds: [],
-    pinned: false,
-    kind: "assistant",
-    privileged: true,
-    parentId: null,
-    purpose: "",
-    createdAt: AT,
-    updatedAt: AT,
-    ...extra,
-  });
-  const home = (url: string, personas?: unknown[]) =>
-    render(url, [
-      [keys.models, [model(MODEL, "GPT")]],
-      ...(personas ? [[keys.personaList, personas] as [readonly unknown[], unknown]] : []),
-    ]).replaceAll("<!-- -->", "");
-  const all = [
-    persona(LUNA, "Luna"),
-    persona("0196f6a4-7c1e-7d2a-9b3c-4d5e6f708902", "Copilot", {
-      createdAt: "2026-11-01T10:00:00Z",
-    }),
-    persona("0196f6a4-7c1e-7d2a-9b3c-4d5e6f708903", "Fitness", {
-      privileged: false,
-      createdAt: "2026-10-01T10:00:00Z",
-    }),
-  ];
+const LUNA = "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708901";
+const OTHER = "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708102";
+const persona = (id: string, name: string, extra: Partial<PersonaResponse> = {}) => ({
+  id,
+  name,
+  icon: "",
+  instructions: "",
+  defaultModelId: null,
+  reasoning: null,
+  builtinTools: [],
+  toolServerIds: [],
+  pinned: false,
+  kind: "assistant",
+  privileged: true,
+  parentId: null,
+  purpose: "",
+  createdAt: AT,
+  updatedAt: AT,
+  ...extra,
+});
 
-  test("is the oldest assistant with privileges until another one is picked", () => {
-    const html = home("/", all);
-    expect(html).toContain("Talk To: </span>Copilot");
-    expect(html).toContain("Message Copilot");
-    expect(html).not.toContain("New Chat with");
-  });
-
-  test("is the one the address names", () => {
-    const html = home(`/?persona=${LUNA}`, all);
-    expect(html).toContain("Talk To: </span>Luna");
-    expect(html).toContain("New Chat with Luna");
-    expect(html).toContain("Message Luna");
-  });
-
-  test("waits for the one the address names, so nobody else gets the message", () => {
-    expect(home(`/?persona=${LUNA}`)).not.toContain('class="composer-box"');
-  });
+/** The main thread of an assistant: it has the assistant's id. */
+const mainThread = (id: string, title: string): ChatResponse => ({
+  id,
+  personaId: id,
+  modelId: null,
+  scheduleId: null,
+  forkedFromId: null,
+  callerChatId: null,
+  title,
+  instructions: "",
+  reasoning: null,
+  builtinTools: null,
+  toolOverrides: [],
+  approvedTools: [],
+  tags: null,
+  pinned: false,
+  voiceReplies: false,
+  lastReadAt: null,
+  createdAt: AT,
+  updatedAt: AT,
 });
 
 describe("the chat screens", () => {
@@ -322,18 +314,39 @@ describe("the chat screens", () => {
     ).toBe("One\n\nTwo");
   });
 
-  test("the new chat screen starts with the first enabled model", () => {
-    const html = render(path.home, [
-      [["models"], [model(MODEL, "GPT"), model("0196f6a4-7c1e-7d2a-9b3c-4d5e6f708102", "Other")]],
+  const open = (data: [readonly unknown[], unknown][] = []) =>
+    render(link.persona(LUNA), [
+      [keys.models, [model(MODEL, "GPT"), model(OTHER, "Other")]],
+      [keys.persona(LUNA), persona(LUNA, "Luna")],
+      [keys.chat(LUNA), mainThread(LUNA, "Luna")],
+      [keys.chatMessages(LUNA), []],
+      ...data,
     ]);
-    expect(html).toContain("<title>Copilot | New Chat</title>");
+
+  test("an assistant opens on its main thread, with the first enabled model", () => {
+    const html = open();
+    expect(html).toContain("<title>Copilot | Luna</title>");
     expect(html).toMatch(/<h1[^>]*>Good (Morning|Afternoon|Evening)/);
-    expect(html).toContain('placeholder="How can I help you today?"');
+    expect(html).toContain('placeholder="Message Luna"');
+    expect(html).toContain("Threads");
+    // Nothing to go back to, and its settings are the assistant's.
+    expect(html).not.toContain("Talking about");
+    expect(html).not.toContain("Request settings");
     // The model picker sits in the composer's bottom row, before Send.
     const box = html.slice(html.indexOf('class="composer-box"'));
     expect(box).toContain("Model: </span>");
     expect(box).toContain(">GPT</span>");
     expect(box.indexOf(">GPT</span>")).toBeLessThan(box.indexOf('aria-label="Send"'));
+  });
+
+  test("a new thread is with who the address names", () => {
+    const html = render(link.newThread(LUNA), [
+      [keys.models, [model(MODEL, "GPT")]],
+      [keys.persona(LUNA), persona(LUNA, "Luna")],
+    ]);
+    expect(html).toContain('placeholder="Message Luna"');
+    // Until it is known who answers, there is nowhere to write to.
+    expect(render(link.newThread(LUNA), [])).not.toContain('class="composer-box"');
   });
 
   test("the greeting follows the time of day and names the user", () => {
@@ -345,8 +358,29 @@ describe("the chat screens", () => {
     expect(greeting(at(9), "  ")).toBe("Good Morning");
   });
 
+  test("the main thread changes its assistant, and answers with what that has", () => {
+    const thread = { id: LUNA, personaId: LUNA, modelId: null, reasoning: null } as ChatResponse;
+    const models = [model(MODEL, "GPT"), { ...model(OTHER, "Other"), isDefault: true }];
+    const set = { defaultModelId: MODEL, reasoning: "low" as const, toolServerIds: ["s1"] };
+    expect(mainView(thread, set, models)).toMatchObject({ modelId: MODEL, reasoning: "low" });
+    const none = { defaultModelId: null, reasoning: null };
+    expect(mainView(thread, none, models).modelId).toBe(OTHER);
+    expect(mainChange(set, { modelId: OTHER, reasoning: null })).toEqual({
+      defaultModelId: OTHER,
+      reasoning: null,
+    });
+    const toolOverrides = [
+      { serverId: "s1", enabled: false },
+      { serverId: "s2", enabled: true },
+    ];
+    expect(mainChange(set, { toolOverrides, builtinTools: null })).toEqual({
+      toolServerIds: ["s2"],
+    });
+    expect(mainChange(set, { voiceReplies: true })).toEqual({});
+  });
+
   test("without models it points administrators to the provider settings", () => {
-    const html = render(path.home, [[["models"], []]]);
+    const html = open([[keys.models, []]]);
     expect(html).toContain("No models yet");
     expect(html).toContain(`href="${path.providers}"`);
   });

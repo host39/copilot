@@ -163,7 +163,7 @@ export default function RequestPanel({
             </legend>
             {toolsOn && model.reasoningOffWithTools ? (
               <p className="form-warning">
-                This connection turns reasoning off while tools are on in the chat.
+                This connection turns reasoning off while tools are on in the thread.
               </p>
             ) : null}
             <div className="grid grid-cols-2 gap-2">
@@ -202,7 +202,7 @@ export default function RequestPanel({
           <Choice name={name} value="own" mode={mode} onPick={pick} label="Use These Tags" />
           {mode === "own" ? (
             <div className="rounded-md border border-line bg-surface p-3">
-              <TagEditor label="Chat Tags" hideLabel value={list} onChange={edit} />
+              <TagEditor label="Thread Tags" hideLabel value={list} onChange={edit} />
             </div>
           ) : null}
           <Choice name={name} value="none" mode={mode} onPick={pick} label="Send No Tags" />

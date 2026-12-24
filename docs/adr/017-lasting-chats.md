@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-12-24, by the owner. Steps 1 to 3 of the [build order](#build-order) are built. It supersedes [ADR-010](./010-specialists-are-projects.md) where that keeps plain projects, and changes [ADR-009](./009-memories-and-search.md), [ADR-015](./015-retention-and-optimizer.md), and [ADR-016](./016-several-assistants.md) as described below.
+Accepted, 2026-12-24, by the owner. Steps 1 to 3 of the [build order](#build-order) are built, and of step 4 the main thread, its screens, and removing Recents. It supersedes [ADR-010](./010-specialists-are-projects.md) where that keeps plain projects, and changes [ADR-009](./009-memories-and-search.md), [ADR-015](./015-retention-and-optimizer.md), and [ADR-016](./016-several-assistants.md) as described below.
 
 ## Context
 
@@ -51,6 +51,14 @@ It should feel like talking to one assistant, with threads as places to look int
 - **A thread starts in three ways:** New Thread, Continue in Thread on a message, which takes the question and its answer along, or by the assistant when a subject needs room. It does that only in a turn the user is in, and Undo brings the messages back.
 - **The main thread knows the names of the open threads,** so the assistant can say what is still open, and offers the card when the user brings up a subject that has one. It never moves a message into a thread by itself.
 - **An assistant without privileges and an agent open on their list of threads,** because they have no main one.
+
+### How the Main Thread Is Built
+
+- **The main thread has the assistant's id,** so it needs no field of its own and there can be only one. It is made when it is first opened. In the code and the API a thread is still a chat.
+- **It has no settings of its own** except spoken replies. The model, reasoning, and tools in its message field are the assistant's and change there. Without a default model, the usual one answers.
+- **Clearing deletes its messages, files, and notes.** The next opening makes it again, empty.
+- **Continue in Thread copies one question with its answer,** and the thread is named after the question.
+- **An assistant that loses its privileges keeps what was its main thread** in its list, with the same limits.
 
 ### Threads Close Themselves
 

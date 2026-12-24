@@ -69,7 +69,8 @@ export default function ChatMemories({ chatId }: { chatId: string }) {
   return (
     <QueryState query={memories}>
       <p className="text-sm text-muted">
-        What this chat knows about you. A switch counts for this chat only, from its next message.
+        What this thread knows about you. A switch counts for this thread only, from its next
+        message.
       </p>
       <FormAlert>{change.error ? describeError(change.error).message : null}</FormAlert>
       <ul className="mt-3 divide-y divide-line border-y border-line empty:hidden">
@@ -77,7 +78,7 @@ export default function ChatMemories({ chatId }: { chatId: string }) {
           <li key={memory.id} className="py-2.5">
             <Switch
               label={memory.content}
-              hint={memory.personaId ? "Only Here" : "All Chats"}
+              hint={memory.personaId ? "Only Here" : "All Threads"}
               checked={enabled}
               disabled={change.isPending}
               onChange={(event) => change.mutate({ id: memory.id, enabled: event.target.checked })}

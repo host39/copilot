@@ -85,7 +85,7 @@ export function ReviewForm({
         maxLength={NAME_MAX_CHARS}
         error={errors.name}
         onChange={(event) => set({ name: event.target.value })}
-        hint="Each report is a chat named after it, with the date."
+        hint="Each report is a thread named after it, with the date."
       />
       <ModelFields
         models={models.data}
@@ -94,9 +94,9 @@ export function ReviewForm({
         onChange={(modelId, reasoning) => set({ modelId, reasoning })}
       />
       <fieldset className="space-y-2.5">
-        <legend className="field-label">Chats to Review</legend>
+        <legend className="field-label">Threads to Review</legend>
         <p className="field-hint">
-          All chats of the assistants and agents you pick, and single chats. Each report covers
+          All threads of the assistants and agents you pick, and single threads. Each report covers
           those used since the last one, up to 50.
         </p>
         <Picks
@@ -120,7 +120,7 @@ export function ReviewForm({
         value={draft.tokens}
         error={errors.tokens}
         onChange={(event) => pick({ tokens: event.target.value })}
-        hint="How much of the chats one report may read. Long chats keep their newest messages."
+        hint="How much of the threads one report may read. Long threads keep their newest messages."
       />
       <RuleFields
         rule={values.rule}

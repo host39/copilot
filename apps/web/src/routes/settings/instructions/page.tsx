@@ -25,7 +25,7 @@ export default function InstructionsPage() {
   return (
     <SettingsPage
       title="Personal Instructions"
-      description="Sent with every chat, before an assistant's or agent's instructions. Tell the model about yourself or how you like answers."
+      description="Sent with every thread, before an assistant's or agent's instructions. Tell the model about yourself or how you like answers."
     >
       <QueryState query={settings}>
         <form

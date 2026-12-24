@@ -20,6 +20,7 @@ import type { ReactNode } from "react";
 import { renderToString } from "react-dom/server";
 
 const MODEL = "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708100";
+const PERSONA = "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708200";
 const FILE = "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708210";
 const OTHER = "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708211";
 const MESSAGE = "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708111";
@@ -282,10 +283,17 @@ describe("Speak Replies", () => {
 
   test("a new chat asks for spoken replies only when the draft turned it on", () => {
     const none = { toolOverrides: [], builtinTools: null };
-    expect(draftBody(MODEL, null, null, none)).toEqual({ modelId: MODEL });
-    expect(draftBody(MODEL, null, null, none, false)).toEqual({ modelId: MODEL });
-    expect(draftBody(MODEL, null, null, none, true)).toEqual({
+    expect(draftBody(MODEL, { id: PERSONA }, null, none)).toEqual({
       modelId: MODEL,
+      personaId: PERSONA,
+    });
+    expect(draftBody(MODEL, { id: PERSONA }, null, none, false)).toEqual({
+      modelId: MODEL,
+      personaId: PERSONA,
+    });
+    expect(draftBody(MODEL, { id: PERSONA }, null, none, true)).toEqual({
+      modelId: MODEL,
+      personaId: PERSONA,
       voiceReplies: true,
     });
   });

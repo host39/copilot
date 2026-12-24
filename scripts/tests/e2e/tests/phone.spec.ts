@@ -1,8 +1,8 @@
 // A person on a phone (390x844, touch): signs in, opens and closes the drawer, opens Settings and
 // Search as full-screen sheets, finds the model picker in the composer beside Send, sends a
 // message and reads the streamed answer, turns on a tool server, approves the tool call on its
-// card, opens an answer's details as a sheet, gives the chat its own LiteLLM tags in the request
-// settings, and closes a dialog the way Android's back does. scripts/tests/e2e.sh prepares the
+// card, opens an answer's details as a sheet, gives a thread its own LiteLLM tags in the request
+// settings, goes back to the assistant and into the thread again, and closes a dialog the way Android's back does. scripts/tests/e2e.sh prepares the
 // account, the fake model connection, and the tool server, and passes them in E2E_* variables.
 //
 // Android's back gesture sends the open modal <dialog> a close request; desktop Chrome sends the
@@ -77,6 +77,9 @@ test("a phone signs in, chats, approves a tool call, and closes dialogs with bac
   );
   expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true);
   await fitsTheScreen(page);
+  // The app opens on the first assistant and its main thread, still empty.
+  await expect(page).toHaveURL(/:\d+\/$/);
+  await expect(greeting(page)).toBeVisible();
 
   // The sidebar is a drawer on a phone: closed until the menu button opens it, and a close
   // request (Android's back) closes it again.
@@ -84,7 +87,7 @@ test("a phone signs in, chats, approves a tool call, and closes dialogs with bac
   await expect(drawer).not.toBeVisible();
   await menuButton(page).tap();
   await expect(drawer).toBeVisible();
-  await expect(drawer.getByRole("link", { name: "New Chat", exact: true })).toBeVisible();
+  await expect(drawer.getByRole("link", { name: "New Thread with Copilot" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(drawer).not.toBeVisible();
 
@@ -117,8 +120,8 @@ test("a phone signs in, chats, approves a tool call, and closes dialogs with bac
   const palette = page.getByRole("dialog", { name: "Search" });
   await expect(palette).toBeVisible();
   await fillsTheScreen(page, palette);
-  await expect(palette.getByRole("combobox", { name: "Search Chats" })).toBeFocused();
-  await expect(palette.getByRole("option", { name: /New Chat/ })).toBeVisible();
+  await expect(palette.getByRole("combobox", { name: "Search Threads" })).toBeFocused();
+  await expect(palette.getByRole("option", { name: /New Thread/ })).toBeVisible();
   await palette.getByRole("button", { name: "Close" }).tap();
   await expect(palette).not.toBeVisible();
   await expect(page).not.toHaveURL(/\/search/);
@@ -141,17 +144,18 @@ test("a phone signs in, chats, approves a tool call, and closes dialogs with bac
   await composer.pressSequentially("from a phone");
   await expect(composer).toHaveValue("hello\nfrom a phone");
   await page.getByRole("button", { name: "Send" }).tap();
-  await expect(page).toHaveURL(/\/chats\/[0-9a-f-]+$/);
   await expect(page.getByText("You said: hello from a phone")).toBeVisible();
+  await expect(greeting(page)).not.toBeVisible();
   await fitsTheScreen(page);
-  // In the chat the picker stays in the composer, not in the top bar.
+  // In the conversation the picker stays in the composer, not in the top bar.
   await pickerBesideSend(page);
   await expect(page.locator("header").getByRole("button", { name: /^Model:/ })).toHaveCount(0);
 
-  // The tool server goes on for this chat in the composer's tools menu; the call waits on its
-  // approval card until the person taps Approve.
+  // The tool server goes on for the assistant in the composer's tools menu; the call waits on its
+  // approval card until the person taps Approve. The main thread never ends, so nothing can be
+  // approved for all of it.
   await page.getByRole("button", { name: "Tools" }).tap();
-  // The chat stores the choice, and the box shows it once the server has it.
+  // The assistant stores the choice, and the box shows it once the server has it.
   const tools = page.getByRole("checkbox", { name: "Fake tools" });
   await tools.tap();
   await expect(tools).toBeChecked();
@@ -162,6 +166,7 @@ test("a phone signs in, chats, approves a tool call, and closes dialogs with bac
   const approvals = page.getByRole("region", { name: "Tool Approvals" });
   await expect(approvals).toBeVisible();
   await expect(page).toHaveTitle(/^\(!\)/);
+  await expect(approvals.getByRole("button", { name: "Approve for This Thread" })).toHaveCount(0);
   await approvals.getByRole("button", { name: "Approve", exact: true }).tap();
   await expect(page.getByText("Tool said: from the phone")).toBeVisible();
   await expect(approvals).not.toBeVisible();
@@ -182,7 +187,21 @@ test("a phone signs in, chats, approves a tool call, and closes dialogs with bac
   await page.keyboard.press("Escape");
   await expect(details).not.toBeVisible();
 
-  // The request settings give the chat its own LiteLLM tags; the next answer request carries
+  // A thread keeps one subject apart: it starts with its first message, and the tag above the
+  // message field says what is talked about.
+  await menuButton(page).tap();
+  await drawer.getByRole("link", { name: "New Thread with Copilot" }).tap();
+  await expect(drawer).not.toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "New Thread" })).toBeVisible();
+  await composer.tap();
+  await composer.fill("the garden");
+  await page.getByRole("button", { name: "Send" }).tap();
+  await expect(page).toHaveURL(/\/chats\/[0-9a-f-]+$/);
+  await expect(page.getByText("You said: the garden")).toBeVisible();
+  await expect(page.getByText("Talking about: the garden")).toBeVisible();
+  await fitsTheScreen(page);
+
+  // The request settings give the thread its own LiteLLM tags; the next answer request carries
   // them (the fake's `tags` keyword answers with the x-litellm-tags header it got).
   await page.getByRole("button", { name: "Request Settings", exact: true }).tap();
   const request = page.getByRole("dialog", { name: "Request Settings" });
@@ -191,7 +210,7 @@ test("a phone signs in, chats, approves a tool call, and closes dialogs with bac
   // The radio itself is visually hidden inside its card: a person taps the card's label.
   await request.getByText("Use These Tags", { exact: true }).tap();
   await expect(request.getByRole("radio", { name: "Use These Tags" })).toBeChecked();
-  const tagField = request.getByRole("textbox", { name: "Chat Tags" });
+  const tagField = request.getByRole("textbox", { name: "Thread Tags" });
   await tagField.tap();
   await tagField.pressSequentially("no spaces");
   await tagField.press("Enter");
@@ -203,25 +222,31 @@ test("a phone signs in, chats, approves a tool call, and closes dialogs with bac
   await fitsTheScreen(page);
   await page.keyboard.press("Escape");
   await expect(request).not.toBeVisible();
-  await expect(page.getByRole("button", { name: "Request Settings (1 Chat Tag)" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Request Settings (1 Thread Tag)" })).toBeVisible();
   await composer.tap();
   await composer.fill("tags");
   await page.getByRole("button", { name: "Send" }).tap();
   await expect(page.getByText("Tags: phone-test")).toBeVisible();
 
-  // Back closes the drawer over a chat too, and leaves the chat where it was.
+  // Back closes the drawer over a thread too, and leaves the thread where it was.
   await menuButton(page).tap();
   await expect(drawer).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(drawer).not.toBeVisible();
   await expect(page).toHaveURL(/\/chats\/[0-9a-f-]+$/);
-  await expect(page.getByText("Tool said: from the phone")).toBeVisible();
+  await expect(page.getByText("Tags: phone-test")).toBeVisible();
 
-  // The chat is in the drawer's list, and following it closes the drawer.
-  await menuButton(page).tap();
-  await drawer.getByRole("link", { name: "New Chat", exact: true }).tap();
-  await expect(drawer).not.toBeVisible();
-  await expect(greeting(page)).toBeVisible();
+  // The tag leads back to the assistant, where the thread is a card and in the list of threads.
+  await page.getByRole("link", { name: "Back to Copilot" }).tap();
+  await expect(page).toHaveURL(/\/assistants\/[0-9a-f-]+$/);
+  await expect(page.getByText("Tool said: from the phone")).toBeVisible();
+  await expect(page.getByRole("link", { name: "the garden" })).toBeVisible();
+  await page.getByRole("button", { name: /^Threads/ }).tap();
+  const threads = page.getByRole("dialog", { name: "Threads" });
+  await fillsTheScreen(page, threads);
+  await threads.getByRole("link", { name: "the garden" }).tap();
+  await expect(threads).not.toBeVisible();
+  await expect(page.getByText("Talking about: the garden")).toBeVisible();
 });
 
 // What a model gives back on a phone: a picture it draws shows in the answer and downloads, and a
@@ -267,7 +292,7 @@ test("a phone picks an assistant's icon from the emoji sheet", async ({ page }) 
   await page.goto("/assistants/new");
   const dialog = page.getByRole("dialog", { name: "New Assistant" });
   await expect(dialog).toBeVisible();
-  await expect(greeting(page)).toBeAttached();
+  await expect(page.locator("main")).toBeAttached();
   const icon = dialog.getByRole("button", { name: /^Icon/ });
   await expect(icon).toHaveAccessibleName("Icon none, choose one");
 
@@ -397,7 +422,7 @@ function pdf(lines: string[]): Buffer {
 test("a phone asks about a PDF and opens the page an answer cites", async ({ page }) => {
   await signIn(page);
   await page.goto("/settings/features");
-  for (const name of [/^Search in Files and Chats/, /^Read Documents/]) {
+  for (const name of [/^Search in Files and Threads/, /^Read Documents/]) {
     const feature = page.getByRole("switch", { name });
     if (!(await feature.isChecked())) await feature.tap();
     await expect(feature).toBeChecked();
@@ -425,7 +450,7 @@ test("a phone asks about a PDF and opens the page an answer cites", async ({ pag
   await fitsTheScreen(page);
   await page.keyboard.press("Escape");
 
-  await page.getByRole("main").getByRole("link", { name: "New Chat", exact: true }).tap();
+  await page.getByRole("main").getByRole("link", { name: "New Thread", exact: true }).tap();
   const composer = page.getByRole("textbox", { name: "Message" });
   await composer.tap();
   await composer.fill('tool search_files {"query": "valve"}');

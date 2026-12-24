@@ -13,6 +13,8 @@ export type Shell = {
   toggleSidebar: () => void;
   /** Opens the keyboard shortcuts' cheat sheet. */
   openShortcuts: () => void;
+  /** Who a new thread is with: who the page is about, else the first assistant. */
+  personaId: string | null;
 };
 
 /** Where this device remembers that the sidebar is folded away. */

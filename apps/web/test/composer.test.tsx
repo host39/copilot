@@ -215,7 +215,6 @@ describe("drafts", () => {
   test("each chat, and each persona's new chat, keeps its own draft", () => {
     expect(draftKey({ chatId: "c1" })).toBe("chat:c1");
     expect(draftKey({ personaId: "p1" })).toBe("new:p1");
-    expect(draftKey({ personaId: null })).toBe("new:");
   });
 
   test("the text and the ready files come back; files still uploading or failed do not", () => {

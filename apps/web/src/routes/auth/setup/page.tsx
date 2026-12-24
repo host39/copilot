@@ -29,7 +29,7 @@ export default function SetupPage() {
   });
 
   if (setup.isPending) return <PageLoading />;
-  // Once signed in here the screen is on its way to the new chat: no other redirect.
+  // Once signed in here the screen is on its way to the assistant: no other redirect.
   if (setup.data && !setup.data.needsSetup && !signedIn)
     return <Navigate to={path.login} replace />;
 

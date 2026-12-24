@@ -2248,6 +2248,7 @@ fn chats(fixtures: &mut Fixtures) {
                 pinned: Some(false),
                 scheduled: Some(true),
                 delegated: Some(false),
+                main: Some(false),
                 cursor: Some("MjAyNi0xMS0yNlQxMjowMDowMC4xMjM0NTZaXzAxOWFiZjZj".to_owned()),
                 limit: Some(50),
             },

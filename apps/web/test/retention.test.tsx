@@ -41,14 +41,14 @@ describe("retention", () => {
     const usedBytes = 0;
     expect(removes({ chats: 0, messages: 0, usedBytes })).toContain("remove nothing");
     expect(removes({ chats: 1, messages: 12, usedBytes })).toBe(
-      "Today, these rules would remove 1 chat and 12 summarized messages."
+      "Today, these rules would remove 1 thread and 12 summarized messages."
     );
     expect(standing(off, NOW)).toBe("Nothing is removed.");
     const waits = { ...off, startsAt: "2026-12-12T10:00:00Z" };
     expect(standing(waits, NOW)).toContain("Nothing is removed before");
     const lastRun = { at: "2026-12-09T10:00:00Z", chats: 2, messages: 1 };
     expect(standing({ ...off, startsAt: "2026-12-01T10:00:00Z", lastRun }, NOW)).toContain(
-      "removed 2 chats and 1 summarized message."
+      "removed 2 threads and 1 summarized message."
     );
   });
 

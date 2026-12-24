@@ -77,7 +77,7 @@ function Plain({ onOpen }: { onOpen: (sheet: Sheet) => void }) {
     <Section title="Your Account Is Not Encrypted">
       <div className="space-y-4 text-sm">
         <p>
-          Turned on, your devices encrypt everything before it leaves them: chats, files,
+          Turned on, your devices encrypt everything before it leaves them: threads, files,
           assistants, agents, instructions, memories, schedules, plugins, tool servers, and
           settings. Whoever runs the server, or steals its database, sees only how many records you
           have, how large they are, and when they change.
@@ -203,7 +203,7 @@ function Encrypted({
       >
         <p>
           Whoever runs the server can read everything in your account again. Your own AI connections
-          are deleted, and their chats need another model.
+          are deleted, and their threads need another model.
         </p>
         <p>
           What another device has not sent yet is lost, so open Copilot on your other devices first.

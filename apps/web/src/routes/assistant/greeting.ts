@@ -1,4 +1,4 @@
-// The new chat screen's greeting, by the local time of day.
+// The empty main thread's greeting, by the local time of day.
 
 /** "Good Morning" (5 to 12), "Good Afternoon" (12 to 18), else "Good Evening", with the name. */
 export function greeting(now: Date, name: string): string {

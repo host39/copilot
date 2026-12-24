@@ -156,8 +156,8 @@ export function UsagePanel({ chatId, meter, usage, summary, running }: UsageProp
         ) : null}
       </div>
       <p className="text-xs text-muted">
-        Compacting sends the model a summary in place of earlier messages. They stay in the chat,
-        until your Retention settings remove them.
+        Compacting sends the model a summary in place of earlier messages. They stay here, until
+        your Retention settings remove them.
       </p>
     </div>
   );
@@ -181,7 +181,7 @@ function UsagePopover({ text, ...props }: UsageProps & { text: string }) {
         popoverTarget={popover ? id : undefined}
         onClick={popover ? undefined : open ? hide : show}
         aria-expanded={open}
-        aria-label={`Chat Usage: ${text}`}
+        aria-label={`Usage: ${text}`}
         className="hidden min-h-8 shrink-0 items-center rounded-md px-2 text-xs text-muted tabular-nums hover:bg-raised hover:text-fg focus-visible:outline-2 focus-visible:outline-accent aria-expanded:bg-raised sm:flex"
       >
         {text}
@@ -197,7 +197,7 @@ function UsagePopover({ text, ...props }: UsageProps & { text: string }) {
         {open ? (
           <div className="space-y-1 p-3.5">
             <h2 id={`${id}-title`} className="text-sm font-semibold">
-              Chat Usage
+              Usage
             </h2>
             <UsagePanel {...props} />
           </div>

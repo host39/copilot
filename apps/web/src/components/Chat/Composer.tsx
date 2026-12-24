@@ -64,8 +64,6 @@ type ComposerProps = {
   tools?: ReactNode;
   /** The request settings button (LiteLLM tags), after the tools. */
   settings?: ReactNode;
-  /** A quiet choice after the tools and voice (who answers the new chat). */
-  context?: ReactNode;
   /** The model picker, at the right of the bottom row beside Send. */
   model?: ReactNode;
   /** "Speak Replies", shown for models with `audioOut`. */
@@ -233,7 +231,6 @@ export function Composer({
   discard,
   tools,
   settings,
-  context,
   model,
   speak,
   draft,
@@ -499,7 +496,6 @@ export function Composer({
                   disabled={disabled}
                 />
               ) : null}
-              {context}
             </>
           ) : null}
           <div className="ml-auto flex min-w-0 items-center gap-1">

@@ -314,7 +314,7 @@ function Settings({ server }: { server: ToolServerResponse }) {
       <div className="space-y-6">
         <Switch
           label="Use This Server"
-          hint="When it is off, no assistant, agent, or chat gets its tools."
+          hint="When it is off, no assistant, agent, or thread gets its tools."
           checked={enabled}
           disabled={enable.isPending}
           onChange={(event) => enable.mutate(event.target.checked)}
@@ -382,7 +382,7 @@ function Program({ server }: { server: ToolServerResponse }) {
   return (
     <Section
       title="Program"
-      description="Copilot starts this program for each chat that uses the server, and for each test, and ends it afterwards."
+      description="Copilot starts this program for each thread that uses the server, and for each test, and ends it afterwards."
     >
       <div className="space-y-6">
         <ProgramPreview
@@ -502,7 +502,7 @@ function ProgramForm({ server, program }: { server: ToolServerResponse; program:
       >
         {next ? (
           <ProgramPreview
-            title="Copilot runs this program from the next chat or test on:"
+            title="Copilot runs this program from the next thread or test on:"
             command={next.command ?? program.command}
             args={next.args ?? program.args}
             envNames={envNamesAfter(server, next)}
@@ -795,8 +795,8 @@ function Remove({ server }: { server: ToolServerResponse }) {
         }}
       >
         <p>
-          Assistants, agents, and chats that use it lose its tools, and the approvals given for it
-          in chats are deleted. This cannot be undone.
+          Assistants, agents, and threads that use it lose its tools, and the approvals given for it
+          in threads are deleted. This cannot be undone.
         </p>
       </ConfirmDialog>
     </Section>

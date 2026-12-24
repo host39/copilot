@@ -18,7 +18,6 @@ import {
   type Result,
   resultOf,
 } from "@web/routes/activity/activity";
-import { newChatLink } from "@web/routes/home/draft";
 import path, { link } from "@web/routes/path";
 import { ago } from "@web/routes/settings/format";
 import { useState } from "react";
@@ -107,8 +106,8 @@ function People({ all }: { all: PersonaResponse[] }) {
                   </Link>
                   <span className="block text-xs text-muted">{roleLabel(item, all)}</span>
                 </span>
-                <Link to={newChatLink(item.id)} className="button-quiet">
-                  Open Chat
+                <Link to={link.persona(item.id)} className="button-quiet">
+                  Open
                 </Link>
               </li>
             ))}
@@ -169,7 +168,7 @@ export default function ActivityPage() {
                 </p>
                 {pages.chats.length === 0 ? (
                   <p className="text-muted">
-                    When a chat hands a task to another assistant or an agent, it shows here.
+                    When a thread hands a task to another assistant or an agent, it shows here.
                   </p>
                 ) : null}
               </div>

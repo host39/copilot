@@ -15,7 +15,7 @@ export default function PersonaAccess({ persona }: { persona: PersonaResponse })
   const data = access.data;
   return (
     <PersonaTile
-      title="Access to Other Chats"
+      title="Access to Other Threads"
       form={(close) => <AccessForm owner={owner} onDone={close} />}
     >
       <p className="text-muted">
@@ -24,7 +24,7 @@ export default function PersonaAccess({ persona }: { persona: PersonaResponse })
             ? "Not known right now."
             : "Loading..."
           : data.mode === "selected"
-            ? plural(data.chatIds.length, "Selected Chat")
+            ? plural(data.chatIds.length, "Selected Thread")
             : ACCESS_LABELS[data.mode]}
       </p>
     </PersonaTile>

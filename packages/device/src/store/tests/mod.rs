@@ -919,3 +919,35 @@ async fn a_change_marks_the_record_it_belongs_to() {
     store.write_quietly("test", quietly).await.unwrap();
     assert_eq!(dirty(&store).await, HashSet::new());
 }
+
+#[tokio::test]
+async fn a_main_thread_is_one_and_follows_its_assistants_name() {
+    let (_folder, store, user) = store();
+    let thread = chat(&store, user).await;
+    let home = PersonaRepository::get(&store, user, thread.persona_id());
+    let home = home.await.unwrap().unwrap();
+    let main = Chat::main(&home, at(0));
+    for _ in 0..2 {
+        ChatRepository::insert_main(&store, &main).await.unwrap();
+    }
+    let query = ChatQuery {
+        main: Some(true),
+        ..ChatQuery::default()
+    };
+    let page = ChatRepository::list(&store, user, query).await.unwrap();
+    assert_eq!(page.items.len(), 1);
+    let renamed = home.with_name("Luna").unwrap();
+    PersonaRepository::update(&store, &renamed).await.unwrap();
+    let main = ChatRepository::get(&store, user, main.id()).await.unwrap();
+    assert_eq!(main.unwrap().title(), "Luna");
+
+    let main = Chat::main(&renamed, at(1));
+    assert!(
+        ChatRepository::delete(&store, user, main.id())
+            .await
+            .unwrap()
+    );
+    ChatRepository::insert_main(&store, &main).await.unwrap();
+    let again = ChatRepository::get(&store, user, main.id()).await.unwrap();
+    assert!(again.is_some(), "cleared, and there again");
+}

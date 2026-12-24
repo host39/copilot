@@ -75,13 +75,13 @@ export type Action = {
   label: string;
   icon: IconType;
   to?: string;
-  /** Instead of a place: the cheat sheet. */
-  run?: "shortcuts";
+  /** Instead of a place: the cheat sheet, or a thread with who the page is about. */
+  run?: "shortcuts" | "thread";
   hint?: ShortcutId;
 };
 
 export const ACTIONS: readonly Action[] = [
-  { id: "new-chat", label: "New Chat", icon: LuSquarePen, to: path.home, hint: "newChat" },
+  { id: "new-thread", label: "New Thread", icon: LuSquarePen, run: "thread", hint: "newThread" },
   { id: "new-assistant", label: "New Assistant", icon: LuBot, to: path.assistantNew },
   { id: "scheduled", label: "Scheduled", icon: LuCalendarClock, to: path.scheduled },
   { id: "settings", label: "Settings", icon: LuSettings, to: path.settings, hint: "settings" },
@@ -130,9 +130,9 @@ type Option = {
 };
 
 /**
- * Search, as a command palette over the page: the field at the top, then the chats whose title
+ * Search, as a command palette over the page: the field at the top, then the threads whose title
  * or messages match (the matching words marked), the actions whose name matches, and before
- * anything is typed the recent chats. Up and Down move through the list, Enter opens the
+ * anything is typed the recent threads. Up and Down move through the list, Enter opens the
  * highlighted entry, and Escape closes the palette. The text stays in the address (`?q=`), so a
  * search can be shared and reloaded.
  */
@@ -154,7 +154,7 @@ export default function SearchPage() {
     enabled: problem === null,
     placeholderData: keepPreviousData,
   });
-  const recent = useChatPages({ scheduled: false, pinned: false });
+  const recent = useChatPages({ scheduled: false });
 
   // Typing updates the address after a pause, which runs the search.
   useEffect(() => {
@@ -174,9 +174,14 @@ export default function SearchPage() {
     recent: recent.chats,
     hits: problem === null && typed !== "" ? results.data : undefined,
     go,
-    shortcuts: () => {
-      close();
-      shell?.openShortcuts();
+    run: {
+      shortcuts: () => {
+        close();
+        shell?.openShortcuts();
+      },
+      thread: () => {
+        if (shell?.personaId) go(link.newThread(shell.personaId));
+      },
     },
   });
   const current = Math.min(active, Math.max(options.length - 1, 0));
@@ -228,7 +233,7 @@ export default function SearchPage() {
           <LuSearch aria-hidden className="size-[1.125rem] shrink-0 text-muted" />
         )}
         <label htmlFor="search" className="sr-only">
-          Search Chats
+          Search Threads
         </label>
         <input
           id="search"
@@ -241,7 +246,7 @@ export default function SearchPage() {
           value={text}
           onChange={(event) => setText(event.target.value)}
           onKeyDown={keyDown}
-          placeholder="Search chats or type a command"
+          placeholder="Search threads or type a command"
           maxLength={SEARCH_MAX_CHARS * 2}
           autoComplete="off"
           spellCheck={false}
@@ -262,7 +267,7 @@ export default function SearchPage() {
           <p className="px-3 py-2 text-sm text-danger">{describeError(results.error).message}</p>
         ) : null}
         {empty ? (
-          <p className="px-3 py-2 text-sm text-muted">{`No chats match “${typed}”.`}</p>
+          <p className="px-3 py-2 text-sm text-muted">{`No threads match “${typed}”.`}</p>
         ) : null}
         <div ref={list} id={listId} role="listbox" aria-label="Results">
           {groups(options).map((group, at) => (
@@ -333,14 +338,14 @@ function paletteOptions(input: {
   recent: ChatSummaryResponse[];
   hits: SearchHitResponse[] | undefined;
   go: (to: string) => void;
-  shortcuts: () => void;
+  run: Record<NonNullable<Action["run"]>, () => void>;
 }): Option[] {
   const { typed, go } = input;
   const recent: Option[] =
     typed === ""
       ? input.recent.slice(0, RECENT).map((chat) => ({
           key: `recent-${chat.id}`,
-          group: "Recent Chats",
+          group: "Recent Threads",
           icon: <LuMessageSquare aria-hidden />,
           label: chatTitle(chat),
           open: () => go(link.chat(chat.id)),
@@ -355,7 +360,10 @@ function paletteOptions(input: {
       icon: <Icon aria-hidden />,
       label: action.label,
       hint: action.hint,
-      open: () => (action.to ? go(action.to) : input.shortcuts()),
+      open: () => {
+        if (action.to) go(action.to);
+        else if (action.run) input.run[action.run]();
+      },
     };
   });
   return [...recent, ...hits, ...actions];
@@ -374,10 +382,10 @@ function groups(options: Option[]): { name: string; items: { option: Option; ind
 
 /** A search result: the chat, and the matching words of its title or message. */
 function hitOption(hit: SearchHitResponse, words: string[], go: (to: string) => void): Option {
-  const title = hit.chatTitle.trim() || "New Chat";
+  const title = hit.chatTitle.trim() || "New Thread";
   return {
     key: `${hit.chatId}-${hit.messageId ?? "title"}`,
-    group: "Chats",
+    group: "Threads",
     icon: <LuMessageSquare aria-hidden />,
     label: hit.messageId === null ? <Marked text={title} words={words} /> : title,
     detail:

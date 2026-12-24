@@ -162,6 +162,13 @@ impl PersonaRepository for PgStore {
             // Another user's persona, or one deleted meanwhile: nothing to replace.
             return Ok(());
         }
+        sqlx::query("UPDATE chats SET title = $3 WHERE id = $1 AND user_id = $2")
+            .bind(persona.id().uuid())
+            .bind(persona.user_id().uuid())
+            .bind(persona.name())
+            .execute(&mut *tx)
+            .await
+            .map_err(failed(key))?;
         sqlx::query("DELETE FROM persona_tool_servers WHERE persona_id = $1 AND user_id = $2")
             .bind(persona.id().uuid())
             .bind(persona.user_id().uuid())

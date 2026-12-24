@@ -1,0 +1,26 @@
+meta {
+  name: 18-06 Main Thread Is Back
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{baseUrl}}/api/personas/{{mainId}}/thread
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.data.id: eq {{mainId}}
+}
+
+docs {
+  **Endpoint:** `GET /api/personas/{id}/thread`
+
+  **This test verifies:** after clearing, the main thread is there again, empty.
+}

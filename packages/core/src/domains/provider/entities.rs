@@ -358,6 +358,21 @@ impl Connections {
                 *provider == model.provider_id() && remote_id == model.remote_id()
             })
     }
+
+    /// What answers when nobody picked a model: the default one, else the first of the picker.
+    pub fn usual(&self, models: &[Model]) -> Option<ModelId> {
+        let offered = |model: &&Model| self.get(model.provider_id()).is_some();
+        let place = |model: &&Model| {
+            let provider = self.get(model.provider_id());
+            let connection = provider.map(|provider| provider.name().to_owned());
+            (connection, model.display_name().to_owned())
+        };
+        models
+            .iter()
+            .find(|model| offered(model) && self.is_default(model))
+            .or_else(|| models.iter().filter(offered).min_by_key(place))
+            .map(Model::id)
+    }
 }
 
 fn provider_key(key: &str) -> DomainResult<String> {

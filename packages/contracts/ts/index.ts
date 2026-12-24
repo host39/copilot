@@ -1629,6 +1629,7 @@ export const chatListQuerySchema = z.object({
   pinned: z.boolean().optional(),
   scheduled: z.boolean().optional(),
   delegated: z.boolean().optional(),
+  main: z.boolean().optional(),
   cursor: z.string().optional(),
   limit: count.optional(),
 }) satisfies z.ZodType<ChatListQuery>;

@@ -1,0 +1,26 @@
+meta {
+  name: 18-04 Other User Main Thread
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{baseUrl}}/api/personas/{{mainId}}/thread
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{otherToken}}
+}
+
+assert {
+  res.status: eq 404
+  res.body.code: eq ENTITY_NOT_FOUND
+}
+
+docs {
+  **Endpoint:** `GET /api/personas/{id}/thread as user B`
+
+  **This test verifies:** user B cannot open user A's main thread.
+}

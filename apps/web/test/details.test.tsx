@@ -355,8 +355,8 @@ describe("LiteLLM tags", () => {
   test("the settings button names the chat's choice and marks its own tags", () => {
     expect(settingsLabel(null)).toBe("Request Settings");
     expect(settingsLabel([])).toBe("Request settings (no tags sent)");
-    expect(settingsLabel(["a"])).toBe("Request settings (1 chat tag)");
-    expect(settingsLabel(["a", "b"])).toBe("Request settings (2 chat tags)");
+    expect(settingsLabel(["a"])).toBe("Request settings (1 thread tag)");
+    expect(settingsLabel(["a", "b"])).toBe("Request settings (2 thread tags)");
     const own = render(
       <RequestSettings
         tags={["a", "b"]}
@@ -368,7 +368,7 @@ describe("LiteLLM tags", () => {
         onChange={() => undefined}
       />
     );
-    expect(own).toContain('aria-label="Request settings (2 chat tags)"');
+    expect(own).toContain('aria-label="Request settings (2 thread tags)"');
     expect(own).toMatch(/<span aria-hidden="true"[^>]*>2<\/span>/);
     const plainButton = render(
       <RequestSettings

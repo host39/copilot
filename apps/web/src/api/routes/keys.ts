@@ -84,8 +84,8 @@ export const keys = {
   runs: ["chats", "runs"] as const,
   /** The latest chats other assistants and agents answer tasks in, for the sidebar's unread count. */
   activity: ["chats", "activity"] as const,
-  /** The most recently updated chat, whose model a new chat starts with. */
-  latestChat: ["chats", "latest"] as const,
+  /** The most recently updated thread, whose model a new one starts with. */
+  latestThread: ["chats", "latest"] as const,
   chat: (chatId: string) => ["chats", chatId] as const,
   chatMessages: (chatId: string) => ["chats", chatId, "messages"] as const,
   chatSummary: (chatId: string) => ["chats", chatId, "summary"] as const,

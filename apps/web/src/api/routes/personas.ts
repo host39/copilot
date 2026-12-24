@@ -1,7 +1,9 @@
 // Assistants and agents (`/personas`). Their files are in `files.ts`.
 
 import {
+  type ChatResponse,
   type CreatePersonaRequest,
+  chatBodySchema,
   type PersonaDetailsResponse,
   type PersonaResponse,
   personaBodySchema,
@@ -23,6 +25,14 @@ export async function fetchPersona(
   signal?: AbortSignal
 ): Promise<PersonaDetailsResponse> {
   return (await apiFetch(API.persona(personaId), personaDetailsBodySchema, { signal })).data;
+}
+
+/** `GET /personas/{id}/thread`: the assistant's main thread, made on first use. */
+export async function fetchMainThread(
+  personaId: string,
+  signal?: AbortSignal
+): Promise<ChatResponse> {
+  return (await apiFetch(API.personaThread(personaId), chatBodySchema, { signal })).data;
 }
 
 /** `POST /personas`. */

@@ -43,7 +43,7 @@ const ON_ASK: readonly { value: OnAsk; label: string; hint: string }[] = [
   {
     value: "pause",
     label: "Pause Until I Approve",
-    hint: "The run waits in its chat until you approve or deny the call.",
+    hint: "The run waits in its thread until you approve or deny the call.",
   },
 ];
 
@@ -286,7 +286,7 @@ export function ScheduleForm({ initial, schedule, onSaved }: ScheduleFormProps) 
         maxLength={NAME_MAX_CHARS}
         error={errors.name}
         onChange={(event) => set({ name: event.target.value })}
-        hint="Each run opens a chat named after it, with the date."
+        hint="Each run opens a thread named after it, with the date."
       />
       {schedule ? (
         <div>
@@ -322,7 +322,7 @@ export function ScheduleForm({ initial, schedule, onSaved }: ScheduleFormProps) 
         error={errors.prompt}
         rows={5}
         onChange={(event) => set({ prompt: event.target.value })}
-        hint="Sent as the first message of each run's chat. Runs are unattended."
+        hint="Sent as the first message of each run's thread. Runs are unattended."
       />
       <OnAskPicker value={values.onAsk} onChange={(onAsk) => set({ onAsk })} askTools={askTools} />
       <OnMissedPicker value={values.onMissed} onChange={(onMissed) => set({ onMissed })} />

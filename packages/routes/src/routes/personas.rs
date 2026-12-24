@@ -7,8 +7,8 @@ use std::time::Duration;
 use axum::extract::State;
 use axum::http::StatusCode;
 use copilot_contracts::{
-    CreatePersonaRequest, DetailsResponse, ErrorResponse, ListResponse, PersonaDetailsResponse,
-    PersonaResponse, UpdatePersonaRequest,
+    ChatResponse, CreatePersonaRequest, DetailsResponse, ErrorResponse, ListResponse,
+    PersonaDetailsResponse, PersonaResponse, UpdatePersonaRequest,
 };
 use copilot_core::shared::constants::SHUTDOWN_DRAIN_SECS;
 use copilot_core::{
@@ -23,11 +23,13 @@ use crate::config::AppState;
 use crate::helpers::caller::Caller;
 use crate::routes::path::Id;
 use crate::wire::convert::{ToCore, ToDto};
+use crate::wire::serializer;
 
 pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(list, create))
         .routes(routes!(get, update, delete))
+        .routes(routes!(thread))
 }
 
 /// A persona as the API shows it.
@@ -83,6 +85,30 @@ pub async fn list(
     Ok(axum::Json(ListResponse {
         total: items.len() as u64,
         items,
+    }))
+}
+
+#[utoipa::path(
+    get,
+    path = "/personas/{id}/thread",
+    operation_id = "personas_thread",
+    tag = "personas",
+    security(("bearerAuth" = [])),
+    params(("id" = Uuid, Path, description = "The assistant's id")),
+    responses(
+        (status = OK, description = "The main thread of an assistant with privileges, made on first use. It never ends, has the assistant's id and settings, and offers no approval for the whole thread", body = DetailsResponse<ChatResponse>),
+        (status = NOT_FOUND, description = "The caller has no such persona", body = ErrorResponse),
+        (status = UNPROCESSABLE_ENTITY, description = "It has no privileges (`NO_MAIN_THREAD`)", body = ErrorResponse)
+    )
+)]
+pub async fn thread(
+    State(state): State<AppState>,
+    Caller(caller): Caller,
+    Id(id): Id,
+) -> Result<axum::Json<DetailsResponse<ChatResponse>>, HttpError> {
+    let chat = state.chats.main(&caller, PersonaId::new(id)).await?;
+    Ok(axum::Json(DetailsResponse {
+        data: serializer::chat(&chat),
     }))
 }
 

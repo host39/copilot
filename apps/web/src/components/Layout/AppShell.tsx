@@ -1,4 +1,3 @@
-import { useChatPages } from "@web/components/Chats/pages";
 import { RouteCloseContext } from "@web/components/Dialog/RouteDialog";
 import { TitleContext } from "@web/components/Layout/PageTitle";
 import { NARROW_QUERY } from "@web/components/Layout/platform";
@@ -9,12 +8,16 @@ import {
   ShellContext,
   SidebarButton,
 } from "@web/components/Layout/Shell";
+import { assistantsOf, firstAssistant, sharedAgents } from "@web/components/Persona/roles";
 import { ShortcutsDialog } from "@web/components/Shortcuts/ShortcutsDialog";
 import { Sidebar } from "@web/components/Sidebar/Sidebar";
 import { PageLoading } from "@web/components/Suspense/PageLoading";
 import { useAppLinks } from "@web/hooks/useAppLinks";
+import { useCurrentPersona } from "@web/hooks/useCurrentPersona";
 import { useDeviceLink } from "@web/hooks/useDeviceLink";
 import { useEventStream } from "@web/hooks/useEvents";
+import { useFeatures } from "@web/hooks/useFeatures";
+import { usePersonas } from "@web/hooks/usePersonas";
 import { historyIndex, useBackButton, useHomeBeneath } from "@web/hooks/usePlatform";
 import { useShortcuts } from "@web/hooks/useShortcuts";
 import {
@@ -27,21 +30,21 @@ import {
   type Trail,
 } from "@web/routes/dialogs";
 import path, { link } from "@web/routes/path";
-import { stepChat } from "@web/shortcuts";
+import { stepIn } from "@web/shortcuts";
 import { readItem, removeItem, writeItem } from "@web/storage";
 import { type ReactNode, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LuMenu, LuX } from "react-icons/lu";
-import { type Location, matchPath, Routes, useLocation, useNavigate } from "react-router-dom";
+import { type Location, Routes, useLocation, useNavigate } from "react-router-dom";
 
 /** Where this tab keeps the page behind an open dialog across a reload. */
 const TRAIL_KEY = "copilot.dialog.trail";
 
-/** The page behind a dialog opened by its address alone: the new chat screen. */
+/** The page behind a dialog opened by its address alone: the first assistant. */
 const HOME: Location = { pathname: path.home, search: "", hash: "", state: null, key: "home" };
 
 /**
  * The page and the dialog the address shows. A dialog's address (`dialogAt`) shows the page it
- * opened over, or the new chat screen, with the dialog on top; closing it goes back to that page
+ * opened over, or the first assistant, with the dialog on top; closing it goes back to that page
  * ([`closeStep`]).
  */
 function useLayers() {
@@ -83,14 +86,14 @@ function useLayers() {
   return { page, dialog, close };
 }
 
-/** The chats in the sidebar's order (pinned, then recent), for Alt+Up and Alt+Down. */
-function useChatOrder(): string[] {
-  const pinned = useChatPages({ pinned: true });
-  const recent = useChatPages({ scheduled: false, pinned: false });
-  return useMemo(
-    () => [...pinned.chats, ...recent.chats].map((chat) => chat.id),
-    [pinned.chats, recent.chats]
-  );
+/** Everyone in the sidebar's order, for Alt+Up and Alt+Down. */
+function useOrder(): string[] {
+  const { specialists } = useFeatures();
+  const personas = usePersonas().data;
+  return useMemo(() => {
+    const all = personas ?? [];
+    return [...assistantsOf(all), ...(specialists ? sharedAgents(all) : [])].map(({ id }) => id);
+  }, [personas, specialists]);
 }
 
 type AppShellProps = {
@@ -108,8 +111,8 @@ type AppShellProps = {
  * The shell reads the user's live events (`useEventStream`), so lists and dots stay current,
  * takes the native apps' sign-in links (`useAppLinks`), runs the tool servers of this computer
  * (`useDeviceLink`), and owns the platform behavior: the
- * app-wide keyboard shortcuts (`?` lists them all), the Android back button, and the chat list
- * beneath a deep link on phones.
+ * app-wide keyboard shortcuts (`?` lists them all), the Android back button, and the first
+ * assistant beneath a deep link on phones.
  */
 export function AppShell({ pages, dialogs }: AppShellProps) {
   useEventStream();
@@ -125,7 +128,9 @@ export function AppShell({ pages, dialogs }: AppShellProps) {
   const [ownHeader, setOwnHeader] = useState(false);
   const [shortcuts, setShortcuts] = useState(false);
   const [collapsed, setCollapsed] = useState(() => readItem(COLLAPSED_KEY) === "1");
-  const order = useChatOrder();
+  const order = useOrder();
+  const current = useCurrentPersona(layers.page.pathname);
+  const first = firstAssistant(usePersonas().data ?? [])?.id ?? null;
   const shell = useMemo<Shell>(
     () => ({
       openMenu: () => {
@@ -142,11 +147,11 @@ export function AppShell({ pages, dialogs }: AppShellProps) {
         requestAnimationFrame(() => focusToggle(next ? "Open Sidebar" : "Close Sidebar"));
       },
       openShortcuts: () => setShortcuts(true),
+      personaId: current ?? first,
     }),
-    [collapsed]
+    [collapsed, current, first]
   );
 
-  const chatId = matchPath(path.chat, layers.page.pathname)?.params.chatId ?? null;
   useShortcuts({
     help: () => setShortcuts(true),
     search: () => {
@@ -159,22 +164,23 @@ export function AppShell({ pages, dialogs }: AppShellProps) {
     settings: () => {
       if (dialogAt(location.pathname) !== "settings") navigate(path.settings);
     },
-    newChat: () => {
-      navigate(path.home);
+    newThread: () => {
+      if (!shell.personaId) return false;
+      navigate(link.newThread(shell.personaId));
     },
     sidebar: () => {
       if (!window.matchMedia?.(NARROW_QUERY).matches) shell.toggleSidebar();
       else if (drawer.current?.open) drawer.current.close();
       else shell.openMenu();
     },
-    previousChat: () => go(stepChat(order, chatId, -1)),
-    nextChat: () => go(stepChat(order, chatId, 1)),
+    previous: () => go(stepIn(order, current, -1)),
+    next: () => go(stepIn(order, current, 1)),
   });
 
-  /** Opens a chat from the sidebar's list and shows its row. */
+  /** Opens an assistant or agent of the sidebar and shows its row. */
   function go(target: string | null): boolean {
-    if (!target || target === chatId) return target !== null;
-    navigate(link.chat(target));
+    if (!target || target === current) return target !== null;
+    navigate(link.persona(target));
     requestAnimationFrame(() =>
       document.querySelector("#sidebar [aria-current='page']")?.scrollIntoView({ block: "nearest" })
     );
@@ -194,7 +200,7 @@ export function AppShell({ pages, dialogs }: AppShellProps) {
           id="sidebar"
           className={`hidden w-66 shrink-0 border-r border-line ${collapsed ? "" : "lg:block"}`}
         >
-          <Sidebar />
+          <Sidebar pathname={layers.page.pathname} />
         </aside>
 
         {/* biome-ignore lint/a11y/useKeyWithClickEvents: a backdrop tap is the pointer shortcut; keyboards close with Escape (native) or the Close button */}
@@ -217,7 +223,7 @@ export function AppShell({ pages, dialogs }: AppShellProps) {
             >
               <LuX aria-hidden />
             </button>
-            {open ? <Sidebar /> : null}
+            {open ? <Sidebar pathname={layers.page.pathname} /> : null}
           </div>
         </dialog>
 

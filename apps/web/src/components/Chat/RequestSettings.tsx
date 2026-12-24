@@ -29,7 +29,7 @@ export function settingsLabel(tags: readonly string[] | null): string {
   if (mode === "none") return "Request settings (no tags sent)";
   if (mode === "own") {
     const count = tags?.length ?? 0;
-    return `Request settings (${count} chat ${count === 1 ? "tag" : "tags"})`;
+    return `Request settings (${count} thread ${count === 1 ? "tag" : "tags"})`;
   }
   return "Request Settings";
 }

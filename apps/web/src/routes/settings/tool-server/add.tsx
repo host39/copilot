@@ -108,7 +108,7 @@ export function AddToolServer() {
     <SettingsPage
       title="Add Tool Server"
       back={{ to: path.toolServers, label: "Tool Servers" }}
-      description="An MCP server whose tools your chats can use. Copilot tests it by listing its tools; test a server you sign in to once you are signed in."
+      description="An MCP server whose tools your threads can use. Copilot tests it by listing its tools; test a server you sign in to once you are signed in."
     >
       <form
         ref={formRef}

@@ -1,0 +1,36 @@
+meta {
+  name: 18-07 Agent Without Privileges
+  type: http
+  seq: 8
+}
+
+post {
+  url: {{baseUrl}}/api/personas
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "name": "Threads only",
+    "kind": "agent"
+  }
+}
+
+assert {
+  res.status: eq 201
+}
+
+script:post-response {
+  bru.setVar("threadsOnlyId", res.body.data?.id);
+}
+
+docs {
+  **Endpoint:** `POST /api/personas`
+
+  **This test verifies:** sets up an agent for the next test.
+}

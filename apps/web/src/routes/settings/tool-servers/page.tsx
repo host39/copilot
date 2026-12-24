@@ -56,7 +56,7 @@ export default function ToolServersPage() {
   return (
     <SettingsPage
       title="Tool Servers"
-      description="MCP servers whose tools the model can call. Turn them on per assistant, agent, or chat."
+      description="MCP servers whose tools the model can call. Turn them on per assistant, agent, or thread."
       actions={
         <Link to={path.toolServerNew} className="button-link">
           <LuPlus aria-hidden />

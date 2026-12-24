@@ -14,7 +14,6 @@ import {
   LuChevronRight,
   LuClipboardCheck,
   LuHistory,
-  LuHouse,
   LuLaptop,
   LuLock,
   LuNotebookText,
@@ -42,7 +41,6 @@ export function settingsSections(
   return [
     { to: path.account, label: "Account", icon: LuUserRound },
     { to: path.appearance, label: "Appearance", icon: LuPalette },
-    { to: path.homeSettings, label: "Home", icon: LuHouse },
     { to: path.instructions, label: "Personal Instructions", icon: LuScrollText },
     ...(features.memory ? [{ to: path.memory, label: "Memory", icon: LuBrain }] : []),
     { to: path.notes, label: "Notes", icon: LuNotebookText },

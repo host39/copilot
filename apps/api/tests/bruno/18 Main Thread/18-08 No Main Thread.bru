@@ -1,0 +1,26 @@
+meta {
+  name: 18-08 No Main Thread
+  type: http
+  seq: 9
+}
+
+get {
+  url: {{baseUrl}}/api/personas/{{threadsOnlyId}}/thread
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+assert {
+  res.status: eq 422
+  res.body.code: eq NO_MAIN_THREAD
+}
+
+docs {
+  **Endpoint:** `GET /api/personas/{id}/thread`
+
+  **This test verifies:** only an assistant with privileges has a main thread.
+}

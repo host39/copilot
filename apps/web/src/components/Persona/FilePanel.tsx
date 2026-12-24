@@ -453,7 +453,7 @@ export function FilePanel({ persona }: { persona: PersonaDetailsResponse }) {
       <FormAlert>{files.isError ? describeError(files.error).message : null}</FormAlert>
       {files.isSuccess && list.length === 0 ? (
         <p className="text-sm text-muted">
-          No files yet. Every chat with it gets the files you include.
+          No files yet. Every thread with it gets the files you include.
         </p>
       ) : null}
       {list.length > 0 ? (

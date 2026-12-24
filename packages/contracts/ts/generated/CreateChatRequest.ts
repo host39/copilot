@@ -4,7 +4,7 @@ import type { ReasoningLevel } from "./ReasoningLevel";
 import type { ToolOverride } from "./ToolOverride";
 
 /**
- * `POST /chats`: the new chat screen's draft, sent with the first message so empty chats never
+ * `POST /chats`: a new thread's draft, sent with the first message so empty chats never
  * exist. The title comes from the first message.
  */
 export type CreateChatRequest = { 

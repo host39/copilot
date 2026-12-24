@@ -49,6 +49,7 @@ impl ChatRepository for MemoryStore {
                     .delegated
                     .is_none_or(|delegated| chat.caller_chat_id().is_some() == delegated)
             })
+            .filter(|chat| query.main.is_none_or(|main| chat.is_main() == main))
             .filter(|chat| {
                 query.cursor.is_none_or(|cursor| {
                     (chat.updated_at(), chat.id()) < (cursor.updated_at, cursor.id)
@@ -96,6 +97,16 @@ impl ChatRepository for MemoryStore {
         }
         tables.check_chat_references(chat)?;
         tables.chats.insert(chat.id(), chat.clone());
+        Ok(())
+    }
+
+    async fn insert_main(&self, chat: &Chat) -> DomainResult<()> {
+        let mut tables = self.tables();
+        tables.check_chat_references(chat)?;
+        tables
+            .chats
+            .entry(chat.id())
+            .or_insert_with(|| chat.clone());
         Ok(())
     }
 

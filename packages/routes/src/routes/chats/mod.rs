@@ -170,6 +170,7 @@ pub async fn list(
                 pinned: query.pinned,
                 scheduled: query.scheduled,
                 delegated: query.delegated,
+                main: query.main,
                 cursor,
                 limit: query.limit.unwrap_or(DEFAULT_PAGE_SIZE),
             },

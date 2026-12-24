@@ -165,7 +165,7 @@ export default function NotesPage() {
   return (
     <SettingsPage
       title="Notes"
-      description="What models kept of older messages when they summarized them. Chats that may read each other find these notes."
+      description="What models kept of older messages when they summarized them. Threads that may read each other find these notes."
     >
       <input
         type="search"

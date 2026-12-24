@@ -81,7 +81,7 @@ function NewSchedule() {
       <DialogHeader title="New Schedule" back={BACK} />
       <DialogBody>
         <p className="text-sm text-muted">
-          Runs a prompt at set times. Each run opens a new chat under Scheduled.
+          Runs a prompt at set times. Each run opens a new thread under Scheduled.
         </p>
         <div className="mt-5">
           <QueryState query={{ ...models, isPending: waiting }}>

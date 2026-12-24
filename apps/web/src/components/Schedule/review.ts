@@ -43,7 +43,7 @@ export function checkReview(values: ScheduleValues, draft: ReviewDraft): Checked
   const errors: Record<string, string> = checked.ok ? {} : checked.errors;
   const { personaIds, chatIds, tokens } = toReview(draft);
   if (personaIds.length + chatIds.length === 0) {
-    errors.review = "Pick at least one assistant, agent, or chat to review.";
+    errors.review = "Pick at least one assistant, agent, or thread to review.";
   } else if (Math.max(personaIds.length, chatIds.length) > PICKS_MAX) {
     errors.review = `A review reads at most ${PICKS_MAX} assistants and agents and ${PICKS_MAX} chats.`;
   }

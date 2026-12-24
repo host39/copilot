@@ -233,11 +233,6 @@ h2 {
     @apply flex h-9 cursor-pointer items-center justify-center rounded-md text-xl leading-none outline-none select-none hover:bg-raised focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent aria-selected:bg-tint pointer-coarse:h-11;
   }
 
-  /* A quiet choice under or in the composer (the new chat's persona). */
-  .composer-chip {
-    @apply inline-flex min-h-8 max-w-48 min-w-0 items-center gap-1.5 rounded-md px-2 text-sm text-muted hover:bg-raised hover:text-fg focus-visible:outline-2 focus-visible:outline-accent aria-expanded:bg-raised aria-expanded:text-fg pointer-coarse:min-h-10;
-  }
-
   /* A bordered list of rows (providers, tool servers, users) and its rows. */
   .list-panel {
     @apply divide-y divide-line overflow-hidden rounded-lg border border-line bg-canvas;
@@ -318,18 +313,13 @@ h2 {
     }
   }
 
-  /* A bordered card on the home screen or a persona's page, with its heading row. */
+  /* A bordered card on a persona's page, with its heading row. */
   .tile {
     @apply rounded-lg border border-line bg-canvas px-4 py-3;
   }
 
   .tile-title {
     @apply font-display text-base font-semibold;
-  }
-
-  /* A line of a tile: a name, and a muted detail at the end. */
-  .tile-row {
-    @apply -mx-2 flex min-h-9 items-center gap-2.5 rounded-md px-2 text-sm hover:bg-raised focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent pointer-coarse:min-h-11;
   }
 
   /* A small bordered button or link with an icon and a few words (what an answer used). */
@@ -365,7 +355,7 @@ h2 {
     @apply flex size-7 items-center justify-center rounded-md text-muted hover:bg-raised hover:text-fg focus-visible:outline-2 focus-visible:outline-accent pointer-coarse:size-9;
   }
 
-  /* The conversation's reading column, shared by the messages, the composer, and the new chat. */
+  /* The conversation's reading column, shared by the messages, the composer, and a new thread. */
   .chat-column {
     @apply mx-auto w-full max-w-3xl px-4 sm:px-6;
   }

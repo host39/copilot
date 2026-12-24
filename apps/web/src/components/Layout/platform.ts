@@ -1,12 +1,12 @@
-// Platform behavior: what the Android back button does, and the chat list kept beneath a deep
-// link on phones (the keyboard shortcuts live in `@web/shortcuts`). Pure functions, so tests check every rule without a browser.
+// Platform behavior: what the Android back button does, and the first assistant kept beneath a
+// deep link on phones (the keyboard shortcuts live in `@web/shortcuts`). Pure functions, so tests check every rule without a browser.
 
 /** What the Android back button does next. */
 export type BackAction = "close" | "back" | "home" | "exit";
 
 /**
  * Android back: closes an open overlay (drawer, sheet, dialog) first, then goes back in the app's
- * history, then to the chat list, and leaves the app only from there.
+ * history, then to the first assistant, and leaves the app only from there.
  */
 export function backAction(state: {
   overlay: boolean;
@@ -22,9 +22,9 @@ export function backAction(state: {
 export const NARROW_QUERY = "(max-width: 63.99rem)";
 
 /**
- * Whether to put the chat list beneath the page the app opened on: on a narrow screen, when the
- * app's history starts at a page other than the chat list (a link to a chat), so back reaches the
- * chat list before it leaves the app.
+ * Whether to put the first assistant beneath the page the app opened on: on a narrow screen, when the
+ * app's history starts at a page other than it (a link to a thread), so back reaches it
+ * before it leaves the app.
  */
 export function needsHome(state: { index: number; atHome: boolean; narrow: boolean }): boolean {
   return state.narrow && state.index === 0 && !state.atHome;

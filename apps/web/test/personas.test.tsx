@@ -902,14 +902,14 @@ describe("the persona screens", () => {
         ],
       ],
       [
-        keys.chatList({ personaId: PERSONA }),
+        keys.chatList({ personaId: PERSONA, main: false }),
         { pages: [{ items: [], next: null }], pageParams: [null] },
       ],
     ]);
     expect(html).toContain("📚");
     expect(html).toMatch(/<h1[^>]*>Research</);
-    expect(html).toContain("New Chat</a>");
-    expect(html).toContain("No Chats Yet");
+    expect(html).toContain("New Thread</a>");
+    expect(html).toContain("No Threads Yet");
     expect(html).toContain("Answer briefly.");
     expect(html).toContain("120K of 100K tokens (120%)");
     expect(html).toContain("Sending is blocked");

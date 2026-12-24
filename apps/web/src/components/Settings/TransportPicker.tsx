@@ -12,12 +12,12 @@ const OPTIONS: { value: Transport; label: string; hint: string }[] = [
   {
     value: "stdio",
     label: "Program on This Server",
-    hint: "stdio: Copilot starts the program for each chat and talks to it over stdin and stdout.",
+    hint: "stdio: Copilot starts the program for each thread and talks to it over stdin and stdout.",
   },
   {
     value: "device",
     label: "Program on This Computer",
-    hint: "stdio: this app starts the program for each of your chats. Its tools work while the app is open here.",
+    hint: "stdio: this app starts the program for each of your threads. Its tools work while the app is open here.",
   },
 ];
 

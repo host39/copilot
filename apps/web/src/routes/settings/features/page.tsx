@@ -30,8 +30,8 @@ export const FEATURES: Feature[] = [
   {
     setting: "search",
     needs: "retrieval",
-    label: "Search in Files and Chats",
-    hint: "Models look things up in a chat's files and in the chats it may read.",
+    label: "Search in Files and Threads",
+    hint: "Models look things up in a thread's files and in the threads it may read.",
   },
   {
     setting: "documents",
@@ -43,7 +43,7 @@ export const FEATURES: Feature[] = [
     setting: "memories",
     needs: "memory",
     label: "Memory",
-    hint: "Chats know the memories you keep.",
+    hint: "Threads know the memories you keep.",
   },
   {
     setting: "specialists",
@@ -55,17 +55,17 @@ export const FEATURES: Feature[] = [
     setting: "plugins",
     needs: "plugins",
     label: "Plugins",
-    hint: "The plugins you installed apply to your chats.",
+    hint: "The plugins you installed apply to your threads.",
   },
   {
     setting: "summarizeChats",
-    label: "Summarize Long Chats",
+    label: "Summarize Long Threads",
     hint: "Earlier messages that no longer fit a model are summarized for it, not left out.",
   },
   {
     setting: "statistics",
     label: "Answer Questions About Usage",
-    hint: "Models can read the numbers in Settings, Usage, with the names of your assistants, agents, tools, and fullest chats. They get no messages this way.",
+    hint: "Models can read the numbers in Settings, Usage, with the names of your assistants, agents, tools, and fullest threads. They get no messages this way.",
   },
 ];
 

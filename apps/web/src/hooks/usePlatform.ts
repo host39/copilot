@@ -43,7 +43,7 @@ function goBack(navigate: NavigateFunction, atHome: boolean, exit: () => void): 
 
 /**
  * Android back in the native app: closes an open popover or the topmost dialog, then goes back
- * in the app's history, then to the chat list, and leaves the app only from there. Browsers
+ * in the app's history, then to the first assistant, and leaves the app only from there. Browsers
  * already close popovers and modal dialogs on back (close requests) and go back in history
  * themselves; the desktop app has no back button (Tauri's listener exists only on Android).
  */
@@ -74,8 +74,8 @@ export function useBackButton(): void {
 }
 
 /**
- * On a narrow screen, an app opened on a page other than the chat list (a link to a chat) gets the
- * chat list beneath it, so back reaches the list before it leaves the app.
+ * On a narrow screen, an app opened on another page than the first assistant (a link to a thread)
+ * gets the assistant beneath it, so back reaches it before it leaves the app.
  */
 export function useHomeBeneath(): void {
   const navigate = useNavigate();

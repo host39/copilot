@@ -1,0 +1,28 @@
+meta {
+  name: 18-01 Open Main Thread
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/api/personas/{{mainId}}/thread
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.data.id: eq {{mainId}}
+  res.body.data.personaId: eq {{mainId}}
+  res.body.data.modelId: isNull
+}
+
+docs {
+  **Endpoint:** `GET /api/personas/{id}/thread`
+
+  **This test verifies:** an assistant with privileges has a main thread with its own id, made on first use, and no model of its own.
+}
