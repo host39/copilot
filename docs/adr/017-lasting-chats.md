@@ -32,14 +32,25 @@ Two words stay. "Expert" goes, and "agent" takes its meaning:
 - **Privileged is a setting of an assistant that only the user changes.** No model can give it to itself or to another. Who may ask whom stays as it is.
 - **Every chat belongs to an assistant or an agent.** Plain projects go away, and so do chats outside every project. The built-in assistant becomes an ordinary privileged one that every account starts with.
 - **Every assistant and agent has threads.** The user can start, name, pin, fork, and delete them, and have several going at once. They are listed with their assistant or agent. The list of recent chats across everything goes away.
-- **A privileged assistant also has a main thread that never ends.** Opening the assistant opens it, so nobody has to choose where to go on. A separate subject gets a thread of its own.
+- **A privileged assistant also has a main thread that never ends.** Opening the assistant opens it, so nobody has to choose where to go on. A separate subject gets a thread of its own, for as long as it is being talked about.
 - **All threads of an assistant share what it remembers:** its memories and its notes, but not the messages that are in the context of another thread.
 - **A schedule reports in the main thread.** The run works apart, as today, and only its result arrives as a message. A run with nothing to report stays silent. Schedules of the others start a thread.
 - **Assistants are always there.** `FEATURE_SPECIALISTS` turns off everything except privileged assistants.
 
+### Threads Close Themselves
+
+Every thread but the main one is for a subject that is being worked on.
+
+- **The assistant closes a thread when its subject is done:** the user says so, or the question is clearly settled. It can do that only in a turn the user is in. A line in the thread and in the main thread says that it was closed, with Undo.
+- **A thread nobody used for 14 days closes too.** So does one that worked on a handed-over task, once it has answered. The user can close any thread by hand.
+- **Closing writes the notes** of everything that has none yet. What was still open is in them. When that fails, the thread stays open and is tried again.
+- **A closed thread leaves the screen at once and is deleted after 7 days.** Until then it is in a Closed list, and opening it there or a follow-up task brings it back. Then its notes from closing go, and the next closing writes them again. After the 7 days only the notes and the files are left.
+- **Approvals of a thread end when it closes,** and do not come back with it.
+- **These never close by themselves:** the main thread, pinned threads, and threads with an answer running or waiting for approval.
+
 ### What a Thread Without an End Needs
 
-- **"Approve for this chat" becomes "Approve for this thread"** and ends when the thread is deleted or removed. There is no time limit. The main thread does not offer it, because there it would never end. It offers to approve once, or to set the tool to Auto in the settings, where the choice stays visible.
+- **"Approve for this chat" becomes "Approve for this thread"** and ends when the thread closes. There is no other time limit. The main thread does not offer it, because there it would never end. It offers to approve once, or to set the tool to Auto in the settings, where the choice stays visible.
 - **In the main thread only the last question can be edited or answered again.** Doing that to an earlier one removes everything after it, which could be months. Other threads stay as they are today.
 - **What goes to the model has a limit of its own,** 50,000 tokens of messages unless changed, and less for a model with a smaller window. Older messages are folded.
 - **Threads load in pages,** and a search result opens the place in the thread.
@@ -67,8 +78,8 @@ Two words stay. "Expert" goes, and "agent" takes its meaning:
 - **Age starts a folding too,** not only size. Otherwise a chat with a large window would never be ready.
 - **Too much text for one folding is spread over several.** Today the oldest part is left out of the summary, which must not happen to text that is about to be removed.
 - **Files stay.** A document sent in a chat becomes the assistant's file when its message goes. It counts toward the storage limit until the user deletes it.
-- **Unused threads go as a whole.** One not used for the same number of days leaves its notes with its assistant or agent, and is removed. Pinned threads and the main thread stay.
-- **Deleting a thread by hand deletes its notes too.** The main thread can be cleared the same way.
+- **These days matter for the main thread and for threads that stay open long.** A closed thread goes after its 7 days.
+- **Deleting a thread by hand deletes its notes too,** unlike closing it. The main thread can be cleared the same way.
 - **Encrypted accounts** do all of this on the device, as with retention today.
 
 ## Use Cases Checked
@@ -88,12 +99,13 @@ Checked on 2026-12-24 against the code, the changelog, the [requirements](../pro
 | "Approve for this chat" | Same in a thread. The main thread does not offer it |
 | Editing or regenerating an earlier message | Same in a thread. In the main thread only the last question |
 | Deleting a conversation | Same: delete the thread, and its notes with it |
-| Finding and opening an old chat by its title | Same with its assistant or agent. Once a thread is removed, search finds its notes |
+| Going back to a finished conversation weeks later | Worse: its words are gone and only the notes are left. Pin the thread to keep it |
+| Finding and opening an old chat by its title | Same while the thread is open, and for 7 days after. Then search finds its notes |
 | Schedules | Same, but the result arrives in the main thread instead of a new chat for each run |
 | Drawing pictures | Same, with folding by the assistant's own model. The pictures stay as files and count toward the storage limit |
 | Long documents and research with cited sources | Same. Sources in expired messages go with them, so a note names the file and page |
 | The weekly review of picked chats | Has to read by date, since it picks chats that were used |
-| Retention by unused chats and by size | Same. In the main thread the size limit removes the oldest messages that notes cover |
+| Retention by unused chats and by size | Closing takes the place of the first. The size limit stays. In the main thread it removes the oldest messages that notes cover |
 | Encrypted accounts on two devices, both offline | Worse in the main thread, where both now write: their messages have to be put in order, and the later summary replaces the other. The messages are folded again |
 | Model, tools, tags, and instructions for one chat | Same in a thread. The main thread uses the assistant's |
 | Forking a chat to try another way | Same: the fork is another thread |
@@ -107,10 +119,12 @@ Checked on 2026-12-24 against the code, the changelog, the [requirements](../pro
 - Old details stay findable after the messages are gone, for much less storage.
 - Projects and roles become one thing in the code, the API, and the screens.
 - Two words to learn instead of three.
+- The list of threads shows what is being worked on, and nobody has to clean it up.
 
 ### Negative
 
-- What a note misses is lost for good when its messages go. A small model writes worse notes.
+- What a note misses is lost for good when its messages go, for a closed thread after a week. A small model writes worse notes.
+- The assistant can close a thread too early. The user then has 7 days to notice.
 - Two places to write, the main thread and the others. A detail can be in one when the user looks in the other, until search finds it.
 - Without an embedding model, a question in other words than the note finds nothing.
 - Deleting a note does not take the same fact out of the summary until the next folding, which is told to leave it out.
@@ -128,9 +142,10 @@ Checked on 2026-12-24 against the code, the changelog, the [requirements](../pro
 | Only the summary, and delete the messages | Details fade with each rewrite, and nothing can bring them back |
 | Turning notes into memories | Memories go into every request, so they must stay few |
 | Vectors for every message | Costs more, finds small talk, and keeps what was meant to go |
-| Letting the model decide what is deleted | Nobody could predict it, and a mistake cannot be undone. Age is a rule the user can check |
+| Letting the model decide what is deleted | Nobody could predict it, and a mistake cannot be undone. Age is a rule the user can check. The model may close a thread, but only the 7 days delete it |
 | Keeping every message forever | Simple and loses nothing, but grows without end. It stays available as a setting |
 | One endless chat for each assistant and nothing else | Needs a line between topics, approvals that run out, and tasks in the background. Threads give all three |
+| Deleting a thread the moment it closes | A model that misjudges the end would delete a conversation that was still going on |
 | An endless main thread for agents too | Mixes tasks that have nothing to do with each other |
 | Only privileged assistants and agents that ask nobody | Nothing would look after an area with agents of its own, and the assistant would have to know every detail of each area |
 
@@ -140,7 +155,7 @@ Checked on 2026-12-24 against the code, the changelog, the [requirements](../pro
 2. Notes in the search by meaning
 3. The new names, and removing plain projects
 4. Threads for every assistant and agent, the main thread with everything it needs, its schedules, and removing Recents
-5. Messages go after 90 days
+5. Threads that close themselves, then deleting closed threads and old messages
 6. Encrypted accounts, and a security review
 
 Removal by age comes after the notes have been in use, so their quality can be judged while the messages still exist.
