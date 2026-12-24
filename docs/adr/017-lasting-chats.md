@@ -25,27 +25,24 @@ Two words stay. "Expert" goes, and "agent" takes its meaning:
 
 | New name | Called today | What it does | Whom it asks | Its chats |
 | --- | --- | --- | --- | --- |
-| Assistant, privileged | Assistant | Talks to the user, is pinned in the sidebar, sets up and changes the others with the user's approval | The other assistants without privileges, and shared agents | One that never ends |
+| Assistant, privileged | Assistant | Talks to the user, is pinned in the sidebar, sets up and changes the others with the user's approval | The other assistants without privileges, and shared agents | A main thread that never ends, and other threads |
 | Assistant, not privileged | Agent | Looks after one area, such as fitness, mostly on tasks it is given | Its own agents and shared agents | Threads |
 | Agent | Expert | Does one narrow job | Nobody | Threads |
 
 - **Privileged is a setting of an assistant that only the user changes.** No model can give it to itself or to another. Who may ask whom stays as it is.
 - **Every chat belongs to an assistant or an agent.** Plain projects go away, and so do chats outside every project. The built-in assistant becomes an ordinary privileged one that every account starts with.
-- **A privileged assistant has one chat, and it never ends.** Opening the assistant opens the chat. New Chat, Recents, pinned chats, and forks go away with it.
-- **All others have threads.** Each task handed to one already runs in a chat of its own. The user can read these, reply in them, and start one. One endless chat would mix unrelated tasks.
-- **A schedule reports in the privileged assistant's chat.** The run works apart, as today, and only its result arrives as a message. Schedules of the others start a thread.
+- **Every assistant and agent has threads.** The user can start, name, pin, fork, and delete them, and have several going at once. They are listed with their assistant or agent. The list of recent chats across everything goes away.
+- **A privileged assistant also has a main thread that never ends.** Opening the assistant opens it, so nobody has to choose where to go on. A separate subject gets a thread of its own.
+- **All threads of an assistant share what it remembers:** its memories and its notes, but not the messages that are in the context of another thread.
+- **A schedule reports in the main thread.** The run works apart, as today, and only its result arrives as a message. A run with nothing to report stays silent. Schedules of the others start a thread.
 - **Assistants are always there.** `FEATURE_SPECIALISTS` turns off everything except privileged assistants.
 
-### What One Lasting Chat Needs
+### What a Thread Without an End Needs
 
-These rules close the gaps in "Use Cases Checked".
-
-- **New Topic draws a line in the chat.** The model starts fresh below it: it no longer gets the messages or the summary from above, but still finds them by search. The user can delete a topic with its notes. There is no list of topics.
-- **Handed-over work does not block the chat.** The assistant says that a task is under way, the user goes on, and the answer arrives as a message.
+- **"Approve for this chat" becomes "Approve for this thread"** and ends when the thread is deleted or removed. There is no time limit. The main thread does not offer it, because there it would never end. It offers to approve once, or to set the tool to Auto in the settings, where the choice stays visible.
+- **In the main thread only the last question can be edited or answered again.** Doing that to an earlier one removes everything after it, which could be months. Other threads stay as they are today.
 - **What goes to the model has a limit of its own,** 50,000 tokens of messages unless changed, and less for a model with a smaller window. Older messages are folded.
-- **"Approve for this chat" becomes "Approve for this topic"** and ends after a day at the latest. In a chat without an end it would last forever.
-- **Only the last question can be edited or answered again.** Today both remove everything after the message, which could be months.
-- **The chat loads in pages,** and a search result opens the place in the chat.
+- **Threads load in pages,** and a search result opens the place in the thread.
 - **Folding uses the assistant's own model,** also when the last answer came from one that only draws pictures. It cannot be turned off while messages expire.
 
 ### Three Layers of Remembering
@@ -70,7 +67,8 @@ These rules close the gaps in "Use Cases Checked".
 - **Age starts a folding too,** not only size. Otherwise a chat with a large window would never be ready.
 - **Too much text for one folding is spread over several.** Today the oldest part is left out of the summary, which must not happen to text that is about to be removed.
 - **Files stay.** A document sent in a chat becomes the assistant's file when its message goes. It counts toward the storage limit until the user deletes it.
-- **Threads end as a whole.** A thread not used for the same number of days leaves its notes with its assistant or agent, and is removed.
+- **Unused threads go as a whole.** One not used for the same number of days leaves its notes with its assistant or agent, and is removed. Pinned threads and the main thread stay.
+- **Deleting a thread by hand deletes its notes too.** The main thread can be cleared the same way.
 - **Encrypted accounts** do all of this on the device, as with retention today.
 
 ## Use Cases Checked
@@ -79,33 +77,33 @@ Checked on 2026-12-24 against the code, the changelog, the [requirements](../pro
 
 | Use today | In the new shape |
 | --- | --- |
-| Everyday questions, reminders, "what did I say about ..." | Better: one place that remembers |
+| Everyday questions, reminders, "what did I say about ..." | Better: the main thread, and one memory over all threads |
 | Logging a meal, controlling the home, Notion through a specialist | Same. The live check is still open ([#26](https://github.com/host39/copilot/issues/26)) |
 | An area with its own files and instructions (a project) | Same, as an assistant without privileges. The limit of 50 has to grow, because it did not count plain projects |
 | Voice, phone and desktop, answers on another device | Same |
 | Usage numbers, memories, plugins, tool servers | Same, by assistant or agent instead of by project |
-| A quick question about something else | Worse without a line between topics. New Topic |
-| Several things at once | Breaks: a chat answers one message at a time, and a handed-over task holds it for up to 15 minutes. Background tasks |
+| A quick question about something else | Same: a new thread |
+| Several things at once | Same: a thread answers one message at a time, and others go on meanwhile |
 | A short question late in a long chat | Slower and dearer: messages pile up to 75% of the model's window, and each question sends them. The limit of 50,000 tokens |
-| "Approve for this chat" | Unsafe: it would never end. Approve for this topic |
-| Editing or regenerating an earlier message | Dangerous: it removes everything after it. Only the last question |
-| Deleting a conversation | Breaks: there is only one. Delete a topic with its notes |
-| Finding and opening an old chat by its title | Changes: search opens the place in the chat, or a note once the messages are gone |
-| Schedules | Same, but one that runs often would fill the chat. A run with nothing to report stays silent, and a schedule can belong to an agent |
+| "Approve for this chat" | Same in a thread. The main thread does not offer it |
+| Editing or regenerating an earlier message | Same in a thread. In the main thread only the last question |
+| Deleting a conversation | Same: delete the thread, and its notes with it |
+| Finding and opening an old chat by its title | Same with its assistant or agent. Once a thread is removed, search finds its notes |
+| Schedules | Same, but the result arrives in the main thread instead of a new chat for each run |
 | Drawing pictures | Same, with folding by the assistant's own model. The pictures stay as files and count toward the storage limit |
-| Long documents and research with cited sources | Same in a thread or topic. Sources in expired messages go with them, so a note names the file and page |
+| Long documents and research with cited sources | Same. Sources in expired messages go with them, so a note names the file and page |
 | The weekly review of picked chats | Has to read by date, since it picks chats that were used |
-| Retention by unused chats and by size | The first applies to threads only. The size limit removes the oldest messages that notes cover |
-| Encrypted accounts on two devices, both offline | Worse: both now write in the same chat, so their messages have to be put in order, and the later summary replaces the other. The messages are folded again |
-| Model, tools, tags, and instructions for one chat | Go to the assistant. A thread keeps its own |
-| Forking a chat to try another way | Lost. New Topic or a thread comes closest |
+| Retention by unused chats and by size | Same. In the main thread the size limit removes the oldest messages that notes cover |
+| Encrypted accounts on two devices, both offline | Worse in the main thread, where both now write: their messages have to be put in order, and the later summary replaces the other. The messages are folded again |
+| Model, tools, tags, and instructions for one chat | Same in a thread. The main thread uses the assistant's |
+| Forking a chat to try another way | Same: the fork is another thread |
 | Moving a chat to a project, Save as Project | Lost. The assistant can set up another assistant or agent instead |
 
 ## Consequences
 
 ### Positive
 
-- One place for each assistant, on every device, with nothing to file or name.
+- One place to go on for each assistant, and threads only for those who want them.
 - Old details stay findable after the messages are gone, for much less storage.
 - Projects and roles become one thing in the code, the API, and the screens.
 - Two words to learn instead of three.
@@ -113,8 +111,7 @@ Checked on 2026-12-24 against the code, the changelog, the [requirements](../pro
 ### Negative
 
 - What a note misses is lost for good when its messages go. A small model writes worse notes.
-- Without New Topic, unrelated topics share one context, and an answer can pick up something from an earlier one.
-- Forks and settings for a single chat are gone for privileged assistants.
+- Two places to write, the main thread and the others. A detail can be in one when the user looks in the other, until search finds it.
 - Without an embedding model, a question in other words than the note finds nothing.
 - Deleting a note does not take the same fact out of the summary until the next folding, which is told to leave it out.
 
@@ -133,7 +130,8 @@ Checked on 2026-12-24 against the code, the changelog, the [requirements](../pro
 | Vectors for every message | Costs more, finds small talk, and keeps what was meant to go |
 | Letting the model decide what is deleted | Nobody could predict it, and a mistake cannot be undone. Age is a rule the user can check |
 | Keeping every message forever | Simple and loses nothing, but grows without end. It stays available as a setting |
-| One endless chat for everyone | Mixes tasks that have nothing to do with each other |
+| One endless chat for each assistant and nothing else | Needs a line between topics, approvals that run out, and tasks in the background. Threads give all three |
+| An endless main thread for agents too | Mixes tasks that have nothing to do with each other |
 | Only privileged assistants and agents that ask nobody | Nothing would look after an area with agents of its own, and the assistant would have to know every detail of each area |
 
 ## Build Order
@@ -141,7 +139,7 @@ Checked on 2026-12-24 against the code, the changelog, the [requirements](../pro
 1. Notes: written at folding, folding by age, search by word, and a screen to read, correct, and delete them
 2. Notes in the search by meaning
 3. The new names, and removing plain projects
-4. One lasting chat for each privileged assistant with everything in "What One Lasting Chat Needs", its schedules, threads for the others, and removing Recents, forks, and pinned chats
+4. Threads for every assistant and agent, the main thread with everything it needs, its schedules, and removing Recents
 5. Messages go after 90 days
 6. Encrypted accounts, and a security review
 
