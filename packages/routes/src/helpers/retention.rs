@@ -4,12 +4,14 @@ use std::time::Duration;
 
 use chrono::Utc;
 use copilot_contracts::UserEvent;
+use copilot_core::UserId;
 use copilot_core::shared::constants::RETENTION_TICK_SECS;
 use tokio::task::JoinHandle;
 use tokio::time::MissedTickBehavior;
 use tokio_util::sync::CancellationToken;
 
 use crate::config::AppState;
+use crate::helpers::compactions;
 
 /// Looks for runs that are due right away, then every `RETENTION_TICK_SECS`, until `shutdown` is
 /// cancelled.
@@ -52,6 +54,23 @@ async fn tick(state: &AppState) {
             let chat_id = chat.uuid();
             let event = UserEvent::ChatUpdated { chat_id };
             state.runs.publish(run.user_id, event);
+        }
+        fold(state, run.user_id).await;
+    }
+}
+
+/// Summarizes what is old in the chats of `user`: with its note written, a later run can remove
+/// the messages of a chat nobody uses.
+async fn fold(state: &AppState, user: UserId) {
+    match state.retention.to_fold(user, Utc::now()).await {
+        Ok(Some((actor, chats))) => {
+            for chat in chats {
+                compactions::when_idle(state, actor, chat);
+            }
+        }
+        Ok(None) => {}
+        Err(error) => {
+            tracing::error!(user_id = %user, error = %error, "api.retention.fold.failed");
         }
     }
 }

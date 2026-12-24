@@ -370,6 +370,20 @@ CREATE TABLE chat_summaries (
 
 CREATE INDEX chat_summaries_through_message_id_idx ON chat_summaries (through_message_id);
 
+CREATE TABLE notes (
+  no           INTEGER     PRIMARY KEY,
+  starts_at    TIMESTAMPTZ NOT NULL,
+  ends_at      TIMESTAMPTZ NOT NULL,
+  created_at   TIMESTAMPTZ NOT NULL,
+  corrected_at TIMESTAMPTZ,
+  id           UUID        NOT NULL UNIQUE,
+  chat_id      UUID        NOT NULL REFERENCES chats (id) ON DELETE CASCADE,
+  deleted      BOOLEAN     NOT NULL DEFAULT false,
+  content      TEXT        NOT NULL
+);
+
+CREATE INDEX notes_chat_id_idx ON notes (chat_id);
+
 CREATE TABLE files (
   created_at      TIMESTAMPTZ NOT NULL,
   size_bytes      BIGINT      NOT NULL,
@@ -472,6 +486,20 @@ WHEN old.text_content <> new.text_content BEGIN
 END;
 CREATE TRIGGER message_words_delete AFTER DELETE ON messages BEGIN
   INSERT INTO message_words (message_words, rowid, text_content) VALUES ('delete', old.no, old.text_content);
+END;
+
+CREATE VIRTUAL TABLE note_words USING fts5 (
+  content, content = 'notes', content_rowid = 'no', tokenize = 'unicode61 remove_diacritics 0');
+CREATE TRIGGER note_words_insert AFTER INSERT ON notes BEGIN
+  INSERT INTO note_words (rowid, content) VALUES (new.no, new.content);
+END;
+CREATE TRIGGER note_words_update AFTER UPDATE OF content ON notes
+WHEN old.content <> new.content BEGIN
+  INSERT INTO note_words (note_words, rowid, content) VALUES ('delete', old.no, old.content);
+  INSERT INTO note_words (rowid, content) VALUES (new.no, new.content);
+END;
+CREATE TRIGGER note_words_delete AFTER DELETE ON notes BEGIN
+  INSERT INTO note_words (note_words, rowid, content) VALUES ('delete', old.no, old.content);
 END;
 
 CREATE VIRTUAL TABLE chunk_words USING fts5 (

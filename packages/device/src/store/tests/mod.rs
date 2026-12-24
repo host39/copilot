@@ -1,4 +1,5 @@
 mod documents;
+mod notes;
 mod retention;
 mod statistics;
 mod sync;

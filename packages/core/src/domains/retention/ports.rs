@@ -5,7 +5,7 @@ use chrono::{DateTime, Utc};
 
 use crate::domains::retention::entities::{CoveredMessages, Removed, Retention, StoredChat};
 use crate::shared::errors::DomainResult;
-use crate::shared::ids::{FileId, UserId};
+use crate::shared::ids::{ChatId, FileId, UserId};
 
 #[async_trait]
 pub trait RetentionRepository: Send + Sync {
@@ -47,4 +47,13 @@ pub trait RetentionRepository: Send + Sync {
         covered: &CoveredMessages,
         orphans: &[FileId],
     ) -> DomainResult<u32>;
+    /// The chats of the user with a question from before `before` that no summary covers yet and
+    /// that has a later one, the longest unused first, at most `limit`. Chats an answer runs or
+    /// waits in are left out.
+    async fn uncovered(
+        &self,
+        user: UserId,
+        before: DateTime<Utc>,
+        limit: u32,
+    ) -> DomainResult<Vec<ChatId>>;
 }

@@ -28,7 +28,7 @@ pub use crate::domains::chat::ports::{
     MessageRepository, Page, SearchHit, TurnContextRepository,
 };
 pub use crate::domains::chat::service::{ChatRepositories, ChatService, ChatUpdate, NewChat};
-pub use crate::domains::chat::summary::HistorySummary;
+pub use crate::domains::chat::summary::{Folded, HistorySummary};
 pub use crate::domains::chat::turn::{
     MODEL_UNAVAILABLE, PreparedTurn, RunMode, ScheduledTurn, TurnInput,
 };

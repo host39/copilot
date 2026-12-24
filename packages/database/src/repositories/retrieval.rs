@@ -5,12 +5,14 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use copilot_core::{
     ChatAccess, ChatFilter, ChatId, ChatPassage, ChatScope, DomainResult, FileId, FilePassage, Hit,
-    MessageId, Piece, ProjectId, ReadFrom, Reader, RetrievalRepository, UserId,
+    MessageId, NoteEntry, Piece, ProjectId, ReadFrom, Reader, RetrievalRepository, UserId,
 };
+use copilot_records::rows::NoteEntryRow;
 use copilot_records::values::{int, text, uint};
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
+use crate::repositories::notes::entry_columns;
 use crate::repositories::store::{PgStore, failed};
 
 /// Any word of the question counts: a model's query rarely has every word of the passage.
@@ -347,6 +349,65 @@ impl RetrievalRepository for PgStore {
                 })
             })
             .collect()
+    }
+
+    async fn search_notes(
+        &self,
+        user: UserId,
+        reader: ChatId,
+        scope: Option<&ChatScope>,
+        filter: &ChatFilter,
+        limit: u32,
+    ) -> DomainResult<Vec<NoteEntry>> {
+        let project = match scope {
+            Some(ChatScope::Project(id)) => Some(id.uuid()),
+            _ => None,
+        };
+        let chats: Vec<Uuid> = match scope {
+            Some(ChatScope::Chats(ids)) => ids.iter().map(|id| id.uuid()).collect(),
+            _ => Vec::new(),
+        };
+        let rows: Vec<NoteEntryRow> = sqlx::query_as(concat!(
+            "WITH q AS (SELECT ",
+            any_word!("$9"),
+            " AS words) SELECT ",
+            entry_columns!(),
+            " FROM q, notes n JOIN chats c ON c.id = n.chat_id \
+             WHERE n.user_id = $1 AND NOT n.deleted \
+             AND (n.chat_id = $2 OR $3 OR c.project_id = $4 OR n.chat_id = ANY($5)) \
+             AND ($6::uuid IS NULL OR n.chat_id = $6) \
+             AND ($7::timestamptz IS NULL OR n.ends_at >= $7) \
+             AND ($8::timestamptz IS NULL OR n.starts_at < $8) \
+             AND ($9::text IS NULL OR to_tsvector('simple', n.content) @@ q.words) \
+             ORDER BY CASE WHEN $9::text IS NULL THEN 0 \
+             ELSE ts_rank_cd(to_tsvector('simple', n.content), q.words) END DESC, \
+             n.ends_at DESC, n.id DESC LIMIT $10"
+        ))
+        .bind(user.uuid())
+        .bind(reader.uuid())
+        .bind(matches!(scope, Some(ChatScope::Account)))
+        .bind(project)
+        .bind(chats)
+        .bind(filter.chat.map(ChatId::uuid))
+        .bind(filter.after)
+        .bind(filter.before)
+        .bind(filter.query.as_deref())
+        .bind(i64::from(limit))
+        .fetch_all(self.pool())
+        .await
+        .map_err(failed("database.notes.search.failed"))?;
+        Ok(rows.into_iter().map(|row| row.entry(user)).collect())
+    }
+
+    async fn has_notes(&self, user: UserId, chat: ChatId) -> DomainResult<bool> {
+        sqlx::query_scalar(
+            "SELECT EXISTS (SELECT FROM notes WHERE chat_id = $1 AND user_id = $2 AND NOT deleted)",
+        )
+        .bind(chat.uuid())
+        .bind(user.uuid())
+        .fetch_one(self.pool())
+        .await
+        .map_err(failed("database.notes.exist.failed"))
     }
 }
 

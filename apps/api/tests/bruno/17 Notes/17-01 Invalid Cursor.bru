@@ -1,0 +1,27 @@
+meta {
+  name: 17-01 Invalid Cursor
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/api/notes?cursor=here
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+assert {
+  res.status: eq 400
+  res.body.code: eq VALIDATION_ERROR
+  res.body.field: eq cursor
+}
+
+docs {
+  **Endpoint:** `GET /api/notes`
+
+  **This test verifies:** the cursor is one of the server's.
+}

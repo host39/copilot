@@ -7,8 +7,9 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use copilot_core::{
     ChatAccess, ChatFilter, ChatId, ChatPassage, ChatScope, DomainResult, FileId, FilePassage, Hit,
-    MessageId, Piece, ReadFrom, Reader, RetrievalRepository, UserId,
+    MessageId, NoteEntry, Piece, ReadFrom, Reader, RetrievalRepository, UserId,
 };
+use copilot_records::rows::NoteEntryRow;
 use copilot_records::values::text;
 use rusqlite::params;
 use serde::Deserialize;
@@ -18,6 +19,7 @@ use crate::store::Store;
 use crate::store::db::{Db, list, time};
 use crate::store::error::StoreResult;
 use crate::store::messages::any_word;
+use crate::store::notes::ENTRY;
 
 /// The table with a reader's access, its column with the reader's id, and the reader's own table.
 fn table(reader: Reader) -> (&'static str, &'static str, &'static str, String) {
@@ -347,5 +349,68 @@ impl RetrievalRepository for Store {
                 })
             })
             .collect()
+    }
+
+    async fn search_notes(
+        &self,
+        user: UserId,
+        reader: ChatId,
+        scope: Option<&ChatScope>,
+        filter: &ChatFilter,
+        limit: u32,
+    ) -> DomainResult<Vec<NoteEntry>> {
+        let project = match scope {
+            Some(ChatScope::Project(id)) => Some(id.to_string()),
+            _ => None,
+        };
+        let chats = match scope {
+            Some(ChatScope::Chats(ids)) => list(ids),
+            _ => list(Vec::<ChatId>::new()),
+        };
+        let everywhere = matches!(scope, Some(ChatScope::Account));
+        let query = filter.query.as_deref().map(any_word);
+        if query == Some(None) {
+            return Ok(Vec::new());
+        }
+        let (query, chat) = (query.flatten(), filter.chat.map(|id| id.to_string()));
+        let (after, before) = (filter.after.map(time), filter.before.map(time));
+        let rows: Vec<NoteEntryRow> = self
+            .read("device.notes.search.failed", move |db| {
+                let (from, words, order) = if query.is_some() {
+                    (
+                        "note_words w JOIN notes n ON n.no = w.rowid",
+                        "note_words MATCH ?1",
+                        "bm25(note_words), ",
+                    )
+                } else {
+                    ("notes n", "?1 IS NULL", "")
+                };
+                let sql = format!(
+                    "SELECT {ENTRY} FROM {from} JOIN chats c ON c.id = n.chat_id \
+                     WHERE {words} AND NOT n.deleted AND (n.chat_id = ?2 OR ?3 \
+                       OR c.project_id = ?4 OR n.chat_id IN (SELECT value FROM json_each(?5))) \
+                     AND (?6 IS NULL OR n.chat_id = ?6) \
+                     AND (?7 IS NULL OR n.ends_at >= ?7) \
+                     AND (?8 IS NULL OR n.starts_at < ?8) \
+                     ORDER BY {order}n.ends_at DESC, n.id DESC LIMIT ?9"
+                );
+                let reader = reader.to_string();
+                db.all(
+                    &sql,
+                    params![
+                        query, reader, everywhere, project, chats, chat, after, before, limit
+                    ],
+                )
+            })
+            .await?;
+        Ok(rows.into_iter().map(|row| row.entry(user)).collect())
+    }
+
+    async fn has_notes(&self, _user: UserId, chat: ChatId) -> DomainResult<bool> {
+        self.read("device.notes.exist.failed", move |db| {
+            let sql = "SELECT EXISTS (SELECT 1 FROM notes WHERE chat_id = ?1 AND NOT deleted)";
+            Ok(db.value(sql, [chat.to_string()])? == Some(true))
+        })
+        .await
     }
 }

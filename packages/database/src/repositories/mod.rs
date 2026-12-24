@@ -19,6 +19,7 @@ mod files;
 mod grants;
 #[cfg(feature = "memory")]
 mod memories;
+mod notes;
 #[cfg(feature = "plugins")]
 mod plugins;
 mod projects;

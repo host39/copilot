@@ -7,19 +7,23 @@ use serde_json::{Value, json};
 use crate::domains::chat::{Message, Source};
 use crate::domains::conversation::{Extension, ExtensionTurn, Offer};
 use crate::domains::file::StoredFile;
+use crate::domains::note::NoteEntry;
 use crate::domains::retrieval::citation::{reference, sources};
 use crate::domains::retrieval::entities::{ChatFilter, FilePassage};
 use crate::domains::retrieval::service::RetrievalService;
 use crate::domains::tool::{ToolAlias, ToolSpec};
-use crate::shared::constants::{CHAT_PASSAGE_CHARS, CHAT_RESULT_CHARS, SEARCH_QUERY_CHARS};
+use crate::shared::constants::{
+    CHAT_PASSAGE_CHARS, CHAT_RESULT_CHARS, NOTE_PASSAGE_CHARS, NOTE_RESULT_CHARS,
+    SEARCH_QUERY_CHARS,
+};
 use crate::shared::errors::{DomainError, DomainResult};
 
 pub const SEARCH_FILES: &str = "search_files";
 pub const READ_PAGES: &str = "read_pages";
 pub const SEARCH_CHATS: &str = "search_chats";
 /// The note on the search tools, when one is offered.
-pub const SEARCH_NOTE: &str = "Search when the answer may be in the user's files or other chats \
-     and is not in this one. Name the file, with its page or heading if it has one, or the chat \
+pub const SEARCH_NOTE: &str = "Search when the answer may be in the user's files, other chats, or \
+     older messages, and is not in this chat. Name the file, with its page or heading if it has one, or the chat \
      each fact comes from.";
 /// The note while passages have references.
 pub const CITE_NOTE: &str = "Each passage of a file has a ref. Right after a statement that a \
@@ -44,7 +48,7 @@ impl Extension for RetrievalService {
                 offer.notes.push(CITE_NOTE.to_owned());
             }
         }
-        if self.scope(turn.actor, turn.chat).await?.is_some() {
+        if self.may_search_chats(turn.actor, turn.chat).await? {
             offer.tools.push(chats_spec());
         }
         if !offer.tools.is_empty() {
@@ -147,15 +151,13 @@ impl RetrievalService {
             after: time(arguments, "after")?,
             before: time(arguments, "before")?,
         };
-        let found = self.search_chats(turn.actor, turn.chat, &filter).await?;
+        let (found, written) = self.search_chats(turn.actor, turn.chat, &filter).await?;
         let mut left = CHAT_RESULT_CHARS;
         let mut messages = Vec::new();
         for passage in &found {
-            let text: String = passage.text.chars().take(CHAT_PASSAGE_CHARS).collect();
-            let Some(rest) = left.checked_sub(text.chars().count()) else {
+            let Some(text) = fitting(&passage.text, CHAT_PASSAGE_CHARS, &mut left) else {
                 break;
             };
-            left = rest;
             messages.push(json!({
                 "chat": passage.chat_title,
                 "chat_id": passage.chat_id.to_string(),
@@ -165,12 +167,37 @@ impl RetrievalService {
                 "text": text,
             }));
         }
+        let mut left = NOTE_RESULT_CHARS;
+        let mut notes = Vec::new();
+        for NoteEntry {
+            note, chat_title, ..
+        } in &written
+        {
+            let Some(text) = fitting(&note.content, NOTE_PASSAGE_CHARS, &mut left) else {
+                break;
+            };
+            notes.push(json!({
+                "chat": chat_title,
+                "chat_id": note.chat_id.to_string(),
+                "from": note.starts_at.to_rfc3339(),
+                "to": note.ends_at.to_rfc3339(),
+                "text": text,
+            }));
+        }
         Ok(json!({
             "now": self.clock.now().to_rfc3339(),
-            "more": messages.len() < found.len(),
+            "more": messages.len() < found.len() || notes.len() < written.len(),
             "messages": messages,
+            "notes": notes,
         }))
     }
+}
+
+/// `text` cut to `max` characters, taken off what is `left`; `None` when that is not enough.
+fn fitting(text: &str, max: usize, left: &mut usize) -> Option<String> {
+    let text: String = text.chars().take(max).collect();
+    *left = left.checked_sub(text.chars().count())?;
+    Some(text)
 }
 
 /// Passages as the model reads them, with references while it may cite.
@@ -281,17 +308,20 @@ fn pages_spec() -> ToolSpec {
 fn chats_spec() -> ToolSpec {
     ToolSpec {
         alias: ToolAlias::builtin(SEARCH_CHATS),
-        description: "Read messages of the user's other chats. With query, the messages that \
-                      match best; without it, the latest ones. The result says what time it is \
-                      now, so call it once to work out today."
-            .to_owned(),
+        description:
+            "Read messages of the user's other chats, and notes on older messages, also of \
+                      this chat. With query, what matches best; without it, the latest. A note \
+                      says what mattered from one time to another; where two disagree, the later \
+                      one counts. The result says what time it is now, so call it once to work \
+                      out today."
+                .to_owned(),
         input_schema: json!({
             "type": "object",
             "properties": {
-                "query": {"type": "string", "description": "Words the message contains."},
+                "query": {"type": "string", "description": "Words the message or note contains."},
                 "chat_id": {"type": "string", "description": "Only this chat, by the id of an earlier result."},
-                "after": {"type": "string", "description": "Only messages from this time on, for example 2026-01-31T00:00:00Z."},
-                "before": {"type": "string", "description": "Only messages before this time."}
+                "after": {"type": "string", "description": "Only what was written from this time on, for example 2026-01-31T00:00:00Z."},
+                "before": {"type": "string", "description": "Only what was written before this time."}
             },
             "additionalProperties": false
         }),

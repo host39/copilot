@@ -14,6 +14,7 @@ use chrono::{DateTime, Utc};
 use crate::domains::access::Audience;
 use crate::domains::chat::{Chat, HistorySummary, Message, TurnContext};
 use crate::domains::file::{DocumentPage, FileOwner, StoredFile};
+use crate::domains::note::Note;
 use crate::domains::project::Project;
 use crate::domains::provider::Model;
 use crate::domains::schedule::Schedule;
@@ -23,7 +24,7 @@ use crate::ports::clock::Clock;
 use crate::shared::actor::Actor;
 use crate::shared::errors::DomainError;
 use crate::shared::ids::{
-    ChatId, FileId, ModelId, ProjectId, ProviderId, ScheduleId, ToolServerId, UserId,
+    ChatId, FileId, ModelId, NoteId, ProjectId, ProviderId, ScheduleId, ToolServerId, UserId,
 };
 
 pub struct MemoryStore {
@@ -83,6 +84,8 @@ pub(crate) struct Tables {
     pub(crate) vector_files: BTreeSet<FileId>,
     pub(crate) document_pages: BTreeMap<FileId, Vec<DocumentPage>>,
     pub(crate) chat_summaries: HashMap<ChatId, HistorySummary>,
+    /// `notes`, and whether the user deleted them.
+    pub(crate) notes: BTreeMap<NoteId, (Note, bool)>,
     pub(crate) turn_contexts: BTreeMap<(ChatId, [u8; 32]), (UserId, TurnContext)>,
     /// The two `auth.users` columns Copilot reads (`ScheduleRepository::due`).
     pub(crate) users: HashMap<UserId, Owner>,

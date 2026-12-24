@@ -25,6 +25,7 @@ pub mod health;
 #[cfg(feature = "memory")]
 pub mod memories;
 pub mod models;
+pub mod notes;
 #[cfg(feature = "accounts")]
 pub mod oauth;
 #[cfg(feature = "rag")]
@@ -104,6 +105,7 @@ pub fn api() -> OpenApiRouter<AppState> {
     let api = OpenApiRouter::new()
         .merge(settings::router())
         .merge(retention::router())
+        .merge(notes::router())
         .merge(statistics::router())
         .merge(capabilities::router())
         .merge(models::router())
@@ -322,6 +324,9 @@ mod tests {
         ("PUT", "/api/encryption/open/files/{id}"),
         ("POST", "/api/encryption/open/finish"),
         ("POST", "/api/encryption/disable"),
+        ("GET", "/api/notes"),
+        ("PATCH", "/api/notes/{id}"),
+        ("DELETE", "/api/notes/{id}"),
         #[cfg(feature = "memory")]
         ("GET", "/api/memories"),
         #[cfg(feature = "memory")]

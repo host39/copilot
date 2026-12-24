@@ -1,7 +1,8 @@
 //! Background summaries of long chats (the soft limit): once a chat has been idle for
 //! `COMPACT_IDLE_SECS` after a finished answer, its earlier messages are folded into its summary
-//! when they fill most of the model's context window (`CompactionTrigger::Idle`), so the turn
-//! that would cross the limit does not wait for it. A new turn of the chat, or shutdown, stops
+//! when they fill most of the model's context window or are two weeks old
+//! (`CompactionTrigger::Idle`), so the turn that would cross the limit does not wait for it, and
+//! old messages have notes before they are removed. A new turn of the chat, or shutdown, stops
 //! the wait and the summary being written; nothing is lost, since the engine summarizes at the
 //! limit anyway.
 
@@ -101,18 +102,21 @@ async fn summarize(
     chat: ChatId,
     cancel: &CancellationToken,
 ) -> DomainResult<()> {
-    let planned = state
-        .chats
-        .compaction(actor, chat, CompactionTrigger::Idle)
-        .await?;
-    let Some(compaction) = planned else {
-        return Ok(());
-    };
-    if state.engine.compact(&compaction, cancel).await?.is_some() {
+    // What one compaction leaves over, the next one takes: each gets further.
+    loop {
+        let planned = state
+            .chats
+            .compaction(actor, chat, CompactionTrigger::Idle)
+            .await?;
+        let Some(compaction) = planned else {
+            return Ok(());
+        };
+        if state.engine.compact(&compaction, cancel).await?.is_none() {
+            return Ok(());
+        }
         let chat_id = chat.into();
         state
             .runs
             .publish(actor.user_id, UserEvent::ChatUpdated { chat_id });
     }
-    Ok(())
 }

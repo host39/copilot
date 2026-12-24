@@ -4,8 +4,8 @@
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use copilot_core::{
-    CoveredMessages, DomainResult, FileId, Removed, Retention, RetentionRepository, StoredChat,
-    UserId,
+    ChatId, CoveredMessages, DomainResult, FileId, Removed, Retention, RetentionRepository,
+    StoredChat, UserId,
 };
 use copilot_records::rows::{CoveredRow, RetentionRow, StoredChatRow};
 use uuid::Uuid;
@@ -244,5 +244,33 @@ impl RetentionRepository for PgStore {
         drop_orphans(&mut tx, user, covered.chat_id, orphans, key).await?;
         tx.commit().await.map_err(failed(key))?;
         Ok(u32::try_from(deleted).unwrap_or(u32::MAX))
+    }
+
+    async fn uncovered(
+        &self,
+        user: UserId,
+        before: DateTime<Utc>,
+        limit: u32,
+    ) -> DomainResult<Vec<ChatId>> {
+        let ids: Vec<Uuid> = sqlx::query_scalar(concat!(
+            "SELECT c.id FROM chats c \
+             LEFT JOIN chat_summaries s ON s.chat_id = c.id \
+             LEFT JOIN messages through ON through.id = s.through_message_id \
+             WHERE c.user_id = $1 AND EXISTS (SELECT FROM messages m \
+               WHERE m.chat_id = c.id AND m.role = 'user' AND m.created_at < $2 \
+               AND (through.seq IS NULL OR m.seq > through.seq) \
+               AND EXISTS (SELECT FROM messages later WHERE later.chat_id = c.id \
+                 AND later.role = 'user' AND later.seq > m.seq)) \
+             AND NOT ",
+            is_open!(),
+            " ORDER BY c.updated_at, c.id LIMIT $3"
+        ))
+        .bind(user.uuid())
+        .bind(before)
+        .bind(i64::from(limit))
+        .fetch_all(self.pool())
+        .await
+        .map_err(failed("database.retention.uncovered.failed"))?;
+        Ok(ids.into_iter().map(ChatId::new).collect())
     }
 }

@@ -3,12 +3,14 @@
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use copilot_core::{
-    CoveredMessages, DomainResult, FileId, RecordKind, Removed, Retention, RetentionRepository,
-    StoredChat, UserId,
+    ChatId, CoveredMessages, DomainResult, FileId, RecordKind, Removed, Retention,
+    RetentionRepository, StoredChat, UserId,
 };
 use copilot_records::rows::{CoveredRow, RetentionRow, StoredChatRow};
 use rusqlite::params;
+use serde::Deserialize;
 use serde_json::Value;
+use uuid::Uuid;
 
 use crate::store::Store;
 use crate::store::db::{Fields, fields, list, time};
@@ -18,6 +20,11 @@ const CHAT: &str = "SELECT c.id, c.caller_chat_id, \
      max(c.updated_at, COALESCE(c.last_read_at, c.updated_at)) AS used_at, c.pinned, \
      EXISTS (SELECT 1 FROM messages m WHERE m.chat_id = c.id \
        AND m.status IN ('streaming', 'awaiting_approval')) AS \"is_open [boolean]\"";
+
+#[derive(Deserialize)]
+struct UncoveredRow {
+    id: Uuid,
+}
 
 #[async_trait]
 impl RetentionRepository for Store {
@@ -195,6 +202,32 @@ impl RetentionRepository for Store {
                 )?;
             }
             Ok(u32::try_from(deleted).unwrap_or(u32::MAX))
+        })
+        .await
+    }
+
+    async fn uncovered(
+        &self,
+        _user: UserId,
+        before: DateTime<Utc>,
+        limit: u32,
+    ) -> DomainResult<Vec<ChatId>> {
+        self.read("device.retention.uncovered.failed", move |db| {
+            let rows: Vec<UncoveredRow> = db.all(
+                "SELECT c.id FROM chats c \
+                 LEFT JOIN chat_summaries s ON s.chat_id = c.id \
+                 LEFT JOIN messages through ON through.id = s.through_message_id \
+                 WHERE EXISTS (SELECT 1 FROM messages m \
+                   WHERE m.chat_id = c.id AND m.role = 'user' AND m.created_at < ?1 \
+                   AND (through.id IS NULL OR (m.seq, m.id) > (through.seq, through.id)) \
+                   AND EXISTS (SELECT 1 FROM messages later WHERE later.chat_id = c.id \
+                     AND later.role = 'user' AND (later.seq, later.id) > (m.seq, m.id))) \
+                 AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.chat_id = c.id \
+                   AND m.status IN ('streaming', 'awaiting_approval')) \
+                 ORDER BY c.updated_at, c.id LIMIT ?2",
+                params![time(before), limit],
+            )?;
+            Ok(rows.into_iter().map(|row| ChatId::new(row.id)).collect())
         })
         .await
     }

@@ -8,7 +8,7 @@ use copilot_core::{
 };
 use copilot_database::{DbPool, PgStore};
 
-use crate::{at, file_in, store, updated_at, user};
+use crate::{at, file_in, folded, store, updated_at, user};
 
 fn service(store: &PgStore) -> RetentionService {
     let store = Arc::new(store.clone());
@@ -160,7 +160,7 @@ async fn summarized_messages_go_with_their_files_and_the_last_covered_question_s
         created_at: at(3),
     };
     assert!(
-        HistorySummaryRepository::save(&store, &summary)
+        HistorySummaryRepository::save(&store, &folded(&summary, &[]))
             .await
             .unwrap()
     );

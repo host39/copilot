@@ -175,6 +175,28 @@ CREATE TABLE chat_summaries (
 
 CREATE INDEX chat_summaries_through_message_id_idx ON chat_summaries (through_message_id);
 
+-- What mattered in the messages of a chat from `starts_at` to `ends_at`, written together with
+-- its summary. It stays when old messages are removed. A `deleted` one waits, out of sight, for
+-- the next summary, which leaves out what it says.
+CREATE TABLE notes (
+  starts_at    timestamptz NOT NULL,
+  ends_at      timestamptz NOT NULL,
+  created_at   timestamptz NOT NULL,
+  corrected_at timestamptz,
+  id           uuid        PRIMARY KEY,
+  user_id      uuid        NOT NULL,
+  chat_id      uuid        NOT NULL,
+  deleted      boolean     NOT NULL DEFAULT false,
+  content      text        NOT NULL,
+  UNIQUE (id, user_id),
+  CHECK (starts_at <= ends_at),
+  FOREIGN KEY (chat_id, user_id) REFERENCES chats (id, user_id) ON DELETE CASCADE
+);
+
+CREATE INDEX notes_user_id_idx ON notes (user_id, id);
+CREATE INDEX notes_chat_id_idx ON notes (chat_id);
+CREATE INDEX notes_content_idx ON notes USING gin (to_tsvector('simple', content));
+
 CREATE TRIGGER chat_tool_servers_owner BEFORE INSERT OR UPDATE OF tool_server_id ON chat_tool_servers
   FOR EACH ROW EXECUTE FUNCTION reference_owner(
     'tool_server_id', 'tool_server_owner_id', 'tool_server_shared', 'tool_servers');

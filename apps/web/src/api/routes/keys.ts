@@ -5,6 +5,7 @@
 import type {
   ChatListQuery,
   MemoryListQuery,
+  NoteListQuery,
   ProjectListQuery,
   ScheduleListQuery,
 } from "@copilot/contracts";
@@ -72,6 +73,9 @@ export const keys = {
   memoryList: (query: MemoryListQuery) => ["memories", "list", query] as const,
   /** The memories of one chat, stale with every other memory. */
   chatMemories: (chatId: string) => ["memories", "chat", chatId] as const,
+
+  notes: ["notes"] as const,
+  noteList: (query: NoteListQuery) => ["notes", "list", query] as const,
 
   plugins: ["plugins"] as const,
   plugin: (pluginId: string) => ["plugins", pluginId] as const,

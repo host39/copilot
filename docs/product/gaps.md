@@ -17,7 +17,7 @@ Where each part of [the requirements](./requirements.md) stands, checked against
 | Remember things about the user and a project | Open | [#14](https://github.com/host39/copilot/issues/14) |
 | Answer across chats and memories | Open | [#15](https://github.com/host39/copilot/issues/15) |
 | Go on past the context window, soft and hard limit | Built | [#18](https://github.com/host39/copilot/issues/18) |
-| Compact or delete history | Built | Summaries and whole chats. Deleting single messages is not planned |
+| Compact or delete history | Built | Summaries with dated notes that the user can read, correct, and delete, and whole chats. Deleting single messages is not planned |
 | See specialist activity and history | Open | [#24](https://github.com/host39/copilot/issues/24), [#25](https://github.com/host39/copilot/issues/25) |
 | Optional optimizer, retention, and a storage cap | Built | Settings, Retention removes unused chats, summarized messages, and chats above a size, all off by default ([ADR-015](../adr/015-retention-and-optimizer.md)). Settings, Usage shows the speed, cost, and failures of answers, and models may read them when the user allows it. Settings, Review has a model read picked chats and write a report that changes nothing |
 | Phone and desktop chat | Built | Web app, Linux app, and Android app, with the same chats, tools, and approvals. The Linux app can also run tool servers on the user's computer |

@@ -122,6 +122,10 @@ generated_id!(
     MemoryId
 );
 generated_id!(
+    /// A note of a chat.
+    NoteId
+);
+generated_id!(
     /// A marketplace or repository of plugins the user added.
     PluginSourceId
 );

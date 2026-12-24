@@ -444,6 +444,7 @@ describe("Settings' sections", () => {
       "Appearance",
       "Home",
       "Personal Instructions",
+      "Notes",
       "Features",
       "Usage",
       "Review",

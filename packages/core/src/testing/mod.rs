@@ -16,6 +16,7 @@ mod file;
 mod gateway;
 #[cfg(feature = "memory")]
 mod memory;
+mod note;
 #[cfg(feature = "plugins")]
 mod plugin;
 mod project;

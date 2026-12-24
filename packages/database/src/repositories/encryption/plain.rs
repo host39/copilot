@@ -6,7 +6,7 @@ use sqlx::PgConnection;
 
 /// The order in which rows are written: each table after the ones its rows name. A reference to a
 /// later table, or to its own, is set at the end.
-const ORDER: [&str; 24] = [
+const ORDER: [&str; 25] = [
     "user_settings",
     "retention",
     "tool_servers",
@@ -28,6 +28,7 @@ const ORDER: [&str; 24] = [
     "chat_memories_off",
     "messages",
     "chat_summaries",
+    "notes",
     "turn_contexts",
     "files",
     "file_scans",

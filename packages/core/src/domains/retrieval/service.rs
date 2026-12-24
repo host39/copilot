@@ -2,10 +2,13 @@
 
 use std::sync::Arc;
 
+use futures_util::future::try_join;
+
 use crate::domains::chat::{Chat, ChatRepository};
 use crate::domains::file::{
     FileKind, FileOwner, FileRepository, MediaType, ReadFailure, Reading, StoredFile,
 };
+use crate::domains::note::NoteEntry;
 use crate::domains::project::ProjectRepository;
 use crate::domains::retrieval::citation::{parse, tag};
 use crate::domains::retrieval::entities::{
@@ -16,7 +19,9 @@ use crate::domains::retrieval::ports::{MeaningSearch, RetrievalRepository};
 use crate::ports::clock::Clock;
 use crate::ports::worker::{InlineWorker, Worker, offload};
 use crate::shared::actor::Actor;
-use crate::shared::constants::{CHAT_PASSAGES, FILE_CANDIDATES, FILE_PASSAGES, READABLE_CHATS_MAX};
+use crate::shared::constants::{
+    CHAT_PASSAGES, FILE_CANDIDATES, FILE_PASSAGES, NOTE_PASSAGES, READABLE_CHATS_MAX,
+};
 use crate::shared::errors::{DomainError, DomainResult};
 use crate::shared::ids::{ChatId, FileId};
 
@@ -263,20 +268,39 @@ impl RetrievalService {
         Ok(self.access_of(actor, chat).await?.scope(chat))
     }
 
+    /// Whether a search of chats could find anything.
+    pub(crate) async fn may_search_chats(&self, actor: &Actor, chat: &Chat) -> DomainResult<bool> {
+        Ok(self.scope(actor, chat).await?.is_some()
+            || self.store.has_notes(actor.user_id, chat.id()).await?)
+    }
+
+    /// Messages of the chats that `chat` may read, and notes of those and of its own.
     pub(crate) async fn search_chats(
         &self,
         actor: &Actor,
         chat: &Chat,
         filter: &ChatFilter,
-    ) -> DomainResult<Vec<ChatPassage>> {
-        let Some(scope) = self.scope(actor, chat).await? else {
+    ) -> DomainResult<(Vec<ChatPassage>, Vec<NoteEntry>)> {
+        let (user, scope) = (actor.user_id, self.scope(actor, chat).await?);
+        if scope.is_none() && !self.store.has_notes(user, chat.id()).await? {
             return Err(DomainError::validation(
                 "This chat may not read other chats.",
             ));
+        }
+        let messages = async {
+            match &scope {
+                Some(scope) => {
+                    self.store
+                        .search_chats(user, chat.id(), scope, filter, CHAT_PASSAGES)
+                        .await
+                }
+                None => Ok(Vec::new()),
+            }
         };
-        self.store
-            .search_chats(actor.user_id, chat.id(), &scope, filter, CHAT_PASSAGES)
-            .await
+        let notes = self
+            .store
+            .search_notes(user, chat.id(), scope.as_ref(), filter, NOTE_PASSAGES);
+        try_join(messages, notes).await
     }
 
     async fn access_of(&self, actor: &Actor, chat: &Chat) -> DomainResult<ChatAccess> {

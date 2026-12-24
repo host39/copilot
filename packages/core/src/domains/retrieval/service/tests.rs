@@ -6,11 +6,12 @@ use super::*;
 use crate::domains::chat::{Message, MessageRepository, Part, RunMode};
 use crate::domains::conversation::{Extension, ExtensionTurn};
 use crate::domains::file::{FileLimits, FileService, FileUpdate};
+use crate::domains::note::Note;
 use crate::domains::project::{NewProject, ProjectService};
 use crate::domains::retrieval::{SEARCH_CHATS, SEARCH_FILES};
 use crate::domains::settings::{Switches, UserSettings};
 use crate::shared::constants::SEARCH_QUERY_CHARS;
-use crate::shared::ids::ProjectId;
+use crate::shared::ids::{NoteId, ProjectId};
 use crate::testing::{FixedClock, MemoryStore, actor};
 
 struct Fixture {
@@ -634,4 +635,47 @@ async fn a_search_by_meaning_joins_the_words_only_with_documents_on() {
     assert_eq!(many.len(), FILE_PASSAGES as usize);
     let down = Err(DomainError::validation("down"));
     assert_eq!(parts(down, true).await, [1], "the words still answer");
+}
+
+#[tokio::test]
+async fn notes_are_found_in_the_own_chat_and_in_those_it_may_read() {
+    let f = fixture();
+    let trip = f.chat(&f.user, "Trip", None, "Hi").await;
+    let asking = f.chat(&f.user, "Asking", None, "Hi").await;
+    for (chat, content) in [
+        (&trip, "The hotel is Lisboa."),
+        (&asking, "The hotel has a pool."),
+    ] {
+        let now = f.clock.now();
+        let note = Note {
+            id: NoteId::generate(),
+            user_id: f.user.user_id,
+            chat_id: chat.id(),
+            starts_at: now - Duration::days(9),
+            ends_at: now - Duration::days(8),
+            content: content.to_owned(),
+            created_at: now,
+            corrected_at: None,
+        };
+        f.store.add_note(note);
+    }
+    let found = async |arguments: Value| {
+        let found = f.call(&asking, SEARCH_CHATS, arguments).await.unwrap();
+        let notes = found["notes"].as_array().unwrap().iter();
+        let mut texts: Vec<String> = notes
+            .map(|note| note["text"].as_str().unwrap().to_owned())
+            .collect();
+        texts.sort();
+        texts
+    };
+    let both = ["The hotel has a pool.", "The hotel is Lisboa."];
+    assert_eq!(found(json!({"query": "hotel"})).await, both);
+    assert_eq!(found(json!({"query": "pool"})).await, both[..1]);
+    let since = |days| (f.clock.now() - Duration::days(days)).to_rfc3339();
+    assert_eq!(found(json!({"after": since(8)})).await, both);
+    assert!(found(json!({"after": since(7)})).await.is_empty());
+
+    f.access(&asking, ChatAccessMode::None, Vec::new()).await;
+    assert_eq!(f.tools(&asking, true).await, [SEARCH_CHATS]);
+    assert_eq!(found(json!({"query": "hotel"})).await, both[..1], "its own");
 }

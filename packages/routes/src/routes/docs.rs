@@ -159,7 +159,7 @@ mod tests {
             + if cfg!(feature = "rag") { 6 } else { 0 }
             + if cfg!(feature = "specialists") { 3 } else { 0 }
             + if cfg!(feature = "plugins") { 16 } else { 0 };
-        assert_eq!(checked, 91 + optional, "every Copilot route of the spec");
+        assert_eq!(checked, 94 + optional, "every Copilot route of the spec");
     }
 
     #[tokio::test]

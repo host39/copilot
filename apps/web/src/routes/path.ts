@@ -23,6 +23,7 @@ const path = {
   homeSettings: "/settings/home",
   instructions: "/settings/instructions",
   memory: "/settings/memory",
+  notes: "/settings/notes",
   features: "/settings/features",
   usage: "/settings/usage",
   review: "/settings/review",

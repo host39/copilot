@@ -8,8 +8,8 @@ use chrono::{DateTime, Utc};
 
 use crate::domains::chat::{
     ApprovedTool, CallDecision, Chat, ChatCursor, ChatFork, ChatParts, ChatQuery, ChatRepository,
-    ChatSummary, ContextHash, HistorySummary, HistorySummaryRepository, INTERRUPTED, Message,
-    MessageParts, MessageRepository, MessageStatus, Page, Role, SearchHit, TurnContext,
+    ChatSummary, ContextHash, Folded, HistorySummary, HistorySummaryRepository, INTERRUPTED,
+    Message, MessageParts, MessageRepository, MessageStatus, Page, Role, SearchHit, TurnContext,
     TurnContextRepository,
 };
 use crate::domains::file::{FileOwner, FileRepository, StoredFile, StoredFileParts};
@@ -311,6 +311,7 @@ impl MessageRepository for MemoryStore {
     ) -> DomainResult<()> {
         let mut tables = self.tables();
         if let Some(seq) = tables.seq(user, chat, from) {
+            tables.drop_notes(chat, seq);
             tables
                 .messages
                 .retain(|stored_seq, stored| stored.chat_id() != chat || *stored_seq < seq);
@@ -332,6 +333,7 @@ impl MessageRepository for MemoryStore {
             return Ok(0);
         };
         let before = tables.messages.len();
+        tables.drop_notes(chat, seq + 1);
         tables
             .messages
             .retain(|stored_seq, stored| stored.chat_id() != chat || *stored_seq <= seq);
@@ -473,24 +475,32 @@ impl HistorySummaryRepository for MemoryStore {
             .cloned())
     }
 
-    async fn save(&self, summary: &HistorySummary) -> DomainResult<bool> {
+    async fn save(&self, folded: &Folded) -> DomainResult<bool> {
         let mut tables = self.tables();
-        let kept = tables
-            .seq(summary.user_id, summary.chat_id, summary.through)
-            .is_some();
-        if kept {
-            tables
-                .chat_summaries
-                .insert(summary.chat_id, summary.clone());
+        let (user, chat) = (folded.summary.user_id, folded.summary.chat_id);
+        if tables.seq(user, chat, folded.summary.through).is_none() {
+            return Ok(false);
         }
-        Ok(kept)
+        tables.chat_summaries.insert(chat, folded.summary.clone());
+        tables.notes.retain(|id, (note, _)| {
+            let is_replaced = note.starts_at >= folded.since && note.corrected_at.is_none();
+            note.chat_id != chat || !(is_replaced || folded.forgotten.contains(id))
+        });
+        for note in &folded.notes {
+            tables.notes.insert(note.id, (note.clone(), false));
+        }
+        Ok(true)
     }
 
     async fn delete(&self, user: UserId, chat: ChatId) -> DomainResult<bool> {
         let found = HistorySummaryRepository::get(self, user, chat)
             .await?
             .is_some();
-        self.tables().chat_summaries.remove(&chat);
+        let mut tables = self.tables();
+        tables.chat_summaries.remove(&chat);
+        tables
+            .notes
+            .retain(|_, (note, deleted)| note.chat_id != chat || !*deleted);
         Ok(found)
     }
 }
@@ -534,7 +544,16 @@ impl Tables {
         Ok(())
     }
 
-    /// A message write moves the chat's `updated_at`.
+    /// Deletes the notes that cover a message of `chat` from `seq` on.
+    fn drop_notes(&mut self, chat: ChatId, seq: u64) {
+        let mut gone = self.messages.range(seq..).map(|(_, message)| message);
+        let first = gone.find(|message| message.chat_id() == chat);
+        if let Some(at) = first.map(Message::created_at) {
+            self.notes
+                .retain(|_, (note, _)| note.chat_id != chat || note.ends_at < at);
+        }
+    }
+
     /// Deletes the files of `ids` that `chat` of `user` still owns.
     fn drop_orphans(&mut self, user: UserId, chat: ChatId, ids: &[FileId]) {
         self.files.retain(|id, (file, _)| {
@@ -542,6 +561,7 @@ impl Tables {
         });
     }
 
+    /// A message write moves the chat's `updated_at`.
     fn touch_chat(&mut self, id: ChatId, at: DateTime<Utc>) {
         if let Some(chat) = self.chats.get_mut(&id) {
             *chat = Chat::restore(ChatParts {
@@ -594,6 +614,7 @@ impl Tables {
         self.messages.retain(|_, message| message.chat_id() != id);
         self.turn_contexts.retain(|(chat, _), _| *chat != id);
         self.chat_summaries.remove(&id);
+        self.notes.retain(|_, (note, _)| note.chat_id != id);
         self.files
             .retain(|_, (file, _)| file.owner() != FileOwner::Chat(id));
         for chat in self.chats.values_mut() {

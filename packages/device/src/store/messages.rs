@@ -3,11 +3,11 @@
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use copilot_core::{
-    CallDecision, ChatId, ContextHash, DomainResult, FileId, HistorySummary,
+    CallDecision, ChatId, ContextHash, DomainResult, FileId, Folded, HistorySummary,
     HistorySummaryRepository, INTERRUPTED, Message, MessageId, MessageRepository, SearchHit,
     TurnContext, TurnContextRepository, UserId,
 };
-use copilot_records::rows::{ContextRow, MessageRow, SummaryRow};
+use copilot_records::rows::{ContextRow, MessageRow, NoteRow, SummaryRow};
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -16,6 +16,7 @@ use uuid::Uuid;
 use crate::store::Store;
 use crate::store::db::{Db, fields, list, time};
 use crate::store::error::StoreResult;
+use crate::store::notes::save_notes;
 
 /// Messages that are not finished: an answer that is being written, and one whose tools run, which
 /// is stored as complete until their results follow. Another device never gets them.
@@ -92,7 +93,8 @@ fn touch(db: &Db<'_>, chat: &str, at: DateTime<Utc>) -> StoreResult<()> {
     Ok(())
 }
 
-/// Deletes the messages of a chat after one of them, and it too when `including`. Then those of
+/// Deletes the messages of a chat after one of them, and it too when `including`, with the notes
+/// that cover any of them. Then those of
 /// `orphans` that the chat still owns: files that only deleted messages named.
 fn delete_tail(
     db: &Db<'_>,
@@ -106,6 +108,12 @@ fn delete_tail(
         "DELETE FROM messages WHERE chat_id = ?1 AND (seq, id) {sign} \
          (SELECT seq, id FROM messages WHERE id = ?2 AND chat_id = ?1)"
     );
+    let gone = format!(
+        "DELETE FROM notes WHERE chat_id = ?1 AND ends_at >= \
+         (SELECT min(created_at) FROM messages WHERE chat_id = ?1 AND (seq, id) {sign} \
+           (SELECT seq, id FROM messages WHERE id = ?2 AND chat_id = ?1))"
+    );
+    db.execute(&gone, [chat, &from.to_string()])?;
     let deleted = db.execute(&sql, [chat, &from.to_string()])?;
     if deleted > 0 {
         db.execute(
@@ -340,8 +348,11 @@ impl HistorySummaryRepository for Store {
         Ok(row.map(|row| row.summary(user, chat)))
     }
 
-    async fn save(&self, summary: &HistorySummary) -> DomainResult<bool> {
+    async fn save(&self, folded: &Folded) -> DomainResult<bool> {
+        let summary = &folded.summary;
         let (chat, row) = (summary.chat_id.to_string(), SummaryRow::from(summary));
+        let notes: Vec<NoteRow> = folded.notes.iter().map(NoteRow::from).collect();
+        let (since, forgotten) = (folded.since, list(&folded.forgotten));
         self.write("device.chat-summaries.save.failed", move |db| {
             // A summary of a message that was deleted meanwhile is not stored.
             let sql = "SELECT EXISTS (SELECT 1 FROM messages WHERE id = ?1 AND chat_id = ?2)";
@@ -352,8 +363,9 @@ impl HistorySummaryRepository for Store {
             let sql = "DELETE FROM chat_summaries WHERE chat_id = ?1";
             db.execute(sql, [&chat])?;
             let mut row = fields(row)?;
-            row.insert("chat_id".to_owned(), chat.into());
+            row.insert("chat_id".to_owned(), chat.clone().into());
             db.insert("chat_summaries", &row)?;
+            save_notes(db, &chat, notes, since, &forgotten)?;
             Ok(true)
         })
         .await
@@ -361,8 +373,10 @@ impl HistorySummaryRepository for Store {
 
     async fn delete(&self, _user: UserId, chat: ChatId) -> DomainResult<bool> {
         self.write("device.chat-summaries.delete.failed", move |db| {
+            let chat = chat.to_string();
+            db.execute("DELETE FROM notes WHERE chat_id = ?1 AND deleted", [&chat])?;
             let sql = "DELETE FROM chat_summaries WHERE chat_id = ?1";
-            Ok(db.execute(sql, [chat.to_string()])? > 0)
+            Ok(db.execute(sql, [&chat])? > 0)
         })
         .await
     }

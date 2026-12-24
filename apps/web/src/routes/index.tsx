@@ -44,6 +44,7 @@ const Appearance = lazy(() => import("@web/routes/settings/appearance/page"));
 const HomeSettings = lazy(() => import("@web/routes/settings/home/page"));
 const Instructions = lazy(() => import("@web/routes/settings/instructions/page"));
 const Memory = BUILD_MEMORY ? lazy(() => import("@web/routes/settings/memory/page")) : null;
+const Notes = lazy(() => import("@web/routes/settings/notes/page"));
 const FeatureSettings = lazy(() => import("@web/routes/settings/features/page"));
 const Usage = lazy(() => import("@web/routes/settings/usage/page"));
 const Review = lazy(() => import("@web/routes/settings/review/page"));
@@ -114,6 +115,7 @@ const dialogs = (
         <Route path={path.homeSettings} element={<HomeSettings />} />
         <Route path={path.instructions} element={<Instructions />} />
         <Route path={path.memory} element={Memory ? <Memory /> : <MissingSection />} />
+        <Route path={path.notes} element={<Notes />} />
         <Route path={path.features} element={<FeatureSettings />} />
         <Route path={path.usage} element={<Usage />} />
         <Route path={path.review} element={<Review />} />

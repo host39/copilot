@@ -91,6 +91,8 @@ import type { ModelResponse } from "@contracts/generated/ModelResponse";
 import type { MoveFileRequest } from "@contracts/generated/MoveFileRequest";
 import type { NewKeyRequest } from "@contracts/generated/NewKeyRequest";
 import type { NewPluginSourceRequest } from "@contracts/generated/NewPluginSourceRequest";
+import type { NoteListQuery } from "@contracts/generated/NoteListQuery";
+import type { NoteResponse } from "@contracts/generated/NoteResponse";
 import type { OAuthClientInput } from "@contracts/generated/OAuthClientInput";
 import type { OAuthConfirmRequest } from "@contracts/generated/OAuthConfirmRequest";
 import type { OAuthStartRequest } from "@contracts/generated/OAuthStartRequest";
@@ -179,6 +181,7 @@ import type { UnlockWayKind } from "@contracts/generated/UnlockWayKind";
 import type { UpdateChatRequest } from "@contracts/generated/UpdateChatRequest";
 import type { UpdateFileRequest } from "@contracts/generated/UpdateFileRequest";
 import type { UpdateMemoryRequest } from "@contracts/generated/UpdateMemoryRequest";
+import type { UpdateNoteRequest } from "@contracts/generated/UpdateNoteRequest";
 import type { UpdatePluginRequest } from "@contracts/generated/UpdatePluginRequest";
 import type { UpdatePluginSourceRequest } from "@contracts/generated/UpdatePluginSourceRequest";
 import type { UpdateProjectRequest } from "@contracts/generated/UpdateProjectRequest";
@@ -269,6 +272,8 @@ export type { ModelResponse } from "@contracts/generated/ModelResponse";
 export type { MoveFileRequest } from "@contracts/generated/MoveFileRequest";
 export type { NewKeyRequest } from "@contracts/generated/NewKeyRequest";
 export type { NewPluginSourceRequest } from "@contracts/generated/NewPluginSourceRequest";
+export type { NoteListQuery } from "@contracts/generated/NoteListQuery";
+export type { NoteResponse } from "@contracts/generated/NoteResponse";
 export type { OAuthClientInput } from "@contracts/generated/OAuthClientInput";
 export type { OAuthConfirmRequest } from "@contracts/generated/OAuthConfirmRequest";
 export type { OAuthStartRequest } from "@contracts/generated/OAuthStartRequest";
@@ -357,6 +362,7 @@ export type { UnlockWayKind } from "@contracts/generated/UnlockWayKind";
 export type { UpdateChatRequest } from "@contracts/generated/UpdateChatRequest";
 export type { UpdateFileRequest } from "@contracts/generated/UpdateFileRequest";
 export type { UpdateMemoryRequest } from "@contracts/generated/UpdateMemoryRequest";
+export type { UpdateNoteRequest } from "@contracts/generated/UpdateNoteRequest";
 export type { UpdateProjectRequest } from "@contracts/generated/UpdateProjectRequest";
 export type { UpdateScheduleRequest } from "@contracts/generated/UpdateScheduleRequest";
 export type { UpdateSettingsRequest } from "@contracts/generated/UpdateSettingsRequest";
@@ -600,6 +606,31 @@ export const chatMemoryResponseSchema = z.object({
 export const chatMemoryRequestSchema = z.object({
   enabled: z.boolean(),
 }) satisfies z.ZodType<ChatMemoryRequest>;
+
+// Notes
+
+export const noteResponseSchema = z.object({
+  id,
+  chatId: id,
+  chatTitle: z.string(),
+  projectId: id.nullable(),
+  startsAt: timestamp,
+  endsAt: timestamp,
+  content: z.string(),
+  createdAt: timestamp,
+  correctedAt: timestamp.nullable(),
+}) satisfies z.ZodType<NoteResponse>;
+
+export const noteListQuerySchema = z.object({
+  projectId: id.optional(),
+  chatId: id.optional(),
+  q: z.string().optional(),
+  cursor: z.string().optional(),
+}) satisfies z.ZodType<NoteListQuery>;
+
+export const updateNoteRequestSchema = z.object({
+  content: z.string(),
+}) satisfies z.ZodType<UpdateNoteRequest>;
 
 // Sharing
 
@@ -1821,6 +1852,10 @@ export const memoryListBodySchema = listResponseSchema(memoryResponseSchema);
 export const memoryBodySchema = detailsResponseSchema(memoryResponseSchema);
 
 export const chatMemoryListBodySchema = listResponseSchema(chatMemoryResponseSchema);
+
+export const notePageBodySchema = pageResponseSchema(noteResponseSchema);
+
+export const noteBodySchema = detailsResponseSchema(noteResponseSchema);
 
 export const chatAccessBodySchema = detailsResponseSchema(chatAccessSchema);
 
