@@ -67,6 +67,11 @@ pub enum ToolStatus {
 }
 
 text_enum!(Role { User => "user", Assistant => "assistant", Tool => "tool" });
+text_enum!(ReportOutcome {
+    Done => "done",
+    AwaitingApproval => "awaiting_approval",
+    Failed => "failed",
+});
 text_enum!(MessageStatus {
     Streaming => "streaming",
     Complete => "complete",
@@ -143,6 +148,28 @@ pub enum Part {
     },
     ToolCall(ToolCallPart),
     ToolResult(ToolResultPart),
+    /// What a schedule's run told the main thread; the answer follows as text.
+    Report(ReportPart),
+}
+
+/// Where a report in a main thread comes from.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ReportPart {
+    /// The title of the run's chat: the schedule's name and the date.
+    pub title: String,
+    /// The run's chat, which may be gone.
+    pub chat_id: ChatId,
+    pub outcome: ReportOutcome,
+}
+
+/// How the run of a report went.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum ReportOutcome {
+    Done,
+    /// It waits for the user in its own chat.
+    AwaitingApproval,
+    /// The text says why.
+    Failed,
 }
 
 /// A tool call the model made.
@@ -284,6 +311,22 @@ impl Message {
             parts,
             now,
         )
+    }
+
+    /// What a schedule's run tells the main thread. Its role is the user's, as a report starts a
+    /// turn of its own, but nobody answers it.
+    pub fn report(
+        user_id: UserId,
+        chat_id: ChatId,
+        report: ReportPart,
+        text: String,
+        now: DateTime<Utc>,
+    ) -> Self {
+        let mut parts = vec![Part::Report(report)];
+        if !text.is_empty() {
+            parts.push(Part::Text { text });
+        }
+        Self::user(user_id, chat_id, parts, now)
     }
 
     /// A complete `tool` message with the results of one round, in call order.
@@ -441,6 +484,19 @@ impl Message {
             .filter(|call| call.approval == Approval::Pending)
     }
 
+    /// The report this message is, when a schedule wrote it.
+    pub fn as_report(&self) -> Option<&ReportPart> {
+        self.parts.iter().find_map(|part| match part {
+            Part::Report(report) => Some(report),
+            _ => None,
+        })
+    }
+
+    /// Whether the user asked this, so an answer belongs to it.
+    pub fn is_question(&self) -> bool {
+        self.role == Role::User && self.as_report().is_none()
+    }
+
     /// The attachments of this message.
     pub fn files(&self) -> impl Iterator<Item = FileId> + '_ {
         self.parts.iter().filter_map(|part| match part {
@@ -549,6 +605,53 @@ impl Message {
     pub fn updated_at(&self) -> DateTime<Utc> {
         self.updated_at
     }
+}
+
+/// A chat's messages, ordered by `seq`, as the model reads them. A report can arrive while a turn
+/// answers or waits for approval; it goes before the question of that turn, so no call is cut
+/// from its result.
+pub fn settled(history: Vec<Message>) -> Vec<Message> {
+    if history.iter().all(|message| message.as_report().is_none()) {
+        return history;
+    }
+    let mut settled = Vec::with_capacity(history.len());
+    let mut arrived = Vec::new();
+    for message in history {
+        if message.as_report().is_some() {
+            arrived.push(message);
+            continue;
+        }
+        let place = match message.is_question() {
+            true => settled.len(),
+            false => turn_start(&settled),
+        };
+        settled.splice(place..place, arrived.drain(..));
+        settled.push(message);
+    }
+    let place = match settled.last().is_some_and(goes_on) {
+        true => turn_start(&settled),
+        false => settled.len(),
+    };
+    settled.splice(place..place, arrived);
+    settled
+}
+
+/// Whether the turn that ends with `message` has more to come: calls to decide or to run, or
+/// results to answer.
+fn goes_on(message: &Message) -> bool {
+    let open = matches!(
+        message.status,
+        MessageStatus::Complete | MessageStatus::AwaitingApproval
+    );
+    message.role == Role::Tool || (open && message.calls().next().is_some())
+}
+
+/// The place of the last question of `history`.
+fn turn_start(history: &[Message]) -> usize {
+    history
+        .iter()
+        .rposition(Message::is_question)
+        .unwrap_or_default()
 }
 
 /// The results that close a paused round the user skipped by sending a new message: pending

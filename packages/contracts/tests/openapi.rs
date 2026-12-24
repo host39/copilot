@@ -222,7 +222,8 @@ fn unions_are_tagged_by_type() {
             "audio",
             "reasoning",
             "toolCall",
-            "toolResult"
+            "toolResult",
+            "report"
         ]
     );
     for variant in schemas["ChatStreamEvent"]["oneOf"]

@@ -6,7 +6,8 @@ use std::sync::Arc;
 
 use copilot_contracts::UserEvent;
 use copilot_core::{
-    Chat, MessageStatus, PreparedTurn, RUN_FAILED, RunMode, RunOutcome, TurnOutcome, TurnSink,
+    Actor, Chat, ChatId, MessageStatus, PreparedTurn, RUN_FAILED, RunMode, RunOutcome, TurnOutcome,
+    TurnSink,
 };
 use tokio::task::JoinHandle;
 
@@ -38,7 +39,7 @@ pub fn launch(
     // A turn the owner runs in a scheduled run's chat (after it paused for approval) records how
     // that run ended; the scheduler records the run's own turn.
     let follow = (turn.mode == RunMode::Interactive && turn.chat.schedule_id().is_some())
-        .then(|| (state.clone(), turn.chat.clone()));
+        .then(|| (state.clone(), turn.actor, turn.chat.clone()));
     state.compactions.stop(chat);
     let idle = (state.clone(), turn.actor);
     reservation.start();
@@ -71,12 +72,12 @@ pub fn launch(
             let (state, actor) = idle;
             compactions::when_idle(&state, actor, chat);
         }
-        if let Some((state, chat)) = follow {
+        if let Some((state, actor, chat)) = follow {
             let ended = outcome.as_ref().map_or_else(
                 || RunOutcome::Failed(RUN_FAILED.to_owned()),
                 RunOutcome::from,
             );
-            follow_up(&state, &chat, ended).await;
+            follow_up(&state, &actor, &chat, ended).await;
         }
         outcome
     })
@@ -84,19 +85,49 @@ pub fn launch(
 
 /// Records how a scheduled run's chat ended after the run paused (see
 /// `ScheduleService::follow_up`), and tells the owner's event streams.
-pub async fn follow_up(state: &AppState, chat: &Chat, outcome: RunOutcome) {
+pub async fn follow_up(state: &AppState, actor: &Actor, chat: &Chat, outcome: RunOutcome) {
     let Some(schedule) = chat.schedule_id() else {
         return;
     };
-    match state.schedules.follow_up(chat, outcome).await {
-        Ok(()) => state.runs.publish(
-            chat.user_id(),
-            UserEvent::ScheduleUpdated {
-                schedule_id: schedule.uuid(),
-            },
-        ),
+    match state.schedules.follow_up(chat, outcome.clone()).await {
+        Ok(recorded) => {
+            state.runs.publish(
+                chat.user_id(),
+                UserEvent::ScheduleUpdated {
+                    schedule_id: schedule.uuid(),
+                },
+            );
+            // The main thread knows already that the run waits.
+            if recorded && outcome != RunOutcome::AwaitingApproval {
+                report(state, actor, chat.id(), &outcome, false).await;
+            }
+        }
         Err(error) => {
             tracing::warn!(schedule_id = %schedule, error = %error, "api.chats.follow-up.failed");
+        }
+    }
+}
+
+/// Tells the main thread how the scheduled run in `chat` ended (see `ChatService::report`), and
+/// the owner's event streams that both chats changed.
+pub async fn report(
+    state: &AppState,
+    actor: &Actor,
+    chat: ChatId,
+    outcome: &RunOutcome,
+    review: bool,
+) {
+    match state.chats.report(actor, chat, outcome, review).await {
+        Ok(main) => {
+            for chat in main.into_iter().chain([chat]) {
+                let event = UserEvent::ChatUpdated {
+                    chat_id: chat.uuid(),
+                };
+                state.runs.publish(actor.user_id, event);
+            }
+        }
+        Err(error) => {
+            tracing::error!(chat_id = %chat, error = %error, "api.chats.report.failed");
         }
     }
 }

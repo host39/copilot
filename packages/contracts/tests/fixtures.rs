@@ -40,9 +40,9 @@ use copilot_contracts::{
     PluginModule, PluginRef, PluginResponse, PluginReviewResponse, PluginSecret, PluginSourceKind,
     PluginSourceResponse, PluginSummary, PluginType, Preset, ProviderAccessRequest,
     ProviderAccessResponse, ProviderApi, ProviderKind, ProviderModel, ProviderResponse,
-    ProviderStatus, ReadyResponse, ReasoningLevel, RecoveryKeyResponse, Refusal, ResultContent,
-    RetentionPreviewResponse, RetentionResponse, RetentionRules, RetentionRun, ReviewPluginRequest,
-    Role, RunStatus, ScannedPages, ScheduleListQuery, SchedulePreviewRequest,
+    ProviderStatus, ReadyResponse, ReasoningLevel, RecoveryKeyResponse, Refusal, ReportOutcome,
+    ResultContent, RetentionPreviewResponse, RetentionResponse, RetentionRules, RetentionRun,
+    ReviewPluginRequest, Role, RunStatus, ScannedPages, ScheduleListQuery, SchedulePreviewRequest,
     SchedulePreviewResponse, ScheduleResponse, ScheduleReview, ScheduleRunResponse,
     SearchHitResponse, SearchModelChoice, SearchQuery, SendMessageRequest, ServerTool,
     SettingsResponse, SharedTool, SharedToolServerResponse, SignInState, StatisticsLine,
@@ -1933,8 +1933,14 @@ fn usage() -> Usage {
     }
 }
 
+const REPORT_OUTCOMES: [ReportOutcome; 3] = [
+    ReportOutcome::Done,
+    ReportOutcome::AwaitingApproval,
+    ReportOutcome::Failed,
+];
+
 fn parts() -> Vec<MessagePartDto> {
-    vec![
+    let mut parts = vec![
         MessagePartDto::Text {
             text: "Here is the forecast.".to_owned(),
         },
@@ -1988,7 +1994,13 @@ fn parts() -> Vec<MessagePartDto> {
             ],
             truncated: true,
         },
-    ]
+    ];
+    parts.extend(REPORT_OUTCOMES.map(|outcome| MessagePartDto::Report {
+        title: "Morning News · 2026-01-01".to_owned(),
+        chat_id: id(5),
+        outcome,
+    }));
+    parts
 }
 
 fn message() -> MessageResponse {
@@ -2098,6 +2110,7 @@ fn messages(fixtures: &mut Fixtures) {
         ],
     );
     fixtures.types("MessagePartDto", &parts());
+    fixtures.types("ReportOutcome", &REPORT_OUTCOMES);
     let user = MessageResponse {
         id: id(15),
         role: Role::User,

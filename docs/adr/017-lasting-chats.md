@@ -36,7 +36,9 @@ Two words stay. "Expert" goes, and "agent" takes its meaning:
 - **Every assistant and agent has threads.** The user can start, name, pin, fork, and delete them, and have several going at once. The list of recent chats across everything goes away.
 - **A privileged assistant also has a main thread that never ends.** Opening the assistant opens it, so nobody has to choose where to go on. A separate subject gets a thread of its own, for as long as it is being talked about.
 - **All threads of an assistant share what it remembers:** its memories and its notes, but not the messages that are in the context of another thread.
-- **A schedule reports in the main thread.** The run works apart, as today, and only its result arrives as a message. A run with nothing to report stays silent. Schedules of the others start a thread.
+- **A schedule reports in the main thread.** The run works apart, as today, and only its result arrives as a message, with a link to the run. A run with nothing to report stays silent, one that failed or waits for approval says so, and one that the user stopped says nothing. Schedules of the others start a thread.
+  - A report is a record for the model, like a file, because a run can read anything. The report of a review only says that it is ready, since nothing that read other chats may act.
+  - A report can arrive while a question is being answered or waits for approval. The model then reads it before that question. The question cannot be sent again afterwards, because the report would go with the answer.
 - **Assistants are always there.** `FEATURE_SPECIALISTS` turns off everything except privileged assistants.
 
 ### The Screen

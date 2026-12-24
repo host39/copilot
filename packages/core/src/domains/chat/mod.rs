@@ -20,8 +20,8 @@ pub use crate::domains::chat::entities::{ApprovedTool, Chat, ChatParts};
 pub use crate::domains::chat::fork::{ChatFork, FileCopy};
 pub use crate::domains::chat::message::{
     Approval, CallDecision, Decision, DecisionScope, FinishReason, INTERRUPTED, Message,
-    MessageParts, MessageStatus, Part, ResultContent, Role, SKIPPED, ToolCallPart, ToolResultPart,
-    ToolStatus, Usage, skipped_results,
+    MessageParts, MessageStatus, Part, ReportOutcome, ReportPart, ResultContent, Role, SKIPPED,
+    ToolCallPart, ToolResultPart, ToolStatus, Usage, settled, skipped_results,
 };
 pub use crate::domains::chat::ports::{
     ChatCursor, ChatQuery, ChatRepository, ChatSummary, HistorySummaryRepository, MessagePage,

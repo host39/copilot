@@ -1,4 +1,9 @@
-import type { AnswerSource, CallDecision, HistorySummaryResponse } from "@copilot/contracts";
+import type {
+  AnswerSource,
+  CallDecision,
+  HistorySummaryResponse,
+  ReportOutcome,
+} from "@copilot/contracts";
 import { copyText } from "@web/clipboard";
 import Button from "@web/components/Button/Button";
 import { AnswerInfo } from "@web/components/Chat/AnswerInfo";
@@ -26,7 +31,9 @@ import { useEncrypted, useManages } from "@web/hooks/useEncryption";
 import { toolResults } from "@web/routes/chat/settings";
 import {
   DRAFT_ID,
+  isQuestion,
   pendingCalls,
+  reportOf,
   type ToolCall,
   type ToolResult,
   type ViewMessage,
@@ -37,6 +44,7 @@ import { plural } from "@web/routes/settings/format";
 import { Fragment, lazy, memo, type ReactNode, Suspense, useId, useState } from "react";
 import {
   LuBrain,
+  LuCalendarClock,
   LuCheck,
   LuChevronRight,
   LuCopy,
@@ -322,6 +330,43 @@ function UserFiles({ message }: { message: ViewMessage }) {
   );
 }
 
+const REPORT_STATE: Record<ReportOutcome, string> = {
+  done: "",
+  awaiting_approval: "Waits for Your Approval",
+  failed: "Failed",
+};
+
+/** What a schedule reported: its name, how the run went, its answer, and the way to the run. */
+function Report({
+  report,
+  text,
+}: {
+  report: { title: string; chatId: string; outcome: ReportOutcome };
+  text: string;
+}) {
+  const state = REPORT_STATE[report.outcome];
+  return (
+    <section
+      aria-label={`Report: ${report.title}`}
+      className="space-y-2 rounded-lg border border-line px-3.5 py-3"
+    >
+      <p className="flex items-center gap-2 text-sm">
+        <LuCalendarClock aria-hidden className="shrink-0 text-accent" />
+        <span className="min-w-0 truncate font-semibold">{report.title}</span>
+        {state ? (
+          <span className={report.outcome === "failed" ? "text-danger" : "text-muted"}>
+            {state}
+          </span>
+        ) : null}
+        <Link to={link.chat(report.chatId)} className="text-link ml-auto shrink-0">
+          Show Run
+        </Link>
+      </p>
+      {text ? <AnswerText text={text} sources={NO_SOURCES} writing={false} /> : null}
+    </section>
+  );
+}
+
 /** A user message: its files and text, and Edit (send again, replacing everything after it). */
 function User({
   message,
@@ -471,12 +516,25 @@ function LimitNote({ reason, onContinue }: { reason: string; onContinue?: () => 
  * How an answer ended, under it: stopped, failed (with Retry), declined, waiting for decisions
  * elsewhere, or cut short by a limit (with Continue). Retry and Continue belong to the last answer.
  */
-function Ending({ message, actions }: { message: ViewMessage; actions?: ListActions }) {
+function Ending({
+  message,
+  actions,
+  redoable,
+}: {
+  message: ViewMessage;
+  actions?: ListActions;
+  redoable: boolean;
+}) {
   switch (message.status) {
     case "cancelled":
       return <p className="text-sm text-muted">Stopped.</p>;
     case "error":
-      return <ErrorBanner error={message.error ?? "The answer failed."} onRetry={actions?.retry} />;
+      return (
+        <ErrorBanner
+          error={message.error ?? "The answer failed."}
+          onRetry={redoable ? actions?.retry : undefined}
+        />
+      );
     case "refused":
       return message.error ? <p className="form-warning">{message.error}</p> : null;
     case "awaiting_approval":
@@ -695,7 +753,7 @@ function Answer({
         names={names}
       />
       {own ? <Approvals message={message} calls={pending} actions={own} names={names} /> : null}
-      <Ending message={message} actions={own} />
+      <Ending message={message} actions={own} redoable={redoable} />
       <SourceRow sources={sources} />
       {used ? <UsedRow used={used} /> : null}
       {written ? (
@@ -722,13 +780,21 @@ function Answer({
   );
 }
 
-function Row({ message, messages, last, divider, actions, ...rest }: RowProps) {
+function Row(props: RowProps) {
+  const report = reportOf(props.message);
+  if (!report) return <Turn {...props} />;
+  return (
+    <li id={messageAnchor(props.message.id)} className="scroll-mt-4">
+      <Report report={report} text={messageText(props.message.parts)} />
+    </li>
+  );
+}
+
+/** A message of a turn: what the user wrote, or an answer. */
+function Turn({ message, messages, last, divider, actions, ...rest }: RowProps) {
   const draft = message.id === DRAFT_ID;
   const at = messages.indexOf(message);
-  const question = messages
-    .slice(0, at)
-    .reverse()
-    .find((earlier) => earlier.role === "user");
+  const question = messages.slice(0, at).reverse().find(isQuestion);
   const used =
     rest.final && !rest.writing && message.role === "assistant"
       ? usedIn(messages.slice(question ? messages.indexOf(question) : 0, at + 1), rest.results)
@@ -825,8 +891,8 @@ export function MessageList({
   const [chosen, setChosen] = useState<boolean | null>(null);
   const originals = chosen ?? covered.some((message) => messageAnchor(message.id) === target);
   const hidden = originals ? 0 : covered.length;
-  const question = [...shown].reverse().find((message) => message.role === "user");
-  const newest = question ? shown.indexOf(question) : 0;
+  // What a report follows stays as it is: sending it again would delete the report.
+  const newest = shown.reduce((at, message, index) => (message.role === "user" ? index : at), 0);
   return (
     <ol className="space-y-4">
       {summary && covered.length > 0 ? (
@@ -853,7 +919,9 @@ export function MessageList({
               results={results}
               names={names}
               last={message.id === last?.id}
-              final={shown[index + 1]?.role !== "assistant"}
+              final={
+                shown.slice(index + 1).find((item) => reportOf(item) === null)?.role !== "assistant"
+              }
               latest={message.id === latest?.id}
               writing={writing?.has(message.id) ?? false}
               running={running}

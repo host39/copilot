@@ -13,7 +13,7 @@ use futures_util::stream::{self, StreamExt, TryStreamExt};
 use crate::domains::chat::context::TurnContext;
 use crate::domains::chat::entities::{ApprovedTool, Chat};
 use crate::domains::chat::message::{
-    CallDecision, Decision, DecisionScope, Message, MessageStatus, Part, Role, SKIPPED,
+    CallDecision, Decision, DecisionScope, Message, MessageStatus, Part, Role, SKIPPED, settled,
     skipped_results,
 };
 use crate::domains::chat::service::ChatService;
@@ -383,16 +383,17 @@ impl ChatService {
                 let position = loaded
                     .history
                     .iter()
-                    .position(|message| message.id() == from && message.role() == Role::User)
+                    .position(|message| message.id() == from && message.is_question())
                     .ok_or_else(|| DomainError::not_found("Message", from.to_string()))?;
                 let later = &loaded.history[position + 1..];
-                if chat.is_main() && later.iter().any(|message| message.role() == Role::User) {
+                if chat.is_main() && later.iter().any(Message::is_question) {
                     return Err(DomainError::business_rule(
                         "In the main thread only your last message can be edited, because \
                          everything after it goes.",
                         "MAIN_THREAD",
                     ));
                 }
+                keeps_reports(&loaded.history, position)?;
                 Some((from, position))
             }
             None => None,
@@ -462,15 +463,12 @@ impl ChatService {
         chat: Chat,
         loaded: Loaded,
     ) -> DomainResult<PreparedTurn> {
-        let Some(last) = loaded
-            .history
-            .iter()
-            .rposition(|message| message.role() == Role::User)
-        else {
+        let Some(last) = loaded.history.iter().rposition(Message::is_question) else {
             return Err(DomainError::validation(
                 "There is no message to answer yet.",
             ));
         };
+        keeps_reports(&loaded.history, last)?;
         let (planned, removed) = loaded.history.split_at(last + 1);
         let staged = self
             .stage(actor, &chat, &loaded, RunMode::Interactive, planned, None)
@@ -491,9 +489,7 @@ impl ChatService {
 
     async fn retry(&self, actor: &Actor, chat: Chat, loaded: Loaded) -> DomainResult<PreparedTurn> {
         let history = &loaded.history;
-        let user = history
-            .iter()
-            .rposition(|message| message.role() == Role::User);
+        let user = history.iter().rposition(Message::is_question);
         let answer = history
             .iter()
             .rposition(|message| message.role() == Role::Assistant);
@@ -514,6 +510,7 @@ impl ChatService {
                 ));
             }
         };
+        keeps_reports(history, start)?;
         let planned = &history[..failed];
         let earlier = planned[start + 1..]
             .iter()
@@ -762,7 +759,7 @@ impl ChatService {
             .contexts
             .save(user, chat.id(), &staged.context)
             .await?;
-        let history = self.stores.messages.history(user, chat.id()).await?;
+        let history = settled(self.stores.messages.history(user, chat.id()).await?);
         Ok(PreparedTurn {
             actor: *actor,
             chat,
@@ -895,7 +892,7 @@ impl ChatService {
             capabilities,
             target,
             files,
-            history,
+            history: settled(history),
             summary,
         })
     }
@@ -998,6 +995,22 @@ fn audio_format(media: MediaType) -> &'static str {
         MediaType::Mpeg => "mp3",
         _ => "wav",
     }
+}
+
+/// Refuses to replace what follows the question at `asked` when a schedule reported since: its
+/// report would go with it.
+fn keeps_reports(history: &[Message], asked: usize) -> DomainResult<()> {
+    let since = history[asked].created_at();
+    let reported =
+        |message: &Message| message.as_report().is_some() && message.created_at() >= since;
+    if history.iter().any(reported) {
+        return Err(DomainError::business_rule(
+            "A schedule reported after this message, and its report would go too. Send a new \
+             message instead.",
+            "REPORTED_SINCE",
+        ));
+    }
+    Ok(())
 }
 
 /// The chat's latest assistant message when it waits for decisions.

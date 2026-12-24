@@ -31,6 +31,7 @@ import {
   apply,
   DRAFT_ID,
   emptyRun,
+  isQuestion,
   receive,
   type ToolCall,
   type ViewMessage,
@@ -46,6 +47,8 @@ const CALL = "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708400";
 const CALL_TWO = "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708401";
 const FILE = "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708210";
 const AT = "2026-11-26T10:00:00Z";
+const OTHER_CHAT = "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708599";
+
 const ids = {
   ask: "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708500",
   answer: "0196f6a4-7c1e-7d2a-9b3c-4d5e6f708501",
@@ -452,6 +455,27 @@ describe("the conversation", () => {
     );
     expect(html).toContain("Failed.");
     expect(html).not.toContain("Retry");
+  });
+
+  test("a schedule's report has its own look, and what it follows cannot be sent again", () => {
+    const report = message(ids.again, "user", {
+      parts: [
+        { type: "report", title: "News · 2026-01-01", chatId: OTHER_CHAT, outcome: "failed" },
+        { type: "text", text: "No **credit**." },
+      ],
+    });
+    const failed = message(ids.answer, "assistant", { status: "error", parts: [], error: "No." });
+    const html = render(
+      <MessageList messages={[message(ids.ask, "user"), failed, report]} actions={actions} main />
+    );
+    expect(html).toContain('aria-label="Report: News · 2026-01-01"');
+    expect(html).toContain("Failed");
+    expect(html).toContain("<strong>credit</strong>");
+    expect(html).toContain(`href="/chats/${OTHER_CHAT}"`);
+    expect(html).not.toContain('aria-label="Edit"');
+    expect(html).not.toContain("Retry");
+    expect(isQuestion(report)).toBe(false);
+    expect(regenerateCut([message(ids.ask, "user"), report])).toBe(ids.again);
   });
 
   test("an answer cut at a limit offers Continue", () => {

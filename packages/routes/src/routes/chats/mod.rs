@@ -314,7 +314,13 @@ pub async fn delete(
     state.chats.delete(&caller, chat).await?;
     changed(&state, caller.user_id, chat);
     // A scheduled run's chat deleted while it waited for approval.
-    turns::follow_up(&state, &found, RunOutcome::Ended(RUN_DELETED.to_owned())).await;
+    turns::follow_up(
+        &state,
+        &caller,
+        &found,
+        RunOutcome::Ended(RUN_DELETED.to_owned()),
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT)
 }
 

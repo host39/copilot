@@ -128,7 +128,7 @@ fn copy(
                     }
                 }
             }
-            Part::Text { .. } | Part::Reasoning { .. } | Part::ToolCall(_) => {}
+            Part::Text { .. } | Part::Reasoning { .. } | Part::ToolCall(_) | Part::Report(_) => {}
         }
     }
     for source in parts

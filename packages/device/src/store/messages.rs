@@ -19,12 +19,12 @@ use crate::store::error::StoreResult;
 use crate::store::notes::save_notes;
 
 /// Messages that are not finished: an answer that is being written, and one whose tools run, which
-/// is stored as complete until their results follow. Another device never gets them.
+/// is stored as complete until their results follow (a schedule's report can come between). Another device never gets them.
 pub(super) const UNFINISHED: &str = "(m.status = 'streaming' OR (m.status = 'complete' \
      AND m.role = 'assistant' AND EXISTS (SELECT 1 FROM json_each(m.parts) part \
        WHERE json_extract(part.value, '$.type') = 'tool_call') \
      AND NOT EXISTS (SELECT 1 FROM messages later WHERE later.chat_id = m.chat_id \
-       AND (later.seq, later.id) > (m.seq, m.id))))";
+       AND (later.seq, later.id) > (m.seq, m.id) AND later.role <> 'user')))";
 
 /// What a stored message has next to the entity's row.
 #[derive(Serialize)]

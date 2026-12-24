@@ -4,6 +4,7 @@
 #[cfg(test)]
 mod fixture;
 mod prepare;
+mod report;
 mod review;
 
 use std::sync::Arc;
@@ -12,6 +13,7 @@ use futures_util::future::try_join;
 
 use crate::domains::chat::entities::Chat;
 use crate::domains::chat::fork::{ChatFork, forked_history, last_turn};
+use crate::domains::chat::message::settled;
 use crate::domains::chat::ports::{
     ChatQuery, ChatRepository, ChatSummary, HistorySummaryRepository, MessagePage, MessageRange,
     MessageRepository, Page, SearchHit, TurnContextRepository,
@@ -271,7 +273,7 @@ impl ChatService {
             self.stores.files.list(user, FileOwner::Chat(id)),
         )
         .await?;
-        let history = forked_history(history, last).ok_or_else(|| {
+        let history = forked_history(settled(history), last).ok_or_else(|| {
             DomainError::not_found(
                 "Message",
                 last.map(|message| message.to_string()).unwrap_or_default(),

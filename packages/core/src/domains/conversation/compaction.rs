@@ -286,6 +286,7 @@ fn entry(message: &Message) -> Option<String> {
         return None;
     }
     let speaker = match message.role() {
+        Role::User if message.as_report().is_some() => "Schedule",
         Role::User => "User",
         Role::Assistant => "Assistant",
         Role::Tool => "Tools",
@@ -303,6 +304,7 @@ fn line(part: &Part) -> Option<String> {
         }),
         Part::ToolCall(call) => Some(called(call)),
         Part::ToolResult(result) => Some(answered(result)),
+        Part::Report(report) => Some(format!("[{}, {}]", report.title, report.outcome)),
         Part::Reasoning { .. } => None,
     }
 }

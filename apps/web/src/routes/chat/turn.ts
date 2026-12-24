@@ -24,6 +24,7 @@ import {
   DRAFT_ID,
   type Draft,
   decided,
+  isQuestion,
   type Run,
   receive,
   type ViewMessage,
@@ -154,7 +155,8 @@ export function turnVoice(speaker: () => Speaker | undefined) {
 /** The first message regenerating replaces: the one after the last user message. */
 export function regenerateCut(messages: MessageResponse[]): string | null {
   for (let index = messages.length - 1; index >= 0; index -= 1) {
-    if (messages[index]?.role === "user") return messages[index + 1]?.id ?? null;
+    const message = messages[index];
+    if (message && isQuestion(message)) return messages[index + 1]?.id ?? null;
   }
   return null;
 }
@@ -179,8 +181,8 @@ export function outdated(
 
 /**
  * What a chat page does with a live user event while it follows no stream (`following` false): a
- * run that started in this chat (on another device, or a schedule's) is attached to; one that
- * ended or waits for approval changed the saved messages, which are read again. Events of other
+ * run that started in this chat (on another device, or a schedule's) is attached to; any other
+ * event of this chat may have changed the saved messages, which are read again. Events of other
  * chats, and every event while the page follows a stream, change nothing here.
  */
 export function eventAction(
@@ -189,9 +191,8 @@ export function eventAction(
   following: boolean
 ): "attach" | "refresh" | null {
   if (following || !("chatId" in event) || event.chatId !== chatId) return null;
-  if (event.type === "run.started") return "attach";
-  if (event.type === "run.finished" || event.type === "approval.pending") return "refresh";
-  return null;
+  // A chat also changes when a schedule reports in it.
+  return event.type === "run.started" ? "attach" : "refresh";
 }
 
 /**

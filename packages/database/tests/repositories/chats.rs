@@ -6,9 +6,9 @@ use copilot_core::{
     FileId, FileOwner, FileRepository, FinishReason, HistorySummary, HistorySummaryRepository,
     Measured, MediaType, MemoryId, Message, MessageId, MessageParts, MessageRange,
     MessageRepository, MessageStatus, Part, Persona, PersonaId, PersonaRepository, ReasoningLevel,
-    Rendering, ResultContent, Routing, ScheduleId, ScheduleRepository, ServerOverride,
-    SnapshotFile, SnapshotTool, Source, StoredFile, Tags, ToolAlias, ToolCallPart, ToolResultPart,
-    ToolStatus, TurnContext, TurnContextRepository, Usage, UserId,
+    Rendering, ReportOutcome, ReportPart, ResultContent, Routing, ScheduleId, ScheduleRepository,
+    ServerOverride, SnapshotFile, SnapshotTool, Source, StoredFile, Tags, ToolAlias, ToolCallPart,
+    ToolResultPart, ToolStatus, TurnContext, TurnContextRepository, Usage, UserId,
 };
 use copilot_database::{DbPool, PgStore};
 use serde_json::json;
@@ -428,6 +428,14 @@ async fn recover_marks_streaming_messages_interrupted(pool: DbPool) {
     let stopped = self::chat(&store, owner).await;
     let mid_round = calling(stopped.id(), 4);
     store.append(owner, &mid_round).await.unwrap();
+    // A schedule's report can follow it.
+    let report = ReportPart {
+        title: "News".to_owned(),
+        chat_id: chat.id(),
+        outcome: ReportOutcome::Done,
+    };
+    let report = Message::report(owner, stopped.id(), report, "Rain.".to_owned(), at(4));
+    store.append(owner, &report).await.unwrap();
     let finished = self::chat(&store, owner).await;
     let answered = calling(finished.id(), 5);
     store.append(owner, &answered).await.unwrap();
@@ -441,6 +449,7 @@ async fn recover_marks_streaming_messages_interrupted(pool: DbPool) {
         MessageStatus::Error,
         "Retry answers it"
     );
+    assert_eq!(history[1].parts(), report.parts());
     assert_eq!(history[0].error(), Some(copilot_core::INTERRUPTED));
     let history = store.history(owner, finished.id()).await.unwrap();
     assert_eq!(

@@ -188,6 +188,11 @@ out!(
     [Ok, Error, Denied, Cancelled, Timeout]
 );
 out!(
+    core::ReportOutcome,
+    dto::ReportOutcome,
+    [Done, AwaitingApproval, Failed]
+);
+out!(
     core::Approval,
     dto::Approval,
     [Auto, Pending, Approved, Denied]

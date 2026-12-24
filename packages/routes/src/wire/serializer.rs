@@ -150,6 +150,11 @@ fn part(part: &Part) -> MessagePartDto {
             content: result.content.iter().map(ToDto::to_dto).collect(),
             truncated: result.truncated,
         },
+        Part::Report(report) => MessagePartDto::Report {
+            title: report.title.clone(),
+            chat_id: report.chat_id.uuid(),
+            outcome: report.outcome.to_dto(),
+        },
     }
 }
 
