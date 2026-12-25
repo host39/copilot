@@ -71,6 +71,119 @@ async fn a_server_cannot_end_encryption(pool: DbPool) {
     }
 }
 
+/// The server hides the vault with the key `kid`, and shows `ended` of it, if anything.
+fn hide_vault(server: &Server, status: &Value, kid: &Value, ended: Option<&Value>) {
+    let missing = json!({ "error": "There is no vault.", "code": "VAULT_MISSING" });
+    server.lie("/api/auth/vault", StatusCode::NOT_FOUND, missing);
+    let ends = ended.map(|ended| {
+        json!({
+            "kid": kid, "epoch": ended["epoch"], "seal": ended["retiredSeal"],
+            "retiredAt": "2026-12-23T12:00:00Z",
+        })
+    });
+    let ends: Vec<Value> = ends.into_iter().collect();
+    let ends = json!({ "items": ends, "total": ends.len() });
+    server.lie("/api/auth/vault/retired", StatusCode::OK, ends);
+    let mut status = status.clone();
+    (status["kid"], status["phase"]) = (Value::Null, Value::Null);
+    server.lie("/api/encryption", StatusCode::OK, json!({ "data": status }));
+}
+
+/// The app asks the person whether encryption is off, and sends nothing readable.
+async fn assert_asks(server: &Server, app: &App) {
+    app.wait("unproven").await;
+    assert!(!write(app).await.is_success());
+    assert!(!server.got().contains(SECRET));
+}
+
+/// Waits for a problem in `state`, which is what the person sees of a refusal.
+async fn problem(app: &App, state: &str) {
+    for _ in 0..200 {
+        let shown = app.get("/app/encryption").await;
+        if shown["state"] == state && shown["problem"].is_string() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("no problem while {state}");
+}
+
+/// A server that refuses to start gets no signed end that it could show later.
+#[sqlx::test(migrations = false)]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
+async fn a_refused_start_signs_no_end(pool: DbPool) {
+    let server = Server::start(pool, None).await;
+    let app = App::new(&server).await.register().await;
+    fill(&app).await;
+    let shares = json!({ "error": "You share tool servers.", "code": "SHARES_TOOL_SERVERS" });
+    let seal = "POST /api/encryption/seal";
+    server.lie(seal, StatusCode::UNPROCESSABLE_ENTITY, shares);
+    let (_, body) = new_key(&app, None).await;
+    app.done(Method::POST, "/app/encryption", body).await;
+    problem(&app, "turning_on").await;
+    assert!(!server.got().contains("retiredSeal"));
+
+    server.tell_the_truth();
+    let app = app.restart();
+    app.wait("on").await;
+    assert!(!server.got().contains("retiredSeal"));
+
+    let status = app.get("/api/encryption").await;
+    let kid = app.get("/api/auth/vault").await["kid"].clone();
+    hide_vault(&server, &status, &kid, None);
+    let app = start_again(app).await;
+    assert_asks(&server, &app).await;
+    server.tell_the_truth();
+    app.restart().wait("on").await;
+}
+
+/// The server refuses an end that the person takes back then, keeps it, and shows it later.
+async fn show_a_refused_end(pool: DbPool, restarts: bool) {
+    let server = Server::start(pool, None).await;
+    let (mut app, _) = encrypted(&server).await;
+    let status = app.get("/api/encryption").await;
+    let kid = app.get("/api/auth/vault").await["kid"].clone();
+    let failed = json!({ "error": "Something went wrong.", "code": "INTERNAL_ERROR" });
+    let disable = "POST /api/encryption/disable";
+    server.lie(disable, StatusCode::INTERNAL_SERVER_ERROR, failed);
+    app.done(Method::DELETE, "/app/encryption", Value::Null)
+        .await;
+    problem(&app, "turning_off").await;
+    let got = server.got();
+    let ended = got.lines().find(|line| line.contains("retiredSeal"));
+    let ended = serde_json::from_str(ended.expect("a signed end")).expect("JSON");
+    let stay = "/app/encryption/stay-on";
+    app.done(Method::POST, stay, Value::Null).await;
+
+    hide_vault(&server, &status, &kid, Some(&ended));
+    if restarts {
+        app = start_again(app).await;
+    } else {
+        app.done(Method::POST, stay, Value::Null).await;
+    }
+    assert_asks(&server, &app).await;
+
+    // The key is still there.
+    server.tell_the_truth();
+    app = app.restart();
+    app.wait("turning_off").await;
+    app.done(Method::POST, "/app/encryption/take-over", Value::Null)
+        .await;
+    app.wait("off").await;
+}
+
+#[sqlx::test(migrations = false)]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
+async fn a_refused_end_proves_nothing_later(pool: DbPool) {
+    show_a_refused_end(pool, false).await;
+}
+
+#[sqlx::test(migrations = false)]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
+async fn a_refused_end_proves_nothing_after_a_restart(pool: DbPool) {
+    show_a_refused_end(pool, true).await;
+}
+
 /// Without a server that says whose session it is, nothing goes to it in plaintext.
 #[sqlx::test(migrations = false)]
 #[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
@@ -113,9 +226,11 @@ async fn a_server_cannot_pretend_that_the_account_is_another_one(pool: DbPool) {
 async fn keep_vault(server: &Server, app: &App) {
     let vault = json!({ "data": app.get("/api/auth/vault").await });
     server.lie("/api/auth/vault", StatusCode::OK, vault);
-    for path in ["rotate", "disable"] {
-        let path = format!("/api/auth/vault/{path}");
-        server.lie(&path, StatusCode::NO_CONTENT, Value::Null);
+    for path in [
+        "POST /api/auth/vault/rotate",
+        "POST /api/encryption/disable",
+    ] {
+        server.lie(path, StatusCode::NO_CONTENT, Value::Null);
     }
 }
 
@@ -156,7 +271,7 @@ async fn a_vault_that_ended_does_not_come_back(pool: DbPool) {
     app.done(Method::DELETE, "/app/encryption", Value::Null)
         .await;
     for _ in 0..400 {
-        if server.got().contains("/api/auth/vault/disable") {
+        if server.got().contains("retiredSeal") {
             break;
         }
         tokio::time::sleep(Duration::from_millis(50)).await;

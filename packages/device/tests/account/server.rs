@@ -21,6 +21,7 @@ use copilot_routes::helpers::bootstrap::setup;
 use copilot_routes::helpers::services::Adapters;
 use copilot_routes::{AppDependencies, assemble};
 use rsauth::base64url::{decode, encode};
+use rsauth::bind_to_server;
 use rsauth::opaque::{Login, Registration};
 use serde_json::{Value, json};
 use tempfile::TempDir;
@@ -56,7 +57,7 @@ struct Losses {
     before: AtomicUsize,
     /// What the server got, as text.
     got: Mutex<String>,
-    /// What it answers instead of the truth, by path.
+    /// What it answers instead of the truth, by path, or by method and path.
     lies: Mutex<HashMap<String, (StatusCode, Value)>>,
 }
 
@@ -75,7 +76,11 @@ async fn lose(State(losses): State<Arc<Losses>>, request: Received, next: Next) 
     losses.got.lock().expect("the lock").push_str(&got);
     let request = Received::from_parts(parts, Body::from(body));
     let path = request.uri().path();
-    let lie = losses.lies.lock().expect("the lock").get(path).cloned();
+    let one = format!("{} {path}", request.method());
+    let lie = {
+        let lies = losses.lies.lock().expect("the lock");
+        lies.get(&one).or_else(|| lies.get(path)).cloned()
+    };
     if let Some((status, body)) = lie {
         return (status, Json(body)).into_response();
     }
@@ -108,6 +113,9 @@ impl Server {
             )
         });
         std::fs::write(&providers, connection.unwrap_or_default()).expect("written");
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("a port");
+        let address = listener.local_addr().expect("an address");
+        let address = format!("http://{address}");
         let env = Env::from([
             ("PROVIDERS_FILE", providers.to_str().expect("a path")),
             ("ALLOW_PRIVATE_NETWORK", "all"),
@@ -118,6 +126,7 @@ impl Server {
             ("DB_USER", "unused"),
             ("DB_PASSWORD", "unused"),
             ("SECRET_KEY", "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc="),
+            ("AUTH_PUBLIC_URL", &address),
             ("AUTH_SETUP_TOKEN", SETUP_TOKEN),
             ("AUTH_OPAQUE_SETUP", &opaque),
             (
@@ -140,11 +149,9 @@ impl Server {
         let router = app
             .router
             .layer(from_fn_with_state(Arc::clone(&losses), lose));
-        let listener = TcpListener::bind("127.0.0.1:0").await.expect("a port");
-        let address = listener.local_addr().expect("an address");
         tokio::spawn(async move { axum::serve(listener, router).await });
         Self {
-            address: format!("http://{address}"),
+            address,
             pool,
             losses,
         }
@@ -158,7 +165,7 @@ impl Server {
         self.losses.after.store(after, Ordering::SeqCst);
     }
 
-    /// Answers requests for `path` with `body` until [`tell_the_truth`](Self::tell_the_truth).
+    /// Answers requests for `path` (or only those of one method, as in `POST /api`) with `body` until [`tell_the_truth`](Self::tell_the_truth).
     pub fn lie(&self, path: &str, status: StatusCode, body: Value) {
         let mut lies = self.losses.lies.lock().expect("the lock");
         lies.insert(path.to_owned(), (status, body));
@@ -182,6 +189,8 @@ impl Server {
 /// The app of a person, with its folder.
 pub struct App {
     pub device: Device,
+    /// The address of its server.
+    server: String,
     pub token: String,
     pub folder: Arc<TempDir>,
     pub secrets: Arc<dyn SecretStore>,
@@ -193,6 +202,7 @@ impl App {
         let app = Self::open(
             Arc::new(TempDir::new().expect("a folder")),
             Arc::new(MemoryStore::default()),
+            server.address.clone(),
             String::new(),
         );
         let connect = json!({ "server": server.address });
@@ -200,7 +210,12 @@ impl App {
         app
     }
 
-    fn open(folder: Arc<TempDir>, secrets: Arc<dyn SecretStore>, token: String) -> Self {
+    fn open(
+        folder: Arc<TempDir>,
+        secrets: Arc<dyn SecretStore>,
+        server: String,
+        token: String,
+    ) -> Self {
         let device = Device::open(Options {
             folder: folder.path().join("app"),
             name: "Copilot for Tests",
@@ -209,6 +224,7 @@ impl App {
         });
         Self {
             device: device.expect("the app opens"),
+            server,
             token,
             folder,
             secrets,
@@ -218,13 +234,14 @@ impl App {
     /// The same app after it was closed and started again.
     pub fn restart(self) -> Self {
         let Self {
+            server,
             token,
             folder,
             secrets,
             device,
         } = self;
         drop(device);
-        Self::open(folder, secrets, token)
+        Self::open(folder, secrets, server, token)
     }
 
     /// Makes the first account.
@@ -260,9 +277,11 @@ impl App {
         let signed = client
             .finish(PASSWORD, &response.expect("base64url"))
             .expect("the password");
+        let proof = bind_to_server(&self.server, &encode(&signed.session_key));
         let body = json!({
             "login": started["login"],
             "credentialFinalization": encode(&signed.finalization),
+            "serverProof": proof,
         });
         let session = self
             .done(Method::POST, "/api/auth/opaque/login/finish", body)

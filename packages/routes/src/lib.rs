@@ -1,7 +1,7 @@
 //! Copilot's HTTP adapter, as the server and the app of an encrypted account both run it.
 //!
-//! [`routes::api`] has the routes with a person's own data on an [`AppState`], which
-//! [`helpers::services::wire`] builds from any storage. Handlers never build services.
+//! [`routes::api`] and [`routes::streamed`] have the routes with a person's own data on an
+//! [`AppState`], which [`helpers::services::wire`] builds from any storage. Handlers never build services.
 //!
 //! The feature `accounts` adds what only the server has. Its one entrypoint is `apps/api`, a
 //! long-running process (Copilot runs exactly one API process per install), which starts at

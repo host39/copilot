@@ -48,7 +48,7 @@ function Unproven() {
     <AuthCard
       title="Encryption Seems to Be Off"
       server={false}
-      description="Your account was encrypted. The server now says that it is not, and cannot prove that you turned encryption off. Go on only if you did so on another device. From then on, the server can read what you write."
+      description="Your account was encrypted. The server now says that it is not. Go on only if you turned encryption off yourself, here or on another device. From then on, the server can read what you write."
     >
       <div className="flex flex-col gap-2">
         <FormAlert>{accept.error ? describeError(accept.error).message : null}</FormAlert>

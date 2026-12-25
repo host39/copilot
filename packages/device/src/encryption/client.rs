@@ -179,6 +179,11 @@ impl Client {
         sent.await.map(drop)
     }
 
+    /// Fails when the server would refuse [`Self::disable`].
+    pub async fn check_disable(&self) -> Answer<()> {
+        self.step(Method::GET, "/api/encryption/disable").await
+    }
+
     pub async fn disable(&self, disable: &Disable) -> Answer<()> {
         let path = "/api/encryption/disable";
         self.command(Method::POST, path, disable).await.map(drop)
@@ -226,6 +231,11 @@ impl Client {
     pub async fn delete_file(&self, id: Uuid) -> Answer<()> {
         let path = format!("/api/encryption/files/{id}");
         self.step(Method::DELETE, &path).await
+    }
+
+    /// Fails when the server would refuse [`Self::seal`].
+    pub async fn check_seal(&self) -> Answer<()> {
+        self.step(Method::GET, "/api/encryption/seal").await
     }
 
     pub async fn seal(&self) -> Answer<()> {

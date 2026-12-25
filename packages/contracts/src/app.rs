@@ -35,7 +35,7 @@ pub enum AppEncryptionState {
     Off,
     /// The account is encrypted, and this device does not have the key.
     Locked,
-    /// The server says that encryption is off, but cannot prove it.
+    /// The server says that encryption is off, which only the person can confirm.
     Unproven,
     /// The records are on their way from the server.
     Loading,

@@ -20,7 +20,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use axum::RequestExt;
-use axum::extract::{FromRequestParts, Request};
+use axum::extract::{DefaultBodyLimit, FromRequestParts, Request};
 use axum::http::header::AUTHORIZATION;
 use axum::http::request::Parts;
 use axum::middleware::{Next, from_fn};
@@ -94,19 +94,33 @@ impl Identity {
     }
 
     /// rsauth's routes (`/auth/*`, `/admin/users*`, with their OpenAPI documentation) plus
-    /// `routes` behind its guard, which answers `401` without a valid bearer token. Mount the
+    /// Copilot's behind its guard, which answers `401` without a valid bearer token. Mount the
     /// result under `/api`.
-    pub fn api<S>(&self, routes: OpenApiRouter<S>) -> OpenApiRouter<S>
+    pub fn api<S>(&self, routes: Routes<S>) -> OpenApiRouter<S>
     where
         S: Clone + Send + Sync + 'static,
     {
+        let guard = self.0.guard();
+        let behind = |routes: OpenApiRouter<S>, guard| {
+            routes.route_layer(from_fn(identify)).route_layer(guard)
+        };
+        let (large, max) = routes.large;
         let own = self.0.router().layer(from_fn(no_raw_disable));
-        own.merge(
-            routes
-                .route_layer(from_fn(identify))
-                .route_layer(self.0.guard()),
-        )
+        own.merge(behind(routes.usual, guard.clone()))
+            .merge(behind(large, guard.clone()).route_layer(DefaultBodyLimit::max(max)))
+            .merge(behind(routes.streamed, guard.stream()))
     }
+}
+
+/// Copilot's routes by how their bodies arrive. The guard reads a body before the route does, and
+/// checks the session again after it.
+pub struct Routes<S> {
+    /// Bodies of at most 2 MB.
+    pub usual: OpenApiRouter<S>,
+    /// Larger bodies, and their limit.
+    pub large: (OpenApiRouter<S>, usize),
+    /// These read their bodies themselves, and then call [`Sessions::check`].
+    pub streamed: OpenApiRouter<S>,
 }
 
 /// Refuses rsauth's own route, which would delete a key that is still needed.
@@ -200,6 +214,11 @@ impl Vault {
         refused(Refusal::Off)
     }
 
+    /// Fails when [`Self::disable`] would.
+    pub async fn check_disable(&self, owner: &Owner) -> DomainResult<()> {
+        self.0.check_disable(&owner.0).await.map_err(to_domain)
+    }
+
     /// Deletes the key.
     pub async fn disable(&self, owner: &Owner, proof: &VaultProof) -> DomainResult<()> {
         self.0
@@ -263,6 +282,11 @@ pub struct Directory(Arc<AuthService>);
 
 #[async_trait]
 impl Sessions for Directory {
+    async fn check(&self, session: &Session) -> DomainResult<()> {
+        let caller = self.0.verify(&session.0).await;
+        caller.map(drop).map_err(to_domain)
+    }
+
     /// Signed out, revoked, expired, or its account disabled or deleted. Checks every
     /// `SESSION_RECHECK_SECS` (the guard has just checked it); a check that fails for another
     /// reason (the database is down) is not an end.
@@ -365,19 +389,21 @@ pub(crate) mod testing {
     use rsauth::base64url::{decode, encode};
     use rsauth::opaque::{Login, Registration, Server};
     use rsauth::testing::Fakes;
-    use rsauth::{AuthConfig, EncryptionConfig, RsAuth, vault};
+    use rsauth::{AuthConfig, EncryptionConfig, RsAuth, bind_to_server, vault};
     use serde_json::Value;
 
     use crate::helpers::auth::{Identity, IdentityConfig};
 
     /// The setup token of [`identity`].
     pub const SETUP_TOKEN: &str = "test-setup-token-0123456789";
+    const SERVER: &str = "https://copilot.example";
     const OPAQUE_SETUP: &str = "opaque-v1:DWw2ywi8Dh-RJfqFNs_5RsxkbfyeQfn5uUZ6DPW3pkHGIpx6KDC6CMycZvafzNOKMm0cLNC9enf4uefaWHRcnVzp6m0XugmQTKiPo9eiXpGWtTxyqXb22LY1zFzRNIUBaLHB6pTEXh-qd-WVYYuuKi9K78YrnwDT9MRKZbpxPXs";
     const ENCRYPTION_KEY: &str = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8";
 
     pub fn config() -> IdentityConfig {
         IdentityConfig(
             AuthConfig::builder()
+                .public_url(SERVER)
                 .setup_token(SETUP_TOKEN)
                 .opaque_setup(OPAQUE_SETUP)
                 .encryption(EncryptionConfig::new(ENCRYPTION_KEY).expect("a valid key"))
@@ -403,7 +429,8 @@ pub(crate) mod testing {
         }
     }
 
-    /// A password the client signs in with: the request, then the proof for the server's answer.
+    /// A password the client signs in with: the request, then the finalization for the server's
+    /// answer and the proof that it is for this server.
     pub struct SigningIn(&'static str, Login);
 
     impl SigningIn {
@@ -412,10 +439,11 @@ pub(crate) mod testing {
             (Self(password, client), encode(&request))
         }
 
-        pub fn finish(self, response: &str) -> String {
+        pub fn finish(self, response: &str) -> (String, String) {
             let response = decode(response).expect("base64url");
             let signed = self.1.finish(self.0, &response).expect("the password");
-            encode(&signed.finalization)
+            let proof = bind_to_server(SERVER, &encode(&signed.session_key));
+            (encode(&signed.finalization), proof)
         }
     }
 
@@ -653,6 +681,7 @@ mod tests {
             ("AUTH_SETUP_TOKEN", "short"),
             ("AUTH_REGISTRATION", "maybe"),
             ("AUTH_OPAQUE_SETUP", "opaque-v1:short"),
+            ("AUTH_PUBLIC_URL", "copilot.example"),
         ]);
         let mut fields = IdentityConfig::parse(&env).expect_err("invalid");
         fields.sort_unstable();
@@ -660,12 +689,18 @@ mod tests {
             fields,
             [
                 "AUTH_OPAQUE_SETUP",
+                "AUTH_PUBLIC_URL",
                 "AUTH_REGISTRATION",
                 "AUTH_SESSION_TTL_DAYS",
                 "AUTH_SETUP_TOKEN"
             ]
         );
-        let env = Env::from([("AUTH_VAULT", "false"), ("AUTH_REGISTRATION", "maybe")]);
+        let public_url = ("AUTH_PUBLIC_URL", "https://copilot.example");
+        let env = Env::from([
+            public_url,
+            ("AUTH_VAULT", "false"),
+            ("AUTH_REGISTRATION", "maybe"),
+        ]);
         let mut fields = IdentityConfig::parse(&env).expect_err("invalid");
         fields.sort_unstable();
         assert_eq!(
@@ -674,12 +709,14 @@ mod tests {
         );
         let setup = opaque_setup();
         let env = Env::from([
+            public_url,
             ("AUTH_VAULT", "false"),
             ("AUTH_OPAQUE_SETUP", setup.as_str()),
         ]);
         let fields = IdentityConfig::parse(&env).expect_err("cannot be turned off");
         assert_eq!(fields, ["AUTH_VAULT"]);
         let env = Env::from([
+            public_url,
             ("AUTH_REGISTRATION", "open"),
             ("AUTH_OPAQUE_SETUP", setup.as_str()),
         ]);

@@ -6,6 +6,8 @@ mod schedules;
 mod server;
 mod tools;
 
+use std::time::Duration;
+
 use axum::body::Bytes;
 use axum::http::{Method, StatusCode};
 use copilot_database::DbPool;
@@ -260,10 +262,13 @@ async fn an_account_is_encrypted_used_on_two_devices_and_opened_again(pool: DbPo
     assert_eq!(&content(&laptop, &file).await[..], b"the plan");
     assert_eq!(content(&laptop, &notes).await.len(), 200_000);
     assert!(plaintext(&server.pool).await > 0);
-    // The phone holds a key and wants proof or the person's word.
+    // The phone holds a key and wants the person's word.
     phone = phone.restart();
-    let state = phone.state().await;
-    assert!(state == "off" || state == "unproven", "{state}");
+    assert_eq!(phone.state().await, "unproven");
+    phone
+        .done(Method::POST, "/app/encryption/believe-off", Value::Null)
+        .await;
+    assert_eq!(phone.state().await, "off");
 }
 
 #[sqlx::test(migrations = false)]
@@ -340,6 +345,22 @@ async fn who_shares_a_tool_server_is_told_and_keeps_everything(pool: DbPool) {
     app.wait("on").await;
 }
 
+/// Waits until encryption is off. When it ended before the app started, the person says so.
+async fn wait_off(app: &App) {
+    for _ in 0..400 {
+        let state = app.state().await;
+        if state == "off" {
+            break;
+        }
+        if state == "unproven" {
+            let path = "/app/encryption/believe-off";
+            app.ask(Method::POST, path, Value::Null).await;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    app.wait("off").await;
+}
+
 /// Whatever request or answer gets lost, encryption is turned on and off completely.
 #[sqlx::test(migrations = false)]
 #[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
@@ -375,7 +396,7 @@ async fn a_lost_request_does_no_harm(pool: DbPool) {
                 }
             }
             app = app.restart();
-            app.wait("off").await;
+            wait_off(&app).await;
             let when = format!("off, {number}");
             assert_same(&everything(&app).await, &before, &when);
             assert_eq!(&content(&app, &file).await[..], b"the plan");

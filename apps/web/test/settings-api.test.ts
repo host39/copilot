@@ -302,7 +302,7 @@ describe("users", () => {
   });
 
   test("invites, resets, updates, approves, unlocks, and deletes accounts", async () => {
-    const enrollment = { user, enrollment: "secret", expiresAt: AT };
+    const enrollment = { user, enrollment: "secret", expiresAt: AT, passkeysEnded: 0 };
     const invitation = { username: "grace", displayName: "Grace", role: "user" } as const;
     serve(() => json({ data: enrollment }, 201));
     expect((await inviteUser(invitation)).enrollment).toBe("secret");

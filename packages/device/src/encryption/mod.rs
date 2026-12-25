@@ -18,7 +18,7 @@ use copilot_contracts::{
 use copilot_core::{Clock, DocumentReader, DomainError, UserId};
 use rsauth::base64url;
 use rsauth::vault::{
-    Envelope, Header, Keys, OsRandom, RecoveryKey, SlotKind, Standing, VaultError, new_id, standing,
+    Envelope, Keys, OsRandom, RecoveryKey, SlotKind, Standing, VaultError, new_id, standing,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -218,9 +218,19 @@ impl Encryption {
         Keys::import(&remembered.keys).ok()
     }
 
+    /// Whether the person is turning encryption off on this device. Only an open account counts: an
+    /// end that shows up at a start needs the person's word.
+    async fn is_turning_off(&self, account: &Account) -> Answer<bool> {
+        let State::Open(open) = account.state.read().await.clone() else {
+            return Ok(false);
+        };
+        Ok(open.sync.store.task().await? == Some(Task::TurnOff))
+    }
+
     /// Reads the vault and decides what the device may do. The caller has the turn.
     async fn look(self: &Arc<Self>, account: &Arc<Account>) -> Answer<()> {
         let mut held = self.held(account).await;
+        let is_turning_off = self.is_turning_off(account).await?;
         let mut memory = self.memory(account.user).read().map_err(folder_failed)?;
         let read = async {
             let vault = account.client.vault().await?;
@@ -252,7 +262,7 @@ impl Encryption {
         }
         let is_known = memory.is_off && held.is_none() && header.is_none();
         let seen = if is_known { 0 } else { memory.seen };
-        match standing(held.as_ref(), seen, header, &retired) {
+        match standing(held.as_ref(), seen, header, &retired, is_turning_off) {
             Ok(Standing::Off) => {
                 self.set_state(account, State::Off).await;
                 let kid = held.as_ref().map(|held| held.kid().to_string());
@@ -280,7 +290,10 @@ impl Encryption {
                 let ring = Ring::new(keys, &retired);
                 self.open(account, ring, memory).await?;
             }
-            Err(VaultError::Unproven) => self.set_state(account, State::Unproven).await,
+            // The server can show an end that it refused before, so only the person knows.
+            Ok(Standing::Ended) | Err(VaultError::Unproven) => {
+                self.set_state(account, State::Unproven).await
+            }
             Err(error) => {
                 self.set_state(account, State::Unknown).await;
                 return Err(refused(&error).into());
@@ -526,6 +539,7 @@ impl Encryption {
             return Err(changed().into());
         }
         let mut memory = self.memory(account.user).read().map_err(folder_failed)?;
+        account.client.check_seal().await?;
         let epoch = account.client.next_epoch().await?.max(memory.seen + 1);
         let (keys, slots) = new_keys(input).await?;
         let vault = keys.create(slots, epoch).map_err(|error| refused(&error))?;
@@ -540,16 +554,6 @@ impl Encryption {
             return Err(error);
         }
         memory.seen = epoch;
-        // Refused here and not by the loop, so that the person gets the reason as the answer.
-        if let Err(error) = account.client.seal().await
-            && error.has_code("SHARES_TOOL_SERVERS")
-        {
-            let disable = keys.disable(&vault_header(&account).await?, None);
-            let disable = disable.map_err(|error| refused(&error))?;
-            account.client.disable(&disable).await?;
-            self.forget(account.user, epoch + 1, true);
-            return Err(error);
-        }
         self.open(&account, Ring::new(keys, &[]), memory).await
     }
 
@@ -664,7 +668,7 @@ impl Encryption {
         let (keys, slots) = new_keys(input).await?;
         let old = &open.sync.ring.current;
         let seen = Some(memory.seen);
-        let rotated = keys.rotate(&mut OsRandom, old, &vault.header, slots, seen);
+        let rotated = keys.rotate(&mut OsRandom, old, &vault.header, slots, seen, None);
         let (rotation, header) = rotated.map_err(|error| refused(&error))?;
         account.client.rotate(&rotation).await?;
         // First of all, so that the server cannot go back to the old key when the rest fails.
@@ -808,11 +812,6 @@ impl Encryption {
 fn random_key() -> StoreKey {
     // The generator of the vault, which has the size of the key.
     *RecoveryKey::generate(&mut OsRandom).bytes()
-}
-
-async fn vault_header(account: &Account) -> Answer<Header> {
-    let vault = account.client.vault().await?;
-    Ok(vault.ok_or_else(changed)?.header)
 }
 
 fn refused(error: &VaultError) -> DomainError {

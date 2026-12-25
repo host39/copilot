@@ -48,6 +48,7 @@ umask 077
 cat >deploy/.env <<EOF
 COPILOT_IMAGE=ghcr.io/host39/copilot:0.1.0
 SECRET_KEY=$(openssl rand -base64 32)
+AUTH_PUBLIC_URL=http://127.0.0.1:3000
 AUTH_OPAQUE_SETUP=$(docker run --rm ghcr.io/host39/copilot:0.1.0 server opaque-setup)
 AUTH_ENCRYPTION_KEY=$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=')
 DB_PASSWORD=$(openssl rand -hex 24)
@@ -85,7 +86,7 @@ copilot.example.com {
 }
 ```
 
-The compose file already trusts the forwarded client address from a proxy on the same host. [docs/SELF-HOSTING.md](./docs/SELF-HOSTING.md) covers nginx, trusted proxies, upgrades, backups, and logs.
+Then set `AUTH_PUBLIC_URL=https://copilot.example.com` in `deploy/.env` and run `docker compose -f deploy/compose.yml up -d --no-build`: sign-ins work only at this address. The compose file already trusts the forwarded client address from a proxy on the same host. [docs/SELF-HOSTING.md](./docs/SELF-HOSTING.md) covers nginx, trusted proxies, upgrades, backups, and logs.
 
 ## Adding Providers
 

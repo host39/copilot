@@ -1,11 +1,13 @@
 // Password sign-in with OPAQUE against the server half of the same library: the messages the app
 // sends open on the server, and no request carries a password.
 
+import { bindToServer } from "@copilot/contracts";
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from "@rstest/core";
 import { ready, server } from "@serenity-kit/opaque";
 import { resetTransport, setTransport } from "@web/api/client";
 import { changePassword, enroll, login, register } from "@web/api/routes/password";
 
+const SERVER = "https://copilot.example";
 const AT = "2026-11-26T10:00:00Z";
 const FIRST = "correct horse battery";
 const SECOND = "another long password";
@@ -59,13 +61,15 @@ function challenge(startLoginRequest: string): string {
   return started.loginResponse;
 }
 
-/** Throws when the client did not prove the password. */
-const prove = (finishLoginRequest: string) =>
-  server.finishLogin({ serverLoginState: state, finishLoginRequest });
+/** Throws when the client did not prove the password, or not to this server. */
+async function prove(finishLoginRequest: string, serverProof: string) {
+  const { sessionKey } = server.finishLogin({ serverLoginState: state, finishLoginRequest });
+  expect(serverProof).toBe(await bindToServer(SERVER, sessionKey));
+}
 
 const session = { token: "session", expiresAt: AT, user };
 
-function respond(path: string, body: Body): Response {
+async function respond(path: string, body: Body): Promise<Response> {
   const text = (name: string) => body[name] ?? "";
   switch (path) {
     case "register/start":
@@ -76,6 +80,8 @@ function respond(path: string, body: Body): Response {
       record = text("registrationRecord");
       return answer(session, 201);
     case "enroll/finish":
+      record = text("registrationRecord");
+      return answer({ passkeysEnded: 0 });
     case "rekey/finish":
       record = text("registrationRecord");
       return new Response(null, { status: 204 });
@@ -86,8 +92,8 @@ function respond(path: string, body: Body): Response {
         expiresAt: AT,
       });
     case "login/finish":
-      prove(text("credentialFinalization"));
-      return answer({ ...session, ...signIn });
+      await prove(text("credentialFinalization"), text("serverProof"));
+      return answer({ ...session, device: "device-token", ...signIn });
     case "password/start":
       return answer({
         change: "change-token",
@@ -95,9 +101,9 @@ function respond(path: string, body: Body): Response {
         ...registration(text("registrationRequest")),
       });
     case "password/finish":
-      prove(text("credentialFinalization"));
+      await prove(text("credentialFinalization"), text("serverProof"));
       record = text("registrationRecord");
-      return new Response(null, { status: 204 });
+      return answer({ passkeysEnded: 0 });
     default:
       return new Response(null, { status: 404 });
   }
@@ -108,8 +114,18 @@ beforeAll(async () => {
   setup = server.createSetup();
 });
 
+function install(name: "localStorage" | "location", value: unknown): void {
+  Object.defineProperty(globalThis, name, { configurable: true, value });
+}
+
 beforeEach(async () => {
   signIn = {};
+  const stored = new Map<string, string>();
+  install("localStorage", {
+    getItem: (key: string) => stored.get(key) ?? null,
+    setItem: (key: string, value: string) => stored.set(key, value),
+  });
+  install("location", { href: `${SERVER}/sign-in` });
   setTransport({
     server: () => "",
     token: () => null,
@@ -131,8 +147,11 @@ afterEach(() => {
   }
   sent = [];
   resetTransport();
+  Reflect.deleteProperty(globalThis, "localStorage");
+  Reflect.deleteProperty(globalThis, "location");
 });
 
+const change = (current: string) => changePassword({ username: "grace", current, new: SECOND });
 const paths = () => sent.map((call) => call.path);
 
 describe("password sign-in", () => {
@@ -149,6 +168,20 @@ describe("password sign-in", () => {
     expect(paths()).toEqual(["login/start"]);
   });
 
+  test("a device that signed in says which one it is, for each username", async () => {
+    await login({ username: "grace", password: FIRST });
+    await login({ username: "Grace", password: FIRST });
+    await login({ username: "ada", password: FIRST });
+    await change(FIRST);
+    const starts = sent.filter(({ path }) => path.endsWith("/start"));
+    expect(starts.map(({ body }) => body.device)).toEqual([
+      undefined,
+      "device-token",
+      undefined,
+      "device-token",
+    ]);
+  });
+
   test("moves the password to a new server setup with the new session", async () => {
     signIn = { rekey: "grant" };
     await login({ username: "grace", password: FIRST });
@@ -159,11 +192,11 @@ describe("password sign-in", () => {
   });
 
   test("a password change needs the current one", async () => {
-    await expect(changePassword({ current: SECOND, new: SECOND })).rejects.toMatchObject({
+    await expect(change(SECOND)).rejects.toMatchObject({
       field: "current",
     });
     expect(paths()).toEqual(["password/start"]);
-    await changePassword({ current: FIRST, new: SECOND });
+    await change(FIRST);
     expect((await login({ username: "grace", password: SECOND })).token).toBe("session");
   });
 

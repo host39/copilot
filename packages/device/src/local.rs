@@ -27,7 +27,7 @@ use copilot_routes::helpers::models;
 use copilot_routes::helpers::retention;
 use copilot_routes::helpers::scheduler::Scheduler;
 use copilot_routes::helpers::services::{Adapters, DocumentStores, Setup, Stores, wire};
-use copilot_routes::routes::{api, providers};
+use copilot_routes::routes::{api, providers, streamed};
 use tokio::sync::Mutex;
 use tokio_util::sync::{CancellationToken, DropGuard};
 use tower::ServiceExt;
@@ -85,6 +85,10 @@ impl Accounts for Owner {
 
 #[async_trait]
 impl Sessions for Owner {
+    async fn check(&self, _: &Session) -> DomainResult<()> {
+        Ok(())
+    }
+
     async fn ended(&self, _: Session) {
         std::future::pending().await
     }
@@ -140,7 +144,7 @@ impl Local {
             owner,
             shutdown.clone(),
         );
-        let (routes, _) = api().split_for_parts();
+        let (routes, _) = api().merge(streamed()).split_for_parts();
         let router = Router::new()
             .nest("/api", routes)
             .method_not_allowed_fallback(method_not_allowed)

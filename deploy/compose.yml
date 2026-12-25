@@ -4,7 +4,8 @@
 #   export SECRET_KEY="$(openssl rand -base64 32)" DB_PASSWORD="$(openssl rand -hex 24)" \
 #     DB_SERVER_PASSWORD="$(openssl rand -hex 24)" \
 #     AUTH_ENCRYPTION_KEY="$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=')" \
-#     AUTH_OPAQUE_SETUP="$(docker run --rm "$COPILOT_IMAGE" server opaque-setup)"
+#     AUTH_OPAQUE_SETUP="$(docker run --rm "$COPILOT_IMAGE" server opaque-setup)" \
+#     AUTH_PUBLIC_URL=http://127.0.0.1:3000
 #   docker compose -f deploy/compose.yml pull && docker compose -f deploy/compose.yml up -d --no-build
 #
 # Without COPILOT_IMAGE, `up -d --build` builds the image from this checkout as copilot:local.
@@ -82,6 +83,9 @@ services:
       DB_PASSWORD: ${DB_SERVER_PASSWORD:?set DB_SERVER_PASSWORD}
       SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY (openssl rand -base64 32)}
       ALLOW_PRIVATE_NETWORK: ${ALLOW_PRIVATE_NETWORK:-admins}
+      # The address people open Copilot at (https://copilot.example.com). Every sign-in is made
+      # for it. Plain http works for localhost and 127.0.0.1 only.
+      AUTH_PUBLIC_URL: ${AUTH_PUBLIC_URL:?set AUTH_PUBLIC_URL (the address people open)}
       AUTH_OPAQUE_SETUP: ${AUTH_OPAQUE_SETUP:?set AUTH_OPAQUE_SETUP (server opaque-setup)}
       AUTH_ENCRYPTION_KEY: ${AUTH_ENCRYPTION_KEY:?set AUTH_ENCRYPTION_KEY}
       AUTH_REGISTRATION: ${AUTH_REGISTRATION:-off}

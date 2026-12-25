@@ -3,6 +3,7 @@
 // account needs the setup token; later ones need open registration.
 //
 // Usage: node scripts/tests/e2e/session.mjs <server url> <username> <password> [<name> [setup token]]
+import { createHash } from "node:crypto";
 import { client, ready } from "@serenity-kit/opaque";
 
 const [server, username, password, displayName, setupToken] = process.argv.slice(2);
@@ -52,7 +53,13 @@ async function signIn() {
     password,
   });
   if (!proof) throw new Error("login/finish: wrong username or password");
-  return post("login/finish", { login, credentialFinalization: proof.finishLoginRequest });
+  // Made for this server, like `bindToServer` of @rsauth/contracts.
+  const value = `${new URL(server).origin}\n${proof.sessionKey}`;
+  return post("login/finish", {
+    login,
+    credentialFinalization: proof.finishLoginRequest,
+    serverProof: createHash("sha256").update(value).digest("base64url"),
+  });
 }
 
 await ready;

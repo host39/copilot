@@ -83,7 +83,7 @@ Keep the API running (`make dev`, or `make dev-api` for the API alone), then ope
 make dev-desktop
 ```
 
-When it asks for the server, enter `http://localhost:3000`. To build an installable package instead, run `pnpm --filter @copilot/dca tauri:build`; the `.deb` lands in `target/tauri/release/bundle/deb/`. More in [apps/dca/README.md](../apps/dca/README.md); the Android app is in [apps/apk/README.md](../apps/apk/README.md).
+When it asks for the server, enter `http://localhost:4000`, the `AUTH_PUBLIC_URL` of the development server. To build an installable package instead, run `pnpm --filter @copilot/dca tauri:build`; the `.deb` lands in `target/tauri/release/bundle/deb/`. More in [apps/dca/README.md](../apps/dca/README.md); the Android app is in [apps/apk/README.md](../apps/apk/README.md).
 
 ## Package Map
 

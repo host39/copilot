@@ -52,6 +52,11 @@ export function serverUrl(): string | undefined {
   return isNative() ? connected : buildServerUrl();
 }
 
+/** The origin of the server that requests go to. A sign-in is made for it. */
+export function serverOrigin(): string {
+  return new URL(serverUrl() || globalThis.location.href).origin;
+}
+
 /** Native builds: what the app said its server is. */
 export function setServerUrl(url: string | undefined): void {
   connected = url;

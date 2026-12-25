@@ -12,8 +12,8 @@
 # On a database without accounts that first registration needs the setup token, and the account
 # becomes the administrator; afterwards it needs open registration. So the server this script
 # starts gets AUTH_REGISTRATION=open and AUTH_SETUP_TOKEN (the env file's, or a generated
-# one), unless the shell sets them, PUBLIC_URL set to its own base URL (the sign-in callback
-# tests), and stdio tool servers on (MCP_STDIO_ENABLED, MCP_STDIO_DIR in the run folder; the
+# one), unless the shell sets them, PUBLIC_URL (the sign-in callback tests) and AUTH_PUBLIC_URL
+# set to its own base URL, and stdio tool servers on (MCP_STDIO_ENABLED, MCP_STDIO_DIR in the run folder; the
 # stdio tests, which also need the run's account to be the administrator). Against BASE_URL, pass
 # the server's AUTH_SETUP_TOKEN in the shell or the env file when its database has no account
 # yet.
@@ -116,11 +116,11 @@ else
     AUTH_SETUP_TOKEN="$(bash scripts/with-env.sh "$ENV_FILE" bash -c 'printf "%s" "${AUTH_SETUP_TOKEN:-}"')"
   fi
   if [[ -z "$AUTH_SETUP_TOKEN" ]]; then
-    AUTH_SETUP_TOKEN="bruno-$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+    AUTH_SETUP_TOKEN="$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')"
   fi
   export AUTH_SETUP_TOKEN
   # Tool server sign-in comes back to the server it started on (the callback tests).
-  export PUBLIC_URL="$BASE_URL"
+  export PUBLIC_URL="$BASE_URL" AUTH_PUBLIC_URL="$BASE_URL"
   # stdio tool servers on, with their directories in this run's folder (the stdio tests).
   export MCP_STDIO_ENABLED=true
   export MCP_STDIO_DIR="$ROOT/$RUN_DIR/mcp-stdio"

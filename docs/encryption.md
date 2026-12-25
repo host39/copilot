@@ -30,7 +30,7 @@ A record that is sealed with another key than the account's current one is refus
 
 ## Turning It On
 
-1. The app creates the key in rsauth's vault, with a recovery key. A person who shares tool servers with others stops that first.
+1. The app asks `GET /seal` whether the account can be encrypted, then creates the key in rsauth's vault, with a recovery key. A person who shares tool servers with others stops that first (`SHARES_TOOL_SERVERS`). When the server refuses after the key was made, the app says so and tries again until the person cancels.
 2. `POST /seal` waits for requests under way, stops answers that are being written, and freezes the plaintext. Schedules no longer start.
 3. `GET /plain?kind=<kind>&after=<id>` and `GET /plain/files/{id}` give the plaintext, one kind after the other. The app seals and sends each record and file.
 4. `POST /seal/finish` compares the ids. When something is missing it answers `RECORDS_MISSING`, and the app starts again. Otherwise it deletes the plaintext.
@@ -42,7 +42,9 @@ Sign-ins and passwords for tool servers that others share are deleted too, becau
 1. The app loads all changes, then sends `POST /open` with the version it has. A later change on the server refuses it.
 2. `POST /open/records` and `PUT /open/files/{id}` send everything in plaintext. The server keeps it aside.
 3. `POST /open/finish` puts all of it into the tables in one transaction and deletes the sealed records. If a row breaks a rule or a file is missing, nothing changes (`RECORDS_INVALID`).
-4. `POST /disable` deletes the key. rsauth's own route for that is closed, because it does not know whether records still need the key.
+4. `GET /disable` says whether the key can be deleted. Only then the app signs the end of the key and sends it with `POST /disable`. rsauth's own route for that is closed, because it does not know whether records still need the key.
+
+The other devices of the account then ask the person once whether encryption was turned off.
 
 A plaintext record is the rows of one thing, by table: a chat with its tools, approvals and summary, for example. The same layout moves the rows in both directions, so a new column has to be added to it. The test `every_column_is_sealed_or_left_out_on_purpose` in `packages/database/tests/schema/encryption.rs` fails until it is there or listed as left out. A row whose assistant, chat or tool server is gone is dropped or loses the reference, as if that had been deleted on the server.
 
@@ -61,7 +63,7 @@ It does not see which records belong together, any name, title or text, which AI
 A server that somebody took over can do this:
 
 - **Withhold or delete records.** A new device cannot notice it. A device that knows a later state fetches everything again and sends back what is newer there, which also repairs a server that was restored from a backup.
-- **Lie about whether the account is encrypted.** A device that knows the account does not turn encryption off, replace its data or send plaintext because the server says so. It shows a message and waits for the person. A device that has never seen the account has only the server's word, so check that Settings, Encryption says it is on before you write there.
+- **Lie about whether the account is encrypted.** A device that knows the account does not turn encryption off, replace its data or send plaintext because the server says so. It shows a message and waits for the person. An end that a device signed proves nothing later, because the server can refuse it and show it when encryption goes on. The app therefore believes it only while the person is turning encryption off on this device, and signs one at no other time. A device that has never seen the account has only the server's word, so check that Settings, Encryption says it is on before you write there.
 - **Change the plaintext before encryption was turned on**, and keep a copy of it. Encryption protects what is written afterwards.
 - **Serve another web page.** That is why no browser gets the key.
 
