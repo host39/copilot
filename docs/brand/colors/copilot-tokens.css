@@ -19,7 +19,7 @@
   --font-display: "Outfit Variable", var(--font-sans);
 
   /* Brand core, for the logo and artwork only */
-  --copilot-blue: #2457d6; /* icon tile, spark */
-  --copilot-ink: #111318; /* wordmark, monochrome mark */
-  --copilot-white: #ffffff; /* bubble */
+  --copilot-ink: #1a1a1a; /* first strand, wordmark */
+  --copilot-red: #e5383b; /* second strand */
+  --copilot-white: #ffffff; /* ink strand and wordmark on dark, icon tiles */
 }

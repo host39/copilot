@@ -32,7 +32,7 @@ tauri_icon "$PWD/docs/brand/scripts/icons.json" --output "$work/apps"
 cp "$work"/apps/{32x32,64x64,128x128,128x128@2x,icon}.png "$work"/apps/icon.{ico,icns} "$native/"
 cp -R "$work"/apps/android/mipmap-* "$res/"
 
-# The kit. Below 64 pixels the favicon's larger spark stays readable.
+# The kit. Below 64 pixels the favicon's thicker strands stay readable.
 for size in 16 32 48; do png favicon "$size" "$kit/icon-$size.png"; done
 for size in 64 128 256 1024; do png icon "$size" "$kit/icon-$size.png"; done
 png icon 192 "$kit/android-chrome-192.png" "$web/icon-192.png"
