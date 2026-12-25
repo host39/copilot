@@ -107,3 +107,7 @@ unDraw illustrations are recolored to Blue by the `/undraw-illustrations` skill 
 - The spark always sits inside the bubble; never show it on its own as the logo.
 - On photos or busy backgrounds use the icon on its tile, not the bare mark.
 - Don't pair the mark with other companies' AI logos or sparkle icons.
+
+## Trademark
+
+The Copilot logo™ is a trademark of this project. The repository's license does not cover it or the image files in this folder, and nobody may use them for another project. See [TRADEMARKS.md](../../TRADEMARKS.md).
