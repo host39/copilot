@@ -239,4 +239,4 @@ Accounts, sessions, passwords, roles, and user administration come from [rsauth]
 
 Copilot is licensed under the [PolyForm Noncommercial License 1.0.0](./LICENSE): use, change, and share it for any noncommercial purpose, as long as the license terms and its `Required Notice` line travel with the code. Commercial use needs a separate license from the copyright holder. rsauth, a separate project, is MIT licensed.
 
-The Copilot logo™ is a trademark of this project and is not covered by the license. See [TRADEMARKS.md](TRADEMARKS.md) before using it anywhere else.
+See [BRANDING.md](BRANDING.md) for logo and icon reuse, including in forks.

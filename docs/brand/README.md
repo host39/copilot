@@ -58,6 +58,6 @@ Headings are **Outfit**, body text is **Inter**. The wordmark is Inter Bold. The
 - Use the ink and red version whenever colour is available; one colour is a last resort.
 - Don't pair the mark with other companies' AI logos or sparkle icons.
 
-## Trademark
+## Branding Permissions
 
-The Copilot logo™ is a trademark of this project. The repository's license does not cover it or the image files in this folder, and nobody may use them for another project. See [TRADEMARKS.md](../../TRADEMARKS.md).
+See [BRANDING.md](../../BRANDING.md) for logo and icon reuse, including in forks.
