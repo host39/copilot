@@ -901,24 +901,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "copilot-dca"
-version = "0.1.0"
-dependencies = [
- "copilot-native",
- "nix 0.31.4",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tauri-plugin-deep-link",
- "tauri-plugin-dialog",
- "tauri-plugin-opener",
- "tauri-plugin-single-instance",
- "tokio",
- "webkit2gtk",
-]
-
-[[package]]
 name = "copilot-database"
 version = "0.1.0"
 dependencies = [
@@ -936,6 +918,24 @@ dependencies = [
  "tokio",
  "tracing",
  "uuid",
+]
+
+[[package]]
+name = "copilot-dca"
+version = "0.1.0"
+dependencies = [
+ "copilot-native",
+ "nix 0.31.4",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-deep-link",
+ "tauri-plugin-dialog",
+ "tauri-plugin-opener",
+ "tauri-plugin-single-instance",
+ "tokio",
+ "webkit2gtk",
 ]
 
 [[package]]
@@ -4755,20 +4755,22 @@ dependencies = [
 [[package]]
 name = "rsauth"
 version = "0.1.0"
-source = "git+https://github.com/atb00ker/rsauth?rev=d78d451cf807796c44a1da7caabfcf9ea456835b#d78d451cf807796c44a1da7caabfcf9ea456835b"
+source = "git+https://github.com/atb00ker/rsauth?rev=464cad149e5474587b33d5fb9c17f8f2bb41eddb#464cad149e5474587b33d5fb9c17f8f2bb41eddb"
 dependencies = [
+ "async-trait",
  "rsauth-core",
  "rsauth-postgres",
  "rsauth-vault",
  "sqlx",
  "thiserror 2.0.21",
+ "tokio",
  "tracing",
 ]
 
 [[package]]
 name = "rsauth-core"
 version = "0.1.0"
-source = "git+https://github.com/atb00ker/rsauth?rev=d78d451cf807796c44a1da7caabfcf9ea456835b#d78d451cf807796c44a1da7caabfcf9ea456835b"
+source = "git+https://github.com/atb00ker/rsauth?rev=464cad149e5474587b33d5fb9c17f8f2bb41eddb#464cad149e5474587b33d5fb9c17f8f2bb41eddb"
 dependencies = [
  "async-trait",
  "jiff 0.2.46",
@@ -4783,7 +4785,7 @@ dependencies = [
 [[package]]
 name = "rsauth-postgres"
 version = "0.1.0"
-source = "git+https://github.com/atb00ker/rsauth?rev=d78d451cf807796c44a1da7caabfcf9ea456835b#d78d451cf807796c44a1da7caabfcf9ea456835b"
+source = "git+https://github.com/atb00ker/rsauth?rev=464cad149e5474587b33d5fb9c17f8f2bb41eddb#464cad149e5474587b33d5fb9c17f8f2bb41eddb"
 dependencies = [
  "async-trait",
  "jiff 0.2.46",
@@ -4798,7 +4800,7 @@ dependencies = [
 [[package]]
 name = "rsauth-vault"
 version = "0.1.0"
-source = "git+https://github.com/atb00ker/rsauth?rev=d78d451cf807796c44a1da7caabfcf9ea456835b#d78d451cf807796c44a1da7caabfcf9ea456835b"
+source = "git+https://github.com/atb00ker/rsauth?rev=464cad149e5474587b33d5fb9c17f8f2bb41eddb#464cad149e5474587b33d5fb9c17f8f2bb41eddb"
 dependencies = [
  "argon2",
  "chacha20poly1305",

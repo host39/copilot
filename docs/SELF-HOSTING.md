@@ -28,6 +28,7 @@ umask 077
 cat >deploy/.env <<EOF
 COPILOT_IMAGE=ghcr.io/host39/copilot:0.1.0
 SECRET_KEY=$(openssl rand -base64 32)
+AUTH_PUBLIC_URL=http://127.0.0.1:3000
 AUTH_OPAQUE_SETUP=$(docker run --rm ghcr.io/host39/copilot:0.1.0 server opaque-setup)
 AUTH_ENCRYPTION_KEY=$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=')
 DB_PASSWORD=$(openssl rand -hex 24)
@@ -57,6 +58,7 @@ Compose reads `deploy/.env` (and the shell, which wins) for the variables it pas
 
 | Variable | Default | When to change it |
 | --- | --- | --- |
+| `AUTH_PUBLIC_URL` | none, required | The address people open Copilot at. Change it when you add a [reverse proxy](#reverse-proxy-with-tls) or move to another name |
 | `AUTH_SETUP_TOKEN` | generated at each start while no account exists | Set your own (16 or more characters) instead of reading the log |
 | `AUTH_REGISTRATION` | `off` | `open` lets anyone who reaches the server sign up, `pending` lets them ask for an account that an administrator approves. With `off` the administrator adds people in Settings, Users, and gives each a link that sets their password |
 | `ALLOW_PRIVATE_NETWORK` | `admins` | See [Private Network and Ollama](#private-network-and-ollama) |
@@ -95,7 +97,7 @@ The administrator manages people in Settings, Users (add, disable, reset a passw
 
 ## Reverse Proxy with TLS
 
-Terminate TLS at a reverse proxy in front of `127.0.0.1:3000` that adds the client's address to `X-Forwarded-For`. The web app, the API, and the streams share that one origin, so nothing else needs configuring (no CORS). Answers stream as server-sent events, which must reach the browser unbuffered; uploads need a body limit a little above `MAX_UPLOAD_MB` (25 by default).
+Terminate TLS at a reverse proxy in front of `127.0.0.1:3000` that adds the client's address to `X-Forwarded-For`. The web app, the API, and the streams share that one origin (no CORS). Set `AUTH_PUBLIC_URL` in `deploy/.env` to it, such as `AUTH_PUBLIC_URL=https://copilot.example.com`, and run `up -d`: every sign-in is made for this address, and the server refuses one made for another. Answers stream as server-sent events, which must reach the browser unbuffered; uploads need a body limit a little above `MAX_UPLOAD_MB` (25 by default).
 
 ### Caddy
 
@@ -505,4 +507,4 @@ docker run --rm --env-file copilot.env ghcr.io/host39/copilot:0.1.0 migrate
 docker run -d --env-file copilot.env -p 127.0.0.1:3000:3000 ghcr.io/host39/copilot:0.1.0
 ```
 
-`copilot.env` holds `ENVIRONMENT`, the `DB_*` variables, `SECRET_KEY`, and whatever else you set ([ENV.md](./ENV.md)); run `migrate` as the database owner with `DB_SERVER_PASSWORD`, and the server as `copilot_server`. The image sets `HOST=0.0.0.0`, `PORT=3000`, and `WEB_DIR=/app/web`. With no shell in the image, inspect a container with `docker logs` rather than `exec`. To build the image yourself, run `docker build -f apps/api/Dockerfile -t copilot .` at the repository root. CI builds it and starts the compose stack whenever the image's inputs change, and on a version tag pushes the image it tested to `ghcr.io/host39/copilot` (`.github/workflows/image.yml`).
+`copilot.env` holds `ENVIRONMENT`, the `DB_*` variables, `SECRET_KEY`, `AUTH_PUBLIC_URL`, `AUTH_OPAQUE_SETUP`, `AUTH_ENCRYPTION_KEY`, and whatever else you set ([ENV.md](./ENV.md)); run `migrate` as the database owner with `DB_SERVER_PASSWORD`, and the server as `copilot_server`. The image sets `HOST=0.0.0.0`, `PORT=3000`, and `WEB_DIR=/app/web`. With no shell in the image, inspect a container with `docker logs` rather than `exec`. To build the image yourself, run `docker build -f apps/api/Dockerfile -t copilot .` at the repository root. CI builds it and starts the compose stack whenever the image's inputs change, and on a version tag pushes the image it tested to `ghcr.io/host39/copilot` (`.github/workflows/image.yml`).

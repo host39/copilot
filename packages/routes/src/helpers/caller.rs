@@ -4,20 +4,24 @@
 use async_trait::async_trait;
 use axum::extract::FromRequestParts;
 use axum::http::request::Parts;
-use copilot_core::{Actor, DomainError};
+use copilot_core::{Actor, DomainError, DomainResult};
 use copilot_middleware::HttpError;
 
 /// The signed-in person. A route that nobody put them on answers `500`.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Caller(pub Actor);
 
-/// The caller's session token, for a stream that stays open and checks it again.
+/// The caller's session token, for what takes time and checks it again.
 #[derive(Clone, Default)]
 pub struct Session(pub String);
 
 /// Knows when a session is over.
 #[async_trait]
 pub trait Sessions: Send + Sync {
+    /// Fails once `session` has ended. For a request that waited after the guard let it through,
+    /// such as for its body, before it changes anything.
+    async fn check(&self, session: &Session) -> DomainResult<()>;
+
     /// Resolves once `session` has ended.
     async fn ended(&self, session: Session);
 }

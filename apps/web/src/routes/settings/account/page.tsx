@@ -66,7 +66,7 @@ function Password({ username }: { username: string }) {
   const encryption = useEncryption();
   const unlocks = encryption.data?.ways.some((way) => way.kind === "password") ?? false;
   const change = async (input: { current: string; new: string }) => {
-    const exportKey = await changePassword(input);
+    const exportKey = await changePassword({ username, ...input });
     // The old password unlocked the account, so the new one takes its place.
     const isKept = !unlocks || (await addWay("password", exportKey).then(kept, lost));
     await encryption.refetch();

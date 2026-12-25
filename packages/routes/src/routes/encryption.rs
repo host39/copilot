@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use axum::Json;
 use axum::body::Body;
-use axum::extract::{DefaultBodyLimit, State};
+use axum::extract::State;
 use axum::http::header::{CACHE_CONTROL, CONTENT_LENGTH, CONTENT_TYPE};
 use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -27,30 +27,39 @@ use utoipa_axum::routes;
 
 use crate::config::ServerState;
 use crate::helpers::auth::{Owner, Vault, VaultProof, base64url};
-use crate::helpers::caller::Caller;
+use crate::helpers::caller::{Caller, Session};
 use crate::routes::files;
 use crate::routes::path::{Id, Params};
 
 /// The key id of a sealed file, in requests and answers.
 const KEY_ID: HeaderName = HeaderName::from_static("x-key-id");
 /// The body limit of records. One message can hold several large tool results.
-const RECORDS_BODY_MAX: usize = 32 * 1024 * 1024;
+pub const RECORDS_BODY_MAX: usize = 32 * 1024 * 1024;
 
 pub fn router() -> OpenApiRouter<ServerState> {
     OpenApiRouter::new()
         .routes(routes!(status))
-        .routes(routes!(records, write_records))
-        .routes(routes!(file, put_file, delete_file))
-        .routes(routes!(seal, cancel_seal))
+        .routes(routes!(check_seal, seal, cancel_seal))
         .routes(routes!(finish_seal))
         .routes(routes!(plain))
         .routes(routes!(plain_file))
         .routes(routes!(open, cancel_open))
-        .routes(routes!(open_records))
-        .routes(routes!(open_file))
         .routes(routes!(finish_open))
-        .routes(routes!(disable))
-        .layer(DefaultBodyLimit::max(RECORDS_BODY_MAX))
+        .routes(routes!(check_disable, disable))
+}
+
+/// The routes with bodies of up to [`RECORDS_BODY_MAX`].
+pub fn large() -> OpenApiRouter<ServerState> {
+    OpenApiRouter::new()
+        .routes(routes!(records, write_records))
+        .routes(routes!(open_records))
+}
+
+/// The routes that read a file as it arrives.
+pub fn streamed() -> OpenApiRouter<ServerState> {
+    OpenApiRouter::new()
+        .routes(routes!(file, put_file, delete_file))
+        .routes(routes!(open_file))
 }
 
 /// Runs `step` to its end even when the connection is lost, so that nothing stops halfway.
@@ -218,6 +227,7 @@ pub async fn file(
 pub async fn put_file(
     State(state): State<ServerState>,
     Caller(caller): Caller,
+    session: Session,
     Id(id): Id,
     headers: HeaderMap,
     body: Body,
@@ -227,6 +237,7 @@ pub async fn put_file(
     state.gate.vault.admit(caller.user_id, &[kid]).await?;
     let _slot = state.app.uploads.acquire(caller.user_id).await;
     let sealed = files::whole(body, state.encryption.max_sealed_file()).await?;
+    state.app.sessions.check(&session).await?;
     let kid = kid.to_owned();
     let file = SealedFile { kid, sealed };
     state.encryption.put_file(caller.user_id, id, &file).await?;
@@ -255,6 +266,25 @@ pub async fn delete_file(
 }
 
 #[utoipa::path(
+    get,
+    path = "/encryption/seal",
+    operation_id = "encryption_check_seal",
+    tag = "encryption",
+    security(("bearerAuth" = [])),
+    responses(
+        (status = NO_CONTENT, description = "The caller's account can be encrypted. Ask before making a key"),
+        (status = UNPROCESSABLE_ENTITY, description = "The caller shares tool servers (`SHARES_TOOL_SERVERS`)", body = ErrorResponse)
+    )
+)]
+pub async fn check_seal(
+    State(state): State<ServerState>,
+    Caller(caller): Caller,
+) -> Result<StatusCode, HttpError> {
+    state.encryption.check_seal(caller.user_id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(
     post,
     path = "/encryption/seal",
     operation_id = "encryption_seal",
@@ -268,6 +298,7 @@ pub async fn delete_file(
 pub async fn seal(
     State(state): State<ServerState>,
     Caller(caller): Caller,
+    session: Session,
 ) -> Result<StatusCode, HttpError> {
     let user = caller.user_id;
     if state.gate.vault.kid(user).await?.is_none() {
@@ -277,6 +308,7 @@ pub async fn seal(
     whole(async move {
         // With a key, new requests are refused. Those under way still end.
         drop(state.gate.alone(user).await);
+        state.app.sessions.check(&session).await?;
         state.encryption.seal(user).await?;
         stop_answers(&state, user).await
     })
@@ -485,11 +517,13 @@ pub async fn open_records(
 pub async fn open_file(
     State(state): State<ServerState>,
     Caller(caller): Caller,
+    session: Session,
     Id(id): Id,
     body: Body,
 ) -> Result<StatusCode, HttpError> {
     let _slot = state.app.uploads.acquire(caller.user_id).await;
     let bytes = files::whole(body, state.encryption.max_file()).await?;
+    state.app.sessions.check(&session).await?;
     let stored = state.encryption.stage_file(caller.user_id, id, bytes);
     stored.await?;
     Ok(StatusCode::NO_CONTENT)
@@ -522,6 +556,26 @@ pub async fn finish_open(
 }
 
 #[utoipa::path(
+    get,
+    path = "/encryption/disable",
+    operation_id = "encryption_check_disable",
+    tag = "encryption",
+    security(("bearerAuth" = [])),
+    responses(
+        (status = NO_CONTENT, description = "The key can be deleted. Ask before signing its end, which cannot be taken back"),
+        (status = UNPROCESSABLE_ENTITY, description = "There is no key, or records are still encrypted (`ENCRYPTION_PHASE`)", body = ErrorResponse)
+    )
+)]
+pub async fn check_disable(
+    State(state): State<ServerState>,
+    owner: Owner,
+) -> Result<StatusCode, HttpError> {
+    state.encryption.check_disable(owner.id()).await?;
+    state.gate.vault.check_disable(&owner).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(
     post,
     path = "/encryption/disable",
     operation_id = "encryption_disable",
@@ -549,6 +603,7 @@ pub async fn disable(
 #[cfg(test)]
 mod tests {
     use axum::Router;
+    use axum::body::Bytes;
     use axum::http::{Method, Request, StatusCode};
     use copilot_core::RecordKind;
     use copilot_database::DbPool;
@@ -561,7 +616,7 @@ mod tests {
     use crate::helpers::auth::testing::Key;
     use crate::helpers::testing::{
         TestResponse, app, app_for, live_app, model, multipart, other_user, provider, read,
-        register, request, send,
+        register, request, send, sign_out_during,
     };
 
     struct Client {
@@ -739,7 +794,11 @@ mod tests {
         alice
             .refused(Method::POST, disable, proof.clone(), "ENCRYPTION_PHASE")
             .await;
+        alice
+            .refused(Method::GET, disable, None, "ENCRYPTION_PHASE")
+            .await;
         alice.done(Method::DELETE, "/encryption/seal", None).await;
+        alice.done(Method::GET, disable, None).await;
         alice.done(Method::POST, disable, proof).await;
         assert_eq!(alice.done(Method::GET, "/encryption", None).await, off);
         assert_eq!(everything().await, before);
@@ -855,6 +914,97 @@ mod tests {
             alice.get(&format!("/files/{file}/content")).await.2,
             "the plan"
         );
+    }
+
+    #[sqlx::test(migrations = false)]
+    #[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
+    async fn large_bodies_arrive_and_end_with_the_session(pool: DbPool) {
+        const LARGE: usize = 3 << 20;
+        let content = Bytes::from(vec![b'a'; LARGE]);
+        let app = live_app(pool.clone()).await;
+        let admin = register(&app, "admin").await;
+        let token = other_user(&app, &admin, "alice").await;
+        let mut alice = Client { app, token };
+        let persona = alice.done(Method::POST, "/personas", Some(json!({ "name": "Plans" })));
+        let id = persona.await["id"].as_str().expect("an id").to_owned();
+        let uri = format!("/api/personas/{id}/files");
+        let upload = multipart(&uri, &alice.token, &[("file", "plan.txt", &content)]);
+        let file = send(alice.app.clone(), upload).await.body["data"]["id"].clone();
+        let file = file.as_str().expect("a file");
+
+        let key = alice.encrypt().await;
+        alice.done(Method::POST, "/encryption/seal", None).await;
+        let plain = alice.plain().await;
+        let changes: Vec<Value> = plain.iter().map(|record| change(&key, 0, record)).collect();
+        let kid = changes[0]["kid"].as_str().expect("a key id").to_owned();
+        let spaces = " ".repeat(LARGE);
+        let json = |body: Value| Bytes::from(format!("{body}{spaces}"));
+        let request = |token: &str, method: Method, uri: &str, body: &Bytes| {
+            Request::builder()
+                .method(method)
+                .uri(format!("/api{uri}"))
+                .header("authorization", format!("Bearer {token}"))
+                .header(CONTENT_TYPE, "application/json")
+                .header(KEY_ID, &kid)
+                .body(Body::from(body.clone()))
+                .expect("a request")
+        };
+
+        let sealed = format!("/encryption/files/{file}");
+        let put = request(&alice.token, Method::PUT, &sealed, &content);
+        alice.token = sign_out_during(&alice.app, "alice", put).await;
+        assert_eq!(alice.get(&sealed).await.0, StatusCode::NOT_FOUND);
+        let put = request(&alice.token, Method::PUT, &sealed, &content);
+        let put = send(alice.app.clone(), put).await;
+        assert!(put.status.is_success(), "{}", put.body);
+
+        let records = "/encryption/records";
+        let changes = json(json!({ "changes": changes }));
+        let write = request(&alice.token, Method::POST, records, &changes);
+        alice.token = sign_out_during(&alice.app, "alice", write).await;
+        let finish = "/encryption/seal/finish";
+        alice
+            .refused(Method::POST, finish, None, "RECORDS_MISSING")
+            .await;
+        let write = request(&alice.token, Method::POST, records, &changes);
+        let write = send(alice.app.clone(), write).await;
+        assert!(write.status.is_success(), "{}", write.body);
+        alice.done(Method::POST, finish, None).await;
+
+        let status = alice.done(Method::GET, "/encryption", None).await;
+        let version = Some(json!({ "version": status["version"] }));
+        let open = "/encryption/open";
+        alice.done(Method::POST, open, version.clone()).await;
+        let steps = [
+            (
+                Method::PUT,
+                format!("/encryption/open/files/{file}"),
+                content,
+            ),
+            (
+                Method::POST,
+                "/encryption/open/records".to_owned(),
+                json(json!({ "records": plain })),
+            ),
+        ];
+        for (method, uri, body) in &steps {
+            let sent = request(&alice.token, method.clone(), uri, body);
+            alice.token = sign_out_during(&alice.app, "alice", sent).await;
+        }
+        let stored: i64 = sqlx::query_scalar(
+            "SELECT (SELECT count(*) FROM personas) + (SELECT count(*) FROM opening_files)",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(stored, 0);
+        for (method, uri, body) in &steps {
+            let sent = request(&alice.token, method.clone(), uri, body);
+            let sent = send(alice.app.clone(), sent).await;
+            assert!(sent.status.is_success(), "{uri}: {}", sent.body);
+        }
+        let finish = "/encryption/open/finish";
+        alice.done(Method::POST, finish, version).await;
     }
 
     #[sqlx::test(migrations = false)]

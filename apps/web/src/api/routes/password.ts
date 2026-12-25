@@ -2,6 +2,7 @@
 // round trips of OPAQUE messages. Only the screens that ask for a password load this.
 
 import {
+  bindToServer,
   opaqueEnrollStartBodySchema,
   opaqueLoginStartBodySchema,
   opaquePasswordStartBodySchema,
@@ -11,9 +12,10 @@ import {
 } from "@copilot/contracts";
 import { ApiError, apiFetch, apiRequest } from "@web/api/client";
 import API from "@web/api/endpoints";
+import { readDevice, saveDevice } from "@web/auth/device";
 import { keepExportKeys } from "@web/auth/export-keys";
 import { type Step, withOpaque } from "@web/auth/opaque/client";
-import { isNative } from "@web/config";
+import { isNative, serverOrigin } from "@web/config";
 
 /** The sign-in form. */
 export type Credentials = { username: string; password: string };
@@ -22,12 +24,15 @@ const POST = { method: "POST" } as const;
 
 const WRONG_PASSWORD = "Invalid username or password.";
 
+/** Shows the server that the password was proven to it, so no other server can pass it on. */
+const proveTo = (sessionKey: string) => bindToServer(serverOrigin(), sessionKey);
+
 /** The two client steps that prove a password to the server. */
 async function prove(step: Step, { username, password }: Credentials) {
   const { clientLoginState, startLoginRequest } = await step("startLogin", { password });
   const { data } = await apiFetch(API.auth.opaqueLoginStart, opaqueLoginStartBodySchema, {
     ...POST,
-    body: { username, credentialRequest: startLoginRequest },
+    body: { username, credentialRequest: startLoginRequest, device: readDevice(username) },
   });
   const loginResponse = data.credentialResponse;
   const proof = await step("finishLogin", { clientLoginState, loginResponse, password });
@@ -52,8 +57,13 @@ export async function login({ username, password }: Credentials): Promise<SignIn
     if (!proof) throw new ApiError(401, { error: WRONG_PASSWORD, code: "INVALID_CREDENTIALS" });
     const { data } = await apiFetch(API.auth.opaqueLoginFinish, signInBodySchema, {
       ...POST,
-      body: { login, credentialFinalization: proof.finishLoginRequest },
+      body: {
+        login,
+        credentialFinalization: proof.finishLoginRequest,
+        serverProof: await proveTo(proof.sessionKey),
+      },
     });
+    if (data.device) saveDevice(username, data.device);
     const next =
       data.rekey && (await rekey(step, data.rekey, data.token, password).catch(() => undefined));
     if (isNative()) keepExportKeys({ current: proof.exportKey, next: next || undefined });
@@ -143,7 +153,11 @@ export async function enroll(input: {
  * Proves the current password and sets the new one. The server signs out every other session of
  * the account; this one stays signed in. Answers the export key of the new password.
  */
-export async function changePassword(input: { current: string; new: string }): Promise<string> {
+export async function changePassword(input: {
+  username: string;
+  current: string;
+  new: string;
+}): Promise<string> {
   return withOpaque(async (step) => {
     const proof = await step("startLogin", { password: input.current });
     const fresh = await step("startRegistration", { password: input.new });
@@ -152,6 +166,7 @@ export async function changePassword(input: { current: string; new: string }): P
       body: {
         credentialRequest: proof.startLoginRequest,
         registrationRequest: fresh.registrationRequest,
+        device: readDevice(input.username),
       },
     });
     const proven = await step("finishLogin", {
@@ -173,6 +188,7 @@ export async function changePassword(input: { current: string; new: string }): P
       body: {
         change: data.change,
         credentialFinalization: proven.finishLoginRequest,
+        serverProof: await proveTo(proven.sessionKey),
         registrationRecord,
       },
     });

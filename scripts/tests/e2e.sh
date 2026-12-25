@@ -163,7 +163,7 @@ env -u CORS_ALLOWED_ORIGINS \
   SECRET_KEY="$(head -c 32 /dev/urandom | base64 | tr -d '\n')" \
   PROVIDERS_FILE="$RUN_DIR/providers.toml" FEATURE_RAG=true \
   ALLOW_PRIVATE_NETWORK=admins AUTH_REGISTRATION=off AUTH_SETUP_TOKEN="$SETUP_TOKEN" \
-  AUTH_OPAQUE_SETUP="$("$BIN/server" opaque-setup)" \
+  AUTH_PUBLIC_URL="$API" AUTH_OPAQUE_SETUP="$("$BIN/server" opaque-setup)" \
   AUTH_ENCRYPTION_KEY="$(head -c 32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=\n')" \
   "$BIN/server" >"$RUN_DIR/api.log" 2>&1 &
 api_pid=$!

@@ -40,8 +40,6 @@ jobs:
     name: Image and compose stack
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    env:
-      AUTH_SETUP_TOKEN: ci-setup-token-0123456789
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -62,12 +60,16 @@ jobs:
       - name: Install the sign-in client
         run: pnpm --filter @copilot/e2e install --frozen-lockfile
 
+      - name: Make the setup token
+        run: echo "AUTH_SETUP_TOKEN=$(openssl rand -hex 16)" >>"$GITHUB_ENV"
+
       - name: Build and start
         run: |
           echo "SECRET_KEY=$(openssl rand -base64 32)" >deploy/.env
           echo "DB_PASSWORD=$(openssl rand -hex 24)" >>deploy/.env
           echo "DB_SERVER_PASSWORD=$(openssl rand -hex 24)" >>deploy/.env
           echo "AUTH_ENCRYPTION_KEY=$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=')" >>deploy/.env
+          echo "AUTH_PUBLIC_URL=http://127.0.0.1:3000" >>deploy/.env
           # Documents work on the plain Postgres image too, without the search by meaning.
           echo "FEATURE_RAG=true" >>deploy/.env
           docker build -f apps/api/Dockerfile -t copilot:local .

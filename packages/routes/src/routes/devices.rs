@@ -3,6 +3,8 @@
 //! programs for, starts and feeds them as the events say, and posts what they write. The links
 //! live in the MCP adapter ([`Devices`]), which speaks MCP over them.
 
+use std::time::Duration;
+
 use axum::extract::{DefaultBodyLimit, FromRequest, Request, State};
 use axum::http::StatusCode;
 use axum::response::Response;
@@ -24,12 +26,16 @@ use crate::routes::sse;
 
 /// The body limit of a reply: the largest MCP message with every character escaped in JSON.
 const REPLY_BODY_MAX: usize = 2 * MCP_RESPONSE_MAX_BYTES + 1_024;
+const REPLY_BODY_DEADLINE: Duration = Duration::from_secs(60);
 
 pub fn router() -> OpenApiRouter<AppState> {
-    let replies = OpenApiRouter::new()
+    OpenApiRouter::new().routes(routes!(link))
+}
+
+pub fn replies() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new()
         .routes(routes!(reply))
-        .layer(DefaultBodyLimit::max(REPLY_BODY_MAX));
-    OpenApiRouter::new().routes(routes!(link)).merge(replies)
+        .layer(DefaultBodyLimit::max(REPLY_BODY_MAX))
 }
 
 /// The ids of the query, each a UUID.
@@ -115,19 +121,30 @@ pub async fn link(
     request_body = dto::DeviceReply,
     responses(
         (status = NO_CONTENT, description = "Taken"),
+        (status = REQUEST_TIMEOUT, description = "The body took longer than a minute", body = ErrorResponse),
         (status = NOT_FOUND, description = "The caller has no such link, or it has no such session (any more): end the session's program", body = ErrorResponse)
     )
 )]
 pub async fn reply(
     State(state): State<AppState>,
     Caller(caller): Caller,
+    session: Session,
     Id(id): Id,
     request: Request,
 ) -> Result<StatusCode, HttpError> {
     // Before the body, which may be large, is read.
     let _slot = state.replies.acquire(caller.user_id).await;
-    let JsonBody(body) = JsonBody::<dto::DeviceReply>::from_request(request, &state).await?;
-    let (session, reply) = match body {
+    let body = JsonBody::<dto::DeviceReply>::from_request(request, &state);
+    let body = tokio::time::timeout(REPLY_BODY_DEADLINE, body).await;
+    let JsonBody(body) = body.map_err(|_| {
+        HttpError::status(
+            StatusCode::REQUEST_TIMEOUT,
+            "The reply was too slow.",
+            "REQUEST_TIMEOUT",
+        )
+    })??;
+    state.sessions.check(&session).await?;
+    let (program, reply) = match body {
         dto::DeviceReply::Message { session_id, data } => (session_id, DeviceReply::Message(data)),
         dto::DeviceReply::Closed { session_id, reason } => {
             (session_id, DeviceReply::Closed(stop(reason)))
@@ -135,9 +152,9 @@ pub async fn reply(
     };
     state
         .devices
-        .deliver(caller.user_id, id, session, reply)
+        .deliver(caller.user_id, id, program, reply)
         .await
-        .map_err(|_| DomainError::not_found("Device session", session.to_string()))?;
+        .map_err(|_| DomainError::not_found("Device session", program.to_string()))?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -150,8 +167,9 @@ mod tests {
     use futures_util::StreamExt;
     use serde_json::{Value, json};
     use tower::ServiceExt;
+    use uuid::Uuid;
 
-    use crate::helpers::testing::{live_app, other_user, register, request, send};
+    use crate::helpers::testing::{live_app, other_user, register, request, send, sign_out_during};
 
     /// The next event of a link, skipping keep-alives.
     async fn next(stream: &mut BodyDataStream) -> Value {
@@ -192,6 +210,21 @@ mod tests {
         )
         .await;
         (answer.status, answer.body)
+    }
+
+    #[sqlx::test(migrations = false)]
+    #[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
+    async fn a_reply_may_be_large_and_ends_with_the_session(pool: DbPool) {
+        let app = live_app(pool).await;
+        let admin = register(&app, "admin").await;
+        let token = other_user(&app, &admin, "alice").await;
+        let id = Uuid::now_v7();
+        let uri = format!("/api/devices/links/{id}/replies");
+        let reply = json!({ "type": "message", "sessionId": id, "data": "a".repeat(3 << 20) });
+        let (status, body) = post(&app, &token, &uri, reply.clone()).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+        let reply = request(Method::POST, &uri, Some(&token), Some(reply));
+        sign_out_during(&app, "alice", reply).await;
     }
 
     #[sqlx::test(migrations = false)]

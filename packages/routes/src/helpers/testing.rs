@@ -1,6 +1,8 @@
 //! Helpers for colocated route tests: the app on a lazy pool and rsauth's in-memory fakes,
 //! so route tests need no Postgres.
 
+use std::convert::Infallible;
+use std::future::ready;
 use std::time::Duration;
 
 use axum::Router;
@@ -12,7 +14,7 @@ use copilot_core::{
 };
 use copilot_database::{DbConfig, DbPool, DbSsl};
 use copilot_security::SecretKey;
-use futures_util::StreamExt;
+use futures_util::{StreamExt, stream};
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
@@ -158,6 +160,29 @@ pub async fn send(app: Router, request: Request<Body>) -> TestResponse {
         headers,
         body: serde_json::from_slice(bytes.as_bytes()).unwrap_or(Value::Null),
     }
+}
+
+/// Sends a request of an account [`other_user`] made and signs out while only half of the body
+/// arrived, which has to be refused. Answers with a new session.
+pub async fn sign_out_during(app: &Router, username: &str, sent: Request<Body>) -> String {
+    let logout = Request::post("/api/auth/logout")
+        .header("authorization", sent.headers()["authorization"].clone())
+        .body(Body::empty())
+        .expect("a request");
+    let (parts, body) = sent.into_parts();
+    let mut first = body.collect().await.expect("a body").to_bytes();
+    let rest = first.split_off(first.len() / 2);
+    let signing_out = app.clone();
+    let rest = async move {
+        let signed_out = send(signing_out, logout).await;
+        assert!(signed_out.status.is_success(), "{}", signed_out.body);
+        Ok::<_, Infallible>(rest)
+    };
+    let body = stream::once(ready(Ok(first))).chain(stream::once(rest));
+    let sent = Request::from_parts(parts, Body::from_stream(body));
+    let refused = send(app.clone(), sent).await;
+    assert_eq!(refused.status, StatusCode::UNAUTHORIZED, "{}", refused.body);
+    login(app, username).await
 }
 
 /// The status, headers, and whole body as text (an event stream ends when its run is done).
@@ -337,7 +362,7 @@ pub async fn other_user(app: &Router, admin: &str, username: &str) -> String {
         "registrationRecord": client.finish(&field(&started, "registrationResponse")),
     });
     let uri = "/api/auth/opaque/enroll/finish";
-    post(app, uri, None, body, StatusCode::NO_CONTENT).await;
+    post(app, uri, None, body, StatusCode::OK).await;
     login(app, username).await
 }
 
@@ -347,9 +372,11 @@ pub async fn login(app: &Router, username: &str) -> String {
     let body = json!({ "username": username, "credentialRequest": sent });
     let uri = "/api/auth/opaque/login/start";
     let started = post(app, uri, None, body, StatusCode::OK).await;
+    let (finalization, proof) = client.finish(&field(&started, "credentialResponse"));
     let body = json!({
         "login": started["login"],
-        "credentialFinalization": client.finish(&field(&started, "credentialResponse")),
+        "credentialFinalization": finalization,
+        "serverProof": proof,
     });
     let uri = "/api/auth/opaque/login/finish";
     let session = post(app, uri, None, body, StatusCode::OK).await;

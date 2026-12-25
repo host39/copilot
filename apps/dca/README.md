@@ -24,7 +24,7 @@ The Linux app: the shared shell ([`packages/native`](../../packages/native/READM
 
 | Command | What it does |
 | --- | --- |
-| `make dev-desktop` | Starts the web dev server on port 4000 and opens the app on it, with live reload. Run the API too (`make dev-api`) and connect to `http://localhost:3000` |
+| `make dev-desktop` | Starts the web dev server on port 4000 and opens the app on it, with live reload. Run the API too (`make dev-api`) and connect to `http://localhost:4000`, which passes requests on to it |
 | `pnpm --filter @copilot/dca tauri:build` | `target/tauri/release/bundle/deb/Copilot_<version>_amd64.deb`. `pnpm --filter @copilot/dca tauri build` without `--bundles` also builds the `.rpm` and the AppImage |
 | `pnpm --filter @copilot/dca test` | The configuration tests (part of `make check`; no WebKitGTK needed) |
 

@@ -1,6 +1,6 @@
 //! Route modules. Each exposes `router()` with its OpenAPI-documented handlers; mount it here.
 //!
-//! [`api`] has the routes with a person's own data. For the server, [`router`] puts `/health` at the root and everything else under `/api`: rsauth's routes
+//! [`api`] and [`streamed`] have the routes with a person's own data. For the server, [`router`] puts `/health` at the root and everything else under `/api`: rsauth's routes
 //! and Copilot's, which [`Identity::api`] puts behind the guard. [`convert`] maps
 //! core values to their wire forms, [`path::Id`] reads `{id}`, and [`path::MessageIds`] reads
 //! `{id}` and `{messageId}`.
@@ -63,7 +63,7 @@ use crate::config::AppState;
 #[cfg(feature = "accounts")]
 use crate::config::ServerState;
 #[cfg(feature = "accounts")]
-use crate::helpers::auth::Identity;
+use crate::helpers::auth::{Identity, Routes};
 #[cfg(feature = "accounts")]
 use crate::helpers::gate::plaintext_only;
 #[cfg(feature = "accounts")]
@@ -73,18 +73,28 @@ use crate::routes::docs::ApiDoc;
 /// callback and client document (`oauth`) are public, outside the guard.
 #[cfg(feature = "accounts")]
 pub fn router(identity: &Identity, state: &ServerState) -> OpenApiRouter<ServerState> {
-    let api = api()
+    let gate = from_fn_with_state(state.gate.clone(), plaintext_only);
+    let usual = api()
         .merge(shared::router())
         .with_state(state.app.clone())
         .merge(access::servers())
-        .route_layer(from_fn_with_state(state.gate.clone(), plaintext_only))
+        .route_layer(gate.clone())
         .merge(encryption::router())
         .merge(access::connections())
         .merge(providers::router().with_state(state.app.clone()));
+    let streamed = streamed()
+        .with_state(state.app.clone())
+        .route_layer(gate)
+        .merge(encryption::streamed());
+    let routes = Routes {
+        usual,
+        large: (encryption::large(), encryption::RECORDS_BODY_MAX),
+        streamed,
+    };
     // utoipa fills `info.license` from the workspace `license` in Cargo.toml.
     OpenApiRouter::with_openapi(ApiDoc::openapi())
         .merge(health::router())
-        .nest("/api", identity.api(api).merge(oauth::router()))
+        .nest("/api", identity.api(routes).merge(oauth::router()))
 }
 
 /// The routes with a person's own data, one module per route family. An encrypted account has
@@ -117,6 +127,12 @@ pub fn api() -> OpenApiRouter<AppState> {
     #[cfg(feature = "plugins")]
     let api = api.merge(plugins::router());
     api
+}
+
+/// Like [`api`], for the routes that read large bodies themselves, and check the session again
+/// before they change anything.
+pub fn streamed() -> OpenApiRouter<AppState> {
+    files::uploads().merge(devices::replies())
 }
 
 /// The answer of a route whose feature this server has turned off.
@@ -296,6 +312,7 @@ mod tests {
         ("GET", "/api/encryption/files/{id}"),
         ("PUT", "/api/encryption/files/{id}"),
         ("DELETE", "/api/encryption/files/{id}"),
+        ("GET", "/api/encryption/seal"),
         ("POST", "/api/encryption/seal"),
         ("DELETE", "/api/encryption/seal"),
         ("POST", "/api/encryption/seal/finish"),
@@ -306,6 +323,7 @@ mod tests {
         ("POST", "/api/encryption/open/records"),
         ("PUT", "/api/encryption/open/files/{id}"),
         ("POST", "/api/encryption/open/finish"),
+        ("GET", "/api/encryption/disable"),
         ("POST", "/api/encryption/disable"),
         ("GET", "/api/notes"),
         ("PATCH", "/api/notes/{id}"),

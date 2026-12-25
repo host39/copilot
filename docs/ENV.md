@@ -98,6 +98,7 @@ rsauth reads these itself (`AuthConfig::parse`); one startup error names every i
 
 | Variable | Required | Default | Description |
 | --- | --- | --- | --- |
+| `AUTH_PUBLIC_URL` | Yes | none (`http://localhost:4000` in `.env.sample`) | The address people open Copilot at, such as `https://copilot.example.com`, without a path. `http://` works for `localhost` and other loopback addresses only. Every sign-in is made for it, so with another value nobody can sign in with a password (`rsauth.opaque.server-mismatch` in the log) |
 | `AUTH_OPAQUE_SETUP` | Yes | none | The server's side of password sign-in: `opaque-v1:` and base64url, printed by `server opaque-setup`. The same on every instance. Every password depends on it: keep it with your backups |
 | `AUTH_OPAQUE_SETUP_PREVIOUS` | No | none | The setup that `AUTH_OPAQUE_SETUP` replaced. Set it while people sign in once more, which moves their password to the new setup, then remove it |
 | `AUTH_OPAQUE_ENROLL_HOURS` | No | `72` | How long the link that sets the password of an invited or reset account works, 1 to 720 |
@@ -110,7 +111,7 @@ rsauth reads these itself (`AuthConfig::parse`); one startup error names every i
 | `AUTH_TRUSTED_PROXIES` | No | none | Comma-separated IPs or CIDRs (`10.0.0.0/8, ::1`) whose `X-Forwarded-For` is trusted for the client address. List what connects to the server on behalf of clients (your reverse proxy, or Docker's port proxy, see [Trusted Proxies](./SELF-HOSTING.md#trusted-proxies)); otherwise every client shares one address in the per-IP limits below |
 | `AUTH_LOCKOUT_THRESHOLD` | No | `5` | Wrong passwords in a row before the account locks |
 | `AUTH_LOCKOUT_MINUTES` | No | `15` | First lockout length, up to 525600; each lockout in a row doubles it |
-| `AUTH_LOCKOUT_MAX_MINUTES` | No | `1440` | Longest lockout, up to 525600 and at least `AUTH_LOCKOUT_MINUTES` |
+| `AUTH_LOCKOUT_MAX_MINUTES` | No | `60` | Longest lockout, up to 525600 and at least `AUTH_LOCKOUT_MINUTES` |
 | `AUTH_IP_FAILURE_LIMIT` | No | `30` | Failed sign-ins per client address per 15 minutes |
 | `AUTH_RATE_LIMIT_PER_MINUTE` | No | `60` | Requests per client address per minute to the public auth routes |
 
@@ -129,6 +130,7 @@ The server starts only when rsauth's `auth` migrations are applied (`migrate` ru
 | Variable | Required | Default | Description |
 | --- | --- | --- | --- |
 | `SECRET_KEY`, `AUTH_OPAQUE_SETUP`, `AUTH_ENCRYPTION_KEY`, `DB_PASSWORD`, `DB_SERVER_PASSWORD` | Yes | none | The five secrets: `DB_PASSWORD` is the database owner's (Postgres and `migrate`), `DB_SERVER_PASSWORD` the server role's |
+| `AUTH_PUBLIC_URL` | Yes | none | The address people open: `http://127.0.0.1:3000`, or the one of your reverse proxy |
 | `COPILOT_IMAGE` | No | `copilot:local` | The image to run instead of building one from this checkout: a release's `ghcr.io/host39/copilot:<version>` |
 | `COPILOT_SUBNET`, `COPILOT_GATEWAY` | No | `172.31.239.0/24`, `172.31.239.1` | The compose network; change both (and `AUTH_TRUSTED_PROXIES`) when the subnet overlaps one of the host's networks |
 | `AUTH_TRUSTED_PROXIES` | No | `172.31.239.1` | The compose network's gateway, which is where Docker's port proxy connects from |
@@ -149,7 +151,7 @@ The web client calls the server that served it (`/api` and `/health` on the same
 | Variable | Required | Default | Description |
 | --- | --- | --- | --- |
 | `API_PROXY_TARGET` | No | `http://localhost:3000` | Where the dev server proxies `/api` and `/health` (for example a worktree's API on another port) |
-| `PUBLIC_API_URL` | No | none (same origin) | Another server to call directly, inlined at build time: requests go to `<PUBLIC_API_URL>/api/...` and `<PUBLIC_API_URL>/health`, and that server must list this origin in `CORS_ALLOWED_ORIGINS` |
+| `PUBLIC_API_URL` | No | none (same origin) | Another server to call directly, inlined at build time: requests go to `<PUBLIC_API_URL>/api/...` and `<PUBLIC_API_URL>/health`, and that server must list this origin in `CORS_ALLOWED_ORIGINS` and have `<PUBLIC_API_URL>` as its `AUTH_PUBLIC_URL` |
 
 Native builds ignore both: they call the server URL stored by the Connect screen. The Tauri CLI sets two more for the dev server it starts (`make dev-desktop`, `make dev-apk`); nobody sets them by hand. `TAURI_ENV_PLATFORM` makes the dev server keep port 4000 (the shell's `devUrl`) instead of moving to a free port, and `TAURI_DEV_HOST` (with `tauri android dev --host`) makes it listen on that address, with live reload connecting there, so a phone on the network can load it. Release signing for Android reads `ANDROID_KEYSTORE_PATH` and its passwords ([apps/apk/README.md](../apps/apk/README.md#release-signing)).
 

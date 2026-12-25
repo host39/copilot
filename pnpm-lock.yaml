@@ -343,8 +343,8 @@ importers:
   packages/contracts:
     dependencies:
       '@rsauth/contracts':
-        specifier: github:atb00ker/rsauth#d78d451cf807796c44a1da7caabfcf9ea456835b&path:packages/contracts
-        version: https://codeload.github.com/atb00ker/rsauth/tar.gz/d78d451cf807796c44a1da7caabfcf9ea456835b#path:packages/contracts(zod@4.6.7)
+        specifier: github:atb00ker/rsauth#464cad149e5474587b33d5fb9c17f8f2bb41eddb&path:packages/contracts
+        version: https://codeload.github.com/atb00ker/rsauth/tar.gz/464cad149e5474587b33d5fb9c17f8f2bb41eddb#path:packages/contracts(zod@4.6.7)
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -495,8 +495,8 @@ packages:
     engines: {node: '>=20'}
     hasBin: true
 
-  '@rsauth/contracts@https://codeload.github.com/atb00ker/rsauth/tar.gz/d78d451cf807796c44a1da7caabfcf9ea456835b#path:packages/contracts':
-    resolution: {gitHosted: true, integrity: sha512-T2MaSMvsdX4gimBHOEk+LKkExdvGstsZYd+yesvnA4VdP/C8puMabSklWOa3sXRdPY+HJgC4YdnwWsiYh2xzRg==, path: packages/contracts, tarball: https://codeload.github.com/atb00ker/rsauth/tar.gz/d78d451cf807796c44a1da7caabfcf9ea456835b}
+  '@rsauth/contracts@https://codeload.github.com/atb00ker/rsauth/tar.gz/464cad149e5474587b33d5fb9c17f8f2bb41eddb#path:packages/contracts':
+    resolution: {gitHosted: true, integrity: sha512-xLcBRltBD/vxudsw5H9NdhLejSMVm9WvgaO6raTq8g+QOr//DEtrDU+qXQLvRDLJBsYexMEyPMQwregUPy238A==, path: packages/contracts, tarball: https://codeload.github.com/atb00ker/rsauth/tar.gz/464cad149e5474587b33d5fb9c17f8f2bb41eddb}
     version: 0.1.0
     peerDependencies:
       zod: ^4.0.0
@@ -1748,7 +1748,7 @@ snapshots:
     dependencies:
       playwright: 1.65.1
 
-  '@rsauth/contracts@https://codeload.github.com/atb00ker/rsauth/tar.gz/d78d451cf807796c44a1da7caabfcf9ea456835b#path:packages/contracts(zod@4.6.7)':
+  '@rsauth/contracts@https://codeload.github.com/atb00ker/rsauth/tar.gz/464cad149e5474587b33d5fb9c17f8f2bb41eddb#path:packages/contracts(zod@4.6.7)':
     dependencies:
       zod: 4.6.7
 

@@ -67,6 +67,7 @@ The server keeps the id, kind, version, size and time of a record, and the id of
 
 - The app downloads all records once, then only changes, and sends each change with the version it was made from. The later change of a record wins, and a deletion wins over any change.
 - Turning encryption on and off runs in phases. One side, plaintext or sealed, is complete at every moment, so any device can finish or undo what another one left.
+- An end of encryption that a device signed cannot be taken back, and the server can keep it. A device signs one only when the person turns encryption off and the server says that it would accept it. It believes one without a question only while the person turns encryption off on that device. Otherwise the person decides.
 - The server refuses plaintext for an encrypted account on every route, access tokens included, and its background workers find nothing of it.
 
 ## Consequences
@@ -97,10 +98,11 @@ The server keeps the id, kind, version, size and time of a record, and the id of
 
 ### Security Review
 
-Reviewed on 2026-12-22 against a server that lies, a lost device with a replaced key, and a tool server that means harm. The device tests in `packages/device/tests/account/lies.rs` play the lying server. All findings are fixed:
+Reviewed on 2026-12-22 against a server that lies, a lost device with a replaced key, and a tool server that means harm. The device tests in `packages/device/tests/account/lies.rs` play the lying server. The first finding was added on 2026-12-25. All findings are fixed:
 
 | Severity | Finding |
 | --- | --- |
+| High | A server could refuse an end of encryption that a device had signed, and show it later, which made the device write in plaintext. Turning encryption on signed such an end by itself when the server refused to start |
 | High | A server could make a device turn encryption off, or replace its data with plaintext of the server's choice, by naming another phase |
 | High | When the server refused the session, the device sent it the request with its plaintext |
 | Medium | A server could name another person for a known session, which opened an account without encryption |

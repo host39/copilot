@@ -153,11 +153,13 @@ async fn fixture(db: DbPool, config: AppConfig, adapters: Adapters) -> Fixture {
     let app = live_with(db.clone(), config, adapters).await;
     let admin = register(&app.router, "admin").await;
     let token = other_user(&app.router, &admin, "reader").await;
-    let id = sqlx::query_scalar("SELECT id FROM auth.users WHERE username = 'reader'");
-    let user = Actor::new(
-        UserId::new(id.fetch_one(&db).await.expect("the user")),
-        false,
-    );
+    let me = send(
+        app.router.clone(),
+        request(Method::GET, "/api/auth/me", Some(&token), None),
+    )
+    .await;
+    let id = me.body["data"]["id"].as_str().expect("the user").parse();
+    let user = Actor::new(UserId::new(id.expect("an id")), false);
     let chat = send(
         app.router.clone(),
         request(Method::POST, "/api/chats", Some(&token), Some(json!({}))),

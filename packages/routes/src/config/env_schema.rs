@@ -213,7 +213,7 @@ mod tests {
     /// A `server opaque-setup`, for tests only.
     const OPAQUE_SETUP: &str = "opaque-v1:DWw2ywi8Dh-RJfqFNs_5RsxkbfyeQfn5uUZ6DPW3pkHGIpx6KDC6CMycZvafzNOKMm0cLNC9enf4uefaWHRcnVzp6m0XugmQTKiPo9eiXpGWtTxyqXb22LY1zFzRNIUBaLHB6pTEXh-qd-WVYYuuKi9K78YrnwDT9MRKZbpxPXs";
 
-    const BASE: [(&str, &str); 7] = [
+    const BASE: [(&str, &str); 8] = [
         ("DB_HOST", "localhost"),
         ("DB_PORT", "5432"),
         ("DB_NAME", "copilot"),
@@ -221,6 +221,7 @@ mod tests {
         ("DB_PASSWORD", "postgres"),
         ("SECRET_KEY", KEY),
         ("AUTH_OPAQUE_SETUP", OPAQUE_SETUP),
+        ("AUTH_PUBLIC_URL", "https://copilot.example"),
     ];
 
     fn env(extra: &[(&str, &str)]) -> Env {

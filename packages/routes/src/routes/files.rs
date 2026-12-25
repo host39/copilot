@@ -40,7 +40,7 @@ use utoipa_axum::routes;
 use uuid::Uuid;
 
 use crate::config::AppState;
-use crate::helpers::caller::Caller;
+use crate::helpers::caller::{Caller, Session};
 use crate::helpers::slots::Slot;
 use crate::routes::path::Id;
 
@@ -58,13 +58,16 @@ const CONTENT_POLICY: &str = "default-src 'none'; sandbox";
 const CROSS_ORIGIN_RESOURCE_POLICY: HeaderName =
     HeaderName::from_static("cross-origin-resource-policy");
 
-pub fn router() -> OpenApiRouter<AppState> {
-    let uploads = OpenApiRouter::new()
+/// The routes that read a file as it arrives.
+pub fn uploads() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new()
         .routes(routes!(upload_to_persona, list))
         .routes(routes!(upload_to_chat))
-        .layer(DefaultBodyLimit::max(UPLOAD_BODY_MAX));
+        .layer(DefaultBodyLimit::max(UPLOAD_BODY_MAX))
+}
+
+pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
-        .merge(uploads)
         .routes(routes!(update, delete))
         .routes(routes!(move_to))
         .routes(routes!(content))
@@ -271,6 +274,7 @@ pub async fn whole(body: Body, max: u64) -> Result<Bytes, HttpError> {
 async fn store(
     state: &AppState,
     caller: &copilot_core::Actor,
+    session: &Session,
     owner: FileOwner,
     multipart: Result<Multipart, MultipartRejection>,
 ) -> Result<(StatusCode, axum::Json<DetailsResponse<FileResponse>>), HttpError> {
@@ -278,6 +282,7 @@ async fn store(
     let _slot = state.uploads.acquire(caller.user_id).await;
     let max_mb = state.limits.max_upload_mb;
     let (name, bytes) = upload(multipart, max_mb, Pace::start()).await?;
+    state.sessions.check(session).await?;
     let file = state.files.upload(caller, owner, &name, bytes).await?;
     state.texts_changed();
     let data = response(state, &file);
@@ -303,11 +308,12 @@ async fn store(
 pub async fn upload_to_persona(
     State(state): State<AppState>,
     Caller(caller): Caller,
+    session: Session,
     Id(id): Id,
     multipart: Result<Multipart, MultipartRejection>,
 ) -> Result<(StatusCode, axum::Json<DetailsResponse<FileResponse>>), HttpError> {
     let owner = FileOwner::Persona(PersonaId::new(id));
-    store(&state, &caller, owner, multipart).await
+    store(&state, &caller, &session, owner, multipart).await
 }
 
 #[utoipa::path(
@@ -354,11 +360,12 @@ pub async fn list(
 pub async fn upload_to_chat(
     State(state): State<AppState>,
     Caller(caller): Caller,
+    session: Session,
     Id(id): Id,
     multipart: Result<Multipart, MultipartRejection>,
 ) -> Result<(StatusCode, axum::Json<DetailsResponse<FileResponse>>), HttpError> {
     let owner = FileOwner::Chat(ChatId::new(id));
-    store(&state, &caller, owner, multipart).await
+    store(&state, &caller, &session, owner, multipart).await
 }
 
 #[utoipa::path(
@@ -572,7 +579,7 @@ mod tests {
     use super::*;
     use crate::helpers::testing::{
         TestResponse, config, live_app, live_app_with, multipart, other_user, read, register,
-        request, send,
+        request, send, sign_out_during,
     };
 
     fn stored(name: &str, media_type: &str) -> StoredFile {
@@ -866,6 +873,26 @@ mod tests {
         let bob = other_user(&app, &alice, "bob").await;
         let (status, _, _) = read(app.clone(), request(Method::GET, &uri, Some(&bob), None)).await;
         assert_eq!(status, StatusCode::NOT_FOUND, "another user's file");
+    }
+
+    #[sqlx::test(migrations = false)]
+    #[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
+    async fn an_upload_ends_with_the_session(pool: DbPool) {
+        let app = live_app(pool).await;
+        let admin = register(&app, "admin").await;
+        let mut alice = other_user(&app, &admin, "alice").await;
+        let research = persona(&app, &alice, "Research").await;
+        let chat = chat(&app, &alice).await;
+        for uri in [
+            format!("/api/personas/{research}/files"),
+            format!("/api/chats/{chat}/files"),
+        ] {
+            let upload = multipart(&uri, &alice, &[("file", "plan.txt", b"the plan")]);
+            alice = sign_out_during(&app, "alice", upload).await;
+        }
+        let uri = format!("/api/personas/{research}/files");
+        let listed = call(&app, &alice, Method::GET, &uri, None).await;
+        assert_eq!(listed.body["total"], 0, "{}", listed.body);
     }
 
     #[sqlx::test(migrations = false)]
