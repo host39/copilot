@@ -69,7 +69,7 @@ The first release, planned as `v0.1.0`. It has no predecessor, so there is nothi
 - **Exact CORS origins:** `CORS_ALLOWED_ORIGINS` takes full origins (`https://app.example.com`), compared exactly. A bare host, a leading dot, or a path stops the server at start.
 - **API document in development only:** `/api/doc` and `/api/ui` exist in builds with the `docs` feature (`make dev` turns it on) while `ENVIRONMENT=local`. The image has neither.
 - **Connection cap:** the server holds at most 1,024 connections at once; further ones wait.
-- **Dependency checks:** a Security workflow checks advisories, licenses, and sources of every Rust workspace, the npm packages, and the workflows themselves, weekly and on every pull request; `make audit` runs the dependency part locally. New versions wait seven days ([docs/dependency-updates.md](./docs/dependency-updates.md)).
+- **Dependency checks:** a Security workflow checks advisories, licenses, and sources of every Rust workspace, the npm packages, and the workflows themselves, weekly and on every pull request; `make audit` runs the dependency part locally. New versions do not wait before `1.0.0` ([docs/dependency-updates.md](./docs/dependency-updates.md)).
 
 ### Upgrade Notes
 

@@ -27,6 +27,8 @@ The other `package.json` files stay at `0.0.0` (private workspace packages). Do 
 
 When the target is `1.0.0`, enable the migration edit guard in the same commit. Add a `PreToolUse` entry to `.claude/settings.json` with matcher `Write|Edit|MultiEdit|NotebookEdit|Bash` and command `python3 "$CLAUDE_PROJECT_DIR"/.claude/hooks/deny-migration-edits.py`. Drop the "Before 1.0" section of the `migrations` rule and the pre-1.0 compatibility line in `CLAUDE.md`, and update the Hooks row to show the guard is active. Committed migrations are immutable from this release. Add a CI check that upgrades a database written by the previous release tag.
 
+At `1.0.0`, also turn the release wait for dependencies back on in the same change, as [dependency updates](../../../docs/dependency-updates.md#turning-the-wait-back-on) describes.
+
 ## Steps
 
 1. Confirm the target version is the one the owner named, and that the repository is on the branch the owner wants released.
