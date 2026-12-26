@@ -168,6 +168,7 @@ mod tests {
             assert_eq!(gone.status, StatusCode::NOT_FOUND);
         }
         let notes = read("/api/notes").await;
+        assert_eq!(notes["items"].as_array().expect("notes list").len(), 1);
         assert_eq!(notes["items"][0]["content"], "Lisbon in May.");
         assert_eq!(notes["items"][0]["chatEnded"], true);
         let numbers = read("/api/statistics?days=7").await;
