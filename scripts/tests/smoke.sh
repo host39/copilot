@@ -26,8 +26,8 @@
 #   5. the same text flow over an Anthropic connection to the fake server;
 #   6. a written memory goes with a turn, `search_chats` finds an earlier chat, and a proposed
 #      memory waits;
-#   7. a chat hands a task to an agent, whose tool call waits in the agent's own chat; once
-#      approved there, the chat that asked reads the answer;
+#   7. the assistant asks Fitness to log a meal with approval and Notes to look up a Notion
+#      page on Auto. SMOKE_HOME_ASSISTANT=1 also tests a virtual light in Docker;
 #   8. a marketplace is added, one plugin of each type is reviewed and installed, a chat reads the
 #      installed skill, and removing the MCP plugin removes its tool server;
 #   9. a WASM plugin runs on a device (scripts/tests/plugin-device.mjs), and once that device is
@@ -793,34 +793,98 @@ pass "documents: the page of a PDF and the heading of a Word file are found and 
 
 request PATCH /settings '{"specialists":true}'
 expect 200 "turn on specialists"
-request POST /personas "{\"name\":\"Echo agent\",\"kind\":\"agent\",\"purpose\":\"Repeats things.\",\"defaultModelId\":\"$openai_model\",\"toolServerIds\":[\"$server\"]}"
-expect 201 "create the agent"
-agent="$(field .data.id)"
-request POST /chats "{\"modelId\":\"$openai_model\"}"
-expect 201 "create a chat that asks the agent"
-asking_chat="$(field .data.id)"
 
-task='tool echo {"text":"from the agent"}'
-arguments="$(jq -cn --arg task "$task" '{specialist: "Echo agent", task: $task}')"
-stream "/chats/$asking_chat/messages" "$(jq -cn --arg text "tool ask_specialist $arguments" '{text: $text}')"
-[[ "$(text)" == *waiting_for_approval* ]] || fail "the agent should wait for approval: $(text)"
-request GET "/chats?personaId=$agent"
-expect 200 "list the agent's chats"
-agent_chat="$(field '.items | select(length == 1) | .[0].id')"
-request GET "/chats/$agent_chat"
-expect 200 "read the agent's chat"
-[[ "$(field .data.callerChatId)" == "$asking_chat" ]] || fail "the agent's chat names its caller: $body"
-request GET "/chats/$agent_chat/messages"
-expect 200 "read the agent's messages"
-message="$(field '.items[-1] | select(.status == "awaiting_approval") | .id')"
-call="$(field '.items[-1].parts[] | select(.type == "toolCall") | .callId')"
-stream "/chats/$agent_chat/messages/$message/decisions" "{\"decisions\":[{\"callId\":\"$call\",\"decision\":\"approve\"}]}"
-[[ "$(text)" == "Tool said: from the agent" ]] || fail "the approved agent streamed $(text)"
+# The fake model repeats the specialist report as JSON. Check its fields in any order.
+check_report() {
+  local reply
+  reply="$(text)"
+  jq -e --arg id "$agent_chat" --arg status "$1" --arg expected "${2:-}" '
+    .chat_id == $id and .status == $status and ((.answer // "") | contains($expected))
+  ' <<<"${reply#Tool said: }" >/dev/null || fail "expected $1 from the agent: $reply"
+}
 
-arguments="$(jq -cn --arg id "$agent_chat" '{chat_id: $id}')"
-stream "/chats/$asking_chat/messages" "$(jq -cn --arg text "tool specialist_answer $arguments" '{text: $text}')"
-[[ "$(text)" == *answered* && "$(text)" == *"from the agent"* ]] || fail "the agent's answer: $(text)"
-pass "specialists: a routed tool call waits for the user, and its answer comes back"
+# Add a single server to a new agent. Keep the server on Ask and grant only the named tool.
+# The assistant's reply stays in $events and the agent's messages in $body.
+ask_agent() {
+  local name="$1" source="$2" url="$3" tool="$4" mode="$5" input="$6" bearer="${7:-}"
+  local id modes agent task
+  request POST /tool-servers "$(jq -cn --arg name "$source" --arg url "$url" --arg bearer "$bearer" \
+    '{name:$name, url:$url, approval:"ask", bearer:$bearer}')"
+  [[ "$status" == 201 ]] || fail "add $source: expected HTTP 201, got $status"
+  id="$(field .data.id)"
+  request POST "/tool-servers/$id/test"
+  expect 200 "list tools from $source"
+  modes="$(jq -ce --arg tool "$tool" --arg mode "$mode" '
+    .data.server.tools | select(any(.[]; .name == $tool))
+    | {toolModes: (map({key:.name, value:(if .name == $tool then $mode else "off" end)}) | from_entries)}
+  ' <<<"$body")" || fail "$source must list $tool: $body"
+  request PATCH "/tool-servers/$id" "$modes"
+  expect 200 "allow only $tool on $source"
+  request POST /personas "$(jq -cn --arg name "$name" --arg source "$source" --arg server "$id" --arg model "$openai_model" \
+    '{name:$name, kind:"agent", purpose:("Use " + $source), defaultModelId:$model, toolServerIds:[$server]}')"
+  expect 201 "create $name"
+  agent="$(field .data.id)"
+  request POST /chats "{\"modelId\":\"$openai_model\"}"
+  expect 201 "create a chat that asks $name"
+  asking_chat="$(field .data.id)"
+  task="$(jq -cn --arg name "$name" --arg task "tool $tool $input" '{specialist:$name, task:$task}')"
+  stream "/chats/$asking_chat/messages" "$(jq -cn --arg text "tool ask_specialist $task" '{text:$text}')"
+
+  request GET "/chats?personaId=$agent"
+  expect 200 "list the agent's chats"
+  agent_chat="$(field '.items | select(length == 1) | .[0].id')"
+  request GET "/chats/$agent_chat"
+  expect 200 "read the agent's chat"
+  [[ "$(field .data.callerChatId)" == "$asking_chat" ]] || fail "$name must name its caller: $body"
+  request GET "/chats/$agent_chat/messages"
+  expect 200 "read the agent's messages"
+  jq -e --arg server "$id" --arg tool "$tool" --argjson input "$input" '
+    [.items[].parts[] | select(.type == "toolCall")] | length == 1
+      and .[0].serverId == $server and .[0].toolName == $tool and .[0].arguments == $input
+  ' <<<"$body" >/dev/null || fail "expected $name to call $source's $tool with $input: $body"
+
+  if [[ "$mode" == ask ]]; then
+    check_report waiting_for_approval
+    field '.items[-1] | select(.status == "awaiting_approval")' >/dev/null
+    field '[.items[].parts[]] | any(.type == "toolCall" and .approval == "pending")
+      and all(.type != "toolResult")' >/dev/null
+    pass "$name asks before running $tool"
+  else
+    field '[.items[].parts[]] | any(.type == "toolCall" and .approval == "auto")
+      and any(.type == "toolResult" and .status == "ok")' >/dev/null
+  fi
+}
+
+approve_action() {
+  local message call
+  message="$(field '.items[-1].id')"
+  call="$(field '.items[-1].parts[] | select(.type == "toolCall") | .callId')"
+  stream "/chats/$agent_chat/messages/$message/decisions" "{\"decisions\":[{\"callId\":\"$call\",\"decision\":\"approve\"}]}"
+  check "the agent's approved action runs and completes" '
+    any(.[]; .type == "tool.finished" and .status == "ok")
+    and any(.[]; .type == "message.finished" and .status == "complete")'
+}
+
+read_answer() {
+  local arguments
+  [[ "$(text)" == "Tool said: "*"$1"* ]] || fail "the approved agent streamed $(text)"
+  arguments="$(jq -cn --arg id "$agent_chat" '{chat_id: $id}')"
+  stream "/chats/$asking_chat/messages" "$(jq -cn --arg text "tool specialist_answer $arguments" '{text:$text}')"
+  check_report answered "$1"
+}
+
+ask_agent Fitness Tracker "$FAKE/tracker/mcp" log_meal ask '{"meal":"oatmeal"}'
+approve_action
+read_answer "Logged oatmeal for breakfast."
+pass "Fitness reports the approved meal to the assistant"
+
+ask_agent Notes Notion "$FAKE/notion/mcp" lookup_page auto '{"title":"Trip plan"}'
+check_report answered "Notion page Trip plan says the train leaves at 09:30."
+pass "Notes returns the Notion page to the assistant in one turn on Auto"
+
+if [[ "${SMOKE_HOME_ASSISTANT:-0}" == 1 ]]; then
+  (source scripts/tests/home-assistant.sh)
+fi
 
 # --- 10. Plugins -------------------------------------------------------------------------------
 
