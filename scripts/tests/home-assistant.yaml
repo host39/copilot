@@ -1,0 +1,31 @@
+# Only the services needed for an isolated virtual light and the MCP server.
+homeassistant:
+  name: Copilot
+  country: US
+  time_zone: UTC
+  latitude: 0
+  longitude: 0
+  elevation: 0
+  unit_system: metric
+api:
+onboarding:
+config:
+websocket_api:
+conversation:
+person:
+input_boolean:
+  lamp_power:
+    initial: false
+template:
+  - light:
+      - name: Reading Lamp
+        unique_id: reading_lamp
+        state: "{{ is_state('input_boolean.lamp_power', 'on') }}"
+        turn_on:
+          - action: input_boolean.turn_on
+            target:
+              entity_id: input_boolean.lamp_power
+        turn_off:
+          - action: input_boolean.turn_off
+            target:
+              entity_id: input_boolean.lamp_power

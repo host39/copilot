@@ -162,5 +162,6 @@ Native builds ignore both: they call the server URL stored by the Connect screen
 | `DATABASE_URL` | `scripts/tests/test-db.sh` | Set by `scripts/tests/test-db.sh` to the `postgres` maintenance database on the `DB_*` server, where `#[sqlx::test]` creates one throwaway database per test |
 | `BASE_URL` | `scripts/test-bruno.sh` | Test a server that is already running instead of starting this checkout's |
 | `SMOKE_API_PORT`, `SMOKE_FAKE_PORT` | `scripts/tests/smoke.sh` | Ports of the API and the fake model server the smoke test starts (`3091`, `4091`) |
+| `SMOKE_HOME_ASSISTANT` | `scripts/tests/smoke.sh` | Set to `1` to include the [virtual light test](../scripts/tests/mockllm/README.md#routed-tools) in a disposable Docker container. Off by default |
 | `SMOKE_BIN_DIR` | `scripts/tests/smoke.sh` | A folder with prebuilt `server`, `migrate`, and `mockllm` binaries (CI); otherwise the debug builds |
 | `MOCKLLM_HOST`, `MOCKLLM_PORT`, `MOCKLLM_KEY`, `MOCKLLM_CHUNK_MS`, `MOCKLLM_SLOW_MS`, `MOCKLLM_MCP_TOKEN` | `make mockllm` | The fake model server's address, key, pacing, and MCP token ([scripts/tests/mockllm/README.md](../scripts/tests/mockllm/README.md)) |

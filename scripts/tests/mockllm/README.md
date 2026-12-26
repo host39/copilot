@@ -54,6 +54,23 @@ Three more mounts serve the same models for checks of their own.
 
 Every model reports a 128,000-token context window and 8,192 output tokens. For tools, add a tool server in Settings, Tool servers, with the URL `http://127.0.0.1:4010/mcp`. Test lists `echo` (answers with its `text`) and `add` (answers with the sum of `a` and `b`).
 
+## Routed Tools
+
+With the [development setup](../../../docs/DEV.md) and Postgres running, use `bash scripts/tests/smoke.sh` from the repository root. The test creates a temporary database and sends the assistant's requests through two agents. Each gets one MCP server, with Ask as the default.
+
+| Agent | Local server | Tool and input | Expected result |
+| --- | --- | --- | --- |
+| Fitness | `/tracker/mcp` | `log_meal {"meal":"oatmeal"}` | Waits in Fitness's chat for approval, then reports “Logged oatmeal for breakfast.” |
+| Notes | `/notion/mcp` | `lookup_page {"title":"Trip plan"}` | With Auto set for this lookup, the assistant reports the 09:30 train in one turn |
+
+Both servers give fixed answers. To include a real Home Assistant server, run this with Docker running locally and curl 7.82 or newer.
+
+```bash
+SMOKE_HOME_ASSISTANT=1 bash scripts/tests/smoke.sh
+```
+
+The test starts Home Assistant 2026.5.4 on a random loopback port with a [virtual lamp](../home-assistant.yaml). It creates a temporary account, enables the built-in MCP server at `/api/mcp`, and gives the Home agent only `HassTurnOn` on Ask. Home Assistant must report the lamp off while the call waits and on after approval. The container and its configuration are removed on exit. Checks with the owner's accounts are tracked in [#145](https://github.com/host39/copilot/issues/145).
+
 ## Keywords
 
 Words match whole and in any case; punctuation around them is ignored. Only the newest message counts: Copilot leaves a refused answer (and a failed one without text) out of the next request, so its prompt merges into the next user message, and the fake reads the last text of the last user message and the attachments after it. Text Copilot writes for a file (an inlined text file, `<file name="...">`, or a notice such as `[audio "clip.wav" omitted: ...]` or `[file "a.txt" was deleted]`) counts as an attachment, not as the message.
@@ -101,7 +118,7 @@ Every format answers streamed (`"stream": true`) and whole requests; a whole req
 | `MOCKLLM_KEY` | `fake-key` | The one API key both formats accept |
 | `MOCKLLM_CHUNK_MS` | `30` | Pause between streamed chunks |
 | `MOCKLLM_SLOW_MS` | `500` | Pause between chunks of a `slow` reply |
-| `MOCKLLM_MCP_TOKEN` | none | When set, `/mcp` answers `401` without `Authorization: Bearer <token>` (to try a tool server's bearer token) |
+| `MOCKLLM_MCP_TOKEN` | none | When set, every MCP route answers `401` without `Authorization: Bearer <token>` (to try a tool server's bearer token) |
 
 ## From the Command Line
 

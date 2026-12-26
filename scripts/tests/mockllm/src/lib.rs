@@ -9,6 +9,7 @@
 //! - **Anthropic** (base URL `http://127.0.0.1:4010`): `GET /v1/models` and `POST /v1/messages`,
 //!   streamed or not, with `x-api-key: <key>` and `anthropic-version`.
 //! - **MCP** at `/mcp` (Streamable HTTP, both protocol eras) with the tools `echo` and `add`.
+//!   The isolated test servers at `/tracker/mcp` and `/notion/mcp` each offer one tool.
 //! - **A server without the Responses API** under `/chat-only` (base URL
 //!   `http://127.0.0.1:4010/chat-only/v1`): the model list and Chat Completions only.
 //! - **A gateway behind Cloudflare Access** under `/access`: every model route again, answering
