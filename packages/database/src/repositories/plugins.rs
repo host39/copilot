@@ -3,18 +3,131 @@
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use copilot_core::{
-    Catalog, DomainResult, PersonaId, PersonaPlugin, Plugin, PluginId, PluginRepository,
-    PluginSource, PluginSourceId, ToolServer, ToolServerId, Transport, UserId,
+    DomainError, DomainResult, PersonaId, PersonaPlugin, Plugin, PluginId, PluginRepository,
+    PluginSource, PluginSourceId, ToolServer, Transport, UserId,
 };
 use copilot_records::ToolCacheRecord;
 use copilot_records::rows::{PluginRow, SourceRow};
-use serde_json::Value;
 use sqlx::PgConnection;
 
-use crate::repositories::store::{PgStore, failed, json};
+use crate::repositories::store::{PgStore, failed};
+use crate::repositories::tool_identity;
 use crate::repositories::tools::update_settings;
 
+type StoredSourceRow = SourceRow<Vec<u8>, Vec<u8>>;
+
+fn open_plugin_source(store: &PgStore, row: StoredSourceRow) -> DomainResult<SourceRow> {
+    let fields = store.content(UserId::new(row.user_id), "plugin_sources", row.id);
+    Ok(SourceRow {
+        url: fields.open("url", &row.url)?,
+        revision: row
+            .revision
+            .map(|value| fields.open("revision", &value))
+            .transpose()?,
+        name: fields.open("name", &row.name)?,
+        error: row
+            .error
+            .map(|value| fields.open("error", &value))
+            .transpose()?,
+        catalogs: fields.open_json("catalogs", &row.catalogs)?,
+        created_at: row.created_at,
+        updated_at: row.updated_at,
+        id: row.id,
+        user_id: row.user_id,
+        kind: row.kind,
+    })
+}
+
+fn seal_plugin_source(store: &PgStore, row: SourceRow) -> DomainResult<StoredSourceRow> {
+    let fields = store.content(UserId::new(row.user_id), "plugin_sources", row.id);
+    Ok(SourceRow {
+        url: fields.seal("url", &row.url)?,
+        revision: row
+            .revision
+            .map(|value| fields.seal("revision", &value))
+            .transpose()?,
+        name: fields.seal("name", &row.name)?,
+        error: row
+            .error
+            .map(|value| fields.seal("error", &value))
+            .transpose()?,
+        catalogs: fields.seal_json("catalogs", &row.catalogs)?,
+        created_at: row.created_at,
+        updated_at: row.updated_at,
+        id: row.id,
+        user_id: row.user_id,
+        kind: row.kind,
+    })
+}
+
+type StoredPluginRow = PluginRow<Vec<u8>>;
+
+fn open_plugin(store: &PgStore, row: StoredPluginRow) -> DomainResult<PluginRow> {
+    let fields = store.content(UserId::new(row.user_id), "plugins", row.id);
+    Ok(PluginRow {
+        url: fields.open("url", &row.url)?,
+        revision: row
+            .revision
+            .map(|value| fields.open("revision", &value))
+            .transpose()?,
+        key: fields.open("key", &row.key)?,
+        name: fields.open("name", &row.name)?,
+        description: fields.open("description", &row.description)?,
+        version: row
+            .version
+            .map(|value| fields.open("version", &value))
+            .transpose()?,
+        location: fields.open("location", &row.location)?,
+        content: fields.open("content", &row.content)?,
+        module: row
+            .module
+            .map(|value| fields.open("module", &value))
+            .transpose()?,
+        created_at: row.created_at,
+        updated_at: row.updated_at,
+        id: row.id,
+        user_id: row.user_id,
+        tool_server_id: row.tool_server_id,
+        enabled: row.enabled,
+        kind: row.kind,
+        choice: row.choice,
+    })
+}
+
+fn seal_plugin(store: &PgStore, row: PluginRow) -> DomainResult<StoredPluginRow> {
+    let fields = store.content(UserId::new(row.user_id), "plugins", row.id);
+    Ok(PluginRow {
+        url: fields.seal("url", &row.url)?,
+        revision: row
+            .revision
+            .map(|value| fields.seal("revision", &value))
+            .transpose()?,
+        key: fields.seal("key", &row.key)?,
+        name: fields.seal("name", &row.name)?,
+        description: fields.seal("description", &row.description)?,
+        version: row
+            .version
+            .map(|value| fields.seal("version", &value))
+            .transpose()?,
+        location: fields.seal("location", &row.location)?,
+        content: fields.seal("content", &row.content)?,
+        module: row
+            .module
+            .map(|value| fields.seal("module", &value))
+            .transpose()?,
+        created_at: row.created_at,
+        updated_at: row.updated_at,
+        id: row.id,
+        user_id: row.user_id,
+        tool_server_id: row.tool_server_id,
+        enabled: row.enabled,
+        kind: row.kind,
+        choice: row.choice,
+    })
+}
+
 async fn save_module(
+    store: &PgStore,
     connection: &mut PgConnection,
     user: UserId,
     id: PluginId,
@@ -28,7 +141,11 @@ async fn save_module(
     )
     .bind(id.uuid())
     .bind(user.uuid())
-    .bind(file)
+    .bind(
+        store
+            .content(user, "plugin_modules", id.uuid())
+            .seal_bytes("file", file)?,
+    )
     .execute(connection)
     .await
     .map_err(failed("database.plugin-modules.save.failed"))?;
@@ -37,10 +154,15 @@ async fn save_module(
 
 /// The manifest review covers this exact list. Install it and clear its review flag
 /// together, without changing settings the user may have edited in the meantime.
-async fn replace_listing(connection: &mut PgConnection, server: &ToolServer) -> DomainResult<bool> {
+async fn replace_listing(
+    store: &PgStore,
+    connection: &mut PgConnection,
+    server: &ToolServer,
+) -> DomainResult<bool> {
     let Some(cache) = server.cache() else {
         return Ok(false);
     };
+    let fields = store.content(server.user_id(), "tool_servers", server.id().uuid());
     let result = sqlx::query(
         "UPDATE tool_servers SET tools_cached = $3, tools_fetched_at = $4, \
          protocol_version = $5, tools_review_required = false, updated_at = $6 \
@@ -48,9 +170,14 @@ async fn replace_listing(connection: &mut PgConnection, server: &ToolServer) -> 
     )
     .bind(server.id().uuid())
     .bind(server.user_id().uuid())
-    .bind(json(ToolCacheRecord::from(cache)))
+    .bind(fields.seal_json("tools_cached", &ToolCacheRecord::from(cache))?)
     .bind(cache.fetched_at)
-    .bind(server.protocol_version())
+    .bind(
+        server
+            .protocol_version()
+            .map(|value| fields.seal("protocol_version", value))
+            .transpose()?,
+    )
     .bind(server.updated_at())
     .bind(server.shared())
     .execute(connection)
@@ -62,7 +189,7 @@ async fn replace_listing(connection: &mut PgConnection, server: &ToolServer) -> 
 #[async_trait]
 impl PluginRepository for PgStore {
     async fn sources(&self, user: UserId) -> DomainResult<Vec<PluginSource>> {
-        let rows: Vec<SourceRow> = sqlx::query_as(
+        let rows: Vec<StoredSourceRow> = sqlx::query_as(
             "SELECT created_at, updated_at, id, user_id, kind, url, revision, name, error, \
              catalogs FROM plugin_sources WHERE user_id = $1 ORDER BY id",
         )
@@ -70,11 +197,16 @@ impl PluginRepository for PgStore {
         .fetch_all(self.pool())
         .await
         .map_err(failed("database.plugin-sources.list.failed"))?;
-        rows.into_iter().map(PluginSource::try_from).collect()
+        rows.into_iter()
+            .map(|row| PluginSource::try_from(open_plugin_source(self, row)?))
+            .collect()
     }
 
     async fn save_source(&self, source: &PluginSource) -> DomainResult<()> {
-        let catalogs: Vec<Value> = source.catalogs.iter().map(Catalog::to_json).collect();
+        let fail = || failed("database.plugin-sources.save.failed");
+        let mut tx = self.pool().begin().await.map_err(fail())?;
+        tool_identity::lock(&mut tx, source.user_id).await?;
+        let row = seal_plugin_source(self, SourceRow::from(source))?;
         sqlx::query(
             "INSERT INTO plugin_sources (created_at, updated_at, id, user_id, kind, url, \
              revision, name, error, catalogs) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) \
@@ -82,19 +214,23 @@ impl PluginRepository for PgStore {
              name = EXCLUDED.name, error = EXCLUDED.error, catalogs = EXCLUDED.catalogs \
              WHERE plugin_sources.user_id = EXCLUDED.user_id",
         )
-        .bind(source.created_at)
-        .bind(source.updated_at)
-        .bind(source.id.uuid())
-        .bind(source.user_id.uuid())
-        .bind(source.kind.as_str())
-        .bind(&source.repository.url)
-        .bind(&source.repository.revision)
-        .bind(&source.name)
-        .bind(&source.error)
-        .bind(Value::Array(catalogs))
-        .execute(self.pool())
+        .bind(row.created_at)
+        .bind(row.updated_at)
+        .bind(row.id)
+        .bind(row.user_id)
+        .bind(row.kind)
+        .bind(row.url)
+        .bind(row.revision)
+        .bind(row.name)
+        .bind(row.error)
+        .bind(row.catalogs)
+        .execute(&mut *tx)
         .await
-        .map_err(failed("database.plugin-sources.save.failed"))?;
+        .map_err(fail())?;
+        if !tool_identity::repositories(self, &mut tx, source.user_id).await? {
+            return Err(DomainError::validation("You already added this link.").with_field("url"));
+        }
+        tx.commit().await.map_err(fail())?;
         Ok(())
     }
 
@@ -113,7 +249,7 @@ impl PluginRepository for PgStore {
         user: UserId,
         persona: Option<PersonaId>,
     ) -> DomainResult<Vec<PersonaPlugin>> {
-        let rows: Vec<PluginRow> = sqlx::query_as(
+        let rows: Vec<StoredPluginRow> = sqlx::query_as(
             "SELECT p.created_at, p.updated_at, p.id, p.user_id, p.tool_server_id, p.enabled, \
              p.kind, p.url, p.revision, p.key, p.name, p.description, p.version, p.location, \
              p.content, p.module, c.enabled AS choice FROM plugins p \
@@ -126,11 +262,16 @@ impl PluginRepository for PgStore {
         .fetch_all(self.pool())
         .await
         .map_err(failed("database.plugins.list.failed"))?;
-        rows.into_iter().map(PersonaPlugin::try_from).collect()
+        rows.into_iter()
+            .map(|row| PersonaPlugin::try_from(open_plugin(self, row)?))
+            .collect()
     }
 
     async fn save_plugin(&self, plugin: &Plugin) -> DomainResult<()> {
-        let listed = &plugin.listed;
+        let fail = || failed("database.plugins.save.failed");
+        let mut tx = self.pool().begin().await.map_err(fail())?;
+        tool_identity::lock(&mut tx, plugin.user_id).await?;
+        let row = seal_plugin(self, PluginRow::from(plugin))?;
         sqlx::query(
             "INSERT INTO plugins (created_at, updated_at, id, user_id, tool_server_id, enabled, \
              kind, url, revision, key, name, description, version, location, content, \
@@ -144,30 +285,32 @@ impl PluginRepository for PgStore {
              module = EXCLUDED.module \
              WHERE plugins.user_id = EXCLUDED.user_id",
         )
-        .bind(plugin.created_at)
-        .bind(plugin.updated_at)
-        .bind(plugin.id.uuid())
-        .bind(plugin.user_id.uuid())
-        .bind(plugin.tool_server_id.map(ToolServerId::uuid))
-        .bind(plugin.enabled)
-        .bind(listed.kind.as_str())
-        .bind(&plugin.repository.url)
-        .bind(&plugin.repository.revision)
-        .bind(&listed.key)
-        .bind(&listed.name)
-        .bind(&listed.description)
-        .bind(&listed.version)
-        .bind(&listed.location)
-        .bind(&plugin.content)
-        .bind(
-            listed
-                .module
-                .as_ref()
-                .map(|module| module.to_json().to_string()),
-        )
-        .execute(self.pool())
+        .bind(row.created_at)
+        .bind(row.updated_at)
+        .bind(row.id)
+        .bind(row.user_id)
+        .bind(row.tool_server_id)
+        .bind(row.enabled)
+        .bind(row.kind)
+        .bind(row.url)
+        .bind(row.revision)
+        .bind(row.key)
+        .bind(row.name)
+        .bind(row.description)
+        .bind(row.version)
+        .bind(row.location)
+        .bind(row.content)
+        .bind(row.module)
+        .execute(&mut *tx)
         .await
-        .map_err(failed("database.plugins.save.failed"))?;
+        .map_err(fail())?;
+        if !tool_identity::repositories(self, &mut tx, plugin.user_id).await? {
+            return Err(DomainError::business_rule(
+                "This plugin is already installed.",
+                "PLUGIN_INSTALLED",
+            ));
+        }
+        tx.commit().await.map_err(fail())?;
         Ok(())
     }
 
@@ -185,15 +328,15 @@ impl PluginRepository for PgStore {
                 return Ok(false);
             }
             let saved = match server.transport() {
-                Transport::Plugin => replace_listing(&mut transaction, server).await?,
-                Transport::Http => update_settings(&mut transaction, server).await?,
+                Transport::Plugin => replace_listing(self, &mut transaction, server).await?,
+                Transport::Http => update_settings(self, &mut transaction, server).await?,
                 _ => false,
             };
             if !saved {
                 return Ok(false);
             }
         }
-        let listed = &plugin.listed;
+        let row = seal_plugin(self, PluginRow::from(plugin))?;
         let result = sqlx::query(
             "UPDATE plugins SET updated_at = $4, name = $5, description = $6, version = $7, \
              location = $8, content = $9, module = $10 \
@@ -204,18 +347,13 @@ impl PluginRepository for PgStore {
         .bind(plugin.user_id.uuid())
         .bind(previous)
         .bind(plugin.updated_at)
-        .bind(&listed.name)
-        .bind(&listed.description)
-        .bind(&listed.version)
-        .bind(&listed.location)
-        .bind(&plugin.content)
-        .bind(
-            listed
-                .module
-                .as_ref()
-                .map(|module| module.to_json().to_string()),
-        )
-        .bind(plugin.tool_server_id.map(ToolServerId::uuid))
+        .bind(row.name)
+        .bind(row.description)
+        .bind(row.version)
+        .bind(row.location)
+        .bind(row.content)
+        .bind(row.module)
+        .bind(row.tool_server_id)
         .execute(&mut *transaction)
         .await
         .map_err(fail())?;
@@ -223,7 +361,7 @@ impl PluginRepository for PgStore {
             return Ok(false);
         }
         if let Some(file) = module {
-            save_module(&mut transaction, plugin.user_id, plugin.id, file).await?;
+            save_module(self, &mut transaction, plugin.user_id, plugin.id, file).await?;
         }
         transaction.commit().await.map_err(fail())?;
         Ok(true)
@@ -235,16 +373,22 @@ impl PluginRepository for PgStore {
             .acquire()
             .await
             .map_err(failed("database.plugin-modules.save.failed"))?;
-        save_module(&mut connection, user, id, file).await
+        save_module(self, &mut connection, user, id, file).await
     }
 
     async fn module(&self, user: UserId, id: PluginId) -> DomainResult<Option<Vec<u8>>> {
-        sqlx::query_scalar("SELECT file FROM plugin_modules WHERE plugin_id = $1 AND user_id = $2")
-            .bind(id.uuid())
-            .bind(user.uuid())
-            .fetch_optional(self.pool())
-            .await
-            .map_err(failed("database.plugin-modules.get.failed"))
+        let sealed: Option<Vec<u8>> = sqlx::query_scalar(
+            "SELECT file FROM plugin_modules WHERE plugin_id = $1 AND user_id = $2",
+        )
+        .bind(id.uuid())
+        .bind(user.uuid())
+        .fetch_optional(self.pool())
+        .await
+        .map_err(failed("database.plugin-modules.get.failed"))?;
+        let content = self.content(user, "plugin_modules", id.uuid());
+        sealed
+            .map(|bytes| content.open_bytes("file", &bytes))
+            .transpose()
     }
 
     async fn delete_plugin(&self, user: UserId, id: PluginId) -> DomainResult<bool> {

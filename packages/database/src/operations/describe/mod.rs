@@ -48,6 +48,26 @@ pub const SCHEMA_TABLES: &[TableDoc] = &[
         summary: "A user's MCP servers, with their tool modes.",
         omitted_columns: &[
             OmittedColumn {
+                name: "name",
+                reason: "Server-sealed tool metadata.",
+            },
+            OmittedColumn {
+                name: "slug",
+                reason: "Server-sealed tool metadata.",
+            },
+            OmittedColumn {
+                name: "cwd",
+                reason: "Server-sealed tool metadata.",
+            },
+            OmittedColumn {
+                name: "protocol_version",
+                reason: "Server-sealed tool metadata.",
+            },
+            OmittedColumn {
+                name: "tool_modes",
+                reason: "Server-sealed tool metadata.",
+            },
+            OmittedColumn {
                 name: "url",
                 reason: "Remote MCP addresses often carry a credential in their path.",
             },

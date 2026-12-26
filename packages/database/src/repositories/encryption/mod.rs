@@ -17,6 +17,7 @@ use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::repositories::store::{PgStore, failed};
+use crate::repositories::tool_identity;
 
 const WRITE: &str = "database.encryption.write.failed";
 const PHASE: &str = "database.encryption.phase.failed";
@@ -596,6 +597,7 @@ impl SealedRepository for PgStore {
         .map_err(failed(PHASE))?;
         let slots =
             EncryptionService::restore_slots(personas.unsigned_abs(), enabled.unsigned_abs())?;
+        tool_identity::lock(&mut transaction, user).await?;
         match plain::import(&mut transaction, user, slots).await {
             Ok(true) => {}
             Ok(false) => return Ok(Outcome::Invalid),
@@ -607,6 +609,11 @@ impl SealedRepository for PgStore {
                 tracing::warn!(code, "database.encryption.open.refused");
                 return Ok(Outcome::Invalid);
             }
+        }
+        if !tool_identity::slugs(self, &mut transaction, user).await?
+            || !tool_identity::repositories(self, &mut transaction, user).await?
+        {
+            return Ok(Outcome::Invalid);
         }
         run(&mut transaction, user, &DELETE_OPENING).await?;
         run(&mut transaction, user, &DELETE_SEALED).await?;

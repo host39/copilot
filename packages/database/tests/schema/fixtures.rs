@@ -185,6 +185,7 @@ impl Graph {
             chat_file: Uuid::now_v7(),
             memory: Uuid::now_v7(),
         };
+        let source = Uuid::now_v7();
         let plugin = Uuid::now_v7();
         let question = Uuid::now_v7();
         let turn = ContextHash::new([7; 32]).record_id(ChatId::new(graph.chat));
@@ -216,12 +217,16 @@ impl Graph {
                 "INSERT INTO tool_servers \
                  (created_at, updated_at, oauth_expires_at, id, user_id, oauth_refreshable, \
                  name, slug, url, auth_mode, oauth_client_id, oauth_client_secret_sealed, \
-                 oauth_tokens_sealed) \
-                 VALUES (now(), now(), now(), $1, $2, true, 'Docs', 'docs', \
-                 'https://mcp.example.com', 'oauth', 'client-1', '\\x03', '\\x02')",
+                 oauth_tokens_sealed, tool_modes) \
+                 VALUES (now(), now(), now(), $1, $2, true, $3, $4, $5, 'oauth', $6, '\\x03', '\\x02', $7)",
             )
             .bind(graph.tool_server)
-            .bind(user),
+            .bind(user)
+            .bind(sealed(user, graph.tool_server, "tool_servers", "name", "Docs"))
+            .bind(sealed(user, graph.tool_server, "tool_servers", "slug", "docs"))
+            .bind(sealed(user, graph.tool_server, "tool_servers", "url", "https://mcp.example.com"))
+            .bind(sealed(user, graph.tool_server, "tool_servers", "oauth_client_id", "client-1"))
+            .bind(sealed(user, graph.tool_server, "tool_servers", "tool_modes", "{}")),
             sqlx::query(
                 "INSERT INTO oauth_flows \
                  (created_at, expires_at, id, user_id, tool_server_id, state_hash, sealed) \
@@ -410,25 +415,33 @@ impl Graph {
             .bind(user),
             sqlx::query(
                 "INSERT INTO plugin_sources (created_at, updated_at, id, user_id, kind, url, name, \
-                 catalogs) VALUES (now(), now(), $1, $2, 'repository', 'https://example.com', \
-                 'Example', '[]')",
+                 catalogs) VALUES (now(), now(), $1, $2, 'repository', $3, $4, $5)",
             )
-            .bind(Uuid::now_v7())
-            .bind(user),
+            .bind(source)
+            .bind(user)
+            .bind(sealed(user, source, "plugin_sources", "url", "https://example.com"))
+            .bind(sealed(user, source, "plugin_sources", "name", "Example"))
+            .bind(sealed(user, source, "plugin_sources", "catalogs", "[]")),
             sqlx::query(
                 "INSERT INTO plugins (created_at, updated_at, id, user_id, tool_server_id, enabled, \
                  kind, url, key, name, description, location, content) VALUES (now(), now(), $1, \
-                 $2, $3, true, 'mcp', 'https://example.com', 'home', 'Home', 'Lights', \
-                 'https://mcp.example.com', 'https://mcp.example.com')",
+                 $2, $3, true, 'mcp', $4, $5, $6, $7, $8, $9)",
             )
             .bind(plugin)
             .bind(user)
-            .bind(graph.tool_server),
+            .bind(graph.tool_server)
+            .bind(sealed(user, plugin, "plugins", "url", "https://example.com"))
+            .bind(sealed(user, plugin, "plugins", "key", "home"))
+            .bind(sealed(user, plugin, "plugins", "name", "Home"))
+            .bind(sealed(user, plugin, "plugins", "description", "Lights"))
+            .bind(sealed(user, plugin, "plugins", "location", "https://mcp.example.com"))
+            .bind(sealed(user, plugin, "plugins", "content", "https://mcp.example.com")),
             sqlx::query(
-                "INSERT INTO plugin_modules (plugin_id, user_id, file) VALUES ($1, $2, '\\x00')",
+                "INSERT INTO plugin_modules (plugin_id, user_id, file) VALUES ($1, $2, $3)",
             )
             .bind(plugin)
-            .bind(user),
+            .bind(user)
+            .bind(sealed(user, plugin, "plugin_modules", "file", "\0")),
             sqlx::query(
                 "INSERT INTO persona_plugins (persona_id, plugin_id, user_id, enabled) \
                  VALUES ($1, $2, $3, false)",

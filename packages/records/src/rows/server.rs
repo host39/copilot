@@ -16,7 +16,7 @@ use crate::{ToolCacheRecord, modes, to_modes};
 
 #[derive(Deserialize, Serialize)]
 #[cfg_attr(feature = "sqlx", derive(sqlx::FromRow))]
-pub struct ServerRow {
+pub struct ServerRow<T = String, J = Value, A = Vec<String>> {
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
     pub tools_fetched_at: Option<DateTime<Utc>>,
@@ -26,29 +26,29 @@ pub struct ServerRow {
     pub enabled: bool,
     pub tools_review_required: bool,
     pub oauth_refreshable: bool,
-    pub name: String,
-    pub slug: String,
-    pub url: Option<String>,
+    pub name: T,
+    pub slug: T,
+    pub url: Option<T>,
     pub approval: String,
     #[serde(with = "crate::bytea::option")]
     pub headers_sealed: Option<Vec<u8>>,
-    pub protocol_version: Option<String>,
-    pub tool_modes: Value,
-    pub tools_cached: Option<Value>,
+    pub protocol_version: Option<T>,
+    pub tool_modes: J,
+    pub tools_cached: Option<J>,
     pub auth_mode: String,
-    pub oauth_client_id: Option<String>,
+    pub oauth_client_id: Option<T>,
     #[serde(with = "crate::bytea::option")]
     pub oauth_client_secret_sealed: Option<Vec<u8>>,
     #[serde(with = "crate::bytea::option")]
     pub oauth_tokens_sealed: Option<Vec<u8>>,
     pub transport: String,
-    pub command: Option<String>,
+    pub command: Option<T>,
     #[serde(with = "crate::bytea::option")]
     pub env_sealed: Option<Vec<u8>>,
-    pub cwd: Option<String>,
-    pub args: Option<Vec<String>>,
-    pub oauth_client_issuer: Option<String>,
-    pub device: Option<String>,
+    pub cwd: Option<T>,
+    pub args: Option<A>,
+    pub oauth_client_issuer: Option<T>,
+    pub device: Option<T>,
 }
 
 impl ServerRow {
