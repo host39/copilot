@@ -15,7 +15,7 @@ async fn a_persona_is_read_with_its_tool_servers_by_its_owner_only(pool: DbPool)
     let owner = user(&store).await;
     let other = user(&store).await;
     let default_model = model(&store).await;
-    let server = Uuid::now_v7();
+    let server = server(&store, owner, "docs").await.id();
     let research = Persona::create(owner, "Research", at(0))
         .unwrap()
         .with_icon("🔬")
@@ -24,19 +24,9 @@ async fn a_persona_is_read_with_its_tool_servers_by_its_owner_only(pool: DbPool)
         .with_default_model(Some(default_model.id()))
         .with_reasoning(Some(ReasoningLevel::High))
         .with_builtin_tools(vec![BuiltinTool::Schedules])
-        .with_tool_servers(vec![ToolServerId::new(server)])
+        .with_tool_servers(vec![server])
         .with_pinned(true)
         .touched(at(5));
-    sqlx::query(
-        "INSERT INTO tool_servers (created_at, updated_at, id, user_id, name, slug, url, \
-         headers_sealed) VALUES ($1, $1, $2, $3, 'Docs', 'docs', 'https://mcp.example.com', NULL)",
-    )
-    .bind(at(0))
-    .bind(server)
-    .bind(owner.uuid())
-    .execute(store.pool())
-    .await
-    .unwrap();
     PersonaRepository::insert(&store, &research).await.unwrap();
     let persona = research.id().uuid();
 
@@ -52,7 +42,7 @@ async fn a_persona_is_read_with_its_tool_servers_by_its_owner_only(pool: DbPool)
     assert_eq!(read.default_model_id(), Some(default_model.id()));
     assert_eq!(read.reasoning(), Some(ReasoningLevel::High));
     assert_eq!(read.builtin_tools(), [BuiltinTool::Schedules]);
-    assert_eq!(read.tool_server_ids(), [ToolServerId::new(server)]);
+    assert_eq!(read.tool_server_ids(), [server]);
     assert!(read.pinned());
     assert_eq!(read.created_at(), at(0));
     assert_eq!(read.updated_at(), at(5));

@@ -23,6 +23,38 @@ struct Fields<'a> {
 fn fields(store: &PgStore, user: UserId, kind: RecordKind, id: Uuid) -> Option<Fields<'_>> {
     let (row, columns): (_, &'static [&'static str]) = match kind {
         // Settings are keyed by the authenticated owner, even during restore.
+        RecordKind::ToolServer => (
+            id,
+            &[
+                "name",
+                "slug",
+                "url",
+                "command",
+                "args",
+                "cwd",
+                "device",
+                "oauth_client_id",
+                "oauth_client_issuer",
+                "protocol_version",
+                "tool_modes",
+                "tools_cached",
+            ],
+        ),
+        RecordKind::PluginSource => (id, &["url", "revision", "name", "error", "catalogs"]),
+        RecordKind::Plugin => (
+            id,
+            &[
+                "url",
+                "revision",
+                "key",
+                "name",
+                "description",
+                "version",
+                "location",
+                "content",
+                "module",
+            ],
+        ),
         RecordKind::Settings => (user.uuid(), &["instructions"]),
         RecordKind::Memory => (id, &["content"]),
         RecordKind::Schedule => (
@@ -91,6 +123,16 @@ fn main<'a>(
 /// as Message::text_content, even when the device supplied a stale projection.
 fn prepare(record: &PlainRecord, row: &mut Value) -> DomainResult<()> {
     match record.kind {
+        RecordKind::ToolServer => {
+            let slug = row["slug"].as_str().ok_or_else(invalid)?;
+            if copilot_core::Slug::parse(slug)?.as_str() != slug {
+                return Err(invalid());
+            }
+            if !row["args"].is_null() {
+                serde_json::from_value::<Vec<String>>(row["args"].clone())
+                    .map_err(|_| invalid())?;
+            }
+        }
         RecordKind::Message => {
             let parts: Vec<PartRecord> =
                 serde_json::from_value(row["parts"].clone()).map_err(|_| invalid())?;
@@ -148,6 +190,20 @@ impl Fields<'_> {
             let optional = matches!(
                 (self.table, column),
                 ("schedules", "last_error" | "disabled_reason")
+                    | (
+                        "tool_servers",
+                        "url"
+                            | "command"
+                            | "args"
+                            | "cwd"
+                            | "device"
+                            | "oauth_client_id"
+                            | "oauth_client_issuer"
+                            | "protocol_version"
+                            | "tools_cached"
+                    )
+                    | ("plugin_sources", "revision" | "error")
+                    | ("plugins", "revision" | "version" | "module")
                     | ("chats", "tags")
                     | ("messages", "provider_state" | "error" | "details")
                     | ("turn_contexts", "summary")
@@ -158,7 +214,11 @@ impl Fields<'_> {
             let value = row.get_mut(column).ok_or_else(error)?;
             let json = matches!(
                 column,
-                "tags"
+                "args"
+                    | "tool_modes"
+                    | "tools_cached"
+                    | "catalogs"
+                    | "tags"
                     | "past_answers"
                     | "past_calls"
                     | "parts"

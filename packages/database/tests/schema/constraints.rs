@@ -408,27 +408,11 @@ async fn checks_reject_values_core_cannot_read(pool: DbPool) {
             g.model
         ),
         format!(
-            "UPDATE tool_servers SET slug = 'Docs' WHERE id = '{}'",
-            g.tool_server
-        ),
-        format!(
-            "UPDATE tool_servers SET slug = '' WHERE id = '{}'",
-            g.tool_server
-        ),
-        format!(
-            "UPDATE tool_servers SET slug = 'abcdefghijklm' WHERE id = '{}'",
-            g.tool_server
-        ),
-        format!(
-            "UPDATE tool_servers SET slug = 'my_docs' WHERE id = '{}'",
-            g.tool_server
-        ),
-        format!(
             "UPDATE tool_servers SET approval = 'never' WHERE id = '{}'",
             g.tool_server
         ),
         format!(
-            "UPDATE tool_servers SET tools_cached = '{{}}' WHERE id = '{}'",
+            "UPDATE tool_servers SET tools_cached = '\\x04' WHERE id = '{}'",
             g.tool_server
         ),
         format!(
@@ -444,7 +428,7 @@ async fn checks_reject_values_core_cannot_read(pool: DbPool) {
             g.tool_server
         ),
         format!(
-            "UPDATE tool_servers SET command = '/bin/server' WHERE id = '{}'",
+            "UPDATE tool_servers SET command = '\\x01' WHERE id = '{}'",
             g.tool_server
         ),
         format!(
@@ -452,23 +436,23 @@ async fn checks_reject_values_core_cannot_read(pool: DbPool) {
             g.tool_server
         ),
         format!(
-            "UPDATE tool_servers SET transport = 'stdio', url = NULL, command = '/bin/server', \
-             args = '{{}}', cwd = 'docs' WHERE id = '{}'",
+            "UPDATE tool_servers SET transport = 'stdio', url = NULL, command = '\\x01', \
+             args = '\\x02', cwd = '\\x03' WHERE id = '{}'",
             g.tool_server
         ),
         format!(
-            "UPDATE tool_servers SET transport = 'stdio', url = NULL, args = '{{}}', cwd = 'docs', \
+            "UPDATE tool_servers SET transport = 'stdio', url = NULL, args = '\\x02', cwd = '\\x03', \
              {NO_SIGN_IN} WHERE id = '{}'",
             g.tool_server
         ),
         format!(
-            "UPDATE tool_servers SET transport = 'stdio', url = NULL, command = '/bin/server', \
-             cwd = 'docs', {NO_SIGN_IN} WHERE id = '{}'",
+            "UPDATE tool_servers SET transport = 'stdio', url = NULL, command = '\\x01', \
+             cwd = '\\x03', {NO_SIGN_IN} WHERE id = '{}'",
             g.tool_server
         ),
         format!(
-            "UPDATE tool_servers SET transport = 'stdio', command = '/bin/server', \
-             args = '{{}}', cwd = 'docs', {NO_SIGN_IN} WHERE id = '{}'",
+            "UPDATE tool_servers SET transport = 'stdio', command = '\\x01', \
+             args = '\\x02', cwd = '\\x03', {NO_SIGN_IN} WHERE id = '{}'",
             g.tool_server
         ),
         format!(
@@ -594,11 +578,7 @@ async fn checks_reject_values_core_cannot_read(pool: DbPool) {
             g.provider
         ),
         format!(
-            "UPDATE tool_servers SET slug = 'abcdefghij12' WHERE id = '{}'",
-            g.tool_server
-        ),
-        format!(
-            "UPDATE tool_servers SET tools_cached = '{{}}', tools_fetched_at = now() WHERE id = '{}'",
+            "UPDATE tool_servers SET tools_cached = '\\x04', tools_fetched_at = now() WHERE id = '{}'",
             g.tool_server
         ),
         format!(
@@ -623,8 +603,8 @@ async fn checks_reject_values_core_cannot_read(pool: DbPool) {
         ),
         // Last: the graph's server becomes a stdio server.
         format!(
-            "UPDATE tool_servers SET transport = 'stdio', url = NULL, command = '/bin/server', \
-             args = '{{--flag}}', env_sealed = '\\x05', cwd = 'docs', {NO_SIGN_IN} \
+            "UPDATE tool_servers SET transport = 'stdio', url = NULL, command = '\\x01', \
+             args = '\\x02', env_sealed = '\\x05', cwd = '\\x03', {NO_SIGN_IN} \
              WHERE id = '{}'",
             g.tool_server
         ),
@@ -666,7 +646,6 @@ async fn columns_default_as_specified(pool: DbPool) {
             "false",
         ),
         ("tool_servers", "approval", g.tool_server, "ask"),
-        ("tool_servers", "tool_modes::text", g.tool_server, "{}"),
         ("tool_servers", "shared", g.tool_server, "false"),
         ("tool_servers", "credentials", g.tool_server, "per_user"),
         ("personas", "pinned", g.persona, "false"),

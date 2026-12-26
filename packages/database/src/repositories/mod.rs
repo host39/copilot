@@ -35,6 +35,7 @@ mod settings;
 mod statistics;
 pub mod store;
 mod summaries;
+mod tool_identity;
 mod tools;
 #[cfg(feature = "rag")]
 mod vectors;

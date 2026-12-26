@@ -13,17 +13,17 @@ use crate::values::text;
 
 #[derive(Deserialize, Serialize)]
 #[cfg_attr(feature = "sqlx", derive(sqlx::FromRow))]
-pub struct SourceRow {
+pub struct SourceRow<T = String, J = Value> {
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
     pub id: Uuid,
     pub user_id: Uuid,
     pub kind: String,
-    pub url: String,
-    pub revision: Option<String>,
-    pub name: String,
-    pub error: Option<String>,
-    pub catalogs: Value,
+    pub url: T,
+    pub revision: Option<T>,
+    pub name: T,
+    pub error: Option<T>,
+    pub catalogs: J,
 }
 
 impl TryFrom<SourceRow> for PluginSource {
@@ -52,7 +52,7 @@ impl TryFrom<SourceRow> for PluginSource {
 
 #[derive(Deserialize, Serialize)]
 #[cfg_attr(feature = "sqlx", derive(sqlx::FromRow))]
-pub struct PluginRow {
+pub struct PluginRow<T = String> {
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
     pub id: Uuid,
@@ -60,15 +60,15 @@ pub struct PluginRow {
     pub tool_server_id: Option<Uuid>,
     pub enabled: bool,
     pub kind: String,
-    pub url: String,
-    pub revision: Option<String>,
-    pub key: String,
-    pub name: String,
-    pub description: String,
-    pub version: Option<String>,
-    pub location: String,
-    pub content: String,
-    pub module: Option<String>,
+    pub url: T,
+    pub revision: Option<T>,
+    pub key: T,
+    pub name: T,
+    pub description: T,
+    pub version: Option<T>,
+    pub location: T,
+    pub content: T,
+    pub module: Option<T>,
     pub choice: Option<bool>,
 }
 
