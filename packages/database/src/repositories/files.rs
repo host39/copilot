@@ -1,5 +1,5 @@
 //! `FileRepository` on Postgres (`files`, `file_contents`). A file's row and its bytes are
-//! written in one transaction; the bytes are read only by `content`, never with the metadata.
+//! written in one transaction. Reading metadata never loads file contents.
 
 use async_trait::async_trait;
 use bytes::Bytes;
@@ -11,6 +11,7 @@ use copilot_records::rows::FileRow;
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
+use crate::repositories::file_bytes::{self, Table};
 use crate::repositories::store::{PgStore, failed};
 
 const FILE_COLUMNS: &str = "created_at, size_bytes, text_bytes, token_estimate, page_count, blank_pages, \
@@ -127,6 +128,11 @@ impl FileRepository for PgStore {
 
     async fn create(&self, file: &StoredFile, bytes: Bytes, quota: u64) -> DomainResult<bool> {
         let key = "database.files.create.failed";
+        if file.size_bytes() != bytes.len() as u64 {
+            return Err(DomainError::validation(
+                "The file length does not match its metadata.",
+            ));
+        }
         let (persona, chat) = columns(file.owner());
         let mut tx = self.pool().begin().await.map_err(failed(key))?;
         let used = lock_storage(&mut tx, file.user_id(), key).await?;
@@ -156,27 +162,21 @@ impl FileRepository for PgStore {
         .execute(&mut *tx)
         .await
         .map_err(failed(key))?;
-        sqlx::query("INSERT INTO file_contents (file_id, bytes) VALUES ($1, $2)")
-            .bind(file.id().uuid())
-            .bind(bytes.as_ref())
-            .execute(&mut *tx)
-            .await
-            .map_err(failed(key))?;
+        file_bytes::write(
+            self,
+            &mut tx,
+            file.user_id(),
+            Table::Stored,
+            file.id().uuid(),
+            &bytes,
+        )
+        .await?;
         tx.commit().await.map_err(failed(key))?;
         Ok(true)
     }
 
     async fn content(&self, user: UserId, id: FileId) -> DomainResult<Option<Bytes>> {
-        let bytes: Option<Vec<u8>> = sqlx::query_scalar(
-            "SELECT c.bytes FROM file_contents c JOIN files f ON f.id = c.file_id \
-             WHERE c.file_id = $1 AND f.user_id = $2",
-        )
-        .bind(id.uuid())
-        .bind(user.uuid())
-        .fetch_optional(self.pool())
-        .await
-        .map_err(failed("database.files.content.failed"))?;
-        Ok(bytes.map(Bytes::from))
+        file_bytes::read(self, user, id.uuid(), 0..u64::MAX).await
     }
 
     async fn piece(
@@ -186,28 +186,10 @@ impl FileRepository for PgStore {
         offset: u64,
         len: u64,
     ) -> DomainResult<Option<Bytes>> {
-        let invalid = || DomainError::validation("The range is out of bounds.");
-        // Files are at most 1,000 MB, within `integer` (the type `substring` takes).
-        let start = i32::try_from(offset)
-            .ok()
-            .and_then(|offset| offset.checked_add(1));
-        let (Some(start), Ok(len)) = (start, i32::try_from(len)) else {
-            return Err(invalid());
-        };
-        // `file_contents.bytes` is stored uncompressed (`STORAGE EXTERNAL`), so Postgres reads
-        // only the TOAST chunks of the piece.
-        let bytes: Option<Vec<u8>> = sqlx::query_scalar(
-            "SELECT substring(c.bytes FROM $3 FOR $4) FROM file_contents c \
-             JOIN files f ON f.id = c.file_id WHERE c.file_id = $1 AND f.user_id = $2",
-        )
-        .bind(id.uuid())
-        .bind(user.uuid())
-        .bind(start)
-        .bind(len)
-        .fetch_optional(self.pool())
-        .await
-        .map_err(failed("database.files.piece.failed"))?;
-        Ok(bytes.map(Bytes::from))
+        if offset >= i32::MAX as u64 || len > i32::MAX as u64 {
+            return Err(DomainError::validation("The range is out of bounds."));
+        }
+        file_bytes::read(self, user, id.uuid(), offset..offset + len).await
     }
 
     async fn update(&self, file: &StoredFile) -> DomainResult<()> {

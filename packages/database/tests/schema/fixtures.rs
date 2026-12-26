@@ -93,12 +93,11 @@ pub const TABLES: &[&str] = &[
     "user_settings",
 ];
 
-/// Tables without an owner: connections belong to the instance, and a file's bytes and index to
-/// its file.
+/// Tables without an owner column. Connections belong to the instance, while
+/// document text and indexes belong to a file.
 pub const UNOWNED: &[&str] = &[
     "document_pages",
     "file_chunks",
-    "file_contents",
     "file_indexes",
     "file_scans",
     "models",
@@ -361,8 +360,8 @@ impl Graph {
             file(graph.chat_file, user)
                 .bind(None::<Uuid>)
                 .bind(Some(graph.chat)),
-            content(graph.persona_file),
-            content(graph.chat_file),
+            content(user, graph.persona_file),
+            content(user, graph.chat_file),
             sqlx::query("INSERT INTO document_pages (file_id, page, content) VALUES ($1, 1, 'Hi')")
                 .bind(graph.chat_file),
             sqlx::query("INSERT INTO file_indexes (created_at, file_id) VALUES (now(), $1)")
@@ -456,8 +455,12 @@ impl Graph {
             .bind(user),
             sqlx::query("INSERT INTO opening_records (kind, user_id, id, rows) VALUES (1, $1, $1, '{}')")
                 .bind(user),
-            sqlx::query("INSERT INTO opening_files (user_id, id, bytes) VALUES ($1, $1, '')")
-                .bind(user),
+            sqlx::query(
+                "INSERT INTO opening_files (part, logical_bytes, user_id, file_id, id, bytes_sealed) \
+                 VALUES (0, 0, $1, $1, $1, $2)",
+            )
+            .bind(user)
+            .bind(block(user, user, user, "opening_files", b"")),
         ];
         for statement in statements {
             statement.execute(pool).await.expect("fixture row inserted");
@@ -578,8 +581,37 @@ fn file(id: Uuid, user: Uuid) -> Query<'static, Postgres, PgArguments> {
     .bind(user)
 }
 
-fn content(file: Uuid) -> Query<'static, Postgres, PgArguments> {
-    sqlx::query("INSERT INTO file_contents (file_id, bytes) VALUES ($1, 'hello')").bind(file)
+fn block(user: Uuid, file: Uuid, id: Uuid, table: &'static str, bytes: &[u8]) -> Vec<u8> {
+    use copilot_core::testing::FakeCipher;
+    use copilot_core::{SealContext, SecretCipher, UserId};
+
+    let mut plain = file.as_bytes().to_vec();
+    plain.extend(0_u32.to_be_bytes());
+    plain.extend((bytes.len() as u64).to_be_bytes());
+    plain.extend_from_slice(bytes);
+    FakeCipher::new()
+        .seal(
+            &plain,
+            &SealContext {
+                user_id: UserId::new(user),
+                table,
+                row_id: id,
+                column: "bytes_sealed",
+            },
+        )
+        .unwrap()
+}
+
+fn content(user: Uuid, file: Uuid) -> Query<'static, Postgres, PgArguments> {
+    let id = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO file_contents (part, id, user_id, file_id, bytes_sealed) \
+         VALUES (0, $1, $2, $3, $4)",
+    )
+    .bind(id)
+    .bind(user)
+    .bind(file)
+    .bind(block(user, file, id, "file_contents", b"hello"))
 }
 
 /// How many rows of `table` match `filter` (a SQL condition on `$1`).

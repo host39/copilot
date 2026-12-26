@@ -45,12 +45,16 @@ CREATE INDEX files_unread_idx ON files (user_id, created_at, id)
 -- The documents with pages a vision model could read.
 CREATE INDEX files_unscanned_idx ON files (user_id, created_at, id) WHERE unscanned_pages > 0;
 
--- The bytes, read apart from the metadata.
+-- A fresh id binds each seal to one account and row. Inside the seal, the
+-- file id, part and total length protect the placement of these 512 KiB chunks.
 CREATE TABLE file_contents (
-  file_id uuid  PRIMARY KEY REFERENCES files (id) ON DELETE CASCADE,
-  bytes   bytea NOT NULL
+  part         integer NOT NULL CHECK (part >= 0),
+  id           uuid    PRIMARY KEY,
+  user_id      uuid    NOT NULL,
+  file_id      uuid    NOT NULL,
+  bytes_sealed bytea   NOT NULL CHECK (octet_length(bytes_sealed) BETWEEN 1 AND 525312),
+  UNIQUE (file_id, part),
+  FOREIGN KEY (file_id, user_id) REFERENCES files (id, user_id) ON DELETE CASCADE
 );
 
--- Stored out of line without compression: most uploads (images, PDFs, audio) are already
--- compressed.
-ALTER TABLE file_contents ALTER COLUMN bytes SET STORAGE EXTERNAL;
+ALTER TABLE file_contents ALTER COLUMN bytes_sealed SET STORAGE EXTERNAL;

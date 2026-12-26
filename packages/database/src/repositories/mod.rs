@@ -16,6 +16,7 @@ mod content;
 #[cfg(feature = "rag")]
 mod documents;
 mod encryption;
+mod file_bytes;
 mod files;
 mod grants;
 #[cfg(feature = "memory")]

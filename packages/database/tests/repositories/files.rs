@@ -271,10 +271,15 @@ async fn tail_changes_delete_the_orphans_the_chat_still_owns(pool: DbPool) {
         b"four",
         4,
     );
-    for file in [&spoken, &draft, &moved, &elsewhere] {
+    for (file, content) in [
+        (&spoken, "one"),
+        (&draft, "two"),
+        (&moved, "three"),
+        (&elsewhere, "four"),
+    ] {
         assert!(
             files
-                .create(file, Bytes::from_static(b"x"), u64::MAX)
+                .create(file, Bytes::from_static(content.as_bytes()), u64::MAX)
                 .await
                 .unwrap()
         );
@@ -327,4 +332,75 @@ async fn tail_changes_delete_the_orphans_the_chat_still_owns(pool: DbPool) {
     assert_eq!(files.get(owner, draft.id()).await.unwrap(), None);
     assert_eq!(store.history(owner, chat.id()).await.unwrap(), vec![edited]);
     assert_eq!(files.usage(owner).await.unwrap(), 9, "moved and elsewhere");
+}
+
+#[sqlx::test(migrations = false)]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
+async fn reads_only_the_requested_chunks_and_checks_their_placement(pool: DbPool) {
+    const CHUNK: usize = 512 * 1024;
+    let store = store(pool).await;
+    let files: &dyn FileRepository = &store;
+    let owner = user(&store).await;
+    let other = user(&store).await;
+    let to = FileOwner::Persona(PersonaId::first(owner));
+    let bytes = Bytes::from(
+        (0..CHUNK * 3 + 17)
+            .map(|i| (i % 251) as u8)
+            .collect::<Vec<_>>(),
+    );
+    let file = text_file(owner, to, "pages.md", &bytes, 1);
+    let id = file.id();
+    let size = bytes.len() as u64;
+    assert!(files.create(&file, bytes.clone(), size).await.unwrap());
+    assert_eq!(files.usage(owner).await.unwrap(), size);
+    assert_eq!(files.content(owner, id).await.unwrap(), Some(bytes.clone()));
+    assert_eq!(files.piece(other, id, 0, 7).await.unwrap(), None);
+    let read = async |offset: usize, len: u64| {
+        files
+            .piece(owner, id, offset as u64, len)
+            .await
+            .unwrap()
+            .unwrap()
+    };
+    assert_eq!(read(CHUNK - 2, 7).await, bytes.slice(CHUNK - 2..CHUNK + 5));
+    assert_eq!(read(CHUNK * 3, 100).await, bytes.slice(CHUNK * 3..));
+    assert!(read(bytes.len() + 1, 10).await.is_empty());
+    assert!(read(CHUNK, 0).await.is_empty());
+
+    // Move two whole rows including the seal and its authenticated UUID. The
+    // encrypted chunk positions still distinguish them. Part zero stays readable.
+    for (old, new) in [(1, 4), (2, 1), (4, 2)] {
+        sqlx::query("UPDATE file_contents SET part = $3 WHERE file_id = $1 AND part = $2")
+            .bind(id.uuid())
+            .bind(old)
+            .bind(new)
+            .execute(store.pool())
+            .await
+            .unwrap();
+    }
+    assert_eq!(read(0, 8).await, bytes.slice(..8));
+    assert!(files.piece(owner, id, CHUNK as u64, 1).await.is_err());
+    assert!(files.content(owner, id).await.is_err());
+}
+
+#[sqlx::test(migrations = false)]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
+async fn a_stored_empty_file_and_a_missing_file_are_distinct(pool: DbPool) {
+    let store = store(pool).await;
+    let files: &dyn FileRepository = &store;
+    let owner = user(&store).await;
+    let file = text_file(
+        owner,
+        FileOwner::Persona(PersonaId::first(owner)),
+        "empty.md",
+        b"",
+        1,
+    );
+    assert!(files.create(&file, Bytes::new(), 0).await.unwrap());
+    assert_eq!(
+        files.content(owner, file.id()).await.unwrap(),
+        Some(Bytes::new())
+    );
+    assert!(files.delete(owner, file.id()).await.unwrap());
+    assert_eq!(files.piece(owner, file.id(), 0, 1).await.unwrap(), None);
 }

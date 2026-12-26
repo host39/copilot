@@ -34,16 +34,16 @@ async fn exists(pool: &DbPool, table: &str, id: Uuid) -> bool {
     fixtures::count(pool, table, "id = $1", id).await == 1
 }
 
-/// Rows of every owner-scoped table that belong to `user`, plus the file bytes of their files.
+/// Rows of every owner-scoped table that belong to `user`.
 async fn rows(pool: &DbPool, user: Uuid) -> Vec<(&'static str, i64)> {
     let mut counts = Vec::new();
     for table in TABLES {
-        let filter = match *table {
-            "file_contents" => "file_id IN (SELECT id FROM files WHERE user_id = $1)",
-            table if UNOWNED.contains(&table) => continue,
-            _ => "user_id = $1",
-        };
-        counts.push((*table, fixtures::count(pool, table, filter, user).await));
+        if !UNOWNED.contains(table) {
+            counts.push((
+                *table,
+                fixtures::count(pool, table, "user_id = $1", user).await,
+            ));
+        }
     }
     counts
 }

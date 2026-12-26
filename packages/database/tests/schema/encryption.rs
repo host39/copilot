@@ -655,3 +655,89 @@ async fn concurrent_writes_share_storage(pool: DbPool) {
         unexpected => panic!("unexpected file outcome {unexpected:?}"),
     }
 }
+
+#[sqlx::test(migrations = false)]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
+async fn restore_validates_every_chunk_and_the_full_digest_before_committing(pool: DbPool) {
+    use copilot_core::{FileId, FileRepository};
+    use sha2::{Digest, Sha256};
+
+    fixtures::migrated(&pool).await;
+    let id = fixtures::user(&pool).await;
+    let graph = Graph::insert(&pool, id).await;
+    let (store, user) = (store(&pool), UserId::new(id));
+    assert!(store.seal(user).await.unwrap());
+    let mut records = plain(&store, user).await;
+    seal(&store, user, &records).await;
+    seal_files(&store, user, &graph).await;
+    assert!(store.finish_seal(user).await.unwrap());
+    let version = store.state(user).await.unwrap().unwrap().version;
+    assert!(store.open(user, version).await.unwrap());
+
+    let file = graph.chat_file;
+    let bytes = Bytes::from(vec![42; 3 * 512 * 1024 + 17]);
+    let size = bytes.len() as u64;
+    let record = records
+        .iter_mut()
+        .find(|r| r.kind == RecordKind::File && r.id == file)
+        .unwrap();
+    let metadata = &mut record.rows["files"][0];
+    metadata["size_bytes"] = json!(size);
+    metadata["sha256"] = json!(copilot_records::bytea::to_text(&Sha256::digest(&bytes)));
+    assert!(store.stage(user, &records, QUOTA).await.unwrap());
+
+    let hello = Bytes::from_static(b"hello");
+    let quota = size + hello.len() as u64;
+    assert_eq!(
+        store
+            .stage_file(user, graph.persona_file, hello, quota)
+            .await
+            .unwrap(),
+        Outcome::Done
+    );
+    let put = async |data: Bytes| store.stage_file(user, file, data, quota).await.unwrap();
+    let mut wrong = bytes.to_vec();
+    wrong[bytes.len() - 1] ^= 1;
+    assert_eq!(put(wrong.into()).await, Outcome::Done);
+    assert_eq!(
+        store.finish_open(user, version).await.unwrap(),
+        Outcome::Invalid
+    );
+    assert_eq!(
+        fixtures::count(&pool, "file_contents", "user_id = $1", id).await,
+        0
+    );
+
+    // Replacing a larger staged file also removes its old tail, atomically.
+    assert_eq!(put(Bytes::from_static(b"x")).await, Outcome::Done);
+    assert_eq!(
+        fixtures::count(&pool, "opening_files", "file_id = $1", file).await,
+        1
+    );
+    assert_eq!(put(bytes.clone()).await, Outcome::Done);
+    sqlx::query("UPDATE opening_files SET part = 4 WHERE file_id = $1 AND part = 2")
+        .bind(file)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        store.finish_open(user, version).await.unwrap(),
+        Outcome::Invalid
+    );
+    assert_eq!(put(bytes.clone()).await, Outcome::Done);
+    assert_eq!(put(vec![1; bytes.len() + 1].into()).await, Outcome::Full);
+    assert_eq!(
+        store.finish_open(user, version).await.unwrap(),
+        Outcome::Done
+    );
+    assert_eq!(
+        fixtures::count(&pool, "opening_files", "user_id = $1", id).await,
+        0
+    );
+    assert_eq!(
+        FileRepository::content(&store, user, FileId::new(file))
+            .await
+            .unwrap(),
+        Some(bytes)
+    );
+}
