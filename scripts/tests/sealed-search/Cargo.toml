@@ -1,0 +1,16 @@
+# Opt-in experiment. Keep its provider pin independent of the application during adoption.
+[workspace]
+resolver = "3"
+
+[package]
+name = "sealed-search"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.94"
+publish = false
+license = "PolyForm-Noncommercial-1.0.0"
+
+[dependencies]
+half = "2.7.1"
+rsauth = { git = "https://github.com/atb00ker/rsauth", rev = "68a58c14bc71dd66b7f7b8119aa9f83aa028c8f4", default-features = false, features = ["crypto"] }
+uuid = "1.29.3"

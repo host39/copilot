@@ -27,3 +27,4 @@ To add a new ADR:
 - [015 - Retention and an Optional Optimizer](./015-retention-and-optimizer.md)
 - [016 - Several Assistants](./016-several-assistants.md)
 - [017 - Lasting Chats Instead of Sessions](./017-lasting-chats.md)
+- [018 - Search over Sealed Text and Vectors](./018-search-over-sealed-data.md)
