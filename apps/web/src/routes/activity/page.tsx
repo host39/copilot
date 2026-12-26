@@ -6,7 +6,7 @@ import { Badge } from "@web/components/Badge/Badge";
 import Button from "@web/components/Button/Button";
 import { chatTitle } from "@web/components/Chats/ChatRow";
 import { useChatPages } from "@web/components/Chats/pages";
-import { Select } from "@web/components/Form/Select";
+import { FilterChip } from "@web/components/Form/FilterChip";
 import { PageTitle } from "@web/components/Layout/PageTitle";
 import { everyone, KIND_LABELS, roleLabel } from "@web/components/Persona/roles";
 import { QueryState } from "@web/components/Settings/QueryState";
@@ -132,11 +132,11 @@ export default function ActivityPage() {
       </p>
       <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1fr)_21rem]">
         <div className="min-w-0 space-y-4">
-          <div className="grid grid-cols-2 gap-3">
-            <Select
+          <div className="flex flex-wrap gap-2">
+            <FilterChip
               label="Who"
               value={filter.who}
-              onChange={(event) => setFilter({ ...filter, who: event.target.value })}
+              onChange={(who) => setFilter({ ...filter, who })}
             >
               <option value="any">Anyone</option>
               {all.map((item) => (
@@ -144,13 +144,11 @@ export default function ActivityPage() {
                   {item.name}
                 </option>
               ))}
-            </Select>
-            <Select
+            </FilterChip>
+            <FilterChip
               label="Result"
               value={filter.result}
-              onChange={(event) =>
-                setFilter({ ...filter, result: event.target.value as Result | "any" })
-              }
+              onChange={(result) => setFilter({ ...filter, result: result as Result | "any" })}
             >
               <option value="any">Any</option>
               {(Object.keys(RESULTS) as Result[]).map((result) => (
@@ -158,7 +156,7 @@ export default function ActivityPage() {
                   {RESULTS[result].label}
                 </option>
               ))}
-            </Select>
+            </FilterChip>
           </div>
           <QueryState query={pages}>
             {shown.length === 0 ? (

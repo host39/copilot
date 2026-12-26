@@ -6,6 +6,7 @@ import type {
 } from "@copilot/contracts";
 import { Badge } from "@web/components/Badge/Badge";
 import { BUILTIN, builtinOn, serverRows, setBuiltin, setServer } from "@web/components/Chat/tools";
+import { ChoicePanel } from "@web/components/Dialog/ChoicePanel";
 import path, { link } from "@web/routes/path";
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { LuPlug, LuPlus, LuTriangleAlert } from "react-icons/lu";
@@ -44,7 +45,7 @@ type ToolsMenuProps = {
 /**
  * The composer's tools button (a plug) and its menu: the tool servers and the built-in
  * tools with checkboxes, the assistant's or agent's servers checked and labeled "by default"
- * (unchecking one stores a chat override), and "Add tool server..." last. The button shows a
+ * (unchecking one stores a chat override), and "Add Tool Server…" last. The button shows a
  * warning badge while the model cannot call the tools that are on.
  */
 export function ToolsMenu({
@@ -108,81 +109,84 @@ export function ToolsMenu({
         ) : null}
       </button>
       {open ? (
-        <fieldset
-          id={id}
-          onKeyDown={keys}
+        <ChoicePanel
+          title="Tools"
+          onClose={() => setOpen(false)}
           style={{ maxHeight: place?.maxHeight }}
           className={`absolute left-0 z-20 w-72 overflow-y-auto ${place?.side} max-w-[calc(100vw-2rem)] rounded-md border border-line bg-canvas p-1 shadow-sm`}
         >
-          <legend className="sr-only">Tools</legend>
-          {rows.length === 0 ? (
-            <p className="px-3 py-2 text-sm text-muted">No tool servers yet.</p>
-          ) : null}
-          {rows.map((row) => (
-            <div key={row.id}>
-              <label className="flex min-h-10 cursor-pointer items-center gap-3 rounded-md px-3 text-sm hover:bg-raised">
+          <fieldset id={id} onKeyDown={keys}>
+            <legend className="sr-only">Tools</legend>
+            {rows.length === 0 ? (
+              <p className="px-3 py-2 text-sm text-muted">No tool servers yet.</p>
+            ) : null}
+            {rows.map((row) => (
+              <div key={row.id}>
+                <label className="flex min-h-10 cursor-pointer items-center gap-3 rounded-md px-3 text-sm hover:bg-raised">
+                  <input
+                    type="checkbox"
+                    checked={row.on}
+                    onChange={(event) =>
+                      onChange({
+                        ...choice,
+                        toolOverrides: setServer(
+                          persona,
+                          choice.toolOverrides,
+                          row.id,
+                          event.target.checked
+                        ),
+                      })
+                    }
+                  />
+                  <span className="row-label">{row.name}</span>
+                  {row.review ? <span className="text-xs text-warn">Review</span> : null}
+                  {row.shared ? <Badge tone="accent">Shared</Badge> : null}
+                  {row.fromPersona ? <span className="text-xs text-muted">by default</span> : null}
+                </label>
+                {row.setup ? (
+                  <p className="px-3 pb-1.5 pl-9 text-xs text-warn">
+                    Needs your own credentials or sign-in.{" "}
+                    <Link
+                      to={link.toolServer(row.id)}
+                      className="text-link"
+                      onClick={() => setOpen(false)}
+                    >
+                      Set Up
+                    </Link>
+                  </p>
+                ) : null}
+              </div>
+            ))}
+            {BUILTIN.map((tool) => (
+              <label
+                key={tool.name}
+                className="flex min-h-10 cursor-pointer items-center gap-3 rounded-md px-3 text-sm hover:bg-raised"
+              >
                 <input
                   type="checkbox"
-                  checked={row.on}
+                  checked={builtin.includes(tool.name)}
                   onChange={(event) =>
                     onChange({
                       ...choice,
-                      toolOverrides: setServer(
-                        persona,
-                        choice.toolOverrides,
-                        row.id,
-                        event.target.checked
-                      ),
+                      builtinTools: setBuiltin(builtin, tool.name, event.target.checked),
                     })
                   }
                 />
-                <span className="row-label">{row.name}</span>
-                {row.review ? <span className="text-xs text-warn">Review</span> : null}
-                {row.shared ? <Badge tone="accent">Shared</Badge> : null}
-                {row.fromPersona ? <span className="text-xs text-muted">by default</span> : null}
+                <span className="min-w-0 flex-1">{tool.label}</span>
+                <span className="text-xs text-muted">Built-in</span>
               </label>
-              {row.setup ? (
-                <p className="px-3 pb-1.5 pl-9 text-xs text-warn">
-                  Needs your own credentials or sign-in.{" "}
-                  <Link
-                    to={link.toolServer(row.id)}
-                    className="text-link"
-                    onClick={() => setOpen(false)}
-                  >
-                    Set Up
-                  </Link>
-                </p>
-              ) : null}
-            </div>
-          ))}
-          {BUILTIN.map((tool) => (
-            <label
-              key={tool.name}
-              className="flex min-h-10 cursor-pointer items-center gap-3 rounded-md px-3 text-sm hover:bg-raised"
+            ))}
+            <div className="my-1 h-px bg-line" />
+            <Link
+              to={path.toolServerNew}
+              onClick={() => setOpen(false)}
+              className="flex min-h-10 items-center gap-3 rounded-md px-3 text-sm hover:bg-raised"
             >
-              <input
-                type="checkbox"
-                checked={builtin.includes(tool.name)}
-                onChange={(event) =>
-                  onChange({
-                    ...choice,
-                    builtinTools: setBuiltin(builtin, tool.name, event.target.checked),
-                  })
-                }
-              />
-              <span className="min-w-0 flex-1">{tool.label}</span>
-              <span className="text-xs text-muted">Built-in</span>
-            </label>
-          ))}
-          <div className="my-1 h-px bg-line" />
-          <Link
-            to={path.toolServerNew}
-            className="flex min-h-10 items-center gap-3 rounded-md px-3 text-sm hover:bg-raised"
-          >
-            <LuPlus aria-hidden className="text-muted" />
-            Add tool server...
-          </Link>
-        </fieldset>
+              <LuPlus aria-hidden className="text-muted" />
+              Add Tool Server…
+            </Link>
+          </fieldset>
+        </ChoicePanel>
       ) : null}
     </div>
   );

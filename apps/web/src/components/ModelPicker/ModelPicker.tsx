@@ -99,7 +99,7 @@ export function ModelPicker({
         ) : null}
         <LuChevronDown aria-hidden className="size-3.5 shrink-0 text-muted" />
       </button>
-      <Modal open={open} title="Choose a Model" onClose={() => setOpen(false)}>
+      <Modal open={open} title="Choose a Model" placement="sheet" onClose={() => setOpen(false)}>
         <Sheet
           models={models}
           initial={{ modelId: current?.id ?? "", reasoning: fitLevel(current, reasoning) }}
@@ -183,9 +183,7 @@ export function Sheet({ models, initial, recent = [], onCancel, onPick }: SheetP
     >
       {latest.length > 0 ? (
         <fieldset className="space-y-2">
-          <legend className="mb-2 text-xs font-medium uppercase tracking-wider text-muted">
-            Recent
-          </legend>
+          <legend className="mb-2 text-xs font-medium text-muted">Recent</legend>
           {latest.map((item) => (
             <Option
               key={item.id}
@@ -205,9 +203,7 @@ export function Sheet({ models, initial, recent = [], onCancel, onPick }: SheetP
 
       {groups.map((group) => (
         <fieldset key={group.providerId} className="space-y-2">
-          <legend className="mb-2 text-xs font-medium uppercase tracking-wider text-muted">
-            {group.provider}
-          </legend>
+          <legend className="mb-2 text-xs font-medium text-muted">{group.provider}</legend>
           {group.models.map((item) => (
             <Option
               key={item.id}
@@ -226,7 +222,7 @@ export function Sheet({ models, initial, recent = [], onCancel, onPick }: SheetP
       ))}
 
       <FormAlert>{error}</FormAlert>
-      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+      <div className="dialog-actions">
         <Button variant="secondary" onClick={onCancel} disabled={busy}>
           Cancel
         </Button>

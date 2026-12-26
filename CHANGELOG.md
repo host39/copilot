@@ -74,6 +74,8 @@ The first release, planned as `v0.1.0`. It has no predecessor, so there is nothi
 
 ### Fixed
 
+- **Web and app layout** ([UI guide](./docs/UI.md)). Forms and conversations use more compact desktop controls, clearer status colors and a round Send button. Attach Files uses a paperclip. On phones, action menus and the model and tool pickers open at the bottom. Filters in Activity and Memory can be cleared individually.
+
 - Suspended AppImage builds until every downloaded bundler program can be verified. Releases include the Linux `.deb` and Android APK.
 
 - Rejected JSON bodies keep submitted values out of errors and logs. The restore guide explains how to revoke restored access and review account changes.

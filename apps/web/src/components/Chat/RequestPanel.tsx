@@ -158,9 +158,7 @@ export default function RequestPanel({
       {model && levels.length > 0 ? (
         <div className="p-4 pb-0">
           <fieldset className="space-y-2">
-            <legend className="mb-2 p-0 text-xs font-medium tracking-wide text-muted uppercase">
-              Reasoning
-            </legend>
+            <legend className="mb-2 p-0 text-xs font-medium text-muted">Reasoning</legend>
             {toolsOn && model.reasoningOffWithTools ? (
               <p className="form-warning">
                 This connection turns reasoning off while tools are on in the thread.
@@ -184,7 +182,7 @@ export default function RequestPanel({
       <div className="p-4">
         <fieldset className="space-y-2">
           <legend className="mb-2 p-0">
-            <span className="flex items-center gap-1 text-xs font-medium tracking-wide text-muted uppercase">
+            <span className="flex items-center gap-1 text-xs font-medium text-muted">
               LiteLLM tags
               <InfoTooltip label="About LiteLLM Tags">
                 <p>Under Use these tags, press Enter or type a comma to add a tag.</p>

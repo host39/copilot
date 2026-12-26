@@ -4,8 +4,8 @@ export type BadgeTone = "neutral" | "ok" | "warn" | "danger" | "accent";
 
 const TONE_CLASS_MAP: Record<BadgeTone, string> = {
   neutral: "bg-raised text-muted",
-  ok: "bg-ok/15 text-ok",
-  warn: "bg-warn/15 text-warn",
+  ok: "bg-ok-bg text-ok",
+  warn: "bg-warn-bg text-warn",
   danger: "bg-danger/15 text-danger",
   accent: "bg-accent/15 text-accent",
 };
@@ -14,7 +14,7 @@ const TONE_CLASS_MAP: Record<BadgeTone, string> = {
 export function Badge({ tone = "neutral", children }: { tone?: BadgeTone; children: ReactNode }) {
   return (
     <span
-      className={`inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium ${TONE_CLASS_MAP[tone]}`}
+      className={`inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium ${TONE_CLASS_MAP[tone]}`}
     >
       {children}
     </span>

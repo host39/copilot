@@ -34,7 +34,7 @@ export function Switch({
           </p>
         ) : null}
       </div>
-      <span className="relative inline-flex shrink-0">
+      <span className="relative inline-flex shrink-0 items-center pointer-coarse:min-h-10 pointer-coarse:min-w-10 pointer-coarse:justify-center">
         <input
           id={id}
           type="checkbox"
@@ -47,7 +47,7 @@ export function Switch({
         />
         <span
           aria-hidden
-          className="h-5 w-9 rounded-[5px] bg-line transition-colors peer-checked:bg-accent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent peer-disabled:opacity-60 after:absolute after:top-0.5 after:left-0.5 after:size-4 after:rounded-[3px] after:bg-canvas after:shadow-xs after:transition-transform peer-checked:after:translate-x-4"
+          className="relative h-5 w-9 rounded-full bg-line transition-colors peer-checked:bg-accent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent peer-disabled:opacity-60 after:absolute after:top-0.5 after:left-0.5 after:size-4 after:rounded-full after:bg-canvas after:transition-transform peer-checked:after:translate-x-4"
         />
       </span>
     </div>

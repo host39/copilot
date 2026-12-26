@@ -2,6 +2,8 @@
 
 How to try Copilot on your own computer, from this checkout. These steps assume a Linux desktop (Ubuntu 24.04 or similar); macOS works the same way for the server and the web app.
 
+For interface work, follow the [Copilot UI Guide](./UI.md).
+
 ## 1. Install the Prerequisites
 
 | Tool | Version | Notes |

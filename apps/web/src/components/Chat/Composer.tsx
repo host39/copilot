@@ -30,7 +30,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { LuArrowUp, LuLoaderCircle, LuPaperclip, LuPlus, LuSquare, LuX } from "react-icons/lu";
+import { LuArrowRight, LuLoaderCircle, LuPaperclip, LuSquare, LuX } from "react-icons/lu";
 
 /** An attached file with its bytes, as the composer hands it to `onSend`. */
 export type Picked = Attachment & { file: File };
@@ -158,7 +158,7 @@ const AttachedDocument = BUILD_RAG
   : null;
 
 const ROUND_BUTTON =
-  "flex size-8 shrink-0 pointer-coarse:size-10 items-center justify-center rounded-md transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+  "flex size-8 shrink-0 pointer-coarse:size-10 items-center justify-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 
 /** Send, or Stop while an answer is written. */
 function SendButton({
@@ -202,7 +202,7 @@ function SendButton({
       {busy ? (
         <LuLoaderCircle aria-hidden className="size-4 animate-spin" />
       ) : (
-        <LuArrowUp aria-hidden className="size-4" />
+        <LuArrowRight aria-hidden className="size-4" />
       )}
     </button>
   );
@@ -482,7 +482,7 @@ export function Composer({
                 title="Attach Files"
                 className="icon-button"
               >
-                <LuPlus aria-hidden className="size-[1.125rem]" />
+                <LuPaperclip aria-hidden className="size-[1.125rem]" />
               </button>
               {tools}
               {settings}

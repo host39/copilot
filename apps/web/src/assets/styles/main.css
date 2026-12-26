@@ -19,9 +19,11 @@
   --color-accent-hover: var(--accent-hover);
   --color-on-accent: light-dark(#ffffff, #0f1b33);
   /* What is chosen: the open page, a picked option. */
-  --color-tint: color-mix(in srgb, var(--accent) 12%, var(--color-canvas));
+  --color-tint: var(--selection);
   --color-danger: light-dark(#b42318, #ff8a80);
   --color-warn: light-dark(#8f5106, #f5c26b);
+  --color-warn-bg: light-dark(#fdf0da, #3a3320);
+  --color-ok-bg: light-dark(#e3f3ea, #183a35);
   --color-attention: light-dark(#f29a1f, #f5c26b);
   --color-ok: light-dark(#16794c, #6ee7b7);
   --color-scrim: light-dark(rgb(22 33 58 / 0.42), rgb(0 0 0 / 0.6));
@@ -32,8 +34,12 @@
 /* The accents of Settings, Appearance. The attribute also colors each swatch of the picker. */
 :root,
 [data-accent="blue"] {
+  --selection: light-dark(#e8eefc, #22365c);
   --accent: light-dark(#2f5fd6, #8cb4ff);
   --accent-hover: light-dark(#2550bd, #a9c7ff);
+}
+[data-accent]:not([data-accent="blue"]) {
+  --selection: color-mix(in srgb, var(--accent) 12%, var(--color-canvas));
 }
 [data-accent="orange"] {
   --accent: light-dark(#c2410c, #fdba74);
@@ -93,6 +99,8 @@ body {
   background-color: var(--color-canvas);
   color: var(--color-fg);
   font-family: var(--font-sans);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -108,11 +116,11 @@ h2 {
   }
 
   .field-label {
-    @apply block text-sm font-medium text-fg;
+    @apply block text-xs font-medium text-fg;
   }
 
   .field-input {
-    @apply mt-1.5 block w-full rounded-md border border-line bg-canvas px-2.5 py-2 text-base text-fg placeholder:text-muted focus:border-accent focus:ring-2 focus:ring-accent/20 focus:outline-none disabled:opacity-60 sm:text-sm aria-invalid:border-danger;
+    @apply mt-1.5 block w-full rounded-md border border-line bg-canvas px-2.5 py-2 text-base text-fg placeholder:text-muted focus:border-accent focus:ring-2 focus:ring-accent/20 focus:outline-none disabled:opacity-60 sm:min-h-[2.125rem] sm:py-1.5 sm:text-sm pointer-coarse:min-h-10 aria-invalid:border-danger;
   }
 
   .field-error {
@@ -134,12 +142,12 @@ h2 {
 
   /* A caution beside a risky choice or a state that needs the user (Auto approval, changed tools). */
   .form-warning {
-    @apply rounded-md border border-warn/30 bg-warn/8 px-3 py-2 text-sm text-warn;
+    @apply rounded-md border border-warn/30 bg-warn-bg px-3 py-2 text-sm text-warn;
   }
 
   /* A confirmation after an action ("Saved."). */
   .form-notice {
-    @apply rounded-md border border-ok/30 bg-ok/8 px-3 py-2 text-sm text-ok;
+    @apply rounded-md border border-ok/30 bg-ok-bg px-3 py-2 text-sm text-ok;
   }
 
   .text-link {
@@ -202,12 +210,12 @@ h2 {
   }
 
   .menu-item {
-    @apply flex min-h-8 w-full items-center gap-2.5 rounded-[4px] px-2.5 text-left text-sm hover:bg-raised focus-visible:bg-raised focus-visible:outline-none pointer-coarse:min-h-10;
+    @apply flex min-h-8 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-sm hover:bg-raised focus-visible:bg-raised focus-visible:outline-none pointer-coarse:min-h-10;
   }
 
   /* The button that shows a persona's icon and opens the emoji picker (EmojiPicker/IconField). */
   .icon-trigger {
-    @apply flex size-[2.375rem] shrink-0 items-center justify-center rounded-md border border-line bg-canvas hover:bg-raised focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent aria-invalid:border-danger pointer-coarse:size-11;
+    @apply flex size-[2.125rem] shrink-0 items-center justify-center rounded-md border border-line bg-canvas hover:bg-raised focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent aria-invalid:border-danger pointer-coarse:size-11;
   }
 
   /*
@@ -223,9 +231,14 @@ h2 {
     }
   }
 
+  /* The action row reaches the edges of a padded DialogBody. */
+  .dialog-actions {
+    @apply -mx-4 -mb-4 flex flex-col-reverse gap-2 border-t border-line bg-surface px-4 py-3 sm:-mx-5 sm:flex-row sm:justify-end sm:px-5;
+  }
+
   /* A LiteLLM tag: in the tag field (with its x), in an answer's details, in request settings. */
   .tag-chip {
-    @apply inline-flex max-w-full min-w-0 items-center gap-0.5 rounded border border-line bg-surface px-1.5 font-mono text-xs leading-6 break-all text-fg;
+    @apply inline-flex max-w-full min-w-0 items-center gap-0.5 rounded-md border border-line bg-raised px-1.5 font-mono text-xs leading-6 break-all text-fg;
   }
 
   /* One emoji in the picker's grid. */
@@ -249,12 +262,12 @@ h2 {
 
   /* A square icon button in a toolbar or a row (menus, row actions). */
   .icon-button {
-    @apply flex size-9 shrink-0 items-center justify-center rounded-md text-muted pointer-coarse:size-10 hover:bg-raised hover:text-fg focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60;
+    @apply flex size-8 shrink-0 items-center justify-center rounded-md text-muted pointer-coarse:size-10 hover:bg-raised hover:text-fg focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60;
   }
 
   /* The smaller icon button inside a row (a file's or a persona's actions). */
   .icon-button-sm {
-    @apply flex size-8 items-center justify-center rounded-md text-muted hover:bg-raised hover:text-fg;
+    @apply flex size-8 items-center justify-center rounded-md text-muted hover:bg-raised hover:text-fg pointer-coarse:size-10;
   }
 
   /* The magnifier inside a search field; the field leaves room with `pl-9`. */
@@ -279,7 +292,7 @@ h2 {
 
   /* Model output rendered from Markdown (components/Chat/Markdown.tsx). */
   .markdown {
-    @apply space-y-3 text-[0.9375rem] leading-relaxed break-words;
+    @apply space-y-3 text-[0.9375rem] leading-[1.65] break-words;
 
     & :where(h1, h2, h3, h4, h5, h6) {
       @apply font-semibold;
@@ -300,7 +313,7 @@ h2 {
       @apply border-l-2 border-line pl-3 text-muted;
     }
     & :where(:not(pre) > code) {
-      @apply rounded bg-raised px-1 py-0.5 text-[0.9em];
+      @apply rounded-md bg-surface px-1 py-0.5 font-mono text-[0.8125rem];
     }
     & :where(table) {
       @apply block overflow-x-auto border-collapse;
@@ -324,7 +337,7 @@ h2 {
 
   /* A small bordered button or link with an icon and a few words (what an answer used). */
   .chip {
-    @apply inline-flex min-h-7 max-w-64 min-w-0 items-center gap-1.5 rounded-md border border-line bg-canvas px-2 text-xs hover:bg-raised focus-visible:outline-2 focus-visible:outline-accent pointer-coarse:min-h-9;
+    @apply inline-flex min-h-7 max-w-64 min-w-0 items-center gap-1.5 rounded-md border border-line bg-raised px-2 text-xs hover:bg-tint focus-visible:outline-2 focus-visible:outline-accent pointer-coarse:min-h-9;
   }
 
   /* The number of a source in an answer; the space around it is part of the target on touch. */
@@ -362,7 +375,7 @@ h2 {
 
   /* The composer's rounded box and its borderless, self-sizing text area (Chat/Composer.tsx). */
   .composer-box {
-    @apply rounded-lg border border-line bg-canvas shadow-xs transition-colors focus-within:border-muted/60;
+    @apply rounded-lg border border-line bg-canvas transition-colors focus-within:border-muted/60;
   }
 
   .composer-field {
@@ -374,8 +387,21 @@ h2 {
     @apply flex size-8 shrink-0 items-center justify-center rounded-md text-muted hover:bg-raised hover:text-fg focus-visible:outline-2 focus-visible:outline-accent pointer-coarse:size-10;
   }
 
+  /* Folded reasoning and tools share a row. Expanded sections and intervening
+   * content always keep their own line in the order the model sent them. */
+  .answer-parts {
+    @apply flex flex-wrap items-start gap-x-3 gap-y-2;
+
+    & > * {
+      @apply min-w-0 basis-full;
+    }
+    & > details:not([open]) {
+      @apply max-w-full basis-auto;
+    }
+  }
+
   /* The one-line summary of folded activity in an answer ("Used echo", "Reasoning"). */
   .activity-line {
-    @apply flex min-h-8 w-fit max-w-full cursor-pointer list-none items-center gap-1.5 rounded-md text-sm text-muted hover:text-fg focus-visible:outline-2 focus-visible:outline-accent pointer-coarse:min-h-10 [&::-webkit-details-marker]:hidden;
+    @apply flex min-h-8 w-fit max-w-full cursor-pointer list-none items-center gap-1.5 rounded-md text-xs text-muted hover:text-fg focus-visible:outline-2 focus-visible:outline-accent pointer-coarse:min-h-10 [&::-webkit-details-marker]:hidden;
   }
 }

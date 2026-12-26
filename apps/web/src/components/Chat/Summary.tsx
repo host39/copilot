@@ -33,7 +33,7 @@ export function SummaryCard({
         className="space-y-2 rounded-lg border border-line bg-surface p-3.5"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-sans text-sm font-semibold">
+          <h2 className="text-sm font-semibold">
             {count === null
               ? "Summary of Earlier Messages"
               : `Summary of ${plural(count, "Earlier Message")}`}

@@ -57,7 +57,7 @@ function Item({ row }: { row: Row }) {
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="space-y-1.5">
-      <h3 className="text-xs font-medium text-muted uppercase">{title}</h3>
+      <h3 className="text-xs font-medium text-muted">{title}</h3>
       {children}
     </section>
   );
@@ -65,7 +65,7 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
 
 function Rows({ rows }: { rows: Row[] }) {
   return (
-    <dl className="grid grid-cols-[7.5rem_1fr] gap-y-1 text-sm">
+    <dl className="grid grid-cols-[7.5rem_1fr] gap-y-1 text-xs">
       {rows.map((row) => (
         <Item key={row.label} row={row} />
       ))}

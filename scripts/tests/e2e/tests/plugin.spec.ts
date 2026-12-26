@@ -50,7 +50,10 @@ test("a plugin runs in the browser once the person allows it there", async ({ pa
   const tools = page.getByRole("checkbox", { name: "Example" });
   await tools.tap();
   await expect(tools).toBeChecked();
-  await page.getByRole("button", { name: "Tools" }).tap();
+  await page
+    .getByRole("dialog", { name: "Tools" })
+    .getByRole("button", { name: "Close", exact: true })
+    .tap();
   await callTool(page, 'save_note {"text": "Water the plants."}', "Saved.");
   await callTool(page, "read_note {}", "Water the plants.");
   await callTool(page, 'read_own_page {"path": "hello"}', "Hello from your own server.");
