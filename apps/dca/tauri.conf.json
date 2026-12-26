@@ -28,7 +28,7 @@
   },
   "bundle": {
     "active": true,
-    "targets": "all",
+    "targets": ["deb", "rpm"],
     "category": "Productivity",
     "shortDescription": "A self-hosted chat client for any model provider",
     "longDescription": "Copilot for Linux: sign in to your own Copilot server and chat with the models it connects to.",

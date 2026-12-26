@@ -91,7 +91,7 @@ describe("app workflow triggers", () => {
 
   test("uploads no bundle built from a fork's pull request", () => {
     const steps = [...uploads(linux), ...uploads(android)];
-    expect(steps).toHaveLength(3);
+    expect(steps).toHaveLength(2);
     for (const step of steps) {
       expect(step.if).toBe(
         "github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository"
@@ -119,12 +119,12 @@ describe("app workflow triggers", () => {
 });
 
 describe("app-linux", () => {
-  test("builds on a pinned Ubuntu 24.04, whose glibc 2.39 is the floor of the bundles", () => {
+  test("builds on a pinned Ubuntu 24.04, whose glibc 2.39 is the floor of the .deb", () => {
     expect(linux["runs-on"]).toBe("ubuntu-24.04");
     expect(scripts(linux)).toContain('test "$(printf \'%s\\n\' "$glibc" 2.39 | sort -V');
   });
 
-  test("lints both apps and the shell, tests the shell, and builds the .deb and the AppImage", () => {
+  test("lints both apps and the shell, tests the shell, and builds the .deb", () => {
     const commands = scripts(linux);
     expect(commands).toContain("bash scripts/tests/native.sh");
     const native = read("../../scripts/tests/native.sh");
@@ -133,35 +133,22 @@ describe("app-linux", () => {
     );
     expect(native).toContain('cargo clippy --manifest-path "$crate" --all-targets -- -D warnings');
     expect(native).toContain('cargo test --manifest-path "$crate"');
-    expect(commands).toContain("pnpm --filter @copilot/dca tauri build --bundles deb,appimage");
+    expect(commands.split("\n").filter((line) => line.includes("tauri build"))).toEqual([
+      "pnpm --filter @copilot/dca tauri build --bundles deb --verbose",
+    ]);
   });
 
-  test("checks the .deb's WebKitGTK dependency and the AppImage's type 2 magic", () => {
+  test("checks the .deb's WebKitGTK dependency and desktop entry", () => {
     const commands = scripts(linux);
     expect(commands).toContain('[[ "$depends" == *libwebkit2gtk-4.1-0* ]]');
-    // `file` calls the static-pie runtime a "pie executable", so the check must not require "LSB executable".
-    expect(commands).toContain('[[ "$kind" == "ELF 64-bit LSB "*", x86-64,"* ]]');
-    expect(commands).not.toContain('"ELF 64-bit LSB executable');
-    expect(commands).toContain('od -An -tx1 -j 8 -N 3 "$appimage" | tr -d \' \\n\')" = 414902');
-  });
-
-  test("checks that both desktop entries hand copilot:// links to the app", () => {
-    const commands = scripts(linux);
-    expect(commands).toContain(
-      `(cd "$RUNNER_TEMP" && "$image" --appimage-extract 'usr/share/applications/*' >/dev/null)`
-    );
     expect(commands).toContain('"$root/usr/share/applications/Copilot.desktop"');
-    expect(commands).toContain(
-      '"$RUNNER_TEMP/squashfs-root/usr/share/applications/Copilot.desktop"'
-    );
     expect(commands).toContain(`grep -qx 'Exec=copilot-dca %u' "$entry"`);
     expect(commands).toContain(`grep -qx 'MimeType=x-scheme-handler/copilot;' "$entry"`);
   });
 
-  test("uploads each bundle as an artifact of its own", () => {
+  test("uploads the .deb as a standalone artifact", () => {
     expect(uploads(linux).map((step) => step.with?.path)).toEqual([
       expression("steps.bundles.outputs.deb"),
-      expression("steps.bundles.outputs.appimage"),
     ]);
     for (const step of uploads(linux)) expect(step.with).toMatchObject({ archive: false });
   });
@@ -183,20 +170,17 @@ describe("release", () => {
     expect(version?.run).toContain('bash scripts/release.sh check "$GITHUB_REF_NAME"');
   });
 
-  test("takes exactly the three bundles of this run and writes their checksums", () => {
+  test("takes exactly the .deb and APK of this run and writes their checksums", () => {
     const download = release.steps.find((step) =>
       step.uses?.startsWith("actions/download-artifact@")
     );
     expect(download?.with).toMatchObject({ pattern: "Copilot_*", "merge-multiple": true });
     const commands = scripts(release);
-    for (const name of [
-      `Copilot_\${VERSION}_amd64.deb`,
-      `Copilot_\${VERSION}_amd64.AppImage`,
-      `Copilot_\${VERSION}_arm64.apk`,
-    ]) {
+    for (const name of [`Copilot_\${VERSION}_amd64.deb`, `Copilot_\${VERSION}_arm64.apk`]) {
       expect(commands).toContain(name);
     }
-    expect(commands).toContain('test "$(find "$dir" -type f | wc -l)" = 3');
+    expect(commands).not.toContain("AppImage");
+    expect(commands).toContain('test "$(find "$dir" -type f | wc -l)" = 2');
     expect(commands).toContain("sha256sum Copilot_* >SHA256SUMS && sha256sum -c SHA256SUMS");
     expect(commands).toContain('bash scripts/release.sh notes "$VERSION"');
   });

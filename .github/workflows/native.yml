@@ -1,8 +1,9 @@
 name: Apps
 
 # Builds the Linux app (apps/dca) and the Android app (apps/apk), both the shared Tauri shell
-# (packages/native) around the production web build, and uploads each bundle as a workflow artifact: the .deb and the AppImage built on Ubuntu 24.04 (glibc 2.39 floor), and the
-# arm64 APK (release-signed on tags, debug-signed otherwise). Runs on version tags, on demand, and
+# (packages/native) around the production web build. The workflow uploads the .deb built on
+# Ubuntu 24.04 (glibc 2.39 floor) and the arm64 APK (release-signed on tags, debug-signed
+# otherwise). It runs on version tags, on demand, and
 # when the apps, the shell, the web app they bundle, or what builds them changes (the Make targets, the
 # toolchains, the pnpm lockfile that pins the Tauri CLI and its JS packages, and the contracts the
 # web app imports). The workflow-level path filter skips the run entirely otherwise, so no
@@ -11,7 +12,7 @@ name: Apps
 # Pull requests from forks build and check the bundles but upload none: their artifacts would sit
 # in this repository's run list under the same names as trusted builds.
 #
-# On a version tag the `release` job attaches the three bundles and their SHA256SUMS to the tag's
+# On a version tag the `release` job attaches the .deb, the APK, and their SHA256SUMS to the tag's
 # GitHub Release, with that version's CHANGELOG.md section as the notes. A manual run goes
 # through the same job up to the release, so the release path is exercised before a tag.
 on:
@@ -69,7 +70,7 @@ env:
   RETENTION_DAYS: ${{ startsWith(github.ref, 'refs/tags/') && 90 || 14 }}
 
 jobs:
-  # Pinned, not ubuntu-latest: the .deb and the AppImage need the build system's glibc or newer.
+  # Pinned, not ubuntu-latest: the .deb needs the build system's glibc or newer.
   app-linux:
     name: Linux bundles
     runs-on: ubuntu-24.04
@@ -80,12 +81,12 @@ jobs:
         with:
           persist-credentials: false
 
-      # WebKitGTK and the libraries Tauri links; patchelf, file, and xdg-utils for the AppImage.
+      # WebKitGTK and the libraries Tauri links.
       - name: Install WebKitGTK and bundler packages
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            libwebkit2gtk-4.1-dev libxdo-dev libssl-dev librsvg2-dev patchelf file xdg-utils
+            libwebkit2gtk-4.1-dev libxdo-dev libssl-dev librsvg2-dev
 
       # rustup ships with the runner, so no third-party action sets up Rust.
       - name: Setup Rust
@@ -116,18 +117,18 @@ jobs:
         run: bash scripts/tests/native.sh
 
       # beforeBuildCommand builds apps/web first.
-      - name: Build the .deb and the AppImage
-        run: pnpm --filter @copilot/dca tauri build --bundles deb,appimage --verbose
+      # Suspend AppImage until every executable bundler input can be verified (see #128).
+      - name: Build the .deb
+        run: pnpm --filter @copilot/dca tauri build --bundles deb --verbose
 
-      - name: Check the bundles
+      - name: Check the .deb
         id: bundles
         run: |
           set -euo pipefail
           version="$(jq -r .version apps/dca/package.json)"
           dir="$CARGO_TARGET_DIR/release/bundle"
           deb="$dir/deb/Copilot_${version}_amd64.deb"
-          appimage="$dir/appimage/Copilot_${version}_amd64.AppImage"
-          ls -l "$deb" "$appimage"
+          ls -l "$deb"
           dpkg-deb --field "$deb" Package Version Architecture Depends
           test "$(dpkg-deb --field "$deb" Version)" = "$version"
           depends="$(dpkg-deb --field "$deb" Depends)"
@@ -138,30 +139,17 @@ jobs:
           glibc="$(objdump -T "$root"/usr/bin/* | grep -o 'GLIBC_[0-9.]*' | sed 's/^GLIBC_//' | sort -uV | tail -n 1)"
           echo "Newest glibc symbol: $glibc"
           test "$(printf '%s\n' "$glibc" 2.39 | sort -V | tail -n 1)" = 2.39
-          # The runtime is a static-pie ELF, so `file` says "pie executable"; the type 2 AppImage
-          # magic ("AI" and 2) sits at byte 8 of the ELF header.
-          kind="$(file -b "$appimage")"
-          echo "AppImage: $kind"
-          [[ "$kind" == "ELF 64-bit LSB "*", x86-64,"* ]]
-          test "$(od -An -tx1 -j 8 -N 3 "$appimage" | tr -d ' \n')" = 414902
-          # Both desktop entries hand a copilot:// link to the app (`%u`) and name it the
-          # scheme's handler (apps/dca/linux/copilot.desktop).
-          image="$(realpath "$appimage")"
-          (cd "$RUNNER_TEMP" && "$image" --appimage-extract 'usr/share/applications/*' >/dev/null)
-          for entry in "$root/usr/share/applications/Copilot.desktop" "$RUNNER_TEMP/squashfs-root/usr/share/applications/Copilot.desktop"; do
-            cat "$entry"
-            grep -qx 'Exec=copilot-dca %u' "$entry"
-            grep -qx 'MimeType=x-scheme-handler/copilot;' "$entry"
-          done
+          # The desktop entry passes copilot:// links to the app (apps/dca/linux/copilot.desktop).
+          entry="$root/usr/share/applications/Copilot.desktop"
+          cat "$entry"
+          grep -qx 'Exec=copilot-dca %u' "$entry"
+          grep -qx 'MimeType=x-scheme-handler/copilot;' "$entry"
           {
             echo "| Artifact | Bytes |"
             echo "| --- | --- |"
-            for bundle in "$deb" "$appimage"; do
-              echo "| \`$(basename "$bundle")\` | $(stat -c %s "$bundle") |"
-            done
+            echo "| \`$(basename "$deb")\` | $(stat -c %s "$deb") |"
           } | tee -a "$GITHUB_STEP_SUMMARY"
           echo "deb=$deb" >>"$GITHUB_OUTPUT"
-          echo "appimage=$appimage" >>"$GITHUB_OUTPUT"
 
       # One file per artifact, not zipped: the artifact is named after the file and downloads as it.
       - name: Upload the .deb
@@ -169,15 +157,6 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           path: ${{ steps.bundles.outputs.deb }}
-          archive: false
-          if-no-files-found: error
-          retention-days: ${{ env.RETENTION_DAYS }}
-
-      - name: Upload the AppImage
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          path: ${{ steps.bundles.outputs.appimage }}
           archive: false
           if-no-files-found: error
           retention-days: ${{ env.RETENTION_DAYS }}
@@ -391,10 +370,10 @@ jobs:
           dir="$RUNNER_TEMP/release"
           mkdir -p "$dir"
           find "$RUNNER_TEMP/bundles" -type f -name 'Copilot_*' -exec mv -t "$dir" {} +
-          for name in "Copilot_${VERSION}_amd64.deb" "Copilot_${VERSION}_amd64.AppImage" "Copilot_${VERSION}_arm64.apk"; do
+          for name in "Copilot_${VERSION}_amd64.deb" "Copilot_${VERSION}_arm64.apk"; do
             test -s "$dir/$name"
           done
-          test "$(find "$dir" -type f | wc -l)" = 3
+          test "$(find "$dir" -type f | wc -l)" = 2
           (cd "$dir" && sha256sum Copilot_* >SHA256SUMS && sha256sum -c SHA256SUMS)
           bash scripts/release.sh notes "$VERSION" >"$RUNNER_TEMP/notes.md"
           {

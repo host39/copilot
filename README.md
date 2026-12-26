@@ -35,7 +35,7 @@ It is deliberately small: the server only **forwards** requests to model provide
 - **Schedules.** Run a prompt on a cron rule in your time zone; the result arrives in the assistant's main thread, and a run with nothing to report stays silent. The assistant can propose a schedule with the built-in schedule tools, but only you approve it, and the system clock (never the model) decides when it runs.
 - **Voice where the model has it.** Push to talk for models that take audio (OpenAI's audio models, Gemini, OpenRouter models that list audio input, compatible servers), and spoken replies for models that return audio. Claude models have no audio API, so they get no voice controls; nothing is transcribed or synthesized on the side.
 - **Accounts.** The first account is the administrator; registration is closed by default and the administrator adds people. Sessions, lockout after wrong passwords, and per-address limits come from [rsauth](#identity-rsauth). Nobody sees anyone else's chats, files, keys, or tools.
-- **Apps.** An installable web app, a Linux app (`.deb` and AppImage), and an Android app (APK), all the same interface.
+- **Apps.** An installable web app, a Linux app (`.deb`), and an Android app (APK), all the same interface.
 
 Not in this version: retrieval with vector search, running code inside Copilot (stdio MCP programs are an administrator's own on the server, [opt-in](./docs/SELF-HOSTING.md#local-stdio-mcp-servers), or [each user's own in the Linux app](./docs/SELF-HOSTING.md#on-your-own-computer)), branching conversations, and live voice.
 
@@ -150,7 +150,7 @@ Every keyword, model, and setting is in [scripts/tests/mockllm/README.md](./scri
 
 The Linux and Android apps wrap the same web app with Tauri 2. On first launch they ask for your server's URL (they warn before using plain `http` to a public address) and then behave like the web app, with downloads through the system's save dialog and the microphone where the model supports audio.
 
-Download them from the [releases page](https://github.com/host39/copilot/releases): each release has `Copilot_<version>_amd64.deb`, `Copilot_<version>_amd64.AppImage`, and `Copilot_<version>_arm64.apk` (release-signed) with a `SHA256SUMS` file (`sha256sum -c SHA256SUMS --ignore-missing`). The **Apps** workflow (`.github/workflows/native.yml`) builds them on the version tag and attaches them; it also builds on manual dispatch and on pushes that change the apps or the web app, as run artifacts (debug-signed, kept 14 days). The `.deb` needs Ubuntu 24.04 or another system with glibc 2.39 or newer and WebKitGTK 4.1; the APK is for 64-bit ARM phones. Building them yourself and the device checklists are in [apps/dca/README.md](./apps/dca/README.md) (Linux), [apps/apk/README.md](./apps/apk/README.md) (Android, with release signing), and [packages/native/README.md](./packages/native/README.md) (what both share).
+Download them from the [releases page](https://github.com/host39/copilot/releases): each release has `Copilot_<version>_amd64.deb` and `Copilot_<version>_arm64.apk` (release-signed) with a `SHA256SUMS` file (`sha256sum -c SHA256SUMS --ignore-missing`). The **Apps** workflow (`.github/workflows/native.yml`) builds them on the version tag and attaches them; it also builds on manual dispatch and on pushes that change the apps or the web app, as run artifacts (debug-signed, kept 14 days). The `.deb` needs Ubuntu 24.04 or another system with glibc 2.39 or newer and WebKitGTK 4.1; the APK is for 64-bit ARM phones. Building them yourself and the device checklists are in [apps/dca/README.md](./apps/dca/README.md) (Linux), [apps/apk/README.md](./apps/apk/README.md) (Android, with release signing), and [packages/native/README.md](./packages/native/README.md) (what both share).
 
 ## Development
 
@@ -200,7 +200,7 @@ One process per install holds the runs in flight, the approvals, the scheduler, 
 | `apps/api` | `copilot-api` | The `server` binary |
 | `apps/web` | `@copilot/web` | Rsbuild + React Router SPA: chats, assistants, schedules, settings |
 | `scripts/tests/e2e` | `@copilot/e2e` | Playwright browser tests at phone size (`scripts/tests/e2e.sh`) |
-| `apps/dca` | `@copilot/dca` + `copilot-dca` | The Linux app (`.deb`, AppImage) around the shared shell (outside the Cargo workspace) |
+| `apps/dca` | `@copilot/dca` + `copilot-dca` | The Linux app (`.deb`) around the shared shell (outside the Cargo workspace) |
 | `apps/apk` | `@copilot/apk` + `copilot-apk` | The Android app (APK) around the shared shell (outside the Cargo workspace) |
 | `packages/native` | `copilot-native` | The Tauri 2 shell both apps share: plugins, downloads, the navigation guard, the microphone answer (outside the Cargo workspace) |
 | `packages/core` | `copilot-core` | Domain entities, services, ports, the conversation engine, `DomainError` |
