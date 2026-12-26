@@ -72,6 +72,10 @@ The first release, planned as `v0.1.0`. It has no predecessor, so there is nothi
 - **Connection cap:** the server holds at most 1,024 connections at once; further ones wait.
 - **Dependency checks:** a Security workflow checks advisories, licenses, and sources of every Rust workspace, the npm packages, and the workflows themselves, weekly and on every pull request; `make audit` runs the dependency part locally. New versions do not wait before `1.0.0` ([docs/dependency-updates.md](./docs/dependency-updates.md)).
 
+### Fixed
+
+- Users can call tools on shared servers in chats and give them to specialists. Each round of calls checks that the user still has access and that the server's owner is still an active administrator.
+
 ### Upgrade Notes
 
 - **From nothing:** install with [docs/SELF-HOSTING.md](./docs/SELF-HOSTING.md#install), with `COPILOT_IMAGE=ghcr.io/host39/copilot:0.1.0`. Keep `deploy/.env`: a different `SECRET_KEY` makes every stored tool server header and sign-in unreadable.

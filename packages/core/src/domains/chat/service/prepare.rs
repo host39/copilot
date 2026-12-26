@@ -710,8 +710,7 @@ impl ChatService {
             named.extend(snapshot.files.iter().map(|file| file.file_id));
         }
         // One after the other: `file_index` alone may use all 4 reads.
-        let servers = self.stores.servers.list(actor.user_id).await?;
-        let servers = self.tools.usable(actor, servers).await?;
+        let servers = self.tools.list_usable(actor).await?;
         let files = self.file_index(actor, &loaded.files, named).await?;
         let context = match snapshot {
             Some(snapshot) => snapshot,
