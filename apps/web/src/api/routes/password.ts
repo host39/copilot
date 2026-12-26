@@ -3,6 +3,8 @@
 
 import {
   bindToServer,
+  isMfaChallenge,
+  mfaChallengeBodySchema,
   opaqueEnrollStartBodySchema,
   opaqueLoginStartBodySchema,
   opaquePasswordStartBodySchema,
@@ -36,13 +38,34 @@ async function prove(step: Step, { username, password }: Credentials) {
   });
   const loginResponse = data.credentialResponse;
   const proof = await step("finishLogin", { clientLoginState, loginResponse, password });
-  return { login: data.login, proof };
+  if (!proof) return;
+  return {
+    exportKey: proof.exportKey,
+    body: {
+      login: data.login,
+      credentialFinalization: proof.finishLoginRequest,
+      serverProof: await proveTo(proof.sessionKey),
+    },
+  };
 }
 
-/** The export key of the account's password, without a new session. */
+/**
+ * Finish the password proof so RSAuth clears the failed attempt it counted at the start.
+ * A second-factor challenge creates no session. Otherwise end just the temporary session.
+ */
 export async function exportKey(credentials: Credentials): Promise<string> {
-  const { proof } = await withOpaque((step) => prove(step, credentials));
+  const proof = await withOpaque((step) => prove(step, credentials));
   if (!proof) throw new ApiError(400, { error: "The password is wrong.", code: "WRONG_PASSWORD" });
+  const { data } = await apiFetch(
+    API.auth.opaqueLoginFinish,
+    signInBodySchema.or(mfaChallengeBodySchema),
+    {
+      ...POST,
+      body: proof.body,
+    }
+  );
+  if (data.device) saveDevice(credentials.username, data.device);
+  if (!isMfaChallenge(data)) await apiRequest(API.auth.logout, { ...POST, token: data.token });
   return proof.exportKey;
 }
 
@@ -53,15 +76,11 @@ export async function exportKey(credentials: Credentials): Promise<string> {
  */
 export async function login({ username, password }: Credentials): Promise<SignInResponse> {
   return withOpaque(async (step) => {
-    const { login, proof } = await prove(step, { username, password });
+    const proof = await prove(step, { username, password });
     if (!proof) throw new ApiError(401, { error: WRONG_PASSWORD, code: "INVALID_CREDENTIALS" });
     const { data } = await apiFetch(API.auth.opaqueLoginFinish, signInBodySchema, {
       ...POST,
-      body: {
-        login,
-        credentialFinalization: proof.finishLoginRequest,
-        serverProof: await proveTo(proof.sessionKey),
-      },
+      body: proof.body,
     });
     if (data.device) saveDevice(username, data.device);
     const next =

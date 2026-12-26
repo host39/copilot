@@ -86,7 +86,7 @@ async fn connect(
     }
     let server = Some(server);
     if state.profile.read().await.server != server {
-        state.encryption.sign_out().await;
+        state.encryption.sign_out(None).await;
         state.remember(Profile { server }).await?;
     }
     Ok(StatusCode::NO_CONTENT)
@@ -316,8 +316,8 @@ impl State {
         let token = request.headers().get(AUTHORIZATION).cloned();
         let response = self.remote.send(&server, request).await;
         match (path.as_str(), response, token) {
-            (LOGOUT, response, _) => {
-                self.encryption.sign_out().await;
+            (LOGOUT, response, Some(token)) => {
+                self.encryption.sign_out(Some(&token)).await;
                 response
             }
             (PERSON, Ok(response), _) if response.status().is_success() => {

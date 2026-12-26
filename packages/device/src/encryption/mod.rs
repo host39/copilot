@@ -797,10 +797,13 @@ impl Encryption {
         Ok((account, open))
     }
 
-    /// Deletes what this device has of the account: the person signed out.
-    pub async fn sign_out(self: &Arc<Self>) {
+    /// Forget the account on a server change (`None`) or when its own session ends.
+    /// A password unlock also ends a temporary session, leaving this one in use.
+    pub async fn sign_out(self: &Arc<Self>, token: Option<&HeaderValue>) {
         let _turn = self.turn.lock().await;
-        let Some(account) = self.account.write().await.take() else {
+        let matches =
+            |account: &mut Arc<Account>| token.is_none_or(|token| account.client.token() == *token);
+        let Some(account) = self.account.write().await.take_if(matches) else {
             return;
         };
         self.set_state(&account, State::Unknown).await;

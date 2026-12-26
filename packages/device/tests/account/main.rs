@@ -149,6 +149,36 @@ async fn unlock(app: &App, kind: &str, secret: &str) {
 
 #[sqlx::test(migrations = false)]
 #[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
+async fn password_proofs_preserve_session(pool: DbPool) {
+    let server = Server::start(pool, None).await;
+    let mut app = App::new(&server).await.register().await;
+    // Only the fresh session returned by RSAuth is used for logout.
+    let prove = async |app: &mut App| {
+        let original = app.token.clone();
+        let key = app.sign_in().await;
+        app.done(Method::POST, "/api/auth/logout", Value::Null)
+            .await;
+        app.token = original;
+        key
+    };
+    let key = prove(&mut app).await;
+    let (_, body) = new_key(&app, Some(key)).await;
+    app.done(Method::POST, "/app/encryption", body).await;
+    app.wait("on").await;
+
+    // More unlocks than the default lockout threshold of five.
+    for _ in 0..6 {
+        let key = prove(&mut app).await;
+        assert_eq!(app.state().await, "on", "the app session stayed open");
+        unlock(&app, "password", &key).await;
+    }
+    let sessions = app.get("/api/auth/sessions").await;
+    assert_eq!(sessions["total"], 1);
+    assert_eq!(sessions["items"][0]["current"], true);
+}
+
+#[sqlx::test(migrations = false)]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
 async fn an_account_is_encrypted_used_on_two_devices_and_opened_again(pool: DbPool) {
     let provider = provider().await;
     let server = Server::start(pool, Some(&provider.uri())).await;

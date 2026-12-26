@@ -6,6 +6,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, test } from "@rstes
 import { ready, server } from "@serenity-kit/opaque";
 import { resetTransport, setTransport } from "@web/api/client";
 import { changePassword, enroll, login, register } from "@web/api/routes/password";
+import { secretFor } from "@web/components/Encryption/ways";
 
 const SERVER = "https://copilot.example";
 const AT = "2026-11-26T10:00:00Z";
@@ -32,6 +33,9 @@ let state = "";
 let sent: Sent[] = [];
 /** Extra fields of the sign-in answer. */
 let signIn: Body = {};
+// RSAuth counts a started proof until it finishes. Its default lockout threshold is five.
+const LOCKOUT_THRESHOLD = 5;
+let unfinished = 0;
 
 const answer = (data: unknown, status = 200) =>
   new Response(JSON.stringify({ data }), {
@@ -86,6 +90,8 @@ async function respond(path: string, body: Body): Promise<Response> {
       record = text("registrationRecord");
       return new Response(null, { status: 204 });
     case "login/start":
+      if (unfinished >= LOCKOUT_THRESHOLD) return new Response(null, { status: 429 });
+      unfinished++;
       return answer({
         login: "login-token",
         credentialResponse: challenge(text("credentialRequest")),
@@ -93,7 +99,13 @@ async function respond(path: string, body: Body): Promise<Response> {
       });
     case "login/finish":
       await prove(text("credentialFinalization"), text("serverProof"));
+      unfinished = 0;
+      if (signIn.status) {
+        return answer({ ...signIn, challenge: "challenge", factors: ["totp"], expiresAt: AT }, 202);
+      }
       return answer({ ...session, device: "device-token", ...signIn });
+    case "/api/auth/logout":
+      return new Response(null, { status: 204 });
     case "password/start":
       return answer({
         change: "change-token",
@@ -120,6 +132,7 @@ function install(name: "localStorage" | "location", value: unknown): void {
 
 beforeEach(async () => {
   signIn = {};
+  unfinished = 0;
   const stored = new Map<string, string>();
   install("localStorage", {
     getItem: (key: string) => stored.get(key) ?? null,
@@ -131,7 +144,7 @@ beforeEach(async () => {
     token: () => null,
     fetch: async (url, init) => {
       const path = url.replace("/api/auth/opaque/", "");
-      const body = JSON.parse(String(init?.body)) as Body;
+      const body = JSON.parse(String(init?.body ?? "{}")) as Body;
       sent.push({ path, body, authorization: new Headers(init?.headers).get("Authorization") });
       return respond(path, body);
     },
@@ -153,6 +166,37 @@ afterEach(() => {
 
 const change = (current: string) => changePassword({ username: "grace", current, new: SECOND });
 const paths = () => sent.map((call) => call.path);
+
+describe("unlocking an encrypted account", () => {
+  test("repeated proofs end only the temporary session", async () => {
+    setTransport({ token: () => "app-session" });
+    for (let count = 0; count <= LOCKOUT_THRESHOLD; count++) {
+      const key = await secretFor("password", "grace", FIRST);
+      expect(key.length).toBeGreaterThan(0);
+      expect(paths().slice(-3)).toEqual(["login/start", "login/finish", "/api/auth/logout"]);
+      expect(sent.at(-3)?.authorization).toBe("Bearer app-session");
+      expect(sent.at(-1)?.authorization).toBe("Bearer session");
+      expect(unfinished).toBe(0);
+    }
+  }, 30_000);
+
+  test("a second step creates no session to end", async () => {
+    signIn = { status: "mfa_required" };
+    const key = await secretFor("password", "grace", FIRST);
+    expect(key.length).toBeGreaterThan(0);
+    expect(paths()).toEqual(["login/start", "login/finish"]);
+    expect(unfinished).toBe(0);
+  });
+
+  test("a wrong password still counts as a failed attempt", async () => {
+    await expect(secretFor("password", "grace", SECOND)).rejects.toMatchObject({
+      status: 400,
+      code: "WRONG_PASSWORD",
+    });
+    expect(paths()).toEqual(["login/start"]);
+    expect(unfinished).toBe(1);
+  });
+});
 
 describe("password sign-in", () => {
   test("a registered password signs in", async () => {
