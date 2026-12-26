@@ -11,6 +11,7 @@ use serde_json::json;
 use tokio_util::sync::CancellationToken;
 
 use super::*;
+use crate::domains::access::{AccessService, Audience, Owners, ServerAccess};
 use crate::domains::chat::{
     ApprovedTool, CallDecision, Chat, ChatFork, ChatQuery, ChatRepositories, ChatRepository,
     ChatService, ChatSummary, ChatUpdate, Decision, DecisionScope, MessagePage, MessageRange,
@@ -91,7 +92,8 @@ fn fixture_with(limits: FileLimits, connection: NewProvider) -> Fixture {
         Arc::new(FakeCipher::new()),
         clock.clone(),
         PrivateNetwork::Admins,
-    );
+    )
+    .with_owners(Owners::new(store.clone()));
     let schedules = ScheduleService::new(
         store.clone(),
         store.clone(),
@@ -167,10 +169,14 @@ impl Fixture {
 
     /// A tested server "GitHub" (slug `github`) with the tools `search` and `delete`.
     async fn server(&self, approval: ApprovalMode) -> ToolServer {
+        self.server_for(&self.caller, approval).await
+    }
+
+    async fn server_for(&self, owner: &Actor, approval: ApprovalMode) -> ToolServer {
         let server = self
             .tools
             .create(
-                &self.caller,
+                owner,
                 NewToolServer {
                     name: "GitHub".to_owned(),
                     url: "https://mcp.example.com/mcp".to_owned(),
@@ -182,26 +188,49 @@ impl Fixture {
             .unwrap();
         self.host
             .push_tools(vec![remote_tool("search"), remote_tool("delete")]);
-        self.tools
-            .test(&self.caller, server.id())
-            .await
-            .unwrap()
-            .server
+        self.tools.test(owner, server.id()).await.unwrap().server
     }
 
     /// A chat with the GitHub server turned on.
     async fn tool_chat(&self, approval: ApprovalMode) -> (Chat, ToolServer) {
         let server = self.server(approval).await;
-        let chat = self
-            .chat(NewChat {
-                tool_overrides: vec![ServerOverride {
-                    server_id: server.id(),
-                    enabled: true,
-                }],
-                ..NewChat::default()
-            })
-            .await;
-        (chat, server)
+        (self.chat_using(server.id()).await, server)
+    }
+
+    async fn chat_using(&self, server_id: ToolServerId) -> Chat {
+        self.chat(NewChat {
+            tool_overrides: vec![ServerOverride {
+                server_id,
+                enabled: true,
+            }],
+            ..NewChat::default()
+        })
+        .await
+    }
+
+    async fn shared_chat(&self, owner: &Actor) -> (Chat, ToolServerId) {
+        self.store.add_user(owner);
+        let server = self.server_for(owner, ApprovalMode::Auto).await;
+        let access = AccessService::new(
+            self.connections.clone(),
+            self.store.clone(),
+            self.store.clone(),
+            self.store.clone(),
+            Owners::new(self.store.clone()),
+        );
+        access
+            .set_server(
+                owner,
+                server.id(),
+                ServerAccess {
+                    audience: Some(Audience::Selected),
+                    users: vec![self.caller.user_id],
+                    ..ServerAccess::default()
+                },
+            )
+            .await
+            .unwrap();
+        (self.chat_using(server.id()).await, server.id())
     }
 
     async fn prepare(&self, chat: &Chat, input: TurnInput) -> PreparedTurn {
@@ -1624,6 +1653,94 @@ async fn an_approval_never_runs_a_tool_turned_off_since() {
             TOOL_OFF
         )]
     );
+}
+
+/// Withdraw the grant after a successful call, before the next answer starts.
+struct RevokeGrant {
+    store: Arc<MemoryStore>,
+    grant: (ToolServerId, UserId),
+}
+
+impl TurnSink for RevokeGrant {
+    fn emit(&self, event: TurnEvent) {
+        if matches!(
+            event,
+            TurnEvent::ToolFinished {
+                status: ToolStatus::Ok,
+                ..
+            }
+        ) {
+            assert!(self.store.tables().server_grants.remove(&self.grant));
+        }
+    }
+}
+
+#[tokio::test]
+async fn rechecks_shared_server_grants() {
+    for revoke in [false, true] {
+        let f = fixture();
+        let (chat, server) = f.shared_chat(&admin()).await;
+        assert!(f.tools.list(&f.caller).await.unwrap().is_empty());
+        for reply in ["first", "second"] {
+            f.gateway
+                .push_events(call_reply(&[("github__search", "{}")]));
+            f.host.push_text(reply);
+        }
+        f.gateway.push_events(text_reply("Done"));
+        let turn = f.prepare(&chat, send("Search twice")).await;
+        let sink: Arc<dyn TurnSink> = if revoke {
+            Arc::new(RevokeGrant {
+                store: f.store.clone(),
+                grant: (server, f.caller.user_id),
+            })
+        } else {
+            Arc::new(RecordingSink::new())
+        };
+        f.engine
+            .run(turn, sink, CancellationToken::new())
+            .await
+            .unwrap();
+
+        let calls = f.host.calls();
+        assert_eq!(calls.len(), if revoke { 1 } else { 2 });
+        assert!(
+            calls
+                .iter()
+                .all(|call| call.server_id == server && call.name == "search")
+        );
+        let history = f.history(&chat).await;
+        let first = history[1].calls().next().unwrap();
+        assert_eq!(results(&history[2]), [ok(first, "first")]);
+        let second = history[3].calls().next().unwrap();
+        let expected = if revoke {
+            failed(second, SERVER_GONE)
+        } else {
+            ok(second, "second")
+        };
+        assert_eq!(results(&history[4]), [expected]);
+    }
+}
+
+#[tokio::test]
+async fn rechecks_shared_server_owner() {
+    let mut f = fixture();
+    f.caller = admin();
+    f.store.add_user(&f.caller);
+    let owner = admin();
+    let (chat, server) = f.shared_chat(&owner).await;
+    let turn = f.prepare(&chat, send("Search")).await;
+    assert_eq!(turn.servers[0].id(), server);
+    f.store.add_user(&Actor::user(owner.user_id));
+    assert_eq!(f.tools.list(&f.caller).await.unwrap()[0].id(), server);
+    f.gateway
+        .push_events(call_reply(&[("github__search", "{}")]));
+    f.gateway.push_events(text_reply("Done"));
+    f.run(turn).await;
+
+    assert!(f.host.calls().is_empty());
+    let history = f.history(&chat).await;
+    let call = history[1].calls().next().unwrap();
+    assert_eq!(results(&history[2]), [failed(call, SERVER_GONE)]);
 }
 
 #[tokio::test]

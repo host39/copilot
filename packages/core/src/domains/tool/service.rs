@@ -313,6 +313,13 @@ impl ToolService {
         Ok(servers)
     }
 
+    /// The caller's own servers and those granted to them by active administrators.
+    /// Unlike [`Self::list`], this checks grants even for administrators.
+    pub(crate) async fn list_usable(&self, actor: &Actor) -> DomainResult<Vec<ToolServer>> {
+        let servers = self.servers.list(actor.user_id).await?;
+        self.usable(actor, servers).await
+    }
+
     /// Other users' servers shared with the caller, oldest first, each with the caller's own
     /// sign-in and credentials.
     /// A server whose owner is no longer an active administrator is left out.

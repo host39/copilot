@@ -251,7 +251,7 @@ impl SpecialistService {
     }
 
     async fn servers(&self, actor: &Actor) -> DomainResult<Vec<ToolServer>> {
-        let mut servers = self.tools.list(actor).await?;
+        let mut servers = self.tools.list_usable(actor).await?;
         servers.retain(ToolServer::enabled);
         Ok(servers)
     }

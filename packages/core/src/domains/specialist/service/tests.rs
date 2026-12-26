@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
 use super::*;
+use crate::domains::access::{Audience, CredentialMode, Owners};
 use crate::domains::chat::{
     CallDecision, ChatQuery, ChatRepositories, ChatService, Decision, DecisionScope, Message,
     MessageRange, MessageStatus, NewChat, Part, ResultContent, RunMode, TurnInput,
@@ -19,13 +20,13 @@ use crate::domains::settings::{SettingsRepository, Switches, UserSettings};
 use crate::domains::specialist::{
     ASK_SPECIALIST, CHANGE_SPECIALIST, CREATE_SPECIALIST, SPECIALIST_ANSWER, SPECIALIST_NOTE,
 };
-use crate::domains::tool::{ApprovalMode, NewToolServer};
+use crate::domains::tool::{ApprovalMode, NewToolServer, ToolServerRepository};
 use crate::ports::llm_gateway::LlmRequest;
 use crate::shared::ids::{ChatId, ModelId, PersonaId, ToolServerId};
 use crate::shared::net::PrivateNetwork;
 use crate::testing::{
     FakeCipher, FixedClock, MemoryStore, RecordingSink, ScriptedGateway, ScriptedToolHost, actor,
-    call_reply, connections, own_model, remote_model, remote_tool, text_reply,
+    admin, call_reply, connections, own_model, remote_model, remote_tool, text_reply,
 };
 
 /// What a persona of a test is.
@@ -79,7 +80,8 @@ async fn fixture() -> Fixture {
         Arc::new(FakeCipher::new()),
         clock.clone(),
         PrivateNetwork::Admins,
-    );
+    )
+    .with_owners(Owners::new(store.clone()));
     let specialists = SpecialistService::new(
         PersonaService::new(store.clone(), store.clone(), store.clone(), clock.clone()),
         tools.clone(),
@@ -172,7 +174,7 @@ impl Fixture {
     }
 
     /// A server with the slug `home` and one tool, `light`.
-    async fn server(&self, approval: ApprovalMode) -> ToolServerId {
+    async fn server(&self, owner: &Actor, approval: ApprovalMode) -> ToolServerId {
         let server = NewToolServer {
             name: "Home".to_owned(),
             url: "https://home.example.com/mcp".to_owned(),
@@ -180,9 +182,9 @@ impl Fixture {
             ..NewToolServer::default()
         };
         let tools = &self.specialists.tools;
-        let server = tools.create(&self.user, server).await.unwrap();
+        let server = tools.create(owner, server).await.unwrap();
         self.host.push_tools(vec![remote_tool("light")]);
-        tools.test(&self.user, server.id()).await.unwrap();
+        tools.test(owner, server.id()).await.unwrap();
         server.id()
     }
 
@@ -307,7 +309,7 @@ fn offered(request: &LlmRequest) -> Vec<&str> {
 #[tokio::test]
 async fn a_request_goes_through_an_assistant_to_its_agent_and_back() {
     let f = fixture().await;
-    let home = f.server(ApprovalMode::Auto).await;
+    let home = f.server(&f.user, ApprovalMode::Auto).await;
     let health = f.specialist("Health", Is::Assistant, None, vec![]).await;
     let meals = f
         .specialist("Meals", Is::Agent, Some(health), vec![home])
@@ -406,7 +408,7 @@ async fn a_domain_is_refused_what_belongs_to_another() {
 #[tokio::test]
 async fn a_specialists_tool_still_asks_the_user() {
     let f = fixture().await;
-    let home = f.server(ApprovalMode::Ask).await;
+    let home = f.server(&f.user, ApprovalMode::Ask).await;
     let house = f.specialist("House", Is::Agent, None, vec![home]).await;
     let chat = f.chat(None).await;
     f.asks("House", "Turn the light on");
@@ -466,7 +468,7 @@ async fn a_chat_reads_only_the_specialist_chats_it_started() {
 #[tokio::test]
 async fn a_direct_chat_has_the_same_reach_as_a_routed_one() {
     let f = fixture().await;
-    let home = f.server(ApprovalMode::Auto).await;
+    let home = f.server(&f.user, ApprovalMode::Auto).await;
     let house = f.specialist("House", Is::Assistant, None, vec![home]).await;
     f.specialist("Lamps", Is::Agent, Some(house), vec![]).await;
     let chat = f.chat(None).await;
@@ -486,7 +488,13 @@ async fn a_direct_chat_has_the_same_reach_as_a_routed_one() {
 #[tokio::test]
 async fn the_assistant_sets_specialists_up_once_the_user_approves() {
     let f = fixture().await;
-    f.server(ApprovalMode::Ask).await;
+    let owner = admin();
+    f.store.add_user(&owner);
+    let home = f.server(&owner, ApprovalMode::Ask).await;
+    f.store
+        .share(home, Some(Audience::Everyone), CredentialMode::PerUser)
+        .await
+        .unwrap();
     let chat = f.chat(None).await;
     let wanted = json!({
         "name": "House", "kind": "assistant", "purpose": "The house", "privileged": true,
@@ -505,7 +513,9 @@ async fn the_assistant_sets_specialists_up_once_the_user_approves() {
             .find(|persona| persona.name() == "House")
             .unwrap()
     };
-    let role = made().await.role().clone();
+    let persona = made().await;
+    assert_eq!(persona.tool_server_ids(), [home]);
+    let role = persona.role();
     assert_eq!(role.kind, PersonaKind::Assistant);
     assert!(!role.privileged, "a model cannot give privileges");
 

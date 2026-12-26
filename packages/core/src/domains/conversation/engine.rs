@@ -1034,8 +1034,8 @@ impl Run<'_> {
             .unwrap_or_else(|| call.tool_name.clone())
     }
 
-    /// Reads the snapshot's servers again, so a server turned off or removed, or a tool set to
-    /// `off`, since the turn started counts from the next round's calls on.
+    /// Reads the snapshot's servers again so revoked access, disabled servers and tools set to
+    /// `off` take effect before the next round's calls.
     async fn reload(&mut self) -> DomainResult<()> {
         let ids: HashSet<ToolServerId> = self
             .turn
@@ -1047,7 +1047,7 @@ impl Run<'_> {
         if ids.is_empty() {
             return Ok(());
         }
-        let servers = self.engine.tools.list(&self.turn.actor).await?;
+        let servers = self.engine.tools.list_usable(&self.turn.actor).await?;
         self.servers = servers
             .into_iter()
             .filter(|server| ids.contains(&server.id()))
