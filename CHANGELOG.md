@@ -75,6 +75,7 @@ The first release, planned as `v0.1.0`. It has no predecessor, so there is nothi
 ### Fixed
 
 - Users can call tools on shared servers in chats and give them to specialists. Each round of calls checks that the user still has access and that the server's owner is still an active administrator.
+- Turning off device-only encryption restores scanned pages only to files owned by that account.
 
 ### Upgrade Notes
 

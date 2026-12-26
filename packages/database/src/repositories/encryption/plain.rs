@@ -185,8 +185,8 @@ fn insert(kind: RecordKind, part: &RecordPart) -> String {
     }
     if !is_main {
         filter.push_str(&format!(
-            " AND EXISTS (SELECT FROM {} main WHERE main.id = opened.id)",
-            main.table
+            " AND EXISTS (SELECT FROM {} main WHERE main.{} = opened.id AND main.user_id = $1)",
+            main.table, main.id
         ));
     }
     let order = if part.columns.contains(&"seq") {
@@ -270,7 +270,10 @@ pub(super) async fn import(
 
 #[cfg(test)]
 mod tests {
+    use uuid::Uuid;
+
     use super::*;
+    use crate::types::DbPool;
 
     #[test]
     fn every_part_has_its_place_and_what_drops_a_row_comes_before_it() {
@@ -287,5 +290,56 @@ mod tests {
             }
         }
         assert_eq!(count, ORDER.len());
+    }
+
+    #[sqlx::test(migrations = false)]
+    #[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
+    async fn restore_writes_scans_only_for_owned_files(pool: DbPool) {
+        let mut connection = pool.acquire().await.unwrap();
+        sqlx::raw_sql(
+            "CREATE TEMP TABLE files (id uuid PRIMARY KEY, user_id uuid);
+             CREATE TEMP TABLE file_scans (file_id uuid REFERENCES files, page integer, content text);
+             CREATE TEMP TABLE opening_records (id uuid, user_id uuid, kind smallint, rows jsonb);",
+        )
+        .execute(&mut *connection)
+        .await
+        .unwrap();
+
+        let (owner, other) = (Uuid::now_v7(), Uuid::now_v7());
+        let (owned_file, other_file, missing_file) =
+            (Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7());
+        sqlx::query("INSERT INTO files (id, user_id) VALUES ($1, $2), ($3, $4)")
+            .bind(owned_file)
+            .bind(owner)
+            .bind(other_file)
+            .bind(other)
+            .execute(&mut *connection)
+            .await
+            .unwrap();
+
+        let kind = RecordKind::File;
+        sqlx::query(
+            "INSERT INTO opening_records (id, user_id, kind, rows)
+             SELECT id, $1, $2, '{\"file_scans\":[{\"page\":1,\"content\":\"A page.\"}]}'::jsonb
+             FROM unnest($3::uuid[]) AS id",
+        )
+        .bind(owner)
+        .bind(kind.number())
+        .bind([owned_file, other_file, missing_file])
+        .execute(&mut *connection)
+        .await
+        .unwrap();
+
+        let scans = &kind.parts()[1];
+        sqlx::query(sqlx::AssertSqlSafe(insert(kind, scans)))
+            .bind(owner)
+            .execute(&mut *connection)
+            .await
+            .unwrap();
+        let restored: Vec<Uuid> = sqlx::query_scalar("SELECT file_id FROM file_scans")
+            .fetch_all(&mut *connection)
+            .await
+            .unwrap();
+        assert_eq!(restored, [owned_file]);
     }
 }
