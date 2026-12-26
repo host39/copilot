@@ -60,12 +60,27 @@ export async function listGrants(): Promise<Grant[]> {
   return isNative() ? call("list", { origin: serverUrl() }) : stored();
 }
 
+export function sameGrant(saved: Grant, grant: Grant): boolean {
+  return (
+    saved.serverId === grant.serverId &&
+    saved.pluginId === grant.pluginId &&
+    saved.address === grant.address &&
+    saved.sha256 === grant.sha256 &&
+    saved.hosts.join() === grant.hosts.join()
+  );
+}
+
 /** Allows a plugin here; `false` when the user refused in the app's dialog. */
 export async function allowPlugin(name: string, grant: Grant): Promise<boolean> {
   if (isNative()) {
     if (!(await call<boolean>("allow", { origin: serverUrl(), name, grant }))) return false;
   } else {
-    store([...stored().filter((other) => other.serverId !== grant.serverId), grant]);
+    await changeBrowser(() => {
+      const { serverId } = grant;
+      requireCurrent(serverId);
+      store([...stored().filter((other) => other.serverId !== serverId), grant]);
+      publish(serverId, secrets.get(serverId) ?? new Map());
+    });
   }
   serversChanged();
   return true;
@@ -75,8 +90,10 @@ export async function allowPlugin(name: string, grant: Grant): Promise<boolean> 
 export async function forgetPlugin(serverId: string): Promise<void> {
   if (isNative()) await call("remove", { origin: serverUrl(), serverId });
   else {
-    store(stored().filter((grant) => grant.serverId !== serverId));
-    tell({ type: "forget", serverId });
+    await changeBrowser(() => {
+      store(stored().filter((grant) => grant.serverId !== serverId));
+      forgetHere(serverId);
+    });
   }
   await storage.clear(serverId);
   serversChanged();
@@ -86,8 +103,12 @@ export async function forgetPlugin(serverId: string): Promise<void> {
 export async function forgetPlugins(): Promise<void> {
   if (isNative()) await call("clear");
   else {
-    removeItem(GRANTS_KEY);
-    tell({ type: "forget" });
+    await changeBrowser(() => {
+      for (const { serverId } of stored()) forgetHere(serverId);
+      removeItem(GRANTS_KEY);
+      revisions.clear();
+      secrets.clear();
+    });
   }
   await storage.clear();
   serversChanged();
@@ -119,48 +140,102 @@ export function origins(grant: Grant): string[] {
 // Secrets of a browser. Its tabs tell each other, since any of them may run the plugins, and a new
 // or reloaded one asks the others.
 
-type Secrets = [serverId: string, key: string, value: string][];
 type Note =
   | { type: "ask" }
-  | { type: "secrets"; secrets: Secrets }
-  | { type: "secret"; serverId: string; key: string; value: string | null }
-  | { type: "forget"; serverId?: string };
+  | { type: "snapshot"; serverId: string; revision: string; entries: [string, string][] }
+  | { type: "forget"; serverId: string };
 
 const secrets = new Map<string, Map<string, string>>();
+const revisions = new Map<string, string>();
 let channel: BroadcastChannel | undefined;
 
-function keep(serverId: string, key: string, value: string | null): void {
-  const kept = secrets.get(serverId) ?? new Map<string, string>();
-  if (value === null) kept.delete(key);
-  else kept.set(key, value);
-  secrets.set(serverId, kept);
+const revisionKey = (id: string) => `copilot.plugins.revision.${id}`;
+
+export function supportsPrivateAction(): boolean {
+  return isNative() || (!!globalThis.navigator?.locks && typeof BroadcastChannel === "function");
 }
 
-function hear(note: Note): void {
-  switch (note.type) {
-    case "ask": {
-      const all: Secrets = [...secrets].flatMap(([serverId, kept]) =>
-        [...kept].map(([key, value]): Secrets[number] => [serverId, key, value])
-      );
-      if (all.length > 0) channel?.postMessage({ type: "secrets", secrets: all } satisfies Note);
-      return;
-    }
-    case "secrets":
-      for (const [serverId, key, value] of note.secrets)
-        if (!secrets.get(serverId)?.has(key)) keep(serverId, key, value);
-      return;
-    case "secret":
-      keep(note.serverId, note.key, note.value);
-      return;
-    case "forget":
-      if (note.serverId === undefined) secrets.clear();
-      else secrets.delete(note.serverId);
+// A revision is an unrelated random identifier. The values and their names stay in memory.
+function isCurrent(id: string): boolean {
+  return !supportsPrivateAction() || (revisions.get(id) ?? null) === readItem(revisionKey(id));
+}
+
+function requireCurrent(id: string) {
+  if (!isCurrent(id)) {
+    channel?.postMessage({ type: "ask" } satisfies Note);
+    throw new LocalError("Plugin settings changed in another tab. Wait a moment and try again.");
   }
 }
 
-function tell(note: Note): void {
-  hear(note);
-  channel?.postMessage(note);
+function share(serverId: string, revision: string, entries: Map<string, string>) {
+  channel?.postMessage({
+    type: "snapshot",
+    serverId,
+    revision,
+    entries: [...entries],
+  } satisfies Note);
+}
+
+function publish(id: string, next: Map<string, string>) {
+  const revision = crypto.randomUUID();
+  if (supportsPrivateAction() && !writeItem(revisionKey(id), revision))
+    throw new LocalError("The browser cannot save the plugin settings.");
+  revisions.set(id, revision);
+  secrets.set(id, next);
+  share(id, revision, next);
+}
+
+function forgetHere(serverId: string) {
+  removeItem(revisionKey(serverId));
+  secrets.delete(serverId);
+  revisions.delete(serverId);
+  channel?.postMessage({ type: "forget", serverId } satisfies Note);
+}
+
+function hear(note: Note): void {
+  if (note.type === "ask") {
+    for (const [id, revision] of revisions)
+      if (isCurrent(id)) share(id, revision, secrets.get(id) ?? new Map());
+    return;
+  }
+  const { serverId } = note;
+  const revision = readItem(revisionKey(serverId));
+  if (note.type === "forget") {
+    if (revision === null) {
+      secrets.delete(serverId);
+      revisions.delete(serverId);
+    }
+  } else if (!supportsPrivateAction() || note.revision === revision) {
+    secrets.set(serverId, new Map(note.entries));
+    revisions.set(serverId, note.revision);
+  }
+}
+
+// Serialize browser writes, including settings and forgetting all grants. A shared lock lives
+// as long as the page. Only the first page after every other tab closed drops old revisions.
+let joined = false;
+async function changeBrowser<T>(change: () => T): Promise<T> {
+  const locks = globalThis.navigator?.locks;
+  if (!locks || !supportsPrivateAction()) return change();
+  return locks.request("copilot-plugin-storage", async () => {
+    if (!joined) {
+      const tabs = "copilot-plugin-tabs";
+      await locks.request(tabs, { ifAvailable: true }, (first) => {
+        if (first) for (const grant of stored()) removeItem(revisionKey(grant.serverId));
+        void locks.request(tabs, { mode: "shared" }, () => new Promise<void>(() => undefined));
+        joined = true;
+      });
+    }
+    return change();
+  });
+}
+
+export async function actionRevision(grant: Grant): Promise<string | null> {
+  if (isNative()) return null;
+  return changeBrowser(() => {
+    requireCurrent(grant.serverId);
+    return revisions.get(grant.serverId) ?? null;
+  });
 }
 
 /** Follows the other tabs of this browser: their secrets, and what they allow. */
@@ -169,7 +244,9 @@ export function followTabs(): () => void {
   const opened = new BroadcastChannel("copilot-plugins");
   channel = opened;
   opened.onmessage = ({ data }: MessageEvent<Note>) => hear(data);
-  opened.postMessage({ type: "ask" } satisfies Note);
+  void changeBrowser(() => {
+    if (channel === opened) opened.postMessage({ type: "ask" } satisfies Note);
+  });
   const follow = (event: StorageEvent) => {
     if (event.key === GRANTS_KEY || event.key === null) serversChanged();
   };
@@ -192,8 +269,50 @@ export async function writeSecret(
   key: string,
   value: string | null
 ): Promise<void> {
-  if (isNative()) await call("write_secret", { origin: serverUrl(), serverId, key, value });
-  else tell({ type: "secret", serverId, key, value });
+  if (isNative())
+    await call("write_secret", { origin: serverUrl(), serverId, key, value, expected: null });
+  else
+    await changeBrowser(() => {
+      requireCurrent(serverId);
+      const next = new Map(secrets.get(serverId));
+      if (value === null) next.delete(key);
+      else next.set(key, value);
+      publish(serverId, next);
+    });
+}
+
+/** Compare and replace in one operation in the storage that owns the current value. */
+export async function commitSecret(
+  grant: Grant,
+  before: ReadonlyMap<string, string | null>,
+  revision: string | null,
+  key: string,
+  value: string,
+  begin: () => boolean
+): Promise<boolean> {
+  if (!before.has(key)) return false;
+  const { serverId } = grant;
+  if (isNative()) {
+    if (!begin()) return false;
+    return call("write_secret", {
+      origin: serverUrl(),
+      serverId,
+      key,
+      value,
+      expected: { grant, values: Object.fromEntries(before) },
+    });
+  }
+  return changeBrowser(() => {
+    if (!isCurrent(serverId) || readItem(revisionKey(serverId)) !== revision) return false;
+    if (!stored().some((saved) => sameGrant(saved, grant))) return false;
+    const current = secrets.get(serverId);
+    for (const [name, previous] of before) {
+      if ((current?.get(name) ?? null) !== previous) return false;
+    }
+    if (!begin()) return false;
+    publish(serverId, new Map(current).set(key, value));
+    return true;
+  });
 }
 
 /** The secrets the plugin asks for that this device does not have, optional ones too. */

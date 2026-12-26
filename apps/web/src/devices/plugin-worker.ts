@@ -8,6 +8,7 @@ export type ToWorker =
   | {
       type: "start";
       module: ArrayBuffer;
+      signIn?: boolean;
       /** What it may call from here; `null`: the page makes the plugin's requests. */
       origins: string[] | null;
     }
@@ -44,12 +45,16 @@ globalThis.addEventListener("message", ({ data }: MessageEvent<ToWorker>) => {
   switch (data.type) {
     case "start":
       origins = data.origins;
-      run(data.module, {
-        send: (message) => post({ type: "message", data: message }),
-        ask,
-        busy: (running) => post({ type: "busy", running }),
-        failed,
-      }).then((next) => {
+      run(
+        data.module,
+        {
+          send: (message) => post({ type: "message", data: message }),
+          ask,
+          busy: (running) => post({ type: "busy", running }),
+          failed,
+        },
+        data.signIn
+      ).then((next) => {
         receive = next;
         post({ type: "started" });
       }, failed);

@@ -5,7 +5,7 @@ const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
 /** Starts a module. `answer` handles its requests; `send` gets its MCP messages. */
-export async function start(bytes, answer, send) {
+export async function start(bytes, answer, send, privateAction = false) {
   let next = 0;
   const read = (pointer, length) =>
     decoder.decode(new Uint8Array(instance.exports.memory.buffer, pointer, length));
@@ -33,5 +33,6 @@ export async function start(bytes, answer, send) {
       crypto.getRandomValues(new Uint8Array(instance.exports.memory.buffer, pointer, length)),
   };
   const { instance } = await WebAssembly.instantiate(bytes, { copilot });
+  if (privateAction) return instance.exports.copilot_sign_in();
   return (message) => instance.exports.copilot_receive(...write(JSON.stringify(message)));
 }

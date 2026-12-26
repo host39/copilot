@@ -62,6 +62,25 @@ Requests are JSON objects with one of these types:
 - **Limits.** A module has at most 4 MB, and a user 20 of them. On the device, a module that runs 10 seconds without a pause or holds more than 256 MB afterwards is stopped. It has at most 32 requests under way, each with 30 seconds and an answer of at most 8 MB, and 16 sessions run at once.
 - **Revision.** A module speaks MCP `2026-07-28` and needs no older handshake. The kit in `packages/plugin-kit` does all of this for a plugin in Rust.
 
+### Private Browser Sign-In
+
+An optional `copilot_sign_in()` export opts a reviewed module into a separate action in Settings ([#149](https://github.com/host39/copilot/issues/149)). The page checks the digest and inspects the export without running the plugin. A user gesture starts a new worker for that action only. It has no device link, no MCP input or output and no access to other approved hosts. The settings action discards private error details. No server callback or deep link is needed.
+
+The plugin uses the external service's device authorization client over its existing `fetch` interface. It keeps the device code in memory and polls the configured origin. Copilot knows only how to show a public verification link and a user code. The user opens the link in the browser, enters the code there, signs in and approves the request. The app shells already open external links in the system browser.
+
+| Private request | Fields | Value |
+| --- | --- | --- |
+| `showCode` | `uri` on the saved HTTPS origin without credentials, query or fragment, `code` (4 to 32 ASCII letters, digits or hyphens), `seconds` until expiry | Whether the page accepted it |
+| `wait` | `seconds` before polling | Whether to continue |
+| `commitSecret` | `key` read before `showCode`, `value` | Whether the host saved this session |
+| `signInEnd` | None | Ends the worker |
+
+Durations are whole seconds. The action lasts at most 15 minutes. The grant and each secret the action read are checked again before its one write. A canceled or expired operation cannot commit a late answer. The host allows 35 seconds for cleanup after cancellation or a successful save. A closed page or a suspended device can prevent cleanup, so the service must expire approvals. Only one sign-in per tool server runs at a time.
+
+The browser action requires Web Locks and BroadcastChannel. Settings changes, ordinary writes and commits share a lock. Each write gives the plugin a fresh random revision in local storage. The revision contains no secret material. Tabs exchange the corresponding secrets in memory only. A tab missing the latest revision requests the current values and refuses sign-in until it catches up. The first page after all tabs close drops the old revisions. The apps check and write under the same lock as ordinary settings and plugin writes.
+
+The [kit](../../packages/plugin-kit/README.md#sign-in-with-a-browser) leaves account checks, cancellation and revocation to the service client. The publisher remains trusted with the plugin's secrets. After a commit, normal workers of that plugin can use the saved secret just as they use one typed in settings.
+
 ### The Web Page
 
 - **In the apps**, the page reaches the network only through Rust. A plugin's requests go the same way, after a check of the origin, so they need no CORS.
