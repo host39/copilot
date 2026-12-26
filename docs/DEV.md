@@ -92,7 +92,7 @@ When it asks for the server, enter `http://localhost:4000`, the `AUTH_PUBLIC_URL
 | `apps/api` | The `server` binary, its Dockerfile, settings sample and Bruno tests; everything it serves is `packages/routes` |
 | `apps/web` | Rsbuild + React Router SPA |
 | `scripts/tests/e2e` | Playwright browser tests at phone size (`tests/`), run by `scripts/tests/e2e.sh`; no Copilot code imports it |
-| `apps/dca` | The Linux app (`.deb`, AppImage): the `copilot-dca` crate around `packages/native`, its `tauri.conf.json`, capability, the programs it runs as tool servers, desktop entry, and configuration tests; see `apps/dca/README.md` |
+| `apps/dca` | The Linux app (`.deb`): the `copilot-dca` crate around `packages/native`, its `tauri.conf.json`, capability, the programs it runs as tool servers, desktop entry, and configuration tests; see `apps/dca/README.md` |
 | `apps/apk` | The Android app (APK): the `copilot-apk` library around `packages/native`, its `tauri.conf.json`, capability, the committed Android project (`gen/android`), and configuration tests; see `apps/apk/README.md` |
 | `packages/native` | `copilot-native`: the Tauri 2 shell both apps share (plugins, the page's requests to `packages/device`, the secret store, `save_file`, the navigation guard, the microphone answer) and their icons; see `packages/native/README.md` |
 | `packages/core` | Domain entities, services, repository traits (ports), `DomainError` |

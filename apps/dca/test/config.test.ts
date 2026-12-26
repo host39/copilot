@@ -19,7 +19,7 @@ const config = JSON.parse(read("tauri.conf.json")) as {
     windows: Record<string, unknown>[];
     security: Record<string, unknown> & { csp: string };
   };
-  bundle: { icon: string[]; linux: Record<string, unknown> };
+  bundle: { icon: string[]; targets: string[]; linux: Record<string, unknown> };
   plugins: { "deep-link": Record<string, unknown> };
 };
 
@@ -220,7 +220,11 @@ describe("deep links", () => {
     expect(appLink).toContain("const LINK_BASE = `${APP_SCHEME}://oauth/done`;");
   });
 
-  test("the .deb and the AppImage's desktop entry passes the link and handles the scheme", () => {
+  test("default Linux bundles exclude AppImage", () => {
+    expect(config.bundle.targets).toEqual(["deb", "rpm"]);
+  });
+
+  test("the desktop entry passes the link and handles the scheme", () => {
     expect(config.bundle.linux).toEqual({
       deb: { desktopTemplate: "linux/copilot.desktop" },
       rpm: { desktopTemplate: "linux/copilot.desktop" },
