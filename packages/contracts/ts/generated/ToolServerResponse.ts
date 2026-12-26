@@ -37,7 +37,7 @@ device: DeviceStatus | null, approval: ApprovalMode,
 toolModes: { [key in string]: ToolMode }, enabled: boolean, 
 /**
  * Whether a bearer token or custom headers are stored. Lists report `set` or `missing`;
- * details report `unreadable` after a `SECRET_KEY` change.
+ * details report `unreadable` if the matching server key is unavailable.
  */
 credentials: KeyState, authMode: AuthMode, 
 /**

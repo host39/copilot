@@ -3,7 +3,7 @@
 //! and nothing a superuser or the database owner can.
 
 use copilot_database::DbPool;
-use copilot_database::operations::migrate::AUTH_SCHEMA;
+use copilot_database::operations::migrate::{self, AUTH_SCHEMA};
 use copilot_database::operations::server::{self, SERVER_ROLE};
 
 use crate::fixtures::{self, Graph, INSUFFICIENT_PRIVILEGE};
@@ -33,6 +33,20 @@ async fn the_server_role_writes_rows_and_nothing_else(pool: DbPool) {
     server::grant(&pool, &database, &password)
         .await
         .expect("server role granted again");
+
+    let restricted = DbPool::connect_with(
+        pool.connect_options()
+            .as_ref()
+            .clone()
+            .username(SERVER_ROLE)
+            .password(&password),
+    )
+    .await
+    .expect("server login");
+    migrate::require_current(&restricted)
+        .await
+        .expect("the server can check both migration histories");
+    restricted.close().await;
 
     let attributes: (bool, bool, bool, bool, bool) = sqlx::query_as(
         "SELECT rolsuper, rolcreatedb, rolcreaterole, rolreplication, rolbypassrls \

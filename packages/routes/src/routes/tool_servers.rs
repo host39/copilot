@@ -222,7 +222,7 @@ pub async fn create(
     security(("bearerAuth" = [])),
     params(("id" = Uuid, Path, description = "The tool server's id")),
     responses(
-        (status = OK, description = "The tool server with its tool modes; `credentials` is `unreadable` after a `SECRET_KEY` change", body = DetailsResponse<ToolServerResponse>),
+        (status = OK, description = "The tool server with its tool modes; `credentials` is `unreadable` if the matching server key is unavailable", body = DetailsResponse<ToolServerResponse>),
         (status = NOT_FOUND, description = "The caller has no such tool server", body = ErrorResponse)
     )
 )]

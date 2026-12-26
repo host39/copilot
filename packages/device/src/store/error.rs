@@ -8,6 +8,8 @@ pub type StoreResult<T> = Result<T, StoreError>;
 pub enum StoreError {
     #[error(transparent)]
     Sqlite(#[from] rusqlite::Error),
+    #[error(transparent)]
+    File(#[from] std::io::Error),
     #[error("device.store.json.invalid {0}")]
     Json(String),
     /// A value that does not fit its column.

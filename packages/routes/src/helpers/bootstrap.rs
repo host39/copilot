@@ -12,14 +12,13 @@ use copilot_core::{
     AccessService, Accounts, BoxError, ChatRepositories, Clock, EncryptionService, Owners,
     SecretCipher, SignInConfig, SystemClock,
 };
-use copilot_database::{DbPool, Env, PgStore};
+use copilot_database::{DbConfig, DbPool, Env, EnvError, PgStore};
 use copilot_logger::LoggerOptions;
-use copilot_security::AesCipher;
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
 use crate::config::{AppConfig, AppState, ServerState};
-use crate::helpers::auth::Identity;
+use crate::helpers::auth::{Identity, IdentityConfig};
 use crate::helpers::gate::Gate;
 use crate::helpers::models;
 use crate::helpers::retention;
@@ -29,6 +28,25 @@ use crate::helpers::scheduler::{Scheduler, settle};
 use crate::helpers::services::DocumentStores;
 use crate::helpers::services::{Adapters, Setup, Stores, wire};
 use crate::{App, AppDependencies, assemble};
+
+/// Run key replacement without starting the web server or any background services.
+pub async fn reseal() -> Result<(), BoxError> {
+    let env = Env::load();
+    copilot_database::operations::start(&env)?;
+    let identity = IdentityConfig::parse(&env).map_err(|fields| EnvError {
+        key: "api.config.env.invalid",
+        fields,
+    })?;
+    let db = copilot_database::create_pool(&DbConfig::parse(&env)?);
+    let result = async {
+        copilot_database::operations::migrate::require_current(&db).await?;
+        identity.reseal(&db).await?;
+        Ok(())
+    }
+    .await;
+    db.close().await;
+    result
+}
 
 pub struct ApiContext {
     pub config: AppConfig,
@@ -56,6 +74,7 @@ impl ApiContext {
         })?;
 
         let db = copilot_database::create_pool(&config.db);
+        copilot_database::operations::migrate::require_current(&db).await?;
         #[cfg(feature = "rag")]
         check_vectors(&config, &db).await?;
         let identity = Identity::start(db.clone(), &config.identity).await?;
@@ -167,7 +186,7 @@ pub fn sign_in(config: &AppConfig) -> Option<SignInConfig> {
 
 /// The services' part of the configuration.
 pub fn setup(config: &AppConfig) -> Setup {
-    let cipher = Arc::new(AesCipher::new(config.secret_key.clone()));
+    let cipher = config.identity.cipher();
     Setup {
         features: config.features,
         limits: config.files,

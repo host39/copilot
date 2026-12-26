@@ -8,7 +8,6 @@ use copilot_core::shared::constants::{DEFAULT_MAX_STORAGE_MB_PER_USER, DEFAULT_M
 use copilot_core::{BoxError, Environment, FileLimits, LogLevel, PrivateNetwork};
 use copilot_database::{DbConfig, Env, EnvParser};
 use copilot_middleware::origin;
-use copilot_security::SecretKey;
 
 use crate::config::Features;
 use crate::config::providers::{self, Providers};
@@ -31,8 +30,6 @@ pub struct AppConfig {
     pub db: DbConfig,
     /// The connections and the embedding model of `PROVIDERS_FILE`; none without it.
     pub providers: Providers,
-    /// `SECRET_KEY`: seals tool server headers and sign-ins. Required everywhere.
-    pub secret_key: SecretKey,
     /// `ALLOW_PRIVATE_NETWORK`: whose connections may reach private and loopback addresses.
     pub private_network: PrivateNetwork,
     /// `MAX_UPLOAD_MB` and `MAX_STORAGE_MB_PER_USER`.
@@ -58,7 +55,7 @@ pub struct AppConfig {
 
 impl AppConfig {
     /// Reads every variable and fails with the names of all invalid ones at once
-    /// (`api.config.env.invalid SECRET_KEY, AUTH_SETUP_TOKEN`), then checks the `DB_*` ones and reads
+    /// (`api.config.env.invalid AUTH_ENCRYPTION_KEY, AUTH_SETUP_TOKEN`), then checks the `DB_*` ones and reads
     /// the providers file.
     pub fn parse(env: &Env) -> Result<Self, BoxError> {
         let mut parser = EnvParser::new(env);
@@ -78,16 +75,6 @@ impl AppConfig {
         {
             parser.reject("CORS_ALLOWED_ORIGINS");
         }
-        let secret_key = match parser
-            .optional("SECRET_KEY")
-            .map(|value| SecretKey::parse(&value))
-        {
-            Some(Ok(key)) => Some(key),
-            _ => {
-                parser.reject("SECRET_KEY");
-                None
-            }
-        };
         let providers_file = parser.optional("PROVIDERS_FILE").map(PathBuf::from);
         let private_network = parser.parse_or("ALLOW_PRIVATE_NETWORK", PrivateNetwork::Admins);
         let max_upload_mb = parser.parse_or("MAX_UPLOAD_MB", DEFAULT_MAX_UPLOAD_MB);
@@ -147,7 +134,6 @@ impl AppConfig {
             log_level,
             cors_allowed_origins,
             db: DbConfig::parse(env)?,
-            secret_key: secret_key.expect("finish() fails when SECRET_KEY is invalid"),
             providers: match providers_file {
                 Some(path) => providers::load(&path, env, private_network)?,
                 None => Providers::default(),
@@ -207,8 +193,8 @@ mod tests {
 
     use super::*;
 
-    /// `openssl rand -base64 32` of 32 zero bytes, for tests only.
-    const KEY: &str = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+    /// A test-only server key.
+    const KEY: &str = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8";
 
     /// A `server opaque-setup`, for tests only.
     const OPAQUE_SETUP: &str = "opaque-v1:DWw2ywi8Dh-RJfqFNs_5RsxkbfyeQfn5uUZ6DPW3pkHGIpx6KDC6CMycZvafzNOKMm0cLNC9enf4uefaWHRcnVzp6m0XugmQTKiPo9eiXpGWtTxyqXb22LY1zFzRNIUBaLHB6pTEXh-qd-WVYYuuKi9K78YrnwDT9MRKZbpxPXs";
@@ -219,7 +205,7 @@ mod tests {
         ("DB_NAME", "copilot"),
         ("DB_USER", "postgres"),
         ("DB_PASSWORD", "postgres"),
-        ("SECRET_KEY", KEY),
+        ("AUTH_ENCRYPTION_KEY", KEY),
         ("AUTH_OPAQUE_SETUP", OPAQUE_SETUP),
         ("AUTH_PUBLIC_URL", "https://copilot.example"),
     ];
@@ -429,29 +415,24 @@ mod tests {
     }
 
     #[test]
-    fn requires_a_32_byte_base64_secret_key() {
+    fn requires_a_current_server_key_and_accepts_a_distinct_previous_one() {
         let local = ("ENVIRONMENT", "local");
-        assert_eq!(invalid(&[local, ("SECRET_KEY", "")]), ["SECRET_KEY"]);
-        assert_eq!(
-            invalid(&[local, ("SECRET_KEY", "not base64!")]),
-            ["SECRET_KEY"]
-        );
-        assert_eq!(
-            invalid(&[local, ("SECRET_KEY", "AAAAAAAAAAAAAAAAAAAAAA==")]),
-            ["SECRET_KEY"],
-            "16 bytes"
-        );
-        let mut missing = env(&[local]).vars().clone();
-        missing.remove("SECRET_KEY");
+        let previous = "AUTH_ENCRYPTION_KEY_PREVIOUS";
+        let current = "AUTH_ENCRYPTION_KEY";
+        let other = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE";
+        for bad in ["", "not a key", "AAAAAAAAAAAAAAAAAAAAAA=="] {
+            assert_eq!(invalid(&[local, (current, bad)]), [current]);
+        }
+        for bad in ["short", KEY] {
+            assert_eq!(invalid(&[local, (previous, bad)]), [previous]);
+        }
+        let mut missing = env(&[local, (previous, other)]).vars().clone();
+        missing.remove(current);
         let error = env_error(AppConfig::parse(&missing.into_iter().collect()));
-        assert_eq!(error.fields, ["SECRET_KEY"]);
-
-        let padded = format!("  {KEY}\n");
-        let config = AppConfig::parse(&env(&[local, ("SECRET_KEY", &padded)])).expect("valid");
-        assert_eq!(
-            config.secret_key.id(),
-            SecretKey::parse(KEY).expect("valid").id()
-        );
+        assert!(error.fields.contains(&current));
+        let config = AppConfig::parse(&env(&[local, (previous, other)])).expect("valid");
+        let debug = format!("{config:?}");
+        assert!(!debug.contains(KEY) && !debug.contains(other));
     }
 
     #[test]
@@ -532,11 +513,11 @@ mod tests {
     fn reports_invalid_auth_variables_with_the_others() {
         let fields = invalid(&[
             ("ENVIRONMENT", "local"),
-            ("SECRET_KEY", ""),
+            ("AUTH_ENCRYPTION_KEY", ""),
             ("AUTH_SETUP_TOKEN", "short"),
             ("AUTH_REGISTRATION", "maybe"),
         ]);
-        assert!(fields.contains(&"SECRET_KEY"));
+        assert!(fields.contains(&"AUTH_ENCRYPTION_KEY"));
         assert!(fields.contains(&"AUTH_SETUP_TOKEN"));
         assert!(fields.contains(&"AUTH_REGISTRATION"));
     }

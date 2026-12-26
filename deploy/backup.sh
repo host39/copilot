@@ -1,8 +1,8 @@
 #!/bin/sh
 # Backs up a compose install of Copilot (docs/SELF-HOSTING.md, "Backups"): one `pg_dump -Fc` of
 # the `copilot` database, which is the whole backup because file bytes live in Postgres. Keep
-# SECRET_KEY (deploy/.env) with the dumps, or the stored tool server secrets cannot be read after a
-# restore.
+# the matching AUTH_ENCRYPTION_KEY and any previous key in a separate secret store for
+# as long as you keep the dump. Preserve AUTH_OPAQUE_SETUP there too.
 #
 #   deploy/backup.sh [directory]
 #

@@ -63,6 +63,20 @@ describe("token storage", () => {
     expect(getToken()).toBeNull();
   });
 
+  test("a native upgrade leaves the previous session alone and needs a new sign-in", () => {
+    Object.defineProperty(globalThis, "isTauri", { value: true, configurable: true });
+    storage.setItem("copilot.token", "earlier");
+    followStorage({ key: null });
+    expect(getToken()).toBeNull();
+    setToken("fresh");
+    followStorage({ key: "copilot.token" });
+    expect(getToken()).toBe("fresh");
+    expect(storage.getItem("copilot.token.accounts-v2")).toBe("fresh");
+    clearToken();
+    expect(storage.getItem("copilot.token.accounts-v2")).toBeNull();
+    expect(storage.getItem("copilot.token")).toBe("earlier");
+  });
+
   test("notifies subscribers until they unsubscribe", () => {
     let changes = 0;
     const unsubscribe = subscribeToken(() => changes++);

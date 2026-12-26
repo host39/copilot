@@ -13,7 +13,6 @@ use copilot_core::{
     PrivateNetwork, Provider,
 };
 use copilot_database::{DbConfig, DbPool, DbSsl};
-use copilot_security::SecretKey;
 use futures_util::{StreamExt, stream};
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
@@ -48,7 +47,6 @@ pub fn config() -> AppConfig {
             connection_timeout: Duration::from_millis(500),
         },
         providers: Providers::default(),
-        secret_key: SecretKey::new(&[7; 32]),
         private_network: PrivateNetwork::Admins,
         files: FileLimits::default(),
         web_dir: None,
@@ -127,7 +125,7 @@ pub async fn live_with(db: DbPool, config: AppConfig, adapters: Adapters) -> App
     copilot_database::operations::migrate::run(&db)
         .await
         .expect("migrated");
-    let identity = Identity::start(db.clone(), &identity_config())
+    let identity = Identity::start(db.clone(), &config.identity)
         .await
         .expect("rsauth on Postgres");
     #[cfg(feature = "rag")]

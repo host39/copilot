@@ -66,7 +66,6 @@ DEVICE_PORT="${SMOKE_DEVICE_PORT:-4093}"
 API="http://127.0.0.1:$API_PORT"
 FAKE="http://127.0.0.1:$FAKE_PORT"
 FAKE_KEY="smoke-key-$(head -c 8 /dev/urandom | od -An -tx1 | tr -d ' \n')"
-SECRET_KEY_VALUE="$(head -c 32 /dev/urandom | base64 | tr -d '\n')"
 SETUP_TOKEN="smoke-setup-$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 PROVIDERS="$RUN_DIR/providers.toml"
 DB="copilot_smoke_$(head -c 6 /dev/urandom | od -An -tx1 | tr -d ' \n')"
@@ -192,7 +191,7 @@ wait_for "$FAKE/health" "$fake_pid" || fail "mockllm did not start on $FAKE"
 env -u WEB_DIR -u CORS_ALLOWED_ORIGINS \
   ENVIRONMENT=local HOST=127.0.0.1 PORT="$API_PORT" LOG_LEVEL=info \
   DB_HOST="$DB_HOST" DB_PORT="$DB_PORT" DB_USER="$DB_USER" DB_PASSWORD="$DB_PASSWORD" DB_NAME="$DB" \
-  SECRET_KEY="$SECRET_KEY_VALUE" PROVIDERS_FILE="$PROVIDERS" SMOKE_FAKE_KEY="$FAKE_KEY" \
+  PROVIDERS_FILE="$PROVIDERS" SMOKE_FAKE_KEY="$FAKE_KEY" \
   ALLOW_PRIVATE_NETWORK=all AUTH_REGISTRATION=off AUTH_SETUP_TOKEN="$SETUP_TOKEN" \
   AUTH_PUBLIC_URL="$API" AUTH_OPAQUE_SETUP="$("$BIN/server" opaque-setup)" \
   AUTH_ENCRYPTION_KEY="$(head -c 32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=\n')" \

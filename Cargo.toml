@@ -30,12 +30,11 @@ copilot-security = { path = "packages/security" }
 # rsauth: identity (users, sessions, roles, the `auth` schema). Use the facade only; members
 # enable the features they need (docs/integration.md in rsauth). Pinned by commit until a release
 # tag with the rename is on GitHub; a bump is its own commit.
-rsauth = { git = "https://github.com/atb00ker/rsauth", rev = "464cad149e5474587b33d5fb9c17f8f2bb41eddb", default-features = false }
+rsauth = { git = "https://github.com/atb00ker/rsauth", rev = "68a58c14bc71dd66b7f7b8119aa9f83aa028c8f4", default-features = false }
 
 # External crates. Versions and features are pinned in this file.
 # Keep aws-lc-rs out of the tree (`cargo tree -i aws-lc-rs` prints nothing): sqlx uses ring, so
 # reqwest takes `rustls-no-provider` and each binary installs the ring provider at startup.
-aes-gcm = "0.11.1"
 async-trait = "0.1.92"
 axum = "0.8.9"
 base64 = "0.23.1"
@@ -104,7 +103,6 @@ utoipa-swagger-ui = { version = "10.0.2", default-features = false, features = [
 uuid = { version = "1.29.3", features = ["v4", "v7", "serde"] }
 webpki-root-certs = "1.0.9"
 wiremock = "0.6.5"
-zeroize = { version = "1.9.2", default-features = false }
 zip = { version = "9.10.0", default-features = false, features = ["deflate-flate2", "deflate-flate2-zlib-rs"] }
 
 [workspace.lints.rust]

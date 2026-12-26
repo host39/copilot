@@ -6,7 +6,7 @@ Encryption is a switch for the whole account and off by default. It works in the
 
 ## Fields
 
-"Sealed by the server" means encrypted in the database with `SECRET_KEY`, which the server has.
+"Sealed by the server" means RSAuth encrypts the value with `AUTH_ENCRYPTION_KEY`, which the server has. This protects display names, tool headers and environment values, OAuth client secrets and tokens, per-user headers and tokens on shared tools, and pending OAuth secrets. Ordinary chat content remains readable to the database. [Server key rotation](./SELF-HOSTING.md#rotate-the-server-encryption-key) leaves private accounts’ device keys alone.
 
 | Data | Fields | Encryption off | Encryption on |
 | --- | --- | --- | --- |

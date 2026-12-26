@@ -10,7 +10,7 @@ Copilot knows a lot about a person: their chats, memories, agents and instructio
 
 Encrypting only what is stored would not change that, because the server reads a chat while it answers. The server must therefore not take part in the answer at all. The Linux and Android apps can: they are Rust programs around the web app, and everything a turn needs is Rust already.
 
-The server's disks are expected to be encrypted (LUKS). That covers a stolen disk, so accounts without end-to-end encryption get nothing on top of what Copilot does today.
+The server's disks are expected to be encrypted (LUKS). That covers a stolen disk. RSAuth also seals display names and tool credentials on the server. Account encryption separately protects private records and files from the server.
 
 ## Decision
 

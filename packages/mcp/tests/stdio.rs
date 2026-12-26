@@ -3,7 +3,7 @@
 //!
 //! This test binary is its own MCP server. Run with `serve`, it answers MCP on its stdin and
 //! stdout (rmcp's stdio server); with `silent`, it never answers; with no argument it starts
-//! itself again with `tests` and the environment of an API process (`SECRET_KEY`,
+//! itself again with `tests` and the environment of an API process (`AUTH_ENCRYPTION_KEY`,
 //! `DATABASE_URL`), and that copy runs the tests below one after another (`harness = false`,
 //! so no other tests share the process or its children). A failing test panics, which fails the
 //! run.
@@ -50,7 +50,8 @@ fn main() {
 fn parent() {
     let status = std::process::Command::new(std::env::current_exe().expect("own path"))
         .arg("tests")
-        .env("SECRET_KEY", SECRET)
+        .env("AUTH_ENCRYPTION_KEY", SECRET)
+        .env("AUTH_ENCRYPTION_KEY_PREVIOUS", "previous-test-secret")
         .env("DATABASE_URL", "postgres://copilot:db-password@db/copilot")
         .status()
         .expect("the tests run");
@@ -354,7 +355,7 @@ fn tests() {
     let runtime = tokio::runtime::Runtime::new().expect("a runtime");
     runtime.block_on(async {
         assert_eq!(
-            std::env::var("SECRET_KEY").as_deref(),
+            std::env::var("AUTH_ENCRYPTION_KEY").as_deref(),
             Ok(SECRET),
             "set up like the API"
         );
@@ -435,7 +436,7 @@ async fn the_process_gets_only_its_listed_environment() {
         env, "VISIBLE=yes",
         "env_clear, then only the listed variables"
     );
-    assert!(!env.contains("SECRET_KEY") && !env.contains(SECRET));
+    assert!(!env.contains("AUTH_ENCRYPTION_KEY") && !env.contains(SECRET));
     assert!(!env.contains("DATABASE_URL") && !env.contains("PATH"));
     session.close().await;
 }

@@ -1,6 +1,6 @@
 [package]
 name = "copilot-security"
-description = "AES-256-GCM sealing of stored secrets and the hardened outbound reqwest client builder."
+description = "The hardened outbound reqwest client builder."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,20 +8,14 @@ publish.workspace = true
 license.workspace = true
 
 [dependencies]
-aes-gcm = { workspace = true, features = ["zeroize"] }
-base64 = { workspace = true }
 copilot-core = { workspace = true }
-getrandom = { workspace = true }
 http = { workspace = true }
 hyper-util = { workspace = true }
 reqwest = { workspace = true }
 rustls = { workspace = true }
-sha2 = { workspace = true }
-thiserror = { workspace = true }
 tokio = { workspace = true }
 tower = { workspace = true }
 tracing = { workspace = true }
-zeroize = { workspace = true }
 
 # Android's own certificates need Java (`outbound::client::roots`).
 [target.'cfg(target_os = "android")'.dependencies]
@@ -32,7 +26,6 @@ futures-util = { workspace = true }
 rcgen = { workspace = true }
 tokio = { workspace = true, features = ["io-util"] }
 tokio-rustls = { workspace = true }
-uuid = { workspace = true }
 wiremock = { workspace = true }
 
 [lints]

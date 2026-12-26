@@ -29,7 +29,9 @@ cd copilot
 
 ## 3. Set Up Once
 
-This installs the dependencies, writes `apps/api/.env.local` (with a fresh `SECRET_KEY`), starts Postgres in Docker, applies the migrations, and loads the local seed:
+If you have a database from before RSAuth server sealing, preserve it and its keys. Use a [fresh database](./SELF-HOSTING.md#upgrades) for this build.
+
+This installs the dependencies, writes `apps/api/.env.local` (with fresh server keys), starts Postgres in Docker, applies the migrations, and loads the local seed:
 
 ```bash
 make setup
@@ -109,7 +111,7 @@ When it asks for the server, enter `http://localhost:4000`, the `AUTH_PUBLIC_URL
 | `packages/mcp` | `copilot-mcp`: MCP client over Streamable HTTP, stdio child processes, and the links of devices (programs on the user's computer, plugins) with rmcp (implements `ToolHost`) and the OAuth requests of a tool server sign-in (implements `ToolAuth`) |
 | `packages/plugin-kit` | `copilot-plugin`: the kit for plugins that run on the user's device as WebAssembly, and an example; outside the Cargo workspace, checked by `scripts/tests/plugin-kit.sh`; see `packages/plugin-kit/README.md` |
 | `packages/documents` | `copilot-documents`: the text of PDF and Word files, read in a child process of the server (`server read-document`) or of an app (implements `DocumentReader`) |
-| `packages/security` | `copilot-security`: AES-256-GCM sealing (`SecretCipher`) and the hardened outbound reqwest client builder |
+| `packages/security` | `copilot-security`: the hardened outbound reqwest client builder |
 | `scripts/tests/mockllm` | Dev only: a scriptable fake model server (OpenAI Chat Completions and Responses, and Anthropic) with an MCP server at `/mcp` (and over stdio with `--stdio`); no Copilot crate depends on it and it depends on none (`pnpm boundaries`), so it never reaches the image |
 
 The four adapter crates use only core ports and the outbound client the composition root injects. The Tauri apps (`apps/dca`, `apps/apk`) and their shell (`packages/native`) are excluded from the Cargo workspace, so `make check` never needs WebKitGTK; check them with `scripts/tests/native.sh` where WebKitGTK is installed. An app's build script reads plugin permissions only from its own dependencies, so each app also depends on the plugins its capability grants.
@@ -123,7 +125,7 @@ Identity comes from rsauth (`atb00ker/rsauth`, a Cargo git dependency): users, s
 | Path | Job |
 | --- | --- |
 | `scripts/dev-api.sh` | Runs the API with `apps/api/.env.local` (`make dev`, `make dev-api`), restarting on change when `watchexec` is installed |
-| `scripts/env.dev.sh` | Creates the local env files from their samples and generates a `SECRET_KEY` (`make setup`, CI) |
+| `scripts/env.dev.sh` | Creates the local env files from their samples and generates the server keys (`make setup`, CI) |
 | `scripts/with-env.sh` | Runs a command with an env file loaded, shell variables winning; the Rust binaries read only the process environment |
 | `scripts/lint-rust-imports.sh` | The `rust-imports` rule's `super::` check (`make check` and CI); no Clippy lint covers it |
 | `scripts/boundaries.mjs` | Checks `boundaries.config.mjs` against `cargo metadata` (`pnpm boundaries`) |

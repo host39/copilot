@@ -125,7 +125,6 @@ impl Server {
             ("DB_NAME", "unused"),
             ("DB_USER", "unused"),
             ("DB_PASSWORD", "unused"),
-            ("SECRET_KEY", "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc="),
             ("AUTH_PUBLIC_URL", &address),
             ("AUTH_SETUP_TOKEN", SETUP_TOKEN),
             ("AUTH_OPAQUE_SETUP", &opaque),

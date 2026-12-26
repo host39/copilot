@@ -160,7 +160,6 @@ wait_for "$FAKE/health" "$fake_pid" || fail "mockllm did not start on $FAKE"
 env -u CORS_ALLOWED_ORIGINS \
   ENVIRONMENT=local HOST=127.0.0.1 PORT="$API_PORT" LOG_LEVEL=info WEB_DIR="$WEB" \
   DB_HOST="$DB_HOST" DB_PORT="$DB_PORT" DB_USER="$DB_USER" DB_PASSWORD="$DB_PASSWORD" DB_NAME="$DB" \
-  SECRET_KEY="$(head -c 32 /dev/urandom | base64 | tr -d '\n')" \
   PROVIDERS_FILE="$RUN_DIR/providers.toml" FEATURE_RAG=true \
   ALLOW_PRIVATE_NETWORK=admins AUTH_REGISTRATION=off AUTH_SETUP_TOKEN="$SETUP_TOKEN" \
   AUTH_PUBLIC_URL="$API" AUTH_OPAQUE_SETUP="$("$BIN/server" opaque-setup)" \

@@ -1,6 +1,4 @@
-//! Security adapters: AES-256-GCM sealing of stored secrets (implements the `SecretCipher` port of
-//! `copilot-core`) and the hardened outbound `reqwest::Client` builder, whose DNS resolver applies
-//! the core address policy.
+//! The hardened outbound HTTP client and its address policy.
 //!
 //! Rules:
 //!
@@ -12,9 +10,7 @@
 //! - No `axum`, `sqlx`, `utoipa`, contracts, database, middleware, other adapter, or rsauth
 //!   crates (`pnpm boundaries`).
 
-pub mod cipher;
 pub mod crypto;
 pub mod outbound;
 
-pub use crate::cipher::{AesCipher, FORMAT_VERSION, KEY_LEN, KeyError, SecretKey};
 pub use crate::outbound::{Purpose, clients, server_client};

@@ -1,8 +1,7 @@
 //! Secret sealing port.
 //!
-//! `copilot-security` implements [`SecretCipher`] with AES-256-GCM (sealed format: version byte,
-//! key id byte, 12-byte nonce, ciphertext). Core decides what is sealed and binds every sealed
-//! value to its row through [`SealContext`], so a value copied into another row does not open.
+//! The server uses RSAuth to seal credentials. Core supplies the owner, row and field
+//! through [`SealContext`], so a value copied into another row does not open.
 
 use uuid::Uuid;
 
@@ -18,7 +17,7 @@ pub trait SecretCipher: Send + Sync {
     fn seal(&self, plain: &[u8], aad: &SealContext) -> DomainResult<Vec<u8>>;
 
     /// Fails with [`unreadable`] (`SECRET_UNREADABLE`) when the value does not open, for example
-    /// after a `SECRET_KEY` change. Callers show "Key must be re-entered" instead of a 500.
+    /// if the matching server key is unavailable. Callers show "Key must be re-entered" instead of a 500.
     fn open(&self, sealed: &[u8], aad: &SealContext) -> DomainResult<Secret>;
 }
 

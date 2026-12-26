@@ -156,7 +156,7 @@ Added on 2026-12-04 for issue #12. Administrators share a tool server with every
 
 - Authentication is always on and comes from rsauth: no auth bypass setting. The first registration needs a setup token; administrators create other users unless registration is open.
 - Tenant isolation is enforced by composite foreign keys that include `user_id` (or, for references to shareable items, the referenced item's owner and shared flag, see Shared Tool Servers), plus user-scoped repository methods.
-- Secrets are sealed with AES-256-GCM in a versioned format with a key id and row-bound associated data. `SECRET_KEY` is required everywhere.
+- RSAuth seals display names, tool credentials and pending OAuth secrets with `AUTH_ENCRYPTION_KEY`. The server binds each tool value to its account, row and column.
 - Outbound requests share one hardened client policy (DNS-time address checks, no redirects, no proxy, metadata addresses always blocked); private networks are reachable only by the providers file's connections and admins' tool servers by default.
 
 ## Consequences
@@ -165,7 +165,7 @@ Added on 2026-12-04 for issue #12. Administrators share a tool server with every
 
 - One context concept and one tool code path for every provider.
 - No in-memory state that matters across a restart: approvals, schedules, and messages are all persisted.
-- A self-hoster runs one image, one Postgres volume, and five secrets (`SECRET_KEY`, the two of RSAuth, the database owner's password, and the server role's).
+- A self-hoster runs one image, one Postgres volume, and four secrets (the two of RSAuth, the database owner's password, and the server role's).
 - The interfaces that parallel work depends on are fixed before tracks start.
 - Identity is shared with the owner's other apps: one implementation to review and test, and later sign-in methods arrive through a version bump.
 

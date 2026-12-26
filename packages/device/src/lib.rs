@@ -34,6 +34,9 @@ use crate::profile::{JsonFile, Profile, private_folder};
 use crate::remote::Remote;
 pub use crate::secrets::{MemoryStore, SecretStore};
 
+/// A new vault format needs a separate folder and keyring entries even if the server reuses IDs.
+const ACCOUNTS: &str = "accounts-v2";
+
 /// What the app that runs this is.
 #[derive(Clone)]
 pub struct Options {
@@ -62,7 +65,7 @@ struct State {
 
 impl Device {
     pub fn open(options: Options) -> Result<Self, BoxError> {
-        let accounts = options.folder.join("accounts");
+        let accounts = options.folder.join(ACCOUNTS);
         private_folder(&options.folder)?;
         private_folder(&accounts)?;
         let file = JsonFile::new(options.folder.join("app.json"));

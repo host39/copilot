@@ -41,6 +41,8 @@ Not in this version: retrieval with vector search, running code inside Copilot (
 
 ## Quick Start
 
+For an earlier development installation, read the [fresh database requirement](./docs/SELF-HOSTING.md#upgrades) before running these commands.
+
 You need Docker with Compose v2. This checks out a release (see [Releases](https://github.com/host39/copilot/releases); the commands use `v0.1.0`), pulls its published image, starts Postgres, applies the migrations, and starts the server on `127.0.0.1:3000`:
 
 ```bash
@@ -50,7 +52,6 @@ cd copilot
 umask 077
 cat >deploy/.env <<EOF
 COPILOT_IMAGE=ghcr.io/host39/copilot:0.1.0
-SECRET_KEY=$(openssl rand -base64 32)
 AUTH_PUBLIC_URL=http://127.0.0.1:3000
 AUTH_OPAQUE_SETUP=$(docker run --rm ghcr.io/host39/copilot:0.1.0 server opaque-setup)
 AUTH_ENCRYPTION_KEY=$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=')
@@ -62,7 +63,7 @@ docker compose -f deploy/compose.yml pull
 docker compose -f deploy/compose.yml up -d --no-build
 ```
 
-Keep `deploy/.env`: `SECRET_KEY` seals the stored tool server secrets, and a different one makes them unreadable. To build the image from source instead (a few minutes once), leave `COPILOT_IMAGE` out and run `docker compose -f deploy/compose.yml up -d --build`.
+Keep `deploy/.env` in a secret store. `AUTH_ENCRYPTION_KEY` seals display names and tool credentials. To build the image from source instead (a few minutes once), leave `COPILOT_IMAGE` out and run `docker compose -f deploy/compose.yml up -d --build`.
 
 ### First Run
 
@@ -157,7 +158,7 @@ Download them from the [releases page](https://github.com/host39/copilot/release
 Prerequisites: Rust stable (`rust-toolchain.toml`; rustup installs it on the first build), Node.js 26 (`.nvmrc`) and pnpm 12, Docker for the local Postgres, Make, and `jq` (the API tests). Optional: [`watchexec`](https://github.com/watchexec/watchexec) to restart the API on change.
 
 ```bash
-make setup      # install, create the .env.local files (with a SECRET_KEY), start Postgres, migrate, seed
+make setup      # install, create the .env.local files (with generated server keys), start Postgres, migrate, seed
 make dev        # Postgres, API on :3000 (logs the setup token), web on :4000
 ```
 

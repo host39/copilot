@@ -6,7 +6,7 @@ Accepted, 2026-12-22 (issues #43 and #8). It replaces the personal and shared pr
 
 ## Context
 
-People added provider connections in the app, and their keys were sealed in the database. An operator could not review, version, or automate that setup, every person entered their own key, and a lost `SECRET_KEY` lost the keys. Answers also showed a cost only when a gateway reported one.
+People added provider connections in the app, and their keys were sealed in the database. An operator could not review, version, or automate that setup, every person entered their own key, and losing the server encryption key made those connections unusable. Answers also showed a cost only when a gateway reported one.
 
 ## Decision
 

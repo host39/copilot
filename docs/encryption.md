@@ -75,7 +75,7 @@ The window of an app sends every request to the app itself (`packages/device`). 
 
 | Request | What it does |
 | --- | --- |
-| `GET`, `PUT /app` | The server that the app is connected to. Another server signs out and deletes the account's data from the device |
+| `GET`, `PUT /app` | The server that the app is connected to. Changing servers signs you out and clears only an open, verified account of this generation |
 | `GET /app/encryption` | Where encryption stands, how many changes wait, and the ways to unlock |
 | `POST /app/encryption/recovery-key` | Makes a recovery key, which the person writes down first |
 | `POST /app/encryption`, `DELETE /app/encryption` | Turns encryption on or off |
@@ -87,6 +87,12 @@ The window of an app sends every request to the app itself (`packages/device`). 
 - The app works without the server. Changes wait and are sent later. When two devices changed the same record, the later change wins, and a deletion always wins.
 - Turning encryption on or off goes on after a lost connection or a restart, on this device or another one.
 - The models of the account's own connections end when encryption is turned off, because plain accounts use the operator's.
+
+### Moving to This Build
+
+An earlier installation uses a different account format. Keep the old client, profile, system keyring and deployment together. Sign in again on the new client and set up account encryption again on the [fresh installation](./SELF-HOSTING.md#upgrades). Even at the same server address, a new account starts separately. The app leaves unreadable and earlier-generation stores in place.
+
+The new client uses `accounts-v2/` for account files, `Copilot` / `accounts-v2-<uuid>` for the keyring entry and `copilot.token.accounts-v2` for its native session. `app.json` stores the server address only.
 
 ### Tool Servers
 

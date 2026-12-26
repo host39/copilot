@@ -10,7 +10,7 @@ pub enum KeyState {
     Missing,
     /// Stored, and it opens.
     Set,
-    /// Stored, but it no longer opens (the `SECRET_KEY` changed): it must be entered again.
+    /// Stored, but it no longer opens: it must be entered again.
     Unreadable,
 }
 
