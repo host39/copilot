@@ -1,8 +1,8 @@
 use copilot_core::{
     Audience, BaseUrl, Catalog, CredentialMode, Listed, Location, Module, NetworkScope, Persona,
     PersonaRepository, Plugin, PluginId, PluginKind, PluginRepository, PluginSource,
-    PluginSourceId, RemoteTool, Repository, Slug, SourceKind, ToolServer, ToolServerRepository,
-    UserId,
+    PluginSourceId, RemoteTool, Repository, Slug, SourceKind, ToolListing, ToolServer,
+    ToolServerRepository, UserId,
 };
 use copilot_database::DbPool;
 
@@ -179,6 +179,19 @@ async fn an_mcp_plugin_goes_with_its_server(pool: DbPool) {
             .await
             .unwrap()
     );
+    let replacement = moved.clone().with_name("New name").unwrap();
+    assert!(
+        !plugins
+            .update_plugin(&home, home.updated_at, Some(&replacement), None)
+            .await
+            .unwrap(),
+        "a plugin update does not edit a server now owned by another administrator"
+    );
+    let kept = ToolServerRepository::get_shared(&store, other, server.id())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(kept.name(), moved.name());
     assert_eq!(plugins.plugins(owner, None).await.unwrap()[0].plugin, home);
     ToolServerRepository::share(&store, server.id(), None, CredentialMode::PerUser)
         .await
@@ -249,6 +262,69 @@ async fn a_module_is_its_owners_and_goes_with_its_plugin(pool: DbPool) {
         assert_eq!(found.as_deref(), Some(file.as_slice()));
     }
     assert_eq!(plugins.module(other, tasks.id).await.unwrap(), None);
+
+    let mut changed = tasks.clone();
+    changed.updated_at = at(2);
+    changed.listed.version = Some("2".into());
+    let module = changed.listed.module.as_mut().unwrap();
+    module.tools[0].name = "search".into();
+    let listing = ToolListing {
+        tools: module.tools.clone(),
+        protocol_version: "test".into(),
+        ttl: Some(std::time::Duration::ZERO),
+    };
+    let next = server
+        .clone()
+        .with_listing(&listing, false, at(2))
+        .touched(at(2));
+    let update = async || {
+        plugins
+            .update_plugin(&changed, tasks.updated_at, Some(&next), Some(b"next"))
+            .await
+    };
+    let read = async || {
+        ToolServerRepository::get(&store, owner, server.id())
+            .await
+            .unwrap()
+            .unwrap()
+    };
+    sqlx::query("ALTER TABLE plugins ADD CONSTRAINT refuse_update CHECK (version <> '2')")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(update().await.is_err());
+    assert_eq!(read().await.cache(), server.cache());
+    assert_eq!(plugins.plugins(owner, None).await.unwrap()[0].plugin, tasks);
+    assert_eq!(
+        plugins.module(owner, tasks.id).await.unwrap().unwrap(),
+        b"other"
+    );
+
+    sqlx::query("ALTER TABLE plugins DROP CONSTRAINT refuse_update")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE tool_servers SET tools_review_required = true WHERE id = $1")
+        .bind(server.id().uuid())
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(update().await.unwrap());
+    assert!(
+        !update().await.unwrap(),
+        "a stale update cannot overwrite a newer one"
+    );
+    let stored = read().await;
+    assert!(!stored.review_required());
+    assert_eq!(stored.cache(), next.cache());
+    assert_eq!(
+        plugins.plugins(owner, None).await.unwrap()[0].plugin,
+        changed
+    );
+    assert_eq!(
+        plugins.module(owner, tasks.id).await.unwrap().unwrap(),
+        b"next"
+    );
 
     ToolServerRepository::delete(&store, owner, server.id())
         .await

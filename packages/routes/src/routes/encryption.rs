@@ -139,7 +139,7 @@ pub async fn records(
     responses(
         (status = OK, description = "What became of each change", body = DetailsResponse<WrittenSealed>),
         (status = BAD_REQUEST, description = "Too many records, one twice, or not base64url", body = ErrorResponse),
-        (status = UNPROCESSABLE_ENTITY, description = "All refused: another key (`ENCRYPTION_KEY_REPLACED`), no key (`ENCRYPTION_OFF`), or not in this phase (`ENCRYPTION_PHASE`)", body = ErrorResponse)
+        (status = UNPROCESSABLE_ENTITY, description = "All refused: another key (`ENCRYPTION_KEY_REPLACED`), no key (`ENCRYPTION_OFF`), full storage (`STORAGE_FULL`), or not in this phase (`ENCRYPTION_PHASE`)", body = ErrorResponse)
     )
 )]
 pub async fn write_records(
@@ -480,7 +480,7 @@ pub async fn cancel_open(
     responses(
         (status = NO_CONTENT, description = "Kept until the end. A record that is there already is replaced"),
         (status = BAD_REQUEST, description = "Too many records, or a malformed one", body = ErrorResponse),
-        (status = UNPROCESSABLE_ENTITY, description = "Not in this phase (`ENCRYPTION_PHASE`)", body = ErrorResponse)
+        (status = UNPROCESSABLE_ENTITY, description = "Full storage (`STORAGE_FULL`), or not in this phase (`ENCRYPTION_PHASE`)", body = ErrorResponse)
     )
 )]
 pub async fn open_records(
@@ -537,8 +537,8 @@ pub async fn open_file(
     security(("bearerAuth" = [])),
     request_body = OpenRequest,
     responses(
-        (status = NO_CONTENT, description = "The plaintext is back, and the encrypted records are deleted. The key is left to delete"),
-        (status = UNPROCESSABLE_ENTITY, description = "The records do not fit together or a file is missing (`RECORDS_INVALID`), or not in this phase (`ENCRYPTION_PHASE`)", body = ErrorResponse)
+        (status = NO_CONTENT, description = "The plaintext is back. Excess schedules are turned off. The encrypted records are deleted and the key is left to delete"),
+        (status = UNPROCESSABLE_ENTITY, description = "The records do not fit together or a file is missing (`RECORDS_INVALID`), too many assistants and agents (`PERSONA_LIMIT`), or not in this phase (`ENCRYPTION_PHASE`)", body = ErrorResponse)
     )
 )]
 pub async fn finish_open(

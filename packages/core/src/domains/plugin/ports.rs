@@ -1,9 +1,11 @@
 //! Plugin ports: the user's rows, and the files of a source.
 
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 use url::Url;
 
 use crate::domains::plugin::entities::{Plugin, PluginSource};
+use crate::domains::tool::ToolServer;
 use crate::shared::errors::DomainResult;
 use crate::shared::ids::{PersonaId, PluginId, PluginSourceId, UserId};
 use crate::shared::net::NetworkScope;
@@ -38,6 +40,16 @@ pub trait PluginRepository: Send + Sync {
     ) -> DomainResult<Vec<PersonaPlugin>>;
     /// Adds the plugin, or replaces what an update or the user changes of it.
     async fn save_plugin(&self, plugin: &Plugin) -> DomainResult<()>;
+    /// Replaces the reviewed version, any server change and the module together. A module
+    /// replaces and accepts its listing, while an HTTP server follows the settings rules.
+    /// Returns false without writing if the installed version or its server changed.
+    async fn update_plugin(
+        &self,
+        plugin: &Plugin,
+        previous: DateTime<Utc>,
+        server: Option<&ToolServer>,
+        module: Option<&[u8]>,
+    ) -> DomainResult<bool>;
     /// Stores the module of a `Wasm` plugin, in place of the one before.
     async fn save_module(&self, user: UserId, id: PluginId, file: &[u8]) -> DomainResult<()>;
     async fn module(&self, user: UserId, id: PluginId) -> DomainResult<Option<Vec<u8>>>;

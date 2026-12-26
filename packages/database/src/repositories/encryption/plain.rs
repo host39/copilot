@@ -147,7 +147,7 @@ fn target(reference: &Reference) -> String {
     format!("SELECT target.id FROM {table} target WHERE target.id = plain.\"{column}\"{owner}")
 }
 
-fn insert(kind: RecordKind, part: &RecordPart) -> String {
+fn insert(kind: RecordKind, part: &RecordPart, slots: u64) -> String {
     let main = &kind.parts()[0];
     let is_main = main.table == part.table;
     let mut columns = Vec::new();
@@ -166,6 +166,20 @@ fn insert(kind: RecordKind, part: &RecordPart) -> String {
     for column in part.columns.iter().filter(|column| **column != "seq") {
         let reference = part.references.iter().find(|item| item.column == *column);
         columns.push(format!("\"{column}\""));
+        // The window sees only schedules whose persona survived. Keep the first enabled
+        // schedules by id, regardless of the order in which batches arrived.
+        if part.table == "schedules" && matches!(*column, "enabled" | "next_run_at") {
+            let off = if *column == "enabled" {
+                "false"
+            } else {
+                "NULL"
+            };
+            values.push(format!(
+                "CASE WHEN count(*) FILTER (WHERE plain.enabled) OVER (ORDER BY opened.id) > {slots} \
+                 THEN {off} ELSE plain.{column} END"
+            ));
+            continue;
+        }
         values.push(match reference {
             Some(reference) if reference.missing == Missing::Clear => {
                 if is_later(part.table, reference) {
@@ -217,7 +231,7 @@ fn link(kind: RecordKind, part: &RecordPart, reference: &Reference) -> String {
 }
 
 /// Every statement that moves rows to their tables, in order.
-fn statements() -> Vec<String> {
+fn statements(slots: u64) -> Vec<String> {
     let kinds = RecordKind::PLAIN.into_iter();
     let mut parts: Vec<_> = kinds
         .flat_map(|kind| kind.parts().iter().map(move |part| (kind, part)))
@@ -225,7 +239,7 @@ fn statements() -> Vec<String> {
     parts.sort_by_key(|(_, part)| position(part.table));
     let mut statements: Vec<_> = parts
         .iter()
-        .map(|(kind, part)| insert(*kind, part))
+        .map(|(kind, part)| insert(*kind, part, slots))
         .collect();
     for (kind, part) in parts {
         for reference in part.references {
@@ -242,8 +256,9 @@ fn statements() -> Vec<String> {
 pub(super) async fn import(
     connection: &mut PgConnection,
     user: UserId,
+    slots: u64,
 ) -> Result<bool, sqlx::Error> {
-    for sql in statements() {
+    for sql in statements(slots) {
         sqlx::query(sqlx::AssertSqlSafe(sql))
             .bind(user.uuid())
             .execute(&mut *connection)
@@ -331,7 +346,7 @@ mod tests {
         .unwrap();
 
         let scans = &kind.parts()[1];
-        sqlx::query(sqlx::AssertSqlSafe(insert(kind, scans)))
+        sqlx::query(sqlx::AssertSqlSafe(insert(kind, scans, 0)))
             .bind(owner)
             .execute(&mut *connection)
             .await
