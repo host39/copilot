@@ -1,10 +1,13 @@
 //! Request extractors that fail with the shared error body instead of axum's plain text.
 
-use axum::extract::rejection::JsonRejection;
+use std::error::Error;
+
+use axum::extract::rejection::{JsonDataError, JsonRejection};
 use axum::extract::{FromRequest, OptionalFromRequest, Request};
 use axum::http::StatusCode;
 use copilot_core::DomainError;
 use serde::de::DeserializeOwned;
+use serde_path_to_error::Segment;
 
 use crate::error_handler::HttpError;
 
@@ -46,6 +49,14 @@ where
 }
 
 fn reject(rejection: &JsonRejection) -> HttpError {
+    if let JsonRejection::JsonDataError(error) = rejection {
+        let invalid = DomainError::validation("The request body has an invalid field value.");
+        return match invalid_field(error) {
+            Some(field) => invalid.with_field(field),
+            None => invalid,
+        }
+        .into();
+    }
     match rejection.status() {
         StatusCode::PAYLOAD_TOO_LARGE => HttpError::status(
             StatusCode::PAYLOAD_TOO_LARGE,
@@ -57,8 +68,22 @@ fn reject(rejection: &JsonRejection) -> HttpError {
             "Request body must be JSON (Content-Type: application/json).",
             "UNSUPPORTED_MEDIA_TYPE",
         ),
-        _ => HttpError::Domain(DomainError::validation(rejection.body_text())),
+        _ => DomainError::validation("The request body is not valid JSON.").into(),
     }
+}
+
+/// Keep the outer field name from Axum's structured error. Nested keys can be supplied by a user.
+fn invalid_field(error: &JsonDataError) -> Option<&str> {
+    let path = error
+        .source()?
+        .source()?
+        .downcast_ref::<serde_path_to_error::Error<serde_json::Error>>()?
+        .path();
+    let Segment::Map { key } = path.iter().next()? else {
+        return None;
+    };
+    (!key.is_empty() && key.len() <= 64 && key.bytes().all(|byte| byte.is_ascii_alphanumeric()))
+        .then_some(key.as_str())
 }
 
 #[cfg(test)]
