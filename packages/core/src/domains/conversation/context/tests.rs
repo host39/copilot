@@ -22,6 +22,40 @@ use crate::testing::define;
 
 const MIB: u64 = 1_024 * 1_024;
 
+#[test]
+fn closing_stops_when_the_summary_covers_the_last_turn() {
+    let mut setup = Setup::new();
+    setup.user("Where to?");
+    let answer = setup.answer(
+        vec![Part::Text {
+            text: "Lisbon in May.".to_owned(),
+        }],
+        MessageStatus::Complete,
+    );
+    assert_eq!(
+        foldable(&setup.inputs(), CompactionTrigger::Close, now()),
+        Some(0..2)
+    );
+    setup.summary = Some(HistorySummary {
+        chat_id: setup.chat.id(),
+        user_id: setup.user_id(),
+        through: answer.id(),
+        text: "Plan a May trip to Lisbon.".to_owned(),
+        model: "gpt-test".to_owned(),
+        tokens: 8,
+        source_tokens: 8,
+        input_tokens: None,
+        output_tokens: None,
+        duration_ms: 0,
+        created_at: now(),
+    });
+    assert_eq!(
+        foldable(&setup.inputs(), CompactionTrigger::Close, now()),
+        None
+    );
+    assert!(build(&setup.inputs()).unwrap().summary.is_none());
+}
+
 fn now() -> DateTime<Utc> {
     DateTime::from_timestamp(1_767_225_600, 0).unwrap()
 }

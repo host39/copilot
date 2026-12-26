@@ -90,7 +90,7 @@ pub struct ContextInputs<'a> {
 /// The summary replaces the messages it covers, unless it no longer fits beside the current
 /// turn or covers that turn's question (sent again by a regenerate).
 pub fn build(inputs: &ContextInputs<'_>) -> DomainResult<TurnContext> {
-    if summarized(inputs).is_some() {
+    if summarized(inputs, current_turn(inputs.history)).is_some() {
         match snapshot(inputs) {
             Err(DomainError::Validation { .. }) => {}
             built => return built,
@@ -102,16 +102,18 @@ pub fn build(inputs: &ContextInputs<'_>) -> DomainResult<TurnContext> {
     })
 }
 
-/// The summary with the index of the first message it does not cover, when it can stand in for
-/// messages before the current turn.
-fn summarized<'a>(inputs: &ContextInputs<'a>) -> Option<(&'a HistorySummary, usize)> {
+/// A summary that covers only messages before `first_kept`, with the index where it ends.
+fn summarized<'a>(
+    inputs: &ContextInputs<'a>,
+    first_kept: usize,
+) -> Option<(&'a HistorySummary, usize)> {
     // A model that only draws reads the last message alone.
     if inputs.capabilities.image_only {
         return None;
     }
     let summary = inputs.summary?;
     let end = summary.end(inputs.history)?;
-    (end <= current_turn(inputs.history)).then_some((summary, end))
+    (end <= first_kept).then_some((summary, end))
 }
 
 fn snapshot(inputs: &ContextInputs<'_>) -> DomainResult<TurnContext> {
@@ -127,11 +129,12 @@ fn snapshot(inputs: &ContextInputs<'_>) -> DomainResult<TurnContext> {
         inputs.chat.effective_reasoning(inputs.persona),
     );
     let files = persona_files(inputs);
-    let summarized = summarized(inputs);
+    let current = current_turn(inputs.history);
+    let summarized = summarized(inputs, current);
     let summary = summarized.map(|(summary, _)| summary.text.as_str());
     let mut plan = Plan {
         start: summarized.map_or(0, |(_, end)| end),
-        current: current_turn(inputs.history),
+        current,
         summary,
         preamble: preamble(&files, inputs),
         in_persona: files.iter().map(|file| file.file_id).collect(),
@@ -612,11 +615,16 @@ pub(crate) fn foldable(
     }
     let tools = snapshot_tools(inputs);
     let system = system(inputs, tools.iter().any(|tool| tool.server_id.is_none()));
-    let summarized = summarized(inputs);
+    let current = current_turn(inputs.history);
+    let first_kept = match trigger {
+        CompactionTrigger::Close => inputs.history.len(),
+        _ => current,
+    };
+    let summarized = summarized(inputs, first_kept);
     let files = persona_files(inputs);
     let plan = Plan {
         start: summarized.map_or(0, |(_, end)| end),
-        current: current_turn(inputs.history),
+        current,
         summary: summarized.map(|(summary, _)| summary.text.as_str()),
         preamble: preamble(&files, inputs),
         in_persona: files.iter().map(|file| file.file_id).collect(),
