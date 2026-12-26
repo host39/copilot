@@ -133,6 +133,7 @@ test("a phone signs in, chats, approves a tool call, and closes dialogs with bac
   const sheet = page.getByRole("dialog", { name: "Choose a Model" });
   await expect(sheet).toBeVisible();
   await expect(sheet.getByRole("radio").first()).toBeVisible();
+  await alongTheBottom(page, sheet);
   await page.keyboard.press("Escape");
   await expect(sheet).not.toBeVisible();
 
@@ -151,6 +152,16 @@ test("a phone signs in, chats, approves a tool call, and closes dialogs with bac
   await pickerBesideSend(page);
   await expect(page.locator("header").getByRole("button", { name: /^Model:/ })).toHaveCount(0);
 
+  // Back dismisses only the actions sheet and returns focus to its message.
+  const more = page.getByRole("button", { name: "More Actions" });
+  await more.tap();
+  const actions = page.getByRole("dialog", { name: "More Actions" });
+  await expect(actions.getByRole("menuitem").first()).toBeFocused();
+  await alongTheBottom(page, actions);
+  await page.keyboard.press("Escape");
+  await expect(actions).not.toBeVisible();
+  await expect(more).toBeFocused();
+
   // The tool server goes on for the assistant in the composer's tools menu; the call waits on its
   // approval card until the person taps Approve. The main thread never ends, so nothing can be
   // approved for all of it.
@@ -159,7 +170,9 @@ test("a phone signs in, chats, approves a tool call, and closes dialogs with bac
   const tools = page.getByRole("checkbox", { name: "Fake tools" });
   await tools.tap();
   await expect(tools).toBeChecked();
-  await page.getByRole("button", { name: "Tools" }).tap();
+  const toolSheet = page.getByRole("dialog", { name: "Tools" });
+  await alongTheBottom(page, toolSheet);
+  await toolSheet.getByRole("button", { name: "Close", exact: true }).tap();
   await composer.tap();
   await composer.fill('tool echo {"text": "from the phone"}');
   await page.getByRole("button", { name: "Send" }).tap();
@@ -475,4 +488,22 @@ test("a phone asks about a PDF and opens the page an answer cites", async ({ pag
   await page.keyboard.press("Escape");
   await expect(passage).not.toBeVisible();
   await expect(sources.getByRole("button")).toBeFocused();
+});
+
+test("clearing a memory filter preserves the other choice and restores focus", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/settings/memory");
+  const level = page.getByRole("combobox", { name: "Used In" });
+  const source = page.getByRole("combobox", { name: "Source" });
+  await level.selectOption("user");
+  await source.selectOption("proposed");
+  const clear = page.getByRole("button", { name: "Clear Source Filter" });
+  await expect(clear).toBeVisible();
+  expect((await clear.boundingBox())?.height).toBeGreaterThanOrEqual(40);
+  await fitsTheScreen(page);
+  await clear.tap();
+  await expect(clear).not.toBeVisible();
+  await expect(source).toBeFocused();
+  await expect(source).toHaveValue("any");
+  await expect(level).toHaveValue("user");
 });

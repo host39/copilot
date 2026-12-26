@@ -7,8 +7,8 @@ import { Badge } from "@web/components/Badge/Badge";
 import Button from "@web/components/Button/Button";
 import { ConfirmDialog } from "@web/components/Dialog/ConfirmDialog";
 import { Modal } from "@web/components/Dialog/Modal";
+import { FilterChip } from "@web/components/Form/FilterChip";
 import { FormAlert } from "@web/components/Form/FormAlert";
-import { Select } from "@web/components/Form/Select";
 import { Switch } from "@web/components/Form/Switch";
 import MemoryForm from "@web/components/Memory/MemoryForm";
 import {
@@ -122,19 +122,19 @@ function Filters({
   onChange: (filter: MemoryFilter) => void;
 }) {
   return (
-    <div className="grid grid-cols-2 gap-3">
+    <div className="flex flex-wrap gap-2">
       <input
         type="search"
         value={filter.text}
         onChange={(event) => onChange({ ...filter, text: event.target.value })}
         aria-label="Search Memories"
         placeholder="Search Memories"
-        className="field-input col-span-2 mt-0"
+        className="field-input mt-0"
       />
-      <Select
+      <FilterChip
         label="Used In"
         value={filter.level}
-        onChange={(event) => onChange({ ...filter, level: event.target.value })}
+        onChange={(level) => onChange({ ...filter, level })}
       >
         <option value="any">Anywhere</option>
         <option value="user">All Threads</option>
@@ -143,17 +143,17 @@ function Filters({
             {personaLabel(persona)}
           </option>
         ))}
-      </Select>
-      <Select
+      </FilterChip>
+      <FilterChip
         label="Source"
         value={filter.source}
-        onChange={(event) => onChange({ ...filter, source: event.target.value as SourceFilter })}
+        onChange={(source) => onChange({ ...filter, source: source as SourceFilter })}
       >
         <option value="any">Any</option>
         <option value="you">You</option>
         <option value="model">Model, Accepted</option>
         <option value="proposed">Proposed</option>
-      </Select>
+      </FilterChip>
     </div>
   );
 }

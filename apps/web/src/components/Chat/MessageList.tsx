@@ -117,7 +117,7 @@ export type Between = { key: string; at: string; node: ReactNode };
 function Bubble({ children }: { children: ReactNode }) {
   return (
     <div className="flex justify-end">
-      <div className="max-w-[85%] rounded-md bg-raised px-3 py-2 text-[0.9375rem] leading-relaxed break-words whitespace-pre-wrap text-fg">
+      <div className="max-w-[85%] rounded-lg bg-raised px-3 py-2 text-[0.9375rem] leading-[1.65] break-words whitespace-pre-wrap text-fg">
         {children}
       </div>
     </div>
@@ -258,7 +258,7 @@ function Assistant({
   const hasText = message.parts.some((part) => part.type === "text" && part.text.trim() !== "");
   return (
     // Screen readers hear an answer once it is written, not every piece of it.
-    <div className="space-y-2" aria-live="polite" aria-busy={writing || undefined}>
+    <div className="answer-parts" aria-live="polite" aria-busy={writing || undefined}>
       {groupParts(message.parts).map((item) => {
         const key = `${message.id}-${item.index}`;
         if ("calls" in item) {

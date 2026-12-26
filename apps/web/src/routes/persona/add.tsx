@@ -110,7 +110,7 @@ export default function AddPersona({ kind }: { kind: PersonaKind }) {
           </optgroup>
         ))}
       </Select>
-      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+      <div className="dialog-actions">
         <Button variant="secondary" onClick={modal?.close} disabled={form.busy}>
           Cancel
         </Button>

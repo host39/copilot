@@ -12,7 +12,7 @@ type ButtonProps = {
 const VARIANT_CLASS_MAP: Record<ButtonVariant, string> = {
   primary: "bg-accent text-on-accent hover:bg-accent-hover",
   secondary: "border border-line bg-canvas text-fg hover:bg-raised",
-  danger: "bg-danger text-canvas hover:opacity-90",
+  danger: "border border-line bg-canvas text-danger hover:bg-raised",
   ghost: "text-fg hover:bg-raised",
 };
 
@@ -27,7 +27,7 @@ const Button: FC<PropsWithChildren<ButtonProps>> = ({
 }) => {
   const variantClass = VARIANT_CLASS_MAP[variant];
   const baseClassName =
-    "inline-flex min-h-9 items-center justify-center gap-2 rounded-md px-3.5 py-1.5 text-sm font-medium pointer-coarse:min-h-10 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-60";
+    "inline-flex min-h-8 items-center justify-center gap-2 rounded-md px-3 py-1 text-sm font-medium pointer-coarse:min-h-10 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-60";
 
   return (
     <button

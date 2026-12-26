@@ -65,7 +65,7 @@ export function ConfirmDialog({
       onClick={backdrop.onClick}
       className="m-auto w-[min(28rem,calc(100vw-2rem))] rounded-lg border border-line bg-canvas p-0 text-fg shadow-xl"
     >
-      <div className="space-y-4 p-5">
+      <div className="space-y-4 p-4 sm:px-5">
         <h1 id={titleId} className="text-lg font-semibold">
           {title}
         </h1>
@@ -73,7 +73,7 @@ export function ConfirmDialog({
           {children}
         </div>
         <FormAlert>{error}</FormAlert>
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <div className="dialog-actions">
           <Button variant="secondary" onClick={onCancel} disabled={busy}>
             Cancel
           </Button>

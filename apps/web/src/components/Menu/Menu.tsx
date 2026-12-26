@@ -1,3 +1,4 @@
+import { ChoicePanel } from "@web/components/Dialog/ChoicePanel";
 import { KeyHint } from "@web/components/Shortcuts/Keys";
 import type { ShortcutId } from "@web/shortcuts";
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
@@ -113,40 +114,39 @@ export function Menu({
         {trigger ?? <LuEllipsisVertical aria-hidden />}
       </button>
       {open ? (
-        <div
-          id={id}
-          role="menu"
-          aria-label={label}
-          tabIndex={-1}
-          onKeyDown={move}
+        <ChoicePanel
+          title={label}
+          onClose={() => setOpen(false)}
           className={`menu-panel absolute z-30 ${PLACE_CLASS_MAP[`${side}-${align}`]}`}
         >
-          {items.map((item) => (
-            <button
-              key={item.key}
-              type="button"
-              {...(item.checked === undefined
-                ? { role: "menuitem" }
-                : { role: "menuitemradio", "aria-checked": item.checked })}
-              onClick={() => {
-                setOpen(false);
-                // Focus goes back to the button, so a dialog the action opens returns it there.
-                button.current?.focus();
-                item.onSelect();
-              }}
-              className={`menu-item ${TONE_CLASS_MAP[item.tone ?? "default"]}`}
-            >
-              {item.icon ? (
-                <span aria-hidden className="flex w-4 shrink-0 justify-center text-muted">
-                  {item.icon}
-                </span>
-              ) : null}
-              <span className="min-w-0 flex-1 truncate">{item.label}</span>
-              {item.hint ? <KeyHint id={item.hint} /> : null}
-              {item.checked ? <LuCheck aria-hidden className="shrink-0 text-fg" /> : null}
-            </button>
-          ))}
-        </div>
+          <div id={id} role="menu" aria-label={label} tabIndex={-1} onKeyDown={move}>
+            {items.map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                {...(item.checked === undefined
+                  ? { role: "menuitem" }
+                  : { role: "menuitemradio", "aria-checked": item.checked })}
+                onClick={() => {
+                  setOpen(false);
+                  // Focus goes back to the button, so a dialog the action opens returns it there.
+                  button.current?.focus();
+                  item.onSelect();
+                }}
+                className={`menu-item ${TONE_CLASS_MAP[item.tone ?? "default"]}`}
+              >
+                {item.icon ? (
+                  <span aria-hidden className="flex w-4 shrink-0 justify-center text-muted">
+                    {item.icon}
+                  </span>
+                ) : null}
+                <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                {item.hint ? <KeyHint id={item.hint} /> : null}
+                {item.checked ? <LuCheck aria-hidden className="shrink-0 text-fg" /> : null}
+              </button>
+            ))}
+          </div>
+        </ChoicePanel>
       ) : null}
     </div>
   );

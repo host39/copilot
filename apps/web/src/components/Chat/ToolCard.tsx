@@ -107,7 +107,7 @@ function Arguments({ call }: { call: ToolCall }) {
   return (
     <>
       <p className="text-xs text-muted">Arguments</p>
-      <pre className="max-h-64 overflow-auto text-xs whitespace-pre-wrap">
+      <pre className="max-h-64 overflow-auto rounded-lg bg-surface p-2 font-mono text-[0.8125rem] whitespace-pre-wrap">
         {argumentText(call.arguments)}
       </pre>
     </>
@@ -127,7 +127,7 @@ export function ToolCard({ call, result, running = false, ...names }: ToolCardPr
   const { title, source } = toolLabel(call, names);
   const text = result ? resultText(result) : "";
   return (
-    <details className="rounded-md border border-line bg-canvas text-sm">
+    <details className="rounded-lg border border-line bg-canvas text-sm">
       <summary className="flex min-h-9 cursor-pointer items-center gap-2 px-2.5 py-1.5 pointer-coarse:min-h-10">
         <span className="min-w-0 flex-1 truncate">
           <span className="font-medium">{title}</span>
@@ -144,7 +144,9 @@ export function ToolCard({ call, result, running = false, ...names }: ToolCardPr
           <>
             <p className="text-xs text-muted">Result</p>
             {text ? (
-              <pre className="max-h-64 overflow-auto text-xs whitespace-pre-wrap">{text}</pre>
+              <pre className="max-h-64 overflow-auto rounded-lg bg-surface p-2 font-mono text-[0.8125rem] whitespace-pre-wrap">
+                {text}
+              </pre>
             ) : null}
             {result.truncated ? (
               <p className="text-xs text-muted">The result is shortened here.</p>
@@ -247,7 +249,7 @@ function ApprovalCard({
   const proposal = readProposal(call);
   return (
     <li className="space-y-2 rounded-lg border border-attention bg-canvas p-3.5 text-sm">
-      <p className="flex items-center gap-2 font-semibold">
+      <p className="flex items-center gap-2 font-display font-semibold">
         <LuBell aria-hidden className="size-4 shrink-0 text-warn" />
         Needs Approval
       </p>
@@ -259,7 +261,7 @@ function ApprovalCard({
             Run <strong>{approvalTitle(call, title)}</strong>
             {call.serverId === null ? null : ` on ${source}`}, with
           </p>
-          <pre className="max-h-64 overflow-auto text-xs whitespace-pre-wrap">
+          <pre className="max-h-64 overflow-auto rounded-lg bg-surface p-2 font-mono text-[0.8125rem] whitespace-pre-wrap">
             {argumentText(call.arguments)}
           </pre>
         </>
@@ -289,7 +291,7 @@ function ApprovalCard({
             maxLength={500}
             className="field-input mt-0"
           />
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2 max-sm:*:flex-1 max-sm:*:min-w-fit">
             <Button disabled={busy} onClick={() => onChoose("once", "")}>
               Approve
             </Button>

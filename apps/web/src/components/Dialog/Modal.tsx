@@ -12,7 +12,7 @@ import {
 import { LuArrowLeft, LuX } from "react-icons/lu";
 import { Link } from "react-router-dom";
 
-export type Placement = "center" | "side" | "large" | "wide" | "palette";
+export type Placement = "center" | "sheet" | "side" | "large" | "wide" | "palette";
 
 type ModalProps = {
   open: boolean;
@@ -24,7 +24,8 @@ type ModalProps = {
   onClose: () => void;
   children: ReactNode;
   /**
-   * `center` is a small centered sheet; `large` a taller and wider one (a list, a long form);
+   * `center` opens in the middle. `sheet` moves to the bottom on phones.
+   * `large` is a taller and wider dialog (a list, a long form);
    * `wide` a big fixed-size panel with room for a side list (Settings); `palette` sits near the
    * top (Search); `side` slides in at the right edge, full height. On phones `large`, `wide`,
    * and `palette` fill the screen.
@@ -92,9 +93,12 @@ export function useModalDirty(dirty: boolean) {
 const FULL_ON_PHONES =
   "max-sm:m-0 max-sm:h-dvh max-sm:max-h-none max-sm:w-full max-sm:max-w-none max-sm:rounded-none max-sm:border-0";
 
+const CENTER =
+  "m-auto max-h-[min(40rem,calc(100dvh-2rem))] w-[min(32rem,calc(100vw-2rem))] rounded-lg border";
+
 const PLACEMENT_CLASS_MAP: Record<Placement, string> = {
-  center:
-    "m-auto max-h-[min(40rem,calc(100dvh-2rem))] w-[min(32rem,calc(100vw-2rem))] rounded-lg border",
+  center: CENTER,
+  sheet: `${CENTER} max-sm:top-auto max-sm:bottom-0 max-sm:m-0 max-sm:max-h-[85dvh] max-sm:w-full max-sm:max-w-none max-sm:rounded-b-none max-sm:border-x-0 max-sm:border-b-0 max-sm:pb-[env(safe-area-inset-bottom)]`,
   large: `m-auto max-h-[min(48rem,calc(100dvh-4rem))] w-[min(44rem,calc(100vw-2rem))] rounded-lg border ${FULL_ON_PHONES}`,
   // Up to `md` it fills the screen: its side list and content then take turns.
   wide: "m-auto h-[min(44rem,calc(100dvh-4rem))] max-h-none w-[min(64rem,calc(100vw-4rem))] max-w-none rounded-lg border max-md:m-0 max-md:h-dvh max-md:w-full max-md:rounded-none max-md:border-0",

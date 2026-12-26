@@ -377,7 +377,7 @@ export function ChatHeader({ chat, persona, usage }: ChatHeaderProps) {
           {renaming ? (
             <TitleForm chat={chat} onDone={() => setRenaming(false)} />
           ) : (
-            <h1 className="max-w-full min-w-0 font-sans">
+            <h1 className="max-w-full min-w-0">
               <Menu
                 label={actions}
                 align="start"
