@@ -13,6 +13,10 @@
 -- `CHECK` that the owner is the row's own user or the server is shared. A row can therefore name
 -- its own servers, or a shared one, and never another user's personal server.
 --
+-- Every sealed bytea below is a complete RSAuth value under AUTH_ENCRYPTION_KEY, bound to its
+-- account, column and primary key. This baseline requires a fresh database. Old tool credentials
+-- and account display names cannot be opened in this format.
+--
 -- The `reference_owner` trigger fills the two columns before every write: the referenced row's
 -- owner and `true` when it is shared, else the writing row's own user and `false`. Pointing at
 -- another user's personal server so gives a key that does not exist (a foreign key violation),

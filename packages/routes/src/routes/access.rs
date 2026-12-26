@@ -471,6 +471,87 @@ mod tests {
 
     #[sqlx::test(migrations = false)]
     #[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
+    async fn reseal_preserves_owners_viewers_and_display_names(pool: DbPool) {
+        use crate::helpers::auth::testing::{ENCRYPTION_KEY, with_keys};
+        use crate::helpers::testing::{config, live_app_with};
+
+        let app = live_app(pool.clone()).await;
+        let admin = register(&app, "admin").await;
+        let viewer = other_user(&app, &admin, "viewer").await;
+        let create = |name| {
+            call(
+                &app,
+                &admin,
+                Method::POST,
+                "/api/tool-servers",
+                Some(
+                    json!({"name": name, "url": "https://mcp.example.com/mcp", "bearer": "owner-only"}),
+                ),
+            )
+        };
+        let personal = create("Personal").await;
+        let shared = create("Shared").await;
+        let personal = format!(
+            "/api/tool-servers/{}",
+            personal.body["data"]["id"].as_str().unwrap()
+        );
+        let id = shared.body["data"]["id"].as_str().unwrap();
+        let grant = call(
+            &app,
+            &admin,
+            Method::PUT,
+            &format!("/api/tool-servers/{id}/access"),
+            Some(json!({"audience":"everyone", "credentials":"per_user", "userIds":[]})),
+        )
+        .await;
+        assert_eq!(grant.status, StatusCode::OK);
+        let shared = format!("/api/shared/tool-servers/{id}");
+        let saved = call(
+            &app,
+            &viewer,
+            Method::PUT,
+            &format!("{shared}/credentials"),
+            Some(json!({"bearer":"viewer-only"})),
+        )
+        .await;
+        assert_eq!(saved.status, StatusCode::OK);
+        drop(app);
+
+        let next = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE";
+        let both = with_keys(next, Some(ENCRYPTION_KEY));
+        let current = with_keys(next, None);
+        // Missing the previous key leaves the old values in place. A locked viewer
+        // credential must keep the maintenance command from reporting success too.
+        assert!(current.reseal(&pool).await.is_err());
+        let mut locked = pool.begin().await.unwrap();
+        sqlx::query("SELECT 1 FROM tool_server_credentials FOR UPDATE")
+            .fetch_one(&mut *locked)
+            .await
+            .unwrap();
+        assert!(both.reseal(&pool).await.is_err());
+        locked.rollback().await.unwrap();
+
+        for identity in [both.clone(), current] {
+            let mut config = config();
+            config.identity = identity;
+            let app = live_app_with(pool.clone(), config).await;
+            let owner = call(&app, &admin, Method::GET, &personal, None).await;
+            assert_eq!(owner.body["data"]["credentials"], "set");
+            for (token, expected) in [(&admin, "missing"), (&viewer, "set")] {
+                let read = call(&app, token, Method::GET, &shared, None).await;
+                assert_eq!(read.body["data"]["ownCredentials"], expected);
+                assert!(!read.body.to_string().contains("viewer-only"));
+            }
+            let me = call(&app, &viewer, Method::GET, "/api/auth/me", None).await;
+            assert_eq!(me.body["data"]["displayName"], "viewer");
+            both.reseal(&pool)
+                .await
+                .expect("completes, then is a no-op");
+        }
+    }
+
+    #[sqlx::test(migrations = false)]
+    #[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
     async fn each_user_keeps_their_own_tool_server_credentials(pool: DbPool) {
         let app = live_app(pool).await;
         let admin = register(&app, "admin").await;

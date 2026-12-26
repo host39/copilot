@@ -18,7 +18,7 @@ args: Array<string>,
  */
 envNames: Array<string>, 
 /**
- * Whether variables are stored; `unreadable` after a `SECRET_KEY` change.
+ * Whether variables are stored; `unreadable` if the matching server key is unavailable.
  */
 env: KeyState, 
 /**

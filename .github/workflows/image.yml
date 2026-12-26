@@ -65,8 +65,7 @@ jobs:
 
       - name: Build and start
         run: |
-          echo "SECRET_KEY=$(openssl rand -base64 32)" >deploy/.env
-          echo "DB_PASSWORD=$(openssl rand -hex 24)" >>deploy/.env
+          echo "DB_PASSWORD=$(openssl rand -hex 24)" >deploy/.env
           echo "DB_SERVER_PASSWORD=$(openssl rand -hex 24)" >>deploy/.env
           echo "AUTH_ENCRYPTION_KEY=$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=')" >>deploy/.env
           echo "AUTH_PUBLIC_URL=http://127.0.0.1:3000" >>deploy/.env

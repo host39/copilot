@@ -2,6 +2,7 @@
 
 mod documents;
 mod lies;
+mod preservation;
 mod schedules;
 mod server;
 mod tools;

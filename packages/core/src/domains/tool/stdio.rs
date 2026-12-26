@@ -147,7 +147,7 @@ impl fmt::Debug for Names<'_> {
 }
 
 /// The environment of a stdio server's process: the only variables it gets (the API's own
-/// environment, with `DATABASE_URL`-style settings and `SECRET_KEY`, never reaches it). Sealed as
+/// environment, with `DATABASE_URL`-style settings and `AUTH_ENCRYPTION_KEY`, never reaches it). Sealed as
 /// one JSON object of name to value (`env_sealed`). `Debug` prints the names only.
 #[derive(Clone, Default, Eq, PartialEq)]
 pub struct StdioEnv {

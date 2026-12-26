@@ -1,4 +1,4 @@
-//! A reversible stand-in for the AES-256-GCM cipher.
+//! A reversible stand-in for server-side sealing.
 
 use std::sync::atomic::{AtomicU8, Ordering};
 
@@ -8,7 +8,7 @@ use crate::shared::secret::Secret;
 
 /// Seals as `key id || aad length (u32 BE) || aad || plain`. It is not encryption; it keeps the
 /// real cipher's observable rules: a value opens only with the same key id and the same
-/// [`SealContext`]. [`FakeCipher::rotate`] simulates a `SECRET_KEY` change.
+/// [`SealContext`]. [`FakeCipher::rotate`] simulates removing an old server key.
 #[derive(Debug, Default)]
 pub struct FakeCipher {
     key_id: AtomicU8,

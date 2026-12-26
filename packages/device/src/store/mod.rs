@@ -31,6 +31,8 @@ mod tools;
 mod vectors;
 
 use std::collections::HashSet;
+use std::fs::{self, File};
+use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock, PoisonError};
 use std::time::Duration;
@@ -44,8 +46,7 @@ pub use crate::store::error::{StoreError, StoreResult};
 pub use crate::store::sync::{Content, Incoming, Outgoing, Server, Standing, Tables, Task};
 
 const SCHEMA: &str = include_str!("schema.sql");
-/// Goes up with every change of the schema. A database of another version is made again from the
-/// server's records.
+/// Goes up with every change of the schema. Never replace another version: it may have unsent work.
 const VERSION: i64 = 12;
 /// Requests that read at once.
 const READERS: usize = 3;
@@ -92,29 +93,83 @@ struct Readers {
 }
 
 impl Store {
-    /// Opens the database or makes a new one.
+    /// Includes sidecars left over from an interrupted write, even without the main file.
+    pub(crate) fn present(path: &Path) -> io::Result<bool> {
+        let mut found = false;
+        for file in Self::files(path) {
+            match fs::symlink_metadata(&file) {
+                Ok(metadata) if metadata.is_file() && (found || file == path) => found = true,
+                Ok(_) => return Err(io::Error::from(ErrorKind::InvalidData)),
+                Err(error) if error.kind() == ErrorKind::NotFound => {}
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(found)
+    }
+
+    /// Makes a new database only in an empty slot.
+    pub fn new(
+        path: &Path,
+        key: &StoreKey,
+        user: UserId,
+        clock: Arc<dyn Clock>,
+    ) -> StoreResult<Self> {
+        if Self::present(path)? {
+            return Err(StoreError::Value("occupied".to_owned()));
+        }
+        File::create_new(path)?;
+        Self::start(path, key, user, clock, true)
+    }
+
+    /// Opens an existing database only. A missing file or an empty database is an error.
     pub fn open(
         path: &Path,
         key: &StoreKey,
         user: UserId,
         clock: Arc<dyn Clock>,
     ) -> StoreResult<Self> {
-        let mut writer = connect(path, key, OpenFlags::default())?;
+        // Even closing a writable SQLite handle can checkpoint a pending WAL.
+        Self::verify(path, key)?;
+        Self::start(path, key, user, clock, false)
+    }
+
+    /// Check a local store before accepting a remote end of encryption.
+    pub(crate) fn verify(path: &Path, key: &StoreKey) -> StoreResult<()> {
+        let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+        let connection = connect(path, key, flags)?;
+        Self::version(&connection, VERSION)
+    }
+
+    fn version(connection: &Connection, expected: i64) -> StoreResult<()> {
+        let version: i64 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
+        if version != expected {
+            return Err(StoreError::Value("user_version".to_owned()));
+        }
+        Ok(())
+    }
+
+    fn start(
+        path: &Path,
+        key: &StoreKey,
+        user: UserId,
+        clock: Arc<dyn Clock>,
+        fresh: bool,
+    ) -> StoreResult<Self> {
+        let flags = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+        let mut writer = connect(path, key, flags)?;
+        Self::version(&writer, if fresh { 0 } else { VERSION })?;
         writer.pragma_update(None, "journal_mode", "wal")?;
         // A crash of the app loses nothing. After a power cut the last changes may be gone.
         writer.pragma_update(None, "synchronous", "normal")?;
         writer.pragma_update(None, "journal_size_limit", JOURNAL)?;
         // What a first load wrote may still be beside the database, where reading it is slow.
         writer.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))?;
-        let version: i64 = writer.pragma_query_value(None, "user_version", |row| row.get(0))?;
-        if version == 0 {
+        if fresh {
             let transaction = writer.transaction()?;
             transaction.execute_batch(SCHEMA)?;
             transaction.execute_batch(&records::triggers())?;
             transaction.pragma_update(None, "user_version", VERSION)?;
             transaction.commit()?;
-        } else if version != VERSION {
-            return Err(StoreError::Value("user_version".to_owned()));
         }
         let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
         let idle = (0..READERS)
@@ -137,8 +192,8 @@ impl Store {
     }
 
     /// The files that a database at `path` consists of.
-    pub fn files(path: &Path) -> [PathBuf; 3] {
-        ["", "-wal", "-shm"].map(|suffix| {
+    pub fn files(path: &Path) -> [PathBuf; 4] {
+        ["", "-wal", "-shm", "-journal"].map(|suffix| {
             let mut name = path.as_os_str().to_owned();
             name.push(suffix);
             PathBuf::from(name)

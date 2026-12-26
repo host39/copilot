@@ -1,7 +1,7 @@
 # Self-hosted Copilot: Postgres, a one-off migrate step, and the server, from one image.
 #
 #   export COPILOT_IMAGE=ghcr.io/host39/copilot:0.1.0
-#   export SECRET_KEY="$(openssl rand -base64 32)" DB_PASSWORD="$(openssl rand -hex 24)" \
+#   export DB_PASSWORD="$(openssl rand -hex 24)" \
 #     DB_SERVER_PASSWORD="$(openssl rand -hex 24)" \
 #     AUTH_ENCRYPTION_KEY="$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=')" \
 #     AUTH_OPAQUE_SETUP="$(docker run --rm "$COPILOT_IMAGE" server opaque-setup)" \
@@ -10,10 +10,9 @@
 #
 # Without COPILOT_IMAGE, `up -d --build` builds the image from this checkout as copilot:local.
 #
-# Keep the five secrets (for example in deploy/.env, which compose reads): a new SECRET_KEY
-# makes every stored tool server credential unreadable, a new AUTH_OPAQUE_SETUP makes every
-# password fail, and a new AUTH_ENCRYPTION_KEY makes every account unreadable. The AI connections come from
-# PROVIDERS_FILE and their keys from providers.env next to this file (docs/PROVIDERS.md). Install and upgrade are the same command:
+# Preserve both server keys and both database passwords outside the database. See
+# docs/SELF-HOSTING.md for the fresh database requirement and key rotation.
+# The AI connections come from PROVIDERS_FILE and their keys from providers.env (docs/PROVIDERS.md).
 # `migrate` connects as the database owner (`copilot`), applies rsauth's `auth`
 # migrations, then Copilot's, and grants the server's role (`copilot_server`, password
 # DB_SERVER_PASSWORD) the rows of every table and nothing more; the server starts only after
@@ -81,13 +80,13 @@ services:
       PROVIDERS_FILE: /etc/copilot/providers.toml
       DB_USER: copilot_server
       DB_PASSWORD: ${DB_SERVER_PASSWORD:?set DB_SERVER_PASSWORD}
-      SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY (openssl rand -base64 32)}
       ALLOW_PRIVATE_NETWORK: ${ALLOW_PRIVATE_NETWORK:-admins}
       # The address people open Copilot at (https://copilot.example.com). Every sign-in is made
       # for it. Plain http works for localhost and 127.0.0.1 only.
       AUTH_PUBLIC_URL: ${AUTH_PUBLIC_URL:?set AUTH_PUBLIC_URL (the address people open)}
       AUTH_OPAQUE_SETUP: ${AUTH_OPAQUE_SETUP:?set AUTH_OPAQUE_SETUP (server opaque-setup)}
       AUTH_ENCRYPTION_KEY: ${AUTH_ENCRYPTION_KEY:?set AUTH_ENCRYPTION_KEY}
+      AUTH_ENCRYPTION_KEY_PREVIOUS: ${AUTH_ENCRYPTION_KEY_PREVIOUS:-}
       AUTH_REGISTRATION: ${AUTH_REGISTRATION:-off}
       # Unset: the server logs a setup token once (`rsauth.setup.token-issued`).
       AUTH_SETUP_TOKEN: ${AUTH_SETUP_TOKEN:-}

@@ -4,7 +4,7 @@
 //! Every start of a process asks core's gate first (`MCP_STDIO_ENABLED`, and the owner is an
 //! administrator at that moment), then runs exactly
 //! `Command::new(command).args(args).env_clear().envs(listed).current_dir(<MCP_STDIO_DIR>/<cwd>)`:
-//! no shell, no inherited environment (the API's `SECRET_KEY` and database password never reach
+//! no shell, no inherited environment (the API's `AUTH_ENCRYPTION_KEY` and database password never reach
 //! it), in its own directory, as the leader of its own process group so its children end with
 //! it. A process that has not finished the MCP handshake within `Limits::stdio_start` is killed.
 //! At the end of its run (or its listing) the process is stopped as the MCP specification
@@ -17,7 +17,7 @@
 //! process.
 //!
 //! A cleared environment is not enough on its own: a program runs as the server's user and could
-//! read the server's `/proc/<pid>/environ` (or attach to it) and find `SECRET_KEY` and the
+//! read the server's `/proc/<pid>/environ` (or attach to it) and find `AUTH_ENCRYPTION_KEY` and the
 //! database password there. [`harden`] makes the server non-dumpable, which hands those files to
 //! root and refuses same-user tracing; the composition root calls it when stdio servers are on.
 
@@ -56,7 +56,7 @@ pub(crate) type Pipes = AsyncRwTransport<RoleClient, ChildStdout, ChildStdin>;
 /// Marks this process non-dumpable (`prctl(PR_SET_DUMPABLE, 0)`), for a server that runs stdio
 /// programs: its `/proc/<pid>` files (`environ`, `mem`, and the rest) then belong to root, and
 /// processes of the same user may no longer trace it, so a program it starts cannot read
-/// `SECRET_KEY` or the database password out of it. The programs themselves stay dumpable
+/// `AUTH_ENCRYPTION_KEY` or the database password out of it. The programs themselves stay dumpable
 /// (`execve` resets the flag). Core dumps of the server are off from then on. Linux only;
 /// elsewhere it does nothing.
 pub fn harden() -> io::Result<()> {

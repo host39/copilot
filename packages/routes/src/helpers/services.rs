@@ -140,7 +140,7 @@ impl Adapters {
         let mut host = McpHost::new(tools.clone());
         if setup.stdio_dir.is_some() || setup.features.rag {
             // The programs run as this process's user: without this they could read its
-            // environment (`SECRET_KEY`, the database password) from `/proc`.
+            // environment (`AUTH_ENCRYPTION_KEY`, the database password) from `/proc`.
             copilot_mcp::harden()?;
         }
         if let Some(dir) = &setup.stdio_dir {

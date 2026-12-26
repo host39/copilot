@@ -27,13 +27,16 @@ use axum::middleware::{Next, from_fn};
 use axum::response::Response;
 use copilot_contracts::ErrorResponse;
 use copilot_core::shared::constants::SESSION_RECHECK_SECS;
-use copilot_core::{Accounts, Actor, DomainError, DomainResult, UserId};
+use copilot_core::{
+    Accounts, Actor, DomainError, DomainResult, SealContext, Secret, SecretCipher, UserId,
+    unreadable,
+};
 use copilot_database::{DbPool, Env};
 use copilot_middleware::HttpError;
 use rsauth::contracts::DisableVaultRequest;
 use rsauth::{
-    AuthConfig, AuthError, AuthService, AuthUser, BuildError, Principal, Refusal, Role, RsAuth,
-    User, VaultService,
+    AuthConfig, AuthError, AuthService, AuthUser, BuildError, Place, Principal, Refusal, Role,
+    RsAuth, SealedColumn, SealedField, Sealer, User, VaultService,
 };
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
@@ -47,9 +50,93 @@ const RAW_DISABLE: &str = "/auth/vault/disable";
 /// How often expired sessions and stale sign-in failure records are deleted.
 const PURGE_INTERVAL: Duration = Duration::from_secs(60 * 60);
 
+/// The same fixed fields drive normal credential operations and key replacement.
+/// Only these source-controlled names and row expressions may enter the rotation SQL.
+#[derive(Clone, Copy)]
+struct ToolField {
+    field: SealedField,
+    row: &'static str,
+}
+
+const VIEWER: &str = "public.tool_server_credentials";
+
+impl ToolField {
+    const fn new(purpose: &'static str, table: &'static str, column: &'static str) -> Self {
+        Self {
+            field: SealedField::new(purpose, table, column),
+            row: "id",
+        }
+    }
+
+    const fn viewer(purpose: &'static str, column: &'static str) -> Self {
+        Self {
+            field: SealedField::new(purpose, VIEWER, column),
+            row: "row(tool_server_id,user_id)",
+        }
+    }
+
+    fn column(self) -> SealedColumn {
+        SealedColumn::of_account(self.field, self.row, "user_id")
+    }
+}
+
+const TOOL_FIELDS: [ToolField; 7] = [
+    ToolField::new("tool-headers", "public.tool_servers", "headers_sealed"),
+    ToolField::new("tool-environment", "public.tool_servers", "env_sealed"),
+    ToolField::new(
+        "tool-client-secret",
+        "public.tool_servers",
+        "oauth_client_secret_sealed",
+    ),
+    ToolField::new("tool-tokens", "public.tool_servers", "oauth_tokens_sealed"),
+    ToolField::viewer("viewer-headers", "headers_sealed"),
+    ToolField::viewer("viewer-tokens", "oauth_tokens_sealed"),
+    ToolField::new("tool-sign-in-flow", "public.oauth_flows", "sealed"),
+];
+
+/// A viewer's key is the composite primary key as Postgres writes it with `::text`.
+/// The account is always the owner of the value, including on a shared server.
+fn place(context: &SealContext) -> DomainResult<Place> {
+    let entry = TOOL_FIELDS
+        .iter()
+        .find(|entry| {
+            entry.field.table().strip_prefix("public.") == Some(context.table)
+                && entry.field.name() == context.column
+        })
+        .ok_or_else(|| {
+            DomainError::internal("api.sealing.field.unknown", "Unregistered secret field")
+        })?;
+    let owner = rsauth::UserId::from(context.user_id.uuid());
+    let row = if entry.field.table() == VIEWER {
+        format!("({},{})", context.row_id, context.user_id)
+    } else {
+        context.row_id.to_string()
+    };
+    Ok(entry.field.at(owner, row))
+}
+
+#[derive(Debug)]
+struct ServerCipher(Sealer);
+
+impl SecretCipher for ServerCipher {
+    fn seal(&self, plain: &[u8], context: &SealContext) -> DomainResult<Vec<u8>> {
+        Ok(self.0.seal(&place(context)?, plain))
+    }
+
+    fn open(&self, sealed: &[u8], context: &SealContext) -> DomainResult<Secret> {
+        self.0
+            .open(&place(context)?, sealed)
+            .map(Secret::new)
+            .map_err(|_| unreadable())
+    }
+}
+
 /// rsauth's settings, from its `AUTH_*` variables (documented in `docs/ENV.md`).
 #[derive(Clone, Debug)]
-pub struct IdentityConfig(AuthConfig);
+pub struct IdentityConfig {
+    auth: AuthConfig,
+    cipher: Arc<ServerCipher>,
+}
 
 impl IdentityConfig {
     /// Reads the `AUTH_*` variables. Fails with the name of every invalid one.
@@ -59,14 +146,52 @@ impl IdentityConfig {
         let mut vars = env.vars().clone();
         let vault = vars.insert("AUTH_VAULT".to_owned(), "true".to_owned());
         let is_off = vault.is_some_and(|value| !matches!(value.trim(), "" | "true"));
-        match AuthConfig::parse(&vars) {
-            Ok(config) if !is_off => Ok(Self(config)),
-            Ok(_) => Err(vec!["AUTH_VAULT"]),
-            Err(mut error) => {
-                error.fields.extend(is_off.then_some("AUTH_VAULT"));
-                Err(error.fields)
-            }
+        let missing = env.get("AUTH_ENCRYPTION_KEY").is_none();
+        let config = AuthConfig::parse(&vars).map_err(|error| error.fields);
+        let mut fields = config.as_ref().err().cloned().unwrap_or_default();
+        if missing && !fields.contains(&"AUTH_ENCRYPTION_KEY") {
+            fields.push("AUTH_ENCRYPTION_KEY");
         }
+        if is_off {
+            fields.push("AUTH_VAULT");
+        }
+        if !fields.is_empty() {
+            return Err(fields);
+        }
+        Self::new(config?)
+    }
+
+    fn new(config: AuthConfig) -> Result<Self, Vec<&'static str>> {
+        let encryption = config
+            .encryption()
+            .ok_or_else(|| vec!["AUTH_ENCRYPTION_KEY"])?;
+        let cipher = ServerCipher(rsauth::sealer(encryption, "copilot"));
+        Ok(Self {
+            auth: config,
+            cipher: Arc::new(cipher),
+        })
+    }
+
+    pub(crate) fn cipher(&self) -> Arc<dyn SecretCipher> {
+        self.cipher.clone()
+    }
+
+    /// The caller checks the schema before any protected rows are read.
+    pub(crate) async fn reseal(&self, pool: &DbPool) -> DomainResult<()> {
+        let columns = TOOL_FIELDS.map(ToolField::column);
+        let report = rsauth::reseal(pool, &self.cipher.0, &columns)
+            .await
+            .map_err(to_domain)?;
+        if report.unreadable > 0 || !report.finished() {
+            return Err(DomainError::internal(
+                "api.sealing.incomplete",
+                format!(
+                    "{} values unreadable, {} remaining. Keep the previous key configured, check the keys and rerun server reseal.",
+                    report.unreadable, report.remaining
+                ),
+            ));
+        }
+        Ok(())
     }
 }
 
@@ -86,7 +211,7 @@ impl Identity {
     pub async fn start(pool: DbPool, config: &IdentityConfig) -> DomainResult<Self> {
         RsAuth::builder()
             .pool(pool)
-            .config(config.0.clone())
+            .config(config.auth.clone())
             .build()
             .await
             .map(Self)
@@ -398,19 +523,28 @@ pub(crate) mod testing {
     pub const SETUP_TOKEN: &str = "test-setup-token-0123456789";
     const SERVER: &str = "https://copilot.example";
     const OPAQUE_SETUP: &str = "opaque-v1:DWw2ywi8Dh-RJfqFNs_5RsxkbfyeQfn5uUZ6DPW3pkHGIpx6KDC6CMycZvafzNOKMm0cLNC9enf4uefaWHRcnVzp6m0XugmQTKiPo9eiXpGWtTxyqXb22LY1zFzRNIUBaLHB6pTEXh-qd-WVYYuuKi9K78YrnwDT9MRKZbpxPXs";
-    const ENCRYPTION_KEY: &str = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8";
+    pub const ENCRYPTION_KEY: &str = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8";
 
     pub fn config() -> IdentityConfig {
-        IdentityConfig(
+        with_keys(ENCRYPTION_KEY, None)
+    }
+
+    pub fn with_keys(current: &str, previous: Option<&str>) -> IdentityConfig {
+        let mut keys = EncryptionConfig::new(current).expect("a valid key");
+        if let Some(previous) = previous {
+            keys = keys.previous(previous).expect("a distinct previous key");
+        }
+        IdentityConfig::new(
             AuthConfig::builder()
                 .public_url(SERVER)
                 .setup_token(SETUP_TOKEN)
                 .opaque_setup(OPAQUE_SETUP)
-                .encryption(EncryptionConfig::new(ENCRYPTION_KEY).expect("a valid key"))
+                .encryption(keys)
                 .vault(true)
                 .build()
                 .expect("valid auth config"),
         )
+        .expect("server key")
     }
 
     /// A password the client registers: the request, then the record for the server's answer.
@@ -481,7 +615,7 @@ pub(crate) mod testing {
         ports.opaque = Some(Arc::new(Server::new()));
         let auth = RsAuth::builder()
             .ports(ports)
-            .config(config().0)
+            .config(config().auth)
             .build()
             .await
             .expect("rsauth on fakes");
@@ -503,6 +637,71 @@ mod tests {
 
     use super::*;
     use crate::helpers::testing::{request, send};
+
+    #[test]
+    fn tool_fields_bind_the_row_and_account_across_rotation() {
+        let old = testing::config().cipher();
+        let next = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE";
+        let both = testing::with_keys(next, Some(testing::ENCRYPTION_KEY)).cipher();
+        let new = testing::with_keys(next, None).cipher();
+        let context = SealContext {
+            table: "tool_servers",
+            column: "headers_sealed",
+            row_id: Uuid::now_v7(),
+            user_id: UserId::new(Uuid::now_v7()),
+        };
+        let fields = [
+            ("tool_servers", "headers_sealed"),
+            ("tool_servers", "env_sealed"),
+            ("tool_servers", "oauth_tokens_sealed"),
+            ("tool_servers", "oauth_client_secret_sealed"),
+            ("tool_server_credentials", "headers_sealed"),
+            ("tool_server_credentials", "oauth_tokens_sealed"),
+            ("oauth_flows", "sealed"),
+        ];
+        assert_eq!(fields.len(), TOOL_FIELDS.len());
+        for (table, column) in fields {
+            let at = SealContext {
+                table,
+                column,
+                ..context
+            };
+            let original = old.seal(b"fixture", &at).unwrap();
+            assert_eq!(both.open(&original, &at).unwrap().expose(), b"fixture");
+            assert!(new.open(&original, &at).is_err());
+            let fresh = both.seal(b"updated", &at).unwrap();
+            assert_eq!(new.open(&fresh, &at).unwrap().expose(), b"updated");
+            assert!(old.open(&fresh, &at).is_err());
+            for other in [
+                SealContext {
+                    user_id: UserId::new(Uuid::now_v7()),
+                    ..at
+                },
+                SealContext {
+                    row_id: Uuid::now_v7(),
+                    ..at
+                },
+                if at == context {
+                    SealContext {
+                        table: "tool_server_credentials",
+                        ..context
+                    }
+                } else {
+                    context
+                },
+            ] {
+                assert_eq!(
+                    both.open(&fresh, &other).unwrap_err().code(),
+                    copilot_core::SECRET_UNREADABLE
+                );
+            }
+        }
+        let unknown = SealContext {
+            column: "other",
+            ..context
+        };
+        assert!(both.seal(b"fixture", &unknown).is_err());
+    }
 
     fn principal(role: Role) -> Principal {
         Principal::new(
@@ -688,6 +887,7 @@ mod tests {
         assert_eq!(
             fields,
             [
+                "AUTH_ENCRYPTION_KEY",
                 "AUTH_OPAQUE_SETUP",
                 "AUTH_PUBLIC_URL",
                 "AUTH_REGISTRATION",
@@ -705,13 +905,19 @@ mod tests {
         fields.sort_unstable();
         assert_eq!(
             fields,
-            ["AUTH_OPAQUE_SETUP", "AUTH_REGISTRATION", "AUTH_VAULT"]
+            [
+                "AUTH_ENCRYPTION_KEY",
+                "AUTH_OPAQUE_SETUP",
+                "AUTH_REGISTRATION",
+                "AUTH_VAULT"
+            ]
         );
         let setup = opaque_setup();
         let env = Env::from([
             public_url,
             ("AUTH_VAULT", "false"),
             ("AUTH_OPAQUE_SETUP", setup.as_str()),
+            ("AUTH_ENCRYPTION_KEY", testing::ENCRYPTION_KEY),
         ]);
         let fields = IdentityConfig::parse(&env).expect_err("cannot be turned off");
         assert_eq!(fields, ["AUTH_VAULT"]);
@@ -719,6 +925,7 @@ mod tests {
             public_url,
             ("AUTH_REGISTRATION", "open"),
             ("AUTH_OPAQUE_SETUP", setup.as_str()),
+            ("AUTH_ENCRYPTION_KEY", testing::ENCRYPTION_KEY),
         ]);
         assert!(IdentityConfig::parse(&env).is_ok());
     }

@@ -70,7 +70,7 @@ pub struct StdioProgram {
     pub args: Vec<String>,
     /// The names of its environment variables, the only ones it gets.
     pub env_names: Vec<String>,
-    /// Whether variables are stored; `unreadable` after a `SECRET_KEY` change.
+    /// Whether variables are stored; `unreadable` if the matching server key is unavailable.
     pub env: KeyState,
     /// Its working directory, relative to the server's `MCP_STDIO_DIR`.
     pub cwd: String,
@@ -320,7 +320,7 @@ pub struct ToolServerResponse {
     pub tool_modes: BTreeMap<String, ToolMode>,
     pub enabled: bool,
     /// Whether a bearer token or custom headers are stored. Lists report `set` or `missing`;
-    /// details report `unreadable` after a `SECRET_KEY` change.
+    /// details report `unreadable` if the matching server key is unavailable.
     pub credentials: KeyState,
     pub auth_mode: AuthMode,
     /// The sign-in of an `oauth` server; `null` in the other modes.

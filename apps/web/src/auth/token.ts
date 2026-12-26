@@ -4,9 +4,13 @@
 // third-party scripts), and in memory when storage is blocked. Signing out revokes it on the server
 // (`POST /auth/logout`) before it is cleared here.
 
+import { isNative } from "@web/config";
 import { readItem, removeItem, writeItem } from "@web/storage";
 
-const TOKEN_KEY = "copilot.token";
+// The native accounts-v2 store starts with a new sign-in, even at the same server address.
+function tokenKey(): string {
+  return isNative() ? "copilot.token.accounts-v2" : "copilot.token";
+}
 
 type Listener = () => void;
 
@@ -21,7 +25,7 @@ function notify(): void {
 /** The stored token, or `null` when signed out. */
 export function getToken(): string | null {
   if (!loaded) {
-    current = readItem(TOKEN_KEY);
+    current = readItem(tokenKey());
     loaded = true;
   }
   return current;
@@ -30,14 +34,14 @@ export function getToken(): string | null {
 export function setToken(token: string): void {
   loaded = true;
   current = token;
-  writeItem(TOKEN_KEY, token);
+  writeItem(tokenKey(), token);
   notify();
 }
 
 export function clearToken(): void {
   const had = getToken() !== null;
   current = null;
-  removeItem(TOKEN_KEY);
+  removeItem(tokenKey());
   if (had) notify();
 }
 
@@ -54,8 +58,8 @@ export function subscribeToken(listener: Listener): () => void {
  * token or misses a new one.
  */
 export function followStorage(event: Pick<StorageEvent, "key">): void {
-  if (event.key !== TOKEN_KEY && event.key !== null) return;
-  const next = readItem(TOKEN_KEY);
+  if (event.key !== tokenKey() && event.key !== null) return;
+  const next = readItem(tokenKey());
   if (loaded && next === current) return;
   loaded = true;
   current = next;

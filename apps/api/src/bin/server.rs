@@ -1,5 +1,6 @@
 //! Long-running HTTP server (the default entrypoint). `server opaque-setup` prints a new
-//! `AUTH_OPAQUE_SETUP` instead and exits. `server read-document` is the process that the server
+//! `AUTH_OPAQUE_SETUP` instead and exits. `server reseal` rotates stored credentials and display names.
+//! `server read-document` is the process that the server
 //! starts for each document (`copilot_documents`).
 
 use std::io::Write;
@@ -10,7 +11,7 @@ use std::time::Duration;
 use copilot_core::BoxError;
 use copilot_core::shared::constants::{HEADER_READ_TIMEOUT_SECS, SHUTDOWN_LIMIT_SECS};
 use copilot_routes::helpers::auth::opaque_setup;
-use copilot_routes::helpers::bootstrap::{ApiContext, drain};
+use copilot_routes::helpers::bootstrap::{ApiContext, drain, reseal};
 use copilot_routes::helpers::serve::serve as run;
 use tokio::net::TcpListener;
 use tokio_util::sync::CancellationToken;
@@ -32,23 +33,15 @@ async fn start() -> ExitCode {
             Err(_) => ExitCode::FAILURE,
         };
     }
+    if std::env::args().nth(1).as_deref() == Some("reseal") {
+        return match reseal().await {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => start_failed(error),
+        };
+    }
     let context = match ApiContext::create().await {
         Ok(context) => context,
-        Err(error) => {
-            // The logger may not be installed yet, so this is the one place that writes to stderr.
-            // The causes follow the key, for example "Auth schema is out of date: run migrations".
-            let mut line = format!("api.server.start.failed {error}");
-            let mut source = error.source();
-            while let Some(cause) = source {
-                line.push_str(&format!(": {cause}"));
-                source = cause.source();
-            }
-            #[allow(clippy::print_stderr)]
-            {
-                eprintln!("{line}");
-            }
-            return ExitCode::FAILURE;
-        }
+        Err(error) => return start_failed(error),
     };
 
     match serve(context).await {
@@ -58,6 +51,22 @@ async fn start() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+fn start_failed(error: BoxError) -> ExitCode {
+    // The logger may not be installed yet, so this is the one place that writes to stderr.
+    // The causes follow the key, for example "Auth schema is out of date: run migrations".
+    let mut line = format!("api.server.start.failed {error}");
+    let mut source = error.source();
+    while let Some(cause) = source {
+        line.push_str(&format!(": {cause}"));
+        source = cause.source();
+    }
+    #[allow(clippy::print_stderr)]
+    {
+        eprintln!("{line}");
+    }
+    ExitCode::FAILURE
 }
 
 async fn serve(context: ApiContext) -> Result<(), BoxError> {

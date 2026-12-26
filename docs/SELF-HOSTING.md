@@ -1,6 +1,6 @@
 # Self-Hosting
 
-Copilot runs as one server process next to one Postgres database. The image holds everything: the `server` binary (the API, which also serves the web app), the `migrate` binary (rsauth's `auth` migrations, then Copilot's, plus the database roles), and the web bundle at `/app/web`. File bytes live in Postgres too, so the database is the only state besides `SECRET_KEY`. Run exactly one server per database ([ADR-005](./adr/005-copilot-architecture.md)): runs, the scheduler, and stream limits live in that process.
+Copilot runs as one server process next to one Postgres database. The image holds everything: the `server` binary (the API, which also serves the web app), the `migrate` binary (rsauth's `auth` migrations, then Copilot's, plus the database roles), and the web bundle at `/app/web`. File bytes live in Postgres too, so keep a database backup and preserve the matching server secrets separately. Run exactly one server per database ([ADR-005](./adr/005-copilot-architecture.md)): runs, the scheduler, and stream limits live in that process.
 
 What it needs: Docker with Compose v2, a few hundred MB of disk for the image and Postgres (plus the files people upload), and little memory (the server idles at about 31 MB). Each release publishes the image as `ghcr.io/host39/copilot:<version>` (amd64), so an install downloads about 25 MB and builds nothing. Building it from source instead compiles the Rust binaries, which takes a few minutes and a couple of GB of memory once.
 
@@ -18,6 +18,8 @@ The image is built from the [`Dockerfile`](../apps/api/Dockerfile) of the API in
 
 ## Install
 
+For an earlier development installation, read [Upgrades](#upgrades) first. Use a separate deployment, for example on another host, to avoid reusing its Compose project, volume or secrets.
+
 Pick a release from the [releases page](https://github.com/host39/copilot/releases) (the commands use `v0.1.0`) and check out its tag, which holds the matching `deploy/compose.yml`:
 
 ```bash
@@ -27,7 +29,6 @@ cd copilot
 umask 077
 cat >deploy/.env <<EOF
 COPILOT_IMAGE=ghcr.io/host39/copilot:0.1.0
-SECRET_KEY=$(openssl rand -base64 32)
 AUTH_PUBLIC_URL=http://127.0.0.1:3000
 AUTH_OPAQUE_SETUP=$(docker run --rm ghcr.io/host39/copilot:0.1.0 server opaque-setup)
 AUTH_ENCRYPTION_KEY=$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=')
@@ -75,15 +76,22 @@ The compose file fixes `ENVIRONMENT=production` (JSON logs) and `DB_SSL=false` (
 
 | Secret | Used by | If it is lost or changed |
 | --- | --- | --- |
-| `SECRET_KEY` | The server: seals tool server headers and sign-ins (AES-256-GCM) | Every stored secret becomes unreadable; the app asks for it again on each tool server, and nothing else is lost. There is no key rotation: keep this value with your backups |
 | `AUTH_OPAQUE_SETUP` | The server: password sign-in (OPAQUE, so the server never sees a password) | Every password stops working, and people need a new link from an administrator. Keep this value with your backups. To replace it, set the old value as `AUTH_OPAQUE_SETUP_PREVIOUS` until everyone has signed in once |
-| `AUTH_ENCRYPTION_KEY` | The server: seals display names in the database | No account opens until the old value is back. Keep it with your backups |
+| `AUTH_ENCRYPTION_KEY` | The server seals display names, tool credentials and pending OAuth secrets | Existing values need their original key. Follow the [rotation procedure](#rotate-the-server-encryption-key) before removing it |
 | `DB_PASSWORD` | Postgres and `migrate`: the database owner, which owns the schema | Postgres sets it only when it creates the volume. To change it later, run `ALTER ROLE copilot PASSWORD '...'` in `psql` first, then update `deploy/.env` |
 | `DB_SERVER_PASSWORD` | The server's role `copilot_server`: reads and writes rows only (no DDL, no superuser, no roles) | `migrate` sets the role's password on every `up`, so changing it in `deploy/.env` and running `up -d` rotates it |
 | Provider keys (`deploy/providers.env`) | The server: requests to the model providers | Change the key there and run `up -d` |
 | `AUTH_SETUP_TOKEN` | The first registration only | Irrelevant once an account exists |
 
 Keep `deploy/.env` and `deploy/providers.env` readable by their owner only (`umask 077` above), out of version control (`.gitignore` covers both), and in your password manager or secret store. The server never holds the owner's password, and it never logs keys, tokens, or passwords (the one exception is a generated setup token, logged while no account exists so you can create the first one).
+
+### Rotate the Server Encryption Key
+
+1. Stop the server with `docker compose -f deploy/compose.yml stop copilot`. Leave Postgres running and take a [backup](#backups). Keep a separate copy of the matching keys for as long as you keep that backup.
+2. In `deploy/.env`, move the current value to `AUTH_ENCRYPTION_KEY_PREVIOUS`. Set `AUTH_ENCRYPTION_KEY` to a fresh value from `openssl rand -base64 32 | tr '+/' '-_' | tr -d '='`. Leave `AUTH_OPAQUE_SETUP` unchanged.
+3. Run `docker compose -f deploy/compose.yml run --rm --no-deps copilot server reseal`. The command uses the server database role. It rewrites display names and stored tool secrets in batches, then counts values still marked with another key. It skips values already marked with the current key.
+4. If the command fails, keep both keys. Check the key values and resolve any row locks, then repeat step 3. A partial rotation can leave values under both keys. Never start an old writer during the transition.
+5. After a successful run with zero unreadable and zero remaining values, remove `AUTH_ENCRYPTION_KEY_PREVIOUS` and run `docker compose -f deploy/compose.yml up -d --no-deps copilot`. Verify sign-in, display names and tool connections. Take a new backup.
 
 ## First Start
 
@@ -208,7 +216,7 @@ Many MCP servers (most of those started with `npx` or `uvx`) speak stdio rather 
 
 What Copilot guarantees:
 
-- **No shell, no inherited environment.** The program runs as `Command::new(path).args(args).env_clear().envs(yours).current_dir(dir)`: arguments are never expanded or split, and the program gets only the variables you entered (stored encrypted under `SECRET_KEY`, never shown again), not `SECRET_KEY`, the database password, or `PATH`. That is why the path must be absolute.
+- **No shell, no inherited environment.** The program runs as `Command::new(path).args(args).env_clear().envs(yours).current_dir(dir)`: arguments are never expanded or split, and the program gets only the variables you entered (stored encrypted under `AUTH_ENCRYPTION_KEY`, never shown again), not `AUTH_ENCRYPTION_KEY`, the database password, or `PATH`. That is why the path must be absolute.
 - **The server's environment stays hidden.** The program runs as the server's user, which could otherwise read the server's environment from `/proc/<pid>/environ` or attach a debugger to it. With `MCP_STDIO_ENABLED` on, the server marks itself non-dumpable when it starts: its `/proc` files then belong to root and processes of its user may not trace it. This holds only while nothing else of that user holds the secrets: do not add an init process (Docker's `init: true`, `tini`) to the Copilot container, because it starts with the same environment and user and the programs could read it there; outside Docker, keep the environment file readable by root only (systemd reads it before it switches users).
 - **Its own directory.** Each server works in `<MCP_STDIO_DIR>/<working directory>` (its id when you leave it empty), created owner-only on first use; a path that leaves `MCP_STDIO_DIR`, also through a symbolic link, is refused.
 - **Administrators only, checked every time.** Only administrators add stdio servers or change their programs, and only while `MCP_STDIO_ENABLED` is on. Before every start of a program Copilot reads both again: turning the setting off, or demoting or disabling the administrator who owns the server, stops it from starting at once, even in a chat that is already running. A stdio server belongs to its administrator, so it is only ever offered in that administrator's own assistants, chats, and schedules.
@@ -293,7 +301,7 @@ Programs then run as `copilot` with what that user may read; `ProtectSystem=stri
 
 ### Behind a Bridge
 
-The server runs as the bridge's child process in its own container, away from Copilot's process, its environment (`SECRET_KEY`, the database password), and its files. This example runs the reference memory server behind [supergateway](https://github.com/supercorp-ai/supergateway), whose `streamableHttp` output serves the MCP endpoint at `/mcp`:
+The server runs as the bridge's child process in its own container, away from Copilot's process, its environment (`AUTH_ENCRYPTION_KEY`, the database password), and its files. This example runs the reference memory server behind [supergateway](https://github.com/supercorp-ai/supergateway), whose `streamableHttp` output serves the MCP endpoint at `/mcp`:
 
 ```yaml
 # deploy/compose.override.yml
@@ -370,6 +378,8 @@ What travels where:
 
 ## Upgrades
 
+**This build needs a fresh database for installations from before RSAuth server sealing.** The account and tool formats changed. Migration, server startup and `server reseal` refuse incompatible histories. Keep the old deployment, database and matching keys together with the old client, profile and system keyring. Start a separate installation with a new volume and URL. Register again, sign in on the new client and set up account encryption again where needed. [Device storage](./encryption.md#moving-to-this-build) has changed. Switching servers clears only an open, verified account of this generation and leaves unreadable and earlier stores in place. Never edit migration history to force an upgrade. The steps below apply only to compatible releases.
+
 Before `1.0.0` a new version may need an empty database: the release's upgrade notes say so. From `1.0.0` on, every version upgrades the one before it.
 
 Install and upgrade are the same `up`: `migrate` runs first and the server starts only after it succeeded. Migrations go forward only, each in its own transaction, rsauth's (schema `auth`, history `auth._sqlx_migrations`) before Copilot's (history `public._sqlx_migrations`). The order:
@@ -420,7 +430,7 @@ A backup then holds the vectors too, and restores only onto a Postgres that has 
 
 ## Backups
 
-One `pg_dump` of the `copilot` database is the whole backup, because file bytes live in Postgres. Keep `SECRET_KEY` with it, or the stored tool server headers and sign-ins cannot be read after a restore, and keep `deploy/providers.toml` and `deploy/providers.env`, which hold the AI connections. A dump is consistent without stopping the server.
+One `pg_dump` of the `copilot` database is the whole backup, because file bytes live in Postgres. Preserve the matching server keys separately, including the previous encryption key for backups taken during rotation. Keep `deploy/providers.toml` and `deploy/providers.env`, which hold the AI connections. A dump is consistent without stopping the server.
 
 A backup from before a person turned on [end-to-end encryption](./encryption.md) still has their data in plaintext, until it is deleted. The same goes for chats that a person deleted or had removed in Settings, Retention.
 
@@ -528,4 +538,4 @@ docker run --rm --env-file copilot.env ghcr.io/host39/copilot:0.1.0 migrate
 docker run -d --env-file copilot.env -p 127.0.0.1:3000:3000 ghcr.io/host39/copilot:0.1.0
 ```
 
-`copilot.env` holds `ENVIRONMENT`, the `DB_*` variables, `SECRET_KEY`, `AUTH_PUBLIC_URL`, `AUTH_OPAQUE_SETUP`, `AUTH_ENCRYPTION_KEY`, and whatever else you set ([ENV.md](./ENV.md)); run `migrate` as the database owner with `DB_SERVER_PASSWORD`, and the server as `copilot_server`. The image sets `HOST=0.0.0.0`, `PORT=3000`, and `WEB_DIR=/app/web`. With no shell in the image, inspect a container with `docker logs` rather than `exec`. To build the image yourself, run `docker build -f apps/api/Dockerfile -t copilot .` at the repository root. CI builds it and starts the compose stack whenever the image's inputs change, and on a version tag pushes the image it tested to `ghcr.io/host39/copilot` (`.github/workflows/image.yml`).
+`copilot.env` holds `ENVIRONMENT`, the `DB_*` variables, `AUTH_PUBLIC_URL`, `AUTH_OPAQUE_SETUP`, `AUTH_ENCRYPTION_KEY`, and whatever else you set ([ENV.md](./ENV.md)); run `migrate` as the database owner with `DB_SERVER_PASSWORD`, and the server as `copilot_server`. The image sets `HOST=0.0.0.0`, `PORT=3000`, and `WEB_DIR=/app/web`. With no shell in the image, inspect a container with `docker logs` rather than `exec`. To build the image yourself, run `docker build -f apps/api/Dockerfile -t copilot .` at the repository root. CI builds it and starts the compose stack whenever the image's inputs change, and on a version tag pushes the image it tested to `ghcr.io/host39/copilot` (`.github/workflows/image.yml`).

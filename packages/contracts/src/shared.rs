@@ -38,7 +38,7 @@ pub enum BuiltinTool {
 pub enum KeyState {
     Missing,
     Set,
-    /// Stored, but sealed with another `SECRET_KEY`: it must be entered again.
+    /// The stored credential cannot be opened and must be entered again.
     Unreadable,
 }
 

@@ -317,14 +317,14 @@ impl State {
         let response = self.remote.send(&server, request).await;
         match (path.as_str(), response, token) {
             (LOGOUT, response, Some(token)) => {
-                self.encryption.sign_out(Some(&token)).await;
+                self.encryption.sign_out(Some((&server, &token))).await;
                 response
             }
-            (PERSON, Ok(response), _) if response.status().is_success() => {
+            (PERSON, Ok(response), Some(token)) if response.status().is_success() => {
                 let (parts, body) = response.into_parts();
                 let body = to_bytes(body, PERSON_MAX).await;
                 let body = body.map_err(|error| DeviceError::Unreachable(error.to_string()))?;
-                self.encryption.keep_person(&body).await;
+                self.encryption.keep_person(&server, &token, &body).await;
                 Ok(Response::from_parts(parts, body.into()))
             }
             (PERSON, Err(error @ DeviceError::Unreachable(_)), Some(token)) => {

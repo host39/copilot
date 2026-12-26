@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Creates the local env files from their samples when they are missing, then gives the API
-# generated secrets (SECRET_KEY, AUTH_ENCRYPTION_KEY, AUTH_OPAQUE_SETUP) where they are blank or absent. Existing values are never changed.
+# generated secrets (AUTH_ENCRYPTION_KEY, AUTH_OPAQUE_SETUP) where they are blank or absent. Existing values are never changed.
 #
 #   apps/api/.env.sample  -> apps/api/.env.local
 #   apps/web/.env.example -> apps/web/.env.local
@@ -42,7 +42,6 @@ random() {
   head -c 32 /dev/urandom | base64 | tr -d '\n'
 }
 
-if missing SECRET_KEY; then fill SECRET_KEY "$(random)"; fi
 if missing AUTH_ENCRYPTION_KEY; then
   fill AUTH_ENCRYPTION_KEY "$(random | tr '+/' '-_' | tr -d '=')"
 fi

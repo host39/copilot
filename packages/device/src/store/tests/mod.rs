@@ -39,7 +39,7 @@ fn at(seconds: i64) -> DateTime<Utc> {
 
 fn open(folder: &TempDir, user: UserId) -> StoreResult<Store> {
     let clock = Arc::new(FixedClock::new(at(900)));
-    Store::open(&folder.path().join("copilot.db"), &KEY, user, clock)
+    Store::new(&folder.path().join("copilot.db"), &KEY, user, clock)
 }
 
 fn store() -> (TempDir, Store, UserId) {
@@ -233,7 +233,8 @@ async fn the_file_is_encrypted_and_another_key_does_not_open_it() {
     drop(store);
     let clock = Arc::new(FixedClock::new(at(0)));
     assert!(Store::open(&path, &[8; 32], user, clock).is_err());
-    let again = open(&folder, user).expect("opens again");
+    let clock = Arc::new(FixedClock::new(at(900)));
+    let again = Store::open(&path, &KEY, user, clock).expect("opens again");
     assert_eq!(
         SettingsRepository::get(&again, user).await.unwrap(),
         Some(settings)
@@ -1036,4 +1037,30 @@ async fn a_main_thread_is_one_and_follows_its_assistants_name() {
     ChatRepository::insert_main(&store, &main).await.unwrap();
     let again = ChatRepository::get(&store, user, main.id()).await.unwrap();
     assert!(again.is_some(), "cleared, and there again");
+}
+
+#[test]
+fn an_orphaned_sidecar_or_unsupported_schema_is_never_a_fresh_store() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("copilot.db");
+    let user = UserId::new(Uuid::now_v7());
+    let clock = || Arc::new(FixedClock::new(at(0)));
+    assert!(Store::open(&path, &KEY, user, clock()).is_err());
+    assert!(!path.exists());
+    for sidecar in Store::files(&path).into_iter().skip(1) {
+        fs::write(&sidecar, b"pending").unwrap();
+        assert!(Store::new(&path, &KEY, user, clock()).is_err());
+        assert!(!path.exists());
+        assert_eq!(fs::read(&sidecar).unwrap(), b"pending");
+        fs::remove_file(sidecar).unwrap();
+    }
+    for version in [0, VERSION + 1] {
+        let db = connect(&path, &KEY, OpenFlags::default()).unwrap();
+        db.pragma_update(None, "user_version", version).unwrap();
+        drop(db);
+        let before = fs::read(&path).unwrap();
+        assert!(Store::open(&path, &KEY, user, clock()).is_err());
+        assert!(Store::new(&path, &KEY, user, clock()).is_err());
+        assert_eq!(fs::read(&path).unwrap(), before);
+    }
 }

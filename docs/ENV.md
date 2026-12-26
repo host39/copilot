@@ -4,7 +4,7 @@ Every setting is an environment variable. The Rust binaries read the process env
 
 | Where | How the variables get there |
 | --- | --- |
-| Development | `make setup` (through `scripts/env.dev.sh`) copies `apps/api/.env.sample` to `apps/api/.env.local` and `apps/web/.env.example` to `apps/web/.env.local`, and `apps/api/providers.sample.toml` to `apps/api/providers.toml`, when they are missing, and fills in a generated `SECRET_KEY` when the API's is blank. `scripts/with-env.sh <file> <command>` loads a file first (variables already set in the shell win), which is how `make dev`, `make migrate`, `make seed`, and `scripts/tests/integration.sh` use `apps/api/.env.local` |
+| Development | `make setup` (through `scripts/env.dev.sh`) copies `apps/api/.env.sample` to `apps/api/.env.local` and `apps/web/.env.example` to `apps/web/.env.local`, and `apps/api/providers.sample.toml` to `apps/api/providers.toml`, when they are missing, and generates missing server keys. `scripts/with-env.sh <file> <command>` loads a file first (variables already set in the shell win), which is how `make dev`, `make migrate`, `make seed`, and `scripts/tests/integration.sh` use `apps/api/.env.local` |
 | Compose | [`deploy/compose.yml`](../deploy/compose.yml) sets most of them and reads the rest from the shell or `deploy/.env` (see [SELF-HOSTING.md](./SELF-HOSTING.md)) |
 | Image | The `Dockerfile` sets `HOST=0.0.0.0`, `PORT=3000`, `WEB_DIR=/app/web`, and glibc's `MALLOC_MMAP_THRESHOLD_=1048576` (buffers of 1 MiB and more go back to the system when freed) |
 
@@ -27,7 +27,6 @@ Values are trimmed, and a blank value counts as unset. Invalid or missing variab
 | `PORT` | No | `3000` | HTTP port, 1 to 65535 |
 | `LOG_LEVEL` | No | `info` | `debug`, `info`, `warn`, or `error`, for every crate except rmcp, whose own events never reach the log (they can carry tool server URLs and server text; `copilot-mcp` logs `mcp.*` events instead) |
 | `CORS_ALLOWED_ORIGINS` | No | none | Comma-separated origins browsers may call from, exactly as they send them (`https://app.example.com`, `tauri://localhost`): no path, wildcard, or suffix. A wrong entry stops the server at start. Only needed when a web build on another origin calls this server (`PUBLIC_API_URL`); the image serves the web app from its own origin. Localhost is always allowed in `local` |
-| `SECRET_KEY` | Yes | none | 32 random bytes in standard base64 (`openssl rand -base64 32`; surrounding whitespace ignored). Seals tool server headers and sign-ins with AES-256-GCM. Keep it with your backups: a different key makes every stored secret unreadable, and the app then asks for each key again ("Key must be re-entered") |
 | `PROVIDERS_FILE` | No | none | Path of the TOML file with the connections to model providers ([PROVIDERS.md](./PROVIDERS.md)). Read at the start; a mistake in it stops the server. Unset: Copilot has no AI |
 | `ALLOW_PRIVATE_NETWORK` | No | `admins` | `none`, `admins`, or `all`: whose tool servers may reach private and loopback addresses (RFC 1918, loopback, unique local `fc00::/7`, CGNAT `100.64.0.0/10`). `admins`: those an administrator owns. The connections of `PROVIDERS_FILE` may too, unless it is `none`. Plain `http` URLs are allowed only to such addresses. Link-local and cloud metadata addresses are always blocked. See [Private Network](./SELF-HOSTING.md#private-network-and-ollama) |
 | `MAX_UPLOAD_MB` | No | `25` | Per-file upload limit, 1 to 1000 (file bytes live in one Postgres value, at most 1 GB) |
@@ -102,7 +101,8 @@ rsauth reads these itself (`AuthConfig::parse`); one startup error names every i
 | `AUTH_OPAQUE_SETUP` | Yes | none | The server's side of password sign-in: `opaque-v1:` and base64url, printed by `server opaque-setup`. The same on every instance. Every password depends on it: keep it with your backups |
 | `AUTH_OPAQUE_SETUP_PREVIOUS` | No | none | The setup that `AUTH_OPAQUE_SETUP` replaced. Set it while people sign in once more, which moves their password to the new setup, then remove it |
 | `AUTH_OPAQUE_ENROLL_HOURS` | No | `72` | How long the link that sets the password of an invited or reset account works, 1 to 720 |
-| `AUTH_ENCRYPTION_KEY` | Yes | none | 32 random bytes in base64url (`openssl rand -base64 32 \| tr '+/' '-_' \| tr -d '='`). Seals display names in the database. Keep it with your backups: without it no account opens |
+| `AUTH_ENCRYPTION_KEY` | Yes | none | 32 random bytes in base64url (`openssl rand -base64 32 \| tr '+/' '-_' \| tr -d '='`). Seals display names, tool credentials and pending OAuth secrets. Preserve it separately from the database backup |
+| `AUTH_ENCRYPTION_KEY_PREVIOUS` | No | none | A distinct previous key in the same format, only for reading old values during [rotation](./SELF-HOSTING.md#rotate-the-server-encryption-key). All writes use the current key |
 | `AUTH_VAULT` | No | `true` | Holds the keys of [encrypted accounts](./encryption.md), each sealed by its owner. Cannot be turned off: without it the server could not tell who is encrypted and would take their plaintext |
 | `AUTH_REGISTRATION` | No | `off` (`open` in `.env.sample`) | Sign-ups after the first account: `off` (an administrator adds people in Settings, Users), `pending` (an administrator approves each one), or `open` |
 | `AUTH_SETUP_TOKEN` | No | generated | The token the first registration needs (that account becomes the administrator): 16 or more characters without whitespace. Unset: the server generates one at each start and logs it (`rsauth.setup.token-issued`) while no account exists |
@@ -129,7 +129,7 @@ The server starts only when rsauth's `auth` migrations are applied (`migrate` ru
 
 | Variable | Required | Default | Description |
 | --- | --- | --- | --- |
-| `SECRET_KEY`, `AUTH_OPAQUE_SETUP`, `AUTH_ENCRYPTION_KEY`, `DB_PASSWORD`, `DB_SERVER_PASSWORD` | Yes | none | The five secrets: `DB_PASSWORD` is the database owner's (Postgres and `migrate`), `DB_SERVER_PASSWORD` the server role's |
+| `AUTH_OPAQUE_SETUP`, `AUTH_ENCRYPTION_KEY`, `DB_PASSWORD`, `DB_SERVER_PASSWORD` | Yes | none | The four secrets: `DB_PASSWORD` is the database owner's (Postgres and `migrate`), `DB_SERVER_PASSWORD` the server role's |
 | `AUTH_PUBLIC_URL` | Yes | none | The address people open: `http://127.0.0.1:3000`, or the one of your reverse proxy |
 | `COPILOT_IMAGE` | No | `copilot:local` | The image to run instead of building one from this checkout: a release's `ghcr.io/host39/copilot:<version>` |
 | `COPILOT_SUBNET`, `COPILOT_GATEWAY` | No | `172.31.239.0/24`, `172.31.239.1` | The compose network; change both (and `AUTH_TRUSTED_PROXIES`) when the subnet overlaps one of the host's networks |
