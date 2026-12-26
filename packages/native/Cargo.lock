@@ -1004,6 +1004,8 @@ dependencies = [
  "copilot-contracts",
  "copilot-core",
  "serde",
+ "serde_json",
+ "serde_path_to_error",
  "tokio",
  "tower-http 0.7.1",
  "tracing",

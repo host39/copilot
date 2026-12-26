@@ -93,10 +93,13 @@ mod tests {
     use axum::body::Body;
     use axum::http::{Request, StatusCode};
     use axum::middleware::from_fn;
-    use axum::routing::get;
+    use axum::routing::{get, post};
+    use http_body_util::BodyExt;
+    use serde::Deserialize;
     use tower::ServiceExt;
 
     use super::*;
+    use crate::extract::JsonBody;
 
     /// Collects formatted log lines.
     #[derive(Clone, Default)]
@@ -150,5 +153,48 @@ mod tests {
         assert!(text.contains("q,limit"), "{text}");
         assert!(!text.contains("secret"), "{text}");
         assert!(!text.contains("diagnosis"), "{text}");
+    }
+
+    #[tokio::test]
+    async fn a_rejected_field_value_stays_out_of_the_response_and_log() {
+        #[derive(Deserialize)]
+        struct Input {
+            count: u32,
+        }
+
+        let logs = Capture::default();
+        let subscriber = tracing_subscriber::fmt()
+            .with_ansi(false)
+            .with_writer({
+                let logs = logs.clone();
+                move || logs.clone()
+            })
+            .finish();
+        let _guard = tracing::subscriber::set_default(subscriber);
+
+        let app = Router::new().route(
+            "/",
+            post(|JsonBody(input): JsonBody<Input>| async move { input.count.to_string() }),
+        );
+        let response = app
+            .oneshot(
+                Request::post("/")
+                    .header("content-type", "application/json")
+                    .body(Body::from(r#"{"count":"sensitive-payload"}"#))
+                    .expect("a request"),
+            )
+            .await
+            .expect("a response");
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        let bytes = response.into_body().collect().await.unwrap().to_bytes();
+        let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(body["code"], "VALIDATION_ERROR");
+        assert_eq!(body["field"], "count");
+        assert!(!body.to_string().contains("sensitive-payload"));
+
+        let text = String::from_utf8(logs.0.lock().expect("log lock").clone()).unwrap();
+        assert!(text.contains("field=\"count\""), "{text}");
+        assert!(text.contains("invalid field value"), "{text}");
+        assert!(!text.contains("sensitive-payload"), "{text}");
     }
 }

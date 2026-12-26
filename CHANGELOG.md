@@ -74,6 +74,7 @@ The first release, planned as `v0.1.0`. It has no predecessor, so there is nothi
 
 ### Fixed
 
+- Rejected JSON bodies keep submitted values out of errors and logs. The restore guide explains how to revoke restored access and review account changes.
 - Tool approvals show the tool name alongside a different title, including in screen reader announcements.
 - Encrypted records and files share the account storage limit. Full accounts can still sync deletions and turn encryption off.
 - Turning off encryption keeps up to 20 schedules active and turns off any extra schedules. If there are more than 100 assistants and agents, the account stays encrypted until you reduce the count and retry.

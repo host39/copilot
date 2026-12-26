@@ -463,17 +463,38 @@ WantedBy=timers.target
 
 Then `systemctl daemon-reload && systemctl enable --now copilot-backup.timer`; `journalctl -u copilot-backup` shows each run.
 
-To restore, into this install or a fresh one with the same `deploy/.env`:
+Restore into this install or a fresh one with the same `deploy/.env`.
 
 ```bash
 docker compose -f deploy/compose.yml stop copilot
 docker compose -f deploy/compose.yml up -d --wait postgres
 docker compose -f deploy/compose.yml exec -T postgres \
   pg_restore -U copilot -d copilot --clean --if-exists --no-owner --no-privileges <backups/copilot-20261127T031700Z.dump
+```
+
+Restoring also brings back sessions, access tokens, and unfinished sign-ins or enrollment links that existed at backup time. Keep Copilot stopped and revoke those credentials before bringing the instance back online. Users will need to sign in again, and integrations will need new access tokens.
+
+```bash
+docker compose -f deploy/compose.yml exec -T postgres \
+  psql -U copilot -d copilot -v ON_ERROR_STOP=1 <<'SQL'
+BEGIN;
+DELETE FROM auth.sessions;
+DELETE FROM auth.access_tokens;
+DELETE FROM auth.oidc_exchanges;
+DELETE FROM auth.email_challenges;
+DELETE FROM auth.mfa_challenges;
+DELETE FROM auth.webauthn_challenges;
+DELETE FROM auth.passkey_challenges;
+DELETE FROM auth.opaque_states;
+DELETE FROM auth.opaque_enrollments;
+COMMIT;
+SQL
 docker compose -f deploy/compose.yml up -d
 ```
 
-The dump's grants are skipped (`--no-privileges`) because `up` runs `migrate`, which creates the server's role if it is missing and grants it the restored tables again. CI runs this exact sequence on every image build: a backup with `deploy/backup.sh`, `down -v` to lose everything, the restore onto the empty database, and a sign-in that finds the data again. Try a restore of your own once before you need it.
+Keep user traffic paused after starting Copilot while you review the restored accounts, roles, and shared access. Reapply account removals and suspensions, reset passwords changed after the backup, and reissue pending enrollments. Check sign-in methods, second factors, and recovery codes changed after the backup. A restored password or factor remains valid until you replace or revoke it.
+
+The dump's grants are skipped (`--no-privileges`) because `up` runs `migrate`, which creates the server's role if it is missing and grants it the restored tables again. CI tests backup and restore on every image build, then signs in and reads the restored data. Try a restore of your own once before you need it.
 
 ## Logs
 
