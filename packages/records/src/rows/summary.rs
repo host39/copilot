@@ -9,7 +9,7 @@ use crate::values::long;
 
 #[derive(Deserialize, Serialize)]
 #[cfg_attr(feature = "sqlx", derive(sqlx::FromRow))]
-pub struct SummaryRow {
+pub struct SummaryRow<T = String> {
     pub source_tokens: i64,
     pub tokens: i64,
     pub input_tokens: Option<i64>,
@@ -17,8 +17,8 @@ pub struct SummaryRow {
     pub duration_ms: i64,
     pub created_at: DateTime<Utc>,
     pub through_message_id: Uuid,
-    pub model: String,
-    pub summary: String,
+    pub model: T,
+    pub summary: T,
 }
 
 impl SummaryRow {

@@ -20,7 +20,7 @@ use crate::{
 /// A chat with its tool overrides and approvals, each as parallel arrays.
 #[derive(Deserialize, Serialize)]
 #[cfg_attr(feature = "sqlx", derive(sqlx::FromRow))]
-pub struct ChatRow {
+pub struct ChatRow<T = String, Labels = Vec<String>> {
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
     pub last_read_at: Option<DateTime<Utc>>,
@@ -34,11 +34,11 @@ pub struct ChatRow {
     pub caller_chat_id: Option<Uuid>,
     pub pinned: bool,
     pub voice_replies: bool,
-    pub title: String,
-    pub instructions: String,
+    pub title: T,
+    pub instructions: T,
     pub reasoning: Option<String>,
     pub builtin_tools: Option<Vec<String>>,
-    pub tags: Option<Vec<String>>,
+    pub tags: Option<Labels>,
     pub override_ids: Vec<Uuid>,
     pub override_enabled: Vec<bool>,
     pub approval_ids: Vec<Uuid>,
@@ -105,7 +105,7 @@ fn reasoning(value: Option<&str>, key: &'static str) -> DomainResult<Option<Reas
 
 #[derive(Deserialize, Serialize)]
 #[cfg_attr(feature = "sqlx", derive(sqlx::FromRow))]
-pub struct MessageRow {
+pub struct MessageRow<J = Value, T = String> {
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
     pub id: Uuid,
@@ -118,11 +118,11 @@ pub struct MessageRow {
     pub finish_reason: Option<String>,
     #[serde(with = "crate::bytea::option")]
     pub context_hash: Option<Vec<u8>>,
-    pub parts: Value,
-    pub provider_state: Option<Value>,
+    pub parts: J,
+    pub provider_state: Option<J>,
     pub usage: Option<Value>,
-    pub details: Option<Value>,
-    pub error: Option<String>,
+    pub details: Option<J>,
+    pub error: Option<T>,
 }
 
 impl TryFrom<MessageRow> for Message {
@@ -198,16 +198,16 @@ impl TryFrom<MessageRow> for Message {
 
 #[derive(Deserialize, Serialize)]
 #[cfg_attr(feature = "sqlx", derive(sqlx::FromRow))]
-pub struct ContextRow {
+pub struct ContextRow<T = String, J = Value> {
     pub window_start_id: Option<Uuid>,
     pub reasoning: Option<String>,
     #[serde(with = "crate::bytea")]
     pub hash: Vec<u8>,
     pub memories: Vec<Uuid>,
-    pub system: String,
-    pub summary: Option<String>,
-    pub tools: Value,
-    pub files: Value,
+    pub system: T,
+    pub summary: Option<T>,
+    pub tools: J,
+    pub files: J,
 }
 
 impl TryFrom<ContextRow> for TurnContext {

@@ -31,6 +31,7 @@ mod vectors;
 use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
+use copilot_core::testing::FakeCipher;
 use copilot_core::{
     Audience, BaseUrl, Capabilities, ChatRepository, Clock, Folded, HistorySummary, Model,
     ModelRepository, NetworkScope, NewProvider, Note, NoteId, OfferedModel, Persona,
@@ -56,7 +57,7 @@ impl Clock for Still {
 /// A migrated store whose clock reads `at(NOW)`.
 pub async fn store(pool: DbPool) -> PgStore {
     migrate::run(&pool).await.expect("migrations apply");
-    PgStore::new(pool, Arc::new(Still))
+    PgStore::new(pool, Arc::new(Still), Arc::new(FakeCipher::new()))
 }
 
 /// A new account with its first assistant, in rsauth's `auth.users` (Copilot code never writes there; the tests need

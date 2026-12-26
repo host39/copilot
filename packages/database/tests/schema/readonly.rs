@@ -99,6 +99,9 @@ async fn reads_registered_columns_only_and_nothing_in_auth(pool: DbPool) {
             "SELECT * FROM later",
             "SELECT headers_sealed FROM tool_server_credentials",
             "SELECT oauth_tokens_sealed FROM tool_server_credentials",
+            "SELECT instructions FROM user_settings",
+            "SELECT name, icon, purpose, instructions FROM personas",
+            "SELECT rows FROM opening_records",
             "SELECT tags FROM chats",
             "SELECT headers_sealed FROM tool_servers",
             "SELECT url FROM tool_servers",
@@ -109,6 +112,9 @@ async fn reads_registered_columns_only_and_nothing_in_auth(pool: DbPool) {
             "SELECT name FROM schedules",
             "SELECT prompt FROM schedules",
             "SELECT last_error FROM schedules",
+            "SELECT cron FROM schedules",
+            "SELECT timezone FROM schedules",
+            "SELECT disabled_reason FROM schedules",
             "SELECT name FROM files",
             "SELECT sha256 FROM files",
             "SELECT * FROM tool_servers",
@@ -137,8 +143,8 @@ async fn reads_registered_columns_only_and_nothing_in_auth(pool: DbPool) {
         "SELECT id, shared, audience, credentials FROM tool_servers",
         "SELECT id, user_id, slug, approval, tool_modes, tools_fetched_at, transport, cwd \
          FROM tool_servers",
-        "SELECT id, user_id, model_id, cron, timezone, enabled, next_run_at, last_status, \
-         consecutive_failures, disabled_reason FROM schedules",
+        "SELECT id, user_id, model_id, enabled, next_run_at, last_status, \
+         consecutive_failures FROM schedules",
         "SELECT id, user_id, media_type, size_bytes, token_estimate, page_count FROM files",
     ] {
         assert_eq!(

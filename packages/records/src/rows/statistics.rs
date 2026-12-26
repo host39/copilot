@@ -10,10 +10,10 @@ use crate::values::json;
 
 #[derive(Deserialize)]
 #[cfg_attr(feature = "sqlx", derive(sqlx::FromRow))]
-pub struct AnswerGroupRow {
+pub struct AnswerGroupRow<T = String> {
     pub model: Option<String>,
     pub persona_id: Uuid,
-    pub persona: String,
+    pub persona: T,
     pub delegated: bool,
     pub answers: i64,
     pub failed: i64,
@@ -65,9 +65,9 @@ impl From<ToolCallsRow> for ToolCalls {
 
 #[derive(Deserialize)]
 #[cfg_attr(feature = "sqlx", derive(sqlx::FromRow))]
-pub struct FullChatRow {
+pub struct FullChatRow<T = String> {
     pub id: Uuid,
-    pub title: String,
+    pub title: T,
     pub tokens: i64,
     pub context_window: i64,
 }
@@ -108,7 +108,7 @@ struct PastCallsRecord<'a> {
 }
 
 /// What messages leave in `past_answers` and `past_calls` of their chat, which only
-/// `StatisticsRepository` reads, in SQL.
+/// `StatisticsRepository` reads.
 pub fn past_usage(usage: &PastUsage) -> (Value, Value) {
     let answers = usage.answers.iter().map(|day| PastAnswersRecord {
         at: day.at,

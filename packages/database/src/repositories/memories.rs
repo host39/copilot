@@ -7,42 +7,93 @@ use copilot_core::{
 };
 use copilot_records::rows::MemoryRow;
 use sqlx::{Postgres, Transaction};
+use uuid::Uuid;
 
 use crate::repositories::store::{PgStore, failed};
 
 const COLUMNS: &str = "m.created_at, m.updated_at, m.id, m.user_id, m.persona_id, m.chat_id, \
      m.accepted, m.enabled, m.source, m.content";
 
+// Bound both the number of records and the ciphertext copied into each page.
+const PAGE: i64 = 128;
+const PAGE_BYTES: i64 = 2 * 1024 * 1024;
+
+impl PgStore {
+    fn open_memory(&self, row: MemoryRow<Vec<u8>>) -> DomainResult<Memory> {
+        let field = self.content(UserId::new(row.user_id), "memories", row.id);
+        row.try_map_content(|sealed| field.open("content", &sealed))?
+            .try_into()
+    }
+}
+
+// Matches PostgreSQL's simple per-character lowercasing on the default database locale.
+fn lower(text: &str) -> String {
+    text.chars()
+        .filter_map(|ch| ch.to_lowercase().next())
+        .collect()
+}
+
 #[derive(sqlx::FromRow)]
 struct ChatMemoryRow {
     #[sqlx(flatten)]
-    memory: MemoryRow,
+    memory: MemoryRow<Vec<u8>>,
     on_here: bool,
 }
 
 #[async_trait]
 impl MemoryRepository for PgStore {
     async fn list(&self, user: UserId, query: &MemoryQuery) -> DomainResult<Vec<Memory>> {
-        let rows: Vec<MemoryRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT {COLUMNS} FROM memories m WHERE m.user_id = $1 \
-             AND (NOT $2 OR m.persona_id IS NOT DISTINCT FROM $3) \
-             AND ($4::boolean IS NULL OR m.accepted = $4) \
-             AND ($5::text IS NULL OR strpos(lower(m.content), lower($5)) > 0) \
-             ORDER BY m.id DESC"
-        )))
-        .bind(user.uuid())
-        .bind(query.persona.is_some())
-        .bind(query.persona.flatten().map(PersonaId::uuid))
-        .bind(query.accepted)
-        .bind(&query.text)
-        .fetch_all(self.pool())
-        .await
-        .map_err(failed("database.memories.list.failed"))?;
-        rows.into_iter().map(Memory::try_from).collect()
+        let key = "database.memories.list.failed";
+        let mut tx = self.pool().begin().await.map_err(failed(key))?;
+        sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+            .execute(&mut *tx)
+            .await
+            .map_err(failed(key))?;
+
+        let filter = query.text.as_deref().map(lower);
+        let mut before: Option<Uuid> = None;
+        let mut results = Vec::new();
+        loop {
+            let rows: Vec<MemoryRow<Vec<u8>>> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+                "WITH next AS (SELECT {COLUMNS} FROM memories m WHERE m.user_id = $1 \
+                 AND (NOT $2 OR m.persona_id IS NOT DISTINCT FROM $3) \
+                 AND ($4::boolean IS NULL OR m.accepted = $4) \
+                 AND ($5::uuid IS NULL OR m.id < $5) ORDER BY m.id DESC LIMIT $6), \
+                 sized AS (SELECT *, sum(octet_length(content)) OVER (ORDER BY id DESC) AS bytes, \
+                   row_number() OVER (ORDER BY id DESC) AS place FROM next) \
+                 SELECT * FROM sized WHERE place = 1 OR bytes <= $7 ORDER BY id DESC"
+            )))
+            .bind(user.uuid())
+            .bind(query.persona.is_some())
+            .bind(query.persona.flatten().map(PersonaId::uuid))
+            .bind(query.accepted)
+            .bind(before)
+            .bind(PAGE)
+            .bind(PAGE_BYTES)
+            .fetch_all(&mut *tx)
+            .await
+            .map_err(failed(key))?;
+            let Some(last) = rows.last() else {
+                break;
+            };
+            before = Some(last.id);
+            for row in rows {
+                let memory = self.open_memory(row)?;
+                if filter
+                    .as_ref()
+                    .is_none_or(|filter| lower(memory.content()).contains(filter))
+                {
+                    results.push(memory);
+                }
+            }
+            tokio::task::yield_now().await;
+        }
+        tx.commit().await.map_err(failed(key))?;
+        Ok(results)
     }
 
     async fn get(&self, user: UserId, id: MemoryId) -> DomainResult<Option<Memory>> {
-        let row: Option<MemoryRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        let row: Option<MemoryRow<Vec<u8>>> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT {COLUMNS} FROM memories m WHERE m.id = $1 AND m.user_id = $2"
         )))
         .bind(id.uuid())
@@ -50,7 +101,7 @@ impl MemoryRepository for PgStore {
         .fetch_optional(self.pool())
         .await
         .map_err(failed("database.memories.get.failed"))?;
-        row.map(Memory::try_from).transpose()
+        row.map(|row| self.open_memory(row)).transpose()
     }
 
     async fn insert(&self, memory: &Memory, limit: usize) -> DomainResult<bool> {
@@ -74,7 +125,10 @@ impl MemoryRepository for PgStore {
         .bind(parts.accepted)
         .bind(parts.enabled)
         .bind(parts.source.as_str())
-        .bind(&parts.content)
+        .bind(
+            self.content(parts.user_id, "memories", parts.id.uuid())
+                .seal("content", &parts.content)?,
+        )
         .execute(&mut *tx)
         .await
         .map_err(failed(key))?;
@@ -98,7 +152,10 @@ impl MemoryRepository for PgStore {
         .bind(parts.updated_at)
         .bind(parts.accepted)
         .bind(parts.enabled)
-        .bind(&parts.content)
+        .bind(
+            self.content(parts.user_id, "memories", parts.id.uuid())
+                .seal("content", &parts.content)?,
+        )
         .execute(&mut *tx)
         .await
         .map_err(failed(key))?;
@@ -138,7 +195,7 @@ impl MemoryRepository for PgStore {
             .map(|row| {
                 Ok(ChatMemory {
                     enabled: row.on_here,
-                    memory: row.memory.try_into()?,
+                    memory: self.open_memory(row.memory)?,
                 })
             })
             .collect()

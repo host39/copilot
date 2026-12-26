@@ -5,6 +5,7 @@ use copilot_core::{
 use copilot_database::{DbPool, PgStore};
 use uuid::Uuid;
 
+use crate::schedules::schedule_text;
 use crate::{at, file_in, model, server, store, user};
 
 #[sqlx::test(migrations = false)]
@@ -15,7 +16,17 @@ async fn a_persona_is_read_with_its_tool_servers_by_its_owner_only(pool: DbPool)
     let other = user(&store).await;
     let default_model = model(&store).await;
     let server = Uuid::now_v7();
-    let persona = Uuid::now_v7();
+    let research = Persona::create(owner, "Research", at(0))
+        .unwrap()
+        .with_icon("🔬")
+        .unwrap()
+        .with_instructions("Cite sources.")
+        .with_default_model(Some(default_model.id()))
+        .with_reasoning(Some(ReasoningLevel::High))
+        .with_builtin_tools(vec![BuiltinTool::Schedules])
+        .with_tool_servers(vec![ToolServerId::new(server)])
+        .with_pinned(true)
+        .touched(at(5));
     sqlx::query(
         "INSERT INTO tool_servers (created_at, updated_at, id, user_id, name, slug, url, \
          headers_sealed) VALUES ($1, $1, $2, $3, 'Docs', 'docs', 'https://mcp.example.com', NULL)",
@@ -26,30 +37,8 @@ async fn a_persona_is_read_with_its_tool_servers_by_its_owner_only(pool: DbPool)
     .execute(store.pool())
     .await
     .unwrap();
-    sqlx::query(
-        "INSERT INTO personas (created_at, updated_at, id, user_id, default_model_id, pinned, \
-         name, icon, instructions, reasoning, builtin_tools) \
-         VALUES ($1, $2, $3, $4, $5, true, 'Research', 'R', 'Cite sources.', 'high', \
-         ARRAY['schedules'])",
-    )
-    .bind(at(0))
-    .bind(at(5))
-    .bind(persona)
-    .bind(owner.uuid())
-    .bind(default_model.id().uuid())
-    .execute(store.pool())
-    .await
-    .unwrap();
-    sqlx::query(
-        "INSERT INTO persona_tool_servers (persona_id, tool_server_id, user_id) \
-         VALUES ($1, $2, $3)",
-    )
-    .bind(persona)
-    .bind(server)
-    .bind(owner.uuid())
-    .execute(store.pool())
-    .await
-    .unwrap();
+    PersonaRepository::insert(&store, &research).await.unwrap();
+    let persona = research.id().uuid();
 
     let read = PersonaRepository::get(&store, owner, PersonaId::new(persona))
         .await
@@ -58,7 +47,7 @@ async fn a_persona_is_read_with_its_tool_servers_by_its_owner_only(pool: DbPool)
     assert_eq!(read.id(), PersonaId::new(persona));
     assert_eq!(read.user_id(), owner);
     assert_eq!(read.name(), "Research");
-    assert_eq!(read.icon(), "R");
+    assert_eq!(read.icon(), "🔬");
     assert_eq!(read.instructions(), "Cite sources.");
     assert_eq!(read.default_model_id(), Some(default_model.id()));
     assert_eq!(read.reasoning(), Some(ReasoningLevel::High));
@@ -275,15 +264,20 @@ async fn deleting_a_persona_removes_its_chats_files_and_schedules(pool: DbPool) 
         let chat = Chat::create(owner, target, at(0));
         ChatRepository::insert(&store, &chat).await.unwrap();
         file_in(&store, owner, Some(target), None).await;
+        let schedule = Uuid::now_v7();
         sqlx::query(
             "INSERT INTO schedules (created_at, updated_at, id, user_id, persona_id, enabled, \
              name, cron, timezone, prompt, created_by) \
-             VALUES ($1, $1, $2, $3, $4, false, 'Daily', '0 9 * * *', 'UTC', 'Go.', 'user')",
+             VALUES ($1, $1, $2, $3, $4, false, $5, $6, $7, $8, 'user')",
         )
         .bind(at(0))
-        .bind(Uuid::now_v7())
+        .bind(schedule)
         .bind(owner.uuid())
         .bind(target.uuid())
+        .bind(schedule_text(owner, schedule, "name", "Daily"))
+        .bind(schedule_text(owner, schedule, "cron", "0 9 * * *"))
+        .bind(schedule_text(owner, schedule, "timezone", "UTC"))
+        .bind(schedule_text(owner, schedule, "prompt", "Go."))
         .execute(store.pool())
         .await
         .unwrap();

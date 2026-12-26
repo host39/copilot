@@ -21,8 +21,10 @@ use copilot_records::{
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
+use crate::repositories::content::Content;
 use crate::repositories::files::{copy_documents, lock_storage};
 use crate::repositories::notes::drop_notes;
+use crate::repositories::search;
 use crate::repositories::store::{PgStore, failed, json};
 
 /// Copies a chat's choices for the optional features to its fork: `$1` the fork, `$2` the chat,
@@ -62,10 +64,78 @@ const SUMMARY_COLUMNS: &str = "(c.last_read_at IS NULL OR c.updated_at > c.last_
 #[derive(sqlx::FromRow)]
 struct SummaryRow {
     #[sqlx(flatten)]
-    chat: ChatRow,
+    chat: ChatRow<Vec<u8>, Vec<u8>>,
     unread: bool,
     awaiting_approval: bool,
     notes: i32,
+}
+
+fn open_chat(store: &PgStore, user: UserId, row: ChatRow<Vec<u8>, Vec<u8>>) -> DomainResult<Chat> {
+    let content = store.content(user, "chats", row.id);
+    Chat::try_from(ChatRow {
+        title: content.open("title", &row.title)?,
+        instructions: content.open("instructions", &row.instructions)?,
+        tags: row
+            .tags
+            .map(|value| content.open_json("tags", &value))
+            .transpose()?,
+        created_at: row.created_at,
+        updated_at: row.updated_at,
+        last_read_at: row.last_read_at,
+        closed_at: row.closed_at,
+        id: row.id,
+        user_id: row.user_id,
+        persona_id: row.persona_id,
+        model_id: row.model_id,
+        schedule_id: row.schedule_id,
+        forked_from_id: row.forked_from_id,
+        caller_chat_id: row.caller_chat_id,
+        pinned: row.pinned,
+        voice_replies: row.voice_replies,
+        reasoning: row.reasoning,
+        builtin_tools: row.builtin_tools,
+        override_ids: row.override_ids,
+        override_enabled: row.override_enabled,
+        approval_ids: row.approval_ids,
+        approval_names: row.approval_names,
+    })
+}
+
+/// Sealing is randomized. A locked comparison keeps the existing conditional-update behavior.
+async fn change_text(
+    store: &PgStore,
+    user: UserId,
+    chat: ChatId,
+    column: &'static str,
+    expected: &str,
+    value: &str,
+    key: &'static str,
+) -> DomainResult<bool> {
+    let content = store.content(user, "chats", chat.uuid());
+    let mut tx = store.pool().begin().await.map_err(failed(key))?;
+    let read = format!("SELECT {column} FROM chats WHERE id = $1 AND user_id = $2 FOR UPDATE");
+    let stored: Option<Vec<u8>> = sqlx::query_scalar(sqlx::AssertSqlSafe(read))
+        .bind(chat.uuid())
+        .bind(user.uuid())
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(failed(key))?;
+    let Some(stored) = stored else {
+        return Ok(false);
+    };
+    if content.open(column, &stored)? != expected {
+        return Ok(false);
+    }
+    let write = format!("UPDATE chats SET {column} = $3 WHERE id = $1 AND user_id = $2");
+    sqlx::query(sqlx::AssertSqlSafe(write))
+        .bind(chat.uuid())
+        .bind(user.uuid())
+        .bind(content.seal(column, value)?)
+        .execute(&mut *tx)
+        .await
+        .map_err(failed(key))?;
+    tx.commit().await.map_err(failed(key))?;
+    Ok(true)
 }
 
 fn builtin(chat: &Chat) -> Option<Vec<&'static str>> {
@@ -143,16 +213,18 @@ where
 
 /// Inserts `chat` with its join rows, inside `tx`.
 async fn insert_chat(
+    store: &PgStore,
     tx: &mut Transaction<'_, Postgres>,
     chat: &Chat,
     conflict: &str,
     key: &'static str,
 ) -> DomainResult<()> {
+    let content = store.content(chat.user_id(), "chats", chat.id().uuid());
     let sql = format!(
         "INSERT INTO chats (created_at, updated_at, last_read_at, id, user_id, persona_id, \
          model_id, schedule_id, forked_from_id, caller_chat_id, pinned, voice_replies, title, \
-         instructions, reasoning, builtin_tools, tags, closed_at) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18){conflict}",
+         instructions, reasoning, builtin_tools, tags, closed_at, past_answers, past_calls) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20){conflict}",
     );
     sqlx::query(sqlx::AssertSqlSafe(sql))
         .bind(chat.created_at())
@@ -167,12 +239,19 @@ async fn insert_chat(
         .bind(chat.caller_chat_id().map(ChatId::uuid))
         .bind(chat.pinned())
         .bind(chat.voice_replies())
-        .bind(chat.title())
-        .bind(chat.instructions())
+        .bind(content.seal("title", chat.title())?)
+        .bind(content.seal("instructions", chat.instructions())?)
         .bind(chat.reasoning().map(ReasoningLevel::as_str))
         .bind(builtin(chat))
-        .bind(chat.tags().map(Tags::as_slice))
+        .bind(
+            chat.tags()
+                .map(Tags::as_slice)
+                .map(|tags| content.seal_json("tags", tags))
+                .transpose()?,
+        )
         .bind(chat.closed_at())
+        .bind(content.seal("past_answers", "[]")?)
+        .bind(content.seal("past_calls", "[]")?)
         .execute(&mut **tx)
         .await
         .map_err(failed(key))?;
@@ -219,7 +298,7 @@ impl ChatRepository for PgStore {
             .take(limit)
             .map(|row| {
                 Ok(ChatSummary {
-                    chat: Chat::try_from(row.chat)?,
+                    chat: open_chat(self, user, row.chat)?,
                     unread: row.unread,
                     awaiting_approval: row.awaiting_approval,
                     notes: row.notes.cast_unsigned(),
@@ -242,26 +321,26 @@ impl ChatRepository for PgStore {
             "SELECT {CHAT_COLUMNS} FROM chats c \
              WHERE c.id = $1 AND c.user_id = $2 AND NOT c.ended"
         );
-        let row: Option<ChatRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+        let row: Option<ChatRow<Vec<u8>, Vec<u8>>> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
             .bind(id.uuid())
             .bind(user.uuid())
             .fetch_optional(self.pool())
             .await
             .map_err(failed("database.chats.get.failed"))?;
-        row.map(Chat::try_from).transpose()
+        row.map(|row| open_chat(self, user, row)).transpose()
     }
 
     async fn insert(&self, chat: &Chat) -> DomainResult<()> {
         let key = "database.chats.insert.failed";
         let mut tx = self.pool().begin().await.map_err(failed(key))?;
-        insert_chat(&mut tx, chat, "", key).await?;
+        insert_chat(self, &mut tx, chat, "", key).await?;
         tx.commit().await.map_err(failed(key))
     }
 
     async fn insert_main(&self, chat: &Chat) -> DomainResult<()> {
         let key = "database.chats.insert-main.failed";
         let mut tx = self.pool().begin().await.map_err(failed(key))?;
-        insert_chat(&mut tx, chat, " ON CONFLICT DO NOTHING", key).await?;
+        insert_chat(self, &mut tx, chat, " ON CONFLICT DO NOTHING", key).await?;
         tx.commit().await.map_err(failed(key))
     }
 
@@ -290,12 +369,12 @@ impl ChatRepository for PgStore {
                 return Ok(false);
             }
         }
-        insert_chat(&mut tx, chat, "", key).await?;
+        insert_chat(self, &mut tx, chat, "", key).await?;
         for message in &fork.messages {
-            insert(&mut tx, user, message, key).await?;
+            insert(self, &mut tx, user, message, key).await?;
         }
         if let Some(context) = &fork.context {
-            insert_context(&mut *tx, user, chat.id(), context, self.now(), key).await?;
+            insert_context(self, &mut *tx, user, chat.id(), context, key).await?;
         }
         if !sources.is_empty() {
             sqlx::query(
@@ -343,17 +422,16 @@ impl ChatRepository for PgStore {
     }
 
     async fn set_title(&self, user: UserId, id: ChatId, title: &str) -> DomainResult<bool> {
-        let updated = sqlx::query(
-            "UPDATE chats SET title = $3 WHERE id = $1 AND user_id = $2 AND title = ''",
+        change_text(
+            self,
+            user,
+            id,
+            "title",
+            "",
+            title,
+            "database.chats.set-title.failed",
         )
-        .bind(id.uuid())
-        .bind(user.uuid())
-        .bind(title)
-        .execute(self.pool())
         .await
-        .map_err(failed("database.chats.set-title.failed"))?
-        .rows_affected();
-        Ok(updated > 0)
     }
 
     async fn clear_instructions(
@@ -362,21 +440,20 @@ impl ChatRepository for PgStore {
         id: ChatId,
         saved: &str,
     ) -> DomainResult<bool> {
-        let updated = sqlx::query(
-            "UPDATE chats SET instructions = '' \
-             WHERE id = $1 AND user_id = $2 AND instructions = $3",
+        change_text(
+            self,
+            user,
+            id,
+            "instructions",
+            saved,
+            "",
+            "database.chats.clear-instructions.failed",
         )
-        .bind(id.uuid())
-        .bind(user.uuid())
-        .bind(saved)
-        .execute(self.pool())
         .await
-        .map_err(failed("database.chats.clear-instructions.failed"))?
-        .rows_affected();
-        Ok(updated > 0)
     }
 
     async fn update(&self, chat: &Chat) -> DomainResult<()> {
+        let content = self.content(chat.user_id(), "chats", chat.id().uuid());
         let mut tx = self
             .pool()
             .begin()
@@ -393,11 +470,16 @@ impl ChatRepository for PgStore {
         .bind(chat.schedule_id().map(ScheduleId::uuid))
         .bind(chat.pinned())
         .bind(chat.voice_replies())
-        .bind(chat.title())
-        .bind(chat.instructions())
+        .bind(content.seal("title", chat.title())?)
+        .bind(content.seal("instructions", chat.instructions())?)
         .bind(chat.reasoning().map(ReasoningLevel::as_str))
         .bind(builtin(chat))
-        .bind(chat.tags().map(Tags::as_slice))
+        .bind(
+            chat.tags()
+                .map(Tags::as_slice)
+                .map(|tags| content.seal_json("tags", tags))
+                .transpose()?,
+        )
         .execute(&mut *tx)
         .await
         .map_err(failed("database.chats.update.failed"))?
@@ -518,69 +600,85 @@ const MESSAGE_COLUMNS: &str = "created_at, updated_at, id, user_id, chat_id, mod
      provider_id, role, status, finish_reason, context_hash, parts, provider_state, usage, \
      details, error";
 
-/// Full-text search over the user's chat titles and message text (`text_content`, whose GIN
-/// index is on `to_tsvector('simple', text_content)`). Every word of the search text matches as a
-/// prefix: Postgres parses the text into lexemes (`plainto_tsquery`, which accepts any input),
-/// and each quoted lexeme gets `:*`. Title matches come first (most recently updated chat
-/// first), then message matches by rank, newest first. Snippets are plain text: the title, or
-/// the words around the match on one line.
-const SEARCH: &str = r#"WITH q AS (
-  SELECT to_tsquery('simple', regexp_replace(plainto_tsquery('simple', $2)::text,
-    '''( |$)', ''':*\1', 'g')) AS query
-),
-hits AS (
-  (SELECT c.id AS chat_id, NULL::uuid AS message_id, c.title AS body, 0 AS kind,
-     1::real AS rank, c.updated_at AS at
-   FROM chats c, q
-   WHERE c.user_id = $1 AND NOT c.ended AND to_tsvector('simple', c.title) @@ q.query
-   ORDER BY c.updated_at DESC, c.id DESC LIMIT $3)
-  UNION ALL
-  (SELECT m.chat_id, m.id, m.text_content, 1,
-     ts_rank(to_tsvector('simple', m.text_content), q.query), m.created_at
-   FROM messages m, q
-   WHERE m.user_id = $1 AND to_tsvector('simple', m.text_content) @@ q.query
-   ORDER BY 5 DESC, m.created_at DESC, m.id DESC LIMIT $3)
-),
-best AS (
-  SELECT * FROM hits
-  ORDER BY kind, rank DESC, at DESC, chat_id DESC, message_id DESC
-  LIMIT $3
-)
-SELECT b.chat_id, c.title AS chat_title, b.message_id,
-  CASE WHEN b.message_id IS NULL THEN b.body
-    ELSE btrim(regexp_replace(ts_headline('simple', b.body, q.query,
-      'StartSel="", StopSel="", MaxWords=24, MinWords=8'), '\s+', ' ', 'g'))
-  END AS snippet
-FROM best b JOIN chats c ON c.id = b.chat_id AND c.user_id = $1, q
-ORDER BY b.kind, b.rank DESC, b.at DESC, b.chat_id DESC, b.message_id DESC"#;
-
-#[derive(sqlx::FromRow)]
-struct SearchRow {
-    chat_id: Uuid,
-    chat_title: String,
-    message_id: Option<Uuid>,
-    snippet: String,
+fn open_message(
+    store: &PgStore,
+    user: UserId,
+    row: MessageRow<Vec<u8>, Vec<u8>>,
+) -> DomainResult<Message> {
+    let fields = store.content(user, "messages", row.id);
+    Message::try_from(MessageRow {
+        parts: fields.open_json("parts", &row.parts)?,
+        provider_state: row
+            .provider_state
+            .map(|bytes| fields.open_json("provider_state", &bytes))
+            .transpose()?,
+        details: row
+            .details
+            .map(|bytes| fields.open_json("details", &bytes))
+            .transpose()?,
+        error: row
+            .error
+            .map(|bytes| fields.open("error", &bytes))
+            .transpose()?,
+        created_at: row.created_at,
+        updated_at: row.updated_at,
+        id: row.id,
+        user_id: row.user_id,
+        chat_id: row.chat_id,
+        model_id: row.model_id,
+        provider_id: row.provider_id,
+        role: row.role,
+        status: row.status,
+        finish_reason: row.finish_reason,
+        context_hash: row.context_hash,
+        usage: row.usage,
+    })
 }
 
-/// The stored `jsonb` values of a message: parts, provider state, usage, and details.
+/// Only the version and numeric token counters remain queryable in usage.
 struct Stored {
-    parts: Vec<PartRecord>,
-    provider_state: Option<ProviderStateRecord>,
+    parts: Vec<u8>,
+    provider_state: Option<Vec<u8>>,
     usage: Option<UsageRecord>,
-    details: Option<DetailsRecord>,
+    details: Option<Vec<u8>>,
+    error: Option<Vec<u8>>,
+    text_content: Vec<u8>,
 }
 
 impl Stored {
-    fn new(message: &Message) -> Self {
-        Self {
-            parts: message.parts().iter().map(PartRecord::from).collect(),
-            provider_state: message.provider_state().map(|content| {
-                ProviderStateRecord::new(content.clone(), message.provider_id(), message.model_id())
-            }),
+    fn new(store: &PgStore, user: UserId, message: &Message) -> DomainResult<Self> {
+        let content = store.content(user, "messages", message.id().uuid());
+        let provider_state = message
+            .provider_state()
+            .map(|value| {
+                let record = ProviderStateRecord::new(
+                    value.clone(),
+                    message.provider_id(),
+                    message.model_id(),
+                );
+                content.seal_json("provider_state", &record)
+            })
+            .transpose()?;
+        Ok(Self {
+            parts: seal_parts(&content, message)?,
+            provider_state,
             usage: message.usage().copied().map(UsageRecord::from),
-            details: message.details().map(DetailsRecord::from),
-        }
+            details: message
+                .details()
+                .map(|details| content.seal_json("details", &DetailsRecord::from(details)))
+                .transpose()?,
+            error: message
+                .error()
+                .map(|error| content.seal("error", error))
+                .transpose()?,
+            text_content: content.seal("text_content", &message.text_content())?,
+        })
     }
+}
+
+fn seal_parts(content: &Content<'_>, message: &Message) -> DomainResult<Vec<u8>> {
+    let parts: Vec<_> = message.parts().iter().map(PartRecord::from).collect();
+    content.seal_json("parts", &parts)
 }
 
 /// A message written for `user` must be the user's.
@@ -637,12 +735,13 @@ async fn drop_orphans(
 
 /// Inserts `message` (the next `seq`), inside `tx`.
 async fn insert(
+    store: &PgStore,
     tx: &mut Transaction<'_, Postgres>,
     user: UserId,
     message: &Message,
     key: &'static str,
 ) -> DomainResult<()> {
-    let stored = Stored::new(message);
+    let stored = Stored::new(store, user, message)?;
     sqlx::query(
         "INSERT INTO messages (created_at, updated_at, id, user_id, chat_id, model_id, \
          provider_id, role, status, finish_reason, context_hash, parts, provider_state, \
@@ -660,12 +759,12 @@ async fn insert(
     .bind(message.status().as_str())
     .bind(message.finish_reason().map(|reason| reason.as_str()))
     .bind(message.context_hash().map(|hash| hash.as_bytes().to_vec()))
-    .bind(json(stored.parts))
-    .bind(stored.provider_state.map(json))
+    .bind(stored.parts)
+    .bind(stored.provider_state)
     .bind(stored.usage.map(json))
-    .bind(stored.details.map(json))
-    .bind(message.error())
-    .bind(message.text_content())
+    .bind(stored.details)
+    .bind(stored.error)
+    .bind(stored.text_content)
     .execute(&mut **tx)
     .await
     .map_err(failed(key))?;
@@ -679,13 +778,15 @@ impl MessageRepository for PgStore {
             "SELECT {MESSAGE_COLUMNS} FROM messages WHERE chat_id = $1 AND user_id = $2 \
              ORDER BY seq"
         );
-        let rows: Vec<MessageRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+        let rows: Vec<MessageRow<Vec<u8>, Vec<u8>>> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
             .bind(chat.uuid())
             .bind(user.uuid())
             .fetch_all(self.pool())
             .await
             .map_err(failed("database.messages.history.failed"))?;
-        rows.into_iter().map(Message::try_from).collect()
+        rows.into_iter()
+            .map(|row| open_message(self, user, row))
+            .collect()
     }
 
     async fn page(
@@ -721,7 +822,7 @@ impl MessageRepository for PgStore {
                OR seq < (SELECT seq FROM messages WHERE id = $4 AND chat_id = $1)) \
              ORDER BY seq"
         );
-        let rows: Vec<MessageRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+        let rows: Vec<MessageRow<Vec<u8>, Vec<u8>>> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
             .bind(chat.uuid())
             .bind(user.uuid())
             .bind(start)
@@ -732,7 +833,7 @@ impl MessageRepository for PgStore {
         Ok(MessagePage {
             items: rows
                 .into_iter()
-                .map(Message::try_from)
+                .map(|row| open_message(self, user, row))
                 .collect::<DomainResult<_>>()?,
             earlier,
         })
@@ -742,14 +843,14 @@ impl MessageRepository for PgStore {
         owned(user, message)?;
         let key = "database.messages.append.failed";
         let mut tx = self.pool().begin().await.map_err(failed(key))?;
-        insert(&mut tx, user, message, key).await?;
+        insert(self, &mut tx, user, message, key).await?;
         touch(&mut tx, user, message.chat_id(), message.updated_at()).await?;
         tx.commit().await.map_err(failed(key))
     }
 
     async fn update(&self, user: UserId, message: &Message) -> DomainResult<()> {
         owned(user, message)?;
-        let stored = Stored::new(message);
+        let stored = Stored::new(self, user, message)?;
         let mut tx = self
             .pool()
             .begin()
@@ -768,12 +869,12 @@ impl MessageRepository for PgStore {
         .bind(message.status().as_str())
         .bind(message.finish_reason().map(|reason| reason.as_str()))
         .bind(message.context_hash().map(|hash| hash.as_bytes().to_vec()))
-        .bind(json(stored.parts))
-        .bind(stored.provider_state.map(json))
+        .bind(stored.parts)
+        .bind(stored.provider_state)
         .bind(stored.usage.map(json))
-        .bind(stored.details.map(json))
-        .bind(message.error())
-        .bind(message.text_content())
+        .bind(stored.details)
+        .bind(stored.error)
+        .bind(stored.text_content)
         .execute(&mut *tx)
         .await
         .map_err(failed("database.messages.update.failed"))?
@@ -819,7 +920,7 @@ impl MessageRepository for PgStore {
         .await
         .map_err(failed(key))?;
         drop_orphans(&mut tx, user, chat, orphans, key).await?;
-        insert(&mut tx, user, message, key).await?;
+        insert(self, &mut tx, user, message, key).await?;
         touch(&mut tx, user, message.chat_id(), message.updated_at()).await?;
         tx.commit().await.map_err(failed(key))
     }
@@ -877,7 +978,7 @@ impl MessageRepository for PgStore {
             "SELECT {MESSAGE_COLUMNS} FROM messages WHERE id = $1 AND user_id = $2 \
              AND status = 'awaiting_approval' FOR UPDATE"
         );
-        let row: Option<MessageRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+        let row: Option<MessageRow<Vec<u8>, Vec<u8>>> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
             .bind(message.uuid())
             .bind(user.uuid())
             .fetch_optional(&mut *tx)
@@ -886,8 +987,8 @@ impl MessageRepository for PgStore {
         let Some(row) = row else {
             return Ok(false);
         };
-        let decided = Message::try_from(row)?.decided(decisions, self.now());
-        let stored = Stored::new(&decided);
+        let decided = open_message(self, user, row)?.decided(decisions, self.now());
+        let content = self.content(user, "messages", message.uuid());
         sqlx::query(
             "UPDATE messages SET updated_at = $3, status = $4, parts = $5, text_content = $6 \
              WHERE id = $1 AND user_id = $2",
@@ -896,8 +997,8 @@ impl MessageRepository for PgStore {
         .bind(user.uuid())
         .bind(decided.updated_at())
         .bind(decided.status().as_str())
-        .bind(json(stored.parts))
-        .bind(decided.text_content())
+        .bind(seal_parts(&content, &decided)?)
+        .bind(content.seal("text_content", &decided.text_content())?)
         .execute(&mut *tx)
         .await
         .map_err(failed(key))?;
@@ -907,64 +1008,65 @@ impl MessageRepository for PgStore {
     }
 
     async fn search(&self, user: UserId, query: &str, limit: u32) -> DomainResult<Vec<SearchHit>> {
-        // Text without a letter or digit holds no word to look for (and Postgres would only
-        // log a notice).
-        if !query.chars().any(char::is_alphanumeric) {
-            return Ok(Vec::new());
-        }
-        let rows: Vec<SearchRow> = sqlx::query_as(SEARCH)
-            .bind(user.uuid())
-            .bind(query)
-            .bind(i64::from(limit))
-            .fetch_all(self.pool())
-            .await
-            .map_err(failed("database.messages.search.failed"))?;
-        Ok(rows
-            .into_iter()
-            .map(|row| SearchHit {
-                chat_id: ChatId::new(row.chat_id),
-                chat_title: row.chat_title,
-                message_id: row.message_id.map(MessageId::new),
-                snippet: row.snippet,
-            })
-            .collect())
+        search::chats(self, user, query, limit).await
     }
 
     async fn recover(&self, now: DateTime<Utc>) -> DomainResult<u64> {
-        // A system write at startup: chats keep their `updated_at`, so nothing turns unread.
-        // An answer is saved `complete` before its calls run and the `tool` message follows
-        // them (only a schedule's report can come between), so a complete answer with calls that
-        // no answer or result follows was stopped mid-round.
-        let recovered = sqlx::query(
-            "UPDATE messages m SET status = 'error', error = $1, updated_at = $2 \
-             WHERE m.status = 'streaming' OR (m.status = 'complete' AND m.role = 'assistant' \
-             AND m.parts @> '[{\"type\": \"tool_call\"}]' \
-             AND NOT EXISTS (SELECT 1 FROM messages later \
-             WHERE later.chat_id = m.chat_id AND later.seq > m.seq \
-             AND later.role <> 'user'))",
-        )
-        .bind(INTERRUPTED)
-        .bind(now)
-        .execute(self.pool())
-        .await
-        .map_err(failed("database.messages.recover.failed"))?
-        .rows_affected();
+        // Only a final assistant message without a result can be mid-round. Inspect the
+        // sealed parts under the same row lock as the update. Keep chats' unread flags.
+        let key = "database.messages.recover.failed";
+        let mut tx = self.pool().begin().await.map_err(failed(key))?;
+        let mut recovered = 0;
+        let mut after: Option<Uuid> = None;
+        loop {
+            let next: Option<(Uuid, Uuid, bool, Vec<u8>)> = sqlx::query_as(
+                "SELECT m.id, m.user_id, m.status = 'streaming', m.parts FROM messages m \
+                 WHERE ($1::uuid IS NULL OR m.id > $1) AND (m.status = 'streaming' OR \
+                   (m.status = 'complete' AND m.role = 'assistant' AND NOT EXISTS ( \
+                     SELECT 1 FROM messages later WHERE later.chat_id = m.chat_id \
+                     AND later.seq > m.seq AND later.role <> 'user'))) \
+                 ORDER BY m.id LIMIT 1 FOR UPDATE",
+            )
+            .bind(after)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(failed(key))?;
+            let Some((id, user, streaming, sealed)) = next else {
+                break;
+            };
+            after = Some(id);
+            let content = self.content(UserId::new(user), "messages", id);
+            if !streaming {
+                let parts: Vec<PartRecord> = content.open_json("parts", &sealed)?;
+                if !parts
+                    .iter()
+                    .any(|part| matches!(part, PartRecord::ToolCall { .. }))
+                {
+                    continue;
+                }
+            }
+            recovered += sqlx::query("UPDATE messages SET status = 'error', error = $3, updated_at = $4 WHERE id = $1 AND user_id = $2")
+                .bind(id).bind(user).bind(content.seal("error", INTERRUPTED)?).bind(now)
+                .execute(&mut *tx).await.map_err(failed(key))?.rows_affected();
+        }
+        tx.commit().await.map_err(failed(key))?;
         Ok(recovered)
     }
 }
 
 /// Inserts a snapshot unless `chat` already has one with its hash.
 async fn insert_context<'c, E>(
+    store: &PgStore,
     executor: E,
     user: UserId,
     chat: ChatId,
     context: &TurnContext,
-    now: DateTime<Utc>,
     key: &'static str,
 ) -> DomainResult<()>
 where
     E: sqlx::Executor<'c, Database = Postgres>,
 {
+    let content = store.content(user, "turn_contexts", context.hash.record_id(chat));
     let tools: Vec<SnapshotToolRecord> =
         context.tools.iter().map(SnapshotToolRecord::from).collect();
     let files: Vec<SnapshotFileRecord> =
@@ -975,7 +1077,7 @@ where
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) \
          ON CONFLICT (chat_id, hash) DO NOTHING",
     )
-    .bind(now)
+    .bind(store.now())
     .bind(chat.uuid())
     .bind(user.uuid())
     .bind(context.window_start_id.map(MessageId::uuid))
@@ -988,10 +1090,16 @@ where
             .map(|id| id.uuid())
             .collect::<Vec<Uuid>>(),
     )
-    .bind(&context.system)
-    .bind(&context.summary)
-    .bind(json(tools))
-    .bind(json(files))
+    .bind(content.seal("system", &context.system)?)
+    .bind(
+        context
+            .summary
+            .as_deref()
+            .map(|text| content.seal("summary", text))
+            .transpose()?,
+    )
+    .bind(content.seal_json("tools", &tools)?)
+    .bind(content.seal_json("files", &files)?)
     .execute(executor)
     .await
     .map_err(failed(key))?;
@@ -1002,7 +1110,7 @@ where
 impl TurnContextRepository for PgStore {
     async fn save(&self, user: UserId, chat: ChatId, context: &TurnContext) -> DomainResult<()> {
         let key = "database.turn-contexts.save.failed";
-        insert_context(self.pool(), user, chat, context, self.now(), key).await
+        insert_context(self, self.pool(), user, chat, context, key).await
     }
 
     async fn get(
@@ -1011,7 +1119,7 @@ impl TurnContextRepository for PgStore {
         chat: ChatId,
         hash: &ContextHash,
     ) -> DomainResult<Option<TurnContext>> {
-        let row: Option<ContextRow> = sqlx::query_as(
+        let row: Option<ContextRow<Vec<u8>, Vec<u8>>> = sqlx::query_as(
             "SELECT window_start_id, reasoning, hash, memories, system, summary, tools, files \
              FROM turn_contexts WHERE chat_id = $1 AND user_id = $2 AND hash = $3",
         )
@@ -1021,6 +1129,22 @@ impl TurnContextRepository for PgStore {
         .fetch_optional(self.pool())
         .await
         .map_err(failed("database.turn-contexts.get.failed"))?;
-        row.map(TurnContext::try_from).transpose()
+        let content = self.content(user, "turn_contexts", hash.record_id(chat));
+        row.map(|row| {
+            TurnContext::try_from(ContextRow {
+                system: content.open("system", &row.system)?,
+                summary: row
+                    .summary
+                    .map(|bytes| content.open("summary", &bytes))
+                    .transpose()?,
+                tools: content.open_json("tools", &row.tools)?,
+                files: content.open_json("files", &row.files)?,
+                window_start_id: row.window_start_id,
+                reasoning: row.reasoning,
+                hash: row.hash,
+                memories: row.memories,
+            })
+        })
+        .transpose()
     }
 }

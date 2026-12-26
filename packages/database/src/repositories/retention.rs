@@ -10,9 +10,11 @@ use copilot_core::{
 };
 use copilot_records::rows::{CoveredRow, RetentionRow, StoredChatRow, past_usage};
 use copilot_records::values::int;
+use serde_json::Value;
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
+use crate::repositories::content::unreadable;
 use crate::repositories::encryption::changeable;
 use crate::repositories::store::{PgStore, failed};
 
@@ -260,13 +262,16 @@ impl RetentionRepository for PgStore {
         if locked.is_none() {
             return Ok(false);
         }
+        let content = self.content(user, "chats", chat.uuid());
         let ended = sqlx::query(concat!(
-            "UPDATE chats c SET ended = true, instructions = '', model_id = NULL, \
+            "UPDATE chats c SET ended = true, instructions = $2, model_id = NULL, \
              title = CASE WHEN EXISTS (SELECT FROM notes n WHERE n.chat_id = c.id \
-               AND NOT n.deleted) THEN title ELSE '' END WHERE c.id = $1 AND NOT ",
+               AND NOT n.deleted) THEN title ELSE $3 END WHERE c.id = $1 AND NOT ",
             is_uncovered!()
         ))
         .bind(chat.uuid())
+        .bind(content.seal("instructions", "")?)
+        .bind(content.seal("title", "")?)
         .execute(&mut *tx)
         .await
         .map_err(failed(key))?
@@ -274,7 +279,7 @@ impl RetentionRepository for PgStore {
         if ended == 0 {
             return Ok(false);
         }
-        keep_usage(&mut tx, chat, self.now(), usage, key).await?;
+        keep_usage(self, &mut tx, user, chat, usage, key).await?;
         for sql in [
             concat!(keep_files!(), " AND c.id = $1"),
             "DELETE FROM chat_summaries WHERE chat_id = $1",
@@ -365,7 +370,7 @@ impl RetentionRepository for PgStore {
                 .await
                 .map_err(failed(key))?
                 .rows_affected();
-        keep_usage(&mut tx, covered.chat_id, self.now(), &left.usage, key).await?;
+        keep_usage(self, &mut tx, user, covered.chat_id, &left.usage, key).await?;
         let files: Vec<Uuid> = left.files.iter().map(|id| id.uuid()).collect();
         sqlx::query(concat!(keep_files!(), " AND c.id = $1 AND f.id = ANY($2)"))
             .bind(covered.chat_id.uuid())
@@ -460,25 +465,41 @@ impl RetentionRepository for PgStore {
 /// Adds the numbers of deleted messages to those of their chat, and drops the ones nobody can ask
 /// for any more.
 async fn keep_usage(
+    store: &PgStore,
     tx: &mut Transaction<'_, Postgres>,
+    user: UserId,
     chat: ChatId,
-    now: DateTime<Utc>,
     usage: &PastUsage,
     key: &'static str,
 ) -> DomainResult<()> {
-    let (answers, calls) = past_usage(usage);
-    sqlx::query(
-        "UPDATE chats SET past_answers = $2 || COALESCE((SELECT jsonb_agg(past) \
-           FROM jsonb_array_elements(past_answers) past \
-           WHERE (past->>'at')::timestamptz >= $4), '[]'), \
-         past_calls = $3 || COALESCE((SELECT jsonb_agg(past) \
-           FROM jsonb_array_elements(past_calls) past \
-           WHERE (past->>'at')::timestamptz >= $4), '[]') WHERE id = $1",
+    let (old_answers, old_calls): (Vec<u8>, Vec<u8>) = sqlx::query_as(
+        "SELECT past_answers, past_calls FROM chats WHERE id = $1 AND user_id = $2 FOR UPDATE",
     )
     .bind(chat.uuid())
-    .bind(answers)
-    .bind(calls)
-    .bind(now - Duration::days(STATISTICS_DAYS_MAX.into()))
+    .bind(user.uuid())
+    .fetch_one(&mut **tx)
+    .await
+    .map_err(failed(key))?;
+    let fields = store.content(user, "chats", chat.uuid());
+    let since = store.now() - Duration::days(STATISTICS_DAYS_MAX.into());
+    let merge = |column, mut new: Value, old: &[u8]| {
+        let entries = new.as_array_mut().ok_or_else(unreadable)?;
+        for entry in fields.open_json::<Vec<Value>>(column, old)? {
+            let at = entry["at"].as_str().ok_or_else(unreadable)?;
+            if at.parse::<DateTime<Utc>>().map_err(|_| unreadable())? >= since {
+                entries.push(entry);
+            }
+        }
+        fields.seal_json(column, entries)
+    };
+    let (answers, calls) = past_usage(usage);
+    sqlx::query(
+        "UPDATE chats SET past_answers = $3, past_calls = $4 WHERE id = $1 AND user_id = $2",
+    )
+    .bind(chat.uuid())
+    .bind(user.uuid())
+    .bind(merge("past_answers", answers, &old_answers)?)
+    .bind(merge("past_calls", calls, &old_calls)?)
     .execute(&mut **tx)
     .await
     .map_err(failed(key))?;

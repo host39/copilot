@@ -5,7 +5,7 @@ use std::fmt;
 use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
-use copilot_core::{Clock, DomainError};
+use copilot_core::{Clock, DomainError, SecretCipher};
 use serde::Serialize;
 use sqlx::types::Json;
 
@@ -18,11 +18,16 @@ use crate::types::DbPool;
 pub struct PgStore {
     pool: DbPool,
     clock: Arc<dyn Clock>,
+    pub(super) cipher: Arc<dyn SecretCipher>,
 }
 
 impl PgStore {
-    pub fn new(pool: DbPool, clock: Arc<dyn Clock>) -> Self {
-        Self { pool, clock }
+    pub fn new(pool: DbPool, clock: Arc<dyn Clock>, cipher: Arc<dyn SecretCipher>) -> Self {
+        Self {
+            pool,
+            clock,
+            cipher,
+        }
     }
 
     pub fn pool(&self) -> &DbPool {

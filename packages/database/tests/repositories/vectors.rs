@@ -355,7 +355,9 @@ async fn noted(store: &PgStore, user: UserId, notes: &[(i64, &str)]) -> Vec<Note
         chat: Some(chat.id()),
         ..NoteQuery::default()
     };
-    NoteRepository::list(store, user, &query, 10).await.unwrap()
+    NoteRepository::list(store, user, &query, notes.len() as u32)
+        .await
+        .unwrap()
 }
 
 #[sqlx::test(migrations = false)]
@@ -451,4 +453,199 @@ async fn notes_are_given_once_and_again_after_a_correction(pool: DbPool) {
         .await
         .unwrap();
     assert!(!store.any_note_vector(gemma, first).await.unwrap());
+}
+
+#[sqlx::test(migrations = false)]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
+async fn sealed_chunks_keep_pgvector_order_across_pages_before_rounding_the_score(pool: DbPool) {
+    let store = vector_store(pool).await;
+    let (owner, other) = (user(&store).await, user(&store).await);
+    let gemma = model("gemma");
+    store.confirm(gemma).await.unwrap();
+    let file = upload(&store, owner, MediaType::Text, 1, None).await;
+    index(&store, &file, &["piece"; 66]).await;
+    let mut given: Vec<_> = (1..=63).map(|part| (part, Some(vec![0.0, 1.0]))).collect();
+    given.extend([
+        (64, Some(vec![265.0, 1.0])),
+        (65, Some(vec![266.0, 1.0])),
+        (66, Some(vec![1.0, 0.0])),
+    ]);
+    store.store_vectors(gemma, &file, &given).await.unwrap();
+    // An inaccessible row with incompatible dimensions must be excluded before decoding.
+    let foreign = upload(&store, other, MediaType::Text, 2, None).await;
+    index(&store, &foreign, &["other"]).await;
+    store
+        .store_vectors(gemma, &foreign, &[(1, Some(vec![1.0]))])
+        .await
+        .unwrap();
+    // Only literal synthetic inputs are ever given to this test oracle.
+    let expected: Vec<(i32, f32)> = sqlx::query_as(
+        "WITH samples(part, embedding) AS (VALUES (64, '[265,1]'), (65, '[266,1]'), \
+         (66, '[1,0]'), (1, '[0,1]'), (2, '[0,1]')), \
+         ranked AS (SELECT part, embedding::halfvec <=> '[1,0]'::halfvec AS distance FROM samples) \
+         SELECT part, (1-distance)::real FROM ranked ORDER BY distance, part LIMIT 4",
+    )
+    .fetch_all(store.pool())
+    .await
+    .unwrap();
+    let found = store
+        .nearest(gemma, owner, &[file.id(), foreign.id()], &[1.0, 0.0], 4)
+        .await
+        .unwrap();
+    let actual: Vec<_> = found
+        .iter()
+        .map(|hit| {
+            assert_eq!(hit.passage.file_id, file.id());
+            (hit.passage.part as i32, hit.score)
+        })
+        .collect();
+    assert_eq!(actual, expected);
+    assert_eq!(actual[1].1, actual[2].1);
+    assert!(
+        store
+            .nearest(gemma, owner, &[file.id()], &[1.0], 1)
+            .await
+            .is_err()
+    );
+}
+
+#[sqlx::test(migrations = false)]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
+async fn reused_vectors_are_sealed_for_the_new_row_and_owner(pool: DbPool) {
+    let store = vector_store(pool).await;
+    let (owner, other) = (user(&store).await, user(&store).await);
+    let gemma = model("gemma");
+    store.confirm(gemma).await.unwrap();
+    let original = upload(&store, owner, MediaType::Text, 1, None).await;
+    let copy = upload(&store, owner, MediaType::Text, 1, None).await;
+    for file in [&original, &copy] {
+        index(&store, file, &["named", "refused"]).await;
+    }
+    store
+        .store_vectors(gemma, &original, &[(1, Some(vec![1.0, 0.0])), (2, None)])
+        .await
+        .unwrap();
+    store.finish_vectors(gemma, &original).await.unwrap();
+    assert!(store.reuse_vectors(gemma, &copy).await.unwrap());
+    let bytes = async |file: FileId| -> Vec<Option<Vec<u8>>> {
+        sqlx::query_scalar(
+            "SELECT embedding_sealed FROM vectors.chunks WHERE file_id = $1 ORDER BY part",
+        )
+        .bind(file.uuid())
+        .fetch_all(store.pool())
+        .await
+        .unwrap()
+    };
+    let before = bytes(original.id()).await;
+    let after = bytes(copy.id()).await;
+    assert_ne!(before[0], after[0]);
+    assert!(after[1].is_none());
+    let found = store
+        .nearest(gemma, owner, &[copy.id()], &[1.0, 0.0], 2)
+        .await
+        .unwrap();
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].score, 1.0);
+
+    let changed = sqlx::query("UPDATE vectors.chunks SET user_id = $2 WHERE file_id = $1")
+        .bind(copy.id().uuid())
+        .bind(other.uuid())
+        .execute(store.pool())
+        .await;
+    assert!(
+        changed
+            .unwrap_err()
+            .as_database_error()
+            .unwrap()
+            .is_foreign_key_violation()
+    );
+    sqlx::query("UPDATE vectors.chunks SET embedding_sealed = $2 WHERE file_id = $1 AND part = 1")
+        .bind(copy.id().uuid())
+        .bind(&before[0])
+        .execute(store.pool())
+        .await
+        .unwrap();
+    let moved = store
+        .nearest(gemma, owner, &[copy.id()], &[1.0, 0.0], 1)
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(moved, copilot_core::DomainError::Internal { key, .. } if key == "database.content.unreadable")
+    );
+}
+
+#[sqlx::test(migrations = false)]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
+async fn note_vector_ties_use_descending_ids_across_pages_and_ignore_stale_answers(pool: DbPool) {
+    let store = vector_store(pool).await;
+    let owner = user(&store).await;
+    let gemma = model("gemma");
+    store.confirm(gemma).await.unwrap();
+    let mut notes = noted(&store, owner, &[(1, "same"); 65]).await;
+    assert_eq!(notes.len(), 65);
+    // Neither the other owner's notes nor a chat outside this reader's scope
+    // should be decoded. Incompatible dimensions make a missed filter visible.
+    let other = user(&store).await;
+    for excluded in [owner, other] {
+        let outside = noted(&store, excluded, &[(1, "outside")]).await;
+        store
+            .store_note_vectors(gemma, &outside, &[Some(vec![1.0])])
+            .await
+            .unwrap();
+    }
+    notes.sort_unstable_by_key(|entry| entry.note.id);
+    let same = Some(vec![0.0, 0.0]);
+    store
+        .store_note_vectors(gemma, &notes, &vec![same.clone(); notes.len()])
+        .await
+        .unwrap();
+    let filter = ChatFilter::default();
+    let search = NoteSearch {
+        reader: notes[0].note.chat_id,
+        scope: None,
+        filter: &filter,
+    };
+    let found = store
+        .nearest_notes(gemma, owner, &search, &[1.0, 0.0], 2)
+        .await
+        .unwrap();
+    assert_eq!(found, [notes[64].clone(), notes[63].clone()]);
+
+    let old = notes[64].clone();
+    let mut changed = old.clone();
+    changed.note.content = "revised".to_owned();
+    changed.note.corrected_at = Some(at(25));
+    assert!(NoteRepository::update(&store, &changed.note).await.unwrap());
+    store
+        .store_note_vectors(
+            gemma,
+            std::slice::from_ref(&changed),
+            &[Some(vec![1.0, 0.0])],
+        )
+        .await
+        .unwrap();
+    store
+        .store_note_vectors(gemma, &[old], &[same])
+        .await
+        .unwrap();
+    let found = store
+        .nearest_notes(gemma, owner, &search, &[1.0, 0.0], 1)
+        .await
+        .unwrap();
+    assert_eq!(found, [changed]);
+}
+
+#[sqlx::test(migrations = false)]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
+async fn an_invalid_embedding_on_the_next_page_rolls_back_the_batch(pool: DbPool) {
+    let store = vector_store(pool).await;
+    let owner = user(&store).await;
+    let gemma = model("gemma");
+    store.confirm(gemma).await.unwrap();
+    let file = upload(&store, owner, MediaType::Text, 1, None).await;
+    index(&store, &file, &["piece"; 65]).await;
+    let mut batch: Vec<_> = (1..=64).map(|part| (part, Some(vec![1.0]))).collect();
+    batch.push((65, Some(vec![f32::INFINITY])));
+    assert!(store.store_vectors(gemma, &file, &batch).await.is_err());
+    assert_eq!(vectors(&store).await, 0);
 }

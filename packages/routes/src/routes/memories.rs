@@ -261,7 +261,7 @@ mod tests {
     #[sqlx::test(migrations = false)]
     #[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
     async fn memories_are_written_changed_and_turned_off_per_chat(pool: DbPool) {
-        let app = live_app(pool).await;
+        let app = live_app(pool.clone()).await;
         let alice = register(&app, "alice").await;
         let bob = other_user(&app, &alice, "bob").await;
         let created = call(
@@ -275,6 +275,20 @@ mod tests {
         assert_eq!(created.status, StatusCode::CREATED);
         let memory = &created.body["data"];
         assert_eq!(memory["content"], "Vegetarian.");
+        let stored: Vec<u8> = sqlx::query_scalar("SELECT content FROM memories WHERE id = $1")
+            .bind(
+                memory["id"]
+                    .as_str()
+                    .unwrap()
+                    .parse::<uuid::Uuid>()
+                    .unwrap(),
+            )
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        let marker = b"Vegetarian.";
+        assert!(stored.len() > marker.len());
+        assert!(!stored.windows(marker.len()).any(|part| part == marker));
         assert_eq!(memory["source"], "user");
         assert_eq!(memory["accepted"], true);
         let path = format!("/api/memories/{}", memory["id"].as_str().unwrap());

@@ -43,6 +43,7 @@ chrono = { version = "0.4.45", default-features = false, features = ["std", "clo
 croner = { version = "5.0.1", default-features = false, features = ["std", "jiff"] }
 futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
 getrandom = "0.4.3"
+half = "2.7.1"
 http = "1.5.0"
 http-body-util = "0.1.5"
 # The server's HTTP/1 connections, with a header read timeout (`packages/routes` `helpers::serve`).

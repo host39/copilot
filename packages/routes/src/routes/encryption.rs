@@ -732,6 +732,94 @@ mod tests {
 
     #[sqlx::test(migrations = false)]
     #[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
+    async fn server_text_is_sealed_and_rotates_with_its_account(pool: DbPool) {
+        use crate::helpers::auth::testing::{ENCRYPTION_KEY, with_keys};
+        use crate::helpers::testing::{config, live_app_with};
+
+        let app = live_app(pool.clone()).await;
+        let token = register(&app, "owner").await;
+        let owner = Client { app, token };
+        let settings = json!({"instructions": "Review my astronomy log."});
+        owner
+            .done(Method::PATCH, "/settings", Some(settings.clone()))
+            .await;
+        let input = json!({
+            "name": "Planet journal", "icon": "🔭", "purpose": "Record planets",
+            "instructions": "Use the local timezone."
+        });
+        let persona = owner
+            .done(Method::POST, "/personas", Some(input.clone()))
+            .await;
+        let id: Uuid = persona["id"].as_str().unwrap().parse().unwrap();
+        let columns = async || {
+            sqlx::query_scalar::<_, Vec<Vec<u8>>>(
+                "SELECT ARRAY[s.instructions, p.name, p.icon, p.purpose, p.instructions] \
+                 FROM personas p JOIN user_settings s USING (user_id) WHERE p.id = $1",
+            )
+            .bind(id)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        };
+        let original = columns().await;
+        assert_eq!(original.len(), 5);
+        for (stored, value) in original.iter().zip([
+            &settings["instructions"],
+            &input["name"],
+            &input["icon"],
+            &input["purpose"],
+            &input["instructions"],
+        ]) {
+            let marker = value.as_str().unwrap().as_bytes();
+            assert!(stored.len() > marker.len());
+            assert!(!stored.windows(marker.len()).any(|part| part == marker));
+        }
+
+        let next = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE";
+        let both = with_keys(next, Some(ENCRYPTION_KEY));
+        let mut staging = pool.begin().await.unwrap();
+        sqlx::query("LOCK TABLE opening_records IN ROW EXCLUSIVE MODE")
+            .execute(&mut *staging)
+            .await
+            .unwrap();
+        assert!(both.reseal(&pool).await.is_err());
+        assert_eq!(columns().await, original);
+        staging.rollback().await.unwrap();
+
+        both.reseal(&pool).await.unwrap();
+        let rotated = columns().await;
+        assert!(original.iter().zip(&rotated).all(|(a, b)| a != b));
+        both.reseal(&pool).await.unwrap();
+        assert_eq!(columns().await, rotated);
+
+        let mut config = config();
+        config.identity = with_keys(next, None);
+        let owner = Client {
+            app: live_app_with(pool.clone(), config).await,
+            token: owner.token,
+        };
+        let read = owner.done(Method::GET, "/settings", None).await;
+        assert_eq!(read["instructions"], settings["instructions"]);
+        let uri = format!("/personas/{id}");
+        let read = owner.done(Method::GET, &uri, None).await;
+        for key in ["name", "icon", "purpose", "instructions"] {
+            assert_eq!(read[key], input[key]);
+        }
+
+        // Even swapping two fields on the same row must fail without exposing their values.
+        sqlx::query("UPDATE personas SET instructions = purpose WHERE id = $1")
+            .bind(id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let failed = owner.call(Method::GET, &uri, None).await;
+        assert_eq!(failed.status, StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(failed.body["code"], "INTERNAL_ERROR");
+        assert!(!failed.body.to_string().contains("Record planets"));
+    }
+
+    #[sqlx::test(migrations = false)]
+    #[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
     async fn an_account_is_encrypted_and_opened_again(pool: DbPool) {
         const RECORDS: &str = "/encryption/records";
         let app = live_app(pool.clone()).await;
@@ -742,7 +830,18 @@ mod tests {
             token: bob,
         };
         let alice = Client { app, token };
-        let persona = json!({ "name": "Secret plans", "instructions": "Whisper." });
+        alice
+            .done(
+                Method::PATCH,
+                "/settings",
+                Some(json!({
+                    "instructions": "Speak softly."
+                })),
+            )
+            .await;
+        let persona = json!({
+            "name": "Secret plans", "icon": "🔬", "purpose": "Quiet research", "instructions": "Whisper."
+        });
         let persona = alice.done(Method::POST, "/personas", Some(persona)).await;
         let files = format!("/personas/{}/files", persona["id"].as_str().unwrap());
         let uri = format!("/api{files}");
@@ -814,6 +913,16 @@ mod tests {
         let credential = "747261636b65722d746f6b656e";
         let text = json!(plain).to_string();
         assert!(text.contains(credential), "the credentials move too");
+        let markers = [
+            "Speak softly.",
+            "Secret plans",
+            "🔬",
+            "Quiet research",
+            "Whisper.",
+        ];
+        for marker in markers {
+            assert!(text.contains(marker), "portable text was not opened");
+        }
         let finish = "/encryption/seal/finish";
         alice
             .refused(Method::POST, finish, None, "RECORDS_MISSING")
@@ -898,6 +1007,25 @@ mod tests {
         alice
             .done(Method::POST, "/encryption/open/records", records)
             .await;
+        let staged: Vec<(Value, i32)> =
+            sqlx::query_as("SELECT rows, logical_bytes FROM opening_records WHERE kind = ANY($1)")
+                .bind([RecordKind::Settings.number(), RecordKind::Persona.number()])
+                .fetch_all(&pool)
+                .await
+                .unwrap();
+        assert!(staged.len() >= 2);
+        for (rows, bytes) in staged {
+            assert!(bytes > 0);
+            let text = rows.to_string();
+            assert!(markers.iter().all(|marker| !text.contains(marker)));
+        }
+        let config = crate::helpers::auth::testing::config();
+        let pending = config.reseal(&pool).await.unwrap_err();
+        assert!(
+            pending
+                .to_string()
+                .contains("database.reseal.restore-pending")
+        );
         let finish = "/encryption/open/finish";
         alice
             .refused(Method::POST, finish, open(version), "RECORDS_INVALID")
@@ -907,6 +1035,10 @@ mod tests {
         assert_eq!(stored.status, StatusCode::NO_CONTENT);
         alice.done(Method::POST, finish, open(version)).await;
         alice.done(Method::POST, finish, open(version)).await;
+        config
+            .reseal(&pool)
+            .await
+            .expect("the restore has finished");
         alice.done(Method::POST, disable, Some(key.disable())).await;
         assert_eq!(alice.done(Method::GET, "/encryption", None).await, off);
         assert_eq!(everything().await, before);

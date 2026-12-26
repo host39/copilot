@@ -46,6 +46,10 @@ async fn the_server_role_writes_rows_and_nothing_else(pool: DbPool) {
     migrate::require_current(&restricted)
         .await
         .expect("the server can check both migration histories");
+    let pending = copilot_database::operations::lock_empty_staging(&restricted).await;
+    assert!(
+        matches!(pending, Err(error) if error.to_string() == "database.reseal.restore-pending")
+    );
     restricted.close().await;
 
     let attributes: (bool, bool, bool, bool, bool) = sqlx::query_as(

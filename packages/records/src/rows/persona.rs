@@ -13,7 +13,7 @@ use crate::values::text;
 /// A persona with the ids of the tool servers it enables.
 #[derive(Deserialize, Serialize)]
 #[cfg_attr(feature = "sqlx", derive(sqlx::FromRow))]
-pub struct PersonaRow {
+pub struct PersonaRow<T = String> {
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
     pub id: Uuid,
@@ -23,10 +23,10 @@ pub struct PersonaRow {
     pub pinned: bool,
     pub privileged: bool,
     pub kind: String,
-    pub name: String,
-    pub icon: String,
-    pub purpose: String,
-    pub instructions: String,
+    pub name: T,
+    pub icon: T,
+    pub purpose: T,
+    pub instructions: T,
     pub reasoning: Option<String>,
     pub builtin_tools: Vec<String>,
     pub tool_server_ids: Vec<Uuid>,

@@ -4,12 +4,42 @@
 //! Copilot code never writes to the `auth` schema; these fixtures do, because the tests need
 //! accounts without rsauth's services. They write only the columns `auth.users` requires.
 
+use copilot_core::testing::FakeCipher;
+use copilot_core::{ChatId, ContextHash, SealContext, SecretCipher, UserId};
 use copilot_database::DbPool;
 use copilot_database::operations::migrate;
 use sqlx::Postgres;
 use sqlx::postgres::PgArguments;
 use sqlx::query::Query;
 use uuid::Uuid;
+
+fn sealed(
+    owner: Uuid,
+    row_id: Uuid,
+    table: &'static str,
+    column: &'static str,
+    text: &str,
+) -> Vec<u8> {
+    FakeCipher::new()
+        .seal(
+            text.as_bytes(),
+            &SealContext {
+                user_id: UserId::new(owner),
+                row_id,
+                table,
+                column,
+            },
+        )
+        .unwrap()
+}
+
+pub fn schedule_text(owner: Uuid, id: Uuid, column: &'static str, text: &str) -> Vec<u8> {
+    sealed(owner, id, "schedules", column, text)
+}
+
+pub fn persona_text(owner: Uuid, id: Uuid, column: &'static str, text: &str) -> Vec<u8> {
+    sealed(owner, id, "personas", column, text)
+}
 
 /// The SQLSTATE of a `CHECK` violation.
 pub const CHECK_VIOLATION: &str = "23514";
@@ -156,12 +186,15 @@ impl Graph {
             memory: Uuid::now_v7(),
         };
         let plugin = Uuid::now_v7();
+        let question = Uuid::now_v7();
+        let turn = ContextHash::new([7; 32]).record_id(ChatId::new(graph.chat));
         let statements = [
             sqlx::query(
                 "INSERT INTO user_settings (created_at, updated_at, user_id, instructions) \
-                 VALUES (now(), now(), $1, 'Answer briefly.')",
+                 VALUES (now(), now(), $1, $2)",
             )
-            .bind(user),
+            .bind(user)
+            .bind(sealed(user, user, "user_settings", "instructions", "Answer briefly.")),
             sqlx::query(
                 "INSERT INTO providers (created_at, updated_at, id, in_use, key, audience) \
                  VALUES (now(), now(), $1, true, $1::text, 'selected')",
@@ -199,20 +232,28 @@ impl Graph {
             .bind(user)
             .bind(graph.tool_server),
             sqlx::query(
-                "INSERT INTO personas (created_at, updated_at, id, user_id, name, purpose) \
-                 VALUES (now(), now(), $1, $2, 'Work', 'The office')",
+                "INSERT INTO personas (created_at, updated_at, id, user_id, name, purpose, icon, instructions) \
+                 VALUES (now(), now(), $1, $2, $3, $4, $5, $6)",
             )
             .bind(graph.assistant)
-            .bind(user),
+            .bind(user)
+            .bind(persona_text(user, graph.assistant, "name", "Work"))
+            .bind(persona_text(user, graph.assistant, "purpose", "The office"))
+            .bind(persona_text(user, graph.assistant, "icon", ""))
+            .bind(persona_text(user, graph.assistant, "instructions", "")),
             sqlx::query(
                 "INSERT INTO personas (created_at, updated_at, id, user_id, default_model_id, \
-                  parent_id, kind, name, purpose) \
-                 VALUES (now(), now(), $1, $2, $3, $4, 'agent', 'Research', 'Finds sources')",
+                  parent_id, kind, name, purpose, icon, instructions) \
+                 VALUES (now(), now(), $1, $2, $3, $4, 'agent', $5, $6, $7, $8)",
             )
             .bind(graph.persona)
             .bind(user)
             .bind(graph.model)
-            .bind(graph.assistant),
+            .bind(graph.assistant)
+            .bind(persona_text(user, graph.persona, "name", "Research"))
+            .bind(persona_text(user, graph.persona, "purpose", "Finds sources"))
+            .bind(persona_text(user, graph.persona, "icon", ""))
+            .bind(persona_text(user, graph.persona, "instructions", "")),
             sqlx::query(
                 "INSERT INTO persona_tool_servers (persona_id, tool_server_id, user_id) \
                  VALUES ($1, $2, $3)",
@@ -229,13 +270,16 @@ impl Graph {
                 "INSERT INTO schedules \
                  (created_at, updated_at, next_run_at, id, user_id, persona_id, model_id, name, \
                   cron, timezone, prompt, created_by) \
-                 VALUES (now(), now(), now(), $1, $2, $3, $4, 'Daily', '0 9 * * *', 'UTC', \
-                  'Summarize the news.', 'user')",
+                 VALUES (now(), now(), now(), $1, $2, $3, $4, $5, $6, $7, $8, 'user')",
             )
             .bind(graph.schedule)
             .bind(user)
             .bind(graph.persona)
-            .bind(graph.model),
+            .bind(graph.model)
+            .bind(schedule_text(user, graph.schedule, "name", "Daily"))
+            .bind(schedule_text(user, graph.schedule, "cron", "0 9 * * *"))
+            .bind(schedule_text(user, graph.schedule, "timezone", "UTC"))
+            .bind(schedule_text(user, graph.schedule, "prompt", "Summarize the news.")),
             chat(graph.chat, user, graph.model)
                 .bind(Some(graph.persona))
                 .bind(Some(graph.schedule)),
@@ -262,39 +306,48 @@ impl Graph {
             sqlx::query(
                 "INSERT INTO messages \
                  (created_at, updated_at, id, user_id, chat_id, role, status, parts, text_content) \
-                 VALUES (now(), now(), $1, $2, $3, 'user', 'complete', '[]', 'Hello')",
+                 VALUES (now(), now(), $1, $2, $3, 'user', 'complete', $4, $5)",
             )
-            .bind(Uuid::now_v7())
+            .bind(question)
             .bind(user)
-            .bind(graph.chat),
+            .bind(graph.chat)
+            .bind(sealed(user, question, "messages", "parts", r#"[{"type":"text","v":1,"text":"Hello"}]"#))
+            .bind(sealed(user, question, "messages", "text_content", "Hello")),
             sqlx::query(
                 "INSERT INTO messages \
                  (created_at, updated_at, id, user_id, chat_id, model_id, provider_id, role, \
                   status, finish_reason, context_hash, parts, text_content) \
                  VALUES (now(), now(), $1, $2, $3, $4, $5, 'assistant', 'complete', 'stop', \
-                  $6, '[]', 'Hi')",
+                  $6, $7, $8)",
             )
             .bind(graph.reply)
             .bind(user)
             .bind(graph.chat)
             .bind(graph.model)
             .bind(graph.provider)
-            .bind(vec![7_u8; 32]),
+            .bind(vec![7_u8; 32])
+            .bind(sealed(user, graph.reply, "messages", "parts", r#"[{"type":"text","v":1,"text":"Hi"}]"#))
+            .bind(sealed(user, graph.reply, "messages", "text_content", "Hi")),
             sqlx::query(
                 "INSERT INTO turn_contexts (created_at, chat_id, user_id, hash, system, tools, files) \
-                 VALUES (now(), $1, $2, $3, 'You are helpful.', '[]', '[]')",
+                 VALUES (now(), $1, $2, $3, $4, $5, $6)",
             )
             .bind(graph.chat)
             .bind(user)
-            .bind(vec![7_u8; 32]),
+            .bind(vec![7_u8; 32])
+            .bind(sealed(user, turn, "turn_contexts", "system", "You are helpful."))
+            .bind(sealed(user, turn, "turn_contexts", "tools", "[]"))
+            .bind(sealed(user, turn, "turn_contexts", "files", "[]")),
             sqlx::query(
                 "INSERT INTO chat_summaries (source_tokens, tokens, duration_ms, created_at, \
                  chat_id, user_id, through_message_id, model, summary) \
-                 VALUES (900, 4, 1500, now(), $1, $2, $3, 'gpt-5', 'They said hi.')",
+                 VALUES (900, 4, 1500, now(), $1, $2, $3, $4, $5)",
             )
             .bind(graph.chat)
             .bind(user)
-            .bind(graph.reply),
+            .bind(graph.reply)
+            .bind(sealed(user, graph.chat, "chat_summaries", "model", "gpt-5"))
+            .bind(sealed(user, graph.chat, "chat_summaries", "summary", "They said hi.")),
             sqlx::query(
                 "INSERT INTO notes (starts_at, ends_at, created_at, id, user_id, chat_id, content) \
                  VALUES (now(), now(), now(), $1, $2, $3, 'They said hi.')",
@@ -319,12 +372,13 @@ impl Graph {
             sqlx::query(
                 "INSERT INTO memories (created_at, updated_at, id, user_id, persona_id, chat_id, \
                  accepted, enabled, source, content) \
-                 VALUES (now(), now(), $1, $2, $3, $4, true, true, 'model', 'Vegetarian.')",
+                 VALUES (now(), now(), $1, $2, $3, $4, true, true, 'model', $5)",
             )
             .bind(graph.memory)
             .bind(user)
             .bind(graph.persona)
-            .bind(graph.chat),
+            .bind(graph.chat)
+            .bind(sealed(user, graph.memory, "memories", "content", "Vegetarian.")),
             sqlx::query(
                 "INSERT INTO chat_memories_off (chat_id, memory_id, user_id) VALUES ($1, $2, $3)",
             )
@@ -500,12 +554,16 @@ pub async fn share(pool: &DbPool, owner: &Graph, grantee: &Graph) {
 fn chat(id: Uuid, user: Uuid, model: Uuid) -> Query<'static, Postgres, PgArguments> {
     sqlx::query(
         "INSERT INTO chats \
-         (created_at, updated_at, id, user_id, model_id, title, persona_id, schedule_id) \
-         VALUES (now(), now(), $1, $2, $3, 'Chat', $4, $5)",
+         (created_at, updated_at, id, user_id, model_id, title, instructions, past_answers, past_calls, persona_id, schedule_id) \
+         VALUES (now(), now(), $1, $2, $3, $4, $5, $6, $7, $8, $9)",
     )
     .bind(id)
     .bind(user)
     .bind(model)
+    .bind(sealed(user, id, "chats", "title", "Chat"))
+    .bind(sealed(user, id, "chats", "instructions", ""))
+    .bind(sealed(user, id, "chats", "past_answers", "[]"))
+    .bind(sealed(user, id, "chats", "past_calls", "[]"))
 }
 
 /// A file insert; bind `persona_id` and `chat_id` next.

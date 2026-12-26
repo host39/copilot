@@ -28,6 +28,19 @@ fn count(value: u32) -> i32 {
     i32::try_from(value).unwrap_or(i32::MAX)
 }
 
+impl PgStore {
+    fn open_schedule(&self, row: ScheduleRow<Vec<u8>>) -> DomainResult<Schedule> {
+        let field = self.content(UserId::new(row.user_id), "schedules", row.id);
+        row.try_map_text(|column, sealed| field.open(column, &sealed))?
+            .try_into()
+    }
+
+    fn protect_schedule(&self, schedule: &Schedule) -> DomainResult<ScheduleRow<Vec<u8>>> {
+        let field = self.content(schedule.user_id(), "schedules", schedule.id().uuid());
+        ScheduleRow::from(schedule).try_map_text(|column, text| field.seal(column, &text))
+    }
+}
+
 #[async_trait]
 impl ScheduleRepository for PgStore {
     async fn list(&self, user: UserId, query: ScheduleQuery) -> DomainResult<Vec<Schedule>> {
@@ -37,28 +50,31 @@ impl ScheduleRepository for PgStore {
              AND ($3::text IS NULL OR s.created_by = $3) \
              ORDER BY s.created_at, s.id"
         );
-        let rows: Vec<ScheduleRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+        let rows: Vec<ScheduleRow<Vec<u8>>> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
             .bind(user.uuid())
             .bind(query.persona.map(PersonaId::uuid))
             .bind(query.created_by.map(|by| by.as_str()))
             .fetch_all(self.pool())
             .await
             .map_err(failed("database.schedules.list.failed"))?;
-        rows.into_iter().map(Schedule::try_from).collect()
+        rows.into_iter()
+            .map(|row| self.open_schedule(row))
+            .collect()
     }
 
     async fn get(&self, user: UserId, id: ScheduleId) -> DomainResult<Option<Schedule>> {
         let sql = format!("SELECT {COLUMNS} FROM schedules s WHERE s.id = $1 AND s.user_id = $2");
-        let row: Option<ScheduleRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+        let row: Option<ScheduleRow<Vec<u8>>> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
             .bind(id.uuid())
             .bind(user.uuid())
             .fetch_optional(self.pool())
             .await
             .map_err(failed("database.schedules.get.failed"))?;
-        row.map(Schedule::try_from).transpose()
+        row.map(|row| self.open_schedule(row)).transpose()
     }
 
     async fn insert(&self, schedule: &Schedule) -> DomainResult<()> {
+        let fields = self.protect_schedule(schedule)?;
         sqlx::query(
             "INSERT INTO schedules (created_at, updated_at, next_run_at, last_run_at, \
              consecutive_failures, id, user_id, persona_id, model_id, source_chat_id, enabled, \
@@ -78,17 +94,17 @@ impl ScheduleRepository for PgStore {
         .bind(schedule.model_id().map(ModelId::uuid))
         .bind(schedule.source_chat_id().map(ChatId::uuid))
         .bind(schedule.enabled())
-        .bind(schedule.name())
-        .bind(schedule.rule().expression())
-        .bind(schedule.rule().timezone())
-        .bind(schedule.prompt())
+        .bind(fields.name)
+        .bind(fields.cron)
+        .bind(fields.timezone)
+        .bind(fields.prompt)
         .bind(schedule.reasoning().map(ReasoningLevel::as_str))
         .bind(schedule.on_ask().as_str())
         .bind(schedule.on_missed().as_str())
         .bind(schedule.created_by().as_str())
         .bind(schedule.last_status().map(|status| status.as_str()))
-        .bind(schedule.last_error())
-        .bind(schedule.disabled_reason())
+        .bind(fields.last_error)
+        .bind(fields.disabled_reason)
         .bind(schedule_review(schedule))
         .execute(self.pool())
         .await
@@ -97,6 +113,7 @@ impl ScheduleRepository for PgStore {
     }
 
     async fn update(&self, schedule: &Schedule) -> DomainResult<()> {
+        let field = self.content(schedule.user_id(), "schedules", schedule.id().uuid());
         sqlx::query(
             "UPDATE schedules SET updated_at = $3, model_id = $4, name = $5, prompt = $6, \
              reasoning = $7, on_ask = $8, on_missed = $9, review = $10 \
@@ -106,8 +123,8 @@ impl ScheduleRepository for PgStore {
         .bind(schedule.user_id().uuid())
         .bind(schedule.updated_at())
         .bind(schedule.model_id().map(ModelId::uuid))
-        .bind(schedule.name())
-        .bind(schedule.prompt())
+        .bind(field.seal("name", schedule.name())?)
+        .bind(field.seal("prompt", schedule.prompt())?)
         .bind(schedule.reasoning().map(ReasoningLevel::as_str))
         .bind(schedule.on_ask().as_str())
         .bind(schedule.on_missed().as_str())
@@ -119,6 +136,7 @@ impl ScheduleRepository for PgStore {
     }
 
     async fn reschedule(&self, schedule: &Schedule, read: &Schedule) -> DomainResult<bool> {
+        let fields = self.protect_schedule(schedule)?;
         let updated = sqlx::query(
             "UPDATE schedules SET updated_at = $3, model_id = $4, name = $5, prompt = $6, \
              reasoning = $7, on_ask = $8, cron = $9, timezone = $10, \
@@ -131,16 +149,16 @@ impl ScheduleRepository for PgStore {
         .bind(schedule.user_id().uuid())
         .bind(schedule.updated_at())
         .bind(schedule.model_id().map(ModelId::uuid))
-        .bind(schedule.name())
-        .bind(schedule.prompt())
+        .bind(fields.name)
+        .bind(fields.prompt)
         .bind(schedule.reasoning().map(ReasoningLevel::as_str))
         .bind(schedule.on_ask().as_str())
-        .bind(schedule.rule().expression())
-        .bind(schedule.rule().timezone())
+        .bind(fields.cron)
+        .bind(fields.timezone)
         .bind(schedule.enabled())
         .bind(schedule.next_run_at())
         .bind(count(schedule.consecutive_failures()))
-        .bind(schedule.disabled_reason())
+        .bind(fields.disabled_reason)
         .bind(schedule.on_missed().as_str())
         .bind(read.enabled())
         .bind(read.next_run_at())
@@ -198,7 +216,7 @@ impl ScheduleRepository for PgStore {
         );
         let ids =
             |users: &[UserId]| -> Vec<Uuid> { users.iter().map(|user| user.uuid()).collect() };
-        let rows: Vec<ScheduleRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+        let rows: Vec<ScheduleRow<Vec<u8>>> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
             .bind(now)
             .bind(i64::from(limit))
             .bind(ids(busy))
@@ -206,7 +224,9 @@ impl ScheduleRepository for PgStore {
             .fetch_all(self.pool())
             .await
             .map_err(failed("database.schedules.due.failed"))?;
-        rows.into_iter().map(Schedule::try_from).collect()
+        rows.into_iter()
+            .map(|row| self.open_schedule(row))
+            .collect()
     }
 
     async fn advance(
@@ -240,12 +260,14 @@ impl ScheduleRepository for PgStore {
             "SELECT {COLUMNS} FROM schedules s \
              WHERE s.last_status = 'running' AND s.last_run_at < $1 AND {changeable}"
         );
-        let rows: Vec<ScheduleRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+        let rows: Vec<ScheduleRow<Vec<u8>>> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
             .bind(before)
             .fetch_all(self.pool())
             .await
             .map_err(failed("database.schedules.abandoned.failed"))?;
-        rows.into_iter().map(Schedule::try_from).collect()
+        rows.into_iter()
+            .map(|row| self.open_schedule(row))
+            .collect()
     }
 
     async fn record(&self, id: ScheduleId, outcome: &RunRecord) -> DomainResult<bool> {
@@ -253,7 +275,7 @@ impl ScheduleRepository for PgStore {
         let mut tx = self.pool().begin().await.map_err(failed(key))?;
         // The row lock makes the read and the write one step: a user's change waits.
         let sql = format!("SELECT {COLUMNS} FROM schedules s WHERE s.id = $1 FOR UPDATE");
-        let row: Option<ScheduleRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+        let row: Option<ScheduleRow<Vec<u8>>> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
             .bind(id.uuid())
             .fetch_optional(&mut *tx)
             .await
@@ -262,12 +284,13 @@ impl ScheduleRepository for PgStore {
             // Deleted meanwhile: nothing to record.
             return Ok(false);
         };
-        let stored = Schedule::try_from(row)?;
+        let stored = self.open_schedule(row)?;
         if !stored.takes(outcome) {
             // A later run, or a decision recorded already: nothing to change.
             return Ok(false);
         }
         let recorded = stored.recorded(outcome);
+        let field = self.content(recorded.user_id(), "schedules", id.uuid());
         sqlx::query(
             "UPDATE schedules SET last_run_at = $2, last_status = $3, last_error = $4, \
              consecutive_failures = $5, enabled = $6, next_run_at = $7, disabled_reason = $8 \
@@ -276,11 +299,21 @@ impl ScheduleRepository for PgStore {
         .bind(id.uuid())
         .bind(recorded.last_run_at())
         .bind(recorded.last_status().map(RunStatus::as_str))
-        .bind(recorded.last_error())
+        .bind(
+            recorded
+                .last_error()
+                .map(|text| field.seal("last_error", text))
+                .transpose()?,
+        )
         .bind(count(recorded.consecutive_failures()))
         .bind(recorded.enabled())
         .bind(recorded.next_run_at())
-        .bind(recorded.disabled_reason())
+        .bind(
+            recorded
+                .disabled_reason()
+                .map(|text| field.seal("disabled_reason", text))
+                .transpose()?,
+        )
         .execute(&mut *tx)
         .await
         .map_err(failed(key))?;

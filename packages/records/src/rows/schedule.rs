@@ -13,7 +13,7 @@ use crate::values::{int, json, record, text};
 
 #[derive(Deserialize, Serialize)]
 #[cfg_attr(feature = "sqlx", derive(sqlx::FromRow))]
-pub struct ScheduleRow {
+pub struct ScheduleRow<Text = String> {
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
     pub next_run_at: Option<DateTime<Utc>>,
@@ -25,18 +25,57 @@ pub struct ScheduleRow {
     pub model_id: Option<Uuid>,
     pub source_chat_id: Option<Uuid>,
     pub enabled: bool,
-    pub name: String,
-    pub cron: String,
-    pub timezone: String,
-    pub prompt: String,
+    pub name: Text,
+    pub cron: Text,
+    pub timezone: Text,
+    pub prompt: Text,
     pub reasoning: Option<String>,
     pub on_ask: String,
     pub on_missed: String,
     pub created_by: String,
     pub last_status: Option<String>,
-    pub last_error: Option<String>,
-    pub disabled_reason: Option<String>,
+    pub last_error: Option<Text>,
+    pub disabled_reason: Option<Text>,
     pub review: Option<Value>,
+}
+
+impl<Text> ScheduleRow<Text> {
+    pub fn try_map_text<T>(
+        self,
+        f: impl Fn(&'static str, Text) -> DomainResult<T>,
+    ) -> DomainResult<ScheduleRow<T>> {
+        Ok(ScheduleRow {
+            created_at: self.created_at,
+            updated_at: self.updated_at,
+            next_run_at: self.next_run_at,
+            last_run_at: self.last_run_at,
+            consecutive_failures: self.consecutive_failures,
+            id: self.id,
+            user_id: self.user_id,
+            persona_id: self.persona_id,
+            model_id: self.model_id,
+            source_chat_id: self.source_chat_id,
+            enabled: self.enabled,
+            name: f("name", self.name)?,
+            cron: f("cron", self.cron)?,
+            timezone: f("timezone", self.timezone)?,
+            prompt: f("prompt", self.prompt)?,
+            reasoning: self.reasoning,
+            on_ask: self.on_ask,
+            on_missed: self.on_missed,
+            created_by: self.created_by,
+            last_status: self.last_status,
+            last_error: self
+                .last_error
+                .map(|value| f("last_error", value))
+                .transpose()?,
+            disabled_reason: self
+                .disabled_reason
+                .map(|value| f("disabled_reason", value))
+                .transpose()?,
+            review: self.review,
+        })
+    }
 }
 
 #[derive(Deserialize, Serialize)]

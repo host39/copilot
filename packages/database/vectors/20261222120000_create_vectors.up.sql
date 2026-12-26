@@ -15,22 +15,30 @@ CREATE TABLE vectors.files (
   model_id uuid NOT NULL REFERENCES vectors.models (id) ON DELETE CASCADE
 );
 
--- Half precision takes less than half the space and is read faster, and the order of the results
--- hardly changes. A piece the model refused has no vector. There is no index: a search compares all pieces of the files it may read.
+-- A refused piece has no embedding. Otherwise the server seals up to 16,000
+-- half-precision values. The size bound includes room for the seal and keeps
+-- each page of 64 embeddings within 2 MiB. Each row has its own sealing context.
 CREATE TABLE vectors.chunks (
-  part      integer NOT NULL,
-  file_id   uuid    NOT NULL,
-  model_id  uuid    NOT NULL REFERENCES vectors.models (id) ON DELETE CASCADE,
-  embedding halfvec,
-  PRIMARY KEY (file_id, part),
+  part             integer NOT NULL,
+  id               uuid    PRIMARY KEY,
+  user_id          uuid    NOT NULL,
+  file_id          uuid    NOT NULL,
+  model_id         uuid    NOT NULL REFERENCES vectors.models (id) ON DELETE CASCADE,
+  embedding_sealed bytea   CHECK (octet_length(embedding_sealed) BETWEEN 1 AND 32768),
+  UNIQUE (file_id, part),
+  FOREIGN KEY (file_id, user_id) REFERENCES public.files (id, user_id) ON DELETE CASCADE,
   FOREIGN KEY (file_id, part) REFERENCES public.file_chunks (file_id, part) ON DELETE CASCADE
 );
 
--- What it gave for the notes. One corrected since then (`notes.corrected_at` is another) counts
--- as not given, because the table of the notes knows nothing of this one.
+-- A correction invalidates the previous answer. The note id and its owner bind
+-- the sealed value to the same logical row across updates.
 CREATE TABLE vectors.notes (
-  corrected_at timestamptz,
-  note_id      uuid        PRIMARY KEY REFERENCES public.notes (id) ON DELETE CASCADE,
-  model_id     uuid        NOT NULL REFERENCES vectors.models (id) ON DELETE CASCADE,
-  embedding    halfvec
+  corrected_at     timestamptz,
+  note_id          uuid        PRIMARY KEY,
+  user_id          uuid        NOT NULL,
+  model_id         uuid        NOT NULL REFERENCES vectors.models (id) ON DELETE CASCADE,
+  embedding_sealed bytea       CHECK (octet_length(embedding_sealed) BETWEEN 1 AND 32768),
+  FOREIGN KEY (note_id, user_id) REFERENCES public.notes (id, user_id) ON DELETE CASCADE
 );
+
+CREATE INDEX notes_owner_model_idx ON vectors.notes (user_id, model_id, note_id);

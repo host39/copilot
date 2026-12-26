@@ -51,11 +51,11 @@ impl From<&Note> for NoteRow {
 /// A note with its chat.
 #[derive(Deserialize)]
 #[cfg_attr(feature = "sqlx", derive(sqlx::FromRow))]
-pub struct NoteEntryRow {
+pub struct NoteEntryRow<Title = String> {
     #[serde(flatten)]
     #[cfg_attr(feature = "sqlx", sqlx(flatten))]
     pub note: NoteRow,
-    pub chat_title: String,
+    pub chat_title: Title,
     pub persona_id: Uuid,
     pub chat_ended: bool,
 }
