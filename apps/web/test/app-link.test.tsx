@@ -481,6 +481,7 @@ describe("the sign-in panel in the apps", () => {
     tools: null,
     toolsFetchedAt: null,
     reviewRequired: false,
+    reviewToken: "shown-list",
     shared: null,
     access: "owner",
     createdAt: "2026-11-26T10:00:00Z",

@@ -68,6 +68,7 @@ const server: ToolServerResponse = {
   tools: [],
   toolsFetchedAt: AT,
   reviewRequired: false,
+  reviewToken: "shown-list",
   shared: null,
   access: "owner",
   createdAt: AT,

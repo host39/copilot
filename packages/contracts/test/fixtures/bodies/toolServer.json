@@ -13,6 +13,7 @@
       "oauth": null,
       "protocolVersion": "2025-11-25",
       "reviewRequired": false,
+      "reviewToken": "example-listing",
       "shared": null,
       "slug": "weather",
       "stdio": null,

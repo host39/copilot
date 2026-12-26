@@ -632,6 +632,42 @@ async fn a_schedule_is_claimed_once_and_an_edit_does_not_undo_it() {
 }
 
 #[tokio::test]
+async fn review_checks_stored_tools() {
+    let (_folder, store, user) = store();
+    let docs = server(&store, user, "docs").await;
+    let mut listing = ToolListing {
+        tools: vec![copilot_core::testing::remote_tool("search")],
+        ttl: None,
+        protocol_version: "2026-07-28".to_owned(),
+    };
+    let get = async || {
+        ToolServerRepository::get(&store, user, docs.id())
+            .await
+            .unwrap()
+            .unwrap()
+    };
+    let save = async |listing: &ToolListing| {
+        assert!(
+            store
+                .save_listing(user, docs.id(), docs.location(), listing, true, at(1))
+                .await
+                .unwrap()
+        );
+    };
+    save(&listing).await;
+    let shown = get().await;
+    // The fetch time is identical, but the schema changed.
+    listing.tools[0].input_schema = serde_json::json!({"type": "object", "required": ["city"]});
+    save(&listing).await;
+    assert!(!store.accept_listing(&shown, at(2)).await.unwrap());
+    let latest = get().await;
+    assert!(latest.review_required());
+    store.stale(user, docs.id()).await.unwrap();
+    assert!(store.accept_listing(&latest, at(3)).await.unwrap());
+    assert!(!get().await.review_required());
+}
+
+#[tokio::test]
 async fn a_settings_write_keeps_the_sign_in_that_ran_meanwhile() {
     let (_folder, store, user) = store();
     let url = BaseUrl::parse("https://mcp.example.com", NetworkScope::Public).unwrap();

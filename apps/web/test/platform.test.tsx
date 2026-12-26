@@ -86,6 +86,7 @@ function server(id: string, name: string, extra: Partial<ToolServerResponse> = {
     tools: null,
     toolsFetchedAt: null,
     reviewRequired: false,
+    reviewToken: "shown-list",
     shared: null,
     access: "owner",
     createdAt: AT,

@@ -139,6 +139,7 @@ import type { RetentionResponse } from "@contracts/generated/RetentionResponse";
 import type { RetentionRules } from "@contracts/generated/RetentionRules";
 import type { RetentionRun } from "@contracts/generated/RetentionRun";
 import type { ReviewPluginRequest } from "@contracts/generated/ReviewPluginRequest";
+import type { ReviewToolServerRequest } from "@contracts/generated/ReviewToolServerRequest";
 import type { Role } from "@contracts/generated/Role";
 import type { RunStatus } from "@contracts/generated/RunStatus";
 import type { ScannedPages } from "@contracts/generated/ScannedPages";
@@ -320,6 +321,7 @@ export type { RetentionResponse } from "@contracts/generated/RetentionResponse";
 export type { RetentionRules } from "@contracts/generated/RetentionRules";
 export type { RetentionRun } from "@contracts/generated/RetentionRun";
 export type { ReviewPluginRequest } from "@contracts/generated/ReviewPluginRequest";
+export type { ReviewToolServerRequest } from "@contracts/generated/ReviewToolServerRequest";
 export type { Role } from "@contracts/generated/Role";
 export type { RunStatus } from "@contracts/generated/RunStatus";
 export type { ScannedPages } from "@contracts/generated/ScannedPages";
@@ -1216,6 +1218,10 @@ export const deviceReplySchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("closed"), sessionId: id, reason: deviceStopSchema }),
 ]) satisfies z.ZodType<DeviceReply>;
 
+export const reviewToolServerRequestSchema = z.object({
+  reviewToken: z.string().min(1),
+}) satisfies z.ZodType<ReviewToolServerRequest>;
+
 export const toolServerResponseSchema = z.object({
   id,
   name: z.string(),
@@ -1234,6 +1240,7 @@ export const toolServerResponseSchema = z.object({
   tools: z.array(serverToolSchema).nullable(),
   toolsFetchedAt: timestamp.nullable(),
   reviewRequired: z.boolean(),
+  reviewToken: z.string().min(1),
   shared: toolServerSharingSchema.nullable(),
   access: accessSchema,
   createdAt: timestamp,

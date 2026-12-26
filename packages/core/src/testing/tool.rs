@@ -163,6 +163,7 @@ impl ToolServerRepository for MemoryStore {
             let keeps_headers = server.auth() == AuthMode::Headers && stored.url() == server.url();
             let updated = ToolServer::restore(ToolServerParts {
                 cache: stored.cache().cloned(),
+                review_required: stored.review_required() || server.review_required(),
                 sign_in,
                 viewer: None,
                 own_headers: None,
@@ -182,6 +183,18 @@ impl ToolServerRepository for MemoryStore {
             }
         }
         Ok(())
+    }
+
+    async fn accept_listing(&self, expected: &ToolServer, at: DateTime<Utc>) -> DomainResult<bool> {
+        let mut tables = self.tables();
+        let Some(stored) = tables.tool_servers.get_mut(&expected.id()) else {
+            return Ok(false);
+        };
+        if stored.review_token() != expected.review_token() {
+            return Ok(false);
+        }
+        *stored = stored.clone().reviewed().touched(at);
+        Ok(true)
     }
 
     async fn delete(&self, user: UserId, id: ToolServerId) -> DomainResult<bool> {

@@ -530,16 +530,23 @@ impl ToolService {
         tools: Vec<crate::ports::tool_host::RemoteTool>,
     ) -> DomainResult<()> {
         let now = self.clock.now();
-        let server = self.load(actor, id).await?.reviewed().touched(now);
-        self.servers.update(&server).await?;
+        let server = self.load(actor, id).await?;
         let listing = ToolListing {
             tools,
             protocol_version: server.protocol_version().unwrap_or_default().to_owned(),
             ttl: Some(std::time::Duration::ZERO),
         };
-        self.servers
+        if !self
+            .servers
             .save_listing(actor.user_id, id, server.location(), &listing, false, now)
-            .await?;
+            .await?
+            || !self
+                .servers
+                .accept_listing(&server.with_listing(&listing, false, now), now)
+                .await?
+        {
+            return Err(list_changed());
+        }
         self.failures().remove(&id);
         Ok(())
     }
@@ -800,15 +807,28 @@ impl ToolService {
         }
     }
 
-    /// Accepts a changed tool list: the tools follow their modes again.
-    pub async fn review(&self, actor: &Actor, id: ToolServerId) -> DomainResult<ToolServer> {
-        let server = self
-            .load(actor, id)
-            .await?
-            .reviewed()
-            .touched(self.clock.now());
-        self.servers.update(&server).await?;
-        Ok(server)
+    /// Accept only the listing the caller saw. The repository checks the same snapshot
+    /// again at the write, so even a refresh during this request cannot be approved unseen.
+    pub async fn review(
+        &self,
+        actor: &Actor,
+        id: ToolServerId,
+        review_token: &str,
+    ) -> DomainResult<ToolServer> {
+        let server = self.load(actor, id).await?;
+        if review_token.is_empty() {
+            return Err(
+                DomainError::validation("The tool list review token is required.")
+                    .with_field("reviewToken"),
+            );
+        }
+        let now = self.clock.now();
+        if server.review_token() != review_token
+            || !self.servers.accept_listing(&server, now).await?
+        {
+            return Err(list_changed());
+        }
+        Ok(server.reviewed().touched(now))
     }
 
     /// The server tools a turn with `selection` may use, sorted by alias. Only enabled servers
@@ -1342,6 +1362,13 @@ fn no_credentials() -> DomainError {
     .with_field("authMode")
 }
 
+fn list_changed() -> DomainError {
+    DomainError::Conflict {
+        message: "The tool list changed. Review the latest list before accepting it.".to_owned(),
+        code: "TOOL_LIST_CHANGED".to_owned(),
+    }
+}
+
 fn not_found(id: ToolServerId) -> DomainError {
     DomainError::not_found("Tool server", id.to_string())
 }
@@ -1749,7 +1776,11 @@ mod tests {
         assert!(again.changes.is_empty());
         assert!(again.server.review_required(), "stays until reviewed");
 
-        let reviewed = f.service.review(&caller, server.id()).await.unwrap();
+        let reviewed = f
+            .service
+            .review(&caller, server.id(), &test.server.review_token())
+            .await
+            .unwrap();
         assert!(!reviewed.review_required());
         let stored = f.service.get(&caller, server.id()).await.unwrap().server;
         assert!(!stored.review_required());
@@ -1758,6 +1789,33 @@ mod tests {
             2,
             "a review keeps the list"
         );
+    }
+
+    #[tokio::test]
+    async fn stale_review_keeps_tools_asking() {
+        let f = fixture();
+        let caller = actor();
+        let id = listed(&f, &caller, "Docs", vec![remote_tool("search")]).await;
+        f.host.push_tools(vec![described("search", "Search pages")]);
+        let shown = f.service.test(&caller, id).await.unwrap().server;
+        assert!(shown.review_required());
+
+        f.host
+            .push_tools(vec![described("search", "Search all pages")]);
+        f.service.test(&caller, id).await.unwrap();
+        let error = f
+            .service
+            .review(&caller, id, &shown.review_token())
+            .await
+            .unwrap_err();
+        assert_eq!(error.code(), "TOOL_LIST_CHANGED");
+        let effective = f
+            .service
+            .effective_tools(&caller, &selection(vec![id], vec![]))
+            .await
+            .unwrap();
+        assert_eq!(aliases(&effective), ["docs__search"]);
+        assert!(effective.tools[0].review_required);
     }
 
     #[tokio::test]
@@ -1801,7 +1859,10 @@ mod tests {
                 .await
                 .unwrap_err(),
             f.service.test(&bob, server.id()).await.unwrap_err(),
-            f.service.review(&bob, server.id()).await.unwrap_err(),
+            f.service
+                .review(&bob, server.id(), &server.review_token())
+                .await
+                .unwrap_err(),
             f.service.delete(&bob, server.id()).await.unwrap_err(),
         ] {
             assert!(
@@ -2094,7 +2155,11 @@ mod tests {
             "the same tools still ask on a new host"
         );
 
-        f.service.review(&caller, github).await.unwrap();
+        let current = f.service.get(&caller, github).await.unwrap().server;
+        f.service
+            .review(&caller, github, &current.review_token())
+            .await
+            .unwrap();
         let effective = f
             .service
             .effective_tools(&caller, &selection(vec![github], vec![]))
@@ -2637,8 +2702,11 @@ mod tests {
 
         linked.0.store(true, std::sync::atomic::Ordering::SeqCst);
         f.host.push_tools(vec![remote_tool("read")]);
-        service.test(&user, server.id()).await.expect("listed");
-        service.review(&user, server.id()).await.expect("reviewed");
+        let shown = service.test(&user, server.id()).await.expect("listed");
+        service
+            .review(&user, server.id(), &shown.server.review_token())
+            .await
+            .expect("reviewed");
         let online = service.effective_tools(&user, &selection).await.unwrap();
         assert_eq!(online.tools.len(), 1);
 

@@ -331,8 +331,8 @@ impl ToolServerRepository for PgStore {
             .await
             .map_err(fail())?;
         }
-        // A listing saved since `server` was read (its `tools_fetched_at` moved) wins: it keeps
-        // its review flag, and its protocol version while the server stays where it was (the
+        // Settings can require a review but never clear one. A listing saved since `server`
+        // was read keeps its protocol version while the server stays where it was (the
         // same URL, or the same program). The stored sign-in stays while the mode stays `oauth`
         // and the URL the same (a column in an expression is the row's old value). The
         // transport never changes, so a row of the other transport is left alone.
@@ -342,8 +342,7 @@ impl ToolServerRepository for PgStore {
         let sql = format!(
             "UPDATE tool_servers SET updated_at = $3, enabled = $4, name = $5, url = $6, \
              approval = $7, headers_sealed = $8, tool_modes = $9, \
-             tools_review_required = $10 \
-               OR (tools_review_required AND tools_fetched_at IS DISTINCT FROM $11), \
+             tools_review_required = tools_review_required OR $10, \
              protocol_version = CASE \
                WHEN tools_fetched_at IS DISTINCT FROM $11 AND ({same}) THEN protocol_version \
                ELSE $12 END, \
@@ -385,6 +384,40 @@ impl ToolServerRepository for PgStore {
             .map_err(fail())?;
         tx.commit().await.map_err(fail())?;
         Ok(())
+    }
+
+    async fn accept_listing(&self, expected: &ToolServer, at: DateTime<Utc>) -> DomainResult<bool> {
+        let stdio = expected.stdio();
+        let tools = expected
+            .cache()
+            .map(|cache| json(ToolCacheRecord::from(cache).tools));
+        // Compare only the tools inside the cache. A refresh can change both TTL and time.
+        let sql = format!(
+            "UPDATE tool_servers SET tools_review_required = false, updated_at = $3 \
+             WHERE id = $1 AND user_id = $2 AND shared = $4 AND transport = $5 \
+             AND device IS NOT DISTINCT FROM $6 AND {} \
+             AND (tools_cached IS NOT NULL AND protocol_version IS NOT NULL) = $12 \
+             AND tools_cached -> 'tools' IS NOT DISTINCT FROM $13::jsonb",
+            same_place(7, 8)
+        );
+        let updated = sqlx::query(sqlx::AssertSqlSafe(sql))
+            .bind(expected.id().uuid())
+            .bind(expected.user_id().uuid())
+            .bind(at)
+            .bind(expected.shared())
+            .bind(expected.transport().as_str())
+            .bind(expected.device())
+            .bind(expected.url().map(BaseUrl::as_str))
+            .bind(stdio.map(|stdio| stdio.command.as_str()))
+            .bind(stdio.map(|stdio| stdio.args.as_slice()))
+            .bind(stdio.and_then(|stdio| stdio.env_sealed.as_deref()))
+            .bind(stdio.map(|stdio| stdio.cwd.as_str()))
+            .bind(expected.listed())
+            .bind(tools)
+            .execute(self.pool())
+            .await
+            .map_err(failed("database.tool-servers.accept-listing.failed"))?;
+        Ok(updated.rows_affected() > 0)
     }
 
     async fn delete(&self, user: UserId, id: ToolServerId) -> DomainResult<bool> {

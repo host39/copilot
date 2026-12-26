@@ -894,6 +894,7 @@ describe("the persona screens", () => {
             tools: [],
             toolsFetchedAt: null,
             reviewRequired: false,
+            reviewToken: "shown-list",
             shared: null,
             access: "owner",
             createdAt: AT,

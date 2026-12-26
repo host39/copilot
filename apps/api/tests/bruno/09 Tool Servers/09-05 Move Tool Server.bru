@@ -20,11 +20,18 @@ body:json {
   }
 }
 
+script:post-response {
+  if (res.status === 200) {
+    bru.setVar("reviewToken", res.body.data.reviewToken);
+  }
+}
+
 assert {
   res.status: eq 200
   res.body.data.url: eq https://other.invalid/mcp
   res.body.data.credentials: eq missing
   res.body.data.reviewRequired: eq true
+  res.body.data.reviewToken: isString
   res.body.data.protocolVersion: isNull
 }
 

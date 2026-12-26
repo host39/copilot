@@ -78,6 +78,7 @@ const server: ToolServerResponse = {
   tools: [tool("search", { title: "Search Docs", readOnly: true }), tool("delete_page")],
   toolsFetchedAt: AT,
   reviewRequired: false,
+  reviewToken: "shown-list",
   shared: null,
   access: "owner",
   createdAt: AT,

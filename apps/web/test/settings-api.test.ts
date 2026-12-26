@@ -152,6 +152,7 @@ const server = {
   tools: null,
   toolsFetchedAt: null,
   reviewRequired: false,
+  reviewToken: "shown-list",
   shared: null,
   access: "owner",
   createdAt: AT,
@@ -283,8 +284,12 @@ describe("tool servers", () => {
 
     calls = [];
     serve(() => json({ data: server }));
-    await reviewToolServer(ID);
-    expect(sent()).toMatchObject({ url: `/api/tool-servers/${ID}/review`, method: "POST" });
+    await reviewToolServer(ID, { reviewToken: server.reviewToken });
+    expect(sent()).toEqual({
+      url: `/api/tool-servers/${ID}/review`,
+      method: "POST",
+      body: { reviewToken: "shown-list" },
+    });
 
     calls = [];
     serve(empty);

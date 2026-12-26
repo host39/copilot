@@ -116,6 +116,7 @@ pub use crate::statistics::{
 pub use crate::tool::{
     ApprovalMode, AuthMode, CapabilitiesResponse, CreateToolServerRequest, Credentials, Features,
     OAuthClientInput, OAuthConfirmRequest, OAuthStartRequest, OAuthStartResponse, OAuthStatus,
-    ServerTool, SignInState, StdioInput, StdioPatch, StdioProgram, ToolChanges, ToolMode,
-    ToolServerResponse, ToolTestResponse, Transport, UpdateToolServerRequest,
+    ReviewToolServerRequest, ServerTool, SignInState, StdioInput, StdioPatch, StdioProgram,
+    ToolChanges, ToolMode, ToolServerResponse, ToolTestResponse, Transport,
+    UpdateToolServerRequest,
 };

@@ -6,12 +6,18 @@ meta {
 
 post {
   url: {{baseUrl}}/api/tool-servers/{{toolServerId}}/review
-  body: none
+  body: json
   auth: bearer
 }
 
 auth:bearer {
   token: {{token}}
+}
+
+body:json {
+  {
+    "reviewToken": "{{reviewToken}}"
+  }
 }
 
 assert {

@@ -202,6 +202,7 @@ function server(extra: Partial<ToolServerResponse> = {}): ToolServerResponse {
     tools: [tool("forecast", "Forecast"), tool("alerts"), tool("history")],
     toolsFetchedAt: AT,
     reviewRequired: false,
+    reviewToken: "shown-list",
     shared: null,
     access: "owner",
     createdAt: AT,

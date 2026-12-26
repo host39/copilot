@@ -1994,6 +1994,10 @@ impl ToolServerRepository for Gauge {
         ToolServerRepository::update(self.store.as_ref(), server).await
     }
 
+    async fn accept_listing(&self, expected: &ToolServer, at: DateTime<Utc>) -> DomainResult<bool> {
+        self.store.accept_listing(expected, at).await
+    }
+
     async fn delete(&self, user: UserId, id: ToolServerId) -> DomainResult<bool> {
         ToolServerRepository::delete(self.store.as_ref(), user, id).await
     }
@@ -2522,8 +2526,11 @@ async fn a_chat_approval_stays_with_its_tool_when_the_alias_moves() {
 
     f.host
         .push_tools(vec![remote_tool("a.b"), remote_tool("a_b")]);
-    f.tools.test(&f.caller, server.id()).await.unwrap();
-    f.tools.review(&f.caller, server.id()).await.unwrap();
+    let shown = f.tools.test(&f.caller, server.id()).await.unwrap();
+    f.tools
+        .review(&f.caller, server.id(), &shown.server.review_token())
+        .await
+        .unwrap();
     f.gateway.push_events(call_reply(&[("github__a_b", "{}")]));
     let (outcome, _) = f.send(&chat, "Again").await;
     assert_eq!(
