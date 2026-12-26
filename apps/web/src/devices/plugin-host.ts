@@ -62,6 +62,7 @@ async function answer(grant: Grant, request: PluginRequest): Promise<unknown> {
   const { serverId } = grant;
   switch (request.type) {
     case "showCode":
+    case "elapsedMs":
     case "wait":
     case "commitSecret":
     case "signInEnd":

@@ -9,7 +9,7 @@ pub use host::{
 };
 pub use serde_json;
 pub use server::Plugin;
-pub use sign_in::{commit_secret, show_code, wait};
+pub use sign_in::{commit_secret, elapsed_ms, show_code, wait};
 
 #[doc(hidden)]
 pub mod exports {

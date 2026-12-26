@@ -42,6 +42,13 @@ pub async fn show_code(uri: &str, user_code: &str, expires_in: u32) -> bool {
         .is_ok_and(|value| value == true)
 }
 
+/// Monotonic milliseconds since this private settings action started, while still active.
+/// Record a reading before the initial request and subtract it before converting to seconds.
+/// Stop if the host returns no reading.
+pub async fn elapsed_ms() -> Option<u64> {
+    request(json!({"type":"elapsedMs"})).await.ok()?.as_u64()
+}
+
 /// Pause between polls. On false, cancel the outstanding authorization at the server.
 pub async fn wait(seconds: u32) -> bool {
     request(json!({"type":"wait","seconds":seconds}))

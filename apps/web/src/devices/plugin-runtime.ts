@@ -23,6 +23,7 @@ export type FetchRequest = {
 export type PluginRequest =
   | FetchRequest
   | { type: "address" }
+  | { type: "elapsedMs" }
   | { type: "showCode"; uri: string; code: string; seconds: number }
   | { type: "wait"; seconds: number }
   | { type: "commitSecret"; key: string; value: string }
@@ -83,6 +84,7 @@ export function parseRequest(value: unknown): PluginRequest {
 function privateRequest(request: Record<string, unknown>): PluginRequest {
   const { type, key } = request;
   switch (type) {
+    case "elapsedMs":
     case "signInEnd":
       return { type };
     case "showCode":

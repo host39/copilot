@@ -93,6 +93,8 @@ function runAction(
     let saving = false;
     let saved = false;
     let ended = false;
+    const startedAt = performance.now();
+    let expiresAt = startedAt + LIMIT_MS;
     let deadline = Date.now() + LIMIT_MS;
     let resume: (() => void) | undefined;
     let watch: ReturnType<typeof setTimeout> | undefined;
@@ -103,8 +105,16 @@ function runAction(
         if (!allowed || copilot !== serverUrl()) cancel();
       }, cancel);
     });
+    // A wall-clock adjustment cannot extend the grant. Keep the wall deadline too, since
+    // performance.now() can pause while a device sleeps.
     const live = () =>
-      !ended && !canceled && !saving && !saved && Date.now() < deadline && copilot === serverUrl();
+      !ended &&
+      !canceled &&
+      !saving &&
+      !saved &&
+      performance.now() < expiresAt &&
+      Date.now() < deadline &&
+      copilot === serverUrl();
 
     function finish() {
       if (ended || saving) return;
@@ -156,9 +166,10 @@ function runAction(
         return false;
       }
       shown = true;
+      expiresAt = Math.min(expiresAt, performance.now() + request.seconds * 1000);
       deadline = Math.min(deadline, Date.now() + request.seconds * 1000);
       clearTimeout(timer);
-      timer = setTimeout(cancel, deadline - Date.now());
+      timer = setTimeout(cancel, Math.min(expiresAt - performance.now(), deadline - Date.now()));
       show({ uri: url.href, code: request.code });
       return true;
     }
@@ -202,6 +213,8 @@ function runAction(
           throw new Error("Private sign-in can only commit a session.");
         case "showCode":
           return display(request);
+        case "elapsedMs":
+          return live() ? Math.floor(performance.now() - startedAt) : null;
         case "wait":
           return pause(request.seconds);
         case "commitSecret":

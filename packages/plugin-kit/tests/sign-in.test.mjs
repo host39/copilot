@@ -13,6 +13,7 @@ for (const canceled of [false, true]) {
       bytes,
       (request) => {
         requests.push(request);
+        if (request.type === "elapsedMs") return 0;
         if (request.type === "signInEnd") end.resolve();
         return request.type === "wait" ? !canceled : true;
       },
@@ -22,6 +23,7 @@ for (const canceled of [false, true]) {
     await end.promise;
     assert.deepEqual(requests, [
       { type: "readSecret", key: "session" },
+      { type: "elapsedMs" },
       { type: "showCode", uri: "https://sample.example/device", code: "TEST-CODE", seconds: 300 },
       { type: "wait", seconds: 5 },
       ...(canceled ? [] : [{ type: "commitSecret", key: "session", value: "fixture" }]),

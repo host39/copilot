@@ -22,7 +22,7 @@ A call may wait for any of these while other calls go on. The kit's exports need
 
 For a self-hosted service that supports device authorization, add `copilot_plugin::sign_in!(authorize);` beside `plugin!`. Define `async fn authorize()` with no arguments and no return value. Once the user allows that build and saves an HTTPS address, **Sign In With Browser** appears in the plugin's tool server settings. It starts a separate instance with no MCP connection. A normal tool call cannot start this action.
 
-Use the service's supported client library for the grant. Keep its device code in the instance only. The host provides three functions for this action.
+Use the service's supported client library for the grant. Keep its device code in the instance only. For monotonic timing, take a reading with `elapsed_ms().await` immediately before requesting the grant. Subtract that reading from each later reading and divide by 1,000 for elapsed whole seconds. Stop if the host returns `None`. The existing `now()` reports wall time.
 
 1. Read `address()` and `read_secret("session")` before starting. Request the grant from that server with `fetch`. Check the destination and call `show_code(verification_uri, user_code, expires_in).await` once. Only the public page on the configured origin and the short user code belong here. Never put a code or token in the URL. The page opens from a link the user selects.
 2. Call `wait(interval).await` before each poll, observing the server's interval and backoff. Both durations are whole seconds, 1 through 900. If either function returns `false`, cancel the outstanding request at its original server and return. On denial or expiry return without saving.

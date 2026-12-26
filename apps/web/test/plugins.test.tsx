@@ -281,9 +281,10 @@ describe("the host", () => {
       id: 2,
       request: { type: "commitSecret", key: "session", value: "ignored" },
     });
-    await filled(told, 3);
+    say({ type: "ask", id: 3, request: { type: "elapsedMs" } });
+    await filled(told, 4);
     expect(told.slice(1)).toEqual(
-      [1, 2].map((id) => ({ type: "answer", id, error: "Only available in plugin settings." }))
+      [1, 2, 3].map((id) => ({ type: "answer", id, error: "Only available in plugin settings." }))
     );
     expect(await readSecret(grant.serverId, "session")).toBeNull();
     await host.stop("session");
@@ -541,8 +542,31 @@ describe("private browser sign-in", () => {
     const waiting = action.reply({ type: "wait", seconds: 60 });
     action.controller.abort();
     expect(await waiting).toMatchObject({ value: false });
+    expect(await action.reply({ type: "elapsedMs" })).toMatchObject({ value: null });
     expect(await action.reply(save)).toMatchObject({ value: false });
     expect(await action.end()).toEqual({ saved: false, value: "previous" });
+  });
+
+  test("a wall clock reset cannot rewind polling time or extend an expired grant", async () => {
+    const clock = rs.spyOn(performance, "now").mockReturnValue(12_345.5);
+    const wall = rs.spyOn(Date, "now").mockReturnValue(1_000_000);
+    try {
+      const action = await start();
+      const elapsed = parseRequest({ type: "elapsedMs" });
+      expect(await action.reply(elapsed)).toMatchObject({ value: 0 });
+      await action.reply({ type: "readSecret", key: "session" });
+      await action.reply(page);
+      wall.mockReturnValue(500_000);
+      clock.mockReturnValue(17_345.75);
+      expect(await action.reply(elapsed)).toMatchObject({ value: 5_000 });
+      clock.mockReturnValue(312_345.5);
+      expect(await action.reply(elapsed)).toMatchObject({ value: null });
+      expect(await action.reply(save)).toMatchObject({ value: false });
+      expect(await action.end()).toEqual({ saved: false, value: "previous" });
+    } finally {
+      wall.mockRestore();
+      clock.mockRestore();
+    }
   });
 
   test("an expired code cannot replace a session, even if timers were suspended", async () => {

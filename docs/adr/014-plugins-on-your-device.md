@@ -70,6 +70,7 @@ The plugin uses the external service's device authorization client over its exis
 
 | Private request | Fields | Value |
 | --- | --- | --- |
+| `elapsedMs` | None | Monotonic milliseconds since the action started, or `null` once inactive |
 | `showCode` | `uri` on the saved HTTPS origin without credentials, query or fragment, `code` (4 to 32 ASCII letters, digits or hyphens), `seconds` until expiry | Whether the page accepted it |
 | `wait` | `seconds` before polling | Whether to continue |
 | `commitSecret` | `key` read before `showCode`, `value` | Whether the host saved this session |
