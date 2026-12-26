@@ -211,7 +211,11 @@ pub fn state(dependencies: AppDependencies) -> ServerState {
         shutdown,
     } = dependencies;
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
-    let store = Arc::new(PgStore::new(db.clone(), clock.clone()));
+    let store = Arc::new(PgStore::new(
+        db.clone(),
+        clock.clone(),
+        config.identity.cipher(),
+    ));
     let stores = Stores {
         chat: ChatRepositories::shared(store.clone()),
         providers: store.clone(),

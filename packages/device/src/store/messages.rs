@@ -10,7 +10,6 @@ use copilot_core::{
 use copilot_records::rows::{ContextRow, MessageRow, NoteRow, SummaryRow};
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use crate::store::Store;
@@ -65,12 +64,7 @@ impl ContextFields {
 
 /// Two devices that save the same context write the same record.
 pub(super) fn context_id(chat: ChatId, hash: &ContextHash) -> Uuid {
-    let mut digest = Sha256::new();
-    digest.update(chat.uuid().as_bytes());
-    digest.update(hash.as_bytes());
-    let mut bytes = [0; 16];
-    bytes.copy_from_slice(&digest.finalize()[..16]);
-    Uuid::from_bytes(bytes)
+    hash.record_id(chat)
 }
 
 /// Adds the message at the end of its chat. The place of a question is the time it was asked at,

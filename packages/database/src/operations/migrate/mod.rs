@@ -48,10 +48,18 @@ pub enum MigrationError {
     Vectors(#[source] MigrateError),
 }
 
-// These migrations create the two tables we use to detect a restore without history.
+// These migrations create the tables we use to detect a restore without history.
 // Later migrations can be pending even when these tables already exist.
 const AUTH_BASELINE: i64 = 20_261_126_170_000;
 const TOOLS_BASELINE: i64 = 20_261_126_200_451;
+const PROTECTED: [(&str, i64); 6] = [
+    ("public.user_settings", 20_261_126_200_447),
+    ("public.tool_servers", TOOLS_BASELINE),
+    ("public.tool_server_credentials", TOOLS_BASELINE),
+    ("public.oauth_flows", TOOLS_BASELINE),
+    ("public.personas", 20_261_126_200_452),
+    ("public.opening_records", 20_261_222_180_000),
+];
 
 /// Refuse an incompatible restore before either migrator writes or the service reads a
 /// credential. The server role has read-only access to both history tables. An empty
@@ -60,11 +68,13 @@ async fn current(pool: &DbPool) -> Result<bool, MigrationError> {
     let auth = rsauth::schema_status(pool)
         .await
         .map_err(MigrationError::Auth)?;
-    let (users, history, tools): (bool, bool, bool) = sqlx::query_as(
+    let (users, history, present): (bool, bool, Vec<String>) = sqlx::query_as(
         "SELECT to_regclass('auth.users') IS NOT NULL,
                 to_regclass('public._sqlx_migrations') IS NOT NULL,
-                to_regclass('public.tool_servers') IS NOT NULL",
+                ARRAY(SELECT tbl FROM unnest($1::text[]) AS tracked(tbl)
+                      WHERE to_regclass(tbl) IS NOT NULL)",
     )
+    .bind(PROTECTED.map(|(table, _)| table))
     .fetch_one(pool)
     .await?;
     let auth_applied = !auth.pending.contains(&AUTH_BASELINE);
@@ -95,10 +105,10 @@ async fn current(pool: &DbPool) -> Result<bool, MigrationError> {
     }
     // A restore without a matching history is not a fresh database.
     if (!users && !applied.is_empty())
-        || tools
-            != applied
-                .iter()
-                .any(|(version, _, _)| *version == TOOLS_BASELINE)
+        || PROTECTED.iter().any(|(table, baseline)| {
+            present.iter().any(|name| name == table)
+                != applied.iter().any(|(version, _, _)| version == baseline)
+        })
     {
         return Err(MigrationError::Incompatible);
     }
@@ -210,7 +220,7 @@ mod tests {
     #[sqlx::test(migrations = false)]
     #[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
     async fn missing_history_does_not_make_an_existing_table_fresh(pool: DbPool) {
-        sqlx::query("CREATE TABLE public.tool_servers (id uuid)")
+        sqlx::query("CREATE TABLE public.user_settings (user_id uuid, instructions text)")
             .execute(&pool)
             .await
             .unwrap();

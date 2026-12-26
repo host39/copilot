@@ -14,7 +14,7 @@ CREATE TABLE memories (
   accepted   boolean     NOT NULL,
   enabled    boolean     NOT NULL,
   source     text        NOT NULL CHECK (source IN ('user', 'model')),
-  content    text        NOT NULL,
+  content    bytea       NOT NULL,
   UNIQUE (id, user_id),
   FOREIGN KEY (persona_id, user_id) REFERENCES personas (id, user_id) ON DELETE CASCADE,
   FOREIGN KEY (chat_id, user_id) REFERENCES chats (id, user_id) ON DELETE SET NULL (chat_id)

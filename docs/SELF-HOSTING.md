@@ -77,7 +77,7 @@ The compose file fixes `ENVIRONMENT=production` (JSON logs) and `DB_SSL=false` (
 | Secret | Used by | If it is lost or changed |
 | --- | --- | --- |
 | `AUTH_OPAQUE_SETUP` | The server: password sign-in (OPAQUE, so the server never sees a password) | Every password stops working, and people need a new link from an administrator. Keep this value with your backups. To replace it, set the old value as `AUTH_OPAQUE_SETUP_PREVIOUS` until everyone has signed in once |
-| `AUTH_ENCRYPTION_KEY` | The server seals display names, tool credentials and pending OAuth secrets | Existing values need their original key. Follow the [rotation procedure](#rotate-the-server-encryption-key) before removing it |
+| `AUTH_ENCRYPTION_KEY` | The server seals display names, [account content](./server-data.md#fields), tool credentials and pending OAuth secrets | Existing values need their original key. Follow the [rotation procedure](#rotate-the-server-encryption-key) before removing it |
 | `DB_PASSWORD` | Postgres and `migrate`: the database owner, which owns the schema | Postgres sets it only when it creates the volume. To change it later, run `ALTER ROLE copilot PASSWORD '...'` in `psql` first, then update `deploy/.env` |
 | `DB_SERVER_PASSWORD` | The server's role `copilot_server`: reads and writes rows only (no DDL, no superuser, no roles) | `migrate` sets the role's password on every `up`, so changing it in `deploy/.env` and running `up -d` rotates it |
 | Provider keys (`deploy/providers.env`) | The server: requests to the model providers | Change the key there and run `up -d` |
@@ -87,11 +87,11 @@ Keep `deploy/.env` and `deploy/providers.env` readable by their owner only (`uma
 
 ### Rotate the Server Encryption Key
 
-1. Stop the server with `docker compose -f deploy/compose.yml stop copilot`. Leave Postgres running and take a [backup](#backups). Keep a separate copy of the matching keys for as long as you keep that backup.
+1. Finish or cancel pending private account restores. Stop the server with `docker compose -f deploy/compose.yml stop copilot`. Leave Postgres running and take a [backup](#backups). Keep a separate copy of the matching keys for as long as you keep that backup.
 2. In `deploy/.env`, move the current value to `AUTH_ENCRYPTION_KEY_PREVIOUS`. Set `AUTH_ENCRYPTION_KEY` to a fresh value from `openssl rand -base64 32 | tr '+/' '-_' | tr -d '='`. Leave `AUTH_OPAQUE_SETUP` unchanged.
-3. Run `docker compose -f deploy/compose.yml run --rm --no-deps copilot server reseal`. The command uses the server database role. It rewrites display names and stored tool secrets in batches, then counts values still marked with another key. It skips values already marked with the current key.
-4. If the command fails, keep both keys. Check the key values and resolve any row locks, then repeat step 3. A partial rotation can leave values under both keys. Never start an old writer during the transition.
-5. After a successful run with zero unreadable and zero remaining values, remove `AUTH_ENCRYPTION_KEY_PREVIOUS` and run `docker compose -f deploy/compose.yml up -d --no-deps copilot`. Verify sign-in, display names and tool connections. Take a new backup.
+3. Run `docker compose -f deploy/compose.yml run --rm --no-deps copilot server reseal`. The command uses the server database role. It refuses to proceed while records are staged for restore or while another process is staging them. It rewrites [server-sealed fields](./server-data.md#fields) in batches, then counts values still marked with another key. It skips values already marked with the current key.
+4. If the command fails, keep both keys. Check the key values and resolve any row locks. If a restore still has staged records, run the server with both keys so its owner can complete or cancel the restore, then stop it again. Repeat step 3. A partial rotation can leave values under both keys. Never start an old writer during the transition.
+5. After a successful run with zero unreadable and zero remaining values, remove `AUTH_ENCRYPTION_KEY_PREVIOUS` and run `docker compose -f deploy/compose.yml up -d --no-deps copilot`. Verify sign-in, display names, settings, assistants and tool connections. Take a new backup.
 
 ## First Start
 

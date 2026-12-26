@@ -25,7 +25,7 @@ impl AnswerTotals {
         self.total_ms.checked_div(self.timed)
     }
 
-    pub(super) fn add(&mut self, other: &Self) {
+    pub fn add(&mut self, other: &Self) {
         self.answers += other.answers;
         self.failed += other.failed;
         self.timed += other.timed;

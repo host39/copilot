@@ -1,13 +1,29 @@
 use chrono::{DateTime, Utc};
+use copilot_core::testing::FakeCipher;
 use copilot_core::{
     Chat, ChatId, ChatRepository, CreatedBy, CronRule, OnAsk, OnMissed, Persona, PersonaId,
     PersonaRepository, ReasoningLevel, Review, RunOutcome, RunRecord, RunStatus, Schedule,
-    ScheduleId, ScheduleParts, ScheduleQuery, ScheduleRepository, UserId,
+    ScheduleId, ScheduleParts, ScheduleQuery, ScheduleRepository, SealContext, SecretCipher,
+    UserId,
 };
 use copilot_database::{DbPool, PgStore};
 use uuid::Uuid;
 
 use crate::{NOW, at, model, store, user};
+
+pub fn schedule_text(owner: UserId, id: Uuid, column: &'static str, text: &str) -> Vec<u8> {
+    FakeCipher::new()
+        .seal(
+            text.as_bytes(),
+            &SealContext {
+                user_id: owner,
+                row_id: id,
+                table: "schedules",
+                column,
+            },
+        )
+        .expect("seal schedule fixture")
+}
 
 /// A schedule of `owner` on `model` written with SQL, enabled with a next run time or already
 /// turned off.
@@ -16,7 +32,7 @@ pub async fn schedule(store: &PgStore, owner: UserId, model: Uuid, enabled: bool
     sqlx::query(
         "INSERT INTO schedules (created_at, updated_at, next_run_at, id, user_id, persona_id, \
          model_id, enabled, name, cron, timezone, prompt, created_by) \
-         VALUES ($1, $1, $2, $3, $4, $5, $6, $7, 'Daily', '0 9 * * *', 'UTC', 'Summarize.', 'user')",
+         VALUES ($1, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'user')",
     )
     .bind(at(0))
     .bind(enabled.then(|| at(60)))
@@ -25,6 +41,10 @@ pub async fn schedule(store: &PgStore, owner: UserId, model: Uuid, enabled: bool
     .bind(PersonaId::first(owner).uuid())
     .bind(model)
     .bind(enabled)
+    .bind(schedule_text(owner, id, "name", "Daily"))
+    .bind(schedule_text(owner, id, "cron", "0 9 * * *"))
+    .bind(schedule_text(owner, id, "timezone", "UTC"))
+    .bind(schedule_text(owner, id, "prompt", "Summarize."))
     .execute(store.pool())
     .await
     .expect("schedule inserted");

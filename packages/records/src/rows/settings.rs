@@ -8,7 +8,7 @@ use uuid::Uuid;
 
 #[derive(Deserialize, Serialize)]
 #[cfg_attr(feature = "sqlx", derive(sqlx::FromRow))]
-pub struct SettingsRow {
+pub struct SettingsRow<T = String> {
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
     pub user_id: Uuid,
@@ -20,7 +20,7 @@ pub struct SettingsRow {
     pub specialists: bool,
     pub plugins: bool,
     pub statistics: bool,
-    pub instructions: String,
+    pub instructions: T,
 }
 
 impl From<SettingsRow> for UserSettings {

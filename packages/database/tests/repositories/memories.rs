@@ -1,6 +1,7 @@
+use copilot_core::testing::FakeCipher;
 use copilot_core::{
     Chat, ChatFork, ChatId, ChatRepository, Memory, MemoryId, MemoryQuery, MemoryRepository,
-    Persona, PersonaId, PersonaRepository, UserId,
+    Persona, PersonaId, PersonaRepository, SealContext, SecretCipher, UserId,
 };
 use copilot_database::{DbPool, PgStore};
 
@@ -40,7 +41,13 @@ async fn memories_round_trip_and_filter_for_their_owner_only(pool: DbPool) {
     let chat = chat(&store, owner).await;
 
     let own = Memory::written(owner, None, "Vegetarian.", at(1)).unwrap();
-    let meals = Memory::written(owner, Some(persona.id()), "Cooks 50% less salt.", at(2)).unwrap();
+    let meals = Memory::written(
+        owner,
+        Some(persona.id()),
+        "Cooks 50% less salt. Café ΣΣ İ",
+        at(2),
+    )
+    .unwrap();
     let waiting = Memory::proposed(owner, None, chat.id(), "Runs on Sunday.", at(3)).unwrap();
     for memory in [&own, &meals, &waiting] {
         assert!(memories.insert(memory, 9).await.unwrap());
@@ -51,6 +58,36 @@ async fn memories_round_trip_and_filter_for_their_owner_only(pool: DbPool) {
         assert_eq!(memories.get(other, memory.id()).await.unwrap(), None);
         assert!(!memories.delete(other, memory.id()).await.unwrap());
     }
+    let stored: Vec<u8> = sqlx::query_scalar("SELECT content FROM memories WHERE id = $1")
+        .bind(meals.id().uuid())
+        .fetch_one(store.pool())
+        .await
+        .unwrap();
+    // FakeCipher records the binding alongside the fixture bytes. The real server
+    // cipher is exercised by the route tests.
+    let binding = SealContext {
+        user_id: owner,
+        table: "memories",
+        column: "content",
+        row_id: meals.id().uuid(),
+    };
+    let cipher = FakeCipher::new();
+    assert_eq!(
+        cipher.open(&stored, &binding).unwrap().expose(),
+        meals.content().as_bytes()
+    );
+    assert!(
+        cipher
+            .open(
+                &stored,
+                &SealContext {
+                    user_id: other,
+                    ..binding
+                }
+            )
+            .is_err()
+    );
+
     let all = MemoryQuery::default();
     assert_eq!(
         ids(&memories.list(owner, &all).await.unwrap()),
@@ -83,6 +120,13 @@ async fn memories_round_trip_and_filter_for_their_owner_only(pool: DbPool) {
         (
             MemoryQuery {
                 text: Some("50% LESS".to_owned()),
+                ..MemoryQuery::default()
+            },
+            vec![meals.id()],
+        ),
+        (
+            MemoryQuery {
+                text: Some("CAFÉ σσ I".to_owned()),
                 ..MemoryQuery::default()
             },
             vec![meals.id()],

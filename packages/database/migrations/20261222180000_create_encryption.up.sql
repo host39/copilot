@@ -38,12 +38,15 @@ CREATE TABLE sealed_files (
 ALTER TABLE sealed_records ALTER COLUMN sealed SET STORAGE EXTERNAL;
 ALTER TABLE sealed_files ALTER COLUMN sealed SET STORAGE EXTERNAL;
 
--- Plaintext that a device brings back, until all of it is here and moves to its tables at once.
+-- Rows that a device brings back until they move to their tables at once. Settings and
+-- persona text is already sealed for its final column. Charge those records by the size
+-- before sealing, so hex expansion does not consume their staging allowance.
 CREATE TABLE opening_records (
-  kind    smallint NOT NULL,
-  user_id uuid     NOT NULL REFERENCES sealed_accounts (user_id) ON DELETE CASCADE,
-  id      uuid     NOT NULL,
-  rows    jsonb    NOT NULL,
+  logical_bytes integer  CHECK (logical_bytes >= 0),
+  kind          smallint NOT NULL,
+  user_id       uuid     NOT NULL REFERENCES sealed_accounts (user_id) ON DELETE CASCADE,
+  id            uuid     NOT NULL,
+  rows          jsonb    NOT NULL,
   PRIMARY KEY (user_id, kind, id)
 );
 

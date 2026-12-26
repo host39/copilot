@@ -14,7 +14,7 @@ use crate::repositories::store::{PgStore, failed};
 #[async_trait]
 impl HistorySummaryRepository for PgStore {
     async fn get(&self, user: UserId, chat: ChatId) -> DomainResult<Option<HistorySummary>> {
-        let row: Option<SummaryRow> = sqlx::query_as(
+        let row: Option<SummaryRow<Vec<u8>>> = sqlx::query_as(
             "SELECT source_tokens, tokens, input_tokens, output_tokens, duration_ms, created_at, \
              through_message_id, model, summary FROM chat_summaries \
              WHERE chat_id = $1 AND user_id = $2",
@@ -24,12 +24,28 @@ impl HistorySummaryRepository for PgStore {
         .fetch_optional(self.pool())
         .await
         .map_err(failed("database.chat-summaries.get.failed"))?;
-        Ok(row.map(|row| row.summary(user, chat)))
+        let content = self.content(user, "chat_summaries", chat.uuid());
+        row.map(|row| {
+            let opened = SummaryRow {
+                model: content.open("model", &row.model)?,
+                summary: content.open("summary", &row.summary)?,
+                source_tokens: row.source_tokens,
+                tokens: row.tokens,
+                input_tokens: row.input_tokens,
+                output_tokens: row.output_tokens,
+                duration_ms: row.duration_ms,
+                created_at: row.created_at,
+                through_message_id: row.through_message_id,
+            };
+            Ok(opened.summary(user, chat))
+        })
+        .transpose()
     }
 
     async fn save(&self, folded: &Folded) -> DomainResult<bool> {
         let key = "database.chat-summaries.save.failed";
         let summary = &folded.summary;
+        let content = self.content(summary.user_id, "chat_summaries", summary.chat_id.uuid());
         let mut tx = self.pool().begin().await.map_err(failed(key))?;
         // Reads the message in the same statement: a summary of another chat's message, or of
         // one deleted meanwhile, is never stored.
@@ -53,8 +69,8 @@ impl HistorySummaryRepository for PgStore {
         .bind(summary.chat_id.uuid())
         .bind(summary.user_id.uuid())
         .bind(summary.through.uuid())
-        .bind(&summary.model)
-        .bind(&summary.text)
+        .bind(content.seal("model", &summary.model)?)
+        .bind(content.seal("summary", &summary.text)?)
         .execute(&mut *tx)
         .await
         .map_err(failed(key))?;

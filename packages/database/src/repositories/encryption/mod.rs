@@ -1,6 +1,7 @@
 //! `SealedRepository` on Postgres: sealed records and files (`sealed_*`), and the way between
 //! them and the plaintext tables ([`plain`]).
 
+mod content;
 mod plain;
 
 use std::collections::HashMap;
@@ -423,10 +424,20 @@ impl SealedRepository for PgStore {
                 .fetch_all(self.pool())
                 .await
                 .map_err(failed(PLAIN))?;
-        Ok(rows
-            .into_iter()
-            .map(|(id, rows)| PlainRecord { kind, id, rows })
-            .collect())
+        let mut records = Vec::with_capacity(rows.len());
+        let mut bytes = 0;
+        for (id, rows) in rows {
+            let mut record = PlainRecord { kind, id, rows };
+            // SQL bounds the stored page. Escaping opened text can increase its JSON size.
+            if content::open(self, user, &mut record)? {
+                bytes += record.rows.to_string().len() as u64;
+                if !records.is_empty() && bytes > page.bytes {
+                    break;
+                }
+            }
+            records.push(record);
+        }
+        Ok(records)
     }
 
     async fn unsealed(&self, user: UserId) -> DomainResult<u64> {
@@ -489,22 +500,29 @@ impl SealedRepository for PgStore {
         }
         let ids: Vec<Uuid> = records.iter().map(|record| record.id).collect();
         let kinds: Vec<i16> = records.iter().map(|record| record.kind.number()).collect();
-        let rows: Vec<&serde_json::Value> = records.iter().map(|record| &record.rows).collect();
+        let (staged, bytes): (Vec<_>, Vec<_>) = records
+            .iter()
+            .map(|record| content::stage(self, user, record))
+            .collect::<DomainResult<_>>()?;
+        let rows: Vec<&serde_json::Value> = staged.iter().map(AsRef::as_ref).collect();
         sqlx::query(
-            "INSERT INTO opening_records (user_id, id, kind, rows) \
-             SELECT $1, id, kind, rows FROM unnest($2::uuid[], $3::smallint[], $4::jsonb[]) \
-               AS new (id, kind, rows) \
-             ON CONFLICT (user_id, kind, id) DO UPDATE SET rows = excluded.rows",
+            "INSERT INTO opening_records (user_id, id, kind, rows, logical_bytes) \
+             SELECT $1, id, kind, rows, logical_bytes FROM \
+               unnest($2::uuid[], $3::smallint[], $4::jsonb[], $5::integer[]) \
+               AS new (id, kind, rows, logical_bytes) \
+             ON CONFLICT (user_id, kind, id) DO UPDATE \
+             SET rows = excluded.rows, logical_bytes = excluded.logical_bytes",
         )
         .bind(user.uuid())
         .bind(ids)
         .bind(kinds)
         .bind(rows)
+        .bind(bytes)
         .execute(&mut *transaction)
         .await
         .map_err(failed(WRITE))?;
         let staged: i64 = sqlx::query_scalar(
-            "SELECT COALESCE(SUM(pg_column_size(rows) + $2), 0)::bigint \
+            "SELECT COALESCE(SUM(COALESCE(logical_bytes, pg_column_size(rows)) + $2), 0)::bigint \
              FROM opening_records WHERE user_id = $1",
         )
         .bind(user.uuid())

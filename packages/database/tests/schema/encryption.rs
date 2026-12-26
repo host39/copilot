@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use bytes::Bytes;
+use copilot_core::testing::FakeCipher;
 use copilot_core::{
     Outcome, Phase, PlainRecord, RecordKind, RecordPage as Page, ScheduleRepository, SealedChange,
     SealedFile, SealedQuota, SealedRepository, SystemClock, UserId,
@@ -66,7 +67,11 @@ const PAGE: Page = Page {
 const QUOTA: SealedQuota = SealedQuota { max_storage_mb: 1 };
 
 fn store(pool: &DbPool) -> PgStore {
-    PgStore::new(pool.clone(), Arc::new(SystemClock))
+    PgStore::new(
+        pool.clone(),
+        Arc::new(SystemClock),
+        Arc::new(FakeCipher::new()),
+    )
 }
 
 async fn plain(store: &PgStore, user: UserId) -> Vec<PlainRecord> {
@@ -242,6 +247,12 @@ async fn an_account_is_sealed_and_comes_back_as_it_was(pool: DbPool) {
     assert!(store.open(user, version).await.unwrap());
     let mut mixed = records.clone();
     mixed.reverse();
+    // Only the text parts are authoritative, even after a device supplied a stale projection.
+    let message = mixed
+        .iter_mut()
+        .find(|row| row.kind == RecordKind::Message)
+        .unwrap();
+    message.rows["messages"][0]["text_content"] = Value::String("stale projection".to_owned());
     assert!(store.stage(user, &mixed, QUOTA).await.unwrap());
     let early = store.finish_open(user, version).await.unwrap();
     assert_eq!(early, Outcome::Invalid, "the files are missing");
@@ -312,6 +323,42 @@ async fn what_names_something_gone_is_dropped_or_cleared(pool: DbPool) {
         let count = fixtures::count(&pool, table, "user_id = $1", id).await;
         assert_eq!(count, left, "{table}");
     }
+}
+
+#[sqlx::test(migrations = false)]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
+async fn staging_bills_portable_text_before_sealing_and_rolls_back_bad_replacements(pool: DbPool) {
+    fixtures::migrated(&pool).await;
+    let user = UserId::new(fixtures::user(&pool).await);
+    let store = store(&pool);
+    assert!(store.seal(user).await.unwrap());
+    assert!(store.finish_seal(user).await.unwrap());
+    assert!(store.open(user, 0).await.unwrap());
+    // At zero MB, the fixed overhead gives a 2 KiB staging budget.
+    let quota = SealedQuota { max_storage_mb: 0 };
+    let settings = |text: Value| PlainRecord {
+        kind: RecordKind::Settings,
+        id: user.uuid(),
+        rows: json!({"user_settings": [{"instructions": text}]}),
+    };
+    let first = settings(json!("s".repeat(1300)));
+    let bytes = first.rows.to_string().len();
+    assert!(store.stage(user, &[first], quota).await.unwrap());
+    let malformed = store
+        .stage(user, &[settings(json!(42))], quota)
+        .await
+        .unwrap_err();
+    assert_eq!(malformed.code(), "VALIDATION_ERROR");
+    let large = settings(json!("s".repeat(2200)));
+    let full = store.stage(user, &[large], quota).await.unwrap_err();
+    assert_eq!(full.code(), "STORAGE_FULL");
+    let remaining: i32 =
+        sqlx::query_scalar("SELECT logical_bytes FROM opening_records WHERE user_id = $1")
+            .bind(user.uuid())
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(usize::try_from(remaining).unwrap(), bytes);
 }
 
 #[sqlx::test(migrations = false)]
@@ -400,23 +447,51 @@ async fn restore_limits_active_schedules(pool: DbPool) {
     assert!(store.open(user, 0).await.unwrap());
     let persona = Uuid::now_v7();
     sqlx::query(
-        "INSERT INTO personas (created_at, updated_at, id, user_id, name) \
-         VALUES (now(), now(), $1, $2, 'Work')",
+        "INSERT INTO personas (created_at, updated_at, id, user_id, name, icon, purpose, instructions) \
+         VALUES (now(), now(), $1, $2, $3, $4, $5, $6)",
     )
     .bind(persona)
     .bind(user.uuid())
+    .bind(fixtures::persona_text(user.uuid(), persona, "name", "Work"))
+    .bind(fixtures::persona_text(user.uuid(), persona, "icon", ""))
+    .bind(fixtures::persona_text(user.uuid(), persona, "purpose", ""))
+    .bind(fixtures::persona_text(user.uuid(), persona, "instructions", ""))
     .execute(&pool)
     .await
     .unwrap();
     // A schedule that is already on keeps its place, even with a later id.
+    let existing = Uuid::from_u128(22);
     sqlx::query(
         "INSERT INTO schedules (created_at, updated_at, id, user_id, persona_id, name, cron, \
-         timezone, prompt, created_by) VALUES (now(), now(), $1, $2, $3, 'Existing', \
-         '0 9 * * *', 'UTC', 'News', 'user')",
+         timezone, prompt, created_by) VALUES (now(), now(), $1, $2, $3, $4, $5, $6, $7, 'user')",
     )
-    .bind(Uuid::from_u128(22))
+    .bind(existing)
     .bind(user.uuid())
     .bind(persona)
+    .bind(fixtures::schedule_text(
+        user.uuid(),
+        existing,
+        "name",
+        "Existing",
+    ))
+    .bind(fixtures::schedule_text(
+        user.uuid(),
+        existing,
+        "cron",
+        "0 9 * * *",
+    ))
+    .bind(fixtures::schedule_text(
+        user.uuid(),
+        existing,
+        "timezone",
+        "UTC",
+    ))
+    .bind(fixtures::schedule_text(
+        user.uuid(),
+        existing,
+        "prompt",
+        "News",
+    ))
     .execute(&pool)
     .await
     .unwrap();

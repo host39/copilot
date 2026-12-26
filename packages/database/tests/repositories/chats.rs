@@ -1,5 +1,6 @@
 use bytes::Bytes;
 use chrono::{DateTime, Utc};
+use copilot_core::testing::FakeCipher;
 use copilot_core::{
     AnswerDetails, Approval, ApprovedTool, BuiltinTool, CallDecision, CallId, Chat, ChatCursor,
     ChatFork, ChatId, ChatQuery, ChatRepository, ContextHash, Decision, DecisionScope, FileCopy,
@@ -7,8 +8,9 @@ use copilot_core::{
     Measured, MediaType, MemoryId, Message, MessageId, MessageParts, MessageRange,
     MessageRepository, MessageStatus, Part, Persona, PersonaId, PersonaRepository, ReasoningLevel,
     Rendering, ReportOutcome, ReportPart, ResultContent, Routing, ScheduleId, ScheduleRepository,
-    ServerOverride, SnapshotFile, SnapshotTool, Source, StoredFile, Tags, ToolAlias, ToolCallPart,
-    ToolResultPart, ToolStatus, TurnContext, TurnContextRepository, Usage, UserId,
+    SealContext, SecretCipher, ServerOverride, SnapshotFile, SnapshotTool, Source, StoredFile,
+    Tags, ToolAlias, ToolCallPart, ToolResultPart, ToolStatus, TurnContext, TurnContextRepository,
+    Usage, UserId,
 };
 use copilot_database::{DbPool, PgStore};
 use serde_json::json;
@@ -580,35 +582,41 @@ async fn messages_keep_every_part_and_move_the_chat(pool: DbPool) {
     assert_eq!(updated_at(&store, owner, chat.id()).await, at(13));
     assert!(store.history(other, chat.id()).await.unwrap().is_empty());
 
-    let text: String = sqlx::query_scalar("SELECT text_content FROM messages WHERE id = $1")
-        .bind(history[1].id().uuid())
-        .fetch_one(store.pool())
-        .await
-        .unwrap();
-    assert_eq!(text, "Let me look.", "search reads the text parts");
-    let state: serde_json::Value =
-        sqlx::query_scalar("SELECT provider_state FROM messages WHERE id = $1")
-            .bind(history[1].id().uuid())
+    let id = history[1].id().uuid();
+    let (text, state, details): (Vec<u8>, Vec<u8>, Vec<u8>) =
+        sqlx::query_as("SELECT text_content, provider_state, details FROM messages WHERE id = $1")
+            .bind(id)
             .fetch_one(store.pool())
             .await
             .unwrap();
+    let open = |column, value: &[u8]| {
+        let context = SealContext {
+            table: "messages",
+            column,
+            row_id: id,
+            user_id: owner,
+        };
+        FakeCipher::new().open(value, &context).unwrap()
+    };
+    assert_eq!(
+        open("text_content", &text).expose(),
+        b"Let me look.",
+        "search reads the text parts"
+    );
+    let state: serde_json::Value =
+        serde_json::from_slice(open("provider_state", &state).expose()).unwrap();
     assert_eq!(state["v"], 1);
     assert_eq!(state["provider_id"], json!(model.provider_id().uuid()));
     assert_eq!(state["model_id"], json!(model.id().uuid()));
     let details: serde_json::Value =
-        sqlx::query_scalar("SELECT details FROM messages WHERE id = $1")
-            .bind(history[1].id().uuid())
-            .fetch_one(store.pool())
-            .await
-            .unwrap();
+        serde_json::from_slice(open("details", &details).expose()).unwrap();
     assert_eq!(details["v"], 1);
     assert_eq!(details["routing"]["call_id"], "call-7f3a");
-    let none: Option<serde_json::Value> =
-        sqlx::query_scalar("SELECT details FROM messages WHERE id = $1")
-            .bind(history[0].id().uuid())
-            .fetch_one(store.pool())
-            .await
-            .unwrap();
+    let none: Option<Vec<u8>> = sqlx::query_scalar("SELECT details FROM messages WHERE id = $1")
+        .bind(history[0].id().uuid())
+        .fetch_one(store.pool())
+        .await
+        .unwrap();
     assert_eq!(none, None, "user messages have no details");
 }
 
@@ -1431,4 +1439,33 @@ async fn a_part_of_the_messages_is_the_one_the_core_names(pool: DbPool) {
     let foreign = user(&store).await;
     let page = store.page(foreign, chat.id(), MessageRange::default());
     assert!(page.await.unwrap().items.is_empty());
+}
+
+#[sqlx::test(migrations = false)]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
+async fn sealed_search_keeps_the_best_hit_across_row_and_byte_boundaries(pool: DbPool) {
+    let store = store(pool).await;
+    let owner = user(&store).await;
+    let chat = chat(&store, owner).await;
+    let best = say(&store, owner, chat.id(), "orchard orchard orchard", 1).await;
+    for at in 2..260 {
+        say(&store, owner, chat.id(), "other words", at).await;
+    }
+    let large = format!("{}trees", " ".repeat(2 * 1024 * 1024));
+    let large = say(&store, owner, chat.id(), &large, 260).await;
+    let latest = say(&store, owner, chat.id(), "an orchard", 261).await;
+    let hits = store.search(owner, "orch", 2).await.unwrap();
+    assert_eq!(
+        hits.iter().map(|hit| hit.message_id).collect::<Vec<_>>(),
+        [Some(best.id()), Some(latest.id())]
+    );
+    assert_eq!(
+        store.search(owner, "tree", 1).await.unwrap()[0].message_id,
+        Some(large.id())
+    );
+
+    // A projection from another row cannot act as this message's search text.
+    sqlx::query("UPDATE messages SET text_content = (SELECT text_content FROM messages WHERE id = $2) WHERE id = $1")
+        .bind(latest.id().uuid()).bind(best.id().uuid()).execute(store.pool()).await.unwrap();
+    assert!(store.search(owner, "orch", 2).await.is_err());
 }

@@ -11,7 +11,7 @@ license.workspace = true
 default = ["memory", "retrieval", "rag", "plugins"]
 memory = ["copilot-core/memory", "copilot-records/memory"]
 retrieval = ["copilot-core/retrieval"]
-rag = ["retrieval", "copilot-core/rag"]
+rag = ["retrieval", "copilot-core/rag", "dep:half"]
 plugins = ["copilot-core/plugins", "copilot-records/plugins"]
 
 [dependencies]
@@ -22,6 +22,8 @@ copilot-core = { workspace = true }
 copilot-logger = { workspace = true }
 # The rows of the tables and the versioned JSON in their `jsonb` columns.
 copilot-records = { workspace = true, features = ["sqlx"] }
+futures-util = { workspace = true }
+half = { workspace = true, optional = true }
 # The `auth` schema migrations only, which run before Copilot's (no HTTP or hashing crates).
 rsauth = { workspace = true, features = ["migrate"] }
 serde = { workspace = true }
@@ -40,6 +42,9 @@ thiserror = { workspace = true }
 tokio = { workspace = true }
 tracing = { workspace = true }
 uuid = { workspace = true }
+
+[dev-dependencies]
+copilot-core = { workspace = true, features = ["testing"] }
 
 [lints]
 workspace = true

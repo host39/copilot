@@ -24,6 +24,7 @@ CREATE TABLE files (
   media_type     text        NOT NULL,
   read_failure   text        CHECK (read_failure IN ('damaged', 'encrypted', 'too_large', 'too_complex')),
   sha256         bytea       NOT NULL CHECK (octet_length(sha256) = 32),
+  UNIQUE (id, user_id),
   CHECK (num_nulls(text_bytes, blank_pages, unscanned_pages) IN (0, 3)),
   CHECK (num_nonnulls(text_bytes, read_failure) <= 1),
   CHECK (num_nonnulls(persona_id, chat_id) = 1),

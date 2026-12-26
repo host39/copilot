@@ -22,6 +22,23 @@ macro_rules! entry_columns {
 #[cfg(feature = "retrieval")]
 pub(crate) use entry_columns;
 
+pub(super) fn open_entry(
+    store: &PgStore,
+    user: UserId,
+    row: NoteEntryRow<Vec<u8>>,
+) -> DomainResult<NoteEntry> {
+    let chat_title = store
+        .content(user, "chats", row.note.chat_id)
+        .open("title", &row.chat_title)?;
+    Ok(NoteEntryRow {
+        chat_title,
+        note: row.note,
+        persona_id: row.persona_id,
+        chat_ended: row.chat_ended,
+    }
+    .entry(user))
+}
+
 #[async_trait]
 impl NoteRepository for PgStore {
     async fn list(
@@ -30,7 +47,7 @@ impl NoteRepository for PgStore {
         query: &NoteQuery,
         limit: u32,
     ) -> DomainResult<Vec<NoteEntry>> {
-        let rows: Vec<NoteEntryRow> = sqlx::query_as(concat!(
+        let rows: Vec<NoteEntryRow<Vec<u8>>> = sqlx::query_as(concat!(
             "SELECT ",
             entry_columns!(),
             " FROM notes n JOIN chats c ON c.id = n.chat_id \
@@ -50,11 +67,13 @@ impl NoteRepository for PgStore {
         .fetch_all(self.pool())
         .await
         .map_err(failed("database.notes.list.failed"))?;
-        Ok(rows.into_iter().map(|row| row.entry(user)).collect())
+        rows.into_iter()
+            .map(|row| open_entry(self, user, row))
+            .collect()
     }
 
     async fn get(&self, user: UserId, id: NoteId) -> DomainResult<Option<NoteEntry>> {
-        let row: Option<NoteEntryRow> = sqlx::query_as(concat!(
+        let row: Option<NoteEntryRow<Vec<u8>>> = sqlx::query_as(concat!(
             "SELECT ",
             entry_columns!(),
             " FROM notes n JOIN chats c ON c.id = n.chat_id \
@@ -65,7 +84,7 @@ impl NoteRepository for PgStore {
         .fetch_optional(self.pool())
         .await
         .map_err(failed("database.notes.get.failed"))?;
-        Ok(row.map(|row| row.entry(user)))
+        row.map(|row| open_entry(self, user, row)).transpose()
     }
 
     async fn update(&self, note: &Note) -> DomainResult<bool> {

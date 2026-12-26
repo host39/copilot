@@ -12,6 +12,7 @@
 //! `values::invalid("database.<table>.<column>.invalid")`.
 
 mod chats;
+mod content;
 #[cfg(feature = "rag")]
 mod documents;
 mod encryption;
@@ -27,7 +28,9 @@ mod providers;
 mod retention;
 #[cfg(feature = "retrieval")]
 mod retrieval;
+mod scan;
 mod schedules;
+mod search;
 mod settings;
 mod statistics;
 pub mod store;

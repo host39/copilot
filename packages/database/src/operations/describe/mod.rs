@@ -98,6 +98,18 @@ pub const SCHEMA_TABLES: &[TableDoc] = &[
         summary: "Prompts that run on a cron rule: timing, run state, and failure counts.",
         omitted_columns: &[
             OmittedColumn {
+                name: "cron",
+                reason: "The account's recurring schedule.",
+            },
+            OmittedColumn {
+                name: "timezone",
+                reason: "An account preference that can disclose location.",
+            },
+            OmittedColumn {
+                name: "disabled_reason",
+                reason: "May contain provider or tool failure detail.",
+            },
+            OmittedColumn {
                 name: "name",
                 reason: "Written by the user, or by the assistant from a chat.",
             },

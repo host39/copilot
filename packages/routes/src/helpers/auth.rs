@@ -50,29 +50,35 @@ const RAW_DISABLE: &str = "/auth/vault/disable";
 /// How often expired sessions and stale sign-in failure records are deleted.
 const PURGE_INTERVAL: Duration = Duration::from_secs(60 * 60);
 
-/// The same fixed fields drive normal credential operations and key replacement.
+/// The same fixed fields drive normal field operations and key replacement.
 /// Only these source-controlled names and row expressions may enter the rotation SQL.
 #[derive(Clone, Copy)]
-struct ToolField {
+struct ServerField {
     field: SealedField,
     row: &'static str,
 }
 
 const VIEWER: &str = "public.tool_server_credentials";
 
-impl ToolField {
+impl ServerField {
     const fn new(purpose: &'static str, table: &'static str, column: &'static str) -> Self {
+        Self::by(purpose, table, column, "id")
+    }
+
+    const fn by(
+        purpose: &'static str,
+        table: &'static str,
+        column: &'static str,
+        row: &'static str,
+    ) -> Self {
         Self {
             field: SealedField::new(purpose, table, column),
-            row: "id",
+            row,
         }
     }
 
     const fn viewer(purpose: &'static str, column: &'static str) -> Self {
-        Self {
-            field: SealedField::new(purpose, VIEWER, column),
-            row: "row(tool_server_id,user_id)",
-        }
+        Self::by(purpose, VIEWER, column, "row(tool_server_id,user_id)")
     }
 
     fn column(self) -> SealedColumn {
@@ -80,27 +86,81 @@ impl ToolField {
     }
 }
 
-const TOOL_FIELDS: [ToolField; 7] = [
-    ToolField::new("tool-headers", "public.tool_servers", "headers_sealed"),
-    ToolField::new("tool-environment", "public.tool_servers", "env_sealed"),
-    ToolField::new(
+const SERVER_FIELDS: [ServerField; 37] = [
+    ServerField::new("chunk-embedding", "vectors.chunks", "embedding_sealed"),
+    ServerField::by(
+        "note-embedding",
+        "vectors.notes",
+        "embedding_sealed",
+        "note_id",
+    ),
+    ServerField::by(
+        "settings-instructions",
+        "public.user_settings",
+        "instructions",
+        "user_id",
+    ),
+    ServerField::new("chat-title", "public.chats", "title"),
+    ServerField::new("chat-instructions", "public.chats", "instructions"),
+    ServerField::new("chat-tags", "public.chats", "tags"),
+    ServerField::new("chat-past-answers", "public.chats", "past_answers"),
+    ServerField::new("chat-past-calls", "public.chats", "past_calls"),
+    ServerField::new("message-parts", "public.messages", "parts"),
+    ServerField::new(
+        "message-provider-state",
+        "public.messages",
+        "provider_state",
+    ),
+    ServerField::new("message-details", "public.messages", "details"),
+    ServerField::new("message-error", "public.messages", "error"),
+    ServerField::new("message-text-content", "public.messages", "text_content"),
+    ServerField::by("summary-model", "public.chat_summaries", "model", "chat_id"),
+    ServerField::by(
+        "summary-summary",
+        "public.chat_summaries",
+        "summary",
+        "chat_id",
+    ),
+    ServerField::new("turn-system", "public.turn_contexts", "system"),
+    ServerField::new("turn-summary", "public.turn_contexts", "summary"),
+    ServerField::new("turn-tools", "public.turn_contexts", "tools"),
+    ServerField::new("turn-files", "public.turn_contexts", "files"),
+    ServerField::new("persona-name", "public.personas", "name"),
+    ServerField::new("persona-icon", "public.personas", "icon"),
+    ServerField::new("persona-purpose", "public.personas", "purpose"),
+    ServerField::new("persona-instructions", "public.personas", "instructions"),
+    ServerField::new("memory-content", "public.memories", "content"),
+    ServerField::new("schedule-name", "public.schedules", "name"),
+    ServerField::new("schedule-cron", "public.schedules", "cron"),
+    ServerField::new("schedule-timezone", "public.schedules", "timezone"),
+    ServerField::new("schedule-prompt", "public.schedules", "prompt"),
+    ServerField::new("schedule-last-error", "public.schedules", "last_error"),
+    ServerField::new(
+        "schedule-disabled-reason",
+        "public.schedules",
+        "disabled_reason",
+    ),
+    ServerField::new("tool-headers", "public.tool_servers", "headers_sealed"),
+    ServerField::new("tool-environment", "public.tool_servers", "env_sealed"),
+    ServerField::new(
         "tool-client-secret",
         "public.tool_servers",
         "oauth_client_secret_sealed",
     ),
-    ToolField::new("tool-tokens", "public.tool_servers", "oauth_tokens_sealed"),
-    ToolField::viewer("viewer-headers", "headers_sealed"),
-    ToolField::viewer("viewer-tokens", "oauth_tokens_sealed"),
-    ToolField::new("tool-sign-in-flow", "public.oauth_flows", "sealed"),
+    ServerField::new("tool-tokens", "public.tool_servers", "oauth_tokens_sealed"),
+    ServerField::viewer("viewer-headers", "headers_sealed"),
+    ServerField::viewer("viewer-tokens", "oauth_tokens_sealed"),
+    ServerField::new("tool-sign-in-flow", "public.oauth_flows", "sealed"),
 ];
 
 /// A viewer's key is the composite primary key as Postgres writes it with `::text`.
 /// The account is always the owner of the value, including on a shared server.
 fn place(context: &SealContext) -> DomainResult<Place> {
-    let entry = TOOL_FIELDS
+    let entry = SERVER_FIELDS
         .iter()
         .find(|entry| {
-            entry.field.table().strip_prefix("public.") == Some(context.table)
+            let table = entry.field.table();
+            table.strip_prefix("public.").unwrap_or(table) == context.table
                 && entry.field.name() == context.column
         })
         .ok_or_else(|| {
@@ -178,7 +238,13 @@ impl IdentityConfig {
 
     /// The caller checks the schema before any protected rows are read.
     pub(crate) async fn reseal(&self, pool: &DbPool) -> DomainResult<()> {
-        let columns = TOOL_FIELDS.map(ToolField::column);
+        let _staging = copilot_database::operations::lock_empty_staging(pool).await?;
+        let vectors = copilot_database::operations::vectors_for_rotation(pool).await?;
+        let columns: Vec<_> = SERVER_FIELDS
+            .into_iter()
+            .filter(|entry| vectors || !entry.field.table().starts_with("vectors."))
+            .map(ServerField::column)
+            .collect();
         let report = rsauth::reseal(pool, &self.cipher.0, &columns)
             .await
             .map_err(to_domain)?;
@@ -639,7 +705,7 @@ mod tests {
     use crate::helpers::testing::{request, send};
 
     #[test]
-    fn tool_fields_bind_the_row_and_account_across_rotation() {
+    fn server_fields_bind_the_row_and_account_across_rotation() {
         let old = testing::config().cipher();
         let next = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE";
         let both = testing::with_keys(next, Some(testing::ENCRYPTION_KEY)).cipher();
@@ -651,6 +717,36 @@ mod tests {
             user_id: UserId::new(Uuid::now_v7()),
         };
         let fields = [
+            ("vectors.chunks", "embedding_sealed"),
+            ("vectors.notes", "embedding_sealed"),
+            ("user_settings", "instructions"),
+            ("chats", "title"),
+            ("chats", "instructions"),
+            ("chats", "tags"),
+            ("chats", "past_answers"),
+            ("chats", "past_calls"),
+            ("messages", "parts"),
+            ("messages", "provider_state"),
+            ("messages", "details"),
+            ("messages", "error"),
+            ("messages", "text_content"),
+            ("chat_summaries", "model"),
+            ("chat_summaries", "summary"),
+            ("turn_contexts", "system"),
+            ("turn_contexts", "summary"),
+            ("turn_contexts", "tools"),
+            ("turn_contexts", "files"),
+            ("personas", "name"),
+            ("personas", "icon"),
+            ("personas", "purpose"),
+            ("personas", "instructions"),
+            ("memories", "content"),
+            ("schedules", "name"),
+            ("schedules", "cron"),
+            ("schedules", "timezone"),
+            ("schedules", "prompt"),
+            ("schedules", "last_error"),
+            ("schedules", "disabled_reason"),
             ("tool_servers", "headers_sealed"),
             ("tool_servers", "env_sealed"),
             ("tool_servers", "oauth_tokens_sealed"),
@@ -659,7 +755,7 @@ mod tests {
             ("tool_server_credentials", "oauth_tokens_sealed"),
             ("oauth_flows", "sealed"),
         ];
-        assert_eq!(fields.len(), TOOL_FIELDS.len());
+        assert_eq!(fields.len(), SERVER_FIELDS.len());
         for (table, column) in fields {
             let at = SealContext {
                 table,
@@ -928,6 +1024,58 @@ mod tests {
             ("AUTH_ENCRYPTION_KEY", testing::ENCRYPTION_KEY),
         ]);
         assert!(IdentityConfig::parse(&env).is_ok());
+    }
+
+    #[sqlx::test(migrations = false)]
+    #[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
+    async fn rotation_checks_optional_vectors_even_without_search(pool: DbPool) {
+        copilot_database::operations::migrate::run(&pool)
+            .await
+            .unwrap();
+        let old = testing::config().cipher();
+        let next = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE";
+        let both = testing::with_keys(next, Some(testing::ENCRYPTION_KEY));
+        let current = testing::with_keys(next, None).cipher();
+        both.reseal(&pool).await.expect("absent schema");
+        sqlx::query("CREATE SCHEMA vectors")
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert!(both.reseal(&pool).await.is_err(), "missing tables");
+        let account = UserId::new(Uuid::now_v7());
+        let mut contexts = Vec::new();
+        for (table, key) in [("vectors.chunks", "id"), ("vectors.notes", "note_id")] {
+            let at = SealContext {
+                table,
+                column: "embedding_sealed",
+                user_id: account,
+                row_id: Uuid::now_v7(),
+            };
+            sqlx::query(sqlx::AssertSqlSafe(format!(
+                "CREATE TABLE {table} ({key} uuid PRIMARY KEY, user_id uuid NOT NULL, embedding_sealed bytea)"
+            ))).execute(&pool).await.unwrap();
+            sqlx::query(sqlx::AssertSqlSafe(format!(
+                "INSERT INTO {table} VALUES ($1, $2, $3)"
+            )))
+            .bind(at.row_id)
+            .bind(account.uuid())
+            .bind(old.seal(b"sample", &at).unwrap())
+            .execute(&pool)
+            .await
+            .unwrap();
+            contexts.push(at);
+        }
+        both.reseal(&pool).await.unwrap();
+        for at in contexts {
+            let stored: Vec<u8> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+                "SELECT embedding_sealed FROM {}",
+                at.table
+            )))
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            assert_eq!(current.open(&stored, &at).unwrap().expose(), b"sample");
+        }
     }
 
     #[sqlx::test(migrations = false)]

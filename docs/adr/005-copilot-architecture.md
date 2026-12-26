@@ -156,7 +156,7 @@ Added on 2026-12-04 for issue #12. Administrators share a tool server with every
 
 - Authentication is always on and comes from rsauth: no auth bypass setting. The first registration needs a setup token; administrators create other users unless registration is open.
 - Tenant isolation is enforced by composite foreign keys that include `user_id` (or, for references to shareable items, the referenced item's owner and shared flag, see Shared Tool Servers), plus user-scoped repository methods.
-- RSAuth seals display names, tool credentials and pending OAuth secrets with `AUTH_ENCRYPTION_KEY`. The server binds each tool value to its account, row and column.
+- RSAuth seals display names, [account content](../server-data.md#fields), tool credentials and pending OAuth secrets with `AUTH_ENCRYPTION_KEY`. The server binds each value to its account, row and column.
 - Outbound requests share one hardened client policy (DNS-time address checks, no redirects, no proxy, metadata addresses always blocked); private networks are reachable only by the providers file's connections and admins' tool servers by default.
 
 ## Consequences

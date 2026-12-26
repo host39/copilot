@@ -11,7 +11,7 @@ use crate::values::text;
 
 #[derive(Deserialize, Serialize)]
 #[cfg_attr(feature = "sqlx", derive(sqlx::FromRow))]
-pub struct MemoryRow {
+pub struct MemoryRow<Content = String> {
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
     pub id: Uuid,
@@ -21,7 +21,27 @@ pub struct MemoryRow {
     pub accepted: bool,
     pub enabled: bool,
     pub source: String,
-    pub content: String,
+    pub content: Content,
+}
+
+impl<Content> MemoryRow<Content> {
+    pub fn try_map_content<T>(
+        self,
+        f: impl FnOnce(Content) -> DomainResult<T>,
+    ) -> DomainResult<MemoryRow<T>> {
+        Ok(MemoryRow {
+            created_at: self.created_at,
+            updated_at: self.updated_at,
+            id: self.id,
+            user_id: self.user_id,
+            persona_id: self.persona_id,
+            chat_id: self.chat_id,
+            accepted: self.accepted,
+            enabled: self.enabled,
+            source: self.source,
+            content: f(self.content)?,
+        })
+    }
 }
 
 impl TryFrom<MemoryRow> for Memory {

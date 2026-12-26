@@ -1,19 +1,18 @@
 //! `RetrievalRepository` on Postgres (`chat_access` and `persona_access` with their
-//! `_chats`, `file_indexes`, `file_chunks`, and the text index of `messages`).
+//! `_chats`, `file_indexes`, `file_chunks`, and the sealed text of `messages`).
 
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
 use copilot_core::{
     ChatAccess, ChatFilter, ChatId, ChatPassage, ChatScope, DomainResult, FileId, FilePassage, Hit,
-    MessageId, NoteEntry, NoteSearch, PersonaId, Piece, ReadFrom, Reader, RetrievalRepository,
-    UserId,
+    NoteEntry, NoteSearch, Piece, ReadFrom, Reader, RetrievalRepository, UserId,
 };
 use copilot_records::rows::NoteEntryRow;
 use copilot_records::values::{int, text, uint};
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
-use crate::repositories::notes::entry_columns;
+use crate::repositories::notes::{entry_columns, open_entry};
+use crate::repositories::search;
 use crate::repositories::store::{PgStore, failed};
 
 /// Any word of the question counts: a model's query rarely has every word of the passage.
@@ -90,16 +89,6 @@ impl From<HitRow> for Hit {
             score,
         }
     }
-}
-
-#[derive(sqlx::FromRow)]
-struct ChatRow {
-    chat_id: Uuid,
-    title: String,
-    id: Uuid,
-    role: String,
-    created_at: DateTime<Utc>,
-    text_content: String,
 }
 
 /// Where a reader's access is stored.
@@ -326,54 +315,7 @@ impl RetrievalRepository for PgStore {
         filter: &ChatFilter,
         limit: u32,
     ) -> DomainResult<Vec<ChatPassage>> {
-        let (persona, chats) = match scope {
-            ChatScope::Account => (None, None),
-            ChatScope::Persona(id) => (Some(*id), None),
-            ChatScope::Chats(ids) => (None, Some(ids)),
-        };
-        let chats: Option<Vec<Uuid>> = chats.map(|ids| ids.iter().map(|id| id.uuid()).collect());
-        let rows: Vec<ChatRow> = sqlx::query_as(concat!(
-            "WITH q AS (SELECT ",
-            any_word!("$8"),
-            " AS words) SELECT m.chat_id, c.title, m.id, m.role, m.created_at, m.text_content \
-             FROM q, messages m JOIN chats c ON c.id = m.chat_id \
-             WHERE m.user_id = $1 AND c.user_id = $1 AND c.id <> $2 \
-             AND ($3::uuid IS NULL OR c.persona_id = $3) \
-             AND ($4::uuid[] IS NULL OR c.id = ANY($4)) \
-             AND ($5::uuid IS NULL OR c.id = $5) \
-             AND ($6::timestamptz IS NULL OR m.created_at >= $6) \
-             AND ($7::timestamptz IS NULL OR m.created_at < $7) \
-             AND m.role IN ('user', 'assistant') AND m.status = 'complete' \
-             AND m.text_content <> '' \
-             AND ($8::text IS NULL OR to_tsvector('simple', m.text_content) @@ q.words) \
-             ORDER BY CASE WHEN $8::text IS NULL THEN 0 \
-             ELSE ts_rank_cd(to_tsvector('simple', m.text_content), q.words) END DESC, \
-             m.seq DESC LIMIT $9"
-        ))
-        .bind(user.uuid())
-        .bind(reader.uuid())
-        .bind(persona.map(PersonaId::uuid))
-        .bind(chats)
-        .bind(filter.chat.map(ChatId::uuid))
-        .bind(filter.after)
-        .bind(filter.before)
-        .bind(filter.query.as_deref())
-        .bind(i64::from(limit))
-        .fetch_all(self.pool())
-        .await
-        .map_err(failed("database.messages.retrieve.failed"))?;
-        rows.into_iter()
-            .map(|row| {
-                Ok(ChatPassage {
-                    chat_id: ChatId::new(row.chat_id),
-                    chat_title: row.title,
-                    message_id: MessageId::new(row.id),
-                    role: text(&row.role, "database.messages.role.invalid")?,
-                    at: row.created_at,
-                    text: row.text_content,
-                })
-            })
-            .collect()
+        search::passages(self, user, reader, scope, filter, limit).await
     }
 
     async fn search_notes(
@@ -384,7 +326,7 @@ impl RetrievalRepository for PgStore {
     ) -> DomainResult<Vec<NoteEntry>> {
         let (everywhere, persona, chats) = note_places(search.scope);
         let filter = search.filter;
-        let rows: Vec<NoteEntryRow> = sqlx::query_as(concat!(
+        let rows: Vec<NoteEntryRow<Vec<u8>>> = sqlx::query_as(concat!(
             "WITH q AS (SELECT ",
             any_word!("$9"),
             " AS words) SELECT ",
@@ -409,7 +351,9 @@ impl RetrievalRepository for PgStore {
         .fetch_all(self.pool())
         .await
         .map_err(failed("database.notes.search.failed"))?;
-        Ok(rows.into_iter().map(|row| row.entry(user)).collect())
+        rows.into_iter()
+            .map(|row| open_entry(self, user, row))
+            .collect()
     }
 
     async fn has_notes(&self, user: UserId, chat: ChatId) -> DomainResult<bool> {

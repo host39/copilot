@@ -63,7 +63,7 @@ docker compose -f deploy/compose.yml pull
 docker compose -f deploy/compose.yml up -d --no-build
 ```
 
-Keep `deploy/.env` in a secret store. `AUTH_ENCRYPTION_KEY` seals display names and tool credentials. To build the image from source instead (a few minutes once), leave `COPILOT_IMAGE` out and run `docker compose -f deploy/compose.yml up -d --build`.
+Keep `deploy/.env` in a secret store. `AUTH_ENCRYPTION_KEY` protects [server-sealed fields](./docs/server-data.md#fields). To build the image from source instead (a few minutes once), leave `COPILOT_IMAGE` out and run `docker compose -f deploy/compose.yml up -d --build`.
 
 ### First Run
 

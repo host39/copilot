@@ -150,6 +150,7 @@ fn setup() -> (AppConfig, Adapters, bool) {
 }
 
 async fn fixture(db: DbPool, config: AppConfig, adapters: Adapters) -> Fixture {
+    let store = PgStore::new(db.clone(), Arc::new(SystemClock), config.identity.cipher());
     let app = live_with(db.clone(), config, adapters).await;
     let admin = register(&app.router, "admin").await;
     let token = other_user(&app.router, &admin, "reader").await;
@@ -166,7 +167,6 @@ async fn fixture(db: DbPool, config: AppConfig, adapters: Adapters) -> Fixture {
     )
     .await;
     let id = chat.body["data"]["id"].as_str().expect("a chat").parse();
-    let store = PgStore::new(db.clone(), Arc::new(SystemClock));
     let chat = store
         .get(user.user_id, ChatId::new(id.expect("an id")))
         .await;

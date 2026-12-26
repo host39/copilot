@@ -25,13 +25,13 @@ CREATE TABLE chats (
   pinned         boolean     NOT NULL DEFAULT false,
   voice_replies  boolean     NOT NULL DEFAULT false,
   ended          boolean     NOT NULL DEFAULT false CHECK (NOT ended OR closed_at IS NOT NULL),
-  title          text        NOT NULL,
-  instructions   text        NOT NULL DEFAULT '',
+  title          bytea       NOT NULL,
+  instructions   bytea       NOT NULL,
   reasoning      text        CHECK (reasoning IN ('off', 'low', 'medium', 'high')),
   builtin_tools  text[]      CHECK (builtin_tools <@ ARRAY['schedules', 'files']),
-  tags           text[]      CHECK (cardinality(tags) <= 16),
-  past_answers   jsonb       NOT NULL DEFAULT '[]' CHECK (jsonb_typeof(past_answers) = 'array'),
-  past_calls     jsonb       NOT NULL DEFAULT '[]' CHECK (jsonb_typeof(past_calls) = 'array'),
+  tags           bytea,
+  past_answers   bytea       NOT NULL,
+  past_calls     bytea       NOT NULL,
   UNIQUE (id, user_id),
   FOREIGN KEY (persona_id, user_id) REFERENCES personas (id, user_id) ON DELETE CASCADE,
   FOREIGN KEY (schedule_id, user_id) REFERENCES schedules (id, user_id)
@@ -42,7 +42,7 @@ CREATE TABLE chats (
     ON DELETE SET NULL (caller_chat_id)
 );
 
-CREATE INDEX chats_user_id_updated_at_idx ON chats (user_id, updated_at DESC);
+CREATE INDEX chats_user_id_updated_at_idx ON chats (user_id, updated_at DESC, id DESC);
 CREATE INDEX chats_persona_id_idx ON chats (persona_id);
 CREATE INDEX chats_model_id_idx ON chats (model_id);
 CREATE INDEX chats_schedule_id_idx ON chats (schedule_id);
@@ -117,12 +117,12 @@ CREATE TABLE messages (
     finish_reason IN ('stop', 'tool_calls', 'length', 'refusal', 'error', 'other', 'tool_limit')
   ),
   context_hash   bytea       CHECK (octet_length(context_hash) = 32),
-  parts          jsonb       NOT NULL,
-  provider_state jsonb,
+  parts          bytea       NOT NULL,
+  provider_state bytea,
   usage          jsonb,
-  error          text,
-  text_content   text        NOT NULL DEFAULT '',
-  details        jsonb,
+  error          bytea,
+  text_content   bytea       NOT NULL,
+  details        bytea,
   CHECK (context_hash IS NULL OR role = 'assistant'),
   CHECK (details IS NULL OR role = 'assistant'),
   UNIQUE (id, user_id),
@@ -133,8 +133,8 @@ CREATE INDEX messages_chat_id_seq_idx ON messages (chat_id, seq);
 -- Open turns: unread approval flags per chat, and `recover` at startup.
 CREATE INDEX messages_open_idx ON messages (chat_id, status)
   WHERE status IN ('streaming', 'awaiting_approval');
-CREATE INDEX messages_text_content_idx ON messages
-  USING gin (to_tsvector('simple', text_content));
+-- Stream an owner's sealed projections in bounded pages without exposing their lexemes.
+CREATE INDEX messages_user_seq_idx ON messages (user_id, seq DESC);
 CREATE INDEX messages_model_id_idx ON messages (model_id);
 CREATE INDEX messages_provider_id_idx ON messages (provider_id);
 
@@ -153,10 +153,10 @@ CREATE TABLE turn_contexts (
   reasoning       text        CHECK (reasoning IN ('off', 'low', 'medium', 'high')),
   hash            bytea       NOT NULL CHECK (octet_length(hash) = 32),
   memories        uuid[]      NOT NULL DEFAULT '{}',
-  system          text        NOT NULL,
-  summary         text,
-  tools           jsonb       NOT NULL,
-  files           jsonb       NOT NULL,
+  system          bytea       NOT NULL,
+  summary         bytea,
+  tools           bytea       NOT NULL,
+  files           bytea       NOT NULL,
   PRIMARY KEY (chat_id, hash),
   FOREIGN KEY (chat_id, user_id) REFERENCES chats (id, user_id) ON DELETE CASCADE
 );
@@ -174,8 +174,8 @@ CREATE TABLE chat_summaries (
   chat_id            uuid        PRIMARY KEY,
   user_id            uuid        NOT NULL,
   through_message_id uuid        NOT NULL,
-  model              text        NOT NULL,
-  summary            text        NOT NULL,
+  model              bytea       NOT NULL,
+  summary            bytea       NOT NULL,
   FOREIGN KEY (chat_id, user_id) REFERENCES chats (id, user_id) ON DELETE CASCADE,
   FOREIGN KEY (through_message_id, user_id) REFERENCES messages (id, user_id) ON DELETE CASCADE
 );

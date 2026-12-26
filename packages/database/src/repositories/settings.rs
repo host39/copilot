@@ -9,7 +9,7 @@ use crate::repositories::store::{PgStore, failed};
 #[async_trait]
 impl SettingsRepository for PgStore {
     async fn get(&self, user: UserId) -> DomainResult<Option<UserSettings>> {
-        let row: Option<SettingsRow> = sqlx::query_as(
+        let row: Option<SettingsRow<Vec<u8>>> = sqlx::query_as(
             "SELECT created_at, updated_at, user_id, message_tokens, memories, \
              propose_memories, search, documents, specialists, plugins, statistics, instructions \
              FROM user_settings WHERE user_id = $1",
@@ -18,10 +18,29 @@ impl SettingsRepository for PgStore {
         .fetch_optional(self.pool())
         .await
         .map_err(failed("database.settings.get.failed"))?;
-        Ok(row.map(UserSettings::from))
+        row.map(|row| {
+            let field = self.content(user, "user_settings", user.uuid());
+            Ok(UserSettings::from(SettingsRow {
+                instructions: field.open("instructions", &row.instructions)?,
+                created_at: row.created_at,
+                updated_at: row.updated_at,
+                user_id: row.user_id,
+                message_tokens: row.message_tokens,
+                memories: row.memories,
+                propose_memories: row.propose_memories,
+                search: row.search,
+                documents: row.documents,
+                specialists: row.specialists,
+                plugins: row.plugins,
+                statistics: row.statistics,
+            }))
+        })
+        .transpose()
     }
 
     async fn save(&self, settings: &UserSettings) -> DomainResult<()> {
+        let user = settings.user_id();
+        let field = self.content(user, "user_settings", user.uuid());
         let switches = settings.switches();
         sqlx::query(
             "INSERT INTO user_settings (created_at, updated_at, user_id, message_tokens, \
@@ -47,7 +66,7 @@ impl SettingsRepository for PgStore {
         .bind(switches.specialists)
         .bind(switches.plugins)
         .bind(switches.statistics)
-        .bind(settings.instructions())
+        .bind(field.seal("instructions", settings.instructions())?)
         .execute(self.pool())
         .await
         .map_err(failed("database.settings.save.failed"))?;

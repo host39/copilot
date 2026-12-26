@@ -645,6 +645,18 @@ async fn columns_default_as_specified(pool: DbPool) {
     let user = fixtures::user(&pool).await;
     let g = Graph::insert(&pool, user).await;
 
+    let sealed: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM information_schema.columns \
+         WHERE table_schema = 'public' AND data_type = 'bytea' \
+         AND is_nullable = 'NO' AND column_default IS NULL AND ( \
+          (table_name = 'user_settings' AND column_name = 'instructions') OR \
+          (table_name = 'personas' AND column_name IN ('name','icon','purpose','instructions')))",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(sealed, 5, "even an empty string needs its own seal");
+
     let checks = [
         ("tool_servers", "enabled", g.tool_server, "true"),
         (
@@ -660,8 +672,6 @@ async fn columns_default_as_specified(pool: DbPool) {
         ("personas", "pinned", g.persona, "false"),
         ("personas", "privileged", g.persona, "false"),
         ("personas", "kind", g.assistant, "assistant"),
-        ("personas", "icon", g.persona, ""),
-        ("personas", "instructions", g.persona, ""),
         ("personas", "builtin_tools::text", g.persona, "{files}"),
         ("personas", "coalesce(reasoning, 'null')", g.persona, "null"),
         ("schedules", "enabled", g.schedule, "true"),
@@ -670,7 +680,6 @@ async fn columns_default_as_specified(pool: DbPool) {
         ("schedules", "on_missed", g.schedule, "run"),
         ("chats", "pinned", g.chat, "false"),
         ("chats", "voice_replies", g.chat, "false"),
-        ("chats", "instructions", g.chat, ""),
         (
             "chats",
             "coalesce(builtin_tools::text, 'null')",
