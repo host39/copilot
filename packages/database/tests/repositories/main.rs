@@ -156,36 +156,38 @@ pub async fn model(store: &PgStore) -> Model {
         .expect("synced")
 }
 
-/// A small text file of `owner` in a persona or a chat, written with SQL (the file repository
-/// has its own tests); its id.
+/// The id of a small text file of `owner` in a persona or a chat.
 pub async fn file_in(
     store: &PgStore,
     owner: UserId,
     persona: Option<copilot_core::PersonaId>,
     chat: Option<copilot_core::ChatId>,
 ) -> Uuid {
-    let id = Uuid::now_v7();
-    sqlx::query(
-        "INSERT INTO files (created_at, size_bytes, token_estimate, id, user_id, persona_id, \
-         chat_id, name, media_type, sha256) \
-         VALUES ($1, 5, 2, $2, $3, $4, $5, 'notes.txt', 'text/plain', $6)",
+    use copilot_core::{FileOwner, FileRepository, Measured, MediaType, StoredFile};
+    use sha2::{Digest, Sha256};
+
+    let to = match (persona, chat) {
+        (Some(id), None) => FileOwner::Persona(id),
+        (None, Some(id)) => FileOwner::Chat(id),
+        _ => panic!("a file belongs to one persona or one chat"),
+    };
+    let bytes = bytes::Bytes::from_static(b"hello");
+    let file = StoredFile::create(
+        owner,
+        to,
+        "notes.txt",
+        Measured {
+            media_type: MediaType::Text,
+            size_bytes: bytes.len() as u64,
+            token_estimate: 2,
+            page_count: None,
+            sha256: Sha256::digest(&bytes).into(),
+        },
+        at(0),
     )
-    .bind(at(0))
-    .bind(id)
-    .bind(owner.uuid())
-    .bind(persona.map(copilot_core::PersonaId::uuid))
-    .bind(chat.map(copilot_core::ChatId::uuid))
-    .bind(vec![0_u8; 32])
-    .execute(store.pool())
-    .await
-    .expect("file inserted");
-    sqlx::query("INSERT INTO file_contents (file_id, bytes) VALUES ($1, $2)")
-        .bind(id)
-        .bind(b"hello".to_vec())
-        .execute(store.pool())
-        .await
-        .expect("content inserted");
-    id
+    .unwrap();
+    assert!(store.create(&file, bytes, u64::MAX).await.unwrap());
+    file.id().uuid()
 }
 
 /// The chat's `updated_at` as stored.

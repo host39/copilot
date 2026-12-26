@@ -392,19 +392,9 @@ impl ChatRepository for PgStore {
             .execute(&mut *tx)
             .await
             .map_err(failed(key))?;
-            sqlx::query(
-                "INSERT INTO file_contents (file_id, bytes) \
-                 SELECT pairs.copy, c.bytes FROM file_contents c \
-                 JOIN UNNEST($2::uuid[], $3::uuid[]) AS pairs (source, copy) \
-                 ON pairs.source = c.file_id \
-                 JOIN files f ON f.id = pairs.copy AND f.user_id = $1",
-            )
-            .bind(user.uuid())
-            .bind(&sources)
-            .bind(&copies)
-            .execute(&mut *tx)
-            .await
-            .map_err(failed(key))?;
+            for (&source, &target) in sources.iter().zip(&copies) {
+                crate::repositories::file_bytes::copy(self, &mut tx, user, source, target).await?;
+            }
             copy_documents(&mut tx, user, &sources, &copies, key).await?;
         }
         // What the user turned off or narrowed for the chat holds for its copy.

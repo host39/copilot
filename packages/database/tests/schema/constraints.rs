@@ -105,8 +105,8 @@ async fn references_keep_rows_with_their_owner(pool: DbPool) {
                 assert_eq!(key.action, "c", "deleting an account cascades: {key:?}");
                 owners.push(key.table.as_str());
             }
-            "files" => {
-                assert!(UNOWNED.contains(&key.table.as_str()), "{key:?}");
+            "files" if UNOWNED.contains(&key.table.as_str()) => {
+                assert_eq!(key.columns, ["file_id"], "{key:?}");
                 assert_eq!(key.action, "c", "{key:?}");
             }
             "sealed_accounts" => {

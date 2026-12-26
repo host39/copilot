@@ -251,36 +251,19 @@ fn statements(slots: u64) -> Vec<String> {
     statements
 }
 
-/// Moves everything that was kept aside to its tables. `false` when a file has no content or
-/// another one than its record says.
+/// Import staged records before verifying the sealed file chunks in the same transaction.
 pub(super) async fn import(
     connection: &mut PgConnection,
     user: UserId,
     slots: u64,
-) -> Result<bool, sqlx::Error> {
+) -> Result<(), sqlx::Error> {
     for sql in statements(slots) {
         sqlx::query(sqlx::AssertSqlSafe(sql))
             .bind(user.uuid())
             .execute(&mut *connection)
             .await?;
     }
-    sqlx::query(
-        "INSERT INTO file_contents (file_id, bytes) SELECT files.id, opened.bytes \
-         FROM opening_files opened JOIN files ON files.id = opened.id \
-         WHERE opened.user_id = $1 AND files.user_id = $1 \
-         AND files.size_bytes = octet_length(opened.bytes) \
-         AND files.sha256 = sha256(opened.bytes)",
-    )
-    .bind(user.uuid())
-    .execute(&mut *connection)
-    .await?;
-    sqlx::query_scalar(
-        "SELECT NOT EXISTS (SELECT FROM files WHERE user_id = $1 \
-         AND NOT EXISTS (SELECT FROM file_contents content WHERE content.file_id = files.id))",
-    )
-    .bind(user.uuid())
-    .fetch_one(connection)
-    .await
+    Ok(())
 }
 
 #[cfg(test)]

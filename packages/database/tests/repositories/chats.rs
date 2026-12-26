@@ -1257,6 +1257,17 @@ async fn a_fork_copies_messages_and_files_within_the_quota(pool: DbPool) {
         None
     );
     assert!(store.insert_fork(&fork, 8).await.unwrap());
+    let fresh: bool = sqlx::query_scalar(
+        "SELECT a.id <> b.id AND a.bytes_sealed <> b.bytes_sealed \
+         FROM file_contents a JOIN file_contents b ON a.part = b.part \
+         WHERE a.file_id = $1 AND b.file_id = $2",
+    )
+    .bind(file.id().uuid())
+    .bind(copy.uuid())
+    .fetch_one(store.pool())
+    .await
+    .unwrap();
+    assert!(fresh, "the copy has its own sealing context");
     let stored = ChatRepository::get(&store, owner, forked.id())
         .await
         .unwrap();

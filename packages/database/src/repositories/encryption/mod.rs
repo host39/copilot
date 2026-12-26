@@ -16,6 +16,7 @@ use copilot_records::values::text;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
+use crate::repositories::file_bytes::{self, Table};
 use crate::repositories::store::{PgStore, failed};
 
 const WRITE: &str = "database.encryption.write.failed";
@@ -553,8 +554,8 @@ impl SealedRepository for PgStore {
             return Ok(Outcome::Changed);
         }
         let used: i64 = sqlx::query_scalar(
-            "SELECT COALESCE(SUM(octet_length(bytes)), 0)::bigint FROM opening_files \
-             WHERE user_id = $1 AND id <> $2",
+            "SELECT COALESCE(SUM(logical_bytes), 0)::bigint FROM opening_files \
+             WHERE user_id = $1 AND file_id <> $2",
         )
         .bind(user.uuid())
         .bind(id)
@@ -564,16 +565,13 @@ impl SealedRepository for PgStore {
         if used.unsigned_abs() + bytes.len() as u64 > quota {
             return Ok(Outcome::Full);
         }
-        sqlx::query(
-            "INSERT INTO opening_files (user_id, id, bytes) VALUES ($1, $2, $3) \
-             ON CONFLICT (user_id, id) DO UPDATE SET bytes = excluded.bytes",
-        )
-        .bind(user.uuid())
-        .bind(id)
-        .bind(bytes.as_ref())
-        .execute(&mut *transaction)
-        .await
-        .map_err(failed(WRITE))?;
+        sqlx::query("DELETE FROM opening_files WHERE user_id = $1 AND file_id = $2")
+            .bind(user.uuid())
+            .bind(id)
+            .execute(&mut *transaction)
+            .await
+            .map_err(failed(WRITE))?;
+        file_bytes::write(self, &mut transaction, user, Table::Opening, id, &bytes).await?;
         transaction.commit().await.map_err(failed(WRITE))?;
         Ok(Outcome::Done)
     }
@@ -597,8 +595,7 @@ impl SealedRepository for PgStore {
         let slots =
             EncryptionService::restore_slots(personas.unsigned_abs(), enabled.unsigned_abs())?;
         match plain::import(&mut transaction, user, slots).await {
-            Ok(true) => {}
-            Ok(false) => return Ok(Outcome::Invalid),
+            Ok(()) => {}
             Err(error) => {
                 let Some(code) = refusal(&error) else {
                     return Err(failed(PHASE)(error));
@@ -607,6 +604,9 @@ impl SealedRepository for PgStore {
                 tracing::warn!(code, "database.encryption.open.refused");
                 return Ok(Outcome::Invalid);
             }
+        }
+        if !file_bytes::restore(self, &mut transaction, user).await? {
+            return Ok(Outcome::Invalid);
         }
         run(&mut transaction, user, &DELETE_OPENING).await?;
         run(&mut transaction, user, &DELETE_SEALED).await?;

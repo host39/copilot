@@ -50,11 +50,16 @@ CREATE TABLE opening_records (
   PRIMARY KEY (user_id, kind, id)
 );
 
+-- Files can arrive before their records. Replacement and quota checks run
+-- under the account lock, using logical bytes without sealing overhead.
 CREATE TABLE opening_files (
-  user_id uuid  NOT NULL REFERENCES sealed_accounts (user_id) ON DELETE CASCADE,
-  id      uuid  NOT NULL,
-  bytes   bytea NOT NULL,
-  PRIMARY KEY (user_id, id)
+  part          integer NOT NULL CHECK (part >= 0),
+  logical_bytes integer NOT NULL CHECK (logical_bytes BETWEEN 0 AND 524288),
+  id            uuid    PRIMARY KEY,
+  user_id       uuid    NOT NULL REFERENCES sealed_accounts (user_id) ON DELETE CASCADE,
+  file_id       uuid    NOT NULL,
+  bytes_sealed  bytea   NOT NULL CHECK (octet_length(bytes_sealed) BETWEEN 1 AND 525312),
+  UNIQUE (user_id, file_id, part)
 );
 
-ALTER TABLE opening_files ALTER COLUMN bytes SET STORAGE EXTERNAL;
+ALTER TABLE opening_files ALTER COLUMN bytes_sealed SET STORAGE EXTERNAL;
