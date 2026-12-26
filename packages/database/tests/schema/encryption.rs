@@ -7,7 +7,7 @@ use std::sync::Arc;
 use bytes::Bytes;
 use copilot_core::{
     Outcome, Phase, PlainRecord, RecordKind, RecordPage as Page, ScheduleRepository, SealedChange,
-    SealedFile, SealedRepository, SystemClock, UserId,
+    SealedFile, SealedQuota, SealedRepository, SystemClock, UserId,
 };
 use copilot_database::{DbPool, PgStore};
 use serde_json::{Value, json};
@@ -63,6 +63,8 @@ const PAGE: Page = Page {
     bytes: 1,
 };
 
+const QUOTA: SealedQuota = SealedQuota { max_storage_mb: 1 };
+
 fn store(pool: &DbPool) -> PgStore {
     PgStore::new(pool.clone(), Arc::new(SystemClock))
 }
@@ -108,7 +110,7 @@ async fn seal(store: &PgStore, user: UserId, records: &[PlainRecord]) {
             sealed: record.rows.to_string().into_bytes(),
         })
         .collect();
-    let written = store.write(user, &changes).await.expect("written");
+    let written = store.write(user, &changes, QUOTA).await.expect("written");
     assert!(written.expect("sealing").iter().all(Option::is_some));
 }
 
@@ -118,7 +120,7 @@ async fn seal_files(store: &PgStore, user: UserId, graph: &Graph) {
             kid: "key".to_owned(),
             sealed: Bytes::from_static(b"hello"),
         };
-        let stored = store.put_file(user, id, &file, 100).await;
+        let stored = store.put_file(user, id, &file, QUOTA.bytes()).await;
         assert_eq!(stored.expect("stored"), Outcome::Done);
     }
 }
@@ -240,7 +242,7 @@ async fn an_account_is_sealed_and_comes_back_as_it_was(pool: DbPool) {
     assert!(store.open(user, version).await.unwrap());
     let mut mixed = records.clone();
     mixed.reverse();
-    assert!(store.stage(user, &mixed).await.unwrap());
+    assert!(store.stage(user, &mixed, QUOTA).await.unwrap());
     let early = store.finish_open(user, version).await.unwrap();
     assert_eq!(early, Outcome::Invalid, "the files are missing");
     for file in [graph.persona_file, graph.chat_file] {
@@ -295,7 +297,7 @@ async fn what_names_something_gone_is_dropped_or_cleared(pool: DbPool) {
         .into_iter()
         .filter(|record| record.id != graph.persona)
         .collect();
-    assert!(store.stage(user, &rest).await.unwrap());
+    assert!(store.stage(user, &rest, QUOTA).await.unwrap());
     let done = store.finish_open(user, version).await.unwrap();
     assert_eq!(done, Outcome::Done);
     for (table, left) in [
@@ -330,7 +332,7 @@ async fn rows_that_break_a_rule_change_nothing(pool: DbPool) {
         }] }),
     };
     let records = [memory("user"), memory("nobody")];
-    assert!(store.stage(user, &records).await.unwrap());
+    assert!(store.stage(user, &records, QUOTA).await.unwrap());
     let refused = store.finish_open(user, 0).await.unwrap();
     assert_eq!(refused, Outcome::Invalid);
     assert_eq!(
@@ -364,22 +366,217 @@ async fn one_of_two_changes_of_a_version_is_accepted(pool: DbPool) {
         sealed: sealed.to_vec(),
     };
     assert_eq!(
-        store.write(user, &[change(0, b"a")]).await.unwrap(),
+        store.write(user, &[change(0, b"a")], QUOTA).await.unwrap(),
         None,
         "not encrypted"
     );
     assert!(store.seal(user).await.unwrap());
     let first = store
-        .write(user, &[change(0, b"a")])
+        .write(user, &[change(0, b"a")], QUOTA)
         .await
         .unwrap()
         .unwrap();
     let base = first[0].expect("accepted");
     let changes = [change(base, b"b")];
-    let (one, two) = tokio::join!(store.write(user, &changes), store.write(user, &changes));
+    let (one, two) = tokio::join!(
+        store.write(user, &changes, QUOTA),
+        store.write(user, &changes, QUOTA)
+    );
     let accepted = [one.unwrap().unwrap()[0], two.unwrap().unwrap()[0]];
     assert_eq!(accepted.iter().flatten().count(), 1, "{accepted:?}");
     let records = store.records(user, base, PAGE).await.unwrap();
     assert_eq!(records.len(), 1);
     assert_eq!(records[0].sealed, b"b");
+}
+
+#[sqlx::test(migrations = false)]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
+async fn restore_limits_active_schedules(pool: DbPool) {
+    fixtures::migrated(&pool).await;
+    let user = UserId::new(fixtures::user(&pool).await);
+    let store = store(&pool);
+    assert!(store.seal(user).await.unwrap());
+    assert!(store.finish_seal(user).await.unwrap());
+    assert!(store.open(user, 0).await.unwrap());
+    let persona = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO personas (created_at, updated_at, id, user_id, name) \
+         VALUES (now(), now(), $1, $2, 'Work')",
+    )
+    .bind(persona)
+    .bind(user.uuid())
+    .execute(&pool)
+    .await
+    .unwrap();
+    // A schedule that is already on keeps its place, even with a later id.
+    sqlx::query(
+        "INSERT INTO schedules (created_at, updated_at, id, user_id, persona_id, name, cron, \
+         timezone, prompt, created_by) VALUES (now(), now(), $1, $2, $3, 'Existing', \
+         '0 9 * * *', 'UTC', 'News', 'user')",
+    )
+    .bind(Uuid::from_u128(22))
+    .bind(user.uuid())
+    .bind(persona)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let schedule = |index: u128| PlainRecord {
+        kind: RecordKind::Schedule,
+        id: Uuid::from_u128(index),
+        rows: json!({"schedules": [{
+            "created_at": "2026-12-22T00:00:00Z", "updated_at": "2026-12-22T00:00:00Z",
+            "next_run_at": "2026-12-23T09:00:00Z", "enabled": true, "consecutive_failures": 0,
+            "name": "Daily", "persona_id": persona, "cron": "0 9 * * *", "timezone": "UTC",
+            "prompt": "News", "on_ask": "deny", "on_missed": "run", "created_by": "user"
+        }]}),
+    };
+    let records: Vec<_> = (1..=21).rev().map(schedule).collect();
+    for batch in records.chunks(7) {
+        assert!(store.stage(user, batch, QUOTA).await.unwrap());
+    }
+    assert_eq!(store.finish_open(user, 0).await.unwrap(), Outcome::Done);
+    assert_eq!(store.count_enabled(user).await.unwrap(), 20);
+    let disabled: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM schedules WHERE user_id = $1 AND NOT enabled AND next_run_at IS NULL ORDER BY id",
+    )
+    .bind(user.uuid())
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(disabled, [Uuid::from_u128(20), Uuid::from_u128(21)]);
+}
+
+#[sqlx::test(migrations = false)]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
+async fn restore_preserves_excess_assistants(pool: DbPool) {
+    fixtures::migrated(&pool).await;
+    let user = UserId::new(fixtures::user(&pool).await);
+    let store = store(&pool);
+    assert!(store.seal(user).await.unwrap());
+    let records: Vec<_> = (0..101)
+        .map(|_| PlainRecord {
+            kind: RecordKind::Persona,
+            id: Uuid::now_v7(),
+            rows: json!({"personas": [{
+                "created_at": "2026-12-22T00:00:00Z", "updated_at": "2026-12-22T00:00:00Z",
+                "pinned": false, "privileged": false, "kind": "assistant", "name": "Work",
+                "icon": "", "purpose": "", "instructions": "", "builtin_tools": []
+            }]}),
+        })
+        .collect();
+    seal(&store, user, &records).await;
+    assert!(store.finish_seal(user).await.unwrap());
+    let version = store.state(user).await.unwrap().unwrap().version;
+    assert!(store.open(user, version).await.unwrap());
+    for batch in records.chunks(50) {
+        assert!(store.stage(user, batch, QUOTA).await.unwrap());
+    }
+    let error = store.finish_open(user, version).await.unwrap_err();
+    assert_eq!(error.code(), "PERSONA_LIMIT");
+    assert_eq!(
+        fixtures::count(&pool, "personas", "user_id = $1", user.uuid()).await,
+        0
+    );
+    assert!(store.cancel_open(user).await.unwrap());
+    assert_eq!(
+        fixtures::count(&pool, "sealed_records", "user_id = $1", user.uuid()).await,
+        101
+    );
+    assert!(store.open(user, version).await.unwrap());
+    assert!(store.stage(user, &records[..100], QUOTA).await.unwrap());
+    assert_eq!(
+        store.finish_open(user, version).await.unwrap(),
+        Outcome::Done
+    );
+}
+
+#[sqlx::test(migrations = false)]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
+async fn full_storage_allows_recovery(pool: DbPool) {
+    fixtures::migrated(&pool).await;
+    let user = UserId::new(fixtures::user(&pool).await);
+    let store = store(&pool);
+    assert!(store.seal(user).await.unwrap());
+    assert!(store.finish_seal(user).await.unwrap());
+    let file = SealedFile {
+        kid: "key".into(),
+        sealed: Bytes::from(vec![0; 1024]),
+    };
+    let id = Uuid::now_v7();
+    let put = |id| store.put_file(user, id, &file, QUOTA.bytes());
+    assert_eq!(put(id).await.unwrap(), Outcome::Done);
+    let change = |id, base, size| SealedChange {
+        base,
+        id,
+        kind: RecordKind::Memory.number(),
+        kid: "key".into(),
+        sealed: vec![0; size],
+    };
+    let record = Uuid::now_v7();
+    let size = QUOTA.bytes() as usize
+        - file.sealed.len()
+        - 2 * (SealedQuota::ROW_BYTES as usize + file.kid.len());
+    let write = async |change| store.write(user, &[change], QUOTA).await;
+    let accepted = write(change(record, 0, size)).await.unwrap().unwrap();
+    let base = accepted[0].unwrap();
+    assert_eq!(put(Uuid::now_v7()).await.unwrap(), Outcome::Full);
+    assert_eq!(
+        write(change(Uuid::now_v7(), 0, 1))
+            .await
+            .unwrap_err()
+            .code(),
+        "STORAGE_FULL"
+    );
+    assert_eq!(
+        write(change(record, base, size + 64 * 1024 + 1))
+            .await
+            .unwrap_err()
+            .code(),
+        "STORAGE_FULL"
+    );
+    assert_eq!(store.state(user).await.unwrap().unwrap().version, base);
+    let accepted = write(change(record, base, size + 1))
+        .await
+        .unwrap()
+        .unwrap();
+    // A deletion on a device replaces the record with a small sealed note.
+    let tombstone = change(record, accepted[0].unwrap(), 80);
+    let accepted = write(tombstone).await.unwrap().unwrap();
+    assert!(store.delete_file(user, id).await.unwrap());
+    let version = accepted[0].unwrap();
+    assert!(store.open(user, version).await.unwrap());
+    assert_eq!(
+        store.finish_open(user, version).await.unwrap(),
+        Outcome::Done
+    );
+}
+
+#[sqlx::test(migrations = false)]
+#[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
+async fn concurrent_writes_share_storage(pool: DbPool) {
+    fixtures::migrated(&pool).await;
+    let user = UserId::new(fixtures::user(&pool).await);
+    let store = store(&pool);
+    assert!(store.seal(user).await.unwrap());
+    let half = QUOTA.bytes() as usize / 2;
+    let file = SealedFile {
+        kid: "key".into(),
+        sealed: Bytes::from(vec![0; half]),
+    };
+    let changes = [SealedChange {
+        base: 0,
+        id: Uuid::now_v7(),
+        kind: RecordKind::Memory.number(),
+        kid: "key".into(),
+        sealed: vec![0; half],
+    }];
+    let (records, file) = tokio::join!(
+        store.write(user, &changes, QUOTA),
+        store.put_file(user, Uuid::now_v7(), &file, QUOTA.bytes()),
+    );
+    match file.unwrap() {
+        Outcome::Done => assert_eq!(records.unwrap_err().code(), "STORAGE_FULL"),
+        Outcome::Full => assert_eq!(records.unwrap(), Some(vec![Some(1)])),
+        unexpected => panic!("unexpected file outcome {unexpected:?}"),
+    }
 }

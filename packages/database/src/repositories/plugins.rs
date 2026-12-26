@@ -1,14 +1,63 @@
 //! `PluginRepository` on Postgres (`plugin_sources`, `plugins`, `persona_plugins`).
 
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 use copilot_core::{
     Catalog, DomainResult, PersonaId, PersonaPlugin, Plugin, PluginId, PluginRepository,
-    PluginSource, PluginSourceId, ToolServerId, UserId,
+    PluginSource, PluginSourceId, ToolServer, ToolServerId, Transport, UserId,
 };
+use copilot_records::ToolCacheRecord;
 use copilot_records::rows::{PluginRow, SourceRow};
 use serde_json::Value;
+use sqlx::PgConnection;
 
-use crate::repositories::store::{PgStore, failed};
+use crate::repositories::store::{PgStore, failed, json};
+use crate::repositories::tools::update_settings;
+
+async fn save_module(
+    connection: &mut PgConnection,
+    user: UserId,
+    id: PluginId,
+    file: &[u8],
+) -> DomainResult<()> {
+    // Nothing is stored for a plugin that went away meanwhile.
+    sqlx::query(
+        "INSERT INTO plugin_modules (plugin_id, user_id, file) \
+             SELECT id, user_id, $3 FROM plugins WHERE id = $1 AND user_id = $2 \
+             ON CONFLICT (plugin_id) DO UPDATE SET file = EXCLUDED.file",
+    )
+    .bind(id.uuid())
+    .bind(user.uuid())
+    .bind(file)
+    .execute(connection)
+    .await
+    .map_err(failed("database.plugin-modules.save.failed"))?;
+    Ok(())
+}
+
+/// The manifest review covers this exact list. Install it and clear its review flag
+/// together, without changing settings the user may have edited in the meantime.
+async fn replace_listing(connection: &mut PgConnection, server: &ToolServer) -> DomainResult<bool> {
+    let Some(cache) = server.cache() else {
+        return Ok(false);
+    };
+    let result = sqlx::query(
+        "UPDATE tool_servers SET tools_cached = $3, tools_fetched_at = $4, \
+         protocol_version = $5, tools_review_required = false, updated_at = $6 \
+         WHERE id = $1 AND user_id = $2 AND transport = 'plugin' AND shared = $7",
+    )
+    .bind(server.id().uuid())
+    .bind(server.user_id().uuid())
+    .bind(json(ToolCacheRecord::from(cache)))
+    .bind(cache.fetched_at)
+    .bind(server.protocol_version())
+    .bind(server.updated_at())
+    .bind(server.shared())
+    .execute(connection)
+    .await
+    .map_err(failed("database.plugins.listing.failed"))?;
+    Ok(result.rows_affected() > 0)
+}
 
 #[async_trait]
 impl PluginRepository for PgStore {
@@ -122,20 +171,71 @@ impl PluginRepository for PgStore {
         Ok(())
     }
 
-    async fn save_module(&self, user: UserId, id: PluginId, file: &[u8]) -> DomainResult<()> {
-        // Nothing is stored for a plugin that went away meanwhile.
-        sqlx::query(
-            "INSERT INTO plugin_modules (plugin_id, user_id, file) \
-             SELECT id, user_id, $3 FROM plugins WHERE id = $1 AND user_id = $2 \
-             ON CONFLICT (plugin_id) DO UPDATE SET file = EXCLUDED.file",
+    async fn update_plugin(
+        &self,
+        plugin: &Plugin,
+        previous: DateTime<Utc>,
+        server: Option<&ToolServer>,
+        module: Option<&[u8]>,
+    ) -> DomainResult<bool> {
+        let fail = || failed("database.plugins.update.failed");
+        let mut transaction = self.pool().begin().await.map_err(fail())?;
+        if let Some(server) = server {
+            if Some(server.id()) != plugin.tool_server_id || server.user_id() != plugin.user_id {
+                return Ok(false);
+            }
+            let saved = match server.transport() {
+                Transport::Plugin => replace_listing(&mut transaction, server).await?,
+                Transport::Http => update_settings(&mut transaction, server).await?,
+                _ => false,
+            };
+            if !saved {
+                return Ok(false);
+            }
+        }
+        let listed = &plugin.listed;
+        let result = sqlx::query(
+            "UPDATE plugins SET updated_at = $4, name = $5, description = $6, version = $7, \
+             location = $8, content = $9, module = $10 \
+             WHERE id = $1 AND user_id = $2 AND updated_at = $3 \
+               AND tool_server_id IS NOT DISTINCT FROM $11",
         )
-        .bind(id.uuid())
-        .bind(user.uuid())
-        .bind(file)
-        .execute(self.pool())
+        .bind(plugin.id.uuid())
+        .bind(plugin.user_id.uuid())
+        .bind(previous)
+        .bind(plugin.updated_at)
+        .bind(&listed.name)
+        .bind(&listed.description)
+        .bind(&listed.version)
+        .bind(&listed.location)
+        .bind(&plugin.content)
+        .bind(
+            listed
+                .module
+                .as_ref()
+                .map(|module| module.to_json().to_string()),
+        )
+        .bind(plugin.tool_server_id.map(ToolServerId::uuid))
+        .execute(&mut *transaction)
         .await
-        .map_err(failed("database.plugin-modules.save.failed"))?;
-        Ok(())
+        .map_err(fail())?;
+        if result.rows_affected() == 0 {
+            return Ok(false);
+        }
+        if let Some(file) = module {
+            save_module(&mut transaction, plugin.user_id, plugin.id, file).await?;
+        }
+        transaction.commit().await.map_err(fail())?;
+        Ok(true)
+    }
+
+    async fn save_module(&self, user: UserId, id: PluginId, file: &[u8]) -> DomainResult<()> {
+        let mut connection = self
+            .pool()
+            .acquire()
+            .await
+            .map_err(failed("database.plugin-modules.save.failed"))?;
+        save_module(&mut connection, user, id, file).await
     }
 
     async fn module(&self, user: UserId, id: PluginId) -> DomainResult<Option<Vec<u8>>> {

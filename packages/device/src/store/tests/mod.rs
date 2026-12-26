@@ -129,6 +129,55 @@ fn plugin(user: UserId) -> Plugin {
     }
 }
 
+#[tokio::test]
+async fn plugin_updates_are_atomic() {
+    let (_folder, store, user) = store();
+    let original = server(&store, user, "docs").await;
+    let mut installed = plugin(user);
+    installed.listed.kind = PluginKind::Mcp;
+    installed.tool_server_id = Some(original.id());
+    installed.content = original.url().unwrap().as_str().to_owned();
+    store.save_plugin(&installed).await.unwrap();
+    let mut next = installed.clone();
+    next.updated_at = at(2);
+    next.content = "https://new.example.com/".into();
+    let url = BaseUrl::parse(&next.content, NetworkScope::Public).unwrap();
+    let moved = original.clone().with_url(url).touched(at(2));
+    let update = async || {
+        store
+            .update_plugin(&next, installed.updated_at, Some(&moved), None)
+            .await
+    };
+    let read = async || {
+        ToolServerRepository::get(&store, user, original.id())
+            .await
+            .unwrap()
+            .unwrap()
+    };
+    store.write_quietly("test", |db| {
+        db.execute("CREATE TRIGGER refuse_update BEFORE UPDATE ON plugins BEGIN SELECT RAISE(ABORT, 'failed'); END", [])?;
+        Ok(())
+    }).await.unwrap();
+    assert!(update().await.is_err());
+    assert_eq!(read().await.url(), original.url());
+    assert_eq!(
+        store.plugins(user, None).await.unwrap()[0].plugin,
+        installed
+    );
+    store
+        .write_quietly("test", |db| {
+            db.execute("DROP TRIGGER refuse_update", [])?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+    assert!(update().await.unwrap());
+    let saved = read().await;
+    assert_eq!(saved.url(), moved.url());
+    assert!(saved.review_required());
+    assert_eq!(store.plugins(user, None).await.unwrap()[0].plugin, next);
+}
+
 fn text(value: &str) -> Vec<Part> {
     vec![Part::Text {
         text: value.to_owned(),

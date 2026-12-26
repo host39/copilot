@@ -523,32 +523,23 @@ impl ToolService {
     /// The user reviewed another module of the plugin, with these tools. The next turn lists the
     /// module, and what differs from them asks.
     #[cfg(feature = "plugins")]
-    pub(crate) async fn replace_plugin(
+    pub(crate) async fn plugin_listing(
         &self,
         actor: &Actor,
         id: ToolServerId,
         tools: Vec<crate::ports::tool_host::RemoteTool>,
-    ) -> DomainResult<()> {
+    ) -> DomainResult<ToolServer> {
         let now = self.clock.now();
         let server = self.load(actor, id).await?;
+        if server.transport() != Transport::Plugin || server.user_id() != actor.user_id {
+            return Err(list_changed());
+        }
         let listing = ToolListing {
             tools,
             protocol_version: server.protocol_version().unwrap_or_default().to_owned(),
             ttl: Some(std::time::Duration::ZERO),
         };
-        if !self
-            .servers
-            .save_listing(actor.user_id, id, server.location(), &listing, false, now)
-            .await?
-            || !self
-                .servers
-                .accept_listing(&server.with_listing(&listing, false, now), now)
-                .await?
-        {
-            return Err(list_changed());
-        }
-        self.failures().remove(&id);
-        Ok(())
+        Ok(server.with_listing(&listing, false, now).touched(now))
     }
 
     /// The slug the input asks for, or a free one derived from the name.
@@ -589,8 +580,44 @@ impl ToolService {
         id: ToolServerId,
         changes: ToolServerUpdate,
     ) -> DomainResult<ToolServer> {
-        let (server, _) = self.managed(actor, id).await?;
-        let mut server = self.take_over(actor, server).await?;
+        let server = self.load(actor, id).await?;
+        let server = self.take_over(actor, server).await?;
+        let server = self.apply_settings(actor, server, changes)?;
+        self.servers.update(&server).await?;
+        self.reset_failures(id);
+        Ok(server)
+    }
+
+    /// New settings may fix what failed. Retry listing after the transaction commits.
+    pub(crate) fn reset_failures(&self, id: ToolServerId) {
+        self.failures().remove(&id);
+    }
+
+    /// Prepare a plugin move without taking over a server that changed hands.
+    #[cfg(feature = "plugins")]
+    pub(crate) async fn plugin_move(
+        &self,
+        actor: &Actor,
+        id: ToolServerId,
+        url: String,
+    ) -> DomainResult<ToolServer> {
+        let server = self.load(actor, id).await?;
+        if server.user_id() != actor.user_id {
+            return Err(not_found(id));
+        }
+        let changes = ToolServerUpdate {
+            url: Some(url),
+            ..ToolServerUpdate::default()
+        };
+        self.apply_settings(actor, server, changes)
+    }
+
+    fn apply_settings(
+        &self,
+        actor: &Actor,
+        mut server: ToolServer,
+        changes: ToolServerUpdate,
+    ) -> DomainResult<ToolServer> {
         // A shared server whose users enter their own bearer token and headers keeps none of its
         // own, whatever mode this update sets.
         let per_user = server.shared() && server.credentials() == CredentialMode::PerUser;
@@ -704,11 +731,7 @@ impl ToolService {
         if let Some(enabled) = changes.enabled {
             server = server.with_enabled(enabled);
         }
-        let server = server.touched(self.clock.now());
-        self.servers.update(&server).await?;
-        // New settings may fix what failed: the next turn lists the server again.
-        self.failures().remove(&id);
-        Ok(server)
+        Ok(server.touched(self.clock.now()))
     }
 
     /// A stdio server with `update` applied: the policy first, then each field checked. An

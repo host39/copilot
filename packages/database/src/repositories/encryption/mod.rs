@@ -8,8 +8,8 @@ use std::collections::HashMap;
 use async_trait::async_trait;
 use bytes::Bytes;
 use copilot_core::{
-    DomainResult, Outcome, Phase, PlainRecord, RecordKind, RecordPage as Page, SealedChange,
-    SealedFile, SealedRecord, SealedRepository, SealedState, UserId,
+    DomainResult, EncryptionService, Outcome, Phase, PlainRecord, RecordKind, RecordPage as Page,
+    SealedChange, SealedFile, SealedQuota, SealedRecord, SealedRepository, SealedState, UserId,
 };
 use copilot_records::values::text;
 use sqlx::PgConnection;
@@ -124,6 +124,30 @@ async fn lock(
     .map_err(failed(PHASE))
 }
 
+/// Count payloads, key ids and a fixed charge for each row, even an empty one.
+/// Both writers hold the sealed account lock. A file being replaced is excluded.
+async fn usage(
+    connection: &mut PgConnection,
+    user: UserId,
+    file: Option<Uuid>,
+) -> DomainResult<u64> {
+    let used: i64 = sqlx::query_scalar(
+        "SELECT COALESCE(SUM(bytes), 0)::bigint FROM ( \
+           SELECT octet_length(sealed) + octet_length(kid) + $3 AS bytes \
+           FROM sealed_records WHERE user_id = $1 UNION ALL \
+           SELECT octet_length(sealed) + octet_length(kid) + $3 \
+           FROM sealed_files WHERE user_id = $1 AND id IS DISTINCT FROM $2 \
+         ) stored",
+    )
+    .bind(user.uuid())
+    .bind(file)
+    .bind(SealedQuota::ROW_BYTES)
+    .fetch_one(connection)
+    .await
+    .map_err(failed(WRITE))?;
+    Ok(used.unsigned_abs())
+}
+
 #[async_trait]
 impl SealedRepository for PgStore {
     async fn state(&self, user: UserId) -> DomainResult<Option<SealedState>> {
@@ -178,6 +202,7 @@ impl SealedRepository for PgStore {
         &self,
         user: UserId,
         changes: &[SealedChange],
+        quota: SealedQuota,
     ) -> DomainResult<Option<Vec<Option<i64>>>> {
         let mut transaction = self.pool().begin().await.map_err(failed(WRITE))?;
         // The row is locked until the end, so versions appear in the order in which they are taken
@@ -196,33 +221,48 @@ impl SealedRepository for PgStore {
         };
         let kinds: Vec<i16> = changes.iter().map(|change| change.kind).collect();
         let ids: Vec<Uuid> = changes.iter().map(|change| change.id).collect();
-        let known: Vec<(i16, Uuid, i64)> = sqlx::query_as(
-            "SELECT kind, id, version FROM sealed_records \
+        let known: Vec<(i16, Uuid, i64, i32)> = sqlx::query_as(
+            "SELECT kind, id, version, octet_length(sealed) + octet_length(kid) + $4 \
+             FROM sealed_records \
              JOIN unnest($2::smallint[], $3::uuid[]) AS wanted (kind, id) USING (kind, id) \
              WHERE user_id = $1",
         )
         .bind(user.uuid())
         .bind(&kinds)
         .bind(&ids)
+        .bind(SealedQuota::ROW_BYTES)
         .fetch_all(&mut *transaction)
         .await
         .map_err(failed(WRITE))?;
-        let known: HashMap<(i16, Uuid), i64> = known
+        let known: HashMap<_, _> = known
             .into_iter()
-            .map(|(kind, id, version)| ((kind, id), version))
+            .map(|(kind, id, version, size)| ((kind, id), (version, size)))
             .collect();
 
         let mut version = last - changes.len() as i64;
         let mut versions = Vec::with_capacity(changes.len());
         let mut accepted = Vec::with_capacity(changes.len());
+        let mut replaced = 0;
+        let mut incoming = 0;
+        let mut adds = false;
         for change in changes {
             let stored = known.get(&(change.kind, change.id));
-            if stored.is_none_or(|stored| *stored == change.base) {
+            if stored.is_none_or(|(base, _)| *base == change.base) {
+                adds |= stored.is_none();
+                replaced += stored.map_or(0, |(_, size)| u64::from(size.unsigned_abs()));
+                incoming +=
+                    (change.sealed.len() + change.kid.len()) as u64 + SealedQuota::ROW_BYTES as u64;
                 version += 1;
                 versions.push(Some(version));
                 accepted.push((version, change));
             } else {
                 versions.push(None);
+            }
+        }
+        if incoming > replaced {
+            let used = usage(&mut transaction, user, None).await?;
+            if used + (incoming - replaced) > quota.record_limit(adds) {
+                return Err(quota.full());
             }
         }
         let (mut taken, mut ids, mut kinds, mut kids, mut sealed) =
@@ -297,16 +337,10 @@ impl SealedRepository for PgStore {
         if lock(&mut transaction, user, &phases).await?.is_none() {
             return Ok(Outcome::Changed);
         }
-        let used: i64 = sqlx::query_scalar(
-            "SELECT COALESCE(SUM(octet_length(sealed)), 0)::bigint FROM sealed_files \
-             WHERE user_id = $1 AND id <> $2",
-        )
-        .bind(user.uuid())
-        .bind(id)
-        .fetch_one(&mut *transaction)
-        .await
-        .map_err(failed(WRITE))?;
-        if used.unsigned_abs() + file.sealed.len() as u64 > quota {
+        let used = usage(&mut transaction, user, Some(id)).await?;
+        if used + (file.sealed.len() + file.kid.len()) as u64 + SealedQuota::ROW_BYTES as u64
+            > quota
+        {
             return Ok(Outcome::Full);
         }
         sqlx::query(
@@ -442,7 +476,12 @@ impl SealedRepository for PgStore {
         Ok(true)
     }
 
-    async fn stage(&self, user: UserId, records: &[PlainRecord]) -> DomainResult<bool> {
+    async fn stage(
+        &self,
+        user: UserId,
+        records: &[PlainRecord],
+        quota: SealedQuota,
+    ) -> DomainResult<bool> {
         let mut transaction = self.pool().begin().await.map_err(failed(WRITE))?;
         let phases = [Phase::Opening];
         if lock(&mut transaction, user, &phases).await?.is_none() {
@@ -464,6 +503,21 @@ impl SealedRepository for PgStore {
         .execute(&mut *transaction)
         .await
         .map_err(failed(WRITE))?;
+        let staged: i64 = sqlx::query_scalar(
+            "SELECT COALESCE(SUM(pg_column_size(rows) + $2), 0)::bigint \
+             FROM opening_records WHERE user_id = $1",
+        )
+        .bind(user.uuid())
+        .bind(SealedQuota::ROW_BYTES)
+        .fetch_one(&mut *transaction)
+        .await
+        .map_err(failed(WRITE))?;
+        if staged.unsigned_abs() > quota.staging_bytes(0) {
+            let used = usage(&mut transaction, user, None).await?;
+            if staged.unsigned_abs() > quota.staging_bytes(used) {
+                return Err(quota.full());
+            }
+        }
         transaction.commit().await.map_err(failed(WRITE))?;
         Ok(true)
     }
@@ -512,7 +566,19 @@ impl SealedRepository for PgStore {
         if lock(&mut transaction, user, &phases).await? != Some(version) {
             return Ok(Outcome::Changed);
         }
-        match plain::import(&mut transaction, user).await {
+        let (personas, enabled): (i64, i64) = sqlx::query_as(
+            "SELECT (SELECT count(*) FROM personas WHERE user_id = $1) \
+                  + (SELECT count(*) FROM opening_records WHERE user_id = $1 AND kind = $2), \
+                    (SELECT count(*) FROM schedules WHERE user_id = $1 AND enabled)",
+        )
+        .bind(user.uuid())
+        .bind(RecordKind::Persona.number())
+        .fetch_one(&mut *transaction)
+        .await
+        .map_err(failed(PHASE))?;
+        let slots =
+            EncryptionService::restore_slots(personas.unsigned_abs(), enabled.unsigned_abs())?;
+        match plain::import(&mut transaction, user, slots).await {
             Ok(true) => {}
             Ok(false) => return Ok(Outcome::Invalid),
             Err(error) => {

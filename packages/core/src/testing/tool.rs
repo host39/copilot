@@ -148,40 +148,7 @@ impl ToolServerRepository for MemoryStore {
     }
 
     async fn update(&self, server: &ToolServer) -> DomainResult<()> {
-        let mut tables = self.tables();
-        if let Some(stored) = tables.tool_servers.get_mut(&server.id())
-            && stored.user_id() == server.user_id()
-        {
-            // The listing columns (`tools_cached`, `tools_fetched_at`) belong to `save_listing`,
-            // the sign-in to `save_sign_in`: it survives unless the mode or the URL changed.
-            let keeps = server.auth() == AuthMode::OAuth && stored.url() == server.url();
-            let sign_in = if keeps {
-                stored.sign_in().cloned()
-            } else {
-                None
-            };
-            let keeps_headers = server.auth() == AuthMode::Headers && stored.url() == server.url();
-            let updated = ToolServer::restore(ToolServerParts {
-                cache: stored.cache().cloned(),
-                review_required: stored.review_required() || server.review_required(),
-                sign_in,
-                viewer: None,
-                own_headers: None,
-                ..parts(server)
-            });
-            *stored = updated;
-            let id = server.id();
-            for ((server, _), own) in &mut tables.credentials {
-                if *server == id {
-                    if !keeps {
-                        own.sign_in = None;
-                    }
-                    if !keeps_headers {
-                        own.headers = None;
-                    }
-                }
-            }
-        }
+        self.tables().update_settings(server);
         Ok(())
     }
 
@@ -365,6 +332,42 @@ impl SignInRepository for MemoryStore {
 }
 
 impl Tables {
+    pub(crate) fn update_settings(&mut self, server: &ToolServer) {
+        if let Some(stored) = self.tool_servers.get_mut(&server.id())
+            && stored.user_id() == server.user_id()
+        {
+            // The listing columns (`tools_cached`, `tools_fetched_at`) belong to `save_listing`,
+            // the sign-in to `save_sign_in`: it survives unless the mode or the URL changed.
+            let keeps = server.auth() == AuthMode::OAuth && stored.url() == server.url();
+            let sign_in = if keeps {
+                stored.sign_in().cloned()
+            } else {
+                None
+            };
+            let keeps_headers = server.auth() == AuthMode::Headers && stored.url() == server.url();
+            let updated = ToolServer::restore(ToolServerParts {
+                cache: stored.cache().cloned(),
+                review_required: stored.review_required() || server.review_required(),
+                sign_in,
+                viewer: None,
+                own_headers: None,
+                ..parts(server)
+            });
+            *stored = updated;
+            let id = server.id();
+            for ((server, _), own) in &mut self.credentials {
+                if *server == id {
+                    if !keeps {
+                        own.sign_in = None;
+                    }
+                    if !keeps_headers {
+                        own.headers = None;
+                    }
+                }
+            }
+        }
+    }
+
     /// Deletes a server and its join rows (`ON DELETE CASCADE` on `persona_tool_servers` and
     /// `oauth_flows`).
     pub(crate) fn delete_tool_server(&mut self, id: ToolServerId) {

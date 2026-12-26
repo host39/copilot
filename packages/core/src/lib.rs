@@ -42,8 +42,8 @@ pub use crate::domains::document::{
 };
 pub use crate::domains::encryption::{
     EncryptionService, Missing, Outcome, Page as RecordPage, Part as RecordPart, Phase,
-    PlainRecord, RecordKind, Reference, SealedChange, SealedFile, SealedRecord, SealedRepository,
-    SealedState,
+    PlainRecord, RecordKind, Reference, SealedChange, SealedFile, SealedQuota, SealedRecord,
+    SealedRepository, SealedState,
 };
 pub use crate::domains::file::{
     Capacity, CapacityLevel, DocumentPage, FileKind, FileLimits, FileOwner, FileRepository,

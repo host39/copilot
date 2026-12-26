@@ -256,7 +256,7 @@ function ApprovalCard({
       ) : (
         <>
           <p className="break-words">
-            Run <strong>{title}</strong>
+            Run <strong>{approvalTitle(call, title)}</strong>
             {call.serverId === null ? null : ` on ${source}`}, with
           </p>
           <pre className="max-h-64 overflow-auto text-xs whitespace-pre-wrap">
@@ -314,9 +314,13 @@ type ApprovalPanelProps = ToolNames & {
   onDecide: (decisions: CallDecision[]) => Promise<boolean>;
 };
 
+function approvalTitle(call: ToolCall, title: string): string {
+  return title === call.toolName ? title : `${title} (${call.toolName})`;
+}
+
 /** What a screen reader hears when an answer stops for approvals ("Tool approval needed: ..."). */
 export function approvalNote(calls: ToolCall[], names: ToolNames): string {
-  const titles = calls.map((call) => toolLabel(call, names).title);
+  const titles = calls.map((call) => approvalTitle(call, toolLabel(call, names).title));
   return `Tool approval needed: ${titles.join(", ")}.`;
 }
 

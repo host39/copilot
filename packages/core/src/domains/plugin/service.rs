@@ -12,7 +12,7 @@ use crate::domains::plugin::entities::{
 use crate::domains::plugin::manifest::{self, MANIFEST};
 use crate::domains::plugin::module::Module;
 use crate::domains::plugin::ports::{PersonaPlugin, PluginFetcher, PluginRepository};
-use crate::domains::tool::{ApprovalMode, NewToolServer, ToolServerUpdate, ToolService};
+use crate::domains::tool::{ApprovalMode, NewToolServer, ToolService};
 use crate::ports::clock::Clock;
 use crate::shared::actor::Actor;
 use crate::shared::base_url::BaseUrl;
@@ -382,27 +382,38 @@ impl PluginService {
         let mut plugin = self.get(actor, id).await?;
         let fetched = self.fetch_update(actor, &plugin).await?;
         let review = reviewed(fetched.review, digest)?;
-        if let Some(server) = plugin.tool_server_id {
-            match &review.listed.module {
-                Some(module) if review.listed.module != plugin.listed.module => {
-                    let tools = module.tools.clone();
-                    self.tools.replace_plugin(actor, server, tools).await?;
-                }
-                None if review.content != plugin.content => {
-                    // A new address drops the credentials, and its tools are reviewed again.
-                    let change = ToolServerUpdate {
-                        url: Some(review.content.clone()),
-                        ..ToolServerUpdate::default()
-                    };
-                    self.tools.update(actor, server, change).await?;
-                }
-                _ => {}
-            }
-        }
+        let server = match (plugin.tool_server_id, &review.listed.module) {
+            (Some(id), Some(module)) if review.listed.module != plugin.listed.module => Some(
+                self.tools
+                    .plugin_listing(actor, id, module.tools.clone())
+                    .await?,
+            ),
+            (Some(id), None) if review.content != plugin.content => Some(
+                self.tools
+                    .plugin_move(actor, id, review.content.clone())
+                    .await?,
+            ),
+            _ => None,
+        };
+        let previous = plugin.updated_at;
         plugin.listed = review.listed;
         plugin.content = review.content;
         plugin.updated_at = self.clock.now();
-        self.save(&plugin, fetched.module).await?;
+        let updated = self
+            .store
+            .update_plugin(
+                &plugin,
+                previous,
+                server.as_ref(),
+                fetched.module.as_deref(),
+            )
+            .await?;
+        if !updated {
+            return Err(changed());
+        }
+        if let Some(server) = server {
+            self.tools.reset_failures(server.id());
+        }
         Ok(plugin)
     }
 
@@ -615,11 +626,15 @@ fn reviewed(review: PluginReview, digest: &str) -> DomainResult<PluginReview> {
     if review.digest == digest {
         Ok(review)
     } else {
-        Err(DomainError::business_rule(
-            "The plugin changed since you read it. Review it again.",
-            PLUGIN_CHANGED,
-        ))
+        Err(changed())
     }
+}
+
+fn changed() -> DomainError {
+    DomainError::business_rule(
+        "The plugin changed since you read it. Review it again.",
+        PLUGIN_CHANGED,
+    )
 }
 
 fn utf8(file: Vec<u8>) -> DomainResult<String> {

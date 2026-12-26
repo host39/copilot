@@ -74,6 +74,12 @@ The first release, planned as `v0.1.0`. It has no predecessor, so there is nothi
 
 ### Fixed
 
+- Tool approvals show the tool name alongside a different title, including in screen reader announcements.
+- Encrypted records and files share the account storage limit. Full accounts can still sync deletions and turn encryption off.
+- Turning off encryption keeps up to 20 schedules active and turns off any extra schedules. If there are more than 100 assistants and agents, the account stays encrypted until you reduce the count and retry.
+- A failed plugin update leaves the previous version, tools, credentials and module together.
+- Outbound connections now block reserved IPv4 ranges and site-local IPv6 addresses.
+
 - Unlocking encrypted chats with the correct sign-in password no longer counts toward a lockout. Copilot ends the temporary session and keeps the app signed in.
 - Accepting changes to a tool server now applies only to the list you saw. If the tools change again, Copilot shows the new list and keeps asking before each call until you review it.
 - Users can call tools on shared servers in chats and give them to specialists. Each round of calls checks that the user still has access and that the server's owner is still an active administrator.

@@ -1,15 +1,46 @@
 //! Marketplaces, plugins and what each persona chose.
 
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 use copilot_core::{
     DomainResult, PersonaId, PersonaPlugin, Plugin, PluginId, PluginRepository, PluginSource,
-    PluginSourceId, UserId,
+    PluginSourceId, ToolServer, Transport, UserId,
 };
-use copilot_records::rows::{PluginRow, SourceRow};
+use copilot_records::rows::{PluginRow, ServerRow, SourceRow};
 use rusqlite::params;
 
 use crate::store::Store;
-use crate::store::db::fields;
+use crate::store::db::{Db, fields, time};
+use crate::store::error::StoreResult;
+use crate::store::tools::update_settings;
+
+fn save_module(db: &Db<'_>, id: PluginId, file: &[u8]) -> StoreResult<()> {
+    db.execute(
+        "INSERT INTO plugin_modules (plugin_id, file) \
+                 SELECT id, ?2 FROM plugins WHERE id = ?1 \
+                 ON CONFLICT (plugin_id) DO UPDATE SET file = excluded.file",
+        params![id.to_string(), file],
+    )?;
+    Ok(())
+}
+
+fn replace_listing(db: &Db<'_>, row: ServerRow) -> StoreResult<bool> {
+    let present: Option<bool> = db.value(
+        "SELECT transport = 'plugin' FROM tool_servers WHERE id = ?1",
+        [row.id.to_string()],
+    )?;
+    if present != Some(true) || row.tools_cached.is_none() {
+        return Ok(false);
+    }
+    let columns = [
+        "updated_at",
+        "tools_cached",
+        "tools_fetched_at",
+        "protocol_version",
+        "tools_review_required",
+    ];
+    db.update("tool_servers", "id", &fields(row)?, &columns)
+}
 
 #[async_trait]
 impl PluginRepository for Store {
@@ -74,16 +105,64 @@ impl PluginRepository for Store {
         .await
     }
 
+    async fn update_plugin(
+        &self,
+        plugin: &Plugin,
+        previous: DateTime<Utc>,
+        server: Option<&ToolServer>,
+        module: Option<&[u8]>,
+    ) -> DomainResult<bool> {
+        let row = PluginRow::from(plugin);
+        let id = plugin.id;
+        let server = server.map(ServerRow::from);
+        let file = module.map(<[u8]>::to_vec);
+        self.write("device.plugins.update.failed", move |db| {
+            let current: Option<bool> = db.value(
+                "SELECT updated_at = ?2 AND tool_server_id IS ?3 FROM plugins WHERE id = ?1",
+                params![
+                    id.to_string(),
+                    time(previous),
+                    row.tool_server_id.map(|id| id.to_string())
+                ],
+            )?;
+            if current != Some(true) {
+                return Ok(false);
+            }
+            if let Some(server) = server {
+                if Some(server.id) != row.tool_server_id || server.user_id != row.user_id {
+                    return Ok(false);
+                }
+                let saved = if server.transport == Transport::Plugin.as_str() {
+                    replace_listing(db, server)?
+                } else {
+                    update_settings(db, server)?
+                };
+                if !saved {
+                    return Ok(false);
+                }
+            }
+            let columns = [
+                "updated_at",
+                "name",
+                "description",
+                "version",
+                "location",
+                "content",
+                "module",
+            ];
+            db.update("plugins", "id", &fields(row)?, &columns)?;
+            if let Some(file) = file {
+                save_module(db, id, &file)?;
+            }
+            Ok(true)
+        })
+        .await
+    }
+
     async fn save_module(&self, _user: UserId, id: PluginId, file: &[u8]) -> DomainResult<()> {
         let file = file.to_vec();
         self.write("device.plugin-modules.save.failed", move |db| {
-            db.execute(
-                "INSERT INTO plugin_modules (plugin_id, file) \
-                 SELECT id, ?2 FROM plugins WHERE id = ?1 \
-                 ON CONFLICT (plugin_id) DO UPDATE SET file = excluded.file",
-                params![id.to_string(), file],
-            )?;
-            Ok(())
+            save_module(db, id, &file)
         })
         .await
     }

@@ -12,4 +12,4 @@ pub use crate::domains::encryption::entities::{
 };
 pub use crate::domains::encryption::layout::{Missing, Part, RecordKind, Reference};
 pub use crate::domains::encryption::ports::{Page, SealedRepository};
-pub use crate::domains::encryption::service::EncryptionService;
+pub use crate::domains::encryption::service::{EncryptionService, SealedQuota};

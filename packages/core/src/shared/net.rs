@@ -87,8 +87,8 @@ pub enum AddressClass {
     /// [`NetworkScope::Private`].
     Private,
     /// Never reachable: link-local and cloud metadata addresses, `0.0.0.0/8`, `::`, multicast,
-    /// broadcast, and the local-use NAT64 prefix `64:ff9b:1::/48` (its IPv4 layout is the
-    /// operator's choice, so the address it reaches cannot be read).
+    /// reserved IPv4 and site-local IPv6 ranges, and the local-use NAT64 prefix
+    /// `64:ff9b:1::/48` (its IPv4 layout is the operator's choice).
     Blocked,
 }
 
@@ -216,12 +216,14 @@ const ALIBABA_METADATA: Ipv4Addr = Ipv4Addr::new(100, 100, 100, 200);
 const AWS_METADATA_V6: Ipv6Addr = Ipv6Addr::new(0xfd00, 0x0ec2, 0, 0, 0, 0, 0, 0x0254);
 
 fn classify_v4(ip: Ipv4Addr) -> AddressClass {
-    let [first, second, ..] = ip.octets();
+    let [first, second, third, _] = ip.octets();
     if first == 0
         || ip.is_link_local()
         || ip == ALIBABA_METADATA
         || ip.is_multicast()
-        || ip.is_broadcast()
+        || [first, second, third] == [192, 0, 0]
+        || (first == 198 && matches!(second, 18 | 19))
+        || first >= 240
     {
         return AddressClass::Blocked;
     }
@@ -242,7 +244,9 @@ fn classify_v6(ip: Ipv6Addr) -> AddressClass {
     }
     let first = segments[0];
     let link_local = (first & 0xffc0) == 0xfe80;
-    if ip.is_unspecified() || link_local || ip == AWS_METADATA_V6 || ip.is_multicast() {
+    let site_local = (first & 0xffc0) == 0xfec0;
+    if ip.is_unspecified() || link_local || site_local || ip == AWS_METADATA_V6 || ip.is_multicast()
+    {
         return AddressClass::Blocked;
     }
     let unique_local = (first & 0xfe00) == 0xfc00;
@@ -299,6 +303,17 @@ mod tests {
             ("febf::1", AddressClass::Blocked),
             ("fd00:ec2::254", AddressClass::Blocked),
             ("100.100.100.200", AddressClass::Blocked),
+            ("192.0.0.0", AddressClass::Blocked),
+            ("192.0.0.255", AddressClass::Blocked),
+            ("192.0.1.0", AddressClass::Public),
+            ("198.17.255.255", AddressClass::Public),
+            ("198.18.0.0", AddressClass::Blocked),
+            ("198.19.255.255", AddressClass::Blocked),
+            ("198.20.0.0", AddressClass::Public),
+            ("240.0.0.0", AddressClass::Blocked),
+            ("255.255.255.254", AddressClass::Blocked),
+            ("fec0::", AddressClass::Blocked),
+            ("feff:ffff::1", AddressClass::Blocked),
             ("0.0.0.0", AddressClass::Blocked),
             ("0.1.2.3", AddressClass::Blocked),
             ("::", AddressClass::Blocked),

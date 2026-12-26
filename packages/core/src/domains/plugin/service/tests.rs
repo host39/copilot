@@ -8,7 +8,7 @@ use crate::domains::persona::NewPersona;
 use crate::domains::plugin::USE_PLUGIN;
 use crate::domains::plugin::entities::hex;
 use crate::domains::settings::{Switches, UserSettings};
-use crate::domains::tool::{AuthMode, ToolServer, Transport};
+use crate::domains::tool::{AuthMode, CredentialChange, ToolServer, ToolServerUpdate, Transport};
 use crate::testing::{
     FakeCipher, FakeFiles, FixedClock, MemoryStore, ScriptedToolHost, actor, admin,
 };
@@ -435,6 +435,52 @@ async fn an_mcp_plugin_is_a_tool_server_that_asks() {
         f.plugins.list(&f.user).await.unwrap().is_empty(),
         "goes with its server"
     );
+}
+
+#[tokio::test]
+async fn plugin_moves_preserve_credentials_only_on_the_same_origin() {
+    let fixture = fixture();
+    let source = fixture.source().await;
+    let plugin = fixture.install(&source, "home").await;
+    let id = plugin.tool_server_id.unwrap();
+    let settings = ToolServerUpdate {
+        credentials: Some(CredentialChange::Set {
+            bearer: Some("example".to_owned()),
+            headers: Default::default(),
+        }),
+        ..ToolServerUpdate::default()
+    };
+    fixture
+        .tools
+        .update(&fixture.user, id, settings)
+        .await
+        .unwrap();
+    for (url, keeps) in [
+        ("https://mcp.example.com/v2", true),
+        ("https://new.example.com/mcp", false),
+    ] {
+        let manifest = json!({
+            "schemaVersion": 1, "name": "Acme tools",
+            "plugins": [{"id":"home", "type":"mcp", "name":"HOME", "url":url, "description":"The mcp"}],
+        });
+        fixture
+            .files
+            .put(&format!("{RAW}/{MANIFEST}"), manifest.to_string());
+        let review = fixture
+            .plugins
+            .review_update(&fixture.user, plugin.id)
+            .await
+            .unwrap();
+        fixture
+            .plugins
+            .update(&fixture.user, plugin.id, &review.digest)
+            .await
+            .unwrap();
+        let server = fixture.tools.get(&fixture.user, id).await.unwrap().server;
+        assert_eq!(server.url().unwrap().as_str(), url);
+        assert_eq!(server.headers_sealed().is_some(), keeps);
+        assert!(server.review_required());
+    }
 }
 
 /// A module the size and digest of which the manifest names, with one tool `name`.
