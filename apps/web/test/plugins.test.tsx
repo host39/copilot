@@ -7,10 +7,12 @@ import { afterEach, beforeEach, describe, expect, rs, test } from "@rstest/core"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { resetTransport, setTransport } from "@web/api/client";
 import { keys } from "@web/api/routes/keys";
+import { setServerUrl } from "@web/config";
 import type { ProgramEvent } from "@web/devices/link";
 import { allowedUrl, pluginFetch } from "@web/devices/plugin-fetch";
 import { type PluginWorker, pluginHost } from "@web/devices/plugin-host";
 import { type PluginRequest, parseRequest, run } from "@web/devices/plugin-runtime";
+import { signIn, supportsSignIn, type Verification } from "@web/devices/plugin-sign-in";
 import type { FromWorker, ToWorker } from "@web/devices/plugin-worker";
 import {
   allowPlugin,
@@ -77,6 +79,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  setServerUrl(undefined);
   resetTransport();
   rs.unstubAllGlobals();
 });
@@ -149,6 +152,10 @@ describe("the runtime", () => {
       null,
       { type: "read" },
       { type: "write", key: "x".repeat(513), value: "" },
+      { type: "showCode", uri: "https://tasks.example.com/device", code: "bad code", seconds: 30 },
+      { type: "commitSecret", key: "session", value: null },
+      { type: "wait", seconds: -1 },
+      { type: "wait", seconds: 901 },
       { type: "fetch", url: "https://api.example.com" },
       { type: "fetch", method: "GET", url: "https://api.example.com", headers: [["a"]] },
     ])
@@ -251,6 +258,36 @@ describe("the host", () => {
     ]);
     await host.stop("session");
     expect(ended()).toBe(1);
+  });
+
+  test("a session on the device link cannot start or commit private sign-in", async () => {
+    await allowPlugin("Notes", grant);
+    const { told, started, say, host } = start();
+    await filled(told);
+    say({ type: "started" });
+    await started;
+    say({
+      type: "ask",
+      id: 1,
+      request: {
+        type: "showCode",
+        uri: "https://sample.example/device",
+        code: "TEST-CODE",
+        seconds: 60,
+      },
+    });
+    say({
+      type: "ask",
+      id: 2,
+      request: { type: "commitSecret", key: "session", value: "ignored" },
+    });
+    say({ type: "ask", id: 3, request: { type: "elapsedMs" } });
+    await filled(told, 4);
+    expect(told.slice(1)).toEqual(
+      [1, 2, 3].map((id) => ({ type: "answer", id, error: "Only available in plugin settings." }))
+    );
+    expect(await readSecret(grant.serverId, "session")).toBeNull();
+    await host.stop("session");
   });
 
   test("refuses another file, and a plugin nobody allowed", async () => {
@@ -404,5 +441,228 @@ describe("the panel", () => {
     expect(
       allowSchema({ ...module, address: null, secrets: [] }, []).parse({ address: null })
     ).toEqual({ address: null });
+  });
+});
+
+describe("private browser sign-in", () => {
+  const site = "https://tasks.example.com";
+  const page = {
+    type: "showCode",
+    uri: `${site}/device`,
+    code: "TEST-CODE",
+    seconds: 300,
+  } as const;
+  const save = { type: "commitSecret", key: "session", value: "new" } as const;
+
+  async function start() {
+    const approved = { ...grant, address: site };
+    await allowPlugin("Tasks", approved);
+    await writeSecret(grant.serverId, "session", "previous");
+    const told: ToWorker[] = [];
+    const shown: (Verification | undefined)[] = [];
+    const controller = new AbortController();
+    const worker: PluginWorker = {
+      postMessage: (message) => told.push(message),
+      terminate: rs.fn(),
+      onmessage: null,
+      onerror: null,
+    };
+    const settings = {
+      show: (value?: Verification) => shown.push(value),
+      signal: controller.signal,
+    };
+    setTransport({ server: () => "", token: () => null, fetch: async () => new Response(ECHO) });
+    const begin = () => signIn(approved, settings, () => worker);
+    const done = begin();
+    await filled(told);
+    const ask = (request: PluginRequest, id = 1) =>
+      worker.onmessage?.({ data: { type: "ask", request, id } } as MessageEvent<FromWorker>);
+    const reply = async (request: PluginRequest) => {
+      const id = told.length;
+      ask(request, id);
+      await filled(told, id + 1);
+      return told[id];
+    };
+    const end = async () => {
+      ask({ type: "signInEnd" });
+      const saved = await done;
+      expect(worker.terminate).toHaveBeenCalledTimes(1);
+      return { saved, value: await readSecret(grant.serverId, "session") };
+    };
+    return { approved, told, shown, controller, begin, ask, reply, end };
+  }
+
+  test("an existing plugin keeps its usual settings without a private action", async () => {
+    const action = await start();
+    expect(await supportsSignIn(action.approved)).toBe(false);
+    await action.end();
+    await expect(
+      run(ECHO, { send: rs.fn(), ask: rs.fn(), busy: rs.fn(), failed: rs.fn() }, true)
+    ).rejects.toThrow("no sign-in action");
+  });
+
+  test("only one action runs, restricted to the selected server and a single commit", async () => {
+    const action = await start();
+    expect(await action.begin()).toBe(false);
+    expect(action.told[0]).toMatchObject({ type: "start", signIn: true, origins: [site] });
+    expect(await action.reply({ type: "readSecret", key: "session" })).toMatchObject({
+      value: "previous",
+    });
+    expect(await action.reply(save)).toMatchObject({ value: false });
+    expect(await action.reply(page)).toMatchObject({ value: true });
+    expect(action.shown).toEqual([{ uri: page.uri, code: page.code }]);
+    expect(
+      await action.reply({ type: "writeSecret", key: "session", value: "ignored" })
+    ).toMatchObject({ error: "Refused." });
+    expect(await action.reply(save)).toMatchObject({ value: true });
+    expect(await action.reply({ ...save, value: "twice" })).toMatchObject({ value: false });
+    expect(await action.end()).toEqual({ saved: true, value: "new" });
+  });
+
+  test("a different server or a credential-bearing verification link cannot be shown", async () => {
+    for (const uri of [
+      `${grant.hosts[0]}/device`,
+      `${site}/device?code=private`,
+      `${site}/device#private`,
+      "https://user@tasks.example.com/device",
+    ]) {
+      const action = await start();
+      await action.reply({ type: "readSecret", key: "session" });
+      await action.reply({ ...page, uri });
+      expect(action.shown.filter(Boolean)).toEqual([]);
+      expect(await action.reply(save)).toMatchObject({ value: false });
+      expect(await action.end()).toEqual({ saved: false, value: "previous" });
+    }
+  });
+
+  test("cancel interrupts the wait and refuses a late grant", async () => {
+    const action = await start();
+    await action.reply({ type: "readSecret", key: "session" });
+    await action.reply(page);
+    const waiting = action.reply({ type: "wait", seconds: 60 });
+    action.controller.abort();
+    expect(await waiting).toMatchObject({ value: false });
+    expect(await action.reply({ type: "elapsedMs" })).toMatchObject({ value: null });
+    expect(await action.reply(save)).toMatchObject({ value: false });
+    expect(await action.end()).toEqual({ saved: false, value: "previous" });
+  });
+
+  test("a wall clock reset cannot rewind polling time or extend an expired grant", async () => {
+    const clock = rs.spyOn(performance, "now").mockReturnValue(12_345.5);
+    const wall = rs.spyOn(Date, "now").mockReturnValue(1_000_000);
+    try {
+      const action = await start();
+      const elapsed = parseRequest({ type: "elapsedMs" });
+      expect(await action.reply(elapsed)).toMatchObject({ value: 0 });
+      await action.reply({ type: "readSecret", key: "session" });
+      await action.reply(page);
+      wall.mockReturnValue(500_000);
+      clock.mockReturnValue(17_345.75);
+      expect(await action.reply(elapsed)).toMatchObject({ value: 5_000 });
+      clock.mockReturnValue(312_345.5);
+      expect(await action.reply(elapsed)).toMatchObject({ value: null });
+      expect(await action.reply(save)).toMatchObject({ value: false });
+      expect(await action.end()).toEqual({ saved: false, value: "previous" });
+    } finally {
+      wall.mockRestore();
+      clock.mockRestore();
+    }
+  });
+
+  test("an expired code cannot replace a session, even if timers were suspended", async () => {
+    const action = await start();
+    await action.reply({ type: "readSecret", key: "session" });
+    await action.reply(page);
+    const now = Date.now();
+    const clock = rs.spyOn(Date, "now").mockReturnValue(now + 300_001);
+    try {
+      expect(await action.reply(save)).toMatchObject({ value: false });
+    } finally {
+      clock.mockRestore();
+    }
+    expect(await action.end()).toEqual({ saved: false, value: "previous" });
+  });
+
+  test("a newer secret or a different approved address wins over pending sign-in", async () => {
+    for (const change of ["session", "address"]) {
+      const action = await start();
+      await action.reply({ type: "readSecret", key: "session" });
+      await action.reply(page);
+      if (change === "session") await writeSecret(grant.serverId, "session", "other");
+      else await allowPlugin("Tasks", { ...action.approved, address: `${site}/other` });
+      expect(await action.reply(save)).toMatchObject({ value: false });
+      expect(await action.end()).toEqual({
+        saved: false,
+        value: change === "session" ? "other" : "previous",
+      });
+    }
+  });
+
+  test("an ordinary write in progress wins over the browser commit", async () => {
+    const action = await start();
+    await action.reply({ type: "readSecret", key: "session" });
+    await action.reply(page);
+    const editing = writeSecret(grant.serverId, "session", "from settings");
+    const committing = action.reply(save);
+    await editing;
+    expect(await committing).toMatchObject({ value: false });
+    expect(await action.end()).toEqual({ saved: false, value: "from settings" });
+  });
+
+  test("a tab awaiting the latest secret cannot commit or start another sign-in", async () => {
+    const action = await start();
+    await action.reply({ type: "readSecret", key: "session" });
+    await action.reply(page);
+    // A second tab has committed, but its BroadcastChannel message is still in transit.
+    const marker = "copilot.plugins.revision.server";
+    expect(localStorage.getItem(marker)).toMatch(/^[a-f0-9-]{36}$/);
+    localStorage.setItem(marker, crypto.randomUUID());
+    expect(await action.reply(save)).toMatchObject({ value: false });
+    expect(await action.end()).toEqual({ saved: false, value: "previous" });
+    expect(await action.begin()).toBe(false);
+  });
+
+  test("a browser without Web Locks can use ordinary secrets only", async () => {
+    rs.stubGlobal("navigator", {});
+    const approved = { ...grant, address: site };
+    await allowPlugin("Tasks", approved);
+    await writeSecret(grant.serverId, "session", "previous");
+    expect(await readSecret(grant.serverId, "session")).toBe("previous");
+    const settings = { show: rs.fn(), signal: new AbortController().signal };
+    expect(await signIn(approved, settings)).toBe(false);
+    expect(settings.show).not.toHaveBeenCalled();
+  });
+
+  test("switching the native Copilot server stops even an identical approved plugin", async () => {
+    const invoke = rs.fn(async (command: string) => {
+      if (command === "plugin:modules|list") return [{ ...grant, address: site }];
+      if (command === "plugin:modules|read_secret") return "previous";
+      return true;
+    });
+    rs.stubGlobal("isTauri", true);
+    rs.stubGlobal("window", { __TAURI_INTERNALS__: { invoke } });
+    const first = "https://first.example";
+    setServerUrl(first);
+    const action = await start();
+    await action.reply({ type: "readSecret", key: "session" });
+    await action.reply(page);
+    invoke.mockClear();
+    setServerUrl("https://second.example");
+    const fetch: PluginRequest = {
+      type: "fetch",
+      method: "GET",
+      url: site,
+      headers: [],
+      body: null,
+    };
+    expect(await action.reply(fetch)).toMatchObject({ error: "Refused." });
+    expect(await action.reply({ type: "readSecret", key: "session" })).toMatchObject({
+      error: "Refused.",
+    });
+    expect(await action.reply(save)).toMatchObject({ error: "Refused." });
+    expect(invoke).not.toHaveBeenCalled();
+    setServerUrl(first);
+    expect(await action.reply(save)).toMatchObject({ value: false });
+    expect(await action.end()).toEqual({ saved: false, value: "previous" });
   });
 });

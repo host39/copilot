@@ -61,6 +61,32 @@ struct Shown {
     address: Option<String>,
 }
 
+/// What a settings action observed before the browser opened. Never logged or persisted.
+#[derive(Deserialize)]
+struct Expected {
+    grant: Shown,
+    values: BTreeMap<String, Option<String>>,
+}
+
+impl Expected {
+    fn matches(&self, server_id: &str, grant: &Grant, store: &dyn SecretStore) -> bool {
+        let previous = &self.grant;
+        previous.server_id == server_id
+            && previous.plugin_id == grant.plugin_id
+            && previous.sha256 == grant.sha256
+            && previous.hosts == grant.hosts
+            && previous.address == grant.address
+            && self.values.iter().all(|(name, value)| {
+                let stored = grant
+                    .secrets
+                    .contains(name)
+                    .then(|| store.read(&secret(server_id, name)))
+                    .flatten();
+                stored.as_ref() == value.as_ref()
+            })
+    }
+}
+
 #[derive(Debug, Deserialize)]
 struct FetchRequest {
     method: String,
@@ -106,6 +132,15 @@ impl Modules {
         &self,
         change: impl FnOnce(&mut Grants) -> Result<T, String>,
     ) -> Result<T, String> {
+        self.change_then(change, |_| {})
+    }
+
+    /// Keep the same lock until both the grants file and the secret store have been updated.
+    fn change_then<T>(
+        &self,
+        change: impl FnOnce(&mut Grants) -> Result<T, String>,
+        after: impl FnOnce(&T),
+    ) -> Result<T, String> {
         let file = self.file.lock().unwrap_or_else(PoisonError::into_inner);
         let before = file.read().map_err(text)?;
         let mut grants = before.clone();
@@ -113,6 +148,7 @@ impl Modules {
         if grants != before {
             file.write(&grants).map_err(text)?;
         }
+        after(&result);
         Ok(result)
     }
 
@@ -192,7 +228,8 @@ impl Modules {
         server_id: &str,
         key: String,
         value: Option<&str>,
-    ) -> Result<(), String> {
+        expected: Option<&Expected>,
+    ) -> Result<bool, String> {
         if key.is_empty()
             || key.chars().count() > SECRET_KEY_MAX_CHARS
             || value.is_some_and(|value| value.len() > SECRET_MAX_BYTES)
@@ -200,26 +237,39 @@ impl Modules {
             return Err("The secret is too long.".to_owned());
         }
         let name = secret(server_id, &key);
-        self.change(|grants| {
-            let grant = grants
-                .get_mut(server_id)
-                .filter(|grant| grant.origin == origin)
-                .ok_or("This device does not run the plugin.")?;
-            match value {
-                Some(_) => grant.secrets.insert(key),
-                None => grant.secrets.remove(&key),
-            };
-            if grant.secrets.len() > SECRETS_MAX {
-                return Err("The plugin keeps too many secrets.".to_owned());
-            }
-            Ok(())
-        })?;
-        match value {
-            // Without a store of the system, it stays in memory until the app ends.
-            Some(value) => drop(self.secrets.write(&name, value)),
-            None => self.secrets.delete(&name),
-        }
-        Ok(())
+        self.change_then(
+            |grants| {
+                let grant = grants
+                    .get_mut(server_id)
+                    .filter(|grant| grant.origin == origin)
+                    .ok_or("This device does not run the plugin.")?;
+                if let Some(prior) = expected
+                    && (!prior.values.contains_key(&key)
+                        || !prior.matches(server_id, grant, self.secrets.as_ref()))
+                {
+                    return Ok(false);
+                }
+                match value {
+                    Some(_) => grant.secrets.insert(key),
+                    None => grant.secrets.remove(&key),
+                };
+                if grant.secrets.len() > SECRETS_MAX {
+                    return Err("The plugin keeps too many secrets.".to_owned());
+                }
+                Ok(true)
+            },
+            |accepted| {
+                if *accepted {
+                    match value {
+                        // Without a store of the system, it stays in memory until the app ends.
+                        Some(value) => {
+                            self.secrets.write(&name, value);
+                        }
+                        None => self.secrets.delete(&name),
+                    }
+                }
+            },
+        )
     }
 
     async fn fetch(&self, grant: &Grant, request: FetchRequest) -> Result<FetchResponse, String> {
@@ -470,9 +520,16 @@ async fn write_secret(
     server_id: String,
     key: String,
     value: Option<String>,
-) -> Result<(), String> {
+    expected: Option<Expected>,
+) -> Result<bool, String> {
     blocking(&modules, move |modules| {
-        modules.write_secret(&origin, &server_id, key, value.as_deref())
+        modules.write_secret(
+            &origin,
+            &server_id,
+            key,
+            value.as_deref(),
+            expected.as_ref(),
+        )
     })
     .await
 }
@@ -518,7 +575,7 @@ mod tests {
     #[test]
     fn a_secret_stays_in_the_store_and_goes_with_its_plugin() {
         let (folder, store, modules) = modules("secrets");
-        let write = |value| modules.write_secret(ORIGIN, "a", "token".to_owned(), value);
+        let write = |value| modules.write_secret(ORIGIN, "a", "token".to_owned(), value, None);
         assert!(write(Some("very secret")).is_err(), "not allowed yet");
         modules.save(ORIGIN.to_owned(), shown(None)).unwrap();
         write(Some("very secret")).unwrap();
@@ -537,11 +594,43 @@ mod tests {
     }
 
     #[test]
+    fn a_competing_write_or_grant_change_preserves_the_current_secret() {
+        let (_folder, store, modules) = modules("conditional");
+        let grant = shown(Some("https://notes.example.com"));
+        modules.save(ORIGIN.to_owned(), grant.clone()).unwrap();
+        let attempt = |before: Option<&str>| {
+            let expected = Expected {
+                grant: grant.clone(),
+                values: BTreeMap::from([("session".into(), before.map(str::to_owned))]),
+            };
+            modules
+                .write_secret(
+                    ORIGIN,
+                    "a",
+                    "session".into(),
+                    Some("browser"),
+                    Some(&expected),
+                )
+                .unwrap()
+        };
+        assert!(attempt(None));
+        modules
+            .write_secret(ORIGIN, "a", "session".into(), Some("other"), None)
+            .unwrap();
+        assert!(!attempt(Some("browser")));
+        let mut next = grant.clone();
+        next.address = Some("https://other.example.com".into());
+        modules.save(ORIGIN.to_owned(), next).unwrap();
+        assert!(!attempt(Some("other")));
+        assert_eq!(store.read("plugin a session").as_deref(), Some("other"));
+    }
+
+    #[test]
     fn a_plugin_of_another_server_does_not_inherit_secrets() {
         let (_folder, _, modules) = modules("servers");
         modules.save(ORIGIN.to_owned(), shown(None)).unwrap();
         modules
-            .write_secret(ORIGIN, "a", "token".to_owned(), Some("secret"))
+            .write_secret(ORIGIN, "a", "token".to_owned(), Some("secret"), None)
             .unwrap();
         let other = "https://other.example.com";
         modules.save(other.to_owned(), shown(None)).unwrap();

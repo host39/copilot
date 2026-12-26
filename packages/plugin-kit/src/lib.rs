@@ -2,17 +2,32 @@
 
 mod host;
 mod server;
+mod sign_in;
 
 pub use host::{
     HttpRequest, HttpResponse, address, fetch, now, random, read, read_secret, write, write_secret,
 };
 pub use serde_json;
 pub use server::Plugin;
+pub use sign_in::{commit_secret, elapsed_ms, show_code, wait};
 
 #[doc(hidden)]
 pub mod exports {
     pub use crate::host::{allocate, answer, take};
     pub use crate::server::receive;
+    pub use crate::sign_in::start;
+}
+
+/// Opts into the private Sign In action in Settings. The async function takes no arguments
+/// and returns `()`. It runs in a fresh instance, without an MCP connection.
+#[macro_export]
+macro_rules! sign_in {
+    ($action:path) => {
+        #[unsafe(no_mangle)]
+        extern "C" fn copilot_sign_in() {
+            $crate::exports::start($action());
+        }
+    };
 }
 
 /// Exports a [`Plugin`] from a `cdylib` crate, once per crate.
