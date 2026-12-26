@@ -195,6 +195,7 @@ function Review({
 
 function Tools({ server, state }: { server: ToolServerResponse; state: AddedState | null }) {
   const store = useStore();
+  const client = useQueryClient();
   const [draft, setDraft] = useState<Record<string, ToolMode>>({});
   const [notice, setNotice] = useState(
     state?.test ? testSummary(state.test.server.tools?.length ?? 0, state.test.changes) : undefined
@@ -216,7 +217,13 @@ function Tools({ server, state }: { server: ToolServerResponse; state: AddedStat
     },
   });
   const review = useMutation({
-    mutationFn: () => reviewToolServer(server.id),
+    mutationFn: (reviewToken: string) => reviewToolServer(server.id, { reviewToken }),
+    onMutate: () => setNotice(undefined),
+    onError: async (error) => {
+      if (error instanceof ApiError && error.code === "TOOL_LIST_CHANGED") {
+        await client.invalidateQueries({ queryKey: keys.toolServers });
+      }
+    },
     onSuccess: (saved) => {
       store(saved);
       setNotice("Changes accepted. Tools follow their modes again.");
@@ -224,7 +231,7 @@ function Tools({ server, state }: { server: ToolServerResponse; state: AddedStat
   });
   const tools = sortTools(server.tools ?? []);
   const dirty = modesChanged(server, draft);
-  const failure = test.error ?? save.error ?? review.error;
+  const failure = review.error ?? test.error ?? save.error;
   const problem = failure
     ? describeError(failure).message
     : test.isIdle && state?.problem
@@ -250,7 +257,11 @@ function Tools({ server, state }: { server: ToolServerResponse; state: AddedStat
         <FormAlert>{problem}</FormAlert>
         <FormNotice>{notice}</FormNotice>
         {server.reviewRequired ? (
-          <Review server={server} busy={review.isPending} onAccept={() => review.mutate()} />
+          <Review
+            server={server}
+            busy={review.isPending}
+            onAccept={() => review.mutate(server.reviewToken)}
+          />
         ) : null}
         {server.tools === null ? (
           <p className="text-sm text-muted">No tools listed yet.</p>

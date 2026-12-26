@@ -199,10 +199,11 @@ async fn updates_write_settings_and_listings_write_the_cache(pool: DbPool) {
         "another user's update changes nothing"
     );
 
-    let reviewed = stored.reviewed().touched(at(10));
-    ToolServerRepository::update(&store, &reviewed)
-        .await
-        .unwrap();
+    assert!(
+        !store.accept_listing(&listed, at(10)).await.unwrap(),
+        "the URL changed"
+    );
+    assert!(store.accept_listing(&stored, at(10)).await.unwrap());
     assert!(
         !ToolServerRepository::get(&store, owner, server.id())
             .await
@@ -362,9 +363,7 @@ async fn only_a_review_of_the_latest_listing_clears_the_review_flag(pool: DbPool
     assert_eq!(stored.cache().unwrap().tools[0].name, "delete");
 
     // A review of what the user saw before that listing does not accept it.
-    ToolServerRepository::update(&store, &read.clone().reviewed().touched(at(4)))
-        .await
-        .unwrap();
+    assert!(!store.accept_listing(&read, at(4)).await.unwrap());
     assert!(
         ToolServerRepository::get(&store, owner, server.id())
             .await
@@ -372,13 +371,15 @@ async fn only_a_review_of_the_latest_listing_clears_the_review_flag(pool: DbPool
             .unwrap()
             .review_required()
     );
-    // A listing without changes never clears it either.
+    // A listing without changes never clears it either, even with a different TTL.
+    let mut refresh = listing("delete", "v2");
+    refresh.ttl = Some(Duration::ZERO);
     store
         .save_listing(
             owner,
             server.id(),
             server.location(),
-            &listing("delete", "v2"),
+            &refresh,
             false,
             at(5),
         )
@@ -389,9 +390,8 @@ async fn only_a_review_of_the_latest_listing_clears_the_review_flag(pool: DbPool
         .unwrap()
         .unwrap();
     assert!(latest.review_required());
-    ToolServerRepository::update(&store, &latest.reviewed().touched(at(6)))
-        .await
-        .unwrap();
+    assert_eq!(stored.review_token(), latest.review_token());
+    assert!(store.accept_listing(&stored, at(6)).await.unwrap());
     assert!(
         !ToolServerRepository::get(&store, owner, server.id())
             .await

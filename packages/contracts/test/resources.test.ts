@@ -8,6 +8,7 @@ import {
   modelListBodySchema,
   personaDetailsBodySchema,
   providerListBodySchema,
+  reviewToolServerRequestSchema,
   scheduleBodySchema,
   settingsBodySchema,
   toolServerBodySchema,
@@ -142,6 +143,11 @@ describe("responses", () => {
     expect(data.capacity.level).toBe("warn");
   });
 
+  test("accepting tools requires the displayed review token", () => {
+    expect(reviewToolServerRequestSchema.safeParse({}).success).toBe(false);
+    expect(reviewToolServerRequestSchema.safeParse({ reviewToken: "" }).success).toBe(false);
+  });
+
   test("tool server before its first test", () => {
     const { data } = toolServerBodySchema.parse({
       data: {
@@ -168,6 +174,7 @@ describe("responses", () => {
         tools: null,
         toolsFetchedAt: null,
         reviewRequired: false,
+        reviewToken: "shown-list",
         shared: null,
         access: "owner",
         createdAt: AT,
@@ -204,6 +211,7 @@ describe("responses", () => {
         tools: null,
         toolsFetchedAt: null,
         reviewRequired: false,
+        reviewToken: "shown-list",
         shared: null,
         access: "owner",
         createdAt: AT,

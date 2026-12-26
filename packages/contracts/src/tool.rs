@@ -333,6 +333,8 @@ pub struct ToolServerResponse {
     /// The tool list changed (or the URL did) since the last review: every call asks until
     /// `POST /tool-servers/{id}/review`.
     pub review_required: bool,
+    /// Opaque identifier of this server and tool list. Send it unchanged when accepting a review.
+    pub review_token: String,
     /// How it is shared; `null` while it is the owner's personal server. On a shared server,
     /// `credentials` and `oauth` are the server's own and the caller's own sign-in.
     pub shared: Option<ToolServerSharing>,
@@ -340,6 +342,15 @@ pub struct ToolServerResponse {
     pub access: Access,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+}
+
+/// `POST /tool-servers/{id}/review`. Accept only the listing the user saw.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewToolServerRequest {
+    /// The `reviewToken` of the displayed server.
+    pub review_token: String,
 }
 
 /// `POST /tool-servers`.

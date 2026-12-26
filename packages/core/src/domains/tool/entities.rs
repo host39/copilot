@@ -4,7 +4,10 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
+use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use chrono::{DateTime, Utc};
+use serde_json::json;
+use sha2::{Digest, Sha256};
 
 use crate::domains::access::{Audience, CredentialMode};
 use crate::domains::tool::auth::{AuthMode, ClientConfig, SignIn, SignInState};
@@ -733,6 +736,44 @@ impl ToolServer {
 
     pub fn cache(&self) -> Option<&ToolCache> {
         self.cache.as_ref()
+    }
+
+    /// Identifies the server and its complete listing independently of fetch time and TTL.
+    /// A move can leave the old list cached for comparison, so bind the location too.
+    pub fn review_token(&self) -> String {
+        let program = self
+            .stdio()
+            .map(|stdio| (&stdio.command, &stdio.args, &stdio.env_sealed, &stdio.cwd));
+        let mut digest = Sha256::new();
+        digest.update(
+            json!([
+                self.id.uuid(),
+                self.user_id.uuid(),
+                self.shared(),
+                self.transport().as_str(),
+                self.url().map(BaseUrl::as_str),
+                program,
+                self.device(),
+                self.listed(),
+                self.cache.is_some()
+            ])
+            .to_string(),
+        );
+        if let Some(cache) = &self.cache {
+            for tool in &cache.tools {
+                let mut definition = json!([
+                    tool.name,
+                    tool.title,
+                    tool.description,
+                    tool.input_schema,
+                    tool.read_only
+                ]);
+                // A database round trip can change the order of object keys.
+                definition.sort_all_objects();
+                digest.update(definition.to_string());
+            }
+        }
+        URL_SAFE_NO_PAD.encode(digest.finalize())
     }
 
     /// A refresh changed the tool list and the user has not reviewed it: every tool asks.

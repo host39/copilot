@@ -47,6 +47,10 @@ pub enum DomainError {
     #[error("{message}")]
     Forbidden { message: String, context: Context },
 
+    /// The caller acted on a version that is no longer current. Maps to 409.
+    #[error("{message}")]
+    Conflict { message: String, code: String },
+
     /// A business rule or invariant was violated. Maps to 422.
     #[error("{message}")]
     BusinessRule {
@@ -164,7 +168,7 @@ impl DomainError {
         self
     }
 
-    /// Adds a context entry. [`DomainError::EntityNotFound`], [`DomainError::Unauthorized`],
+    /// Adds a context entry. [`DomainError::Conflict`], [`DomainError::EntityNotFound`], [`DomainError::Unauthorized`],
     /// [`DomainError::RateLimited`], [`DomainError::Upstream`], and [`DomainError::Internal`]
     /// build their context from their own fields and ignore this.
     #[must_use]
@@ -177,6 +181,7 @@ impl DomainError {
                 context.insert(key.into(), value.into());
             }
             Self::EntityNotFound { .. }
+            | Self::Conflict { .. }
             | Self::Unauthorized { .. }
             | Self::RateLimited { .. }
             | Self::Upstream { .. }
@@ -193,7 +198,8 @@ impl DomainError {
             Self::Validation { .. } => "VALIDATION_ERROR",
             Self::Forbidden { .. } => "FORBIDDEN",
             Self::BusinessRule { rule_code, .. } => rule_code,
-            Self::Unauthorized { code, .. }
+            Self::Conflict { code, .. }
+            | Self::Unauthorized { code, .. }
             | Self::RateLimited { code, .. }
             | Self::Upstream { code, .. } => code,
             Self::Internal { .. } => "INTERNAL_ERROR",
@@ -218,9 +224,10 @@ impl DomainError {
             Self::RateLimited {
                 retry_after_secs, ..
             } => Context::from([("retryAfterSecs".to_owned(), Value::from(*retry_after_secs))]),
-            Self::Unauthorized { .. } | Self::Upstream { .. } | Self::Internal { .. } => {
-                Context::new()
-            }
+            Self::Conflict { .. }
+            | Self::Unauthorized { .. }
+            | Self::Upstream { .. }
+            | Self::Internal { .. } => Context::new(),
         }
     }
 

@@ -10,6 +10,7 @@
 //! | `Unauthorized` | 401 (with `WWW-Authenticate: Bearer`) |
 //! | `Forbidden` | 403 |
 //! | `EntityNotFound` | 404 |
+//! | `Conflict` | 409 |
 //! | `BusinessRule` | 422 |
 //! | `RateLimited` | 429 (with `Retry-After`, repeated as `details.retryAfterSecs`) |
 //! | `Internal` | 500 (generic message; details only in logs) |
@@ -100,6 +101,7 @@ pub fn status_code(error: &DomainError) -> StatusCode {
         DomainError::Forbidden { .. } => StatusCode::FORBIDDEN,
         DomainError::EntityNotFound { .. } => StatusCode::NOT_FOUND,
         DomainError::Validation { .. } | DomainError::Domain { .. } => StatusCode::BAD_REQUEST,
+        DomainError::Conflict { .. } => StatusCode::CONFLICT,
         DomainError::BusinessRule { .. } => StatusCode::UNPROCESSABLE_ENTITY,
         DomainError::RateLimited { .. } => StatusCode::TOO_MANY_REQUESTS,
         DomainError::Internal { .. } => StatusCode::INTERNAL_SERVER_ERROR,
@@ -109,7 +111,8 @@ pub fn status_code(error: &DomainError) -> StatusCode {
 
 pub fn format_error(error: &DomainError) -> ErrorResponse {
     match error {
-        DomainError::Forbidden { message, .. }
+        DomainError::Conflict { message, .. }
+        | DomainError::Forbidden { message, .. }
         | DomainError::Unauthorized { message, .. }
         | DomainError::Upstream { message, .. } => ErrorResponse::new(message, error.code()),
         DomainError::RateLimited { message, .. } => ErrorResponse {

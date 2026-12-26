@@ -58,6 +58,10 @@ tools: Array<ServerTool> | null, toolsFetchedAt: string | null,
  */
 reviewRequired: boolean, 
 /**
+ * Opaque identifier of this server and tool list. Send it unchanged when accepting a review.
+ */
+reviewToken: string, 
+/**
  * How it is shared; `null` while it is the owner's personal server. On a shared server,
  * `credentials` and `oauth` are the server's own and the caller's own sign-in.
  */

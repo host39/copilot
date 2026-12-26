@@ -12,6 +12,7 @@
     "oauth": null,
     "protocolVersion": "2025-11-25",
     "reviewRequired": false,
+    "reviewToken": "example-listing",
     "shared": null,
     "slug": "weather",
     "stdio": null,
@@ -62,6 +63,7 @@
     },
     "protocolVersion": null,
     "reviewRequired": true,
+    "reviewToken": "example-listing",
     "shared": null,
     "slug": "weather",
     "stdio": null,
@@ -91,6 +93,7 @@
     },
     "protocolVersion": "2025-11-25",
     "reviewRequired": false,
+    "reviewToken": "example-listing",
     "shared": {
       "audience": "everyone",
       "credentials": "per_user"
@@ -138,6 +141,7 @@
     "oauth": null,
     "protocolVersion": "2025-11-25",
     "reviewRequired": false,
+    "reviewToken": "example-listing",
     "shared": null,
     "slug": "files",
     "stdio": {
@@ -197,6 +201,7 @@
     "oauth": null,
     "protocolVersion": "2025-11-25",
     "reviewRequired": false,
+    "reviewToken": "example-listing",
     "shared": null,
     "slug": "files",
     "stdio": null,

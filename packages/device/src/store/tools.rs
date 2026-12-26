@@ -124,12 +124,9 @@ impl ToolServerRepository for Store {
             let Some(stored) = stored.filter(|stored| stored.transport == row.transport) else {
                 return Ok(());
             };
-            if stored.tools_fetched_at != row.tools_fetched_at {
-                // The list was fetched again since the caller read the server.
-                row.tools_review_required |= stored.tools_review_required;
-                if is_same_place(&stored, &row) {
-                    row.protocol_version = stored.protocol_version;
-                }
+            row.tools_review_required |= stored.tools_review_required;
+            if stored.tools_fetched_at != row.tools_fetched_at && is_same_place(&stored, &row) {
+                row.protocol_version = stored.protocol_version;
             }
             // A sign-in or refresh may have run meanwhile, so the stored one counts.
             let is_signed_in = row.auth_mode == AuthMode::OAuth.as_str() && stored.url == row.url;
@@ -163,6 +160,25 @@ impl ToolServerRepository for Store {
             Ok(())
         })
         .await
+    }
+
+    async fn accept_listing(&self, expected: &ToolServer, at: DateTime<Utc>) -> DomainResult<bool> {
+        let id = expected.id();
+        let token = expected.review_token();
+        // Store::write holds an immediate transaction across the comparison and the update.
+        self.write("device.tool-servers.accept-listing.failed", move |db| {
+            let Some(row) = server(db, id)? else {
+                return Ok(false);
+            };
+            if ToolServer::try_from(row)?.review_token() != token {
+                return Ok(false);
+            }
+            let updated = db.execute(
+                "UPDATE tool_servers SET tools_review_required = false, updated_at = ?2 WHERE id = ?1",
+                [id.to_string(), time(at)],
+            )?;
+            Ok(updated > 0)
+        }).await
     }
 
     async fn delete(&self, _user: UserId, id: ToolServerId) -> DomainResult<bool> {

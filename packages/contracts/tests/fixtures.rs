@@ -42,12 +42,12 @@ use copilot_contracts::{
     ProviderAccessResponse, ProviderApi, ProviderKind, ProviderModel, ProviderResponse,
     ProviderStatus, ReadyResponse, ReasoningLevel, RecoveryKeyResponse, Refusal, ReportOutcome,
     ResultContent, RetentionPreviewResponse, RetentionResponse, RetentionRules, RetentionRun,
-    ReviewPluginRequest, Role, RunStatus, ScannedPages, ScheduleListQuery, SchedulePreviewRequest,
-    SchedulePreviewResponse, ScheduleResponse, ScheduleReview, ScheduleRunResponse,
-    SearchHitResponse, SearchModelChoice, SearchQuery, SendMessageRequest, ServerTool,
-    SettingsResponse, SharedTool, SharedToolServerResponse, SignInState, StatisticsLine,
-    StatisticsQuery, StatisticsResponse, StdioInput, StdioPatch, StdioProgram, StreamQuery,
-    ToolCallTotals, ToolChanges, ToolMode, ToolOverride, ToolServerAccessRequest,
+    ReviewPluginRequest, ReviewToolServerRequest, Role, RunStatus, ScannedPages, ScheduleListQuery,
+    SchedulePreviewRequest, SchedulePreviewResponse, ScheduleResponse, ScheduleReview,
+    ScheduleRunResponse, SearchHitResponse, SearchModelChoice, SearchQuery, SendMessageRequest,
+    ServerTool, SettingsResponse, SharedTool, SharedToolServerResponse, SignInState,
+    StatisticsLine, StatisticsQuery, StatisticsResponse, StdioInput, StdioPatch, StdioProgram,
+    StreamQuery, ToolCallTotals, ToolChanges, ToolMode, ToolOverride, ToolServerAccessRequest,
     ToolServerAccessResponse, ToolServerResponse, ToolServerSharing, ToolStatus, ToolTestResponse,
     Transport, UnlockRequest, UnlockWay, UnlockWayKind, UpdateChatRequest, UpdateFileRequest,
     UpdateMemoryRequest, UpdateNoteRequest, UpdatePersonaRequest, UpdatePluginRequest,
@@ -1336,6 +1336,7 @@ fn tool_server() -> ToolServerResponse {
         }]),
         tools_fetched_at: Some(at(7)),
         review_required: false,
+        review_token: "example-listing".to_owned(),
         shared: None,
         access: Access::Owner,
         created_at: at(7),
@@ -1679,6 +1680,12 @@ fn tool_servers(fixtures: &mut Fixtures) {
                 ..CreateToolServerRequest::default()
             },
         ],
+    );
+    fixtures.types(
+        "ReviewToolServerRequest",
+        &[ReviewToolServerRequest {
+            review_token: tool_server().review_token,
+        }],
     );
     fixtures.types(
         "UpdateToolServerRequest",

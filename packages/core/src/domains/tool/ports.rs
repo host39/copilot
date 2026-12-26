@@ -58,12 +58,18 @@ pub trait ToolServerRepository: Send + Sync {
     async fn insert(&self, server: &ToolServer) -> DomainResult<()>;
     /// Writes the owner's settings: name, URL or stdio program (the transport never changes),
     /// credentials (headers, auth mode, the OAuth client), approval, tool modes, enabled,
-    /// protocol version, and the review flag. The slug never changes. It never stores a sign-in ([`ToolServerRepository::save_sign_in`] does): it
+    /// protocol version, and any new requirement to review the tools. Only `accept_listing`
+    /// can clear it. The slug never changes. It never stores a sign-in
+    /// ([`ToolServerRepository::save_sign_in`] does): it
     /// clears the stored one when the new auth mode is not `oauth` or the URL changes, and keeps
     /// it otherwise, so a settings save never undoes a sign-in or a refresh that ran meanwhile.
     /// On a shared server the same changes clear every user's own sign-in, and a new URL or a
     /// mode other than `headers` clears every user's own headers too.
     async fn update(&self, server: &ToolServer) -> DomainResult<()>;
+    /// Clears the review flag and updates the modification time only if the owner, sharing
+    /// status, location and tools still match `expected`. Compare and write atomically, ignoring
+    /// cache TTL and fetch time. A mismatch returns `false` and changes nothing.
+    async fn accept_listing(&self, expected: &ToolServer, at: DateTime<Utc>) -> DomainResult<bool>;
     /// Cascades to the `persona_tool_servers` and `chat_tool_servers` rows. `false` when the
     /// user has no such server.
     async fn delete(&self, user: UserId, id: ToolServerId) -> DomainResult<bool>;

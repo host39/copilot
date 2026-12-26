@@ -16,8 +16,8 @@ use axum::http::StatusCode;
 use copilot_contracts::{
     CreateToolServerRequest, Credentials, DetailsResponse, DeviceStatus, ErrorResponse,
     ListResponse, OAuthClientInput, OAuthConfirmRequest, OAuthStartRequest, OAuthStartResponse,
-    OAuthStatus, StdioPatch, StdioProgram, ToolChanges, ToolServerResponse, ToolServerSharing,
-    ToolTestResponse, UpdateToolServerRequest,
+    OAuthStatus, ReviewToolServerRequest, StdioPatch, StdioProgram, ToolChanges,
+    ToolServerResponse, ToolServerSharing, ToolTestResponse, UpdateToolServerRequest,
 };
 use copilot_core::{
     Actor, ClientChange, ClientInput, CredentialChange, KeyState, LinkState, NewToolServer,
@@ -101,6 +101,7 @@ fn response(caller: &Actor, server: &ToolServer, secrets: Secrets) -> ToolServer
         tools: cache.map(|cache| cache.tools.iter().map(ToDto::to_dto).collect()),
         tools_fetched_at: cache.map(|cache| cache.fetched_at),
         review_required: server.review_required(),
+        review_token: server.review_token(),
         shared: server.audience().map(|audience| ToolServerSharing {
             audience: audience.to_dto(),
             credentials: server.credentials().to_dto(),
@@ -363,17 +364,25 @@ pub async fn test(
     tag = "tool-servers",
     security(("bearerAuth" = [])),
     params(("id" = Uuid, Path, description = "The tool server's id")),
+    request_body = ReviewToolServerRequest,
     responses(
         (status = OK, description = "The changed tool list is accepted: tools follow their modes again", body = DetailsResponse<ToolServerResponse>),
-        (status = NOT_FOUND, description = "The caller has no such tool server", body = ErrorResponse)
+        (status = BAD_REQUEST, description = "The displayed server's reviewToken is required", body = ErrorResponse),
+        (status = FORBIDDEN, description = "Only administrators can review a shared server", body = ErrorResponse),
+        (status = NOT_FOUND, description = "The caller has no such tool server", body = ErrorResponse),
+        (status = CONFLICT, description = "The tool list changed. Read the server again before reviewing it (`TOOL_LIST_CHANGED`)", body = ErrorResponse)
     )
 )]
 pub async fn review(
     State(state): State<AppState>,
     Caller(caller): Caller,
     Id(id): Id,
+    JsonBody(body): JsonBody<ReviewToolServerRequest>,
 ) -> Result<axum::Json<DetailsResponse<ToolServerResponse>>, HttpError> {
-    let server = state.tools.review(&caller, ToolServerId::new(id)).await?;
+    let server = state
+        .tools
+        .review(&caller, ToolServerId::new(id), &body.review_token)
+        .await?;
     Ok(axum::Json(DetailsResponse {
         data: shown(&state, &caller, &server),
     }))
@@ -666,7 +675,17 @@ mod tests {
         assert_eq!(data["credentials"], "missing", "a new origin drops them");
         assert_eq!(data["reviewRequired"], true, "every tool asks again");
         assert_eq!(data["protocolVersion"], Value::Null);
-        let reviewed = call(&app, &token, Method::POST, &format!("{uri}/review"), None).await;
+        let review = format!("{uri}/review");
+        let missing = call(&app, &token, Method::POST, &review, Some(json!({}))).await;
+        assert_eq!(missing.status, StatusCode::BAD_REQUEST);
+        let reviewed = call(
+            &app,
+            &token,
+            Method::POST,
+            &review,
+            Some(json!({"reviewToken": data["reviewToken"]})),
+        )
+        .await;
         assert_eq!(reviewed.status, StatusCode::OK);
         assert_eq!(reviewed.body["data"]["reviewRequired"], false);
 
@@ -737,7 +756,11 @@ mod tests {
             ),
             (Method::DELETE, uri.clone(), None),
             (Method::POST, format!("{uri}/test"), None),
-            (Method::POST, format!("{uri}/review"), None),
+            (
+                Method::POST,
+                format!("{uri}/review"),
+                Some(json!({"reviewToken": "unknown"})),
+            ),
         ] {
             let response = call(&app, &bob, method.clone(), &path, body).await;
             assert_eq!(response.status, StatusCode::NOT_FOUND, "{method} {path}");
@@ -914,7 +937,42 @@ mod tests {
             assert_eq!(names(&details.body["data"]), ["search", "create"], "stored");
             assert_eq!(details.body["data"]["reviewRequired"], true);
 
-            let reviewed = call(&app, &token, Method::POST, &format!("{uri}/review"), None).await;
+            let review = format!("{uri}/review");
+            let shown = &details.body["data"]["reviewToken"];
+            assert_eq!(shown, &server["reviewToken"]);
+            mcp.set_tools(&[
+                tool("search", "Search the docs and the archive."),
+                tool("create", "Create a page."),
+            ]);
+            let refreshed = call(&app, &token, Method::POST, &format!("{uri}/test"), None).await;
+            let current = &refreshed.body["data"]["server"]["reviewToken"];
+            assert_ne!(shown, current);
+            let stale = call(
+                &app,
+                &token,
+                Method::POST,
+                &review,
+                Some(json!({"reviewToken": shown})),
+            )
+            .await;
+            assert_eq!(stale.status, StatusCode::CONFLICT);
+            assert_eq!(stale.body["code"], "TOOL_LIST_CHANGED");
+            let pending = call(&app, &token, Method::GET, &uri, None).await;
+            assert_eq!(pending.body["data"]["reviewRequired"], true);
+            assert_eq!(&pending.body["data"]["reviewToken"], current);
+
+            // The identical listing fetched again still matches the user's review.
+            let same = call(&app, &token, Method::POST, &format!("{uri}/test"), None).await;
+            assert_eq!(&same.body["data"]["server"]["reviewToken"], current);
+            let reviewed = call(
+                &app,
+                &token,
+                Method::POST,
+                &review,
+                Some(json!({"reviewToken": current})),
+            )
+            .await;
+            assert_eq!(reviewed.status, StatusCode::OK);
             assert_eq!(reviewed.body["data"]["reviewRequired"], false);
             let again = call(&app, &token, Method::POST, &format!("{uri}/test"), None).await;
             assert_eq!(

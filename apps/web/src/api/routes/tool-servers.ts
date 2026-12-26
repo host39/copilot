@@ -10,6 +10,7 @@ import {
   type OAuthStartRequest,
   type OAuthStartResponse,
   oauthStartBodySchema,
+  type ReviewToolServerRequest,
   type ToolServerResponse,
   type ToolTestResponse,
   toolServerBodySchema,
@@ -70,9 +71,13 @@ export async function testToolServer(serverId: string): Promise<ToolTestResponse
 }
 
 /** `POST /tool-servers/{id}/review`: accepts a changed tool list, so tools follow their modes again. */
-export async function reviewToolServer(serverId: string): Promise<ToolServerResponse> {
-  return (await apiFetch(API.toolServerReview(serverId), toolServerBodySchema, { method: "POST" }))
-    .data;
+export async function reviewToolServer(
+  serverId: string,
+  body: ReviewToolServerRequest
+): Promise<ToolServerResponse> {
+  return (
+    await apiFetch(API.toolServerReview(serverId), toolServerBodySchema, { method: "POST", body })
+  ).data;
 }
 
 /**

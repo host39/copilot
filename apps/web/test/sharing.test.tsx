@@ -126,6 +126,7 @@ function server(
     tools: null,
     toolsFetchedAt: null,
     reviewRequired: false,
+    reviewToken: "shown-list",
     shared: null,
     access: "owner",
     createdAt: AT,
