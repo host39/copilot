@@ -384,9 +384,18 @@ describe("tool cards", () => {
     expect(html).toContain('<p role="alert" class="sr-only">Tool approval needed: ');
   });
 
+  test("approval shows the tool name beside a different title only", () => {
+    const card = (title: string) =>
+      render(
+        <ApprovalPanel calls={[call]} onDecide={async () => true} titles={{ [CALL]: title }} />
+      );
+    expect(card("Search Pages")).toContain("<strong>Search Pages (delete_file)</strong>");
+    expect(card(call.toolName)).toContain("<strong>delete_file</strong>");
+  });
+
   test("the approval announcement names every tool waiting", () => {
     expect(approvalNote([call, builtin], { titles: { [call.callId]: "Delete a file" } })).toBe(
-      `Tool approval needed: Delete a file, ${builtin.toolName}.`
+      `Tool approval needed: Delete a file (delete_file), ${builtin.toolName}.`
     );
   });
 });

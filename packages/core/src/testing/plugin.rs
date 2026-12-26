@@ -4,11 +4,13 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 use url::Url;
 
 use crate::domains::plugin::{
     PersonaPlugin, Plugin, PluginFetcher, PluginRepository, PluginSource,
 };
+use crate::domains::tool::{ToolServer, Transport};
 use crate::shared::errors::{DomainError, DomainResult};
 use crate::shared::ids::{PersonaId, PluginId, PluginSourceId, UserId};
 use crate::shared::net::NetworkScope;
@@ -68,6 +70,45 @@ impl PluginRepository for MemoryStore {
     async fn save_plugin(&self, plugin: &Plugin) -> DomainResult<()> {
         self.tables().plugins.insert(plugin.id, plugin.clone());
         Ok(())
+    }
+
+    async fn update_plugin(
+        &self,
+        plugin: &Plugin,
+        previous: DateTime<Utc>,
+        server: Option<&ToolServer>,
+        module: Option<&[u8]>,
+    ) -> DomainResult<bool> {
+        let mut tables = self.tables();
+        let current = tables.plugins.get(&plugin.id);
+        if !current.is_some_and(|row| {
+            row.user_id == plugin.user_id
+                && row.updated_at == previous
+                && row.tool_server_id == plugin.tool_server_id
+        }) {
+            return Ok(false);
+        }
+        if let Some(server) = server {
+            let stored = tables.tool_servers.get_mut(&server.id());
+            let Some(stored) = stored.filter(|row| {
+                server.user_id() == plugin.user_id
+                    && Some(row.id()) == plugin.tool_server_id
+                    && row.user_id() == server.user_id()
+                    && row.transport() == server.transport()
+            }) else {
+                return Ok(false);
+            };
+            if server.transport() == Transport::Plugin {
+                *stored = server.clone();
+            } else {
+                tables.update_settings(server);
+            }
+        }
+        tables.plugins.insert(plugin.id, plugin.clone());
+        if let Some(file) = module {
+            tables.plugin_modules.insert(plugin.id, file.to_vec());
+        }
+        Ok(true)
     }
 
     async fn save_module(&self, _user: UserId, id: PluginId, file: &[u8]) -> DomainResult<()> {

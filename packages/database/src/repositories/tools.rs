@@ -19,6 +19,7 @@ use copilot_core::{
 use copilot_records::rows::{FlowRow, ServerRow};
 use copilot_records::values::text;
 use copilot_records::{ToolCacheRecord, modes};
+use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::repositories::store::{PgStore, failed, json};
@@ -121,6 +122,87 @@ impl TryFrom<ViewRow> for ToolServer {
         }
         Ok(ToolServer::restore(parts))
     }
+}
+
+pub(super) async fn update_settings(
+    tx: &mut PgConnection,
+    server: &ToolServer,
+) -> DomainResult<bool> {
+    let fail = || failed("database.tool-servers.update.failed");
+    if server.shared() {
+        // Every user's own sign-in stays while the mode stays `oauth` at the same URL, and
+        // their own headers while it stays `headers` at the same URL.
+        sqlx::query(
+            "UPDATE tool_server_credentials c SET \
+                 oauth_tokens_sealed = CASE WHEN $3 = 'oauth' AND s.url IS NOT DISTINCT FROM $2 \
+                   THEN c.oauth_tokens_sealed END, \
+                 oauth_expires_at = CASE WHEN $3 = 'oauth' AND s.url IS NOT DISTINCT FROM $2 \
+                   THEN c.oauth_expires_at END, \
+                 oauth_refreshable = $3 = 'oauth' AND s.url IS NOT DISTINCT FROM $2 \
+                   AND c.oauth_refreshable, \
+                 headers_sealed = CASE WHEN $3 = 'headers' AND s.url IS NOT DISTINCT FROM $2 \
+                   THEN c.headers_sealed END \
+                 FROM tool_servers s WHERE s.id = c.tool_server_id AND s.id = $1",
+        )
+        .bind(server.id().uuid())
+        .bind(server.url().map(BaseUrl::as_str))
+        .bind(server.auth().as_str())
+        .execute(&mut *tx)
+        .await
+        .map_err(fail())?;
+    }
+    // Settings can require a review but never clear one. A listing saved since `server`
+    // was read keeps its protocol version while the server stays where it was (the
+    // same URL, or the same program). The stored sign-in stays while the mode stays `oauth`
+    // and the URL the same (a column in an expression is the row's old value). The
+    // transport never changes, so a row of the other transport is left alone.
+    let client = server.client();
+    let stdio = server.stdio();
+    let same = same_place(6, 16);
+    let sql = format!(
+        "UPDATE tool_servers SET updated_at = $3, enabled = $4, name = $5, url = $6, \
+             approval = $7, headers_sealed = $8, tool_modes = $9, \
+             tools_review_required = tools_review_required OR $10, \
+             protocol_version = CASE \
+               WHEN tools_fetched_at IS DISTINCT FROM $11 AND ({same}) THEN protocol_version \
+               ELSE $12 END, \
+             auth_mode = $13, oauth_client_id = $14, oauth_client_secret_sealed = $15, \
+             oauth_tokens_sealed = CASE WHEN $13 = 'oauth' AND url = $6 \
+               THEN oauth_tokens_sealed END, \
+             oauth_expires_at = CASE WHEN $13 = 'oauth' AND url = $6 \
+               THEN oauth_expires_at END, \
+             oauth_refreshable = $13 = 'oauth' AND url = $6 AND oauth_refreshable, \
+             command = $16, args = $17, env_sealed = $18, cwd = $19, \
+             oauth_client_issuer = $21, device = $22 \
+             WHERE id = $1 AND user_id = $2 AND transport = $20"
+    );
+    let updated = sqlx::query(sqlx::AssertSqlSafe(sql))
+        .bind(server.id().uuid())
+        .bind(server.user_id().uuid())
+        .bind(server.updated_at())
+        .bind(server.enabled())
+        .bind(server.name())
+        .bind(server.url().map(BaseUrl::as_str))
+        .bind(server.approval().as_str())
+        .bind(server.headers_sealed())
+        .bind(json(modes(server.tool_modes())))
+        .bind(server.review_required())
+        .bind(server.cache().map(|cache| cache.fetched_at))
+        .bind(server.protocol_version())
+        .bind(server.auth().as_str())
+        .bind(client.map(|client| client.id.as_str()))
+        .bind(client.and_then(|client| client.secret_sealed.as_deref()))
+        .bind(stdio.map(|stdio| stdio.command.as_str()))
+        .bind(stdio.map(|stdio| stdio.args.as_slice()))
+        .bind(stdio.and_then(|stdio| stdio.env_sealed.as_deref()))
+        .bind(stdio.map(|stdio| stdio.cwd.as_str()))
+        .bind(server.transport().as_str())
+        .bind(client.and_then(|client| client.issuer.as_deref()))
+        .bind(server.device())
+        .execute(&mut *tx)
+        .await
+        .map_err(fail())?;
+    Ok(updated.rows_affected() > 0)
 }
 
 #[async_trait]
@@ -309,79 +391,7 @@ impl ToolServerRepository for PgStore {
         let fail = || failed("database.tool-servers.update.failed");
         // The settings and what they end of every user's own credentials, together.
         let mut tx = self.pool().begin().await.map_err(fail())?;
-        if server.shared() {
-            // Every user's own sign-in stays while the mode stays `oauth` at the same URL, and
-            // their own headers while it stays `headers` at the same URL.
-            sqlx::query(
-                "UPDATE tool_server_credentials c SET \
-                 oauth_tokens_sealed = CASE WHEN $3 = 'oauth' AND s.url IS NOT DISTINCT FROM $2 \
-                   THEN c.oauth_tokens_sealed END, \
-                 oauth_expires_at = CASE WHEN $3 = 'oauth' AND s.url IS NOT DISTINCT FROM $2 \
-                   THEN c.oauth_expires_at END, \
-                 oauth_refreshable = $3 = 'oauth' AND s.url IS NOT DISTINCT FROM $2 \
-                   AND c.oauth_refreshable, \
-                 headers_sealed = CASE WHEN $3 = 'headers' AND s.url IS NOT DISTINCT FROM $2 \
-                   THEN c.headers_sealed END \
-                 FROM tool_servers s WHERE s.id = c.tool_server_id AND s.id = $1",
-            )
-            .bind(server.id().uuid())
-            .bind(server.url().map(BaseUrl::as_str))
-            .bind(server.auth().as_str())
-            .execute(&mut *tx)
-            .await
-            .map_err(fail())?;
-        }
-        // Settings can require a review but never clear one. A listing saved since `server`
-        // was read keeps its protocol version while the server stays where it was (the
-        // same URL, or the same program). The stored sign-in stays while the mode stays `oauth`
-        // and the URL the same (a column in an expression is the row's old value). The
-        // transport never changes, so a row of the other transport is left alone.
-        let client = server.client();
-        let stdio = server.stdio();
-        let same = same_place(6, 16);
-        let sql = format!(
-            "UPDATE tool_servers SET updated_at = $3, enabled = $4, name = $5, url = $6, \
-             approval = $7, headers_sealed = $8, tool_modes = $9, \
-             tools_review_required = tools_review_required OR $10, \
-             protocol_version = CASE \
-               WHEN tools_fetched_at IS DISTINCT FROM $11 AND ({same}) THEN protocol_version \
-               ELSE $12 END, \
-             auth_mode = $13, oauth_client_id = $14, oauth_client_secret_sealed = $15, \
-             oauth_tokens_sealed = CASE WHEN $13 = 'oauth' AND url = $6 \
-               THEN oauth_tokens_sealed END, \
-             oauth_expires_at = CASE WHEN $13 = 'oauth' AND url = $6 \
-               THEN oauth_expires_at END, \
-             oauth_refreshable = $13 = 'oauth' AND url = $6 AND oauth_refreshable, \
-             command = $16, args = $17, env_sealed = $18, cwd = $19, \
-             oauth_client_issuer = $21, device = $22 \
-             WHERE id = $1 AND user_id = $2 AND transport = $20"
-        );
-        sqlx::query(sqlx::AssertSqlSafe(sql))
-            .bind(server.id().uuid())
-            .bind(server.user_id().uuid())
-            .bind(server.updated_at())
-            .bind(server.enabled())
-            .bind(server.name())
-            .bind(server.url().map(BaseUrl::as_str))
-            .bind(server.approval().as_str())
-            .bind(server.headers_sealed())
-            .bind(json(modes(server.tool_modes())))
-            .bind(server.review_required())
-            .bind(server.cache().map(|cache| cache.fetched_at))
-            .bind(server.protocol_version())
-            .bind(server.auth().as_str())
-            .bind(client.map(|client| client.id.as_str()))
-            .bind(client.and_then(|client| client.secret_sealed.as_deref()))
-            .bind(stdio.map(|stdio| stdio.command.as_str()))
-            .bind(stdio.map(|stdio| stdio.args.as_slice()))
-            .bind(stdio.and_then(|stdio| stdio.env_sealed.as_deref()))
-            .bind(stdio.map(|stdio| stdio.cwd.as_str()))
-            .bind(server.transport().as_str())
-            .bind(client.and_then(|client| client.issuer.as_deref()))
-            .bind(server.device())
-            .execute(&mut *tx)
-            .await
-            .map_err(fail())?;
+        update_settings(&mut tx, server).await?;
         tx.commit().await.map_err(fail())?;
         Ok(())
     }

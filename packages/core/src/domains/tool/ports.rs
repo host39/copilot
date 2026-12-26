@@ -58,8 +58,8 @@ pub trait ToolServerRepository: Send + Sync {
     async fn insert(&self, server: &ToolServer) -> DomainResult<()>;
     /// Writes the owner's settings: name, URL or stdio program (the transport never changes),
     /// credentials (headers, auth mode, the OAuth client), approval, tool modes, enabled,
-    /// protocol version, and any new requirement to review the tools. Only `accept_listing`
-    /// can clear it. The slug never changes. It never stores a sign-in
+    /// protocol version, and any new requirement to review the tools. Clearing it requires
+    /// `accept_listing` or installing a reviewed plugin listing. The slug never changes. It never stores a sign-in
     /// ([`ToolServerRepository::save_sign_in`] does): it
     /// clears the stored one when the new auth mode is not `oauth` or the URL changes, and keeps
     /// it otherwise, so a settings save never undoes a sign-in or a refresh that ran meanwhile.

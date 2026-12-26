@@ -18,12 +18,51 @@ use crate::domains::schedule::CronRule;
 use crate::domains::tool::stdio;
 use crate::ports::clock::Clock;
 use crate::ports::secret_cipher::SecretCipher;
+use crate::shared::constants::{MAX_SCHEDULES_PER_USER, PERSONAS_MAX};
 use crate::shared::errors::{DomainError, DomainResult};
 use crate::shared::ids::UserId;
 
 /// A sealed file is a little larger than its content: 16 bytes for each 64 KiB, and a header.
 const fn sealed(bytes: u64) -> u64 {
     bytes + bytes / 1024 + 1024
+}
+
+/// Files and records share a budget. A deletion is itself an opaque replacement, so
+/// replacements alone can draw on a small reserve. Shrinking stays possible after a quota cut.
+#[derive(Clone, Copy, Debug)]
+pub struct SealedQuota {
+    pub max_storage_mb: u64,
+}
+
+impl SealedQuota {
+    pub fn bytes(self) -> u64 {
+        sealed(self.max_storage_mb * MEBIBYTE)
+    }
+
+    /// Even an empty record consumes a row and index entries.
+    pub const ROW_BYTES: i32 = 64;
+
+    pub fn record_limit(self, adds: bool) -> u64 {
+        let reserve = if adds { 0 } else { 64 * 1024 };
+        self.bytes() + reserve
+    }
+
+    pub fn full(self) -> DomainError {
+        DomainError::business_rule(
+            format!(
+                "Your encrypted storage is full ({} MB). Delete records or files to make room.",
+                self.max_storage_mb
+            ),
+            "STORAGE_FULL",
+        )
+        .with_context("maxStorageMb", self.max_storage_mb)
+    }
+
+    /// The temporary plaintext copy must fit alongside the sealed one. Allow for JSON
+    /// formatting, re-sealed credentials and an account already above a lowered limit.
+    pub fn staging_bytes(self, stored: u64) -> u64 {
+        2 * self.bytes().max(stored)
+    }
 }
 
 #[derive(Clone)]
@@ -76,7 +115,10 @@ impl EncryptionService {
             changes.iter().map(|item| (item.kind, item.id)),
             Self::MAX_RECORDS,
         )?;
-        let versions = self.repository.write(user, changes).await?;
+        let versions = self
+            .repository
+            .write(user, changes, self.sealed_quota())
+            .await?;
         versions.ok_or_else(wrong_phase)
     }
 
@@ -114,7 +156,7 @@ impl EncryptionService {
             return Err(DomainError::validation("The file is too large.")
                 .with_context("maxMb", self.limits.max_upload_mb));
         }
-        let quota = sealed(self.quota());
+        let quota = self.sealed_quota().bytes();
         self.settle(self.repository.put_file(user, id, file, quota).await?)
     }
 
@@ -197,7 +239,11 @@ impl EncryptionService {
                 secrets::seal(&*self.cipher, user, record.id, &mut record.rows)?;
             }
         }
-        expect(self.repository.stage(user, &records).await?)
+        expect(
+            self.repository
+                .stage(user, &records, self.sealed_quota())
+                .await?,
+        )
     }
 
     pub async fn stage_file(&self, user: UserId, id: Uuid, bytes: Bytes) -> DomainResult<()> {
@@ -229,6 +275,26 @@ impl EncryptionService {
 
     pub async fn forget(&self, user: UserId) -> DomainResult<()> {
         self.repository.forget(user).await
+    }
+
+    /// Called under the account lock with the final count across all batches and any
+    /// existing plaintext. Existing schedules keep their slots.
+    pub fn restore_slots(personas: u64, enabled: u64) -> DomainResult<u64> {
+        if personas > PERSONAS_MAX as u64 {
+            return Err(DomainError::business_rule(
+                format!(
+                    "You can have at most {PERSONAS_MAX} assistants and agents. Remove some before turning off encryption."
+                ),
+                "PERSONA_LIMIT",
+            ));
+        }
+        Ok(u64::from(MAX_SCHEDULES_PER_USER).saturating_sub(enabled))
+    }
+
+    fn sealed_quota(&self) -> SealedQuota {
+        SealedQuota {
+            max_storage_mb: self.limits.max_storage_mb,
+        }
     }
 
     fn quota(&self) -> u64 {

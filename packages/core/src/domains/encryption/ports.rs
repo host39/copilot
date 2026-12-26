@@ -8,6 +8,7 @@ use crate::domains::encryption::entities::{
     Outcome, PlainRecord, SealedChange, SealedFile, SealedRecord, SealedState,
 };
 use crate::domains::encryption::layout::RecordKind;
+use crate::domains::encryption::service::SealedQuota;
 use crate::shared::errors::DomainResult;
 use crate::shared::ids::UserId;
 
@@ -38,13 +39,14 @@ pub trait SealedRepository: Send + Sync {
         &self,
         user: UserId,
         changes: &[SealedChange],
+        quota: SealedQuota,
     ) -> DomainResult<Option<Vec<Option<i64>>>>;
 
     /// The key and the size of a sealed file.
     async fn file(&self, user: UserId, id: Uuid) -> DomainResult<Option<(String, u64)>>;
     /// A part of a sealed file. Empty after its end.
     async fn piece(&self, user: UserId, id: Uuid, offset: u64, length: u64) -> DomainResult<Bytes>;
-    /// `quota`: the bytes that all sealed files of the user may take.
+    /// `quota`: the bytes that all sealed files and records of the user may take.
     async fn put_file(
         &self,
         user: UserId,
@@ -77,7 +79,12 @@ pub trait SealedRepository: Send + Sync {
     async fn open(&self, user: UserId, version: i64) -> DomainResult<bool>;
     /// Keeps plaintext aside until [`SealedRepository::finish_open`]. A record that is there
     /// already is replaced.
-    async fn stage(&self, user: UserId, records: &[PlainRecord]) -> DomainResult<bool>;
+    async fn stage(
+        &self,
+        user: UserId,
+        records: &[PlainRecord],
+        quota: SealedQuota,
+    ) -> DomainResult<bool>;
     async fn stage_file(
         &self,
         user: UserId,

@@ -54,6 +54,46 @@ fn not_shared() -> DomainError {
     )
 }
 
+pub(super) fn update_settings(db: &Db<'_>, mut row: ServerRow) -> StoreResult<bool> {
+    let stored = server(db, row.id)?;
+    let Some(stored) = stored.filter(|stored| stored.transport == row.transport) else {
+        return Ok(false);
+    };
+    row.tools_review_required |= stored.tools_review_required;
+    if stored.tools_fetched_at != row.tools_fetched_at && is_same_place(&stored, &row) {
+        row.protocol_version = stored.protocol_version;
+    }
+    // A sign-in or refresh may have run meanwhile, so the stored one counts.
+    let is_signed_in = row.auth_mode == AuthMode::OAuth.as_str() && stored.url == row.url;
+    row.oauth_tokens_sealed = stored.oauth_tokens_sealed.filter(|_| is_signed_in);
+    row.oauth_expires_at = stored.oauth_expires_at.filter(|_| is_signed_in);
+    row.oauth_refreshable = stored.oauth_refreshable && is_signed_in;
+    let columns = [
+        "updated_at",
+        "enabled",
+        "name",
+        "url",
+        "approval",
+        "headers_sealed",
+        "tool_modes",
+        "tools_review_required",
+        "protocol_version",
+        "auth_mode",
+        "oauth_client_id",
+        "oauth_client_secret_sealed",
+        "oauth_client_issuer",
+        "oauth_tokens_sealed",
+        "oauth_expires_at",
+        "oauth_refreshable",
+        "command",
+        "args",
+        "env_sealed",
+        "cwd",
+        "device",
+    ];
+    db.update("tool_servers", "id", &fields(row)?, &columns)
+}
+
 #[async_trait]
 impl ToolServerRepository for Store {
     async fn list(&self, _user: UserId) -> DomainResult<Vec<ToolServer>> {
@@ -118,46 +158,9 @@ impl ToolServerRepository for Store {
     }
 
     async fn update(&self, changed: &ToolServer) -> DomainResult<()> {
-        let mut row = ServerRow::from(changed);
+        let row = ServerRow::from(changed);
         self.write("device.tool-servers.update.failed", move |db| {
-            let stored = server(db, row.id)?;
-            let Some(stored) = stored.filter(|stored| stored.transport == row.transport) else {
-                return Ok(());
-            };
-            row.tools_review_required |= stored.tools_review_required;
-            if stored.tools_fetched_at != row.tools_fetched_at && is_same_place(&stored, &row) {
-                row.protocol_version = stored.protocol_version;
-            }
-            // A sign-in or refresh may have run meanwhile, so the stored one counts.
-            let is_signed_in = row.auth_mode == AuthMode::OAuth.as_str() && stored.url == row.url;
-            row.oauth_tokens_sealed = stored.oauth_tokens_sealed.filter(|_| is_signed_in);
-            row.oauth_expires_at = stored.oauth_expires_at.filter(|_| is_signed_in);
-            row.oauth_refreshable = stored.oauth_refreshable && is_signed_in;
-            let columns = [
-                "updated_at",
-                "enabled",
-                "name",
-                "url",
-                "approval",
-                "headers_sealed",
-                "tool_modes",
-                "tools_review_required",
-                "protocol_version",
-                "auth_mode",
-                "oauth_client_id",
-                "oauth_client_secret_sealed",
-                "oauth_client_issuer",
-                "oauth_tokens_sealed",
-                "oauth_expires_at",
-                "oauth_refreshable",
-                "command",
-                "args",
-                "env_sealed",
-                "cwd",
-                "device",
-            ];
-            db.update("tool_servers", "id", &fields(row)?, &columns)?;
-            Ok(())
+            update_settings(db, row).map(drop)
         })
         .await
     }
