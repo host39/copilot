@@ -12,7 +12,7 @@
     "test": "rstest run"
   },
   "dependencies": {
-    "@rsauth/contracts": "github:atb00ker/rsauth#464cad149e5474587b33d5fb9c17f8f2bb41eddb&path:packages/contracts",
+    "@rsauth/contracts": "github:atb00ker/rsauth#220fa2cdf3a4d319ce8fdd3c057dfddaa429ee61&path:packages/contracts",
     "zod": "^4.6.7"
   },
   "devDependencies": {

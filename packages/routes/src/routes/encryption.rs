@@ -26,7 +26,7 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use crate::config::ServerState;
-use crate::helpers::auth::{Owner, Vault, VaultProof, base64url};
+use crate::helpers::auth::{EndKey, Owner, Vault, base64url};
 use crate::helpers::caller::{Caller, Session};
 use crate::routes::files;
 use crate::routes::path::{Id, Params};
@@ -45,7 +45,7 @@ pub fn router() -> OpenApiRouter<ServerState> {
         .routes(routes!(plain_file))
         .routes(routes!(open, cancel_open))
         .routes(routes!(finish_open))
-        .routes(routes!(check_disable, disable))
+        .routes(routes!(disable))
 }
 
 /// The routes with bodies of up to [`RECORDS_BODY_MAX`].
@@ -556,45 +556,26 @@ pub async fn finish_open(
 }
 
 #[utoipa::path(
-    get,
-    path = "/encryption/disable",
-    operation_id = "encryption_check_disable",
-    tag = "encryption",
-    security(("bearerAuth" = [])),
-    responses(
-        (status = NO_CONTENT, description = "The key can be deleted. Ask before signing its end, which cannot be taken back"),
-        (status = UNPROCESSABLE_ENTITY, description = "There is no key, or records are still encrypted (`ENCRYPTION_PHASE`)", body = ErrorResponse)
-    )
-)]
-pub async fn check_disable(
-    State(state): State<ServerState>,
-    owner: Owner,
-) -> Result<StatusCode, HttpError> {
-    state.encryption.check_disable(owner.id()).await?;
-    state.gate.vault.check_disable(&owner).await?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
-#[utoipa::path(
     post,
     path = "/encryption/disable",
     operation_id = "encryption_disable",
     tag = "encryption",
     security(("bearerAuth" = [])),
-    request_body = VaultProof,
+    request_body = EndKey,
     responses(
         (status = NO_CONTENT, description = "The key is deleted, and encryption is off"),
+        (status = UNAUTHORIZED, description = "The sign-in is too old (`REAUTH_REQUIRED`)", body = ErrorResponse),
         (status = UNPROCESSABLE_ENTITY, description = "Records are still encrypted (`ENCRYPTION_PHASE`)", body = ErrorResponse)
     )
 )]
 pub async fn disable(
     State(state): State<ServerState>,
     owner: Owner,
-    JsonBody(proof): JsonBody<VaultProof>,
+    JsonBody(body): JsonBody<EndKey>,
 ) -> Result<StatusCode, HttpError> {
     whole(async move {
         state.encryption.check_disable(owner.id()).await?;
-        state.gate.vault.disable(&owner, &proof).await?;
+        state.gate.vault.delete(&owner, &body.kid).await?;
         state.encryption.forget(owner.id()).await
     })
     .await
@@ -646,8 +627,10 @@ mod tests {
 
         async fn encrypt(&self) -> Key {
             let next = self.done(Method::GET, "/auth/vault/next", None).await;
-            let key = Key::new(next["epoch"].as_i64().expect("an epoch"));
-            let body = Some(key.2.clone());
+            let me = self.done(Method::GET, "/auth/me", None).await;
+            let id = me["id"].as_str().expect("an id");
+            let key = Key::new(id, next["epoch"].as_i64().expect("an epoch"));
+            let body = Some(key.1.clone());
             self.done(Method::POST, "/auth/vault", body).await;
             key
         }
@@ -785,21 +768,17 @@ mod tests {
         // Changing one's mind costs nothing.
         let key = alice.encrypt().await;
         alice.done(Method::POST, "/encryption/seal", None).await;
-        let proof = Some(key.disable());
-        let raw = "/auth/vault/disable";
+        let end = Some(key.end());
+        let raw = "/auth/vault/start-over";
         alice
-            .refused(Method::POST, raw, proof.clone(), "ENCRYPTION_IN_USE")
+            .refused(Method::POST, raw, end.clone(), "ENCRYPTION_IN_USE")
             .await;
         let disable = "/encryption/disable";
         alice
-            .refused(Method::POST, disable, proof.clone(), "ENCRYPTION_PHASE")
-            .await;
-        alice
-            .refused(Method::GET, disable, None, "ENCRYPTION_PHASE")
+            .refused(Method::POST, disable, end.clone(), "ENCRYPTION_PHASE")
             .await;
         alice.done(Method::DELETE, "/encryption/seal", None).await;
-        alice.done(Method::GET, disable, None).await;
-        alice.done(Method::POST, disable, proof).await;
+        alice.done(Method::POST, disable, end).await;
         assert_eq!(alice.done(Method::GET, "/encryption", None).await, off);
         assert_eq!(everything().await, before);
 
@@ -907,7 +886,7 @@ mod tests {
         assert_eq!(stored.status, StatusCode::NO_CONTENT);
         alice.done(Method::POST, finish, open(version)).await;
         alice.done(Method::POST, finish, open(version)).await;
-        alice.done(Method::POST, disable, Some(key.disable())).await;
+        alice.done(Method::POST, disable, Some(key.end())).await;
         assert_eq!(alice.done(Method::GET, "/encryption", None).await, off);
         assert_eq!(everything().await, before);
         assert_eq!(

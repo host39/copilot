@@ -323,7 +323,6 @@ mod tests {
         ("POST", "/api/encryption/open/records"),
         ("PUT", "/api/encryption/open/files/{id}"),
         ("POST", "/api/encryption/open/finish"),
-        ("GET", "/api/encryption/disable"),
         ("POST", "/api/encryption/disable"),
         ("GET", "/api/notes"),
         ("PATCH", "/api/notes/{id}"),

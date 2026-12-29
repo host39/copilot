@@ -299,17 +299,12 @@ impl Sync {
         self.client.open_file(id, content).await
     }
 
-    /// Deletes the key, which nothing needs any more. The server can keep the signed end and show it
-    /// at any later time, so there is none before the server would accept it.
+    /// Deletes the key, which nothing needs any more.
     async fn disable(&self) -> Answer<Option<i64>> {
         let Some(vault) = self.client.vault().await? else {
             return Ok(None);
         };
-        self.client.check_disable().await?;
-        let disable = self.ring.current.disable(&vault.header, None);
-        let disable = disable
-            .map_err(|error| DomainError::business_rule(error.to_string(), "VAULT_REFUSED"))?;
-        self.client.disable(&disable).await?;
+        self.client.disable(&self.ring.kid()).await?;
         Ok(Some(vault.header.epoch))
     }
 

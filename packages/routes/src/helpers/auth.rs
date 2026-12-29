@@ -30,7 +30,7 @@ use copilot_core::shared::constants::SESSION_RECHECK_SECS;
 use copilot_core::{Accounts, Actor, DomainError, DomainResult, UserId};
 use copilot_database::{DbPool, Env};
 use copilot_middleware::HttpError;
-use rsauth::contracts::DisableVaultRequest;
+use rsauth::contracts::StartOverRequest;
 use rsauth::{
     AuthConfig, AuthError, AuthService, AuthUser, BuildError, Principal, Refusal, Role, RsAuth,
     User, VaultService,
@@ -42,7 +42,7 @@ use utoipa_axum::router::OpenApiRouter;
 use crate::helpers::caller::{Caller, Session, Sessions};
 
 /// What rsauth's own route does, without the look at what is still sealed with the key.
-const RAW_DISABLE: &str = "/auth/vault/disable";
+const RAW_START_OVER: &str = "/auth/vault/start-over";
 
 /// How often expired sessions and stale sign-in failure records are deleted.
 const PURGE_INTERVAL: Duration = Duration::from_secs(60 * 60);
@@ -54,19 +54,9 @@ pub struct IdentityConfig(AuthConfig);
 impl IdentityConfig {
     /// Reads the `AUTH_*` variables. Fails with the name of every invalid one.
     pub fn parse(env: &Env) -> Result<Self, Vec<&'static str>> {
-        // Each person decides for their own account. Without the vault, the server could not tell
-        // an encrypted account from another one and would take its plaintext.
-        let mut vars = env.vars().clone();
-        let vault = vars.insert("AUTH_VAULT".to_owned(), "true".to_owned());
-        let is_off = vault.is_some_and(|value| !matches!(value.trim(), "" | "true"));
-        match AuthConfig::parse(&vars) {
-            Ok(config) if !is_off => Ok(Self(config)),
-            Ok(_) => Err(vec!["AUTH_VAULT"]),
-            Err(mut error) => {
-                error.fields.extend(is_off.then_some("AUTH_VAULT"));
-                Err(error.fields)
-            }
-        }
+        AuthConfig::parse(env.vars())
+            .map(Self)
+            .map_err(|error| error.fields)
     }
 }
 
@@ -105,7 +95,7 @@ impl Identity {
             routes.route_layer(from_fn(identify)).route_layer(guard)
         };
         let (large, max) = routes.large;
-        let own = self.0.router().layer(from_fn(no_raw_disable));
+        let own = self.0.router().layer(from_fn(no_raw_start_over));
         own.merge(behind(routes.usual, guard.clone()))
             .merge(behind(large, guard.clone()).route_layer(DefaultBodyLimit::max(max)))
             .merge(behind(routes.streamed, guard.stream()))
@@ -124,8 +114,8 @@ pub struct Routes<S> {
 }
 
 /// Refuses rsauth's own route, which would delete a key that is still needed.
-async fn no_raw_disable(request: Request, next: Next) -> Result<Response, HttpError> {
-    if request.uri().path() == RAW_DISABLE {
+async fn no_raw_start_over(request: Request, next: Next) -> Result<Response, HttpError> {
+    if request.uri().path() == RAW_START_OVER {
         return Err(HttpError::Domain(DomainError::business_rule(
             "Turn encryption off in the app for Linux or Android.",
             "ENCRYPTION_IN_USE",
@@ -142,8 +132,7 @@ impl Identity {
 
     /// The keys of encrypted accounts.
     pub fn vault(&self) -> Vault {
-        let vault = self.0.vault().expect("IdentityConfig turns the vault on");
-        Vault(Arc::clone(vault))
+        Vault(Arc::clone(self.0.vault()))
     }
 
     /// Deletes expired sessions and stale sign-in failure records now and every hour, until
@@ -211,25 +200,18 @@ impl Vault {
 
     /// The answer to ciphertext from an account without a key.
     pub fn off() -> DomainError {
-        refused(Refusal::Off)
+        DomainError::business_rule("This account is not encrypted.", "ENCRYPTION_OFF")
     }
 
-    /// Fails when [`Self::disable`] would.
-    pub async fn check_disable(&self, owner: &Owner) -> DomainResult<()> {
-        self.0.check_disable(&owner.0).await.map_err(to_domain)
-    }
-
-    /// Deletes the key.
-    pub async fn disable(&self, owner: &Owner, proof: &VaultProof) -> DomainResult<()> {
-        self.0
-            .disable(&owner.0, proof.epoch, &proof.proof, &proof.retired_seal)
-            .await
-            .map_err(to_domain)
+    /// Deletes the key `kid`. Needs a recent sign-in.
+    pub async fn delete(&self, owner: &Owner, kid: &str) -> DomainResult<()> {
+        let deleted = self.0.start_over(&owner.0, kid).await;
+        deleted.map_err(to_domain)
     }
 }
 
-/// Shows that the caller holds the key, and seals it away for good.
-pub type VaultProof = DisableVaultRequest;
+/// The id of the key that the person ends.
+pub type EndKey = StartOverRequest;
 
 fn refused(refusal: Refusal) -> DomainError {
     DomainError::business_rule(refusal.to_string(), refusal.code())
@@ -407,7 +389,6 @@ pub(crate) mod testing {
                 .setup_token(SETUP_TOKEN)
                 .opaque_setup(OPAQUE_SETUP)
                 .encryption(EncryptionConfig::new(ENCRYPTION_KEY).expect("a valid key"))
-                .vault(true)
                 .build()
                 .expect("valid auth config"),
         )
@@ -448,18 +429,20 @@ pub(crate) mod testing {
     }
 
     /// A key as an app makes it for an account: `POST /auth/vault` with [`Self::body`].
-    pub struct Key(vault::Keys, vault::Header, pub Value);
+    pub struct Key(vault::Keys, pub Value);
 
     impl Key {
-        pub fn new(epoch: i64) -> Self {
+        pub fn new(account: &str, epoch: i64) -> Self {
             let random = &mut vault::OsRandom;
             let keys = vault::Keys::generate(random);
             let recovery = vault::RecoveryKey::generate(random);
             let id = vault::new_id(random);
             let slot = keys.recovery(random, &id, "", &recovery).expect("a slot");
-            let created = keys.create(vec![slot], epoch).expect("a vault");
+            let identity = vault::Identity::generate(random, account).expect("an identity");
+            let created = keys.create(random, &identity, vec![slot], None, epoch);
+            let created = created.expect("a vault");
             let body = serde_json::to_value(&created).expect("JSON");
-            Self(keys, created.header(), body)
+            Self(keys, body)
         }
 
         /// A record with its key id, sealed.
@@ -470,9 +453,9 @@ pub(crate) mod testing {
             (sealed.kid, sealed.sealed)
         }
 
-        pub fn disable(&self) -> Value {
-            let proof = self.0.disable(&self.1, None).expect("a proof");
-            serde_json::to_value(&proof).expect("JSON")
+        /// The body that ends the key.
+        pub fn end(&self) -> Value {
+            serde_json::json!({ "kid": self.0.kid().to_string() })
         }
     }
 

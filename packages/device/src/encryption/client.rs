@@ -10,7 +10,7 @@ use copilot_contracts::{
     OpenRequest, PlainRecord, SealedChange, SealedRecord, WriteSealedRequest, WrittenSealed,
 };
 use copilot_core::{DomainError, RecordKind};
-use rsauth::vault::{Change, Disable, Header, NewVault, RetiredKey, Rotation};
+use rsauth::vault::{Change, Header, NewVault, RetiredKey, Rotation, Sharing};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -153,6 +153,11 @@ impl Client {
         self.list("/api/auth/vault/retired").await
     }
 
+    /// The key for sharing, which RSAuth keeps with every vault. Copilot shares nothing with it.
+    pub async fn sharing(&self) -> Answer<Sharing> {
+        self.details("/api/auth/sharing").await
+    }
+
     pub async fn create(&self, vault: &NewVault) -> Answer<()> {
         let path = "/api/auth/vault";
         self.command(Method::POST, path, vault).await.map(drop)
@@ -179,14 +184,11 @@ impl Client {
         sent.await.map(drop)
     }
 
-    /// Fails when the server would refuse [`Self::disable`].
-    pub async fn check_disable(&self) -> Answer<()> {
-        self.step(Method::GET, "/api/encryption/disable").await
-    }
-
-    pub async fn disable(&self, disable: &Disable) -> Answer<()> {
+    /// Deletes the key `kid`.
+    pub async fn disable(&self, kid: &str) -> Answer<()> {
         let path = "/api/encryption/disable";
-        self.command(Method::POST, path, disable).await.map(drop)
+        let body = json!({ "kid": kid });
+        self.command(Method::POST, path, &body).await.map(drop)
     }
 
     /// The next records after the version `after`; empty after the last one.
