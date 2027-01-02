@@ -59,6 +59,7 @@ pub fn answer(request: u32, answer: &[u8]) {
         }
     });
     server::advance();
+    crate::sign_in::advance();
 }
 
 pub fn send(message: &Value) {
@@ -67,7 +68,7 @@ pub fn send(message: &Value) {
     unsafe { imports::send(line.as_ptr(), line.len()) }
 }
 
-async fn request(request: Value) -> Result<Value, String> {
+pub(crate) async fn request(request: Value) -> Result<Value, String> {
     let text = request.to_string();
     // SAFETY: the host reads the bytes during the call.
     let number = unsafe { imports::request(text.as_ptr(), text.len()) };

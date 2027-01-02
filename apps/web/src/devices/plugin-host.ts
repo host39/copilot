@@ -31,7 +31,7 @@ export type PluginWorker = Pick<Worker, "terminate"> & {
   onerror: ((event: ErrorEvent) => void) | null;
 };
 
-function openWorker(): PluginWorker {
+export function openWorker(): PluginWorker {
   // The server knows the file by this name.
   return new Worker(
     /* webpackChunkName: "plugin-worker" */ new URL(
@@ -43,7 +43,7 @@ function openWorker(): PluginWorker {
 }
 
 /** The module, if it is still the file the user allowed. */
-async function loadModule(grant: Grant): Promise<ArrayBuffer> {
+export async function loadModule(grant: Grant): Promise<ArrayBuffer> {
   const response = await apiRequest(API.pluginModule(grant.pluginId));
   const module = await response.arrayBuffer();
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", module));
@@ -61,6 +61,12 @@ async function loadModule(grant: Grant): Promise<ArrayBuffer> {
 async function answer(grant: Grant, request: PluginRequest): Promise<unknown> {
   const { serverId } = grant;
   switch (request.type) {
+    case "showCode":
+    case "elapsedMs":
+    case "wait":
+    case "commitSecret":
+    case "signInEnd":
+      throw new Error("Only available in plugin settings.");
     case "fetch":
       return appFetch(serverId, request);
     case "address":

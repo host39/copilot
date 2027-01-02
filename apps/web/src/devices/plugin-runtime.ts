@@ -23,6 +23,11 @@ export type FetchRequest = {
 export type PluginRequest =
   | FetchRequest
   | { type: "address" }
+  | { type: "elapsedMs" }
+  | { type: "showCode"; uri: string; code: string; seconds: number }
+  | { type: "wait"; seconds: number }
+  | { type: "commitSecret"; key: string; value: string }
+  | { type: "signInEnd" }
   | { type: "read" | "readSecret"; key: string }
   | { type: "write" | "writeSecret"; key: string; value: string | null };
 
@@ -42,6 +47,7 @@ type Exports = {
   copilot_allocate: (length: number) => number;
   copilot_receive: (pointer: number, length: number) => void;
   copilot_answer: (request: number, pointer: number, length: number) => void;
+  copilot_sign_in?: () => void;
 };
 
 const KEY_MAX_LENGTH = 512;
@@ -72,6 +78,29 @@ export function parseRequest(value: unknown): PluginRequest {
       if (!isKey(key)) break;
       return { type, key, value: typeof request.value === "string" ? request.value : null };
   }
+  return privateRequest(request);
+}
+
+function privateRequest(request: Record<string, unknown>): PluginRequest {
+  const { type, key } = request;
+  switch (type) {
+    case "elapsedMs":
+    case "signInEnd":
+      return { type };
+    case "showCode":
+    case "wait": {
+      const { uri, code, seconds } = request;
+      if (typeof seconds !== "number" || !Number.isInteger(seconds) || seconds < 1 || seconds > 900)
+        break;
+      if (type === "wait") return { type, seconds };
+      if (typeof uri !== "string" || typeof code !== "string" || !/^[A-Za-z0-9-]{4,32}$/.test(code))
+        break;
+      return { type, uri, code, seconds };
+    }
+    case "commitSecret":
+      if (!isKey(key) || typeof request.value !== "string" || !request.value) break;
+      return { type, key, value: request.value };
+  }
   throw new Error("Copilot does not know this request.");
 }
 
@@ -82,7 +111,8 @@ function isKey(key: unknown): key is string {
 /** Starts a module; the result hands it one MCP message of the server. */
 export async function run(
   bytes: BufferSource,
-  host: PluginHost
+  host: PluginHost,
+  signIn = false
 ): Promise<(message: string) => void> {
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
@@ -126,7 +156,10 @@ export async function run(
     return host.ask(parseRequest(JSON.parse(request)));
   };
   const copilot = {
-    send: (pointer: number, length: number) => host.send(read(pointer, length)),
+    send: (pointer: number, length: number) => {
+      if (signIn) throw new Error("Sign-in has no MCP connection.");
+      host.send(read(pointer, length));
+    },
     request: (pointer: number, length: number) => {
       const id = requests++;
       const text = read(pointer, length);
@@ -156,6 +189,12 @@ export async function run(
     exports = instance.exports as Exports;
   } finally {
     host.busy(false);
+  }
+  if (signIn) {
+    const action = exports.copilot_sign_in;
+    if (!action) throw new Error("The plugin has no sign-in action.");
+    enter(action);
+    return () => undefined;
   }
   return (message) => enter(() => exports.copilot_receive(...write(message)));
 }
